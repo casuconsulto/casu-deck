@@ -8,6 +8,9 @@ on:
       - ".github/workflows/build-windows.yml"
       - "laplaya-remote.ini.example"
       - "README.md"
+      - "ahk/**"
+      - "docs/**"
+      - "examples/**"
     tags: ["v*"]
   pull_request:
     paths:
@@ -48,6 +51,9 @@ jobs:
           Copy-Item target/release/laplaya.exe dist/
           Copy-Item ../laplaya-remote.ini.example dist/
           Copy-Item ../README.md dist/
+          Copy-Item -Recurse ../ahk dist/
+          Copy-Item -Recurse ../docs dist/
+          Copy-Item -Recurse ../examples dist/
           Get-Item dist/laplaya.exe | Select-Object Name, Length
 
       - name: upload artifact

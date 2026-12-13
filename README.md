@@ -1,5 +1,7 @@
-**double-click `run-laplaya.bat`.** (clicking a `.ps1` just opens
-an editor; the `.bat` is the front door.)
+**double-click `laplaya.exe`.** no args = ui bar + daemon spawn;
+first run asks api base + passcode once. `laplaya.exe tui` is the
+full-screen terminal client, `laplaya.exe help` lists driver verbs.
+(ps1 interim: `run-laplaya.bat`.)
 
 # laplaya-remote
 
@@ -14,6 +16,13 @@ session, plays audio locally through windows' own media engine,
 and a wpf bar + global hotkeys drive it. zero installs --
 powershell, wpf, and the playback engine ship with windows.
 (the autohotkey form is archived in `old/`.)
+
+## protocol
+
+the daemon is driven by anything speaking the local protocol
+(json lines, 127.0.0.1:47831): [docs/local-protocol.md](docs/local-protocol.md).
+clients: egui bar, ratatui tui, driver cli, ahk keybind router
+(`ahk/laplaya-keys.ahk`, keys only), `examples/client.py`.
 
 ## the pieces
 

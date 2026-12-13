@@ -24,6 +24,7 @@
 ; token=                           ; written by login, 30-day
 [ui]
 ; layout=sleek        ; sleek anchored bar (default) or big buttons
+; accent=#7cfc9a      ; ui/tui accent color
 ; anchor=bottom-right ; corners + edge-centers; alt-drag snaps
 ; always_on_top=1
 ; fade=1              ; semi-transparent until hovered (sleek only)
