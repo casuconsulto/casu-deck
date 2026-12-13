@@ -83,7 +83,7 @@ is overridable in `laplaya-remote.ini` `[config]` (env wins):
 
 | ini key | env | default | what |
 |---|---|---|---|
-| api_base_url | LAPLAYA_API_BASE | https://tunes.casuconsulto.click | base serving the la.playa api (primary) |
+| api_base_url | LAPLAYA_API_BASE | https://api.casuconsulto.click/player | base serving the la.playa api (primary) |
 | player_base_url | LAPLAYA_BASE | (derived) | web installation url; api derived as `<web>/api/player` |
 | session_id | LAPLAYA_SESSION_ID | desktop-daemon | device session id |
 | session_label | LAPLAYA_SESSION_LABEL | desktop-daemon | label in session lists |

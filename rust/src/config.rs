@@ -75,12 +75,15 @@ pub fn derive_bases(api_base: &str, player_base: &str) -> (String, String) {
                 .to_string()
         };
         (web, api)
+    } else if player_base.is_empty() {
+        // default instance: api on the api box, web shell on tunes
+        // (dec 13 2026 api-box migration)
+        (
+            "https://tunes.casuconsulto.click".to_string(),
+            "https://api.casuconsulto.click/player".to_string(),
+        )
     } else {
-        let web = if player_base.is_empty() {
-            "https://tunes.casuconsulto.click".to_string()
-        } else {
-            player_base.to_string()
-        };
+        let web = player_base.to_string();
         let api = format!("{web}/api/player");
         (web, api)
     }
@@ -223,7 +226,8 @@ mod tests {
         assert_eq!(api, "https://api.example/api/player");
         // neither: default instance
         let (web, api) = derive_bases("", "");
-        assert_eq!(api, format!("{web}/api/player"));
+        assert_eq!(web, "https://tunes.casuconsulto.click");
+        assert_eq!(api, "https://api.casuconsulto.click/player");
     }
     #[test]
     fn ini_parse() {

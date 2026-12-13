@@ -94,8 +94,11 @@ function Get-DerivedBases($apiBase, $playerBase) {
         }
         return @{ web = $web; api = $api }
     }
+    if (-not $playerBase) {
+        # default instance: api on the api box, web shell on tunes
+        return @{ web = 'https://tunes.casuconsulto.click'; api = 'https://api.casuconsulto.click/player' }
+    }
     $web = $playerBase
-    if (-not $web) { $web = 'https://tunes.casuconsulto.click' }
     return @{ web = $web; api = "$web/api/player" }
 }
 $bases = Get-DerivedBases (Get-Config 'LAPLAYA_API_BASE' 'api_base_url' '') `

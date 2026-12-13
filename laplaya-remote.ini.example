@@ -3,7 +3,7 @@
 ; never commit the real ini: it holds your session token.
 ; every value here is overridable; env vars win over ini.
 [config]
-; api_base_url=https://tunes.casuconsulto.click  ; env LAPLAYA_API_BASE
+; api_base_url=https://api.casuconsulto.click/player  ; env LAPLAYA_API_BASE
 ;   primary: base serving the la.playa api. origin, origin/api,
 ;   origin/api/player, or api-host root (https://api.example/player)
 ;   all accepted. when the api moves to its own host this is the

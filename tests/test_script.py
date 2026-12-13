@@ -171,7 +171,7 @@ class TestNoHardcodedInstance(unittest.TestCase):
         # base url (common config default + ahk first-run prompt)
         for name, text in [("driver", DRIVER), ("daemon", DAEMON)]:
             self.assertNotIn("casuconsulto", text, name)
-        self.assertEqual(COMMON.count("casuconsulto"), 1)
+        self.assertEqual(COMMON.count("casuconsulto"), 2)  # web + api defaults
         self.assertLessEqual(SCRIPT.count("casuconsulto"), 2)
         for frag in ["player_base_url", "LAPLAYA_BASE", "pipe_name",
                      "session_label", "poll_ms", "cache_dir"]:
