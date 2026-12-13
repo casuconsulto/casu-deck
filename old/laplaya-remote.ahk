@@ -1,48 +1,42 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Force
-; laplaya-remote -- global keybinds + sleek anchored bar for la.playa.
-; pure ascii on purpose: windows tooling and encodings have hurt us before.
+; laplaya-remote -- display + keybinds for the la.playa desktop
+; daemon. pure ascii on purpose: windows tooling and encodings
+; have hurt us before.
 ;
-; auth: first run asks for the la.playa passcode, exchanges it at
-; POST /api/player/auth for an oz session token (30-day), stores the
-; token in laplaya-remote.ini beside this script. commands go to
-; POST /api/player/command with { cmd, token, ...args } -- the same
-; path the /remote/ page uses. no server secret lives in this file.
-; now-playing polls GET /api/player/now (public). search filters a
-; cached copy of /data.json locally; there is no search api.
+; architecture (oz, dec 13 2026): laplaya-daemon.ps1 is the
+; desktop session -- it polls the player api for target=desktop
+; commands, heartbeats now-playing, and plays audio locally via
+; wpf mediaplayer (in-box windows, no installs, no browser).
+; laplaya-driver.ps1 is the api/local cli. this script is only
+; the bar, the keybinds, and the search box; every action shells
+; out to the driver, which talks to the daemon over a local named
+; pipe (instant) or the api queue (daemon down).
 ;
-; the bar (default layout): borderless, always on top, anchored to a
-; screen corner/edge (bottom-right, above the taskbar, by default),
-; semi-transparent until hovered. alt-drag it by its background/title
-; to reposition: a ghost previews the nearest edge/corner anchor and
-; it snaps there on release -- anchored locations only, never free-
-; floating, and plain drag does nothing so it can't be knocked loose.
-; right-click it for stop/shuffle/repeat/mute/anchor/hide.
+; auth: first run asks for the la.playa passcode, the driver
+; trades it for an oz token (30-day) in laplaya-remote.ini.
+; the passcode is never saved; the token is the credential.
+;
+; the bar: borderless, always on top, anchored to a screen
+; corner/edge (bottom-right above the taskbar by default),
+; semi-transparent until hovered. alt-drag snaps to anchors only.
 ; layout=big in the ini brings back the big-button window.
 ;
-; keybinds (global):
+; keybinds (global; ctrl+alt+/ lists them all):
 ;   ctrl+win+kp6 next        ctrl+win+kp4 previous
 ;   ctrl+win+kp5 play/pause  ctrl+win+kp0 stop
 ;   ctrl+win+kp* shuffle     ctrl+win+kp+ repeat
 ;   ctrl+alt+kp. mute        ctrl+win+kpenter search
-;   ctrl+win+kp/ show/hide bar  ctrl+win+kp- show/hide player window
-;   ctrl+alt+win+space toggle  ctrl+alt+win+left/right prev/next
-;   ctrl+alt+win+up/down volume  ctrl+alt+win+m mute
-;   ctrl+alt+win+f search      ctrl+alt+win+h show/hide bar
-;   ctrl+alt+win+p show/hide player window
-;
-; embedded player: an app-mode edge/chrome window (own profile dir
-; beside the script) runs la.playa in the background, so no browser
-; tab has to stay open. log in once inside that window -- it IS the
-; session the keybinds drive. hiding it keeps audio playing.
-; in the search box: up/down pick, enter plays, shift+enter queues
-; next, esc closes the panel. hiding the bar keeps keybinds and the
-; tray icon alive; tray exits for real.
+;   ctrl+win+kp/ show/hide bar  ctrl+win+kp- daemon status
+;   ctrl+alt+win+space/left/right/up/down/m/f/h/p semantic set
+;   ctrl+alt+/ keybinds list popup
+; search box: up/down pick, enter plays, shift+enter queues next,
+; esc closes. hiding the bar keeps keybinds + tray alive.
 
-global BASE := "https://tunes.casuconsulto.click"
 global INI := A_ScriptDir "\laplaya-remote.ini"
-global CACHE := A_ScriptDir "\data-cache.json"
-global Token := IniRead(INI, "auth", "token", "")
+global DRIVER := A_ScriptDir "\laplaya-driver.ps1"
+global DAEMON := A_ScriptDir "\laplaya-daemon.ps1"
+global STATUS := A_ScriptDir "\laplaya-status.json"
 global Volume := Float(IniRead(INI, "state", "volume", "0.8"))
 global Layout := StrLower(IniRead(INI, "ui", "layout", "sleek"))
 global AnchorList := ["bottom-right", "bottom-center", "bottom-left",
@@ -55,13 +49,13 @@ global Fade := IniRead(INI, "ui", "fade", "1") = "1"
 global IdleOpacity := Integer(IniRead(INI, "ui", "idle_opacity", "205"))
 global SavedX := IniRead(INI, "ui", "x", "")
 global SavedY := IniRead(INI, "ui", "y", "")
-global Autolaunch := IniRead(INI, "player", "autolaunch", "1") = "1"
-global PlayerHwnd := 0
-global PlayerPid := 0
+global Autolaunch := IniRead(INI, "player", "autolaunch", "1") = "1" ; daemon
+global DaemonLastLaunch := 0 ; a_tickcount of last spawn attempt
 global StartupLnk := A_Startup "\laplaya-remote.lnk"
-global Library := []          ; [{id, title, artist, hay}]
 global Results := []          ; parallel to the listbox rows
 global SearchOpen := false
+global KeybindWin := "" ; keybinds popup, built lazily on first toggle
+global Binds := [] ; populated in the hotkeys section, before registration
 global IsPlaying := false
 
 HasVal(arr, val) {
@@ -84,31 +78,28 @@ NormalizeAnchor(a) {
     return HasVal(AnchorList, a) ? a : "bottom-right"
 }
 
-; ---------------------------------------------------------------- http
+; ---------------------------------------------------------------- driver
+; every api/daemon action goes through laplaya-driver.ps1.
+; stdout is one json line; parse fields with plain regexes.
+; (the old hand-rolled json unicode unescape crashed ahk pcre
+; with error -10 on a backslash-u pattern; the driver owns json
+; now, and titles arrive as real utf-8 text.)
 
-Http(method, path, body := "") {
-    req := ComObject("WinHttp.WinHttpRequest.5.1")
-    req.SetTimeouts(3000, 3000, 5000, 10000)
-    req.Open(method, BASE path, false)
-    if (body != "") {
-        req.SetRequestHeader("Content-Type", "application/json")
-        req.Send(body)
-    } else {
-        req.Send()
-    }
-    return { status: req.Status, text: req.ResponseText }
+Driver(args) {
+    tmp := A_Temp "\laplaya-driver-out.txt"
+    cmd := A_ComSpec ' /c powershell -NoProfile -ExecutionPolicy Bypass -File "'
+        . DRIVER '" ' args ' > "' tmp '" 2>nul'
+    RunWait(cmd, , "Hide")
+    out := ""
+    try out := FileRead(tmp, "UTF-8")
+    try FileDelete(tmp)
+    return out
 }
 
-JsonEsc(s) {
-    s := StrReplace(s, "\", "\\")
-    s := StrReplace(s, '"', '\"')
-    s := StrReplace(s, "`n", "\n")
-    s := StrReplace(s, "`r", "\r")
-    s := StrReplace(s, "`t", "\t")
-    return s
+QuoteArg(s) {
+    return '"' StrReplace(s, '"', '\"') '"'
 }
 
-; pull one string field out of a flat-ish json response
 JsonStr(text, field) {
     if RegExMatch(text, '"' field '"\s*:\s*"((?:[^"\\]|\\.)*)"', &m)
         return JsonUnesc(m[1])
@@ -121,77 +112,53 @@ JsonUnesc(s) {
     s := StrReplace(s, "\n", "`n")
     s := StrReplace(s, "\r", "")
     s := StrReplace(s, "\t", " ")
-    ; \uXXXX, basic plane only; good enough for titles
-    while RegExMatch(s, "\\u([0-9a-fA-F]{4})", &m)
-        s := StrReplace(s, m[0], Chr("0x" m[1]))
     s := StrReplace(s, "\\", "\")
     return s
+}
+
+JsonOk(text) {
+    return RegExMatch(text, '"ok"\s*:\s*true') > 0
 }
 
 ; ---------------------------------------------------------------- auth
 
 Login() {
-    global Token
     ib := InputBox("la.playa passcode:", "laplaya-remote login", "Password w320 h130")
     if (ib.Result != "OK" || ib.Value = "")
         return false
-    try {
-        r := Http("POST", "/api/player/auth",
-            '{"passcode":"' JsonEsc(ib.Value) '"}')
-    } catch as e {
-        TrayTip("login failed: " e.Message, "laplaya-remote", 3)
+    ; passcode travels via env to the driver child only, never
+    ; saved, never on a command line
+    EnvSet("LAPLAYA_PASSCODE", ib.Value)
+    out := Driver("auth")
+    EnvSet("LAPLAYA_PASSCODE", "")
+    if !JsonOk(out) {
+        TrayTip("login failed -- wrong passcode?", "laplaya-remote", 3)
         return false
     }
-    if (r.status != 200) {
-        TrayTip("login failed (" r.status ") -- wrong passcode?", "laplaya-remote", 3)
-        return false
-    }
-    Token := JsonStr(r.text, "token")
-    if (Token = "") {
-        TrayTip("login failed: no token in response", "laplaya-remote", 3)
-        return false
-    }
-    IniWrite(Token, INI, "auth", "token")
     TrayTip("logged in. token good for 30 days.", "laplaya-remote", 1)
+    EnsureDaemon(true)
     return true
 }
 
-EnsureToken() {
-    global Token
-    if (Token != "")
-        return true
-    return Login()
+HasToken() {
+    return RegExMatch(Driver("auth-status"), '"has_token"\s*:\s*true') > 0
 }
 
 ; ---------------------------------------------------------------- commands
 
-; argsJson is a raw json fragment like ',"level":0.5' or ""
-SendCmd(cmd, argsJson := "", retry := true) {
-    global Token
-    if !EnsureToken()
-        return false
-    body := '{"cmd":"' cmd '","target":"desktop","token":"' JsonEsc(Token) '"' argsJson "}"
-    try {
-        r := Http("POST", "/api/player/command", body)
-    } catch as e {
-        TrayTip(cmd " failed: " e.Message, "laplaya-remote", 3)
-        return false
+SendCmd(cmd, arg := "", retry := true) {
+    out := Driver("command " cmd (arg = "" ? "" : " " arg))
+    if JsonOk(out) {
+        SetTimer(PollNow, -600)
+        return true
     }
-    if (r.status = 401 && retry) {
-        ; token expired or revoked: forget it, ask again, retry once
-        Token := ""
-        IniDelete(INI, "auth", "token")
+    if (InStr(out, "unauthorized") && retry) {
         if Login()
-            return SendCmd(cmd, argsJson, false)
+            return SendCmd(cmd, arg, false)
         return false
     }
-    if (r.status != 200) {
-        TrayTip(cmd " failed (" r.status ")", "laplaya-remote", 3)
-        return false
-    }
-    ; nudge the readout soon; the session polls every ~5s anyway
-    SetTimer(PollNow, -1200)
-    return true
+    TrayTip(cmd " failed: " JsonStr(out, "error"), "laplaya-remote", 3)
+    return false
 }
 
 CmdToggle(*) => SendCmd("toggle")
@@ -206,11 +173,7 @@ CmdVolume(delta) {
     global Volume
     Volume := Max(0.0, Min(1.0, Volume + delta))
     IniWrite(Round(Volume, 2), INI, "state", "volume")
-    ; the api takes an absolute level and there is no readback, so
-    ; this tracks a local guess, persisted across runs. if the
-    ; player volume was changed elsewhere, we drift until the
-    ; guess hits a rail (0 or 1), where it resyncs by force.
-    SendCmd("volume", ',"level":' Round(Volume, 2))
+    SendCmd("volume", Round(Volume, 2))
     UpdateVolumeLabel()
 }
 CmdVolUp(*) => CmdVolume(0.05)
@@ -235,8 +198,10 @@ BarMenu.Add("mute", CmdMute)
 BarMenu.Add()
 BarMenu.Add("anchor", AnchorMenu)
 BarMenu.Add("always on top", (*) => ToggleAlwaysTop())
-BarMenu.Add("player window (ctrl+win+kp-)", TogglePlayer)
+BarMenu.Add("daemon status (ctrl+win+kp-)", DaemonStatus)
+BarMenu.Add("start daemon", (*) => EnsureDaemon(true))
 BarMenu.Add("hide bar (ctrl+win+kp/)", ToggleBar)
+BarMenu.Add("keybinds (ctrl+alt+/)", ToggleKeybinds)
 BarMenu.Add()
 BarMenu.Add("exit", (*) => ExitApp())
 
@@ -496,103 +461,46 @@ ToggleBar(*) {
         Win.Show("NoActivate")
 }
 
-; ------------------------------------------------------- embedded player
-; app-mode window with its own profile: separate login/session from
-; the main browser, persists across runs. edge preferred, chrome
-; fallback, plain browser window if neither exists.
+; ------------------------------------------------------- daemon
+; the daemon is the desktop session. this wrapper only makes
+; sure it is running (status file fresh = running; the daemon's
+; own mutex makes double-spawn impossible) and reports status.
+; rate-limited: at most one spawn attempt per 30s unless forced.
+; search/find never launches anything.
 
-FindBrowser() {
-    candidates := [
-        A_ProgramFiles "\Microsoft\Edge\Application\msedge.exe",
-        EnvGet("ProgramFiles(x86)") "\Microsoft\Edge\Application\msedge.exe",
-        A_ProgramFiles "\Google\Chrome\Application\chrome.exe",
-        EnvGet("ProgramFiles(x86)") "\Google\Chrome\Application\chrome.exe",
-        EnvGet("LOCALAPPDATA") "\Google\Chrome\Application\chrome.exe"]
-    for path in candidates {
-        if (path != "" && FileExist(path))
-            return path
-    }
-    return ""
+DaemonFresh() {
+    if !FileExist(STATUS)
+        return false
+    age := DateDiff(A_Now, FileGetTime(STATUS, "M"), "Seconds")
+    return age < 10
 }
 
-LaunchPlayer(show := true) {
-    global PlayerHwnd, PlayerPid
-    browser := FindBrowser()
-    if (browser = "") {
-        ; no app-mode available: normal window, untracked
-        Run(BASE "/?device=desktop&label=desktop-remote")
-        return
-    }
-    profile := A_ScriptDir "\profile"
-    cmd := '"' browser '" --app=' BASE '/?device=desktop&label=desktop-remote --user-data-dir="'
-        . profile '" --no-first-run'
-    try {
-        Run(cmd, , , &pid)
-    } catch as e {
-        TrayTip("player launch failed: " e.Message, "laplaya-remote", 3)
-        return
-    }
-    PlayerPid := pid
-    PlayerHwnd := 0
-    ; the window takes a moment; find it by pid, then show or hide
-    SetTimer(FindPlayerWindow.Bind(show), -800)
+EnsureDaemon(force := false) {
+    global DaemonLastLaunch
+    if DaemonFresh()
+        return true
+    if (!force && A_TickCount - DaemonLastLaunch < 30000)
+        return false
+    DaemonLastLaunch := A_TickCount
+    Run('powershell -NoProfile -STA -WindowStyle Hidden '
+        . '-ExecutionPolicy Bypass -File "' DAEMON '"', , "Hide")
+    return true
 }
 
-FindPlayerWindow(show) {
-    global PlayerHwnd, PlayerPid
-    static tries := 0
-    tries++
-    for hwnd in WinGetList("ahk_pid " PlayerPid) {
-        if DllCall("IsWindowVisible", "Ptr", hwnd) {
-            PlayerHwnd := hwnd
-            tries := 0
-            if (show) {
-                WinShow(hwnd)
-                WinActivate(hwnd)
-            } else {
-                WinHide(hwnd) ; background: audio keeps playing
-            }
-            return
-        }
-    }
-    if (tries < 20)
-        SetTimer(FindPlayerWindow.Bind(show), -500)
+DaemonStatus(*) {
+    EnsureDaemon()
+    out := Driver("now")
+    title := JsonStr(out, "title")
+    if (title = "")
+        TrayTip(DaemonFresh() ? "daemon up, nothing playing"
+            : "daemon starting...", "laplaya-remote", 1)
     else
-        tries := 0
+        TrayTip((InStr(out, '"is_playing":true') ? "playing: " : "paused: ")
+            . title " -- " JsonStr(out, "artist"), "laplaya-remote", 1)
 }
 
-PlayerAlive() {
-    return PlayerHwnd && WinExist("ahk_id " PlayerHwnd)
-}
-
-TogglePlayer(*) {
-    if !PlayerAlive() {
-        LaunchPlayer(true)
-        return
-    }
-    if DllCall("IsWindowVisible", "Ptr", PlayerHwnd) {
-        WinHide(PlayerHwnd)
-    } else {
-        WinShow(PlayerHwnd)
-        WinRestore(PlayerHwnd)
-        WinActivate(PlayerHwnd)
-    }
-}
-
-; autolaunch: first ever launch shows the window (log in there once);
-; after that it starts hidden in the background. if the window gets
-; closed outright, relaunch it hidden -- hide, don't close, is the
-; intended gesture, and the session must survive for keybinds.
-if (Autolaunch) {
-    first := IniRead(INI, "player", "launched_once", "0") != "1"
-    IniWrite("1", INI, "player", "launched_once")
-    LaunchPlayer(first)
-    SetTimer(PlayerWatchdog, 5000)
-}
-PlayerWatchdog() {
-    if (Autolaunch && PlayerPid && !PlayerAlive())
-        LaunchPlayer(false)
-}
+if (Autolaunch)
+    EnsureDaemon(true)
 
 ; ------------------------------------------------------------- startup
 
@@ -614,6 +522,8 @@ RefreshStartupCheck() {
 }
 
 ; ---------------------------------------------------------------- search
+; the driver filters the cached library; debounce keystrokes so
+; powershell spawns stay sane. find never launches the daemon.
 
 ToggleSearch(show := "") {
     global SearchOpen
@@ -623,9 +533,8 @@ ToggleSearch(show := "") {
     SearchHint.Visible := SearchOpen
     Win.Show("AutoSize")
     if (Layout != "big")
-        AnchorBar(Anchor, false) ; re-seat: height changed, anchor holds
+        AnchorBar(Anchor, false)
     if (SearchOpen) {
-        EnsureLibrary()
         SearchEdit.Focus()
         RunSearch()
     }
@@ -636,75 +545,33 @@ OpenSearch(*) {
     ToggleSearch(true)
 }
 
-EnsureLibrary() {
-    global Library
-    if (Library.Length)
-        return
-    ; refresh the cache if it is missing or older than a day
-    stale := true
-    if FileExist(CACHE) {
-        age := DateDiff(A_Now, FileGetTime(CACHE, "M"), "Hours")
-        stale := age >= 24
-    }
-    if (stale) {
-        TrayTip("fetching library (one-time, ~4mb)...", "laplaya-remote", 1)
-        try {
-            r := Http("GET", "/data.json")
-            if (r.status = 200 && StrLen(r.text) > 1000) {
-                f := FileOpen(CACHE, "w", "UTF-8-RAW")
-                f.Write(r.text)
-                f.Close()
-            }
-        } catch {
-            ; fall through to whatever cache exists
-        }
-    }
-    if !FileExist(CACHE) {
-        TrayTip("no library cache and fetch failed", "laplaya-remote", 3)
-        return
-    }
-    text := FileRead(CACHE, "UTF-8")
-    ; data.json rows are id, slug, title, artist in that order;
-    ; lyrics and friends come later and are none of our business
-    pos := 1
-    pat := '"id"\s*:\s*"([^"]+)"\s*,\s*"slug"\s*:\s*"[^"]*"\s*,\s*"title"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*"artist"\s*:\s*"((?:[^"\\]|\\.)*)"'
-    while (pos := RegExMatch(text, pat, &m, pos)) {
-        title := JsonUnesc(m[2])
-        artist := JsonUnesc(m[3])
-        Library.Push({ id: m[1], title: title, artist: artist,
-            hay: StrLower(title " " artist) })
-        pos += StrLen(m[0])
-    }
-    SearchHint.Text := Library.Length " tracks - up/down pick - enter play"
-        . " - shift+enter queue next - esc close"
+RunSearch() {
+    SetTimer(DoSearch, -300)
 }
 
-RunSearch() {
+DoSearch() {
     global Results
-    q := StrLower(Trim(SearchEdit.Value))
-    words := (q = "") ? [] : StrSplit(q, " ")
+    if !SearchOpen
+        return
+    out := Driver("search " QuoteArg(SearchEdit.Value))
     Results := []
     rows := []
-    for track in Library {
-        ok := true
-        for w in words {
-            if (w != "" && !InStr(track.hay, w)) {
-                ok := false
-                break
-            }
-        }
-        if (ok) {
-            Results.Push(track)
-            rows.Push(track.title " -- " track.artist)
-            if (Results.Length >= 50)
-                break
-        }
+    pos := 1
+    pat := '\{"id"\s*:\s*"((?:[^"\\]|\\.)*)"[^}]*?"title"\s*:\s*"((?:[^"\\]|\\.)*)"[^}]*?"artist"\s*:\s*"((?:[^"\\]|\\.)*)"'
+    while (pos := RegExMatch(out, pat, &m, pos)) {
+        track := { id: JsonUnesc(m[1]), title: JsonUnesc(m[2]),
+                   artist: JsonUnesc(m[3]) }
+        Results.Push(track)
+        rows.Push(track.title " -- " track.artist)
+        pos += StrLen(m[0])
     }
     SearchList.Delete()
     if (rows.Length) {
         SearchList.Add(rows)
         SearchList.Choose(1)
     }
+    SearchHint.Text := Results.Length " results - up/down pick"
+        . " - enter play - shift+enter queue next - esc close"
 }
 
 MoveSelection(delta) {
@@ -721,14 +588,18 @@ PlaySelected(queueNext) {
     if (i < 1 || i > Results.Length)
         return
     track := Results[i]
-    args := ',"track_id":"' JsonEsc(track.id)
-        . '","title":"' JsonEsc(track.title) '"'
-    if (queueNext)
-        args .= ',"next":true'
-    if SendCmd(queueNext ? "queue" : "play-track", args) {
+    out := Driver((queueNext ? "queue " : "play ") QuoteArg(track.id)
+        . (queueNext ? " -Next" : ""))
+    if JsonOk(out) {
         TrayTip((queueNext ? "queued next: " : "playing: ")
             . track.title, "laplaya-remote", 1)
-        ToggleSearch(false) ; panel collapses, bar goes back to sleek
+        ToggleSearch(false)
+        SetTimer(PollNow, -600)
+    } else if InStr(out, "unauthorized") {
+        if Login()
+            PlaySelected(queueNext)
+    } else {
+        TrayTip("failed: " JsonStr(out, "error"), "laplaya-remote", 3)
     }
 }
 
@@ -753,41 +624,34 @@ Trunc(s, n) {
 
 PollNow() {
     global IsPlaying
-    try {
-        r := Http("GET", "/api/player/now?target=desktop")
-        if (r.status != 200)
-            return
-        title := JsonStr(r.text, "title")
-        if (title = "") {
-            NowTitle.Text := "nothing playing"
-            if (NowSub != "")
-                NowSub.Text := "no heartbeat yet"
-            IsPlaying := false
-            UpdatePlayBtn()
-            return
-        }
-        artist := JsonStr(r.text, "artist")
-        playing := InStr(r.text, '"is_playing":true') > 0
-        stale := InStr(r.text, '"stale":true') > 0
-        pos := 0, dur := 0
-        if RegExMatch(r.text, '"position"\s*:\s*([0-9.]+)', &m)
-            pos := Float(m[1])
-        if RegExMatch(r.text, '"duration"\s*:\s*([0-9.]+)', &m)
-            dur := Float(m[1])
-        IsPlaying := playing && !stale
+    out := Driver("now")
+    title := JsonStr(out, "title")
+    if (title = "") {
+        NowTitle.Text := DaemonFresh() ? "nothing playing" : "daemon starting..."
+        if (NowSub != "")
+            NowSub.Text := "ctrl+win+kpenter to search"
+        IsPlaying := false
         UpdatePlayBtn()
-        if (Layout = "big") {
-            NowTitle.Text := title
-            state := stale ? "stale (tab gone?)" : (playing ? "playing" : "paused")
-            NowSub.Text := artist " - " state " - "
-                . FmtTime(pos) " / " FmtTime(dur)
-        } else {
-            glyph := stale ? "? " : (playing ? "|> " : "|| ")
-            NowTitle.Text := glyph Trunc(title " -- " artist, 34)
-                . " " FmtTime(pos)
-        }
-    } catch {
-        ; a missed poll is not news; the next one is 3s away
+        return
+    }
+    artist := JsonStr(out, "artist")
+    playing := RegExMatch(out, '"is_playing"\s*:\s*true') > 0
+    stale := RegExMatch(out, '"stale"\s*:\s*true') > 0
+    pos := 0
+    if RegExMatch(out, '"position"\s*:\s*([0-9.]+)', &m)
+        pos := Float(m[1])
+    dur := 0
+    if RegExMatch(out, '"duration"\s*:\s*([0-9.]+)', &m)
+        dur := Float(m[1])
+    IsPlaying := playing && !stale
+    UpdatePlayBtn()
+    if (Layout = "big") {
+        NowTitle.Text := title
+        state := stale ? "stale" : (playing ? "playing" : "paused")
+        NowSub.Text := artist " - " state " - " FmtTime(pos) " / " FmtTime(dur)
+    } else {
+        glyph := stale ? "? " : (playing ? "|> " : "|| ")
+        NowTitle.Text := glyph Trunc(title " -- " artist, 34) " " FmtTime(pos)
     }
 }
 
@@ -798,15 +662,17 @@ UpdatePlayBtn() {
         : (IsPlaying ? "||" : "|>")
 }
 
-SetTimer(PollNow, 3000)
+SetTimer(PollNow, Integer(IniRead(INI, "ui", "poll_ms", "3000")))
 PollNow()
 
 ; ---------------------------------------------------------------- tray
 
 A_TrayMenu.Delete()
-A_TrayMenu.Add("player window", TogglePlayer)
+A_TrayMenu.Add("daemon status", DaemonStatus)
+A_TrayMenu.Add("start daemon", (*) => EnsureDaemon(true))
 A_TrayMenu.Add("show / hide bar", ToggleBar)
 A_TrayMenu.Add("search", OpenSearch)
+A_TrayMenu.Add("keybinds (ctrl+alt+/)", ToggleKeybinds)
 A_TrayMenu.Add("anchor", AnchorMenu)
 A_TrayMenu.Add("always on top", (*) => ToggleAlwaysTop())
 if (AlwaysTop) {
@@ -817,13 +683,11 @@ A_TrayMenu.Add("start with windows", ToggleStartup)
 A_TrayMenu.Add("re-login", (*) => Relogin())
 A_TrayMenu.Add()
 A_TrayMenu.Add("exit", (*) => ExitApp())
-A_TrayMenu.Default := "player window" ; tray double-click
+A_TrayMenu.Default := "daemon status" ; tray double-click
 RefreshAnchorChecks()
 RefreshStartupCheck()
 
 Relogin() {
-    global Token
-    Token := ""
     IniDelete(INI, "auth", "token")
     Login()
 }
@@ -842,34 +706,121 @@ ToggleAlwaysTop() {
     }
 }
 
-if (Token = "")
+; first run: which la.playa instance? default is oz's; self-
+; hosters point it at their own. written to ini [config], the
+; driver/daemon read it from there (env LAPLAYA_BASE overrides).
+if (IniRead(INI, "config", "player_base_url", "") = "") {
+    ib := InputBox("la.playa base url:", "laplaya-remote setup",
+        "w420 h130", "https://tunes.casuconsulto.click")
+    url := (ib.Result = "OK" && ib.Value != "")
+        ? ib.Value : "https://tunes.casuconsulto.click"
+    IniWrite(url, INI, "config", "player_base_url")
+}
+; no token yet -> passcode prompt once, then daemon
+if !HasToken()
     Login()
 
 ; ---------------------------------------------------------------- hotkeys
+; one data structure registers the binds AND renders the keybinds
+; popup (ctrl+alt+/), so the list cannot drift from reality.
+; entries without fn are context keys (search box), listed only.
 
-; keypad set, ctrl+win leader (oz's usual, plus a leader)
-^#Numpad6::CmdNext()
-^#Numpad4::CmdPrev()
-^#Numpad5::CmdToggle()
-^#Numpad0::CmdStop()
-^#NumpadMult::CmdShuffle()
-^#NumpadAdd::CmdRepeat()
-^#NumpadEnter::OpenSearch()
-^#NumpadDiv::ToggleBar()
-^#NumpadSub::TogglePlayer()
-; mute keeps its own leader, as specified
-^!NumpadDot::CmdMute()
+ToggleKeybinds(*) {
+    global KeybindWin
+    if (KeybindWin != "" && DllCall("IsWindowVisible", "Ptr", KeybindWin.Hwnd)) {
+        KeybindWin.Hide()
+        return
+    }
+    if (KeybindWin = "") {
+        KeybindWin := Gui("+AlwaysOnTop -Caption +ToolWindow +Border",
+            "la.playa keybinds")
+        KeybindWin.BackColor := "0A0A0A"
+        KeybindWin.MarginX := 18
+        KeybindWin.MarginY := 14
+        KeybindWin.SetFont("s13 bold cFF2EC4", "Consolas")
+        KeybindWin.AddText("w520", "la.playa keybinds")
+        group := ""
+        for b in Binds {
+            if (b.group != group) {
+                group := b.group
+                t := KeybindWin.AddText("xm w520 y+12", group)
+                t.SetFont("s11 bold cFF2EC4", "Consolas")
+            }
+            row := KeybindWin.AddText("xm w520 y+2",
+                Format("{:-24} {}", b.display, b.action))
+            row.SetFont("s11 c39FF6A", "Consolas")
+        }
+        hint := KeybindWin.AddText("xm w520 y+14",
+            "esc or ctrl+alt+/ closes")
+        hint.SetFont("s9 c888888", "Consolas")
+        KeybindWin.OnEvent("Close", (*) => KeybindWin.Hide())
+    }
+    KeybindWin.Show("Center")
+}
+HideKeybinds(*) {
+    if (KeybindWin != "")
+        KeybindWin.Hide()
+}
 
-; semantic set, ctrl+alt+win leader
-^!#Space::CmdToggle()
-^!#Left::CmdPrev()
-^!#Right::CmdNext()
-^!#Up::CmdVolUp()
-^!#Down::CmdVolDown()
-^!#m::CmdMute()
-^!#f::OpenSearch()
-^!#h::ToggleBar()
-^!#p::TogglePlayer()
+Binds := [
+    { group: "transport", keys: "^#Numpad6", display: "ctrl+win+kp6", action: "next", fn: CmdNext },
+    { group: "transport", keys: "^#Numpad4", display: "ctrl+win+kp4", action: "previous", fn: CmdPrev },
+    { group: "transport", keys: "^#Numpad5", display: "ctrl+win+kp5", action: "play / pause", fn: CmdToggle },
+    { group: "transport", keys: "^#Numpad0", display: "ctrl+win+kp0", action: "stop", fn: CmdStop },
+    { group: "transport", keys: "^#NumpadMult", display: "ctrl+win+kp*", action: "shuffle", fn: CmdShuffle },
+    { group: "transport", keys: "^#NumpadAdd", display: "ctrl+win+kp+", action: "repeat", fn: CmdRepeat },
+    { group: "transport", keys: "^!NumpadDot", display: "ctrl+alt+kp.", action: "mute", fn: CmdMute },
+    { group: "search", keys: "^#NumpadEnter", display: "ctrl+win+kpenter", action: "search tracks", fn: OpenSearch },
+    { group: "search", keys: "", display: "enter", action: "play selected (in search)" },
+    { group: "search", keys: "", display: "shift+enter", action: "queue selected next (in search)" },
+    { group: "search", keys: "", display: "up / down", action: "pick result (in search)" },
+    { group: "search", keys: "", display: "esc", action: "close search (in search)" },
+    { group: "bar + player", keys: "^#NumpadDiv", display: "ctrl+win+kp/", action: "show / hide bar", fn: ToggleBar },
+    { group: "bar + player", keys: "^#NumpadSub", display: "ctrl+win+kp-", action: "daemon status", fn: DaemonStatus },
+    { group: "bar + player", keys: "^!/", display: "ctrl+alt+/", action: "this keybinds list", fn: ToggleKeybinds },
+    { group: "semantic (ctrl+alt+win)", keys: "^!#Space", display: "ctrl+alt+win+space", action: "play / pause", fn: CmdToggle },
+    { group: "semantic (ctrl+alt+win)", keys: "^!#Left", display: "ctrl+alt+win+left", action: "previous", fn: CmdPrev },
+    { group: "semantic (ctrl+alt+win)", keys: "^!#Right", display: "ctrl+alt+win+right", action: "next", fn: CmdNext },
+    { group: "semantic (ctrl+alt+win)", keys: "^!#Up", display: "ctrl+alt+win+up", action: "volume up", fn: CmdVolUp },
+    { group: "semantic (ctrl+alt+win)", keys: "^!#Down", display: "ctrl+alt+win+down", action: "volume down", fn: CmdVolDown },
+    { group: "semantic (ctrl+alt+win)", keys: "^!#m", display: "ctrl+alt+win+m", action: "mute", fn: CmdMute },
+    { group: "semantic (ctrl+alt+win)", keys: "^!#f", display: "ctrl+alt+win+f", action: "search tracks", fn: OpenSearch },
+    { group: "semantic (ctrl+alt+win)", keys: "^!#h", display: "ctrl+alt+win+h", action: "show / hide bar", fn: ToggleBar },
+    { group: "semantic (ctrl+alt+win)", keys: "^!#p", display: "ctrl+alt+win+p", action: "daemon status", fn: DaemonStatus },
+]
+; keybind overrides: ini [keybinds] <slug>=<ahk keys>, e.g.
+; next=^#Numpad6. slugs: next previous toggle stop shuffle repeat
+; mute search bar daemon keybinds, semantic set prefixed sem-.
+SlugFor(b) {
+    sem := InStr(b.group, "semantic") ? "sem-" : ""
+    switch b.action {
+        case "next": return sem "next"
+        case "previous": return sem "previous"
+        case "play / pause": return sem "toggle"
+        case "stop": return sem "stop"
+        case "shuffle": return sem "shuffle"
+        case "repeat": return sem "repeat"
+        case "mute": return sem "mute"
+        case "search tracks": return sem "search"
+        case "show / hide bar": return sem "bar"
+        case "daemon status": return sem "daemon"
+        case "this keybinds list": return "keybinds"
+        case "volume up": return "sem-volume-up"
+        case "volume down": return "sem-volume-down"
+    }
+    return ""
+}
+for b in Binds {
+    if b.HasOwnProp("fn") {
+        slug := SlugFor(b)
+        override := (slug = "") ? "" : IniRead(INI, "keybinds", slug, "")
+        if (override != "") {
+            b.keys := override
+            b.display := override
+        }
+        Hotkey(b.keys, b.fn)
+    }
+}
 
 ; search-box keys, only while the edit has focus
 #HotIf WinActive("la.playa remote") && SearchFocused()
@@ -878,4 +829,9 @@ Enter::PlaySelected(false)
 Up::MoveSelection(-1)
 Down::MoveSelection(1)
 Escape::ToggleSearch(false)
+#HotIf
+
+; esc closes the keybinds popup
+#HotIf WinActive("la.playa keybinds")
+Escape::HideKeybinds()
 #HotIf

@@ -1,19 +1,35 @@
-; copy to laplaya-remote.ini only if you want to pre-seed settings.
-; normally the script creates it on first login. never commit the
-; real ini: it holds your oz session token.
+; copy to laplaya-remote.ini only to pre-seed settings; normally
+; the script creates it (first run prompts for base url + passcode).
+; never commit the real ini: it holds your session token.
+; every value here is overridable; env vars win over ini.
+[config]
+; player_base_url=https://tunes.casuconsulto.click  ; env LAPLAYA_BASE
+; session_id=desktop-daemon        ; env LAPLAYA_SESSION_ID
+; session_label=desktop-daemon     ; env LAPLAYA_SESSION_LABEL
+; session_class=desktop            ; env LAPLAYA_SESSION_CLASS
+; pipe_name=laplaya-daemon         ; local control pipe, env LAPLAYA_PIPE
+; cache_dir=                       ; default: beside the scripts
+; poll_ms=2000                     ; daemon api command poll
+; heartbeat_ms=5000                ; daemon now-playing heartbeat
+; cache_hours=24                   ; library cache refresh age
 [auth]
-; token=
+; token=                           ; written by login, 30-day
 [ui]
 ; layout=sleek        ; sleek anchored bar (default) or big buttons
-; anchor=bottom-right ; corners + edge-centers: bottom-right (default),
-;                     ; bottom-center (above taskbar), bottom-left,
-;                     ; top-*, right-center, left-center. alt-drag snaps.
+; anchor=bottom-right ; corners + edge-centers; alt-drag snaps
 ; always_on_top=1
 ; fade=1              ; semi-transparent until hovered (sleek only)
 ; idle_opacity=205    ; 0-255, lower is ghostlier
+; ui_poll_ms=1000     ; bar now-playing refresh (config section)
 ; x=                  ; last anchored position (informational)
 ; y=
 [player]
-; autolaunch=1        ; embedded app-mode player in background
+; autolaunch=1        ; start the daemon with the bar
+[keybinds]
+; key overrides, human format, e.g. next=ctrl+win+kp6
+; slugs: next previous toggle stop shuffle repeat mute search
+; bar daemon keybinds, semantic set: sem-next sem-previous
+; sem-toggle sem-mute sem-search sem-bar sem-daemon
+; sem-volume-up sem-volume-down
 [state]
 ; volume=0.8
