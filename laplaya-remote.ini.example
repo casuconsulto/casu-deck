@@ -5,11 +5,13 @@
 ; token=
 [ui]
 ; layout=sleek        ; sleek anchored bar (default) or big buttons
-; anchor=right        ; right / left / top / bottom screen edge
+; anchor=bottom-right ; corners + edge-centers: bottom-right (default),
+;                     ; bottom-center (above taskbar), bottom-left,
+;                     ; top-*, right-center, left-center. alt-drag snaps.
 ; always_on_top=1
 ; fade=1              ; semi-transparent until hovered (sleek only)
 ; idle_opacity=205    ; 0-255, lower is ghostlier
-; x=                  ; saved bar position; delete to re-anchor
+; x=                  ; last anchored position (informational)
 ; y=
 [player]
 ; autolaunch=1        ; embedded app-mode player in background

@@ -27,16 +27,21 @@ background so no browser tab has to stay open.
 
 ## the bar
 
-borderless, always on top, anchored to the right edge of the screen
-(vertically centered), semi-transparent until you hover it. prev,
+borderless, always on top, anchored bottom-right just above the
+taskbar by default, semi-transparent until you hover it. prev,
 play/pause, next, now-playing, volume, find -- that's the whole
-face. drag it by its background and it snaps to the nearest edge
-and remembers where it lives. right-click for stop/shuffle/repeat/
-mute, anchor edge, always-on-top, hide, exit. ctrl+win+kp/ hides
-and shows it; keybinds and tray keep working while hidden.
+face. to move it, alt-drag its background: a ghost previews the
+nearest anchor (4 corners + 4 edge-centers, bottom-center over the
+taskbar included) and it snaps there on release. anchored locations
+only, never free-floating, and plain drag does nothing so it cannot
+be knocked loose. right-click for stop/shuffle/repeat/mute, anchor,
+always-on-top, hide, exit. ctrl+win+kp/ hides and shows it;
+keybinds and tray keep working while hidden.
 
 ini knobs (`laplaya-remote.ini`, `[ui]`): `layout=sleek|big` (big is
-the old big-button window), `anchor=right|left|top|bottom`,
+the old big-button window),
+`anchor=bottom-right|bottom-center|bottom-left|top-right|top-center|top-left|right-center|left-center`
+(old `right|left|top|bottom` still read as the edge-centers),
 `always_on_top=1`, `fade=1`, `idle_opacity=205`. tray menu changes
 anchor and always-on-top live; layout needs a restart.
 
