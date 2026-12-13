@@ -169,6 +169,10 @@ fn write_status(cfg: &Config, st: &State) {
         "volume": st.volume, "muted": st.muted,
         "shuffle": st.shuffle, "repeat": st.repeat,
         "queue_position": st.index + 1, "queue_total": st.queue.len(),
+        "queue": st.queue.iter().take(100).map(|t| json!({
+            "id": t.id, "title": t.title, "artist": t.artist
+        })).collect::<Vec<_>>(),
+        "index": st.index,
         "updated_at": iso_now(),
     });
     let _ = std::fs::write(
@@ -188,7 +192,14 @@ pub fn run(cfg: Config) -> i32 {
             let listener = match std::net::TcpListener::bind(("127.0.0.1", port)) {
                 Ok(l) => l,
                 Err(e) => {
-                    eprintln!("control port {port} busy (daemon already running?): {e}");
+                    // gui-subsystem exe: no console, log file only
+                    crate::diag::log_line(
+                        &std::env::current_exe()
+                            .ok()
+                            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+                            .unwrap_or_else(|| std::path::PathBuf::from(".")),
+                        &format!("control port {port} busy (daemon already running?): {e}"),
+                    );
                     std::process::exit(1);
                 }
             };

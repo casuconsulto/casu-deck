@@ -114,38 +114,3 @@ pub fn run(cfg: &Config, args: &[String]) -> i32 {
     }
 }
 
-pub fn tui(cfg: &Config) -> i32 {
-    // minimal line tui: status + single-letter commands.
-    // if this feels clumsy, the protocol is wrong (oz, dec 13).
-    println!("laplaya tui -- p play/pause  n next  b prev  s stop  q quit  /query search");
-    let stdin = std::io::stdin();
-    for line in stdin.lock().lines() {
-        let Ok(line) = line else { break };
-        let line = line.trim();
-        match line {
-            "q" => break,
-            "p" => { send_local(cfg, "toggle", json!({})); }
-            "n" => { send_local(cfg, "next", json!({})); }
-            "b" => { send_local(cfg, "prev", json!({})); }
-            "s" => { send_local(cfg, "stop", json!({})); }
-            _ if line.starts_with('/') => {
-                let tracks = load_library(cfg, false);
-                for t in filter_library(&tracks, &line[1..], 20) {
-                    println!("{}  {} -- {}", t.id, t.title, t.artist);
-                }
-                continue;
-            }
-            _ => {}
-        }
-        let s = status(cfg);
-        println!(
-            "{} {} -- {} [{}/{}]",
-            if s["is_playing"].as_bool().unwrap_or(false) { ">" } else { "||" },
-            s["title"].as_str().unwrap_or(""),
-            s["artist"].as_str().unwrap_or(""),
-            s["queue_position"],
-            s["queue_total"]
-        );
-    }
-    0
-}
