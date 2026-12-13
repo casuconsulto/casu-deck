@@ -4,6 +4,14 @@
 [auth]
 ; token=
 [ui]
+; layout=sleek        ; sleek anchored bar (default) or big buttons
+; anchor=right        ; right / left / top / bottom screen edge
 ; always_on_top=1
+; fade=1              ; semi-transparent until hovered (sleek only)
+; idle_opacity=205    ; 0-255, lower is ghostlier
+; x=                  ; saved bar position; delete to re-anchor
+; y=
+[player]
+; autolaunch=1        ; embedded app-mode player in background
 [state]
 ; volume=0.8

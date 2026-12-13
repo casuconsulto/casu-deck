@@ -46,6 +46,31 @@ class TestScript(unittest.TestCase):
         # token comes from the ini / login, never a literal
         self.assertIn('IniRead(INI, "auth", "token"', SCRIPT)
 
+    def test_show_hide_binds(self):
+        for bind in ["^#NumpadDiv", "^!#h"]:
+            self.assertIn(bind + "::ToggleBar()", SCRIPT, bind)
+
+    def test_sleek_bar(self):
+        # borderless anchored bar is the default; big stays an option
+        for frag in ['"layout", "sleek"', '"anchor", "right"',
+                     "-Caption +ToolWindow", "MonitorGetWorkArea",
+                     "WinSetTransparent", "idle_opacity",
+                     "0x0232", "BuildBig()", "BuildSleek()"]:
+            self.assertIn(frag, SCRIPT, frag)
+
+    def test_embedded_player(self):
+        for bind in ["^#NumpadSub", "^!#p"]:
+            self.assertIn(bind + "::TogglePlayer()", SCRIPT, bind)
+        for frag in ["--app=", "--user-data-dir=", "msedge.exe",
+                     "chrome.exe", '"autolaunch", "1"',
+                     "WinHide(PlayerHwnd)", "PlayerWatchdog"]:
+            self.assertIn(frag, SCRIPT, frag)
+
+    def test_startup_toggle(self):
+        for frag in ["FileCreateShortcut", "A_Startup",
+                     '"start with windows"']:
+            self.assertIn(frag, SCRIPT, frag)
+
     def test_search_keys(self):
         for frag in ["PlaySelected(false)", "PlaySelected(true)",
                      "MoveSelection(-1)", "MoveSelection(1)"]:
