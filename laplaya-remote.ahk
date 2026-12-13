@@ -12,10 +12,12 @@
 ; cached copy of /data.json locally; there is no search api.
 ;
 ; the bar (default layout): borderless, always on top, anchored to a
-; screen edge (right, vertically centered, unless ini says otherwise),
-; semi-transparent until hovered. drag it by its background/title;
-; it snaps to the nearest edge on release and remembers where it
-; lives. right-click it for stop/shuffle/repeat/mute/anchor/hide.
+; screen corner/edge (bottom-right, above the taskbar, by default),
+; semi-transparent until hovered. alt-drag it by its background/title
+; to reposition: a ghost previews the nearest edge/corner anchor and
+; it snaps there on release -- anchored locations only, never free-
+; floating, and plain drag does nothing so it can't be knocked loose.
+; right-click it for stop/shuffle/repeat/mute/anchor/hide.
 ; layout=big in the ini brings back the big-button window.
 ;
 ; keybinds (global):
@@ -43,7 +45,11 @@ global CACHE := A_ScriptDir "\data-cache.json"
 global Token := IniRead(INI, "auth", "token", "")
 global Volume := Float(IniRead(INI, "state", "volume", "0.8"))
 global Layout := StrLower(IniRead(INI, "ui", "layout", "sleek"))
-global Anchor := StrLower(IniRead(INI, "ui", "anchor", "right"))
+global AnchorList := ["bottom-right", "bottom-center", "bottom-left",
+    "top-right", "top-center", "top-left",
+    "right-center", "left-center"]
+global Anchor := NormalizeAnchor(
+    StrLower(IniRead(INI, "ui", "anchor", "bottom-right")))
 global AlwaysTop := IniRead(INI, "ui", "always_on_top", "1") = "1"
 global Fade := IniRead(INI, "ui", "fade", "1") = "1"
 global IdleOpacity := Integer(IniRead(INI, "ui", "idle_opacity", "205"))
@@ -57,6 +63,26 @@ global Library := []          ; [{id, title, artist, hay}]
 global Results := []          ; parallel to the listbox rows
 global SearchOpen := false
 global IsPlaying := false
+
+HasVal(arr, val) {
+    for v in arr {
+        if (v = val)
+            return true
+    }
+    return false
+}
+
+; old ini values (right/left/top/bottom) mean the edge centers;
+; bottom-center sits horizontally centered just above the taskbar
+NormalizeAnchor(a) {
+    switch a {
+        case "right": return "right-center"
+        case "left": return "left-center"
+        case "top": return "top-center"
+        case "bottom": return "bottom-center"
+    }
+    return HasVal(AnchorList, a) ? a : "bottom-right"
+}
 
 ; ---------------------------------------------------------------- http
 
@@ -190,6 +216,41 @@ CmdVolume(delta) {
 CmdVolUp(*) => CmdVolume(0.05)
 CmdVolDown(*) => CmdVolume(-0.05)
 
+; ---------------------------------------------------------------- menus
+; built before the gui on purpose: PlaceBar -> AnchorBar ->
+; RefreshAnchorChecks runs at first show, and an unassigned
+; AnchorMenu there is exactly the crash oz hit on first launch.
+; every top-level global assignment stays above Win.Show().
+
+global AnchorMenu := Menu()
+for edge in AnchorList
+    AnchorMenu.Add(edge, MakeAnchorFn(edge))
+MakeAnchorFn(edge) => (*) => AnchorBar(edge)
+
+global BarMenu := Menu()
+BarMenu.Add("stop", CmdStop)
+BarMenu.Add("shuffle", CmdShuffle)
+BarMenu.Add("repeat", CmdRepeat)
+BarMenu.Add("mute", CmdMute)
+BarMenu.Add()
+BarMenu.Add("anchor", AnchorMenu)
+BarMenu.Add("always on top", (*) => ToggleAlwaysTop())
+BarMenu.Add("player window (ctrl+win+kp-)", TogglePlayer)
+BarMenu.Add("hide bar (ctrl+win+kp/)", ToggleBar)
+BarMenu.Add()
+BarMenu.Add("exit", (*) => ExitApp())
+
+RefreshAnchorChecks() {
+    if !IsSet(AnchorMenu)
+        return
+    for edge in AnchorList {
+        if (edge = Anchor)
+            AnchorMenu.Check(edge)
+        else
+            AnchorMenu.Uncheck(edge)
+    }
+}
+
 ; ---------------------------------------------------------------- gui
 
 global Win := Gui(, "la.playa remote")
@@ -201,6 +262,10 @@ global PlayBtn := ""
 global SearchEdit := ""
 global SearchList := ""
 global SearchHint := ""
+global Dragging := false
+; snap preview shown while alt-dragging: click-through, translucent
+global Ghost := Gui("+ToolWindow -Caption +AlwaysOnTop +E0x20 +Border")
+Ghost.BackColor := "00E5FF"
 
 Btn(label, fn, opts := "") {
     b := Win.AddButton(opts, label)
@@ -311,32 +376,46 @@ WorkArea(&l, &t, &r, &b) {
 }
 
 PlaceBar() {
-    global SavedX, SavedY
-    if (SavedX != "" && SavedY != "") {
-        Win.Move(Integer(SavedX), Integer(SavedY))
-        return
-    }
+    ; anchored locations only -- a saved free-floating position from
+    ; an older version is ignored, the anchor is the position
     AnchorBar(Anchor, false)
+}
+
+; top-left for an anchor, inside the work area (above the taskbar):
+; 4 corners + 4 edge-centers, bottom-center included
+AnchorPos(edge, w, h, &x, &y) {
+    WorkArea(&l, &t, &r, &b)
+    switch NormalizeAnchor(edge) {
+        case "bottom-right": x := r - w, y := b - h
+        case "bottom-left": x := l, y := b - h
+        case "bottom-center": x := l + (r - l - w) // 2, y := b - h
+        case "top-right": x := r - w, y := t
+        case "top-left": x := l, y := t
+        case "top-center": x := l + (r - l - w) // 2, y := t
+        case "left-center": x := l, y := t + (b - t - h) // 2
+        default: x := r - w, y := t + (b - t - h) // 2 ; right-center
+    }
+}
+
+NearestAnchor(w, h, curX, curY) {
+    nearest := "bottom-right", best := -1
+    for edge in AnchorList {
+        AnchorPos(edge, w, h, &x, &y)
+        d := (x - curX) ** 2 + (y - curY) ** 2
+        if (best < 0 || d < best)
+            best := d, nearest := edge
+    }
+    return nearest
 }
 
 AnchorBar(edge, save := true) {
     global Anchor
-    Anchor := edge
-    WorkArea(&l, &t, &r, &b)
+    Anchor := NormalizeAnchor(edge)
     WinGetPos(, , &w, &h, Win.Hwnd)
-    switch edge {
-        case "left":
-            x := l, y := t + (b - t - h) // 2
-        case "top":
-            x := l + (r - l - w) // 2, y := t
-        case "bottom":
-            x := l + (r - l - w) // 2, y := b - h
-        default: ; right
-            x := r - w, y := t + (b - t - h) // 2
-    }
+    AnchorPos(Anchor, w, h, &x, &y)
     Win.Move(x, y)
     if (save) {
-        IniWrite(edge, INI, "ui", "anchor")
+        IniWrite(Anchor, INI, "ui", "anchor")
         SavePos()
     }
     RefreshAnchorChecks()
@@ -350,51 +429,52 @@ SavePos() {
     IniWrite(y, INI, "ui", "y")
 }
 
-; drag by background/title: pretend the caption was grabbed
+; reposition by alt-drag only, and only to an anchored location.
+; plain drag does nothing: the bar cannot be knocked loose.
 OnMessage(0x0201, DragStart) ; WM_LBUTTONDOWN
 DragStart(wParam, lParam, msg, hwnd) {
-    if (Layout = "big" || hwnd != Win.Hwnd)
+    global Dragging
+    if (Layout = "big")
         return
+    if (hwnd != Win.Hwnd && (NowTitle = "" || hwnd != NowTitle.Hwnd))
+        return
+    if !GetKeyState("Alt", "P")
+        return
+    Dragging := true
+    SetTimer(GhostTick, 50)
     DllCall("ReleaseCapture")
     SendMessage(0x00A1, 2, 0, , Win.Hwnd) ; WM_NCLBUTTONDOWN, HTCAPTION
 }
 
-; after a drag, snap to the nearest work-area edge if close
+; ghost preview of the anchor the bar will snap to
+GhostTick() {
+    if !Dragging {
+        SetTimer(GhostTick, 0)
+        Ghost.Hide()
+        return
+    }
+    WinGetPos(&x, &y, &w, &h, Win.Hwnd)
+    AnchorPos(NearestAnchor(w, h, x, y), w, h, &gx, &gy)
+    Ghost.Show("x" gx " y" gy " w" w " h" h " NoActivate")
+    WinSetTransparent(70, Ghost.Hwnd)
+}
+
 OnMessage(0x0232, DragEnd) ; WM_EXITSIZEMOVE
 DragEnd(wParam, lParam, msg, hwnd) {
-    global Anchor
+    global Dragging
     if (hwnd != Win.Hwnd)
         return
     if (Layout = "big") {
         SavePos()
         return
     }
-    WorkArea(&l, &t, &r, &b)
+    if !Dragging
+        return
+    Dragging := false
+    SetTimer(GhostTick, 0)
+    Ghost.Hide()
     WinGetPos(&x, &y, &w, &h, Win.Hwnd)
-    snap := 28
-    dists := Map("left", x - l, "right", r - (x + w),
-                 "top", y - t, "bottom", b - (y + h))
-    nearest := "", best := 99999
-    for edge, d in dists {
-        if (d < best)
-            best := d, nearest := edge
-    }
-    if (best <= snap) {
-        switch nearest {
-            case "left": x := l
-            case "right": x := r - w
-            case "top": y := t
-            case "bottom": y := b - h
-        }
-        Anchor := nearest
-        IniWrite(nearest, INI, "ui", "anchor")
-        RefreshAnchorChecks()
-    }
-    ; never park partly offscreen
-    x := Max(l, Min(r - w, x))
-    y := Max(t, Min(b - h, y))
-    Win.Move(x, y)
-    SavePos()
+    AnchorBar(NearestAnchor(w, h, x, y))
 }
 
 ; semi-transparent until hovered (sleek only, ini fade=0 disables)
@@ -533,35 +613,6 @@ RefreshStartupCheck() {
         A_TrayMenu.Uncheck("start with windows")
 }
 
-; ---------------------------------------------------------------- menus
-
-global AnchorMenu := Menu()
-for edge in ["right", "left", "top", "bottom"]
-    AnchorMenu.Add(edge, MakeAnchorFn(edge))
-MakeAnchorFn(edge) => (*) => AnchorBar(edge)
-
-global BarMenu := Menu()
-BarMenu.Add("stop", CmdStop)
-BarMenu.Add("shuffle", CmdShuffle)
-BarMenu.Add("repeat", CmdRepeat)
-BarMenu.Add("mute", CmdMute)
-BarMenu.Add()
-BarMenu.Add("anchor", AnchorMenu)
-BarMenu.Add("always on top", (*) => ToggleAlwaysTop())
-BarMenu.Add("player window (ctrl+win+kp-)", TogglePlayer)
-BarMenu.Add("hide bar (ctrl+win+kp/)", ToggleBar)
-BarMenu.Add()
-BarMenu.Add("exit", (*) => ExitApp())
-
-RefreshAnchorChecks() {
-    for edge in ["right", "left", "top", "bottom"] {
-        if (edge = Anchor)
-            AnchorMenu.Check(edge)
-        else
-            AnchorMenu.Uncheck(edge)
-    }
-}
-
 ; ---------------------------------------------------------------- search
 
 ToggleSearch(show := "") {
@@ -571,6 +622,8 @@ ToggleSearch(show := "") {
     SearchList.Visible := SearchOpen
     SearchHint.Visible := SearchOpen
     Win.Show("AutoSize")
+    if (Layout != "big")
+        AnchorBar(Anchor, false) ; re-seat: height changed, anchor holds
     if (SearchOpen) {
         EnsureLibrary()
         SearchEdit.Focus()

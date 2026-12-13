@@ -5,6 +5,7 @@ that can be checked from anywhere: ascii purity, the full keybind
 set, the right endpoints, and no baked-in credential.
 """
 import pathlib
+import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -52,7 +53,7 @@ class TestScript(unittest.TestCase):
 
     def test_sleek_bar(self):
         # borderless anchored bar is the default; big stays an option
-        for frag in ['"layout", "sleek"', '"anchor", "right"',
+        for frag in ['"layout", "sleek"', '"anchor", "bottom-right"',
                      "-Caption +ToolWindow", "MonitorGetWorkArea",
                      "WinSetTransparent", "idle_opacity",
                      "0x0232", "BuildBig()", "BuildSleek()"]:
@@ -74,6 +75,38 @@ class TestScript(unittest.TestCase):
     def test_search_keys(self):
         for frag in ["PlaySelected(false)", "PlaySelected(true)",
                      "MoveSelection(-1)", "MoveSelection(1)"]:
+            self.assertIn(frag, SCRIPT, frag)
+
+
+
+class TestAnchorAndGlobals(unittest.TestCase):
+    def test_globals_assigned_before_first_show(self):
+        # oz first-launch crash: PlaceBar -> AnchorBar ->
+        # RefreshAnchorChecks read AnchorMenu before it was built.
+        # every top-level global assignment must precede Win.Show().
+        show = SCRIPT.index('Win.Show("AutoSize NoActivate")')
+        for m in re.finditer(r"^global (\w+) :=", SCRIPT, re.M):
+            self.assertLess(m.start(), show, m.group(1))
+
+    def test_anchor_menu_built_before_placebar(self):
+        self.assertLess(SCRIPT.index("global AnchorMenu :="),
+                        SCRIPT.index("PlaceBar()"))
+        self.assertIn("IsSet(AnchorMenu)", SCRIPT)
+
+    def test_corner_and_edge_center_anchors(self):
+        for a in ["bottom-right", "bottom-center", "bottom-left",
+                  "top-right", "top-center", "top-left",
+                  "right-center", "left-center"]:
+            self.assertIn('"' + a + '"', SCRIPT, a)
+        # bottom anchors sit on the work-area floor (above taskbar)
+        self.assertIn('"bottom-center": x := l + (r - l - w) // 2, y := b - h',
+                      SCRIPT)
+        # old ini values still normalize
+        self.assertIn('case "bottom": return "bottom-center"', SCRIPT)
+
+    def test_alt_drag_only_snap_anchor(self):
+        for frag in ['GetKeyState("Alt", "P")', "NearestAnchor",
+                     "GhostTick", "AnchorBar(NearestAnchor(w, h, x, y))"]:
             self.assertIn(frag, SCRIPT, frag)
 
 
