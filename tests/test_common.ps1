@@ -35,5 +35,20 @@ if ($n -eq 2 -or $n -lt 0 -or $n -ge 5) {
     Write-Output "FAIL shuffle avoids current: $n"; $script:Failures++
 } else { Write-Output 'ok shuffle avoids current' }
 
+$b = Get-DerivedBases '' 'https://x.example/'
+Assert-Eq $b.web 'https://x.example' 'derive web kept'
+Assert-Eq $b.api 'https://x.example/api/player' 'derive api from web'
+foreach ($given in @('https://api.example','https://api.example/api','https://api.example/api/player/')) {
+    $b = Get-DerivedBases $given ''
+    Assert-Eq $b.api 'https://api.example/api/player' "api base form $given"
+    Assert-Eq $b.web 'https://api.example' "web from api $given"
+}
+$b = Get-DerivedBases 'https://api.example/player' ''
+Assert-Eq $b.api 'https://api.example/player' 'api-host root form'
+Assert-Eq $b.web 'https://api.example' 'web from api-host root'
+$b = Get-DerivedBases 'https://api.example' 'https://x.example'
+Assert-Eq $b.api 'https://api.example/api/player' 'both set api wins'
+Assert-Eq $b.web 'https://x.example' 'both set web kept'
+
 if ($script:Failures -gt 0) { exit 1 }
 Write-Output 'all common tests passed'

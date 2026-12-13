@@ -67,7 +67,8 @@ flac/ogg/opus codec-dependent. library verified 1854/1854 mp3
 ## config
 
 all deployment values config: ini [config] + env override,
-defaults oz's instance. player_base_url, session id/label/
+defaults oz's instance. api_base_url (primary, base serving the api) /
+player_base_url (web, api derived <web>/api/player), session id/label/
 class, pipe name, cache dir, poll/heartbeat/cache intervals;
 bar layout/anchor/poll and keybind overrides in ini. first run
 prompts base url + passcode. see readme config table.

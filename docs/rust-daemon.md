@@ -35,10 +35,11 @@ would remove the sync; future option, not now.
 
 ## config
 
-env wins, then ini [config], then default. player_base_url,
+env wins, then ini [config], then default. api_base_url / player_base_url,
 session_id/label/class, cache_dir, poll_ms, heartbeat_ms,
 cache_hours, control_port; [auth] token; [ui] anchor.
-self-host: set player_base_url, run `laplaya auth`, done.
+self-host: set api_base_url (or player_base_url, api derived
+as <web>/api/player), run `laplaya auth`, done.
 passcode never saved, never in argv.
 
 ## build

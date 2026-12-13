@@ -124,12 +124,16 @@ function Do-Login {
 }
 
 # first run: base url + passcode, written to ini config
-if (-not (Read-IniValue 'config' 'player_base_url')) {
-    $url = Show-Prompt 'laplaya setup' 'la.playa base url:' `
+if (-not (Read-IniValue 'config' 'api_base_url') -and
+    -not (Read-IniValue 'config' 'player_base_url')) {
+    $url = Show-Prompt 'laplaya setup' `
+        'la.playa api base url (web url works too, api is derived):' `
         'https://tunes.casuconsulto.click' $false
     if (-not $url) { $url = 'https://tunes.casuconsulto.click' }
-    Write-IniValue 'config' 'player_base_url' $url
-    $script:LaplayaBase = $url.TrimEnd('/')
+    Write-IniValue 'config' 'api_base_url' $url
+    $bases = Get-DerivedBases $url ''
+    $script:LaplayaBase = $bases.web
+    $script:LaplayaApi = $bases.api
 }
 if (-not (Get-OzToken)) { [void](Do-Login) }
 

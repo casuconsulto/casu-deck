@@ -1,9 +1,17 @@
 ; copy to laplaya-remote.ini only to pre-seed settings; normally
-; the script creates it (first run prompts for base url + passcode).
+; the script creates it (first run prompts for api base url + passcode).
 ; never commit the real ini: it holds your session token.
 ; every value here is overridable; env vars win over ini.
 [config]
+; api_base_url=https://tunes.casuconsulto.click  ; env LAPLAYA_API_BASE
+;   primary: base serving the la.playa api. origin, origin/api,
+;   origin/api/player, or api-host root (https://api.example/player)
+;   all accepted. when the api moves to its own host this is the
+;   one to set.
 ; player_base_url=https://tunes.casuconsulto.click  ; env LAPLAYA_BASE
+;   web installation url; api derived as <web>/api/player.
+;   set both when api and web live on different hosts (web is
+;   still used for /data.json library sync).
 ; session_id=desktop-daemon        ; env LAPLAYA_SESSION_ID
 ; session_label=desktop-daemon     ; env LAPLAYA_SESSION_LABEL
 ; session_class=desktop            ; env LAPLAYA_SESSION_CLASS

@@ -74,7 +74,10 @@ pub fn iso_now() -> String {
 }
 
 pub fn api(cfg: &Config, method: &str, path: &str, body: Option<Value>) -> (u16, Value) {
-    let url = format!("{}{}", cfg.base, path);
+    // path is written /api/player/...; cfg.api is the resolved
+    // api root (derived from web base, or api_base_url primary)
+    let suffix = path.strip_prefix("/api/player").unwrap_or(path);
+    let url = format!("{}{}", cfg.api, suffix);
     let req = ureq::request(method, &url).timeout(Duration::from_secs(15));
     let resp = match body {
         Some(b) => req.send_json(b),

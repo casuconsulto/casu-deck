@@ -1,7 +1,10 @@
 //! config: same ini + env keys as the powershell form, so an
 //! existing laplaya-remote.ini just works. env wins, then ini
 //! [config], then default. nothing deployment-specific hardcoded
-//! beyond defaults; self-hosters fill in player_base_url + token.
+//! beyond defaults; self-hosters fill in api_base_url (primary:
+//! the base serving the la.playa api) or player_base_url (the web
+//! installation; api derived as <web>/api/player) + token. they
+//! differ when the api lives on a separate host from the web ui.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -9,7 +12,8 @@ use std::path::PathBuf;
 #[derive(Debug, Clone)]
 pub struct Config {
     pub dir: PathBuf,
-    pub base: String,
+    pub base: String, // web base (data.json, links)
+    pub api: String,  // api root, ends /api/player
     pub token: String,
     pub cache_dir: PathBuf,
     pub session_id: String,
@@ -42,6 +46,44 @@ pub fn parse_ini(text: &str) -> HashMap<(String, String), String> {
         }
     }
     out
+}
+
+/// resolve (web_base, api_root) from the two config forms.
+/// api_base_url is primary: it names the base serving the api and
+/// may be given as origin, origin/api, or origin/api/player.
+/// player_base_url is the web installation; api is derived as
+/// <web>/api/player. when only api_base_url is set, web base is
+/// derived by stripping a trailing /api/player or /api.
+pub fn derive_bases(api_base: &str, player_base: &str) -> (String, String) {
+    let api_base = api_base.trim().trim_end_matches('/');
+    let player_base = player_base.trim().trim_end_matches('/');
+    if !api_base.is_empty() {
+        let api = if api_base.ends_with("/player") {
+            // already an api root: .../api/player or api-host form
+            // like https://api.example/player (api-box migration)
+            api_base.to_string()
+        } else if api_base.ends_with("/api") {
+            format!("{api_base}/player")
+        } else {
+            format!("{api_base}/api/player")
+        };
+        let web = if !player_base.is_empty() {
+            player_base.to_string()
+        } else {
+            api.trim_end_matches("/api/player")
+                .trim_end_matches("/player")
+                .to_string()
+        };
+        (web, api)
+    } else {
+        let web = if player_base.is_empty() {
+            "https://tunes.casuconsulto.click".to_string()
+        } else {
+            player_base.to_string()
+        };
+        let api = format!("{web}/api/player");
+        (web, api)
+    }
 }
 
 impl Config {
@@ -84,14 +126,13 @@ impl Config {
                 PathBuf::from(c)
             }
         };
+        let (base, api) = derive_bases(
+            &get("LAPLAYA_API_BASE", "api_base_url", ""),
+            &get("LAPLAYA_BASE", "player_base_url", ""),
+        );
         Config {
-            base: get(
-                "LAPLAYA_BASE",
-                "player_base_url",
-                "https://tunes.casuconsulto.click",
-            )
-            .trim_end_matches('/')
-            .to_string(),
+            base,
+            api,
             token: std::env::var("LAPLAYA_TOKEN").unwrap_or_else(|_| {
                 ini.get(&("auth".into(), "token".into()))
                     .cloned()
@@ -159,6 +200,31 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn derive_api_from_web() {
+        let (web, api) = derive_bases("", "https://x.example/");
+        assert_eq!(web, "https://x.example");
+        assert_eq!(api, "https://x.example/api/player");
+    }
+    #[test]
+    fn api_base_primary_forms() {
+        for given in ["https://api.example", "https://api.example/api", "https://api.example/api/player/"] {
+            let (web, api) = derive_bases(given, "");
+            assert_eq!(api, "https://api.example/api/player", "{given}");
+            assert_eq!(web, "https://api.example", "{given}");
+        }
+        // api-box form: root is /player on the api host
+        let (web, api) = derive_bases("https://api.example/player", "");
+        assert_eq!(api, "https://api.example/player");
+        assert_eq!(web, "https://api.example");
+        // both set: api on separate host, web kept for data.json
+        let (web, api) = derive_bases("https://api.example", "https://x.example");
+        assert_eq!(web, "https://x.example");
+        assert_eq!(api, "https://api.example/api/player");
+        // neither: default instance
+        let (web, api) = derive_bases("", "");
+        assert_eq!(api, format!("{web}/api/player"));
+    }
     #[test]
     fn ini_parse() {
         let m = parse_ini("[config]\nplayer_base_url=https://x.example\n; comment\n[auth]\ntoken=abc\n");

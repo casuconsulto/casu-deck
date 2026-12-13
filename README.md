@@ -83,7 +83,8 @@ is overridable in `laplaya-remote.ini` `[config]` (env wins):
 
 | ini key | env | default | what |
 |---|---|---|---|
-| player_base_url | LAPLAYA_BASE | https://tunes.casuconsulto.click | your la.playa origin |
+| api_base_url | LAPLAYA_API_BASE | https://tunes.casuconsulto.click | base serving the la.playa api (primary) |
+| player_base_url | LAPLAYA_BASE | (derived) | web installation url; api derived as `<web>/api/player` |
 | session_id | LAPLAYA_SESSION_ID | desktop-daemon | device session id |
 | session_label | LAPLAYA_SESSION_LABEL | desktop-daemon | label in session lists |
 | session_class | LAPLAYA_SESSION_CLASS | desktop | command target class |
@@ -103,8 +104,14 @@ server side, your instance needs the player api this speaks:
 polls with `sid`/`class`/`label` to register its session),
 `POST /api/player/now` (heartbeat), `POST /api/player/play`
 (play counting), and `/data.json` (library with audio urls).
-that's the ozmos343/player api; point `player_base_url` at your
-deployment and the daemon is yours.
+that's the ozmos343/player api; point `api_base_url` at the base
+serving it and the daemon is yours. `api_base_url` accepts an
+origin, `origin/api`, `origin/api/player`, or an api-host root
+like `https://api.example/player`. if you only know the web
+installation url, set `player_base_url` instead and the api is
+derived as `<web>/api/player`. set both when api and web live on
+different hosts: api calls go to `api_base_url`, library sync
+(`/data.json`) still comes from the web base.
 
 ## tests
 

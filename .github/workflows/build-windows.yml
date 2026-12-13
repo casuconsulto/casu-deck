@@ -1,0 +1,67 @@
+name: build-windows
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "rust/**"
+      - ".github/workflows/build-windows.yml"
+      - "laplaya-remote.ini.example"
+      - "README.md"
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "rust/**"
+      - ".github/workflows/build-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: test
+        run: cargo test --release --features ui
+
+      - name: build
+        run: cargo build --release --features ui
+
+      - name: stage artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/laplaya.exe dist/
+          Copy-Item ../laplaya-remote.ini.example dist/
+          Copy-Item ../README.md dist/
+          Get-Item dist/laplaya.exe | Select-Object Name, Length
+
+      - name: upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: laplaya-windows
+          path: rust/dist/
+          if-no-files-found: error
+
+      - name: release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            rust/dist/laplaya.exe
+            rust/dist/laplaya-remote.ini.example
+            rust/dist/README.md

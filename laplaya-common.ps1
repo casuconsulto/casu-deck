@@ -8,7 +8,9 @@
 # no hardcoded deployment values: every knob below is config --
 # env override wins, then laplaya-remote.ini [config], then the
 # default. defaults point at oz's instance so it works out of the
-# box; self-hosters set player_base_url (first run prompts) and
+# box; self-hosters set api_base_url (primary: base serving the
+# api) or player_base_url (web installation, api derived as
+# <web>/api/player; first run prompts) and
 # whatever else they like. see readme config table.
 $script:LaplayaDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $script:LaplayaDir) { $script:LaplayaDir = (Get-Location).Path }
@@ -74,8 +76,32 @@ function Get-ConfigInt($envName, $key, $default) {
     return $default
 }
 
-$script:LaplayaBase = (Get-Config 'LAPLAYA_BASE' 'player_base_url' `
-    'https://tunes.casuconsulto.click').TrimEnd('/')
+# resolve (web base, api root). api_base_url is primary and may
+# be origin, origin/api, origin/api/player, or an api-host root
+# like https://api.example/player. player_base_url is the web
+# installation; api derived as <web>/api/player. they differ
+# when the api lives on a separate host from the web ui.
+function Get-DerivedBases($apiBase, $playerBase) {
+    $apiBase = "$apiBase".Trim().TrimEnd('/')
+    $playerBase = "$playerBase".Trim().TrimEnd('/')
+    if ($apiBase) {
+        if ($apiBase.EndsWith('/player')) { $api = $apiBase }
+        elseif ($apiBase.EndsWith('/api')) { $api = "$apiBase/player" }
+        else { $api = "$apiBase/api/player" }
+        $web = $playerBase
+        if (-not $web) {
+            $web = $api -replace '/api/player$', '' -replace '/player$', ''
+        }
+        return @{ web = $web; api = $api }
+    }
+    $web = $playerBase
+    if (-not $web) { $web = 'https://tunes.casuconsulto.click' }
+    return @{ web = $web; api = "$web/api/player" }
+}
+$bases = Get-DerivedBases (Get-Config 'LAPLAYA_API_BASE' 'api_base_url' '') `
+    (Get-Config 'LAPLAYA_BASE' 'player_base_url' '')
+$script:LaplayaBase = $bases.web
+$script:LaplayaApi = $bases.api
 $script:CacheDir = Get-Config 'LAPLAYA_CACHE_DIR' 'cache_dir' $script:LaplayaDir
 $script:LaplayaCache = Join-Path $script:CacheDir 'data-cache.json'
 $script:LaplayaStatus = Join-Path $script:CacheDir 'laplaya-status.json'
@@ -94,7 +120,7 @@ $script:CacheHours = Get-ConfigInt 'LAPLAYA_CACHE_HOURS' 'cache_hours' 24
 function Invoke-Api($method, $path, $body) {
     $params = @{
         Method = $method
-        Uri = "$script:LaplayaBase$path"
+        Uri = "$script:LaplayaApi$($path -replace '^/api/player', '')"
         TimeoutSec = 10
         UseBasicParsing = $true
     }
