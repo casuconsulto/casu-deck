@@ -6,7 +6,10 @@ an editor; the `.bat` is the front door.)
 a desktop daemon + remote for [la.playa](https://tunes.casuconsulto.click)
 that lives on your windows machine, because reaching for the browser
 tab to skip a song is a tiny tragedy repeated forty times a day.
-no browser window at all: a powershell daemon is the desktop
+no browser window at all. **rust version in `rust/`** (native
+single binary: daemon/ui/tui/driver, crossfade + eq) is the
+future; the powershell form below is the interim that runs
+today. a powershell daemon is the desktop
 session, plays audio locally through windows' own media engine,
 and a wpf bar + global hotkeys drive it. zero installs --
 powershell, wpf, and the playback engine ship with windows.

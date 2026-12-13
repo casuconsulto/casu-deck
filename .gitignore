@@ -9,3 +9,4 @@ data-cache.json
 laplaya-status.json
 laplaya-daemon.log
 profile/
+rust/target/
