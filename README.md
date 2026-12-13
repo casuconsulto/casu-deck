@@ -1,3 +1,6 @@
+**double-click `run-laplaya.bat`.** (clicking a `.ps1` just opens
+an editor; the `.bat` is the front door.)
+
 # laplaya-remote
 
 a desktop daemon + remote for [la.playa](https://tunes.casuconsulto.click)
@@ -33,8 +36,10 @@ spec: [docs/daemon.md](docs/daemon.md).
 ## install
 
 1. unzip anywhere.
-2. run: `powershell -STA -ExecutionPolicy Bypass -File laplaya-ui.ps1`
-   (or right-click -> run with powershell).
+2. double-click `run-laplaya.bat`. it cds to its own folder and
+   runs `powershell -STA -ExecutionPolicy Bypass -File laplaya-ui.ps1`,
+   pausing on error so the window stays readable. (`run-laplaya.bat
+   hidden` is the no-console form the startup shortcut uses.)
 3. first run asks which la.playa instance (default oz's) and your
    passcode once. the driver trades the passcode for a session
    token (30 days) in `laplaya-remote.ini`. plainly: **the

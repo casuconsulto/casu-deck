@@ -10,6 +10,15 @@
 param([switch]$Check)
 
 $ErrorActionPreference = 'Continue'
+trap {
+    $msg = "laplaya ui error: $($_.Exception.Message)`n" +
+        "log: laplaya-daemon.log next to the scripts"
+    try {
+        Add-Type -AssemblyName PresentationFramework
+        [void][System.Windows.MessageBox]::Show($msg, 'la.playa remote')
+    } catch { Write-Host $msg }
+    exit 1
+}
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 . (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'laplaya-common.ps1')
 
@@ -30,7 +39,12 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
 # single ui instance
 $mutex = New-Object System.Threading.Mutex($false, "Global\$script:PipeName-ui")
-if (-not $mutex.WaitOne(0)) { exit 0 }
+if (-not $mutex.WaitOne(0)) {
+    [void][System.Windows.MessageBox]::Show(
+        'laplaya ui is already running (check the tray / bar).',
+        'la.playa remote')
+    exit 0
+}
 
 # ---------------------------------------------------------- daemon link
 $script:DaemonLastLaunch = [DateTime]::MinValue

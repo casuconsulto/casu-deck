@@ -113,7 +113,25 @@ class TestScript(unittest.TestCase):
 class TestAnchorAndGlobals(unittest.TestCase):
     def test_ui_single_instance(self):
         self.assertIn("Mutex", SCRIPT)
-        self.assertIn("laplaya-ui.ps1", (ROOT / "install-startup.bat").read_text())
+        self.assertIn("run-laplaya.bat",
+                      (ROOT / "install-startup.bat").read_text())
+
+    def test_double_click_launcher(self):
+        # clicking a .ps1 opens an editor; the .bat is the door
+        raw = (ROOT / "run-laplaya.bat").read_bytes()
+        self.assertTrue(all(b < 128 for b in raw))
+        bat = raw.decode("ascii")
+        for frag in ['cd /d "%~dp0"',
+                     "-STA -ExecutionPolicy Bypass",
+                     'laplaya-ui.ps1"',
+                     "if errorlevel 1", "pause", "hidden"]:
+            self.assertIn(frag, bat, frag)
+        startup = (ROOT / "install-startup.bat").read_text()
+        self.assertIn("run-laplaya.bat", startup)
+        self.assertIn("'hidden'", startup)
+        readme = (ROOT / "README.md").read_text()
+        self.assertTrue(
+            readme.startswith("**double-click `run-laplaya.bat`.**"))
 
     def test_anchor_snap(self):
         self.assertIn("Snap-Bar", SCRIPT)
