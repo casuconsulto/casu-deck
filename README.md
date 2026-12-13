@@ -3,8 +3,9 @@
 a remote control for [la.playa](https://tunes.casuconsulto.click) that lives
 on your windows machine, because reaching for the browser tab to skip a
 song is a tiny tragedy repeated forty times a day. one autohotkey v2
-script: global keybinds for the keypad, plus a big-button window for
-when the keypad is too far away or dignity has left the building.
+script: global keybinds for the keypad, a sleek bar anchored to the
+edge of your screen, and an embedded la.playa window running in the
+background so no browser tab has to stay open.
 
 ## install
 
@@ -15,12 +16,41 @@ when the keypad is too far away or dignity has left the building.
    session token (30 days) and stores the token in
    `laplaya-remote.ini` beside the script. the passcode itself is
    never stored. when the token expires, the next command asks again.
-4. optional: drop a shortcut in `shell:startup` so it is simply always
+4. it belongs in startup: tray menu -> "start with windows", or
+   double-click `install-startup.bat`. either way a shortcut lands
+   in `shell:startup` and the whole contraption is simply always
    there, like furniture.
+5. first launch opens the embedded player window: log in there once
+   with your passcode. that window is the session the keybinds
+   drive, and it remembers you (own browser profile beside the
+   script). after that it starts hidden in the background.
 
-closing the window hides it to the tray; keybinds keep working. the
-tray icon shows/hides, toggles always-on-top, re-logs in, and exits
-for real.
+## the bar
+
+borderless, always on top, anchored to the right edge of the screen
+(vertically centered), semi-transparent until you hover it. prev,
+play/pause, next, now-playing, volume, find -- that's the whole
+face. drag it by its background and it snaps to the nearest edge
+and remembers where it lives. right-click for stop/shuffle/repeat/
+mute, anchor edge, always-on-top, hide, exit. ctrl+win+kp/ hides
+and shows it; keybinds and tray keep working while hidden.
+
+ini knobs (`laplaya-remote.ini`, `[ui]`): `layout=sleek|big` (big is
+the old big-button window), `anchor=right|left|top|bottom`,
+`always_on_top=1`, `fade=1`, `idle_opacity=205`. tray menu changes
+anchor and always-on-top live; layout needs a restart.
+
+## the embedded player
+
+an app-mode edge window (chrome if edge is missing, plain browser
+window if both are) with its own profile in `profile/` beside the
+script, auto-launched hidden at start (`autolaunch=0` in `[player]`
+to stop that). ctrl+win+kp- or ctrl+alt+win+p or tray double-click
+pulls it up; same again hides it and the audio keeps playing. close
+it outright and the script relaunches it hidden within seconds --
+the session has to survive for the keybinds to mean anything, so
+hide is the gesture, not close. no browser window of yours needs to
+stay open ever again.
 
 ## keybinds
 
@@ -37,16 +67,20 @@ the rest of the time:
 | ctrl+win+kp+ | repeat |
 | ctrl+alt+kp. | mute |
 | ctrl+win+kpenter | search |
+| ctrl+win+kp/ | show/hide bar |
+| ctrl+win+kp- | show/hide player window |
 
 and the semantic set, ctrl+alt+win leader: space play/pause,
-left/right previous/next, up/down volume, m mute, f search.
+left/right previous/next, up/down volume, m mute, f search,
+h show/hide bar, p show/hide player window.
 
 ## search
 
-ctrl+win+kpenter (or ctrl+alt+win+f, or the search button) opens the
-window with a search box. type, and the library filters as you go --
+ctrl+win+kpenter (or ctrl+alt+win+f, or the find button) expands a
+search panel out of the bar. type, and the library filters as you go --
 title and artist, every word must match. up/down pick, enter plays,
 shift+enter queues next, esc closes the panel, double-click plays.
+playing a result collapses the panel back into the bar.
 the library is a cached copy of la.playa's `data.json` (~4mb, fetched
 on first search, refreshed daily) filtered locally, because there is
 no search api and inventing one for a keybind felt like overkill.
