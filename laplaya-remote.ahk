@@ -144,7 +144,7 @@ SendCmd(cmd, argsJson := "", retry := true) {
     global Token
     if !EnsureToken()
         return false
-    body := '{"cmd":"' cmd '","token":"' JsonEsc(Token) '"' argsJson "}"
+    body := '{"cmd":"' cmd '","target":"desktop","token":"' JsonEsc(Token) '"' argsJson "}"
     try {
         r := Http("POST", "/api/player/command", body)
     } catch as e {
@@ -440,11 +440,11 @@ LaunchPlayer(show := true) {
     browser := FindBrowser()
     if (browser = "") {
         ; no app-mode available: normal window, untracked
-        Run(BASE "/")
+        Run(BASE "/?device=desktop&label=desktop-remote")
         return
     }
     profile := A_ScriptDir "\profile"
-    cmd := '"' browser '" --app=' BASE '/ --user-data-dir="'
+    cmd := '"' browser '" --app=' BASE '/?device=desktop&label=desktop-remote --user-data-dir="'
         . profile '" --no-first-run'
     try {
         Run(cmd, , , &pid)
@@ -701,7 +701,7 @@ Trunc(s, n) {
 PollNow() {
     global IsPlaying
     try {
-        r := Http("GET", "/api/player/now")
+        r := Http("GET", "/api/player/now?target=desktop")
         if (r.status != 200)
             return
         title := JsonStr(r.text, "title")
