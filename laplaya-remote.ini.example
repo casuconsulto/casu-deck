@@ -1,0 +1,9 @@
+; copy to laplaya-remote.ini only if you want to pre-seed settings.
+; normally the script creates it on first login. never commit the
+; real ini: it holds your oz session token.
+[auth]
+; token=
+[ui]
+; always_on_top=1
+[state]
+; volume=0.8
