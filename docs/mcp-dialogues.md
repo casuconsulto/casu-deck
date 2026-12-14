@@ -130,6 +130,21 @@ approvals (`executed:false`) and an explicit
   other text, and executed flag. a veto is a normal result,
   not an error: the agent reads "no, but instead: ..." and
   adjusts.
+- waits are chunked (dec 14 ~14:52 cst transport bug: one
+  `tools/call` held open ~275s was cut upstream — json
+  response, no bytes flow while casu-mcp polls internally,
+  so proxy/idle timeouts kill it). no single request waits
+  longer than `PLAYER_COMMAND_WAIT_CHUNK_SECS` (default
+  100); budget remaining unanswered returns
+  `decision:"pending"`, `poll:true`, `id`,
+  `remaining_wait_secs`, and `player_result(id, wait_secs)`
+  keeps waiting in further chunks with the same merged
+  shape. fire-and-forget (`wait_secs:0`) is pending with
+  no poll flag. the `bin/player.py` connector helper
+  auto-polls, so its callers keep blocking semantics.
+  upstream unknown/expired ids look exactly like
+  unanswered (`result:null`, ttl 600s) — bound total
+  waiting by `remaining_wait_secs`.
 - `player_ask` tool sends an arbitrary dialogue and returns
   answers. use it when the agent needs information only oz
   has, instead of guessing or asking in chat and hoping.
