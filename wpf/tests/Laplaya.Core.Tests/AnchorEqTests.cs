@@ -212,7 +212,9 @@ namespace Laplaya.Core.Tests
             Assert.Equal(10, node["graphic"]!["count"]!.GetValue<int>());
             Assert.Equal(10, node["graphic"]!["gains"]!.AsArray().Count);
             Assert.Equal(6.0, node["graphic"]!["gains"]![0]!.GetValue<double>());
-            Assert.Empty(node["parametric"]!["filters"]!.AsArray());
+            // parametric starter bands ride along even in graphic mode
+            Assert.Equal(EqState.DefaultFilters().Count,
+                node["parametric"]!["filters"]!.AsArray().Count);
         }
 
         [Fact]
