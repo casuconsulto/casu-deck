@@ -120,6 +120,8 @@ namespace LaplayaWpf
                 Eq = ShowEq,
                 CheatSheet = ToggleCheatSheet,
                 Options = () => ShowOptions(),
+                CheckUpdate = () => _ = Guard(
+                    () => CheckForUpdatesAsync()),
                 Logs = ShowLogs,
                 DaemonStart = () => _ = Guard(DaemonStartAsync),
                 DaemonStop = () => _ = Guard(DaemonStopAsync),
@@ -1229,6 +1231,44 @@ namespace LaplayaWpf
                 _services.Log.Error("killing daemon", ex);
             }
             Quit();
+        }
+
+        // tray "check for updates": check the rolling edge
+        // release, offer one-click update (download, stop
+        // daemon, staged exe swaps + relaunches, ini kept,
+        // rollback on failure). options has the same flow.
+        public async Task CheckForUpdatesAsync()
+        {
+            ShowInfo("checking for updates…");
+            var info = await _services.Update.CheckAsync();
+            if (info == null)
+            {
+                ShowError("update check: no release info (offline?)");
+                return;
+            }
+            if (!Laplaya.Core.UpdateMath.IsNewer(
+                    UpdateService.CurrentBuild, info))
+            {
+                ShowInfo("up to date: " +
+                    _services.Update.CurrentDescribe);
+                return;
+            }
+            var answer = MessageBox.Show(
+                "update available: " + info.Describe() +
+                "\ncurrent: " + _services.Update.CurrentDescribe +
+                "\n\ndownload + restart into it now? daemon stops, " +
+                "config/token preserved, rollback if it fails.",
+                "la.playa update", MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes) return;
+            var error = await _services.Update.DownloadAndApplyAsync(
+                info, msg => ShowInfo(msg));
+            if (error != "")
+            {
+                ShowError(error);
+                return;
+            }
+            Quit(); // staged updater waits for this pid, swaps, relaunches
         }
 
         public void Quit()

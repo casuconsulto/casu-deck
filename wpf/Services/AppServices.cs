@@ -41,6 +41,7 @@ namespace LaplayaWpf.Services
         public DaemonService Daemon { get; }
         public LibraryService Library { get; }
         public AuthService Auth { get; }
+        public UpdateService Update { get; }
 
         // live eq state, loaded from [audio] eq_json, edited by
         // the eq popup / options, sent to the daemon on change
@@ -62,6 +63,7 @@ namespace LaplayaWpf.Services
             Daemon = new DaemonService(Ini, Protocol, Log);
             Library = new LibraryService(Ini, Daemon, Log);
             Auth = new AuthService(Log);
+            Update = new UpdateService(ExeDir, Daemon, Log);
         }
 
         public async Task InitializeAsync()

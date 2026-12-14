@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # rolling `edge` release for the self-updater
 
 jobs:
   build:
@@ -40,9 +40,15 @@ jobs:
       - name: publish wpf client (self-contained single file)
         shell: pwsh
         run: |
+          # build identity for the self-updater: ci run number,
+          # embedded as 0.1.0+build.<n>.<sha7>
+          $sha7 = $env:GITHUB_SHA.Substring(0, 7)
+          $infoVer = "0.1.0+build.$env:GITHUB_RUN_NUMBER.$sha7"
+          Write-Host "informational version: $infoVer"
           $proj = Get-ChildItem wpf -Filter *.csproj | Select-Object -First 1
           dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:Version=0.1.0 -p:InformationalVersion=$infoVer `
             -o dist-wpf
           if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe laplaya-wpf.exe }
           Get-ChildItem dist-wpf
@@ -61,3 +67,32 @@ jobs:
           name: laplaya-wpf
           path: dist-wpf/
           if-no-files-found: error
+      # stable source for the in-app one-click updater: a
+      # rolling prerelease tagged `edge`, replaced every main
+      # build. assets: laplaya-wpf.zip + version.json (build,
+      # sha, zip url, zip sha256 the updater verifies).
+      - name: publish rolling edge release (self-update source)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $sha7 = $env:GITHUB_SHA.Substring(0, 7)
+          $build = [int]$env:GITHUB_RUN_NUMBER
+          Compress-Archive -Path dist-wpf/* -DestinationPath laplaya-wpf.zip -Force
+          $hash = (Get-FileHash laplaya-wpf.zip -Algorithm SHA256).Hash.ToLower()
+          $version = [ordered]@{
+            build = $build
+            version = "0.1.0+build.$build.$sha7"
+            sha = $sha7
+            zip_url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/edge/laplaya-wpf.zip"
+            zip_sha256 = $hash
+            published_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+          }
+          $version | ConvertTo-Json | Set-Content version.json -Encoding utf8
+          Get-Content version.json
+          gh release delete edge --yes --cleanup-tag 2>$null
+          gh release create edge laplaya-wpf.zip version.json `
+            --prerelease `
+            --title "la.playa edge build $build ($sha7)" `
+            --notes "rolling build for the in-app one-click updater (options > updates, or tray > check for updates). manual install: unzip, run laplaya-wpf.exe beside laplaya.exe; keep your laplaya-remote.ini."

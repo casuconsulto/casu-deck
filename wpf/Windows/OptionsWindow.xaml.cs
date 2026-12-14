@@ -75,6 +75,12 @@ namespace LaplayaWpf.Windows
                     CultureInfo.InvariantCulture);
                 EqOnCheck.IsChecked = _services.Eq.On;
                 DaemonPathText.Text = "daemon: " + _services.Daemon.ResolveDaemonPath();
+                UpdateStatusText.Text = "current: " +
+                    _services.Update.CurrentDescribe +
+                    ". updates come from the rolling edge release; " +
+                    "one click downloads, stops the daemon, swaps " +
+                    "exe+daemon (config/token preserved), relaunches, " +
+                    "rolls back on failure.";
                 ConfigPathText.Text = "config: " + _services.Ini.IniPath;
                 UpdateAuthStatus(cfg);
                 RefreshHotkeyRows(cfg);
@@ -403,6 +409,74 @@ namespace LaplayaWpf.Windows
                 SetStatus("could not open " + path + ": " + ex.Message);
             }
         }
+
+        // ---- updates ----
+
+        private UpdateInfo? _pendingUpdate;
+
+        private async void CheckUpdateBtn_Click(object sender, RoutedEventArgs e) =>
+            await Guard(async () =>
+            {
+                CheckUpdateBtn.IsEnabled = false;
+                try
+                {
+                    UpdateStatusText.Text = "checking… current: " +
+                        _services.Update.CurrentDescribe;
+                    var info = await _services.Update.CheckAsync();
+                    if (info == null)
+                    {
+                        UpdateStatusText.Text =
+                            "no release info (offline, or edge release " +
+                            "not published yet). current: " +
+                            _services.Update.CurrentDescribe;
+                        return;
+                    }
+                    if (UpdateMath.IsNewer(UpdateService.CurrentBuild, info))
+                    {
+                        _pendingUpdate = info;
+                        ApplyUpdateBtn.IsEnabled = true;
+                        ApplyUpdateBtn.Content =
+                            "update to build " + info.Build + " + restart";
+                        UpdateStatusText.Text = "update available: " +
+                            info.Describe() + " (current: " +
+                            _services.Update.CurrentDescribe + ")";
+                    }
+                    else
+                    {
+                        _pendingUpdate = null;
+                        ApplyUpdateBtn.IsEnabled = false;
+                        UpdateStatusText.Text = "up to date: " +
+                            _services.Update.CurrentDescribe +
+                            " (latest " + info.Describe() + ")";
+                    }
+                }
+                finally { CheckUpdateBtn.IsEnabled = true; }
+            });
+
+        private async void ApplyUpdateBtn_Click(object sender, RoutedEventArgs e) =>
+            await Guard(async () =>
+            {
+                if (_pendingUpdate == null) return;
+                ApplyUpdateBtn.IsEnabled = false;
+                CheckUpdateBtn.IsEnabled = false;
+                var error = await _services.Update.DownloadAndApplyAsync(
+                    _pendingUpdate,
+                    msg => Dispatcher.InvokeAsync(() =>
+                    {
+                        UpdateStatusText.Text = msg;
+                        SetStatus(msg);
+                    }));
+                if (error != "")
+                {
+                    UpdateStatusText.Text = error;
+                    SetStatus(error);
+                    ApplyUpdateBtn.IsEnabled = true;
+                    CheckUpdateBtn.IsEnabled = true;
+                    return;
+                }
+                SetStatus("restarting into the new build…");
+                _host.Quit(); // staged updater swaps + relaunches
+            });
 
         // ---- hotkeys ----
 

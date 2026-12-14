@@ -11,6 +11,14 @@ clients; rust egui bar retired in rust/. migration:
 [docs/go-daemon.md](docs/go-daemon.md). protocol unchanged --
 swap the binary, keep the ini.
 
+**updates are one click** (dec 14 2026): ci publishes a rolling
+`edge` github release (zip + version.json + sha256) on every main
+build; options > updates or tray > check for updates downloads it,
+verifies the hash, stops the daemon, swaps exe+daemon (ini/token
+preserved, .bak rollback if the new build dies), and relaunches.
+no more redownload/extract/kill/copy. first install is manual
+from the edge release zip; after that the updater owns it.
+
 **double-click `laplaya-wpf.exe`** for the bar (it starts the
 daemon). `laplaya.exe` alone = headless daemon; `laplaya.exe tui`
 terminal client; `laplaya.exe reset-auth|config-path|status`

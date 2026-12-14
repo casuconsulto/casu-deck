@@ -1,0 +1,394 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using Laplaya.Core;
+
+namespace LaplayaWpf.Services
+{
+    // one-click self-update (oz dec 14 2026). flow:
+    //   check  -> GET rolling `edge` release version.json
+    //   apply  -> download zip, verify sha256, extract to temp
+    //             staging, stop daemon gracefully, launch the
+    //             STAGED laplaya-wpf.exe --apply-update, quit.
+    //   staged -> waits for old ui pid to exit, backs up the
+    //             current exes (.bak), copies new wpf+daemon
+    //             (+docs/readme/example; ini/logs untouched),
+    //             relaunches the installed exe, verifies it
+    //             stays up; any failure rolls back to .bak and
+    //             relaunches the old build.
+    // the staged exe does the swap because a running exe
+    // cannot overwrite itself on windows.
+    public sealed class UpdateService
+    {
+        public const string VersionJsonUrl =
+            "https://github.com/ozmos343/laplaya-remote/releases/" +
+            "download/edge/version.json";
+
+        private static readonly HttpClient Http = CreateHttp();
+        private readonly string _exeDir;
+        private readonly DaemonService _daemon;
+        private readonly Log _log;
+        private bool _busy;
+
+        public UpdateService(string exeDir, DaemonService daemon, Log log)
+        {
+            _exeDir = exeDir;
+            _daemon = daemon;
+            _log = log;
+        }
+
+        private static HttpClient CreateHttp()
+        {
+            var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("laplaya-wpf-updater");
+            return http;
+        }
+
+        public static string CurrentVersion =>
+            typeof(UpdateService).Assembly
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+                ?.InformationalVersion ?? "dev";
+
+        public static int CurrentBuild =>
+            UpdateMath.ParseBuild(CurrentVersion);
+
+        public string CurrentDescribe =>
+            CurrentBuild > 0
+                ? "build " + CurrentBuild + " (" + CurrentVersion + ")"
+                : "dev / pre-updater build (" + CurrentVersion + ")";
+
+        public async Task<UpdateInfo?> CheckAsync()
+        {
+            // cache-bust: the edge asset is replaced in place
+            var url = VersionJsonUrl + "?t=" +
+                DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var json = await Http.GetStringAsync(url).ConfigureAwait(false);
+            var info = UpdateInfo.Parse(json);
+            _log.Write("update check: current=" + CurrentDescribe +
+                " latest=" + (info?.Describe() ?? "unparseable"));
+            return info;
+        }
+
+        // download + verify + stage + hand off. returns error
+        // text, or "" once the staged updater is launched and
+        // the caller should quit the ui immediately.
+        public async Task<string> DownloadAndApplyAsync(UpdateInfo info,
+            Action<string> progress)
+        {
+            if (_busy) return "update already in progress";
+            _busy = true;
+            try
+            {
+                var staging = Path.Combine(Path.GetTempPath(),
+                    "laplaya-update-" + info.Build);
+                if (Directory.Exists(staging))
+                    Directory.Delete(staging, recursive: true);
+                Directory.CreateDirectory(staging);
+                var zipPath = Path.Combine(staging, "laplaya-wpf.zip");
+
+                progress("downloading " + info.Describe() + "…");
+                using (var resp = await Http.GetAsync(info.ZipUrl,
+                           HttpCompletionOption.ResponseHeadersRead)
+                           .ConfigureAwait(false))
+                {
+                    resp.EnsureSuccessStatusCode();
+                    long total = resp.Content.Headers.ContentLength ?? -1;
+                    await using var src = await resp.Content
+                        .ReadAsStreamAsync().ConfigureAwait(false);
+                    await using var dst = File.Create(zipPath);
+                    var buf = new byte[81920];
+                    long done = 0;
+                    int n;
+                    while ((n = await src.ReadAsync(buf).ConfigureAwait(false)) > 0)
+                    {
+                        await dst.WriteAsync(buf.AsMemory(0, n))
+                            .ConfigureAwait(false);
+                        done += n;
+                        if (total > 0)
+                            progress("downloading… " +
+                                (done * 100 / total) + "% (" +
+                                done / 1048576 + "/" + total / 1048576 +
+                                " mb)");
+                    }
+                }
+
+                progress("verifying sha256…");
+                string actual;
+                await using (var fs = File.OpenRead(zipPath))
+                {
+                    actual = Convert.ToHexString(
+                        await SHA256.HashDataAsync(fs).ConfigureAwait(false))
+                        .ToLowerInvariant();
+                }
+                if (!UpdateMath.Sha256Matches(info.ZipSha256, actual))
+                {
+                    _log.Write("update sha256 mismatch: expected " +
+                        info.ZipSha256 + " got " + actual);
+                    return "download corrupt (sha256 mismatch); " +
+                           "nothing changed, try again";
+                }
+
+                progress("extracting…");
+                var extractDir = Path.Combine(staging, "app");
+                ZipFile.ExtractToDirectory(zipPath, extractDir);
+                var stagedExe = Path.Combine(extractDir, "laplaya-wpf.exe");
+                var stagedDaemon = Path.Combine(extractDir, "laplaya.exe");
+                if (!File.Exists(stagedExe) || !File.Exists(stagedDaemon))
+                    return "update package missing exe/daemon; " +
+                           "nothing changed";
+
+                progress("stopping daemon…");
+                await _daemon.StopAsync("wpf-update").ConfigureAwait(false);
+
+                var daemonTarget = _daemon.ResolveDaemonPath();
+                var args = "--apply-update" +
+                    " --target " + Quote(_exeDir) +
+                    " --staging " + Quote(extractDir) +
+                    " --daemon-target " + Quote(daemonTarget) +
+                    " --wait-pid " + Environment.ProcessId;
+                _log.Write("launching staged updater: " + stagedExe +
+                    " " + args);
+                progress("restarting into " + info.Describe() + "…");
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = stagedExe,
+                    Arguments = args,
+                    WorkingDirectory = extractDir,
+                    UseShellExecute = false,
+                });
+                return "";
+            }
+            catch (Exception ex)
+            {
+                _log.Error("update download/apply", ex);
+                return "update failed: " + ex.Message +
+                       " (nothing changed)";
+            }
+            finally { _busy = false; }
+        }
+
+        private static string Quote(string s) =>
+            "\"" + s.Replace("\"", "") + "\"";
+
+        // ---- staged side: runs in the NEW exe from temp ----
+        // invoked from App.OnStartup before the single-instance
+        // mutex. synchronous; returns process exit code.
+        public static int ApplyUpdateMain(string[] args)
+        {
+            string Arg(string name)
+            {
+                for (int i = 0; i + 1 < args.Length; i++)
+                    if (args[i] == name) return args[i + 1];
+                return "";
+            }
+            var target = Arg("--target");
+            var staging = Arg("--staging");
+            var daemonTarget = Arg("--daemon-target");
+            int.TryParse(Arg("--wait-pid"), out var waitPid);
+            var logPath = target == ""
+                ? Path.Combine(Path.GetTempPath(), "laplaya-update.log")
+                : Path.Combine(target, "laplaya-update.log");
+            void LogLine(string msg)
+            {
+                try
+                {
+                    File.AppendAllText(logPath,
+                        "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") +
+                        "] " + msg + "\n");
+                }
+                catch { }
+            }
+
+            try
+            {
+                LogLine("apply-update start target=" + target +
+                    " staging=" + staging + " wait-pid=" + waitPid);
+                if (target == "" || staging == "" ||
+                    !File.Exists(Path.Combine(staging, "laplaya-wpf.exe")))
+                {
+                    LogLine("bad args/staging; aborting, old build kept");
+                    return 2;
+                }
+
+                // wait for the old ui to fully exit (file locks)
+                if (waitPid > 0 && waitPid != Environment.ProcessId)
+                {
+                    try
+                    {
+                        using var old = Process.GetProcessById(waitPid);
+                        if (!old.WaitForExit(30000))
+                        {
+                            LogLine("old ui pid " + waitPid +
+                                " still alive after 30s; aborting");
+                            return 3;
+                        }
+                    }
+                    catch (ArgumentException) { /* already gone */ }
+                }
+                // daemon should already be stopped gracefully;
+                // kill any straggler holding the target exe
+                KillProcessesAt(Path.Combine(target, "laplaya.exe"), LogLine);
+                if (daemonTarget != "")
+                    KillProcessesAt(daemonTarget, LogLine);
+                Thread.Sleep(300);
+
+                // plan: every staged file except ini/logs/.bak,
+                // plus the daemon at its configured path
+                var copies = new List<(string Src, string Dst)>();
+                foreach (var src in Directory.EnumerateFiles(
+                             staging, "*", SearchOption.AllDirectories))
+                {
+                    var rel = Path.GetRelativePath(staging, src);
+                    if (!UpdateMath.ShouldCopy(rel)) continue;
+                    copies.Add((src, Path.Combine(target, rel)));
+                }
+                var stagedDaemon = Path.Combine(staging, "laplaya.exe");
+                if (daemonTarget != "" && File.Exists(stagedDaemon) &&
+                    !string.Equals(daemonTarget,
+                        Path.Combine(target, "laplaya.exe"),
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    copies.Add((stagedDaemon, daemonTarget));
+                }
+
+                // backup then copy; rollback restores .bak
+                var backedUp = new List<string>();
+                try
+                {
+                    foreach (var (_, dst) in copies)
+                    {
+                        if (!File.Exists(dst)) continue;
+                        File.Copy(dst, dst + ".bak", overwrite: true);
+                        backedUp.Add(dst);
+                    }
+                    foreach (var (src, dst) in copies)
+                    {
+                        Directory.CreateDirectory(
+                            Path.GetDirectoryName(dst)!);
+                        CopyWithRetry(src, dst);
+                        LogLine("copied " + Path.GetFileName(dst));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    LogLine("copy failed: " + ex.Message +
+                        "; rolling back");
+                    Rollback(backedUp, LogLine);
+                    Relaunch(target, LogLine);
+                    return 4;
+                }
+
+                // relaunch + verify it stays up; a new build
+                // that dies instantly rolls back to the old one
+                var proc = Relaunch(target, LogLine);
+                if (proc != null)
+                {
+                    Thread.Sleep(5000);
+                    if (proc.HasExited)
+                    {
+                        LogLine("new build exited code=" +
+                            SafeCode(proc) + " within 5s; rolling back");
+                        Rollback(backedUp, LogLine);
+                        Relaunch(target, LogLine);
+                        return 5;
+                    }
+                }
+                LogLine("update applied; new build running pid=" +
+                    (proc?.Id.ToString() ?? "?") +
+                    " (backups kept as .bak)");
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                LogLine("apply-update crashed: " + ex);
+                try { if (target != "") Relaunch(target, LogLine); }
+                catch { }
+                return 1;
+            }
+        }
+
+        private static void CopyWithRetry(string src, string dst)
+        {
+            for (int i = 0; ; i++)
+            {
+                try { File.Copy(src, dst, overwrite: true); return; }
+                catch (IOException) when (i < 20)
+                {
+                    Thread.Sleep(250); // old process releasing locks
+                }
+            }
+        }
+
+        private static void Rollback(List<string> backedUp,
+            Action<string> log)
+        {
+            foreach (var dst in backedUp)
+            {
+                try
+                {
+                    CopyWithRetry(dst + ".bak", dst);
+                    log("rolled back " + Path.GetFileName(dst));
+                }
+                catch (Exception ex)
+                {
+                    log("rollback failed for " + dst + ": " + ex.Message);
+                }
+            }
+        }
+
+        private static Process? Relaunch(string target, Action<string> log)
+        {
+            var exe = Path.Combine(target, "laplaya-wpf.exe");
+            log("relaunching " + exe);
+            return Process.Start(new ProcessStartInfo
+            {
+                FileName = exe,
+                WorkingDirectory = target,
+                UseShellExecute = false,
+            });
+        }
+
+        private static string SafeCode(Process p)
+        {
+            try { return p.ExitCode.ToString(); } catch { return "?"; }
+        }
+
+        private static void KillProcessesAt(string exePath,
+            Action<string> log)
+        {
+            var name = Path.GetFileNameWithoutExtension(exePath);
+            if (name == "" ||
+                string.Equals(name, "laplaya-wpf",
+                    StringComparison.OrdinalIgnoreCase))
+                return; // never kill a ui (incl. ourselves)
+            try
+            {
+                foreach (var proc in Process.GetProcessesByName(name))
+                {
+                    try
+                    {
+                        if (proc.Id == Environment.ProcessId) continue;
+                        string? path = null;
+                        try { path = proc.MainModule?.FileName; } catch { }
+                        if (path != null && !string.Equals(path, exePath,
+                                StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        log("killing straggler daemon pid " + proc.Id);
+                        proc.Kill(entireProcessTree: true);
+                        proc.WaitForExit(5000);
+                    }
+                    catch { }
+                    finally { proc.Dispose(); }
+                }
+            }
+            catch { }
+        }
+    }
+}

@@ -60,6 +60,18 @@ namespace LaplayaWpf
         protected override async void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            // staged self-update: the NEW exe launched from temp
+            // swaps files + relaunches the install. must run
+            // before the single-instance mutex (old ui may still
+            // hold it while exiting).
+            foreach (var arg in e.Args)
+            {
+                if (arg == "--apply-update")
+                {
+                    Shutdown(UpdateService.ApplyUpdateMain(e.Args));
+                    return;
+                }
+            }
             var intent = ParseIntent(e.Args);
             try
             {
