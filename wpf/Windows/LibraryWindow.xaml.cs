@@ -162,7 +162,7 @@ namespace LaplayaWpf.Windows
             await Guard(() => ArtistQueueAsync(shuffle: false));
         private async void ShuffleArtistBtn_Click(object sender, RoutedEventArgs e) =>
             await Guard(() => ArtistQueueAsync(shuffle: true));
-        private void QueueBtn_Click(object sender, RoutedEventArgs e) =>
+        private void QueueSlideoutBtn_Click(object sender, RoutedEventArgs e) =>
             _host.ShowQueue();
         private async void TrackList_MouseDoubleClick(object sender,
             MouseButtonEventArgs e) => await Guard(PlaySelectedAsync);
