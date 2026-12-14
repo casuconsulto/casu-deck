@@ -8,9 +8,8 @@ namespace LaplayaWpf.Services
 {
     // global hotkeys via RegisterHotKey on the bar window handle.
     // MOD_NOREPEAT so holding a key does not machine-gun transport.
-    // note: RegisterHotKey cannot distinguish numpad-enter from
-    // main enter (same VK_RETURN), so ctrl+win+kpenter also fires
-    // on ctrl+win+enter. documented in the cheat sheet/readme.
+    // note: no ctrl+win+enter/kpenter bind is ever registered --
+    // that combo is windows narrator (Keybinds.IsNarratorCombo).
     public sealed class HotkeyManager : IDisposable
     {
         private const int WmHotkey = 0x0312;

@@ -26,8 +26,13 @@ namespace Laplaya.Core
 
     // one table registers the binds AND renders the cheat sheet, so
     // the list cannot drift from reality (old ahk rule). defaults
-    // are exactly ahk/laplaya-keys.ahk + old/laplaya-remote.ahk:
-    // search is ctrl+win+kpenter and ctrl+alt+win+f (not ctrl+alt+f).
+    // are exactly ahk/laplaya-keys.ahk + old/laplaya-remote.ahk,
+    // except search: ctrl+alt+win+f only. the old ctrl+win+kpenter
+    // alias is gone -- RegisterHotKey cannot tell numpad-enter from
+    // main enter (same VK_RETURN), so it also fired on
+    // ctrl+win+enter, which is windows narrator's keybind
+    // (oz dec 14 2026). saved kpenter binds are stripped on load
+    // (StripRetiredBinds) and rejected in Resolve/options.
     // overrides: ini [keybinds] <slug>=<spec>, human format
     // (ctrl+win+kp6) or legacy ahk format (^#Numpad6, ^!#Space, ^!/).
     public static class Keybinds
@@ -58,7 +63,6 @@ namespace Laplaya.Core
             Def("shuffle",     "transport", "shuffle",     "shuffle",         "ctrl+win+kp*"),
             Def("repeat",      "transport", "repeat",      "repeat",          "ctrl+win+kp+"),
             Def("mute",        "transport", "mute",        "mute",            "ctrl+alt+kp."),
-            Def("search",      "search",    "search",      "search tracks (alias -- kpenter = enter to RegisterHotKey)", "ctrl+win+kpenter"),
             Def("bar",         "bar + player", "bar",      "show / hide bar", "ctrl+win+kp/"),
             Def("daemon",      "bar + player", "daemon",   "daemon status",   "ctrl+win+kp-"),
             Def("keybinds",    "bar + player", "cheatsheet", "keybinds list", "ctrl+alt+/"),
@@ -70,13 +74,14 @@ namespace Laplaya.Core
             Def("sem-volume-up",  "semantic (ctrl+alt+win)", "volume-up",   "volume up",     "ctrl+alt+win+up"),
             Def("sem-volume-down","semantic (ctrl+alt+win)", "volume-down", "volume down",   "ctrl+alt+win+down"),
             Def("sem-mute",    "semantic (ctrl+alt+win)", "mute",        "mute",            "ctrl+alt+win+m"),
-            Def("sem-search",  "semantic (ctrl+alt+win)", "search",      "search tracks (primary)",   "ctrl+alt+win+f"),
+            Def("sem-search",  "semantic (ctrl+alt+win)", "search",      "search tracks",   "ctrl+alt+win+f"),
             Def("sem-bar",     "semantic (ctrl+alt+win)", "bar",         "show / hide bar", "ctrl+alt+win+h"),
             Def("sem-daemon",  "semantic (ctrl+alt+win)", "daemon",      "daemon status",   "ctrl+alt+win+p"),
             Def("sem-queue",   "semantic (ctrl+alt+win)", "queue",       "queue / playlists", "ctrl+alt+win+q"),
             Def("sem-library", "semantic (ctrl+alt+win)", "library",     "library browser", "ctrl+alt+win+l"),
             Def("sem-options", "semantic (ctrl+alt+win)", "options",     "settings / options", "ctrl+alt+win+o"),
             Def("sem-pond",    "semantic (ctrl+alt+win)", "pond",        "retention-pond",  "ctrl+alt+win+r"),
+            Def("sem-kill",    "semantic (ctrl+alt+win)", "kill",        "kill player (wpf + daemon, no confirm)", "ctrl+alt+win+x"),
         };
 
         // context keys, listed on the cheat sheet only (not global)
@@ -118,6 +123,14 @@ namespace Laplaya.Core
                 }
                 if (TryParse(spec, out var mods, out var vk, out var display))
                 {
+                    if (IsNarratorCombo(mods, vk))
+                    {
+                        result.Errors.Add("keybind " + def.Slug + ": \"" +
+                            spec.Trim() + "\" is ctrl+win+enter (windows " +
+                            "narrator), retired; keeping " + def.Display);
+                        result.Binds.Add(Clone(def));
+                        continue;
+                    }
                     var bind = Clone(def);
                     bind.Modifiers = mods;
                     bind.VirtualKey = vk;
@@ -134,6 +147,58 @@ namespace Laplaya.Core
             return result;
         }
 
+        // ctrl+win+enter is windows narrator. kpenter parses to the
+        // same VK_RETURN, so any ctrl+win+kpenter/enter spec -- human
+        // or ahk (^#NumpadEnter, ^#Enter) -- is this combo.
+        public static bool IsNarratorCombo(HotkeyModifiers modifiers, int virtualKey) =>
+            modifiers == (HotkeyModifiers.Ctrl | HotkeyModifiers.Win) &&
+            virtualKey == 0x0D; // VK_RETURN
+
+        public static bool IsNarratorSpec(string? spec) =>
+            TryParse(spec, out var mods, out var vk, out _) &&
+            IsNarratorCombo(mods, vk);
+
+        // migration for saved ini binds (oz dec 14 2026): strip any
+        // [keybinds] entry that resolves to ctrl+win+enter/kpenter,
+        // whatever slug it sits on. a non-narrator override on the
+        // retired "search" slug moves to sem-search (unless that
+        // slug already has its own override) so a custom search
+        // bind survives; the retired slug itself is removed.
+        // returns human-readable notes for the log; empty = no change.
+        public static List<string> StripRetiredBinds(IniDocument ini)
+        {
+            var notes = new List<string>();
+            var saved = ini.SectionValues("keybinds");
+            foreach (var kv in saved)
+            {
+                if (IsNarratorSpec(kv.Value))
+                {
+                    ini.Remove("keybinds", kv.Key);
+                    notes.Add("stripped saved keybind " + kv.Key + "=" +
+                        kv.Value + " (ctrl+win+enter is windows narrator)");
+                }
+            }
+            if (saved.TryGetValue("search", out var searchSpec) &&
+                !IsNarratorSpec(searchSpec))
+            {
+                ini.Remove("keybinds", "search");
+                if (!ini.SectionValues("keybinds").ContainsKey("sem-search") &&
+                    TryParse(searchSpec, out _, out _, out var normalized))
+                {
+                    ini.Set("keybinds", "sem-search", normalized);
+                    notes.Add("moved saved keybind search=" + searchSpec +
+                        " to sem-search=" + normalized +
+                        " (search slug retired)");
+                }
+                else
+                {
+                    notes.Add("stripped saved keybind search=" + searchSpec +
+                        " (search slug retired)");
+                }
+            }
+            return notes;
+        }
+
         private static KeybindDef Clone(KeybindDef d) => new KeybindDef
         {
             Slug = d.Slug,
@@ -146,10 +211,10 @@ namespace Laplaya.Core
         };
 
         // parses human (ctrl+alt+win+f) and ahk (^!#f, ^#Numpad6)
-        // specs. note: RegisterHotKey cannot tell numpad-enter from
-        // main enter (same VK_RETURN), so kpenter also fires on
-        // ctrl+win+enter. display keeps kpenter for honesty about
-        // the intended key.
+        // specs. note: kpenter and enter are the same VK_RETURN to
+        // RegisterHotKey; ctrl+win+that is narrator and is rejected
+        // by Resolve/options (IsNarratorCombo), other enter combos
+        // still parse.
         public static bool TryParse(string? spec, out HotkeyModifiers modifiers,
             out int virtualKey, out string display)
         {

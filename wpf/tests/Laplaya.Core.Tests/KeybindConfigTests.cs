@@ -18,7 +18,7 @@ namespace Laplaya.Core.Tests
             Assert.Equal("ctrl+win+kp*", bySlug["shuffle"]);
             Assert.Equal("ctrl+win+kp+", bySlug["repeat"]);
             Assert.Equal("ctrl+alt+kp.", bySlug["mute"]);
-            Assert.Equal("ctrl+win+kpenter", bySlug["search"]);
+            Assert.False(bySlug.ContainsKey("search")); // kpenter alias retired (narrator)
             Assert.Equal("ctrl+win+kp/", bySlug["bar"]);
             Assert.Equal("ctrl+win+kp-", bySlug["daemon"]);
             Assert.Equal("ctrl+alt+/", bySlug["keybinds"]);
@@ -31,6 +31,84 @@ namespace Laplaya.Core.Tests
             Assert.Equal("ctrl+alt+win+f", bySlug["sem-search"]);
             Assert.Equal("ctrl+alt+win+h", bySlug["sem-bar"]);
             Assert.Equal("ctrl+alt+win+p", bySlug["sem-daemon"]);
+            Assert.Equal("ctrl+alt+win+x", bySlug["sem-kill"]);
+        }
+
+        [Fact]
+        public void NoDefaultIsNarratorCombo()
+        {
+            // ctrl+win+enter is windows narrator; kpenter is the
+            // same VK_RETURN, so no default may use it. search is
+            // ctrl+alt+win+f only, kill is ctrl+alt+win+x.
+            Assert.DoesNotContain(Keybinds.Defaults,
+                d => Keybinds.IsNarratorCombo(d.Modifiers, d.VirtualKey));
+            var search = Keybinds.Defaults.Where(d => d.Action == "search").ToList();
+            Assert.Single(search);
+            Assert.Equal("ctrl+alt+win+f", search[0].Display);
+            var kill = Keybinds.Defaults.Single(d => d.Action == "kill");
+            Assert.Equal("ctrl+alt+win+x", kill.Display);
+        }
+
+        [Fact]
+        public void NarratorSpecsDetectedInAllForms()
+        {
+            Assert.True(Keybinds.IsNarratorSpec("ctrl+win+kpenter"));
+            Assert.True(Keybinds.IsNarratorSpec("ctrl+win+enter"));
+            Assert.True(Keybinds.IsNarratorSpec("win+ctrl+return"));
+            Assert.True(Keybinds.IsNarratorSpec("^#NumpadEnter"));
+            Assert.True(Keybinds.IsNarratorSpec("^#Enter"));
+            Assert.False(Keybinds.IsNarratorSpec("ctrl+alt+win+f"));
+            Assert.False(Keybinds.IsNarratorSpec("ctrl+alt+enter"));
+            Assert.False(Keybinds.IsNarratorSpec("ctrl+win+kp6"));
+            Assert.False(Keybinds.IsNarratorSpec("not a bind"));
+        }
+
+        [Fact]
+        public void ResolveRejectsNarratorOverride()
+        {
+            var result = Keybinds.Resolve(new Dictionary<string, string>
+            {
+                ["sem-search"] = "ctrl+win+kpenter",
+                ["next"] = "^#NumpadEnter",
+            });
+            Assert.Equal("ctrl+alt+win+f",
+                result.Binds.Single(b => b.Slug == "sem-search").Display);
+            Assert.Equal("ctrl+win+kp6",
+                result.Binds.Single(b => b.Slug == "next").Display);
+            Assert.Equal(2, result.Errors.Count);
+            Assert.DoesNotContain(result.Binds,
+                b => Keybinds.IsNarratorCombo(b.Modifiers, b.VirtualKey));
+        }
+
+        [Fact]
+        public void StripRetiredBindsMigration()
+        {
+            var ini = IniDocument.Parse(
+                "[keybinds]\nsearch=ctrl+win+kpenter\n" +
+                "sem-search=^#NumpadEnter\nnext=ctrl+alt+n\n" +
+                "toggle=ctrl+win+enter\n[ui]\nanchor=top-left\n");
+            var notes = Keybinds.StripRetiredBinds(ini);
+            Assert.Equal(3, notes.Count);
+            var values = ini.SectionValues("keybinds");
+            Assert.False(values.ContainsKey("search"));
+            Assert.False(values.ContainsKey("sem-search"));
+            Assert.False(values.ContainsKey("toggle"));
+            Assert.Equal("ctrl+alt+n", values["next"]);
+            Assert.Equal("top-left", ini.Get("ui", "anchor"));
+            // idempotent
+            Assert.Empty(Keybinds.StripRetiredBinds(ini));
+        }
+
+        [Fact]
+        public void StripRetiredBindsMovesCustomSearch()
+        {
+            var ini = IniDocument.Parse(
+                "[keybinds]\nsearch=ctrl+alt+s\n");
+            var notes = Keybinds.StripRetiredBinds(ini);
+            Assert.Single(notes);
+            var values = ini.SectionValues("keybinds");
+            Assert.False(values.ContainsKey("search"));
+            Assert.Equal("ctrl+alt+s", values["sem-search"]);
         }
 
         [Fact]

@@ -231,6 +231,32 @@ namespace LaplayaWpf.Services
             return any;
         }
 
+        // kill means kill (ctrl+alt+win+x): ask nicely once via the
+        // shutdown verb, give it a brief moment, then kill the
+        // process. no long wait-down loops -- the caller quits the
+        // ui right after regardless of the result.
+        public async Task<bool> KillAsync()
+        {
+            var resp = await _protocol.SendAsync("shutdown")
+                .ConfigureAwait(false);
+            if (resp.Ok)
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    if (!await _protocol.ProbeAsync().ConfigureAwait(false))
+                    {
+                        _log.Write("daemon killed via shutdown verb");
+                        return true;
+                    }
+                    await Task.Delay(200).ConfigureAwait(false);
+                }
+            }
+            bool killed = KillDaemonProcesses();
+            if (killed) _log.Write("daemon killed by process kill");
+            return killed ||
+                !await _protocol.ProbeAsync().ConfigureAwait(false);
+        }
+
         public async Task<bool> RestartAsync()
         {
             await StopAsync().ConfigureAwait(false);

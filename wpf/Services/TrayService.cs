@@ -30,6 +30,7 @@ namespace LaplayaWpf.Services
             public Action DaemonStop { get; set; } = () => { };
             public Action DaemonStatus { get; set; } = () => { };
             public Action Quit { get; set; } = () => { };
+            public Action Kill { get; set; } = () => { };
         }
 
         public TrayService(Callbacks cb, Log log)
@@ -70,7 +71,8 @@ namespace LaplayaWpf.Services
             Add("daemon stop", cb.DaemonStop);
             Add("daemon status", cb.DaemonStatus);
             Separator();
-            Add("quit", cb.Quit);
+            Add("quit (ui only)", cb.Quit);
+            Add("kill player (ctrl+alt+win+x)", cb.Kill);
 
             _icon = new NotifyIcon
             {

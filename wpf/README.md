@@ -79,7 +79,8 @@ no wpf deps, so linux runners work too).
   with a dashed ghost preview. plain drag does nothing.
 - fades to `[ui] idle_opacity` (default 205/255) when not
   hovered (`fade=0` disables). always-on-top default on.
-- close/hide goes to tray; quit is explicit (tray/menu).
+- close/hide goes to tray; quit (ui only) is explicit
+  (tray/menu); ctrl+alt+win+x kills wpf + daemon, no confirm.
 - click the progress bar to seek. volume slider debounced.
 - no token on launch → options opens on the auth section
   (non-blocking; the bar stays usable).
@@ -91,8 +92,8 @@ no wpf deps, so linux runners work too).
 | ctrl+win+kp6 / kp4 / kp5 / kp0 | next / prev / play-pause / stop |
 | ctrl+win+kp* / kp+ | shuffle / repeat |
 | ctrl+alt+kp. | mute |
-| ctrl+alt+win+f | search (primary) |
-| ctrl+win+kpenter | search alias (kpenter=enter to RegisterHotKey) |
+| ctrl+alt+win+f | search |
+| ctrl+alt+win+x | kill player (wpf + daemon, no confirm) |
 | ctrl+win+kp/ | show / hide bar |
 | ctrl+win+kp- | daemon status |
 | ctrl+alt+/ | keybinds cheat sheet |
@@ -101,23 +102,26 @@ no wpf deps, so linux runners work too).
 | ctrl+alt+win+space / left / right | play-pause / prev / next |
 | ctrl+alt+win+up / down | volume ±0.05 |
 | ctrl+alt+win+m / f / h / p | mute / search / bar / daemon status |
-| ctrl+alt+win+q / l / o / r | queue+playlists / library / options / pond |
+| ctrl+alt+win+q / l / o / r / x | queue+playlists / library / options / pond / kill player |
 
 in search: enter plays, shift+enter queues next, ctrl+enter
 queues last, up/down picks, esc closes.
 
 overrides: ini `[keybinds] <slug>=<spec>` (slugs next, previous,
-toggle, stop, shuffle, repeat, mute, search, bar, daemon,
-keybinds, queue, options, sem-*), human format (`ctrl+win+kp6`) or legacy ahk
+toggle, stop, shuffle, repeat, mute, bar, daemon,
+keybinds, queue, options, sem-* incl. sem-search/sem-kill), human
+format (`ctrl+win+kp6`) or legacy ahk
 format (`^#Numpad6`). editable in options, re-registered live.
 the cheat sheet renders from the same table that registers the
 hotkeys, so it cannot drift.
 
 known limits:
 
-- `RegisterHotKey` cannot tell numpad-enter from main enter
-  (same VK_RETURN), so ctrl+win+kpenter also fires on
-  ctrl+win+enter.
+- ctrl+win+enter is windows narrator, and `RegisterHotKey`
+  cannot tell numpad-enter from main enter (same VK_RETURN), so
+  there is no kpenter search bind; saved ctrl+win+kpenter/enter
+  binds are stripped from the ini on load and rejected in
+  options. search is ctrl+alt+win+f only.
 - don't run the ahk keybind script at the same time: transport
   would fire twice / registration would fail (failures are
   logged + shown in the bar).

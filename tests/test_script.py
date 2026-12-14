@@ -34,14 +34,18 @@ class TestScript(unittest.TestCase):
 
     def test_keypad_binds(self):
         for bind in ["ctrl+win+kp6", "ctrl+win+kp4", "ctrl+win+kp5", "ctrl+win+kp0",
-                     "ctrl+win+kp*", "ctrl+win+kp+", "ctrl+win+kpenter",
+                     "ctrl+win+kp*", "ctrl+win+kp+",
                      "ctrl+alt+kp."]:
             self.assertIn(bind, SCRIPT, bind)
+        # ctrl+win+enter/kpenter is windows narrator: no such bind
+        self.assertNotIn("keys='ctrl+win+kpenter'", SCRIPT)
+        self.assertNotIn("keys='ctrl+win+enter'", SCRIPT)
 
     def test_semantic_binds(self):
         for bind in ["ctrl+alt+win+space", "ctrl+alt+win+left", "ctrl+alt+win+right",
                      "ctrl+alt+win+up", "ctrl+alt+win+down",
-                     "ctrl+alt+win+m", "ctrl+alt+win+f"]:
+                     "ctrl+alt+win+m", "ctrl+alt+win+f",
+                     "ctrl+alt+win+x"]:
             self.assertIn(bind, SCRIPT, bind)
 
     def test_endpoints(self):

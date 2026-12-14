@@ -405,7 +405,10 @@ namespace LaplayaWpf.Windows
                     changes.Add(("keybinds", def.Slug, null));
                     continue;
                 }
-                if (Keybinds.TryParse(text, out _, out _, out var normalized))
+                if (Keybinds.IsNarratorSpec(text))
+                    errors.Add(def.Slug + ": \"" + text +
+                        "\" is ctrl+win+enter (windows narrator), retired");
+                else if (Keybinds.TryParse(text, out _, out _, out var normalized))
                     changes.Add(("keybinds", def.Slug, normalized));
                 else
                     errors.Add(def.Slug + ": cannot parse \"" + text + "\"");

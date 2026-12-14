@@ -59,6 +59,23 @@ namespace LaplayaWpf.Services
                 _log.Error("reading " + IniPath, ex);
                 _doc = IniDocument.Parse("");
             }
+            // migration: strip saved ctrl+win+kpenter/enter binds
+            // (windows narrator) from the file itself, once, so a
+            // hand-inspected ini matches what actually registers.
+            try
+            {
+                var notes = Keybinds.StripRetiredBinds(_doc);
+                if (notes.Count > 0)
+                {
+                    foreach (var note in notes) _log.Write(note);
+                    await File.WriteAllTextAsync(IniPath, _doc.ToString())
+                        .ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.Error("stripping retired keybinds in " + IniPath, ex);
+            }
             Current = ConfigResolver.Resolve(_doc, BaseDir);
         }
 

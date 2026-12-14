@@ -52,6 +52,7 @@ namespace LaplayaWpf
         private CancellationTokenSource? _volumeCts;
         private bool _dragging;
         private bool _quitting;
+        private bool _killing;
 
         public MainWindow(AppServices services)
         {
@@ -86,6 +87,7 @@ namespace LaplayaWpf
                 DaemonStop = () => _ = Guard(DaemonStopAsync),
                 DaemonStatus = () => _ = Guard(DaemonStatusAsync),
                 Quit = Quit,
+                Kill = () => _ = Guard(KillPlayerAsync),
             }, _services.Log);
 
             var hwnd = new WindowInteropHelper(this).EnsureHandle();
@@ -110,6 +112,7 @@ namespace LaplayaWpf
         {
             try
             {
+                if (_killing || _quitting) return;
                 if (_hotkeyFailures.Count > 0)
                 {
                     ShowError("some hotkeys could not register (ahk still " +
@@ -146,6 +149,7 @@ namespace LaplayaWpf
                 case "cheatsheet": ToggleCheatSheet(); break;
                 case "options": ShowOptions(); break;
                 case "eq": ShowEq(); break;
+                case "kill": _ = Guard(KillPlayerAsync); break;
                 case "toggle": ToggleBar(); break;
                 default:
                     if (!IsVisible) Show();
@@ -346,6 +350,7 @@ namespace LaplayaWpf
                 case "bar": ToggleBar(); break;
                 case "cheatsheet": ToggleCheatSheet(); break;
                 case "daemon": await DaemonStatusAsync(); break;
+                case "kill": await KillPlayerAsync(); break;
             }
         }
 
@@ -694,6 +699,23 @@ namespace LaplayaWpf
             UpdateSubtitle();
         }
 
+        // ctrl+alt+win+x: kill means kill, no confirm. daemon
+        // down (shutdown verb, then process kill), then wpf exits.
+        // quit (tray/menu) stays ui-only.
+        public async Task KillPlayerAsync()
+        {
+            if (_killing) return;
+            _killing = true;
+            _services.Log.Write("kill player (ctrl+alt+win+x): " +
+                "stopping daemon, exiting wpf");
+            try { await _services.Daemon.KillAsync(); }
+            catch (Exception ex)
+            {
+                _services.Log.Error("killing daemon", ex);
+            }
+            Quit();
+        }
+
         public void Quit()
         {
             _quitting = true;
@@ -759,6 +781,9 @@ namespace LaplayaWpf
         private void MenuOptions_Click(object sender, RoutedEventArgs e) => ShowOptions();
         private void MenuHide_Click(object sender, RoutedEventArgs e) => Hide();
         private void MenuQuit_Click(object sender, RoutedEventArgs e) => Quit();
+
+        private async void MenuKill_Click(object sender, RoutedEventArgs e) =>
+            await Guard(KillPlayerAsync);
 
         private async void MenuAnchor_Click(object sender, RoutedEventArgs e)
         {

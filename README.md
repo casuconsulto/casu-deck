@@ -73,9 +73,10 @@ spec: [docs/daemon.md](docs/daemon.md).
 4. tray -> "start with windows", or `install-startup.bat`. the
    bar starts the daemon; the daemon is simply always there.
 5. ctrl+alt+/ lists every keybind. ctrl+alt+win+f searches
-   (primary; ctrl+win+kpenter is an alias -- RegisterHotKey
-   cannot tell numpad-enter from main enter, so it also fires
-   on ctrl+win+enter): type, enter plays, shift+enter queues next.
+   (only search bind; ctrl+win+enter is windows narrator, so
+   the old kpenter alias is gone): type, enter plays,
+   shift+enter queues next. ctrl+alt+win+x kills the player
+   (wpf + daemon, no confirm).
 
 ## keybinds
 
@@ -86,8 +87,8 @@ spec: [docs/daemon.md](docs/daemon.md).
 | ctrl+win+kp0 | stop |
 | ctrl+win+kp* / kp+ | shuffle / repeat |
 | ctrl+alt+kp. | mute |
-| ctrl+alt+win+f | search (primary) |
-| ctrl+win+kpenter | search alias (kpenter=enter to RegisterHotKey) |
+| ctrl+alt+win+f | search |
+| ctrl+alt+win+x | kill player (wpf + daemon, no confirm) |
 | ctrl+win+kp/ | show/hide bar |
 | ctrl+win+kp- | daemon status |
 | ctrl+alt+/ | keybinds list (esc closes) |
@@ -97,7 +98,9 @@ spec: [docs/daemon.md](docs/daemon.md).
 semantic set, ctrl+alt+win leader: space play/pause, left/right
 previous/next, up/down volume, m mute, f search, h bar, p daemon,
 q queue/playlists, l library browser, o settings/options,
-r retention-pond.
+r retention-pond, x kill player (wpf + daemon, no confirm).
+saved ctrl+win+kpenter/enter binds in the ini are stripped on
+load (that combo is windows narrator).
 
 queue: play-track alone is a 1-track queue, so next at the end
 says so in the bar instead of silently replaying. build queues

@@ -329,7 +329,6 @@ $script:Binds = @(
     @{ slug='shuffle'; group='transport'; keys='ctrl+win+kp*';     action='shuffle';             cmd='shuffle' },
     @{ slug='repeat';  group='transport'; keys='ctrl+win+kp+';     action='repeat';              cmd='repeat' },
     @{ slug='mute';    group='transport'; keys='ctrl+alt+kp.';     action='mute';                cmd='mute' },
-    @{ slug='search';  group='search';    keys='ctrl+win+kpenter'; action='search tracks';       fn='search' },
     @{ slug='bar';     group='bar + daemon'; keys='ctrl+win+kp/';  action='show / hide bar';     fn='bar' },
     @{ slug='daemon';  group='bar + daemon'; keys='ctrl+win+kp-';  action='daemon status';       fn='daemon' },
     @{ slug='keybinds';group='bar + daemon'; keys='ctrl+alt+/';    action='this keybinds list';  fn='keybinds' },
@@ -341,11 +340,16 @@ $script:Binds = @(
     @{ slug='sem-mute'; group='semantic'; keys='ctrl+alt+win+m';     action='mute';            cmd='mute' },
     @{ slug='sem-search';group='semantic'; keys='ctrl+alt+win+f';     action='search tracks';   fn='search' },
     @{ slug='sem-bar';  group='semantic'; keys='ctrl+alt+win+h';     action='show / hide bar'; fn='bar' },
-    @{ slug='sem-daemon';group='semantic';keys='ctrl+alt+win+p';     action='daemon status';   fn='daemon' }
+    @{ slug='sem-daemon';group='semantic';keys='ctrl+alt+win+p';     action='daemon status';   fn='daemon' },
+    @{ slug='sem-kill';  group='semantic';keys='ctrl+alt+win+x';     action='kill player (ui + daemon, no confirm)'; fn='kill' }
 )
 foreach ($b in $script:Binds) {
     $override = Read-IniValue 'keybinds' $b.slug
-    if ($override) { $b.keys = $override }
+    # ctrl+win+enter/kpenter is windows narrator; a saved bind
+    # for it (any slug, incl. the retired search slug, which no
+    # longer exists above) is ignored, never registered.
+    if ($override -and $override -notmatch '^(?i)ctrl\+win\+(kpenter|enter|return)$' -and
+        $override -notmatch '^\^#(NumpadEnter|Enter)$') { $b.keys = $override }
 }
 
 $script:KeybindWin = $null
@@ -405,6 +409,12 @@ function Invoke-Bind($b) {
         'keybinds' { Toggle-Keybinds }
         'volup'    { Set-Volume 0.05 }
         'voldown'  { Set-Volume -0.05 }
+        'kill'     {
+            # kill means kill, no confirm: daemon shutdown, ui exit
+            [void](Send-Daemon 'shutdown' @{})
+            $script:Tray.Visible = $false
+            [System.Windows.Application]::Current.Shutdown()
+        }
     }
 }
 

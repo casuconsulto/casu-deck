@@ -36,10 +36,14 @@
 ; autolaunch=1        ; start the daemon with the bar
 [keybinds]
 ; key overrides, human format, e.g. next=ctrl+win+kp6
-; slugs: next previous toggle stop shuffle repeat mute search
-; bar daemon keybinds, semantic set: sem-next sem-previous
-; sem-toggle sem-mute sem-search sem-bar sem-daemon
-; sem-volume-up sem-volume-down
+; slugs: next previous toggle stop shuffle repeat mute
+; bar daemon keybinds queue options, semantic set: sem-next
+; sem-previous sem-toggle sem-mute sem-search sem-bar sem-daemon
+; sem-volume-up sem-volume-down sem-queue sem-library
+; sem-options sem-pond sem-kill
+; search default ctrl+alt+win+f; kill player ctrl+alt+win+x.
+; ctrl+win+enter/kpenter is windows narrator: never registered,
+; saved binds for it are stripped on load.
 [state]
 ; volume=0.8
 

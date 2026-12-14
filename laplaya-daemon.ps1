@@ -177,6 +177,10 @@ function Apply-Command($cmd, $args) {
             $script:Playing = $false
             $script:Position = 0.0
         }
+        'shutdown' {
+            Write-Log 'daemon shutdown via control pipe'
+            [System.Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown()
+        }
         'next' { Next-Track }
         'prev' {
             if ($script:Position -gt 3 -or $script:Index -le 0) {

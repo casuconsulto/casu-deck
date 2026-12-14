@@ -73,7 +73,8 @@ Ui(arg := "") {
 ^!#m::Drive("mute")
 
 ; ui popups via wpf bar (signals running instance)
-^#NumpadEnter::Ui("--search")
+; search is ctrl+alt+win+f only: ctrl+win+enter is windows
+; narrator, and numpad-enter is the same key to hotkey apis.
 ^!#f::Ui("--search")
 ^!/::Ui("--cheatsheet")
 ^#Numpad8::Ui("--queue")
@@ -82,3 +83,8 @@ Ui(arg := "") {
 ^#Numpad9::Ui("--options")
 ^!#o::Ui("--options")
 ^!#r::Ui("--pond")
+
+; kill player (wpf + daemon, no confirm): wpf --kill forwards
+; to the running bar, which stops the daemon and exits. if the
+; bar is not running this launches it just to kill the daemon.
+^!#x::Ui("--kill")
