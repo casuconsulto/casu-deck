@@ -14,6 +14,7 @@ namespace LaplayaWpf.Services
         void ShowSearch();
         void ShowQueue();
         void ShowLibrary();
+        void ShowPlaylists();
         void ShowPond();
         void ShowEq();
         void ShowLogs();

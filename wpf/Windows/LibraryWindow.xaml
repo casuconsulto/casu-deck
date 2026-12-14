@@ -16,7 +16,18 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid Grid.Row="0" x:Name="Header" Background="Transparent">
-                <TextBlock Text="library" Style="{StaticResource HeadingText}" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="library" Style="{StaticResource HeadingText}"
+                               VerticalAlignment="Center" />
+                    <CheckBox x:Name="ArtistsTab" Content="artists"
+                              Margin="16,0,0,0" IsChecked="True"
+                              Style="{StaticResource ToggleChip}"
+                              Click="ArtistsTab_Click" />
+                    <CheckBox x:Name="PlaylistsTab" Content="playlists"
+                              Margin="6,0,0,0"
+                              Style="{StaticResource ToggleChip}"
+                              Click="PlaylistsTab_Click" />
+                </StackPanel>
                 <TextBlock x:Name="CountText" Style="{StaticResource MutedText}"
                            HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,44,0" />
                 <Button Content="×" ToolTip="close (esc)" HorizontalAlignment="Right"
@@ -25,8 +36,8 @@
             </Grid>
             <TextBox x:Name="FilterBox" Grid.Row="1" Margin="0,10,0,10"
                      Style="{StaticResource DarkTextBox}" FontSize="14"
-                     ToolTip="filter artists / tracks" />
-            <Grid Grid.Row="2">
+                     ToolTip="filter artists / tracks / playlists" />
+            <Grid Grid.Row="2" x:Name="ArtistsPanel">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="2*" />
                     <ColumnDefinition Width="3*" />
@@ -58,6 +69,60 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
             </Grid>
+
+            <!-- playlists tab (oz dec 14: playlists inside the
+                 library viewer, queue is the bar slideout) -->
+            <Grid Grid.Row="2" x:Name="PlaylistsPanel" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <ListBox x:Name="PlaylistList" Grid.Row="0"
+                         Style="{StaticResource DarkListBox}"
+                         MouseDoubleClick="PlaylistList_MouseDoubleClick">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding Name}" />
+                                <TextBlock Text="{Binding CountText}"
+                                           Foreground="{StaticResource Muted}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <WrapPanel Grid.Row="1" Margin="0,10,0,0">
+                    <Button Content="play playlist" Margin="0,0,6,6"
+                            Style="{StaticResource PrimaryButton}" Click="PlayPlaylistBtn_Click" />
+                    <Button Content="shuffle playlist" Margin="0,0,6,6"
+                            Style="{StaticResource ChipButton}" Click="ShufflePlaylistBtn_Click" />
+                    <Button Content="queue next" Margin="0,0,6,6"
+                            Style="{StaticResource ChipButton}" Click="QueuePlaylistNextBtn_Click" />
+                    <Button Content="refresh playlists" Margin="0,0,6,6"
+                            Style="{StaticResource ChipButton}" Click="RefreshPlaylistsBtn_Click" />
+                    <TextBox x:Name="SaveNameBox" Width="170" Margin="0,0,6,6"
+                             Style="{StaticResource DarkTextBox}"
+                             ToolTip="name for saving the current queue as a playlist" />
+                    <Button Content="save queue as playlist" Margin="0,0,6,6"
+                            Style="{StaticResource ChipButton}" Click="SavePlaylistBtn_Click" />
+                </WrapPanel>
+                <StackPanel Grid.Row="2" Margin="0,4,0,0">
+                    <TextBlock Text="build a queue" Style="{StaticResource HeadingText}" />
+                    <WrapPanel Margin="0,6,0,0">
+                        <TextBox x:Name="BuildQueryBox" Width="220" Margin="0,0,6,6"
+                                 Style="{StaticResource DarkTextBox}"
+                                 ToolTip="artist or search terms" />
+                        <Button Content="shuffle artist" Margin="0,0,6,6"
+                                Style="{StaticResource ChipButton}" Click="BuildArtistBtn_Click" />
+                        <Button Content="shuffle search" Margin="0,0,6,6"
+                                Style="{StaticResource ChipButton}" Click="BuildSearchBtn_Click" />
+                        <Button Content="shuffle all" Margin="0,0,6,6"
+                                Style="{StaticResource ChipButton}" Click="BuildAllBtn_Click" />
+                        <Button Content="open .m3u…" Margin="0,0,6,6"
+                                Style="{StaticResource ChipButton}" Click="M3uBtn_Click" />
+                    </WrapPanel>
+                </StackPanel>
+            </Grid>
             <TextBlock x:Name="StatusText" Grid.Row="3" Margin="0,8,0,0"
                        Style="{StaticResource MutedText}"
                        TextTrimming="CharacterEllipsis" />
@@ -72,8 +137,8 @@
                         Style="{StaticResource ChipButton}" Click="PlayArtistBtn_Click" />
                 <Button Content="shuffle artist" Margin="0,0,6,6"
                         Style="{StaticResource ChipButton}" Click="ShuffleArtistBtn_Click" />
-                <Button Content="queue / playlists" Margin="0,0,6,6"
-                        Style="{StaticResource ChipButton}" Click="QueueWindowBtn_Click" />
+                <Button Content="queue slideout" Margin="0,0,6,6"
+                        Style="{StaticResource ChipButton}" Click="QueueBtn_Click" />
                 <Button Content="close (esc)" Margin="0,0,6,6"
                         Style="{StaticResource ChipButton}" Click="CloseBtn_Click" />
             </WrapPanel>

@@ -11,7 +11,8 @@
         <Border.ContextMenu>
             <ContextMenu>
                 <MenuItem Header="search tracks" Click="MenuSearch_Click" />
-                <MenuItem Header="queue / playlists (ctrl+alt+win+q)" Click="MenuQueue_Click" />
+                <MenuItem Header="queue slideout (ctrl+alt+win+q)" Click="MenuQueue_Click" />
+                <MenuItem Header="playlists (in library)" Click="MenuPlaylists_Click" />
                 <MenuItem Header="library browser (ctrl+alt+win+l)" Click="MenuLibrary_Click" />
                 <MenuItem Header="retention-pond (ctrl+alt+win+r)" Click="MenuPond_Click" />
                 <MenuItem Header="eq" Click="MenuEq_Click" />
@@ -40,6 +41,7 @@
             </ContextMenu>
         </Border.ContextMenu>
 
+        <Grid x:Name="RootGrid">
         <Grid x:Name="BarGrid">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="14" />
@@ -133,7 +135,7 @@
                         ToolTip="library browser (ctrl+alt+win+l)"
                         Style="{StaticResource ChipButton}" Click="LibBtn_Click" />
                 <Button x:Name="ListBtn" Content="list" Margin="0,0,5,0"
-                        ToolTip="queue / playlists (ctrl+alt+win+q)"
+                        ToolTip="queue slideout (ctrl+alt+win+q); playlists live in lib"
                         Style="{StaticResource ChipButton}" Click="ListBtn_Click" />
                 <Button x:Name="EqBtn" Content="eq" Margin="0,0,5,0" ToolTip="equalizer"
                         Style="{StaticResource ChipButton}" Click="EqBtn_Click" />
@@ -142,6 +144,92 @@
                 <Button x:Name="HideBtn" Content="–" ToolTip="hide bar (tray / ctrl+win+kp/ brings it back)"
                         Style="{StaticResource ChipButton}" Click="HideBtn_Click" />
             </StackPanel>
+        </Grid>
+        <!-- queue slideout (oz dec 14: queue viewer is part of
+             the bar, not a separate window; playlists live in
+             the library viewer). panel expands from the bar /
+             strip inward, animated in MainWindow.Queue.cs. -->
+        <Border x:Name="QueuePanel" Visibility="Collapsed" Opacity="0"
+                BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0"
+                Padding="14,10,14,12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0">
+                    <TextBlock x:Name="QueueTitleText" Text="queue"
+                               Style="{StaticResource HeadingText}" />
+                    <TextBlock x:Name="QueueCountText"
+                               Style="{StaticResource MutedText}"
+                               HorizontalAlignment="Right"
+                               VerticalAlignment="Center" Margin="0,0,44,0" />
+                    <Button Content="×" ToolTip="close queue (esc)"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center" MinWidth="34"
+                            Style="{StaticResource ChipButton}"
+                            Click="QueueCloseBtn_Click" />
+                </Grid>
+                <ListBox x:Name="QueueList" Grid.Row="1" Margin="0,8,0,0"
+                         Style="{StaticResource DarkListBox}"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         ScrollViewer.CanContentScroll="True"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         MouseDoubleClick="QueueList_MouseDoubleClick">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem"
+                               BasedOn="{StaticResource DarkListBoxItem}">
+                            <Setter Property="HorizontalContentAlignment"
+                                    Value="Stretch" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="18" />
+                                    <ColumnDefinition Width="48" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" MaxWidth="190" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding Marker}"
+                                           Foreground="{StaticResource Accent}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Number}"
+                                           TextAlignment="Right" Padding="0,0,12,0"
+                                           Foreground="{StaticResource Muted}" />
+                                <TextBlock Grid.Column="2" Text="{Binding Title}"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="3" Text="{Binding ArtistText}"
+                                           Margin="10,0,0,0"
+                                           TextTrimming="CharacterEllipsis"
+                                           Foreground="{StaticResource Muted}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <WrapPanel Grid.Row="2" Margin="0,8,0,0">
+                    <Button Content="play selected" Margin="0,0,6,6"
+                            Style="{StaticResource PrimaryButton}" Click="QueuePlayBtn_Click" />
+                    <Button Content="remove" Margin="0,0,6,6"
+                            Style="{StaticResource ChipButton}" Click="QueueRemoveBtn_Click" />
+                    <Button Content="move up" Margin="0,0,6,6"
+                            Style="{StaticResource ChipButton}" Click="QueueMoveUpBtn_Click" />
+                    <Button Content="move down" Margin="0,0,6,6"
+                            Style="{StaticResource ChipButton}" Click="QueueMoveDownBtn_Click" />
+                    <Button Content="clear (keep current)" Margin="0,0,6,6"
+                            Style="{StaticResource ChipButton}" Click="QueueClearBtn_Click" />
+                    <Button Content="playlists…" Margin="0,0,6,6"
+                            ToolTip="playlists live in the library viewer"
+                            Style="{StaticResource ChipButton}" Click="QueuePlaylistsBtn_Click" />
+                </WrapPanel>
+                <TextBlock x:Name="QueueStatusText" Grid.Row="3"
+                           Style="{StaticResource MutedText}"
+                           TextTrimming="CharacterEllipsis" />
+            </Grid>
+        </Border>
         </Grid>
     </Border>
 </Window>

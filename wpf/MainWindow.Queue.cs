@@ -1,0 +1,378 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using Laplaya.Core;
+
+namespace LaplayaWpf
+{
+    // queue slideout (oz dec 14 2026: "queue viewer slides out
+    // as part of player bar (attached panel expands from
+    // bar/strip, animate) not separate window. playlists
+    // inside library viewer"). the panel lives in the bar
+    // window: horizontal bar grows a panel above/below
+    // (toward screen center), vertical strip grows one
+    // inward; appbar reservation stays strip-sized, the panel
+    // overlays inward and closing restores the strip exactly.
+    // queue state rides the bar's gated status poll -- no
+    // second poller, no status-file reads.
+    public partial class MainWindow
+    {
+        private const double QueuePanelHeight = 380;
+        private const double QueuePanelWidth = 360;
+        private bool _queueOpen;
+        private bool _queueAnimating;
+        private string _queueRowsSignature = "";
+        private List<QueueRow> _queueRows = new List<QueueRow>();
+        private string _queueLastMessage = "";
+
+        public sealed class QueueRow : INotifyPropertyChanged
+        {
+            public int Index { get; set; }
+            public string Number { get; set; } = "";
+            public string Title { get; set; } = "";
+            public string Artist { get; set; } = "";
+            public string ArtistText =>
+                Artist == "" ? "" : "— " + Artist;
+            private string _marker = "";
+            public string Marker
+            {
+                get => _marker;
+                set
+                {
+                    if (_marker == value) return;
+                    _marker = value;
+                    PropertyChanged?.Invoke(this,
+                        new PropertyChangedEventArgs(nameof(Marker)));
+                }
+            }
+            public event PropertyChangedEventHandler? PropertyChanged;
+        }
+
+        public bool QueuePanelOpen => _queueOpen;
+
+        // host verb: toggle the slideout (list button, menu,
+        // ctrl+alt+win+q / ctrl+win+kp8, tray)
+        public void ShowQueue()
+        {
+            if (!IsVisible) ShowBar();
+            ToggleQueuePanel(!_queueOpen);
+        }
+
+        public void ToggleQueuePanel(bool open)
+        {
+            if (_queueAnimating || open == _queueOpen) return;
+            _queueOpen = open;
+            bool vertical = AnchorMath.IsVertical(_anchor);
+            bool panelAfter = _anchor.StartsWith("top") ||
+                _anchor == "left-center";
+            LayoutQueuePanel(vertical, panelAfter);
+
+            double fromW = Width, fromH = Height;
+            double fromL = Left, fromT = Top;
+            double toW = fromW, toH = fromH, toL = fromL, toT = fromT;
+            if (vertical)
+            {
+                toW = open ? fromW + QueuePanelWidth
+                    : Math.Max(40, fromW - QueuePanelWidth);
+                if (!panelAfter) toL = fromL + (fromW - toW);
+            }
+            else
+            {
+                toH = open ? fromH + QueuePanelHeight
+                    : Math.Max(40, fromH - QueuePanelHeight);
+                if (!panelAfter) toT = fromT + (fromH - toH);
+            }
+
+            if (open)
+            {
+                QueuePanel.Visibility = Visibility.Visible;
+                if (_status != null) UpdateQueuePanel(_status);
+            }
+            _queueAnimating = true;
+            var dur = new Duration(TimeSpan.FromMilliseconds(190));
+            var ease = new QuadraticEase
+            {
+                EasingMode = EasingMode.EaseOut,
+            };
+            void Anim(DependencyProperty prop, double from, double to)
+            {
+                var a = new DoubleAnimation(from, to, dur)
+                {
+                    EasingFunction = ease,
+                    FillBehavior = FillBehavior.Stop,
+                };
+                BeginAnimation(prop, a);
+            }
+            Anim(WidthProperty, fromW, toW);
+            Anim(HeightProperty, fromH, toH);
+            Anim(LeftProperty, fromL, toL);
+            Anim(TopProperty, fromT, toT);
+            var fade = new DoubleAnimation(
+                open ? 0 : 1, open ? 1 : 0, dur)
+            {
+                EasingFunction = ease,
+                FillBehavior = FillBehavior.Stop,
+            };
+            fade.Completed += (_, _) =>
+            {
+                Width = toW; Height = toH; Left = toL; Top = toT;
+                QueuePanel.Opacity = open ? 1 : 0;
+                if (!open)
+                {
+                    QueuePanel.Visibility = Visibility.Collapsed;
+                    // exact flush/strip restore after the slide
+                    PositionAtAnchor(_anchor);
+                }
+                _queueAnimating = false;
+            };
+            QueuePanel.BeginAnimation(OpacityProperty, fade);
+        }
+
+        // instant close for anchor/hide/display changes: the
+        // panel must never distort flush placement math.
+        private void CloseQueuePanelInstant()
+        {
+            if (!_queueOpen && QueuePanel.Visibility !=
+                    Visibility.Visible)
+                return;
+            _queueOpen = false;
+            _queueAnimating = false;
+            BeginAnimation(WidthProperty, null);
+            BeginAnimation(HeightProperty, null);
+            BeginAnimation(LeftProperty, null);
+            BeginAnimation(TopProperty, null);
+            QueuePanel.BeginAnimation(OpacityProperty, null);
+            QueuePanel.Opacity = 0;
+            QueuePanel.Visibility = Visibility.Collapsed;
+        }
+
+        private void LayoutQueuePanel(bool vertical, bool panelAfter)
+        {
+            RootGrid.RowDefinitions.Clear();
+            RootGrid.ColumnDefinitions.Clear();
+            if (vertical)
+            {
+                RootGrid.ColumnDefinitions.Add(new ColumnDefinition
+                {
+                    Width = panelAfter
+                        ? new GridLength(1, GridUnitType.Auto)
+                        : new GridLength(1, GridUnitType.Star),
+                });
+                RootGrid.ColumnDefinitions.Add(new ColumnDefinition
+                {
+                    Width = panelAfter
+                        ? new GridLength(1, GridUnitType.Star)
+                        : new GridLength(1, GridUnitType.Auto),
+                });
+                RootGrid.RowDefinitions.Add(new RowDefinition
+                {
+                    Height = new GridLength(1, GridUnitType.Star),
+                });
+                Grid.SetColumn(BarGrid, panelAfter ? 0 : 1);
+                Grid.SetColumn(QueuePanel, panelAfter ? 1 : 0);
+                Grid.SetRow(BarGrid, 0);
+                Grid.SetRow(QueuePanel, 0);
+                BarGrid.Width = _services.Config.StripWidth;
+                QueuePanel.BorderThickness = panelAfter
+                    ? new Thickness(1, 0, 0, 0)
+                    : new Thickness(0, 0, 1, 0);
+            }
+            else
+            {
+                RootGrid.RowDefinitions.Add(new RowDefinition
+                {
+                    Height = panelAfter
+                        ? new GridLength(1, GridUnitType.Auto)
+                        : new GridLength(1, GridUnitType.Star),
+                });
+                RootGrid.RowDefinitions.Add(new RowDefinition
+                {
+                    Height = panelAfter
+                        ? new GridLength(1, GridUnitType.Star)
+                        : new GridLength(1, GridUnitType.Auto),
+                });
+                RootGrid.ColumnDefinitions.Add(new ColumnDefinition
+                {
+                    Width = new GridLength(1, GridUnitType.Star),
+                });
+                Grid.SetRow(BarGrid, panelAfter ? 0 : 1);
+                Grid.SetRow(QueuePanel, panelAfter ? 1 : 0);
+                Grid.SetColumn(BarGrid, 0);
+                Grid.SetColumn(QueuePanel, 0);
+                BarGrid.Width = double.NaN;
+                BarGrid.Height = 74;
+                QueuePanel.BorderThickness = panelAfter
+                    ? new Thickness(0, 1, 0, 0)
+                    : new Thickness(0, 0, 0, 1);
+            }
+        }
+
+        // fed by the bar's gated status poll (ApplyStatus):
+        // rows rebuild only on contents signature change,
+        // markers/scroll/selection survive track changes.
+        private void UpdateQueuePanel(StatusSnapshot status)
+        {
+            if (!_queueOpen) return;
+            QueueTitleText.Text = status.QueueName == ""
+                ? "queue" : "queue · " + status.QueueName;
+            QueueCountText.Text = status.QueueTotal == 0
+                ? "empty"
+                : (status.Index + 1) + " / " + status.QueueTotal;
+            if (status.Message != "" &&
+                status.Message != _queueLastMessage)
+            {
+                _queueLastMessage = status.Message;
+                QueueStatusText.Text = status.Message;
+            }
+            var sig = QueueGate.RowsSignature(status);
+            if (sig == _queueRowsSignature &&
+                _queueRows.Count == status.Queue.Count)
+            {
+                UpdateQueueMarkers(status);
+                return;
+            }
+            _queueRowsSignature = sig;
+            int selected = (QueueList.SelectedItem as QueueRow)
+                ?.Index ?? -1;
+            var scroller = FindQueueScroller();
+            double offset = scroller?.VerticalOffset ?? 0;
+            var rows = new List<QueueRow>();
+            for (int i = 0; i < status.Queue.Count; i++)
+            {
+                var q = status.Queue[i];
+                rows.Add(new QueueRow
+                {
+                    Index = i,
+                    Number = (i + 1).ToString(),
+                    Title = q.Title,
+                    Artist = q.Artist,
+                });
+            }
+            _queueRows = rows;
+            UpdateQueueMarkers(status);
+            QueueList.ItemsSource = rows;
+            if (selected >= 0 && selected < rows.Count)
+                QueueList.SelectedIndex = selected;
+            else if (status.Index >= 0 && status.Index < rows.Count)
+                QueueList.SelectedIndex = status.Index;
+            if (scroller != null && offset > 0)
+            {
+                _ = Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    var sv = FindQueueScroller();
+                    if (sv != null)
+                        sv.ScrollToVerticalOffset(Math.Min(
+                            offset, sv.ScrollableHeight));
+                }), System.Windows.Threading.DispatcherPriority.Loaded);
+            }
+            if (status.QueueTotal == 0 && status.Message == "")
+                QueueStatusText.Text =
+                    "queue empty -- find tracks, or playlists…";
+        }
+
+        private void UpdateQueueMarkers(StatusSnapshot status)
+        {
+            for (int i = 0; i < _queueRows.Count; i++)
+                _queueRows[i].Marker = i == status.Index
+                    ? (status.IsPlaying ? "▶" : "⏸") : "";
+        }
+
+        private ScrollViewer? FindQueueScroller()
+        {
+            ScrollViewer? Walk(DependencyObject root)
+            {
+                for (int i = 0;
+                     i < VisualTreeHelper.GetChildrenCount(root); i++)
+                {
+                    var child = VisualTreeHelper.GetChild(root, i);
+                    if (child is ScrollViewer sv) return sv;
+                    var found = Walk(child);
+                    if (found != null) return found;
+                }
+                return null;
+            }
+            return Walk(QueueList);
+        }
+
+        private QueueRow? SelectedQueueRow =>
+            QueueList.SelectedItem as QueueRow;
+
+        private async Task QueueSendAsync(string cmd,
+            System.Text.Json.Nodes.JsonObject args, string okText)
+        {
+            var error = await _services.SendAsync(cmd, args);
+            QueueStatusText.Text = error != "" ? error : okText;
+            if (error != "") ShowError(error);
+        }
+
+        private async Task QueueGuard(Func<Task> action)
+        {
+            try { await action(); }
+            catch (Exception ex)
+            {
+                _services.Log.Error("queue panel", ex);
+                QueueStatusText.Text = ex.Message;
+            }
+        }
+
+        private void QueueCloseBtn_Click(object sender,
+            RoutedEventArgs e) => ToggleQueuePanel(false);
+        private void QueuePlaylistsBtn_Click(object sender,
+            RoutedEventArgs e) => ShowPlaylists();
+        private async void QueuePlayBtn_Click(object sender,
+            RoutedEventArgs e) => await QueueGuard(async () =>
+            {
+                var row = SelectedQueueRow;
+                if (row == null) return;
+                await QueueSendAsync("queue-play",
+                    Protocol.QueueIndexArgs(row.Index),
+                    "playing " + row.Title);
+            });
+        private async void QueueRemoveBtn_Click(object sender,
+            RoutedEventArgs e) => await QueueGuard(async () =>
+            {
+                var row = SelectedQueueRow;
+                if (row == null) return;
+                await QueueSendAsync("queue-remove",
+                    Protocol.QueueIndexArgs(row.Index),
+                    "removed " + row.Title);
+            });
+        private async void QueueMoveUpBtn_Click(object sender,
+            RoutedEventArgs e) => await QueueGuard(() =>
+                QueueMoveAsync(-1));
+        private async void QueueMoveDownBtn_Click(object sender,
+            RoutedEventArgs e) => await QueueGuard(() =>
+                QueueMoveAsync(1));
+        private async Task QueueMoveAsync(int delta)
+        {
+            var row = SelectedQueueRow;
+            if (row == null) return;
+            int to = row.Index + delta;
+            if (to < 0) return;
+            await QueueSendAsync("queue-move",
+                Protocol.QueueMoveArgs(row.Index, to),
+                "moved " + row.Title);
+        }
+        private async void QueueClearBtn_Click(object sender,
+            RoutedEventArgs e) => await QueueGuard(() =>
+            QueueSendAsync("queue-clear",
+                Protocol.QueueClearArgs(keepCurrent: true),
+                "queue cleared (kept current)"));
+        private async void QueueList_MouseDoubleClick(object sender,
+            MouseButtonEventArgs e) =>
+            await QueueGuard(async () =>
+            {
+                var row = SelectedQueueRow;
+                if (row == null) return;
+                await QueueSendAsync("queue-play",
+                    Protocol.QueueIndexArgs(row.Index),
+                    "playing " + row.Title);
+            });
+    }
+}

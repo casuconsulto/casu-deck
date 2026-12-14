@@ -24,7 +24,6 @@ namespace LaplayaWpf
         private HotkeyManager? _hotkeys;
         private TrayService? _tray;
         private SearchWindow? _search;
-        private QueueWindow? _queueWindow;
         private LibraryWindow? _libraryWindow;
         private PondWindow? _pondWindow;
         private string _lastDaemonMessage = "";
@@ -88,6 +87,15 @@ namespace LaplayaWpf
                 else _appBar?.Unregister();
             };
             Activated += (_, _) => _appBar?.NotifyActivate();
+            PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key == System.Windows.Input.Key.Escape &&
+                    _queueOpen)
+                {
+                    ToggleQueuePanel(false);
+                    e.Handled = true;
+                }
+            };
         }
 
         public async Task InitializeAsync()
@@ -323,6 +331,7 @@ namespace LaplayaWpf
                 }
             }
             finally { _updatingFromStatus = false; }
+            if (s != null) UpdateQueuePanel(s);
             UpdateSubtitle();
             UpdateProgress();
         }
@@ -589,6 +598,7 @@ namespace LaplayaWpf
         private void PositionAtAnchor(string anchor, MonitorInfo? monitor = null)
         {
             if (_placing) return;
+            if (_queueOpen) CloseQueuePanelInstant();
             _placing = true;
             try
             {
@@ -699,6 +709,8 @@ namespace LaplayaWpf
                 ? new CornerRadius(corners.TopLeft, corners.TopRight, 0, 0)
                 : new CornerRadius(corners.TopLeft, 0, 0, corners.BottomLeft);
 
+            BarGrid.Width = double.NaN;
+            BarGrid.Height = double.NaN;
             BarGrid.ColumnDefinitions.Clear();
             BarGrid.RowDefinitions.Clear();
             var panels = new FrameworkElement[]
@@ -1009,7 +1021,11 @@ namespace LaplayaWpf
 
         // hide releases the appbar reservation (IsVisibleChanged);
         // show re-places flush + re-registers the strip
-        public void HideBar() => Hide();
+        public void HideBar()
+        {
+            CloseQueuePanelInstant();
+            Hide();
+        }
 
         public void ShowBar()
         {
@@ -1018,8 +1034,14 @@ namespace LaplayaWpf
             PositionAtAnchor(_anchor);
         }
 
+        // toggle: repeating the keybind/button closes it
         public void ShowSearch()
         {
+            if (_search != null && _search.IsVisible)
+            {
+                _search.Close();
+                return;
+            }
             if (_search == null)
             {
                 _search = new SearchWindow(_services, this);
@@ -1029,30 +1051,44 @@ namespace LaplayaWpf
             _search.Activate();
         }
 
-        public void ShowQueue()
-        {
-            if (_queueWindow == null)
-            {
-                _queueWindow = new QueueWindow(_services, this);
-                _queueWindow.Closed += (_, _) => _queueWindow = null;
-            }
-            _queueWindow.Show();
-            _queueWindow.Activate();
-        }
+        public void ShowLibrary() => ToggleLibrary(playlists: false);
 
-        public void ShowLibrary()
+        // playlists live in the library viewer (tab), oz dec 14
+        public void ShowPlaylists() => ToggleLibrary(playlists: true);
+
+        private void ToggleLibrary(bool playlists)
         {
+            if (_libraryWindow != null && _libraryWindow.IsVisible)
+            {
+                // same tab again = toggle closed; other tab =
+                // switch to it instead of closing
+                if (_libraryWindow.PlaylistsTabActive == playlists)
+                {
+                    _libraryWindow.Close();
+                    return;
+                }
+                _libraryWindow.SetTab(playlists);
+                _libraryWindow.Activate();
+                return;
+            }
             if (_libraryWindow == null)
             {
                 _libraryWindow = new LibraryWindow(_services, this);
                 _libraryWindow.Closed += (_, _) => _libraryWindow = null;
             }
+            _libraryWindow.SetTab(playlists);
             _libraryWindow.Show();
             _libraryWindow.Activate();
         }
 
+        // toggle: repeating the keybind/button closes it
         public void ShowPond()
         {
+            if (_pondWindow != null && _pondWindow.IsVisible)
+            {
+                _pondWindow.Close();
+                return;
+            }
             if (_pondWindow == null)
             {
                 _pondWindow = new PondWindow(_services, this);
@@ -1062,8 +1098,14 @@ namespace LaplayaWpf
             _pondWindow.Activate();
         }
 
+        // toggle: repeating the keybind/button closes it
         public void ShowEq()
         {
+            if (_eqWindow != null && _eqWindow.IsVisible)
+            {
+                _eqWindow.Close();
+                return;
+            }
             if (_eqWindow == null)
             {
                 _eqWindow = new EqWindow(_services, this);
@@ -1089,6 +1131,11 @@ namespace LaplayaWpf
 
         public void ShowOptions(bool focusAuth = false)
         {
+            if (_options != null && _options.IsVisible && !focusAuth)
+            {
+                _options.Close(); // toggle closed
+                return;
+            }
             if (_options != null && focusAuth)
             {
                 _options.Close();
@@ -1103,8 +1150,14 @@ namespace LaplayaWpf
             _options.Activate();
         }
 
+        // toggle: repeating the keybind/button closes it
         public void ShowLogs()
         {
+            if (_logsWindow != null && _logsWindow.IsVisible)
+            {
+                _logsWindow.Close();
+                return;
+            }
             if (_logsWindow == null)
             {
                 _logsWindow = new LogsWindow(_services);
@@ -1184,7 +1237,6 @@ namespace LaplayaWpf
             try { _pollCts.Cancel(); } catch { }
             try { _progressTimer?.Stop(); } catch { }
             try { _search?.Close(); } catch { }
-            try { _queueWindow?.Close(); } catch { }
             try { _libraryWindow?.Close(); } catch { }
             try { _pondWindow?.Close(); } catch { }
             try { _eqWindow?.Close(); } catch { }
@@ -1240,6 +1292,7 @@ namespace LaplayaWpf
         private void HideBtn_Click(object sender, RoutedEventArgs e) => HideBar();
         private void MenuSearch_Click(object sender, RoutedEventArgs e) => ShowSearch();
         private void MenuQueue_Click(object sender, RoutedEventArgs e) => ShowQueue();
+        private void MenuPlaylists_Click(object sender, RoutedEventArgs e) => ShowPlaylists();
         private void MenuLibrary_Click(object sender, RoutedEventArgs e) => ShowLibrary();
         private void MenuPond_Click(object sender, RoutedEventArgs e) => ShowPond();
         private void MenuEq_Click(object sender, RoutedEventArgs e) => ShowEq();

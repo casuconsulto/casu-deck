@@ -19,7 +19,7 @@ import (
 	"laplaya/internal/player"
 )
 
-func testRuntime(cfg *config.Config) *runtime {
+func foreignTestRuntime(cfg *config.Config) *runtime {
 	st := &state{index: 0, playing: true, repeat: "off",
 		phase: "running", library: map[string]player.Track{},
 		queue: []player.Track{
@@ -32,7 +32,7 @@ func testRuntime(cfg *config.Config) *runtime {
 
 func TestStatusVerbAndAuthState(t *testing.T) {
 	cfg := &config.Config{CacheDir: t.TempDir()}
-	rt := testRuntime(cfg)
+	rt := foreignTestRuntime(cfg)
 	_, resp := rt.apply(Cmd{Cmd: "status"})
 	if resp["title"] != "one" || resp["state"] != "playing" {
 		t.Fatalf("status verb wrong: %v", resp)
@@ -71,7 +71,7 @@ func TestStatusVerbAndAuthState(t *testing.T) {
 
 func TestEmptyQueueLoadKeepsLiveQueue(t *testing.T) {
 	cfg := &config.Config{CacheDir: t.TempDir()}
-	rt := testRuntime(cfg)
+	rt := foreignTestRuntime(cfg)
 	rt.replaceQueue(nil, "ghost playlist", true, 0)
 	if len(rt.st.queue) != 2 || rt.st.current() == nil ||
 		rt.st.current().Title != "one" {
@@ -88,7 +88,7 @@ func TestEmptyQueueLoadKeepsLiveQueue(t *testing.T) {
 
 func TestDaemonLockMarker(t *testing.T) {
 	cfg := &config.Config{CacheDir: t.TempDir()}
-	rt := testRuntime(cfg)
+	rt := foreignTestRuntime(cfg)
 	rt.st.bootID = "boot-test"
 	writeDaemonLock(cfg, rt.st)
 	if _, err := os.Stat(filepath.Join(cfg.CacheDir,

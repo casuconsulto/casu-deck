@@ -63,7 +63,7 @@ namespace LaplayaWpf.Services
 
             Add("show / hide bar", cb.ToggleBar);
             Add("search tracks", cb.Search);
-            Add("queue / playlists", cb.Queue);
+            Add("queue slideout", cb.Queue);
             Add("library browser", cb.Library);
             Add("retention-pond", cb.Pond);
             Add("eq", cb.Eq);
