@@ -30,6 +30,11 @@ namespace Laplaya.Core
         public StatusSnapshot? Accept(StatusSnapshot? next)
         {
             if (next == null) return _current;
+            // seq is authoritative when present: updated_at has
+            // ms resolution and candidate files can tie/flip
+            if (_current != null && _current.StatusSeq > 0 &&
+                next.StatusSeq > 0 && next.StatusSeq < _current.StatusSeq)
+                return _current; // stale candidate file
             if (_current?.UpdatedAt != null && next.UpdatedAt != null &&
                 next.UpdatedAt.Value < _current.UpdatedAt.Value)
                 return _current; // stale candidate file
@@ -71,8 +76,10 @@ namespace Laplaya.Core
             {
                 if (c == null) continue;
                 if (best == null ||
-                    (c.UpdatedAt ?? DateTimeOffset.MinValue) >
-                    (best.UpdatedAt ?? DateTimeOffset.MinValue))
+                    c.StatusSeq > best.StatusSeq ||
+                    (c.StatusSeq == best.StatusSeq &&
+                     (c.UpdatedAt ?? DateTimeOffset.MinValue) >
+                     (best.UpdatedAt ?? DateTimeOffset.MinValue)))
                     best = c;
             }
             return best;

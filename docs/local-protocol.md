@@ -66,7 +66,15 @@ message is user-facing feedback (next at end of queue, queue
 loaded, playlist saved) -- clients flash it on change. next/prev
 at the ends never silently replay: they set message instead
 (repeat-one excepted, and it says so). clients poll the file;
-no status verb on the socket (yet).
+no status verb on the socket (yet). anti-flicker contract:
+status_seq increments every write, queue_version increments
+only when the queue signature (name+index+ids) changes.
+clients must gate polls on seq/version (stale candidate files,
+transient empty), never rebuild lists on unchanged signature,
+and let optimistic local toggles (volume/shuffle/repeat/mute/
+play) win over pre-click poll state until the daemon catches
+up. wpf implements this in StatusGate/QueueGate/VolumeGate/
+LocalOverrideGate (Laplaya.Core).
 
 ## driver cli (helper script)
 

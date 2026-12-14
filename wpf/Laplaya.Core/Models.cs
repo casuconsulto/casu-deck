@@ -60,6 +60,11 @@ namespace Laplaya.Core
         public double BufferedSecs { get; set; }
         public string StreamKind { get; set; } = "";
         public string Message { get; set; } = "";
+        // monotonic daemon counters (dec 14 flicker audit):
+        // status_seq per write, queue_version per queue change.
+        // 0 = older daemon, gates fall back to updated_at.
+        public long StatusSeq { get; set; }
+        public long QueueVersion { get; set; }
         public DateTimeOffset? UpdatedAt { get; set; }
         public List<QueueItem> Queue { get; set; } = new List<QueueItem>();
 
@@ -96,6 +101,8 @@ namespace Laplaya.Core
                     BufferedSecs = GetDouble(r, "buffered_secs"),
                     StreamKind = GetString(r, "stream_kind"),
                     Message = GetString(r, "message"),
+                    StatusSeq = (long)GetDouble(r, "status_seq"),
+                    QueueVersion = (long)GetDouble(r, "queue_version"),
                 };
                 var upd = GetString(r, "updated_at");
                 if (DateTimeOffset.TryParse(upd, out var dto)) s.UpdatedAt = dto;

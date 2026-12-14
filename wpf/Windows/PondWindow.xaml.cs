@@ -22,6 +22,7 @@ namespace LaplayaWpf.Windows
     {
         private readonly AppServices _services;
         private readonly IAppHost _host;
+        private int _refreshGen;
         private static readonly HttpClient Http =
             new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 
@@ -80,6 +81,10 @@ namespace LaplayaWpf.Windows
 
         private async Task RefreshAllAsync()
         {
+            // generation guard: overlapping refreshes (manual +
+            // post-add) must not let the older completion
+            // overwrite newer stats/jobs
+            int gen = ++_refreshGen;
             if (_services.Config.Token == "")
             {
                 HealthText.Text = "no oz token -- authenticate in options";
@@ -87,11 +92,13 @@ namespace LaplayaWpf.Windows
             }
             // library stats (local listing, no pond auth needed)
             var lib = await _services.Library.LoadAsync(force: false);
+            if (gen != _refreshGen) return;
             StatsList.ItemsSource = PondStats.Lines(lib.Tracks);
             // pond health + queue
             try
             {
                 var status = PondStatus.Parse(await GetAsync("/api/status"));
+                if (gen != _refreshGen) return;
                 if (status != null)
                 {
                     HealthText.Text = "pond up · v" + status.Version;
@@ -101,6 +108,7 @@ namespace LaplayaWpf.Windows
                             : "");
                 }
                 var jobs = PondJobs.Parse(await GetAsync("/api/queue"));
+                if (gen != _refreshGen) return;
                 JobsList.ItemsSource = jobs
                     .OrderBy(j => j.Status == "failed" ? 0
                         : j.Status == "downloading" || j.Status == "tagging" ? 1
@@ -112,6 +120,7 @@ namespace LaplayaWpf.Windows
             }
             catch (Exception ex)
             {
+                if (gen != _refreshGen) return;
                 HealthText.Text = "pond unreachable";
                 StatusText.Text = ex.Message;
                 _services.Log.Error("pond refresh", ex);

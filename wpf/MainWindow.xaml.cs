@@ -56,6 +56,14 @@ namespace LaplayaWpf
         private bool _volumeDragging;
         private bool _updatingFromStatus;
         private readonly VolumeGate _volumeGate = new VolumeGate();
+        private readonly LocalOverrideGate<bool> _shuffleGate =
+            new LocalOverrideGate<bool>();
+        private readonly LocalOverrideGate<string> _repeatGate =
+            new LocalOverrideGate<string>();
+        private readonly LocalOverrideGate<bool> _muteGate =
+            new LocalOverrideGate<bool>();
+        private readonly LocalOverrideGate<bool> _playingGate =
+            new LocalOverrideGate<bool>();
         private bool _volumeSendInFlight;
         private double? _volumePending;
         private bool _dragging;
@@ -264,7 +272,9 @@ namespace LaplayaWpf
                 {
                     TitleText.Text = s.Title == "" ? "la.playa" : s.Title;
                 }
-                PlayBtn.Content = s != null && s.IsPlaying ? "⏸" : "▶";
+                if (s == null ||
+                    _playingGate.AcceptStatus(s.IsPlaying, DateTime.Now))
+                    PlayBtn.Content = s != null && s.IsPlaying ? "⏸" : "▶";
 
                 if (s != null)
                 {
@@ -272,16 +282,23 @@ namespace LaplayaWpf
                     if (!_volumeDragging &&
                         _volumeGate.AcceptStatus(s.Volume, DateTime.Now))
                         VolumeSlider.Value = s.Volume;
-                    MuteToggle.IsChecked = s.Muted;
-                    ShuffleToggle.IsChecked = s.Shuffle;
-                    ShuffleToggle.Content = s.Shuffle ? "shuffle on" : "shuffle";
-                    ShuffleToggle.ToolTip = "shuffle " +
-                        (s.Shuffle ? "on" : "off") + " (ctrl+win+kp*)";
-                    RepeatToggle.IsChecked = s.Repeat != "off";
-                    RepeatToggle.Content = s.Repeat == "off"
-                        ? "repeat" : "repeat·" + s.Repeat;
-                    RepeatToggle.ToolTip = "repeat " + s.Repeat +
-                        " (ctrl+win+kp+ cycles off/all/one)";
+                    if (_muteGate.AcceptStatus(s.Muted, DateTime.Now))
+                        MuteToggle.IsChecked = s.Muted;
+                    if (_shuffleGate.AcceptStatus(s.Shuffle, DateTime.Now))
+                    {
+                        ShuffleToggle.IsChecked = s.Shuffle;
+                        ShuffleToggle.Content = s.Shuffle ? "shuffle on" : "shuffle";
+                        ShuffleToggle.ToolTip = "shuffle " +
+                            (s.Shuffle ? "on" : "off") + " (ctrl+win+kp*)";
+                    }
+                    if (_repeatGate.AcceptStatus(s.Repeat, DateTime.Now))
+                    {
+                        RepeatToggle.IsChecked = s.Repeat != "off";
+                        RepeatToggle.Content = s.Repeat == "off"
+                            ? "repeat" : "repeat·" + s.Repeat;
+                        RepeatToggle.ToolTip = "repeat " + s.Repeat +
+                            " (ctrl+win+kp+ cycles off/all/one)";
+                    }
                 }
             }
             finally { _updatingFromStatus = false; }
@@ -438,8 +455,13 @@ namespace LaplayaWpf
         private async void PrevBtn_Click(object sender, RoutedEventArgs e) =>
             await Guard(() => SendVerbAsync("prev"));
 
-        private async void PlayBtn_Click(object sender, RoutedEventArgs e) =>
+        private async void PlayBtn_Click(object sender, RoutedEventArgs e)
+        {
+            bool playing = PlayBtn.Content as string != "⏸";
+            _playingGate.NoteLocal(playing, DateTime.Now);
+            PlayBtn.Content = playing ? "⏸" : "▶";
             await Guard(() => SendVerbAsync("toggle"));
+        }
 
         private async void NextBtn_Click(object sender, RoutedEventArgs e) =>
             await Guard(() => SendVerbAsync("next"));
@@ -447,15 +469,20 @@ namespace LaplayaWpf
         private async void ShuffleToggle_Click(object sender, RoutedEventArgs e)
         {
             bool on = ShuffleToggle.IsChecked == true;
+            _shuffleGate.NoteLocal(on, DateTime.Now);
             ShuffleToggle.Content = on ? "shuffle on" : "shuffle";
             ShowInfo("shuffle " + (on ? "on" : "off"));
             await Guard(() => SendVerbAsync("shuffle",
                 Protocol.ShuffleArgs(on)));
         }
 
-        private async void MuteToggle_Click(object sender, RoutedEventArgs e) =>
+        private async void MuteToggle_Click(object sender, RoutedEventArgs e)
+        {
+            bool muted = MuteToggle.IsChecked == true;
+            _muteGate.NoteLocal(muted, DateTime.Now);
             await Guard(() => SendVerbAsync("mute",
-                Protocol.MuteArgs(MuteToggle.IsChecked == true)));
+                Protocol.MuteArgs(muted)));
+        }
 
         private async void RepeatToggle_Click(object sender, RoutedEventArgs e) =>
             await Guard(async () =>
@@ -463,6 +490,7 @@ namespace LaplayaWpf
                 var current = _status?.Repeat ?? "off";
                 var next = current == "off" ? "all"
                     : current == "all" ? "one" : "off";
+                _repeatGate.NoteLocal(next, DateTime.Now);
                 RepeatToggle.IsChecked = next != "off";
                 RepeatToggle.Content = next == "off"
                     ? "repeat" : "repeat·" + next;

@@ -241,6 +241,9 @@ type state struct {
 	message          string // last user-facing feedback (next at end, queue loaded…)
 	messageAt        string
 	startupMS        int64
+	statusSeq        int64  // monotonic per status write
+	queueVersion     int64  // bumps when queue signature changes
+	queueSig         string // ids+index+name signature
 }
 
 func (st *state) current() *player.Track {
@@ -273,6 +276,20 @@ func writeFileAtomic(path string, b []byte) error {
 
 var lastStatusWriteErrLog time.Time
 
+// queueVersion bumps exactly when the queue signature
+// (name+index+track ids) changes; stable across polls.
+func queueVersion(st *state) int64 {
+	sig := st.queueName + "|" + fmt.Sprint(st.index)
+	for _, tr := range st.queue {
+		sig += "|" + tr.ID
+	}
+	if sig != st.queueSig {
+		st.queueSig = sig
+		st.queueVersion++
+	}
+	return st.queueVersion
+}
+
 func writeStatus(cfg *config.Config, st *state) {
 	t := st.current()
 	title, artist, id := "", "", ""
@@ -290,6 +307,11 @@ func writeStatus(cfg *config.Config, st *state) {
 	case t != nil:
 		playState = "paused"
 	}
+	// versioned queue snapshot (oz dec 14 queue flicker):
+	// clients gate on queue_version/status_seq instead of
+	// trusting whichever status file a poll happened to read.
+	st.queueVersion = queueVersion(st)
+	st.statusSeq++
 	q := []map[string]any{}
 	for i, tr := range st.queue {
 		if i >= 1000 {
@@ -307,7 +329,8 @@ func writeStatus(cfg *config.Config, st *state) {
 		"shuffle": st.shuffle, "repeat": st.repeat,
 		"queue_position": st.index + 1, "queue_total": len(st.queue),
 		"queue": q, "index": st.index,
-		"queue_name": st.queueName,
+		"queue_name": st.queueName, "queue_version": st.queueVersion,
+		"status_seq": st.statusSeq,
 		"message":    st.message, "message_at": st.messageAt,
 		"api_base": cfg.API, "api_error": st.apiError,
 		"phase": st.phase, "health": st.health,

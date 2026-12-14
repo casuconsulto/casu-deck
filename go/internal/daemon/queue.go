@@ -54,6 +54,7 @@ func (rt *runtime) queueSnapshot() map[string]any {
 	}
 	return map[string]any{"ok": true, "queue": q, "index": st.index,
 		"queue_total": len(st.queue), "queue_name": st.queueName,
+		"queue_version": queueVersion(st),
 		"message": st.message}
 }
 

@@ -17,6 +17,7 @@ namespace LaplayaWpf.Windows
         private List<Track> _library = new List<Track>();
         private List<PlaylistInfo> _playlists = new List<PlaylistInfo>();
         private CancellationTokenSource? _filterCts;
+        private int _loadGen;
 
         public SearchWindow(AppServices services, IAppHost host)
         {
@@ -38,12 +39,15 @@ namespace LaplayaWpf.Windows
 
         private async Task LoadLibraryAsync(bool force)
         {
+            int gen = ++_loadGen;
             try
             {
                 StatusText.Text = "loading library…";
                 var result = await _services.Library.LoadAsync(force);
+                if (gen != _loadGen) return; // newer load owns the ui
                 _library = result.Tracks;
                 await LoadPlaylistsAsync();
+                if (gen != _loadGen) return;
                 StatusText.Text = result.Error != ""
                     ? result.Error
                     : _library.Count + " tracks · " + _playlists.Count +

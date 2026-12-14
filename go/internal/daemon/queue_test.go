@@ -122,3 +122,26 @@ func TestAppendQueueNextAndLast(t *testing.T) {
 		t.Fatalf("append into empty: %+v index %d", empty.st.queue, empty.st.index)
 	}
 }
+
+func TestQueueVersionBumpsOnlyOnChange(t *testing.T) {
+	lib := testLibrary()
+	st := &state{index: 0, queueName: "x",
+		queue: []player.Track{lib["1"], lib["2"]}}
+	v1 := queueVersion(st)
+	if queueVersion(st) != v1 {
+		t.Fatal("stable queue must keep version across polls")
+	}
+	st.queue = append(st.queue, lib["3"])
+	if queueVersion(st) != v1+1 {
+		t.Fatal("append must bump version")
+	}
+	st.index = 1
+	if queueVersion(st) != v1+2 {
+		t.Fatal("index change must bump version")
+	}
+	st.queue = nil
+	st.index = -1
+	if queueVersion(st) != v1+3 {
+		t.Fatal("clear must bump version (real empty lands)")
+	}
+}

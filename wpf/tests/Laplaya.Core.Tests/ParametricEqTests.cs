@@ -176,3 +176,86 @@ namespace Laplaya.Core.Tests
         }
     }
 }
+
+namespace Laplaya.Core.Tests
+{
+    public class FlickerGateTests
+    {
+        private static StatusSnapshot Snap(long seq, long qv, int queue,
+            string title = "song")
+        {
+            var s = new StatusSnapshot
+            {
+                Title = title, StatusSeq = seq, QueueVersion = qv,
+                Index = queue > 0 ? 0 : -1, QueueTotal = queue,
+            };
+            for (int i = 0; i < queue; i++)
+                s.Queue.Add(new QueueItem { Id = "t" + i, Title = "t" + i });
+            return s;
+        }
+
+        [Fact]
+        public void QueueTransientEmptyNeverClears()
+        {
+            var gate = new QueueGate();
+            var full = Snap(10, 5, 50);
+            Assert.Same(full, gate.Accept(full));
+            // stale empty (older seq+version): ignored
+            Assert.Same(full, gate.Accept(Snap(9, 4, 0)));
+            // fresh-seq empty, same version: transient, held
+            Assert.Same(full, gate.Accept(Snap(11, 5, 0)));
+            Assert.Same(full, gate.Accept(Snap(12, 5, 0)));
+            // repopulated: accepted immediately
+            var again = Snap(13, 5, 50);
+            Assert.Same(again, gate.Accept(again));
+        }
+
+        [Fact]
+        public void QueueRealClearLandsOnVersionAdvance()
+        {
+            var gate = new QueueGate();
+            gate.Accept(Snap(10, 5, 50));
+            var cleared = Snap(11, 6, 0); // daemon bumped version
+            Assert.Same(cleared, gate.Accept(cleared));
+        }
+
+        [Fact]
+        public void QueueSignatureStableAcrossPolls()
+        {
+            var a = Snap(10, 5, 3);
+            var b = Snap(11, 5, 3); // newer poll, same queue
+            Assert.Equal(QueueGate.Signature(a), QueueGate.Signature(b));
+            var c = Snap(12, 6, 3);
+            Assert.NotEqual(QueueGate.Signature(a), QueueGate.Signature(c));
+        }
+
+        [Fact]
+        public void StatusGateSeqBeatsTimestampTie()
+        {
+            var gate = new StatusGate();
+            var fresh = Snap(20, 5, 1);
+            fresh.UpdatedAt = System.DateTimeOffset.UnixEpoch;
+            Assert.Same(fresh, gate.Accept(fresh));
+            var stale = Snap(19, 5, 1, "old song");
+            stale.UpdatedAt = System.DateTimeOffset.UnixEpoch; // tie
+            Assert.Same(fresh, gate.Accept(stale));
+        }
+
+        [Fact]
+        public void LocalOverrideGateHoldsUntilDaemonCatchesUp()
+        {
+            var gate = new LocalOverrideGate<bool>();
+            var t0 = new System.DateTime(2026, 12, 14, 11, 32, 0);
+            Assert.True(gate.AcceptStatus(false, t0));
+            gate.NoteLocal(true, t0); // clicked shuffle on
+            Assert.False(gate.AcceptStatus(false, t0.AddMilliseconds(400)));
+            Assert.True(gate.AcceptStatus(true, t0.AddMilliseconds(900)));
+            Assert.True(gate.AcceptStatus(false, t0.AddSeconds(2)));
+            // grace expiry: external change wins
+            gate.NoteLocal(true, t0);
+            Assert.True(gate.AcceptStatus(false,
+                t0 + LocalOverrideGate<bool>.Grace +
+                System.TimeSpan.FromMilliseconds(1)));
+        }
+    }
+}

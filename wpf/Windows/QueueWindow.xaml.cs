@@ -24,6 +24,8 @@ namespace LaplayaWpf.Windows
         private readonly DispatcherTimer _timer;
         private int _currentIndex = -1;
         private string _lastMessage = "";
+        private readonly QueueGate _gate = new QueueGate();
+        private string _lastSignature = "";
 
         public sealed class QueueRow
         {
@@ -69,7 +71,12 @@ namespace LaplayaWpf.Windows
 
         private async Task RefreshQueueAsync()
         {
-            var status = await _services.Daemon.ReadStatusAsync();
+            // gated: stale/torn/transient-empty polls never clear
+            // a populated queue (oz dec 14 flicker); unchanged
+            // signature never rebuilds the list (that rebuild
+            // itself was the visual clear/repopulate)
+            var status = _gate.Accept(
+                await _services.Daemon.ReadStatusAsync());
             if (status == null)
             {
                 StatusText.Text = "daemon offline -- no queue to show";
@@ -81,6 +88,17 @@ namespace LaplayaWpf.Windows
             CountText.Text = status.QueueTotal == 0
                 ? "empty"
                 : (status.Index + 1) + " / " + status.QueueTotal;
+            var signature = QueueGate.Signature(status);
+            if (signature == _lastSignature)
+            {
+                if (status.Message != "" && status.Message != _lastMessage)
+                {
+                    _lastMessage = status.Message;
+                    StatusText.Text = status.Message;
+                }
+                return;
+            }
+            _lastSignature = signature;
             int selected = (QueueList.SelectedItem as QueueRow)?.Index ?? -1;
             var rows = new List<QueueRow>();
             for (int i = 0; i < status.Queue.Count; i++)
