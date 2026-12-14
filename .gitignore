@@ -10,3 +10,5 @@ laplaya-status.json
 laplaya-daemon.log
 profile/
 rust/target/
+go/.gotmp/
+go/dist/

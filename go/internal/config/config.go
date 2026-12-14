@@ -1,0 +1,175 @@
+// Package config: same ini + env keys as ps1/rust forms, so an
+// existing laplaya-remote.ini just works. env wins, then ini
+// [config], then default. api_base_url primary (base serving the
+// la.playa api); player_base_url is web installation, api derived
+// as <web>/api/player. default api https://api.casuconsulto.click/player.
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+type Config struct {
+	Dir          string
+	Base         string // web base (data.json, links)
+	API          string // api root
+	Token        string
+	CacheDir     string
+	SessionID    string
+	SessionLabel string
+	SessionClass string
+	PollMS       int
+	HeartbeatMS  int
+	CacheHours   int
+	ControlPort  int
+	ini          map[[2]string]string
+}
+
+func ParseINI(text string) map[[2]string]string {
+	out := map[[2]string]string{}
+	section := ""
+	for _, line := range strings.Split(text, "\n") {
+		t := strings.TrimSpace(line)
+		if t == "" || strings.HasPrefix(t, ";") || strings.HasPrefix(t, "#") {
+			continue
+		}
+		if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
+			section = strings.TrimSpace(t[1 : len(t)-1])
+			continue
+		}
+		if k, v, ok := strings.Cut(t, "="); ok {
+			out[[2]string{section, strings.TrimSpace(k)}] = strings.TrimSpace(v)
+		}
+	}
+	return out
+}
+
+// DeriveBases resolves (web, api) from the two config forms,
+// identical semantics to rust derive_bases.
+func DeriveBases(apiBase, playerBase string) (string, string) {
+	apiBase = strings.TrimRight(strings.TrimSpace(apiBase), "/")
+	playerBase = strings.TrimRight(strings.TrimSpace(playerBase), "/")
+	if apiBase != "" {
+		var api string
+		switch {
+		case strings.HasSuffix(apiBase, "/player"):
+			api = apiBase
+		case strings.HasSuffix(apiBase, "/api"):
+			api = apiBase + "/player"
+		default:
+			api = apiBase + "/api/player"
+		}
+		web := playerBase
+		if web == "" {
+			web = strings.TrimSuffix(strings.TrimSuffix(api, "/api/player"), "/player")
+		}
+		return web, api
+	}
+	if playerBase == "" {
+		return "https://tunes.casuconsulto.click", "https://api.casuconsulto.click/player"
+	}
+	return playerBase, playerBase + "/api/player"
+}
+
+func Load() *Config {
+	dir := os.Getenv("LAPLAYA_DIR")
+	if dir == "" {
+		if exe, err := os.Executable(); err == nil {
+			dir = filepath.Dir(exe)
+		} else {
+			dir = "."
+		}
+	}
+	text, _ := os.ReadFile(filepath.Join(dir, "laplaya-remote.ini"))
+	ini := ParseINI(string(text))
+	get := func(env, key, def string) string {
+		if v := os.Getenv(env); v != "" {
+			return v
+		}
+		if v := ini[[2]string{"config", key}]; v != "" {
+			return v
+		}
+		return def
+	}
+	getInt := func(env, key string, def int) int {
+		if n, err := strconv.Atoi(get(env, key, "")); err == nil && n > 0 {
+			return n
+		}
+		return def
+	}
+	cacheDir := get("LAPLAYA_CACHE_DIR", "cache_dir", "")
+	if cacheDir == "" {
+		cacheDir = dir
+	}
+	base, api := DeriveBases(get("LAPLAYA_API_BASE", "api_base_url", ""),
+		get("LAPLAYA_BASE", "player_base_url", ""))
+	token := os.Getenv("LAPLAYA_TOKEN")
+	if token == "" {
+		token = ini[[2]string{"auth", "token"}]
+	}
+	return &Config{
+		Dir: dir, Base: base, API: api, Token: token, CacheDir: cacheDir,
+		SessionID:    get("LAPLAYA_SESSION_ID", "session_id", "desktop-daemon"),
+		SessionLabel: get("LAPLAYA_SESSION_LABEL", "session_label", "desktop-daemon"),
+		SessionClass: get("LAPLAYA_SESSION_CLASS", "session_class", "desktop"),
+		PollMS:       getInt("LAPLAYA_POLL_MS", "poll_ms", 2000),
+		HeartbeatMS:  getInt("LAPLAYA_HEARTBEAT_MS", "heartbeat_ms", 5000),
+		CacheHours:   getInt("LAPLAYA_CACHE_HOURS", "cache_hours", 24),
+		ControlPort:  getInt("LAPLAYA_CONTROL_PORT", "control_port", 47831),
+		ini:          ini,
+	}
+}
+
+func (c *Config) IniValue(section, key string) string {
+	return c.ini[[2]string{section, key}]
+}
+
+// WriteINI persists a value preserving rest of file (ps1/rust semantics).
+func (c *Config) WriteINI(section, key, value string) {
+	path := filepath.Join(c.Dir, "laplaya-remote.ini")
+	text, _ := os.ReadFile(path)
+	var out []string
+	current := ""
+	done := false
+	for _, line := range strings.Split(string(text), "\n") {
+		if line == "" && len(out) > 0 {
+			continue
+		}
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
+			if current == section && !done {
+				out = append(out, key+"="+value)
+				done = true
+			}
+			current = strings.TrimSpace(t[1 : len(t)-1])
+			out = append(out, line)
+			continue
+		}
+		if current == section {
+			if k, _, ok := strings.Cut(t, "="); ok && strings.TrimSpace(k) == key {
+				if !done {
+					out = append(out, key+"="+value)
+					done = true
+				}
+				continue
+			}
+		}
+		if line != "" {
+			out = append(out, line)
+		}
+	}
+	if !done {
+		if current != section {
+			out = append(out, "["+section+"]")
+		}
+		out = append(out, key+"="+value)
+	}
+	_ = os.WriteFile(path, []byte(strings.Join(out, "\n")+"\n"), 0o600)
+	if c.ini == nil {
+		c.ini = map[[2]string]string{}
+	}
+	c.ini[[2]string{section, key}] = value
+}

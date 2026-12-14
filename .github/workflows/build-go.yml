@@ -1,0 +1,49 @@
+name: build-go
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "go/**"
+      - ".github/workflows/build-go.yml"
+      - "laplaya-remote.ini.example"
+      - "README.md"
+      - "ahk/**"
+      - "docs/**"
+      - "examples/**"
+  pull_request:
+    paths:
+      - "go/**"
+      - ".github/workflows/build-go.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: go/go.sum
+      - name: test
+        run: go test ./...
+      - name: build windows + linux (cgo-free cross-compile)
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o dist/laplaya.exe .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/laplaya-linux .
+          cp ../laplaya-remote.ini.example ../README.md dist/
+          cp -r ../ahk ../docs ../examples dist/
+          ls -lh dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: laplaya-go
+          path: go/dist/
+          if-no-files-found: error

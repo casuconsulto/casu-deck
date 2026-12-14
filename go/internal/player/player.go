@@ -1,0 +1,62 @@
+// Package player: queue semantics + library, pure where possible.
+// mirrors rust player.rs / ps1 Apply-Command exactly.
+package player
+
+import "strings"
+
+type Track struct {
+	ID         string   `json:"id"`
+	Title      string   `json:"title"`
+	Artist     string   `json:"artist"`
+	AudioURL   string   `json:"audio_url"`
+	DurationMS *float64 `json:"duration_ms"`
+}
+
+// ResolveNext: where "next" lands. -1 = stop. rand injected.
+func ResolveNext(count, index int, repeat string, shuffle bool, rand float64) int {
+	if count == 0 {
+		return -1
+	}
+	if repeat == "one" && index >= 0 {
+		return index
+	}
+	if shuffle && count > 1 {
+		n := int(rand * float64(count))
+		if n >= count {
+			n = count - 1
+		}
+		if n == index {
+			n = (n + 1) % count
+		}
+		return n
+	}
+	if index+1 < count {
+		return index + 1
+	}
+	if repeat == "all" {
+		return 0
+	}
+	return -1
+}
+
+func FilterLibrary(tracks []Track, query string, cap int) []Track {
+	terms := strings.Fields(strings.ToLower(query))
+	var out []Track
+	for _, t := range tracks {
+		hay := strings.ToLower(t.Title + " " + t.Artist)
+		ok := true
+		for _, term := range terms {
+			if !strings.Contains(hay, term) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			out = append(out, t)
+			if len(out) >= cap {
+				break
+			}
+		}
+	}
+	return out
+}

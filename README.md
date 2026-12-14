@@ -1,3 +1,11 @@
+**go daemon in `go/`** (dec 13 2026, oz: daemon rebuild in go):
+same ini/env config, api default https://api.casuconsulto.click/player,
+same local protocol/status/eqV2/crossfade, bubbletea tui, driver
+cli + `health` verb. artifact `laplaya-go` from github actions
+build-go (windows+linux). rust egui bar + ahk driver remain
+protocol clients. migration: [docs/go-daemon.md](docs/go-daemon.md).
+protocol unchanged -- swap the binary, keep the ini.
+
 **double-click `laplaya.exe`.** no args = ui bar + daemon spawn;
 first run asks api base + passcode once. `laplaya.exe tui` is the
 full-screen terminal client, `laplaya.exe help` lists driver verbs.
