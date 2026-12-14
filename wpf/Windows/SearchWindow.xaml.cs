@@ -166,6 +166,22 @@ namespace LaplayaWpf.Windows
         private async void QueueBtn_Click(object sender, RoutedEventArgs e) =>
             await Guard(() => QueueSelectedAsync(next: false));
 
+        private async void QueueAllBtn_Click(object sender, RoutedEventArgs e) =>
+            await Guard(async () =>
+            {
+                var query = QueryBox.Text.Trim();
+                var error = await _services.SendAsync("queue-build",
+                    Protocol.QueueBuildArgs(
+                        query == "" ? "all" : "search", query,
+                        shuffle: false, limit: 200));
+                StatusText.Text = error != ""
+                    ? error
+                    : "queue built from search" +
+                      (query == "" ? " (all tracks)" : ": " + query);
+                if (error != "") _host.ShowError(error);
+                else _host.ShowQueue();
+            });
+
         private async void RefreshBtn_Click(object sender, RoutedEventArgs e) =>
             await Guard(() => LoadLibraryAsync(force: true));
 

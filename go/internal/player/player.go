@@ -10,6 +10,9 @@ type Track struct {
 	Artist     string   `json:"artist"`
 	AudioURL   string   `json:"audio_url"`
 	DurationMS *float64 `json:"duration_ms"`
+	Source     string   `json:"source"`
+	SunoGroup  string   `json:"suno_group"`
+	Album      string   `json:"album"`
 }
 
 // ResolveNext: where "next" lands. -1 = stop. rand injected.

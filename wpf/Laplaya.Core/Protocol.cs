@@ -56,6 +56,41 @@ namespace Laplaya.Core
         public static JsonObject QueueArgs(string trackId, bool next) =>
             new JsonObject { ["track_id"] = trackId ?? "", ["next"] = next };
 
+        public static JsonObject QueueIndexArgs(int index) =>
+            new JsonObject { ["index"] = index };
+
+        public static JsonObject QueueMoveArgs(int from, int to) =>
+            new JsonObject { ["from"] = from, ["to"] = to };
+
+        public static JsonObject QueueClearArgs(bool keepCurrent) =>
+            new JsonObject { ["keep_current"] = keepCurrent };
+
+        public static JsonObject QueueBuildArgs(string source, string query,
+            bool shuffle, int limit) =>
+            new JsonObject
+            {
+                ["source"] = source ?? "all",
+                ["query"] = query ?? "",
+                ["shuffle"] = shuffle,
+                ["limit"] = limit,
+                ["play"] = true,
+            };
+
+        public static JsonObject PlaylistLoadArgs(string playlistId,
+            bool shuffle, bool play) =>
+            new JsonObject
+            {
+                ["playlist_id"] = playlistId ?? "",
+                ["shuffle"] = shuffle,
+                ["play"] = play,
+            };
+
+        public static JsonObject PlaylistSaveArgs(string name) =>
+            new JsonObject { ["name"] = name ?? "" };
+
+        public static JsonObject M3uLoadArgs(string path) =>
+            new JsonObject { ["path"] = path ?? "", ["play"] = true };
+
         public static JsonObject EqArgs(EqState eq) => (eq ?? new EqState()).ToJsonNode();
 
         // set-token: push a fresh token to the live daemon after

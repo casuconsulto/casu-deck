@@ -58,19 +58,25 @@ namespace Laplaya.Core
             Def("shuffle",     "transport", "shuffle",     "shuffle",         "ctrl+win+kp*"),
             Def("repeat",      "transport", "repeat",      "repeat",          "ctrl+win+kp+"),
             Def("mute",        "transport", "mute",        "mute",            "ctrl+alt+kp."),
-            Def("search",      "search",    "search",      "search tracks",   "ctrl+win+kpenter"),
+            Def("search",      "search",    "search",      "search tracks (alias -- kpenter = enter to RegisterHotKey)", "ctrl+win+kpenter"),
             Def("bar",         "bar + player", "bar",      "show / hide bar", "ctrl+win+kp/"),
             Def("daemon",      "bar + player", "daemon",   "daemon status",   "ctrl+win+kp-"),
             Def("keybinds",    "bar + player", "cheatsheet", "keybinds list", "ctrl+alt+/"),
+            Def("queue",       "bar + player", "queue",      "queue / playlists", "ctrl+win+kp8"),
+            Def("options",     "bar + player", "options",    "settings / options", "ctrl+win+kp9"),
             Def("sem-toggle",  "semantic (ctrl+alt+win)", "toggle",      "play / pause",    "ctrl+alt+win+space"),
             Def("sem-previous","semantic (ctrl+alt+win)", "prev",        "previous",        "ctrl+alt+win+left"),
             Def("sem-next",    "semantic (ctrl+alt+win)", "next",        "next",            "ctrl+alt+win+right"),
             Def("sem-volume-up",  "semantic (ctrl+alt+win)", "volume-up",   "volume up",     "ctrl+alt+win+up"),
             Def("sem-volume-down","semantic (ctrl+alt+win)", "volume-down", "volume down",   "ctrl+alt+win+down"),
             Def("sem-mute",    "semantic (ctrl+alt+win)", "mute",        "mute",            "ctrl+alt+win+m"),
-            Def("sem-search",  "semantic (ctrl+alt+win)", "search",      "search tracks",   "ctrl+alt+win+f"),
+            Def("sem-search",  "semantic (ctrl+alt+win)", "search",      "search tracks (primary)",   "ctrl+alt+win+f"),
             Def("sem-bar",     "semantic (ctrl+alt+win)", "bar",         "show / hide bar", "ctrl+alt+win+h"),
             Def("sem-daemon",  "semantic (ctrl+alt+win)", "daemon",      "daemon status",   "ctrl+alt+win+p"),
+            Def("sem-queue",   "semantic (ctrl+alt+win)", "queue",       "queue / playlists", "ctrl+alt+win+q"),
+            Def("sem-library", "semantic (ctrl+alt+win)", "library",     "library browser", "ctrl+alt+win+l"),
+            Def("sem-options", "semantic (ctrl+alt+win)", "options",     "settings / options", "ctrl+alt+win+o"),
+            Def("sem-pond",    "semantic (ctrl+alt+win)", "pond",        "retention-pond",  "ctrl+alt+win+r"),
         };
 
         // context keys, listed on the cheat sheet only (not global)
@@ -81,6 +87,7 @@ namespace Laplaya.Core
             ("ctrl+enter", "queue selected last (in search)"),
             ("up / down", "pick result (in search)"),
             ("esc", "close search / popup"),
+            ("enter / del", "play / remove selected (in queue)"),
             ("alt-drag", "move bar (snaps to anchor)"),
         };
 

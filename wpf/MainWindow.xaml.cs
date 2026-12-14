@@ -24,6 +24,10 @@ namespace LaplayaWpf
         private HotkeyManager? _hotkeys;
         private TrayService? _tray;
         private SearchWindow? _search;
+        private QueueWindow? _queueWindow;
+        private LibraryWindow? _libraryWindow;
+        private PondWindow? _pondWindow;
+        private string _lastDaemonMessage = "";
         private EqWindow? _eqWindow;
         private CheatSheetWindow? _cheat;
         private OptionsWindow? _options;
@@ -33,6 +37,7 @@ namespace LaplayaWpf
         private List<string> _hotkeyFailures = new List<string>();
         private string _anchor = AnchorMath.Default;
         private StatusSnapshot? _status;
+        private readonly StatusGate _statusGate = new StatusGate();
         private DateTime _statusReceivedAt = DateTime.MinValue;
         private bool _daemonOnline;
         private string _flashText = "";
@@ -71,6 +76,9 @@ namespace LaplayaWpf
             {
                 ToggleBar = ToggleBar,
                 Search = ShowSearch,
+                Queue = ShowQueue,
+                Library = ShowLibrary,
+                Pond = ShowPond,
                 Eq = ShowEq,
                 CheatSheet = ToggleCheatSheet,
                 Options = () => ShowOptions(),
@@ -132,6 +140,9 @@ namespace LaplayaWpf
             switch (intent)
             {
                 case "search": ShowSearch(); break;
+                case "queue": ShowQueue(); break;
+                case "library": ShowLibrary(); break;
+                case "pond": ShowPond(); break;
                 case "cheatsheet": ToggleCheatSheet(); break;
                 case "options": ShowOptions(); break;
                 case "eq": ShowEq(); break;
@@ -187,12 +198,21 @@ namespace LaplayaWpf
         private void ApplyStatus(StatusSnapshot? status, bool online)
         {
             _daemonOnline = online;
-            if (status != null)
+            // sticky gate: transient empty/stale/null polls never
+            // clear a paused track (oz dec 13 flicker)
+            var gated = _statusGate.Accept(status);
+            if (gated != null && !ReferenceEquals(gated, _status))
             {
-                _status = status;
+                _status = gated;
                 _statusReceivedAt = DateTime.Now;
             }
             var s = _status;
+            if (s != null && s.Message != "" &&
+                s.Message != _lastDaemonMessage)
+            {
+                _lastDaemonMessage = s.Message;
+                ShowInfo(s.Message);
+            }
             _updatingFromStatus = true;
             try
             {
@@ -318,6 +338,10 @@ namespace LaplayaWpf
                 case "volume-up": await AdjustVolumeAsync(0.05); break;
                 case "volume-down": await AdjustVolumeAsync(-0.05); break;
                 case "search": ShowSearch(); break;
+                case "queue": ShowQueue(); break;
+                case "library": ShowLibrary(); break;
+                case "pond": ShowPond(); break;
+                case "options": ShowOptions(); break;
                 case "bar": ToggleBar(); break;
                 case "cheatsheet": ToggleCheatSheet(); break;
                 case "daemon": await DaemonStatusAsync(); break;
@@ -548,6 +572,39 @@ namespace LaplayaWpf
             _search.Activate();
         }
 
+        public void ShowQueue()
+        {
+            if (_queueWindow == null)
+            {
+                _queueWindow = new QueueWindow(_services, this);
+                _queueWindow.Closed += (_, _) => _queueWindow = null;
+            }
+            _queueWindow.Show();
+            _queueWindow.Activate();
+        }
+
+        public void ShowLibrary()
+        {
+            if (_libraryWindow == null)
+            {
+                _libraryWindow = new LibraryWindow(_services, this);
+                _libraryWindow.Closed += (_, _) => _libraryWindow = null;
+            }
+            _libraryWindow.Show();
+            _libraryWindow.Activate();
+        }
+
+        public void ShowPond()
+        {
+            if (_pondWindow == null)
+            {
+                _pondWindow = new PondWindow(_services, this);
+                _pondWindow.Closed += (_, _) => _pondWindow = null;
+            }
+            _pondWindow.Show();
+            _pondWindow.Activate();
+        }
+
         public void ShowEq()
         {
             if (_eqWindow == null)
@@ -642,6 +699,9 @@ namespace LaplayaWpf
             try { _pollCts.Cancel(); } catch { }
             try { _progressTimer?.Stop(); } catch { }
             try { _search?.Close(); } catch { }
+            try { _queueWindow?.Close(); } catch { }
+            try { _libraryWindow?.Close(); } catch { }
+            try { _pondWindow?.Close(); } catch { }
             try { _eqWindow?.Close(); } catch { }
             try { _cheat?.Close(); } catch { }
             try { _options?.Close(); } catch { }
@@ -690,6 +750,9 @@ namespace LaplayaWpf
         private void OptionsBtn_Click(object sender, RoutedEventArgs e) => ShowOptions();
         private void HideBtn_Click(object sender, RoutedEventArgs e) => Hide();
         private void MenuSearch_Click(object sender, RoutedEventArgs e) => ShowSearch();
+        private void MenuQueue_Click(object sender, RoutedEventArgs e) => ShowQueue();
+        private void MenuLibrary_Click(object sender, RoutedEventArgs e) => ShowLibrary();
+        private void MenuPond_Click(object sender, RoutedEventArgs e) => ShowPond();
         private void MenuEq_Click(object sender, RoutedEventArgs e) => ShowEq();
         private void MenuCheat_Click(object sender, RoutedEventArgs e) => ToggleCheatSheet();
         private void MenuOptions_Click(object sender, RoutedEventArgs e) => ShowOptions();

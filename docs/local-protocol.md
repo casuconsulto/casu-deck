@@ -24,7 +24,17 @@ request: `{"cmd": "<verb>", "args": { ... }}`
 | shuffle | `{"on": bool}` optional | toggle if absent |
 | repeat | `{"mode": "off\\|all\\|one"}` optional | cycle if absent |
 | play-track | `{"track_id": id}` | replace queue, play |
-| queue | `{"track_id": id, "next": bool}` | append or insert-next |
+| queue / queue-add | `{"track_id": id, "next": bool}` | append or insert-next |
+| queue-list | | response: queue[]/index/total/name/message |
+| queue-remove | `{"index": n}` | removing current plays the track that slides in |
+| queue-clear | `{"keep_current": bool}` (default true) | |
+| queue-move | `{"from": n, "to": n}` | index stays glued to playing track |
+| queue-play / play-index | `{"index": n}` | |
+| queue-build | `{"source":"all\|artist\|search","query":s,"shuffle":bool,"limit":n,"play":bool}` | build queue from library |
+| system-playlists / playlist-list | | pregenerated: sys:all, sys:suno, sys:suno-legacy, sys:suno-published, sys:sc:<slug>, sys:yung-innanet, sys:stems, sys:artist:<name> |
+| playlist-load | `{"playlist_id": id, "shuffle": bool, "play": bool}` | api playlist, or sys:... resolved locally |
+| playlist-save | `{"name": s}` | save current queue as api playlist (async) |
+| m3u-load | `{"path": s, "shuffle": bool, "play": bool}` | local .m3u/.m3u8, urls or local files |
 | eq | eqV2 state object | live biquad chain, persisted |
 | crossfade | `{"on": bool, "secs": 0-12}` | persisted |
 | set-token | `{"token": "..."}` | live auth update/clear, persisted, no restart |
@@ -41,7 +51,11 @@ eqV2: `{"v":2,"on":true,"mode":"graphic","gain":0,
 daemon writes `laplaya-status.json` beside the exe (cache_dir)
 ~1/s: title/artist/track_id/is_playing/position/duration/
 volume/muted/shuffle/repeat/queue_position/queue_total/queue[]
-{id,title,artist}/index/updated_at. clients poll the file;
+{id,title,artist}/index/queue_name/message/message_at/updated_at.
+message is user-facing feedback (next at end of queue, queue
+loaded, playlist saved) -- clients flash it on change. next/prev
+at the ends never silently replay: they set message instead
+(repeat-one excepted, and it says so). clients poll the file;
 no status verb on the socket (yet).
 
 ## driver cli (helper script)

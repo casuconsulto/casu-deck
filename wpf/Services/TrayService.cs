@@ -20,6 +20,9 @@ namespace LaplayaWpf.Services
         {
             public Action ToggleBar { get; set; } = () => { };
             public Action Search { get; set; } = () => { };
+            public Action Queue { get; set; } = () => { };
+            public Action Library { get; set; } = () => { };
+            public Action Pond { get; set; } = () => { };
             public Action Eq { get; set; } = () => { };
             public Action CheatSheet { get; set; } = () => { };
             public Action Options { get; set; } = () => { };
@@ -56,6 +59,9 @@ namespace LaplayaWpf.Services
 
             Add("show / hide bar", cb.ToggleBar);
             Add("search tracks", cb.Search);
+            Add("queue / playlists", cb.Queue);
+            Add("library browser", cb.Library);
+            Add("retention-pond", cb.Pond);
             Add("eq", cb.Eq);
             Add("keybinds (ctrl+alt+/)", cb.CheatSheet);
             Add("options", cb.Options);

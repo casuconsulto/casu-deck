@@ -11,6 +11,12 @@ namespace Laplaya.Core
         public string Artist { get; set; } = "";
         public string AudioUrl { get; set; } = "";
         public double? DurationMs { get; set; }
+        public string Source { get; set; } = "";
+        public string SunoGroup { get; set; } = "";
+        public string Album { get; set; } = "";
+
+        public string AlbumText =>
+            string.IsNullOrEmpty(Album) ? "" : "  · " + Album;
 
         public string Display =>
             string.IsNullOrEmpty(Artist) ? Title : Title + " — " + Artist;
@@ -33,6 +39,9 @@ namespace Laplaya.Core
         public string Artist { get; set; } = "";
         public string TrackId { get; set; } = "";
         public bool IsPlaying { get; set; }
+        // daemon playback state: playing | paused | stopped |
+        // empty (older daemons: ""). paused track is sticky.
+        public string State { get; set; } = "";
         public double Position { get; set; }
         public double Duration { get; set; }
         public double Volume { get; set; } = 0.8;
@@ -44,6 +53,8 @@ namespace Laplaya.Core
         public int Index { get; set; } = -1;
         public string ApiBase { get; set; } = "";
         public string ApiError { get; set; } = "";
+        public string QueueName { get; set; } = "";
+        public string Message { get; set; } = "";
         public DateTimeOffset? UpdatedAt { get; set; }
         public List<QueueItem> Queue { get; set; } = new List<QueueItem>();
 
@@ -63,6 +74,7 @@ namespace Laplaya.Core
                     Artist = GetString(r, "artist"),
                     TrackId = GetString(r, "track_id"),
                     IsPlaying = GetBool(r, "is_playing"),
+                    State = GetString(r, "state"),
                     Position = GetDouble(r, "position"),
                     Duration = GetDouble(r, "duration"),
                     Volume = Clamp01(GetDouble(r, "volume", 0.8)),
@@ -74,6 +86,8 @@ namespace Laplaya.Core
                     Index = (int)GetDouble(r, "index", -1),
                     ApiBase = GetString(r, "api_base"),
                     ApiError = GetString(r, "api_error"),
+                    QueueName = GetString(r, "queue_name"),
+                    Message = GetString(r, "message"),
                 };
                 var upd = GetString(r, "updated_at");
                 if (DateTimeOffset.TryParse(upd, out var dto)) s.UpdatedAt = dto;
@@ -171,6 +185,9 @@ namespace Laplaya.Core
                         Title = StatusSnapshot.GetString(item, "title"),
                         Artist = StatusSnapshot.GetString(item, "artist"),
                         AudioUrl = StatusSnapshot.GetString(item, "audio_url"),
+                        Source = StatusSnapshot.GetString(item, "source"),
+                        SunoGroup = StatusSnapshot.GetString(item, "suno_group"),
+                        Album = StatusSnapshot.GetString(item, "album"),
                     };
                     if (item.TryGetProperty("duration_ms", out var d) &&
                         d.ValueKind == JsonValueKind.Number && d.TryGetDouble(out var ms))

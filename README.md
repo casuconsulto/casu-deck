@@ -72,8 +72,10 @@ spec: [docs/daemon.md](docs/daemon.md).
    when the token expires (about monthly).
 4. tray -> "start with windows", or `install-startup.bat`. the
    bar starts the daemon; the daemon is simply always there.
-5. ctrl+alt+/ lists every keybind. ctrl+win+kpenter searches:
-   type, enter plays, shift+enter queues next.
+5. ctrl+alt+/ lists every keybind. ctrl+alt+win+f searches
+   (primary; ctrl+win+kpenter is an alias -- RegisterHotKey
+   cannot tell numpad-enter from main enter, so it also fires
+   on ctrl+win+enter): type, enter plays, shift+enter queues next.
 
 ## keybinds
 
@@ -84,13 +86,25 @@ spec: [docs/daemon.md](docs/daemon.md).
 | ctrl+win+kp0 | stop |
 | ctrl+win+kp* / kp+ | shuffle / repeat |
 | ctrl+alt+kp. | mute |
-| ctrl+win+kpenter | search |
+| ctrl+alt+win+f | search (primary) |
+| ctrl+win+kpenter | search alias (kpenter=enter to RegisterHotKey) |
 | ctrl+win+kp/ | show/hide bar |
 | ctrl+win+kp- | daemon status |
 | ctrl+alt+/ | keybinds list (esc closes) |
+| ctrl+win+kp8 | queue / playlists |
+| ctrl+win+kp9 | settings / options |
 
 semantic set, ctrl+alt+win leader: space play/pause, left/right
-previous/next, up/down volume, m mute, f search, h bar, p daemon.
+previous/next, up/down volume, m mute, f search, h bar, p daemon,
+q queue/playlists, l library browser, o settings/options,
+r retention-pond.
+
+queue: play-track alone is a 1-track queue, so next at the end
+says so in the bar instead of silently replaying. build queues
+from search (queue all results), library browser (artist),
+queue popup (shuffle artist/search/all), system playlists
+(suno, suno legacy, each soundcloud slug, yung innanet, stems,
+each artist), saved playlists, or a local .m3u.
 
 the bar anchors to corners/edge-centers (bottom-right above the
 taskbar by default, bottom-center over it if you like), alt-drag

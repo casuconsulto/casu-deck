@@ -64,21 +64,34 @@ namespace LaplayaWpf.Services
 
         public async Task<StatusSnapshot?> ReadStatusAsync()
         {
+            // freshest candidate wins (oz dec 13 flicker: first-
+            // parseable let a stale empty status file beside the
+            // exe shadow the live cache_dir one whenever a read
+            // raced the daemon's atomic rename). FileShare.Delete
+            // so our open never blocks that rename on windows.
+            var found = new System.Collections.Generic.List<StatusSnapshot?>();
+            var seen = new System.Collections.Generic.HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
             foreach (var path in StatusFileCandidates())
             {
+                if (!seen.Add(path)) continue;
                 try
                 {
                     if (!File.Exists(path)) continue;
-                    var text = await File.ReadAllTextAsync(path).ConfigureAwait(false);
-                    var status = StatusSnapshot.Parse(text);
-                    if (status != null) return status;
+                    using var fs = new FileStream(path, FileMode.Open,
+                        FileAccess.Read,
+                        FileShare.ReadWrite | FileShare.Delete);
+                    using var reader = new StreamReader(fs);
+                    var text = await reader.ReadToEndAsync()
+                        .ConfigureAwait(false);
+                    found.Add(StatusSnapshot.Parse(text));
                 }
                 catch (Exception ex)
                 {
                     _log.Write("status read failed " + path + ": " + ex.Message);
                 }
             }
-            return null;
+            return StatusSelection.Freshest(found);
         }
 
         public Task<bool> ProbeAsync() => _protocol.ProbeAsync();

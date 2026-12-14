@@ -41,6 +41,9 @@ namespace LaplayaWpf
                 switch (arg.Trim().ToLowerInvariant())
                 {
                     case "--search": case "search": return "search";
+                    case "--queue": case "queue": return "queue";
+                    case "--library": case "library": return "library";
+                    case "--pond": case "pond": return "pond";
                     case "--cheatsheet": case "--cheat": case "--keybinds":
                     case "cheatsheet": return "cheatsheet";
                     case "--options": case "options": return "options";

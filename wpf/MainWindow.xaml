@@ -11,9 +11,12 @@
         <Border.ContextMenu>
             <ContextMenu>
                 <MenuItem Header="search tracks" Click="MenuSearch_Click" />
+                <MenuItem Header="queue / playlists (ctrl+alt+win+q)" Click="MenuQueue_Click" />
+                <MenuItem Header="library browser (ctrl+alt+win+l)" Click="MenuLibrary_Click" />
+                <MenuItem Header="retention-pond (ctrl+alt+win+r)" Click="MenuPond_Click" />
                 <MenuItem Header="eq" Click="MenuEq_Click" />
                 <MenuItem Header="keybinds (ctrl+alt+/)" Click="MenuCheat_Click" />
-                <MenuItem Header="options" Click="MenuOptions_Click" />
+                <MenuItem Header="options (ctrl+alt+win+o)" Click="MenuOptions_Click" />
                 <Separator />
                 <MenuItem Header="anchor">
                     <MenuItem Header="bottom-right" Tag="bottom-right" Click="MenuAnchor_Click" />
@@ -119,7 +122,7 @@
             <StackPanel Grid.Column="5" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="6,0,10,0">
                 <Button Content="find" Margin="0,0,5,0"
-                        ToolTip="search tracks (ctrl+win+kpenter)"
+                        ToolTip="search tracks (ctrl+alt+win+f)"
                         Style="{StaticResource ChipButton}" Click="FindBtn_Click" />
                 <Button Content="eq" Margin="0,0,5,0" ToolTip="equalizer"
                         Style="{StaticResource ChipButton}" Click="EqBtn_Click" />

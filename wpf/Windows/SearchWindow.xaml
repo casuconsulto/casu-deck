@@ -52,6 +52,9 @@
                         Style="{StaticResource ChipButton}" Click="QueueNextBtn_Click" />
                 <Button x:Name="QueueBtn" Content="queue last" Margin="0,0,6,0"
                         Style="{StaticResource ChipButton}" Click="QueueBtn_Click" />
+                <Button x:Name="QueueAllBtn" Content="queue all results" Margin="0,0,6,0"
+                        Style="{StaticResource ChipButton}" Click="QueueAllBtn_Click"
+                        ToolTip="build queue from current search results" />
                 <Button x:Name="RefreshBtn" Content="refresh library" Margin="0,0,6,0"
                         Style="{StaticResource ChipButton}" Click="RefreshBtn_Click" />
                 <Button Content="close (esc)" Style="{StaticResource ChipButton}"

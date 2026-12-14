@@ -12,6 +12,9 @@ namespace LaplayaWpf.Services
     {
         void ToggleBar();
         void ShowSearch();
+        void ShowQueue();
+        void ShowLibrary();
+        void ShowPond();
         void ShowEq();
         void ToggleCheatSheet();
         void ShowOptions(bool focusAuth = false);

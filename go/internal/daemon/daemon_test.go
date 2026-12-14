@@ -2,11 +2,13 @@ package daemon
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -206,5 +208,73 @@ func TestLoadLibraryFallsBackToCacheOnFetchFailure(t *testing.T) {
 	tracks := LoadLibrary(cfg, true)
 	if len(tracks) != 1 || tracks[0].Title != "cached" {
 		t.Fatalf("cache fallback broken: %+v", tracks)
+	}
+}
+
+// oz dec 13 flicker: paused track must stay in status across
+// heartbeat/library events, with explicit state=paused.
+func TestPausedStatusSticky(t *testing.T) {
+	cfg := &config.Config{CacheDir: t.TempDir()}
+	st := &state{index: 0, playing: false, repeat: "off", phase: "running",
+		library: map[string]player.Track{},
+		queue:   []player.Track{{ID: "1", Title: "Arms Dealer", Artist: "0xdade"}}}
+	rt := &runtime{cfg: cfg, st: st, mixer: audio.NewHeadless(eq.Default())}
+	read := func() map[string]any {
+		b, err := os.ReadFile(filepath.Join(cfg.CacheDir, "laplaya-status.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if json.Unmarshal(b, &m) != nil {
+			t.Fatalf("torn status: %s", b)
+		}
+		return m
+	}
+	writeStatus(cfg, st)
+	if m := read(); m["title"] != "Arms Dealer" || m["state"] != "paused" || m["is_playing"] != false {
+		t.Fatalf("paused status wrong: %v", m)
+	}
+	// heartbeat failure + library sync must not clear the track
+	rt.handleEvent(event{kind: "heartbeat", err: fmt.Errorf("boom")})
+	rt.handleEvent(event{kind: "library", tracks: []player.Track{{ID: "2", Title: "x"}}})
+	if m := read(); m["title"] != "Arms Dealer" || m["state"] != "paused" {
+		t.Fatalf("paused track cleared by events: %v", m)
+	}
+	// stop keeps title, state=stopped; play -> playing
+	rt.apply(Cmd{Cmd: "stop"})
+	if m := read(); m["title"] != "Arms Dealer" || m["state"] != "stopped" {
+		t.Fatalf("stop status wrong: %v", m)
+	}
+	rt.apply(Cmd{Cmd: "play"})
+	if m := read(); m["state"] != "playing" {
+		t.Fatalf("play status wrong: %v", m)
+	}
+	if _, err := os.Stat(filepath.Join(cfg.CacheDir, "laplaya-status.json.tmp")); !os.IsNotExist(err) {
+		t.Fatal("tmp status file left behind")
+	}
+}
+
+// atomic write must never truncate the destination on failure:
+// a torn read is what made the client flicker to a stale file.
+func TestWriteFileAtomicFailureKeepsDestination(t *testing.T) {
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "status.json")
+	os.WriteFile(dest, []byte(`{"title":"keep"}`), 0o644)
+	if err := writeFileAtomic(dest, []byte(`{"title":"new"}`)); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(dest)
+	if string(b) != `{"title":"new"}` {
+		t.Fatalf("atomic write: %s", b)
+	}
+	// rename onto an existing directory fails; dest must survive
+	blocker := filepath.Join(dir, "blocker")
+	os.Mkdir(blocker, 0o755)
+	os.WriteFile(filepath.Join(blocker, "x"), []byte("x"), 0o644)
+	if err := writeFileAtomic(blocker, []byte("nope")); err == nil {
+		t.Fatal("expected rename failure")
+	}
+	if fi, err := os.Stat(filepath.Join(blocker, "x")); err != nil || fi.IsDir() {
+		t.Fatal("destination clobbered on failed atomic write")
 	}
 }

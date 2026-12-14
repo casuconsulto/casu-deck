@@ -91,20 +91,24 @@ no wpf deps, so linux runners work too).
 | ctrl+win+kp6 / kp4 / kp5 / kp0 | next / prev / play-pause / stop |
 | ctrl+win+kp* / kp+ | shuffle / repeat |
 | ctrl+alt+kp. | mute |
-| ctrl+win+kpenter | search |
+| ctrl+alt+win+f | search (primary) |
+| ctrl+win+kpenter | search alias (kpenter=enter to RegisterHotKey) |
 | ctrl+win+kp/ | show / hide bar |
 | ctrl+win+kp- | daemon status |
 | ctrl+alt+/ | keybinds cheat sheet |
+| ctrl+win+kp8 | queue / playlists |
+| ctrl+win+kp9 | settings / options |
 | ctrl+alt+win+space / left / right | play-pause / prev / next |
 | ctrl+alt+win+up / down | volume ±0.05 |
 | ctrl+alt+win+m / f / h / p | mute / search / bar / daemon status |
+| ctrl+alt+win+q / l / o / r | queue+playlists / library / options / pond |
 
 in search: enter plays, shift+enter queues next, ctrl+enter
 queues last, up/down picks, esc closes.
 
 overrides: ini `[keybinds] <slug>=<spec>` (slugs next, previous,
 toggle, stop, shuffle, repeat, mute, search, bar, daemon,
-keybinds, sem-*), human format (`ctrl+win+kp6`) or legacy ahk
+keybinds, queue, options, sem-*), human format (`ctrl+win+kp6`) or legacy ahk
 format (`^#Numpad6`). editable in options, re-registered live.
 the cheat sheet renders from the same table that registers the
 hotkeys, so it cannot drift.

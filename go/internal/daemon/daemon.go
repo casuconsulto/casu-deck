@@ -60,6 +60,9 @@ func httpClient(timeout time.Duration) *http.Client {
 type Cmd struct {
 	Cmd  string          `json:"cmd"`
 	Args json.RawMessage `json:"args"`
+	// reply, when set, receives the response payload (queue-list
+	// etc). local protocol only; api-polled commands leave it nil.
+	reply chan map[string]any
 }
 
 func Log(cfg *config.Config, msg string) {
@@ -167,11 +170,7 @@ func FetchLibrary(cfg *config.Config) ([]player.Track, error) {
 	if len(tracks) == 0 {
 		return nil, fmt.Errorf("GET %s: no tracks parsed (%d bytes)", u, len(b))
 	}
-	cache := libraryCachePath(cfg)
-	tmp := cache + ".tmp"
-	if os.WriteFile(tmp, b, 0o644) == nil {
-		_ = os.Rename(tmp, cache)
-	}
+	_ = writeFileAtomic(libraryCachePath(cfg), b)
 	return tracks, nil
 }
 
@@ -199,6 +198,7 @@ type state struct {
 	queue      []player.Track
 	index      int
 	playing    bool
+	stopped    bool // explicit stop / queue ended; paused track is sticky, never cleared by heartbeat/library/poll
 	volume     float64
 	muted      bool
 	shuffle    bool
@@ -226,6 +226,9 @@ type state struct {
 	loadedPath       string
 	heartbeatPending bool
 	pending          *pendingTrack
+	queueName        string
+	message          string // last user-facing feedback (next at end, queue loaded…)
+	messageAt        string
 	startupMS        int64
 }
 
@@ -236,15 +239,49 @@ func (st *state) current() *player.Track {
 	return nil
 }
 
+// writeFileAtomic: tmp + rename, rename retried (windows: rename
+// over a file the wpf poller has open fails sharing-violation).
+// NEVER truncate-in-place as fallback: a torn status read parses
+// as null in the client, which then fell through to a stale
+// status file in another candidate dir and the bar flickered
+// between the paused track and "nothing playing" (oz dec 13).
+func writeFileAtomic(path string, b []byte) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	var err error
+	for i := 0; i < 10; i++ {
+		if err = os.Rename(tmp, path); err == nil {
+			return nil
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	return err
+}
+
+var lastStatusWriteErrLog time.Time
+
 func writeStatus(cfg *config.Config, st *state) {
 	t := st.current()
 	title, artist, id := "", "", ""
 	if t != nil {
 		title, artist, id = t.Title, t.Artist, t.ID
 	}
+	// explicit playback state so clients can tell a sticky paused
+	// track from stopped/empty instead of guessing from title.
+	playState := "empty"
+	switch {
+	case t != nil && st.playing:
+		playState = "playing"
+	case t != nil && st.stopped:
+		playState = "stopped"
+	case t != nil:
+		playState = "paused"
+	}
 	q := []map[string]any{}
 	for i, tr := range st.queue {
-		if i >= 100 {
+		if i >= 1000 {
 			break
 		}
 		q = append(q, map[string]any{"id": tr.ID, "title": tr.Title, "artist": tr.Artist})
@@ -252,13 +289,15 @@ func writeStatus(cfg *config.Config, st *state) {
 	status := map[string]any{
 		"ok": true, "daemon": true, "engine": "go",
 		"title": title, "artist": artist, "track_id": id,
-		"is_playing": st.playing, "stale": false,
+		"is_playing": st.playing, "state": playState, "stale": false,
 		"position": math.Round(st.position*10) / 10,
 		"duration": math.Round(st.duration*10) / 10,
 		"volume":   st.volume, "muted": st.muted,
 		"shuffle": st.shuffle, "repeat": st.repeat,
 		"queue_position": st.index + 1, "queue_total": len(st.queue),
 		"queue": q, "index": st.index,
+		"queue_name": st.queueName,
+		"message":    st.message, "message_at": st.messageAt,
 		"api_base": cfg.API, "api_error": st.apiError,
 		"phase": st.phase, "health": st.health,
 		"audio_error": st.audioError, "has_token": cfg.Token != "",
@@ -268,11 +307,11 @@ func writeStatus(cfg *config.Config, st *state) {
 	}
 	b, _ := json.Marshal(status)
 	path := filepath.Join(cfg.CacheDir, "laplaya-status.json")
-	tmp := path + ".tmp"
-	if os.WriteFile(tmp, b, 0o644) == nil && os.Rename(tmp, path) == nil {
-		return
+	if err := writeFileAtomic(path, b); err != nil &&
+		time.Since(lastStatusWriteErrLog) > time.Minute {
+		lastStatusWriteErrLog = time.Now()
+		Log(cfg, "status write failed (keeping previous status file): "+err.Error())
 	}
-	_ = os.WriteFile(path, b, 0o644)
 }
 
 // ServeLocal: json-lines local protocol, one request per line,
@@ -294,11 +333,22 @@ func ServeLocal(ln net.Listener, cmds chan<- Cmd) {
 				conn.Write([]byte("{\"ok\":false,\"error\":\"bad request\"}\n"))
 				return
 			}
+			c.reply = make(chan map[string]any, 1)
 			select {
 			case cmds <- c:
-				conn.Write([]byte("{\"ok\":true}\n"))
 			case <-time.After(enqueueTimeout):
 				conn.Write([]byte("{\"ok\":false,\"error\":\"busy\"}\n"))
+				return
+			}
+			select {
+			case resp := <-c.reply:
+				if resp == nil {
+					resp = map[string]any{"ok": true}
+				}
+				b, _ := json.Marshal(resp)
+				conn.Write(append(b, '\n'))
+			case <-time.After(enqueueTimeout):
+				conn.Write([]byte("{\"ok\":true}\n"))
 			}
 		}(conn)
 	}
@@ -333,6 +383,9 @@ type event struct {
 	wasPlaying bool
 	mixer      *audio.Mixer
 	title      string
+	ids        []string // playlist track ids
+	shuffle    bool
+	play       bool
 }
 
 type runtime struct {
@@ -540,7 +593,7 @@ func Run(cfg *config.Config) int {
 	for {
 		select {
 		case c := <-rt.cmds:
-			if rt.apply(c) {
+			if rt.applyCmd(c) {
 				Log(cfg, "daemon shutdown via local protocol")
 				rt.mixer.SetPlaying(false)
 				st.playing = false
@@ -580,6 +633,7 @@ func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *ti
 				rt.playIndex(n)
 			} else {
 				st.playing = false
+				st.stopped = true
 				rt.mixer.SetPlaying(false)
 				rt.requestHeartbeat()
 			}
@@ -679,6 +733,8 @@ func (rt *runtime) handleEvent(ev event) {
 		}
 	case "media":
 		rt.finishMedia(ev)
+	case "playlist", "playlist-save":
+		rt.handlePlaylistEvent(ev)
 	}
 	writeStatus(cfg, st)
 }
@@ -704,6 +760,7 @@ func (rt *runtime) playIndex(i int) {
 		inDeck = 1 - st.activeDeck
 	}
 	st.playing = true
+	st.stopped = false
 	st.loading = true
 	st.loadGen++
 	gen := st.loadGen
@@ -719,6 +776,13 @@ func (rt *runtime) playIndex(i int) {
 }
 
 func downloadMedia(cfg *config.Config, audioURL, path string) error {
+	if !strings.Contains(audioURL, "://") {
+		b, err := os.ReadFile(audioURL) // local file (m3u entry)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(path, b, 0o644)
+	}
 	resp, err := httpClient(mediaTimeout).Get(audioURL)
 	if err != nil {
 		return fmt.Errorf("GET %s: %w", audioURL, err)
@@ -751,6 +815,7 @@ func (rt *runtime) finishMedia(ev event) {
 		}
 		Log(cfg, fmt.Sprintf("media download failed in %s (%s): %v", ev.dur.Round(time.Millisecond), title, ev.err))
 		st.playing = false
+		st.stopped = true
 		rt.mixer.SetPlaying(false)
 		return
 	}
@@ -758,6 +823,7 @@ func (rt *runtime) finishMedia(ev event) {
 	if err != nil {
 		Log(cfg, fmt.Sprintf("media failed (%s): %v", ev.path, err))
 		st.playing = false
+		st.stopped = true
 		rt.mixer.SetPlaying(false)
 		return
 	}
@@ -809,6 +875,7 @@ func (rt *runtime) playTrack(id, mode string, next bool) {
 		return
 	}
 	if mode == "play-track" {
+		st.queueName = ""
 		st.queue = []player.Track{t}
 		rt.playIndex(0)
 	} else if next && st.index >= 0 {
@@ -823,8 +890,17 @@ func (rt *runtime) playTrack(id, mode string, next bool) {
 	}
 }
 
-// apply returns true when daemon should exit (shutdown verb).
-func (rt *runtime) apply(c Cmd) bool {
+// applyCmd applies and answers the local-protocol reply channel.
+func (rt *runtime) applyCmd(c Cmd) bool {
+	exit, resp := rt.apply(c)
+	if c.reply != nil {
+		c.reply <- resp
+	}
+	return exit
+}
+
+// apply returns (exit, response payload). payload nil = plain ok.
+func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 	cfg, st, mixer := rt.cfg, rt.st, rt.mixer
 	var a map[string]any
 	_ = json.Unmarshal(c.Args, &a)
@@ -836,7 +912,7 @@ func (rt *runtime) apply(c Cmd) bool {
 	switch c.Cmd {
 	case "shutdown":
 		writeStatus(cfg, st)
-		return true
+		return true, nil
 	case "set-token":
 		// wpf options re-auth / reset-auth without daemon restart.
 		tok, _ := a["token"].(string)
@@ -861,6 +937,7 @@ func (rt *runtime) apply(c Cmd) bool {
 		rt.requestHealth()
 	case "play":
 		st.playing = true
+		st.stopped = false
 		if !st.loading {
 			mixer.SetPlaying(true)
 		}
@@ -869,6 +946,9 @@ func (rt *runtime) apply(c Cmd) bool {
 		mixer.SetPlaying(false)
 	case "toggle":
 		st.playing = !st.playing
+		if st.playing {
+			st.stopped = false
+		}
 		if !st.loading {
 			mixer.SetPlaying(st.playing)
 		}
@@ -878,13 +958,22 @@ func (rt *runtime) apply(c Cmd) bool {
 		mixer.StopDeck(0)
 		mixer.StopDeck(1)
 		st.fading, st.playing, st.position = false, false, 0
+		st.stopped = true
 		mixer.SetPlaying(false)
 	case "next":
 		if n := player.ResolveNext(len(st.queue), st.index, st.repeat, st.shuffle, rand.Float64()); n >= 0 {
+			if n == st.index {
+				rt.setMessage(nextFeedback(len(st.queue), st.index, st.repeat))
+			}
 			rt.playIndex(n)
+		} else {
+			// end of queue / empty: say so, never silently replay
+			rt.setMessage(nextFeedback(len(st.queue), st.index, st.repeat))
 		}
 	case "prev":
-		if st.position > 3 || st.index <= 0 {
+		if len(st.queue) == 0 {
+			rt.setMessage("queue empty -- nothing previous. find a track, or build a queue (ctrl+alt+win+q)")
+		} else if st.position > 3 || st.index <= 0 {
 			if st.index >= 0 {
 				rt.playIndex(st.index)
 			}
@@ -938,6 +1027,11 @@ func (rt *runtime) apply(c Cmd) bool {
 		id, _ := a["track_id"].(string)
 		next, _ := boolean("next")
 		rt.playTrack(id, c.Cmd, next)
+	default:
+		if resp, handled := rt.applyQueue(c, a); handled {
+			writeStatus(cfg, st)
+			return false, resp
+		}
 	case "eq":
 		var s eq.State
 		if json.Unmarshal(c.Args, &s) == nil {
@@ -961,5 +1055,5 @@ func (rt *runtime) apply(c Cmd) bool {
 		}
 	}
 	writeStatus(cfg, st)
-	return false
+	return false, nil
 }

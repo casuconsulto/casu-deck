@@ -1,0 +1,103 @@
+package daemon
+
+import (
+	"math/rand"
+	"strings"
+	"testing"
+
+	"laplaya/internal/player"
+)
+
+func testLibrary() map[string]player.Track {
+	tracks := []player.Track{
+		{ID: "1", Title: "Arms Dealer", Artist: "0xdade", Source: "soundcloud", AudioURL: "https://x/1.mp3"},
+		{ID: "2", Title: "Beta", Artist: "0xdade", Source: "soundcloud", AudioURL: "https://x/2.mp3"},
+		{ID: "3", Title: "Gamma", Artist: "morbid", Source: "soundcloud", AudioURL: "https://x/3.mp3"},
+		{ID: "4", Title: "Delta", Artist: "ozmos", Source: "suno", SunoGroup: "v45-originals", AudioURL: "https://x/4.mp3"},
+		{ID: "5", Title: "Epsilon", Artist: "ozmos", Source: "suno", SunoGroup: "published", AudioURL: "https://x/5.mp3"},
+		{ID: "6", Title: "Zeta", Artist: "yung innanet", Source: "yung-innanet", Album: "unstable", AudioURL: "https://x/6.mp3"},
+		{ID: "7", Title: "page fault [instrumental]", Artist: "yung innanet instrumental stems", Source: "stems", Album: "unstable", AudioURL: "https://x/7.mp3"},
+		{ID: "8", Title: "Eta", Artist: "vap0r", Source: "youtube", AudioURL: "https://x/8.mp3"},
+	}
+	lib := map[string]player.Track{}
+	for _, t := range tracks {
+		lib[t.ID] = t
+	}
+	return lib
+}
+
+func TestNextFeedback(t *testing.T) {
+	if got := nextFeedback(0, -1, "off"); !strings.Contains(got, "queue empty") {
+		t.Fatalf("empty: %q", got)
+	}
+	if got := nextFeedback(1, 0, "off"); !strings.Contains(got, "end of queue (1/1)") {
+		t.Fatalf("single: %q", got)
+	}
+	if got := nextFeedback(3, 2, "off"); !strings.Contains(got, "end of queue (3/3)") {
+		t.Fatalf("end: %q", got)
+	}
+	if got := nextFeedback(3, 1, "one"); !strings.Contains(got, "repeat-one") {
+		t.Fatalf("repeat one: %q", got)
+	}
+}
+
+func TestBuildQueueTracks(t *testing.T) {
+	lib := testLibrary()
+	artist := buildQueueTracks(lib, "artist", "0xdade", false, 200, nil)
+	if len(artist) != 2 || artist[0].Title != "Arms Dealer" {
+		t.Fatalf("artist build: %+v", artist)
+	}
+	search := buildQueueTracks(lib, "search", "dealer", false, 200, nil)
+	if len(search) != 1 || search[0].ID != "1" {
+		t.Fatalf("search build: %+v", search)
+	}
+	all := buildQueueTracks(lib, "all", "", true, 3, rand.New(rand.NewSource(1)))
+	if len(all) != 3 {
+		t.Fatalf("all shuffled capped: %d", len(all))
+	}
+}
+
+func TestSystemPlaylists(t *testing.T) {
+	lib := testLibrary()
+	lists := systemPlaylists(lib)
+	byID := map[string]int{}
+	for _, sp := range lists {
+		byID[sp.ID] = len(sp.Tracks)
+	}
+	want := map[string]int{
+		"sys:all": 8, "sys:suno": 2, "sys:suno-legacy": 1,
+		"sys:suno-published": 1, "sys:yung-innanet": 1, "sys:stems": 1,
+		"sys:sc:0xdade": 2, "sys:sc:morbid": 1,
+		"sys:artist:vap0r": 1, "sys:artist:ozmos": 2,
+	}
+	for id, n := range want {
+		if byID[id] != n {
+			t.Fatalf("%s = %d, want %d (all: %v)", id, byID[id], n, byID)
+		}
+	}
+	if findSystemPlaylist(lib, "sys:nope") != nil {
+		t.Fatal("unknown system playlist resolved")
+	}
+}
+
+func TestParseM3U(t *testing.T) {
+	content := "#EXTM3U\n#EXTINF:123,0xdade - Arms Dealer\nhttps://x/1.mp3\n" +
+		"#EXTINF:-1,Local Song\nlocal.mp3\n# comment\n\nhttps://x/9.mp3\n"
+	tracks := parseM3U(content, "/music")
+	if len(tracks) != 3 {
+		t.Fatalf("entries: %+v", tracks)
+	}
+	if tracks[0].Artist != "0xdade" || tracks[0].Title != "Arms Dealer" {
+		t.Fatalf("extinf: %+v", tracks[0])
+	}
+	if tracks[1].AudioURL != "/music/local.mp3" {
+		t.Fatalf("relative path: %+v", tracks[1])
+	}
+	matched := matchLibrary(tracks, testLibrary())
+	if matched[0].ID != "1" {
+		t.Fatalf("library match by url: %+v", matched[0])
+	}
+	if matched[2].ID != "m3u:https://x/9.mp3" {
+		t.Fatalf("unmatched keeps m3u id: %+v", matched[2])
+	}
+}

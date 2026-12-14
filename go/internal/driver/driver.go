@@ -18,6 +18,26 @@ import (
 	"laplaya/internal/player"
 )
 
+// SendLocalResp returns the daemon response payload (queue-list
+// etc); ok=false when unreachable or daemon answered ok:false.
+func SendLocalResp(cfg *config.Config, cmd string, args any) (map[string]any, bool) {
+	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", cfg.ControlPort), 800*time.Millisecond)
+	if err != nil {
+		return map[string]any{"ok": false, "error": err.Error()}, false
+	}
+	defer conn.Close()
+	line, _ := json.Marshal(map[string]any{"cmd": cmd, "args": args})
+	conn.Write(append(line, '\n'))
+	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	resp, _ := io.ReadAll(conn)
+	var m map[string]any
+	if json.Unmarshal(resp, &m) != nil {
+		return map[string]any{"ok": false, "error": "bad daemon response"}, false
+	}
+	ok, _ := m["ok"].(bool)
+	return m, ok
+}
+
 func SendLocal(cfg *config.Config, cmd string, args any) bool {
 	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", cfg.ControlPort), 800*time.Millisecond)
 	if err != nil {
@@ -145,8 +165,9 @@ func Run(cfg *config.Config, args []string) int {
 		if len(args) > 2 {
 			_ = json.Unmarshal([]byte(args[2]), &extra)
 		}
-		ok := SendLocal(cfg, cmd, extra)
-		out(map[string]any{"ok": ok, "via": "local"})
+		resp, ok := SendLocalResp(cfg, cmd, extra)
+		resp["via"] = "local"
+		out(resp)
 		if ok {
 			return 0
 		}
@@ -177,6 +198,31 @@ func Run(cfg *config.Config, args []string) int {
 			return 0
 		}
 		return 1
+	case "queue-list", "system-playlists", "playlist-list":
+		resp, ok := SendLocalResp(cfg, verb, map[string]any{})
+		out(resp)
+		if ok {
+			return 0
+		}
+		return 1
+	case "playlist-load", "m3u-load":
+		// laplaya playlist-load <id> [--shuffle] | m3u-load <path>
+		arg := ""
+		if len(args) > 1 {
+			arg = args[1]
+		}
+		shuffle := len(args) > 2 && args[2] == "--shuffle"
+		key := "playlist_id"
+		if verb == "m3u-load" {
+			key = "path"
+		}
+		resp, ok := SendLocalResp(cfg, verb,
+			map[string]any{key: arg, "shuffle": shuffle, "play": true})
+		out(resp)
+		if ok {
+			return 0
+		}
+		return 1
 	case "search":
 		query := strings.Join(args[1:], " ")
 		results := []map[string]any{}
@@ -186,7 +232,7 @@ func Run(cfg *config.Config, args []string) int {
 		out(map[string]any{"ok": true, "results": results})
 		return 0
 	default:
-		fmt.Fprintln(os.Stderr, "laplaya daemon|tui|auth|reset-auth|auth-status|config-path|status|stop-daemon|health|now|command <cmd> [json]|play <id>|queue <id>|search <q>|daemon-check|eq '<json>'|crossfade '<json>'  (gui: laplaya-wpf.exe)")
+		fmt.Fprintln(os.Stderr, "laplaya daemon|tui|auth|reset-auth|auth-status|config-path|status|stop-daemon|health|now|command <cmd> [json]|play <id>|queue <id>|queue-list|system-playlists|playlist-load <id> [--shuffle]|m3u-load <path>|search <q>|daemon-check|eq '<json>'|crossfade '<json>'  (gui: laplaya-wpf.exe)")
 		return 2
 	}
 }
