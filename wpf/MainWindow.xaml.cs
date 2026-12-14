@@ -55,7 +55,9 @@ namespace LaplayaWpf
         private DispatcherTimer? _progressTimer;
         private bool _volumeDragging;
         private bool _updatingFromStatus;
-        private CancellationTokenSource? _volumeCts;
+        private readonly VolumeGate _volumeGate = new VolumeGate();
+        private bool _volumeSendInFlight;
+        private double? _volumePending;
         private bool _dragging;
         private bool _quitting;
         private bool _killing;
@@ -266,7 +268,10 @@ namespace LaplayaWpf
 
                 if (s != null)
                 {
-                    if (!_volumeDragging) VolumeSlider.Value = s.Volume;
+                    // local drag wins over stale status (snapback)
+                    if (!_volumeDragging &&
+                        _volumeGate.AcceptStatus(s.Volume, DateTime.Now))
+                        VolumeSlider.Value = s.Volume;
                     MuteToggle.IsChecked = s.Muted;
                     ShuffleToggle.IsChecked = s.Shuffle;
                     RepeatToggle.IsChecked = s.Repeat != "off";
@@ -378,13 +383,51 @@ namespace LaplayaWpf
             }
         }
 
-        private async Task AdjustVolumeAsync(double delta)
+        private Task AdjustVolumeAsync(double delta)
         {
             double level = Math.Min(1, Math.Max(0, VolumeSlider.Value + delta));
             _updatingFromStatus = true;
             try { VolumeSlider.Value = level; }
             finally { _updatingFromStatus = false; }
-            await SendVerbAsync("volume", Protocol.VolumeArgs(level));
+            QueueVolumeSend(level);
+            return Task.CompletedTask;
+        }
+
+        // volume goes out immediately (oz dec 14: 120ms debounce
+        // + status snapback felt broken). while a send is in
+        // flight, coalesce to the latest value only -- a drag
+        // produces a stream of sends ~roundtrip apart, never a
+        // queue of stale levels, and the final value always lands.
+        private void QueueVolumeSend(double level)
+        {
+            _volumeGate.NoteLocal(level, DateTime.Now);
+            VolumeSlider.ToolTip = "volume " +
+                Math.Round(level * 100) + "%";
+            if (_volumeSendInFlight)
+            {
+                _volumePending = level;
+                return;
+            }
+            _volumeSendInFlight = true;
+            _ = Task.Run(async () =>
+            {
+                double current = level;
+                while (true)
+                {
+                    var error = await _services.SendAsync("volume",
+                        Protocol.VolumeArgs(current));
+                    double? next = null;
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        if (error != "") ShowError(error);
+                        next = _volumePending;
+                        _volumePending = null;
+                        if (next == null) _volumeSendInFlight = false;
+                    });
+                    if (next == null) break;
+                    current = next.Value;
+                }
+            });
         }
 
         private async void PrevBtn_Click(object sender, RoutedEventArgs e) =>
@@ -417,28 +460,21 @@ namespace LaplayaWpf
             MouseButtonEventArgs e) => _volumeDragging = true;
 
         private void VolumeSlider_PreviewMouseLeftButtonUp(object sender,
-            MouseButtonEventArgs e) => _volumeDragging = false;
+            MouseButtonEventArgs e)
+        {
+            _volumeDragging = false;
+            // final value lands even if the last move coalesced
+            QueueVolumeSend(VolumeSlider.Value);
+        }
+
+        private void VolumeSlider_LostMouseCapture(object sender,
+            MouseEventArgs e) => _volumeDragging = false;
 
         private void VolumeSlider_ValueChanged(object sender,
             RoutedPropertyChangedEventArgs<double> e)
         {
             if (_updatingFromStatus) return;
-            var level = VolumeSlider.Value;
-            _volumeCts?.Cancel();
-            var cts = new CancellationTokenSource();
-            _volumeCts = cts;
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await Task.Delay(120, cts.Token);
-                    var error = await _services.SendAsync("volume",
-                        Protocol.VolumeArgs(level));
-                    if (error != "")
-                        await Dispatcher.InvokeAsync(() => ShowError(error));
-                }
-                catch (OperationCanceledException) { }
-            });
+            QueueVolumeSend(VolumeSlider.Value);
         }
 
         private async void ProgressTrack_MouseLeftButtonDown(object sender,

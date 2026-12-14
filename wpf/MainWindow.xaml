@@ -112,10 +112,12 @@
                 <Slider x:Name="VolumeSlider" Width="80" VerticalAlignment="Center"
                         Style="{StaticResource DarkSlider}"
                         Minimum="0" Maximum="1" Value="0.8"
+                        IsMoveToPointEnabled="True"
                         ToolTip="volume"
                         ValueChanged="VolumeSlider_ValueChanged"
                         PreviewMouseLeftButtonDown="VolumeSlider_PreviewMouseLeftButtonDown"
-                        PreviewMouseLeftButtonUp="VolumeSlider_PreviewMouseLeftButtonUp" />
+                        PreviewMouseLeftButtonUp="VolumeSlider_PreviewMouseLeftButtonUp"
+                        LostMouseCapture="VolumeSlider_LostMouseCapture" />
                 <CheckBox x:Name="MuteToggle" Content="mute" Margin="7,0,0,0"
                           ToolTip="mute (ctrl+alt+kp.)"
                           Style="{StaticResource ToggleChip}" Click="MuteToggle_Click" />

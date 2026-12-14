@@ -374,8 +374,15 @@ type Mixer struct {
 
 func New(eqState eq.State) (*Mixer, error) {
 	m := &Mixer{volume: 0.8, gains: [2]float64{1, 0}, eq: eq.NewChain(SampleRate, eqState)}
+	// small buffers (oz dec 14 2026: volume change felt delayed):
+	// oto defaults queue ~0.5s of already-mixed audio in the
+	// player plus the device default, so gain/eq changes sat
+	// behind stale samples. 60ms device + ~42ms player keeps
+	// control latency near-instant; Read never blocks (silence
+	// on underrun), so small buffers can't stall the device.
 	ctx, ready, err := oto.NewContext(&oto.NewContextOptions{
 		SampleRate: SampleRate, ChannelCount: 2, Format: oto.FormatFloat32LE,
+		BufferSize: 60 * time.Millisecond,
 	})
 	if err != nil {
 		return nil, err
@@ -389,6 +396,7 @@ func New(eqState eq.State) (*Mixer, error) {
 	}
 	m.ctx = ctx
 	m.player = ctx.NewPlayer(m)
+	m.player.SetBufferSize(16384) // ~42ms stereo f32 @48k
 	m.player.Play()
 	return m, nil
 }
