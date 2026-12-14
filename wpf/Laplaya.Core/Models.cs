@@ -54,6 +54,11 @@ namespace Laplaya.Core
         public string ApiBase { get; set; } = "";
         public string ApiError { get; set; } = "";
         public string QueueName { get; set; } = "";
+        // streaming (daemon dec 14 2026): playing but waiting on
+        // network; position frozen daemon-side meanwhile.
+        public bool Buffering { get; set; }
+        public double BufferedSecs { get; set; }
+        public string StreamKind { get; set; } = "";
         public string Message { get; set; } = "";
         public DateTimeOffset? UpdatedAt { get; set; }
         public List<QueueItem> Queue { get; set; } = new List<QueueItem>();
@@ -87,6 +92,9 @@ namespace Laplaya.Core
                     ApiBase = GetString(r, "api_base"),
                     ApiError = GetString(r, "api_error"),
                     QueueName = GetString(r, "queue_name"),
+                    Buffering = GetBool(r, "buffering"),
+                    BufferedSecs = GetDouble(r, "buffered_secs"),
+                    StreamKind = GetString(r, "stream_kind"),
                     Message = GetString(r, "message"),
                 };
                 var upd = GetString(r, "updated_at");

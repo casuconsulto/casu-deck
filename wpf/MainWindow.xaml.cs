@@ -276,6 +276,7 @@ namespace LaplayaWpf
                 return;
             }
             var parts = new List<string>();
+            if (s.Buffering) parts.Add("buffering…");
             if (s.Artist != "") parts.Add(s.Artist);
             if (s.QueueTotal > 0)
                 parts.Add(s.QueuePosition + "/" + s.QueueTotal);
@@ -290,7 +291,7 @@ namespace LaplayaWpf
             var s = _status;
             if (s == null) return 0;
             double pos = s.Position;
-            if (s.IsPlaying)
+            if (s.IsPlaying && !s.Buffering)
                 pos += (DateTime.Now - _statusReceivedAt).TotalSeconds;
             if (s.Duration > 0) pos = Math.Min(pos, s.Duration);
             return Math.Max(0, pos);

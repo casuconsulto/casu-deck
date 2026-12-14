@@ -25,7 +25,11 @@ type Config struct {
 	HeartbeatMS  int
 	CacheHours   int
 	ControlPort  int
-	ini          map[[2]string]string
+	// StreamCache: tee streamed tracks to stream-cache/ in the
+	// background for later local plays. default off -- playback
+	// is pure http streaming (oz dec 14 2026).
+	StreamCache bool
+	ini         map[[2]string]string
 }
 
 func ParseINI(text string) map[[2]string]string {
@@ -119,7 +123,9 @@ func Load() *Config {
 		HeartbeatMS:  getInt("LAPLAYA_HEARTBEAT_MS", "heartbeat_ms", 5000),
 		CacheHours:   getInt("LAPLAYA_CACHE_HOURS", "cache_hours", 24),
 		ControlPort:  getInt("LAPLAYA_CONTROL_PORT", "control_port", 47831),
-		ini:          ini,
+		StreamCache: os.Getenv("LAPLAYA_STREAM_CACHE") == "1" ||
+			ini[[2]string{"audio", "stream_cache"}] == "1",
+		ini: ini,
 	}
 }
 

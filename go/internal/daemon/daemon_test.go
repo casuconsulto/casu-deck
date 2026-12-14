@@ -141,7 +141,7 @@ func TestHeartbeatSingleFlightAsync(t *testing.T) {
 	}
 }
 
-func TestPlayIndexDownloadAsync(t *testing.T) {
+func TestPlayIndexStreamOpenAsync(t *testing.T) {
 	srv, release := hangingServer(t, "not mp3")
 	cfg := &config.Config{API: srv.URL + "/player", Base: srv.URL,
 		CacheDir: t.TempDir(), PollMS: 2000, HeartbeatMS: 5000}
@@ -150,12 +150,12 @@ func TestPlayIndexDownloadAsync(t *testing.T) {
 	start := time.Now()
 	rt.playIndex(0)
 	if time.Since(start) > 500*time.Millisecond {
-		t.Fatal("playIndex blocked on media download")
+		t.Fatal("playIndex blocked on stream open")
 	}
 	if !rt.st.loading || rt.st.index != 0 {
 		t.Fatal("loading state not set")
 	}
-	// pause during download respected, stale gen ignored
+	// pause during stream open respected, stale gen ignored
 	rt.apply(Cmd{Cmd: "pause"})
 	release()
 	ev := <-rt.events

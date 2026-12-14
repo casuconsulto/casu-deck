@@ -8,7 +8,7 @@
 // constantly on start): protocol listens FIRST, status file is
 // written before any network, and NO network call ever runs on
 // the main loop -- health, library sync, heartbeat, play count,
-// media download and audio-device init are all async with
+// stream open and audio-device init are all async with
 // bounded timeouts, results land as events. poll/heartbeat
 // failures back off instead of hammering. every phase logs its
 // elapsed time so a slow start is diagnosable from the log.
@@ -227,9 +227,14 @@ type state struct {
 	health           string // pending | ok | error
 	audioError       string
 	libraryLoading   bool
-	loading          bool // media download in flight
+	loading          bool // stream open in flight (first frame)
 	loadGen          int
-	loadedPath       string
+	buffering        bool // active deck waiting on network
+	bufferedSecs     float64
+	streamKind       string // http | cache | local
+	pendingSeek      float64
+	hasPendingSeek   bool
+	deckErrLogged    bool
 	heartbeatPending bool
 	pending          *pendingTrack
 	queueName        string
@@ -309,7 +314,13 @@ func writeStatus(cfg *config.Config, st *state) {
 		"audio_error": st.audioError, "has_token": cfg.Token != "",
 		"library_tracks": len(st.library), "library_loading": st.libraryLoading,
 		"loading": st.loading, "startup_ms": st.startupMS,
-		"updated_at": time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+		// streaming: buffering = playing but waiting on network
+		// (initial buffer, underrun, seek restart); position
+		// freezes meanwhile. stream_kind http|cache|local.
+		"buffering":     st.loading || (st.playing && st.buffering),
+		"buffered_secs": math.Round(st.bufferedSecs*10) / 10,
+		"stream_kind":   st.streamKind,
+		"updated_at":    time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
 	}
 	b, _ := json.Marshal(status)
 	path := filepath.Join(cfg.CacheDir, "laplaya-status.json")
@@ -385,7 +396,10 @@ type event struct {
 	gen        int
 	index      int
 	deck       int
-	path       string
+	stream     *audio.Stream
+	durSecs    float64
+	streamKind string
+	startSecs  float64
 	wasPlaying bool
 	mixer      *audio.Mixer
 	title      string
@@ -547,6 +561,12 @@ func Run(cfg *config.Config) int {
 	}
 	defer ln.Close()
 	go ServeLocal(ln, rt.cmds)
+	if stale, _ := filepath.Glob(filepath.Join(cfg.CacheDir, "laplaya-track-*.mp3")); len(stale) > 0 {
+		for _, f := range stale {
+			_ = os.Remove(f) // pre-streaming download leftovers
+		}
+		Log(cfg, "removed pre-streaming track download files")
+	}
 	writeStatus(cfg, st)
 	Log(cfg, fmt.Sprintf("startup: protocol listening 127.0.0.1:%d in %s", cfg.ControlPort, rt.elapsed()))
 
@@ -619,7 +639,13 @@ func Run(cfg *config.Config) int {
 
 func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *time.Time) {
 	cfg, st := rt.cfg, rt.st
-	if st.playing && !st.loading {
+	st.buffering = rt.mixer.Buffering(st.activeDeck)
+	st.bufferedSecs = rt.mixer.BufferedSecs(st.activeDeck)
+	if err := rt.mixer.TakeSeekError(st.activeDeck); err != nil {
+		Log(cfg, "seek failed, resuming stream: "+err.Error())
+		rt.setMessage("seek failed: " + err.Error())
+	}
+	if st.playing && !st.loading && !st.buffering {
 		st.position += dt
 		st.listened += dt
 		if !st.counted && st.listened >= 30 {
@@ -635,7 +661,11 @@ func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *ti
 				rt.playIndex(n)
 			}
 		}
-		if rt.mixer.DeckEnded(st.activeDeck) && st.index >= 0 && !st.fading && !st.loading {
+		if rt.mixer.DeckEnded(st.activeDeck) && st.index >= 0 && !st.fading && !st.loading && !st.buffering {
+			if err := rt.mixer.DeckError(st.activeDeck); err != nil && !st.deckErrLogged {
+				st.deckErrLogged = true
+				Log(cfg, "stream ended with error: "+err.Error())
+			}
 			if n := player.ResolveNext(len(st.queue), st.index, st.repeat, st.shuffle, rand.Float64()); n >= 0 {
 				rt.playIndex(n)
 			} else {
@@ -730,15 +760,10 @@ func (rt *runtime) handleEvent(ev event) {
 			rt.mixer = ev.mixer
 			rt.mixer.SetVolume(st.volume, st.muted)
 			Log(cfg, fmt.Sprintf("startup: audio ready in %s", ev.dur.Round(time.Millisecond)))
-			// track loaded into placeholder deck: reload into real one
-			if st.loadedPath != "" && st.index >= 0 && !st.loading {
-				if _, err := rt.mixer.Load(st.activeDeck, st.loadedPath); err == nil {
-					var g [2]float64
-					g[st.activeDeck] = 1
-					rt.mixer.SetGains(g[0], g[1])
-					rt.mixer.Seek(st.activeDeck, st.position)
-					rt.mixer.SetPlaying(st.playing)
-				}
+			// track streaming into placeholder deck: reopen the
+			// stream into the real one at the same position
+			if st.index >= 0 && !st.loading && st.current() != nil {
+				rt.playIndexAt(st.index, st.position, true)
 			}
 		}
 	case "media":
@@ -749,97 +774,85 @@ func (rt *runtime) handleEvent(ev event) {
 	writeStatus(cfg, st)
 }
 
-// playIndex: state flips immediately, download async (bounded),
-// completion event loads the deck. loop never blocks on media.
-func (rt *runtime) playIndex(i int) {
+// playIndex: state flips immediately, stream opens async
+// (headers + first frame only -- playback starts while the rest
+// is still on the wire), completion event installs the deck.
+// loop never blocks on media. crossfade: in-deck streams while
+// out-deck keeps playing from its own buffer.
+func (rt *runtime) playIndex(i int) { rt.playIndexAt(i, 0, false) }
+
+// playIndexAt with preserve=true reopens the same track at
+// startSecs without resetting listened/counted (audio-device
+// swap). startSecs>0 seeks the fresh stream via range restart.
+func (rt *runtime) playIndexAt(i int, startSecs float64, preserve bool) {
 	cfg, st := rt.cfg, rt.st
 	if i < 0 || i >= len(st.queue) {
 		return
 	}
 	t := st.queue[i]
 	st.index = i
-	st.startedAt = time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
-	st.listened, st.counted, st.position = 0, false, 0
+	if !preserve {
+		st.startedAt = time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+		st.listened, st.counted = 0, false
+	}
+	st.position = startSecs
 	st.duration = 0
 	if t.DurationMS != nil {
 		st.duration = *t.DurationMS / 1000
 	}
-	wasPlaying := st.playing && !st.fading && !st.loading
+	wasPlaying := st.playing && !st.fading && !st.loading && !preserve
 	inDeck := st.activeDeck
 	if wasPlaying && st.xfadeOn {
 		inDeck = 1 - st.activeDeck
 	}
-	st.playing = true
+	if !preserve {
+		st.playing = true
+	}
 	st.stopped = false
 	st.loading = true
+	st.buffering = true
+	st.deckErrLogged = false
 	st.loadGen++
 	gen := st.loadGen
-	path := filepath.Join(cfg.CacheDir, fmt.Sprintf("laplaya-track-%d-%d.mp3", inDeck, gen))
 	snap := rt.snap.Load()
 	writeStatus(cfg, st)
 	go func() {
 		start := time.Now()
-		err := downloadMedia(snap, t.AudioURL, path)
+		stream, dur, kind, err := openTrackStream(snap, t)
 		rt.events <- event{kind: "media", gen: gen, index: i, deck: inDeck,
-			path: path, wasPlaying: wasPlaying, err: err, dur: time.Since(start)}
+			stream: stream, durSecs: dur, streamKind: kind,
+			startSecs: startSecs, wasPlaying: wasPlaying,
+			err: err, dur: time.Since(start)}
 	}()
-}
-
-func downloadMedia(cfg *config.Config, audioURL, path string) error {
-	if !strings.Contains(audioURL, "://") {
-		b, err := os.ReadFile(audioURL) // local file (m3u entry)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(path, b, 0o644)
-	}
-	resp, err := httpClient(mediaTimeout).Get(audioURL)
-	if err != nil {
-		return fmt.Errorf("GET %s: %w", audioURL, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return fmt.Errorf("GET %s -> http %d", audioURL, resp.StatusCode)
-	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<30))
-	if err != nil {
-		return fmt.Errorf("GET %s: %w", audioURL, err)
-	}
-	if len(b) == 0 {
-		return fmt.Errorf("GET %s: empty body", audioURL)
-	}
-	return os.WriteFile(path, b, 0o644)
 }
 
 func (rt *runtime) finishMedia(ev event) {
 	cfg, st := rt.cfg, rt.st
 	if ev.gen != st.loadGen {
-		return // superseded by newer play/stop; stale download ignored
+		if ev.stream != nil {
+			ev.stream.Close() // superseded: stop its producer
+		}
+		return
 	}
 	st.loading = false
 	t := st.current()
-	if ev.err != nil {
+	if ev.err != nil || ev.stream == nil {
 		title := ""
 		if t != nil {
 			title = t.Title
 		}
-		Log(cfg, fmt.Sprintf("media download failed in %s (%s): %v", ev.dur.Round(time.Millisecond), title, ev.err))
+		Log(cfg, fmt.Sprintf("stream open failed in %s (%s): %v",
+			ev.dur.Round(time.Millisecond), title, ev.err))
 		st.playing = false
 		st.stopped = true
+		st.buffering = false
 		rt.mixer.SetPlaying(false)
 		return
 	}
-	dur, err := rt.mixer.Load(ev.deck, ev.path)
-	if err != nil {
-		Log(cfg, fmt.Sprintf("media failed (%s): %v", ev.path, err))
-		st.playing = false
-		st.stopped = true
-		rt.mixer.SetPlaying(false)
-		return
-	}
-	st.loadedPath = ev.path
+	rt.mixer.Install(ev.deck, ev.stream)
+	st.streamKind = ev.streamKind
 	if st.duration == 0 {
-		st.duration = dur
+		st.duration = ev.durSecs
 	}
 	if ev.wasPlaying && st.playing && st.xfadeOn && st.xfadeSecs > 0 {
 		st.fadeOut = st.activeDeck
@@ -858,9 +871,19 @@ func (rt *runtime) finishMedia(ev event) {
 		rt.mixer.SetGains(g[0], g[1])
 	}
 	rt.mixer.SetVolume(st.volume, st.muted)
-	rt.mixer.SetPlaying(st.playing) // pause during download respected
+	rt.mixer.SetPlaying(st.playing) // pause during stream open respected
+	// seek queued while opening, or reopen-at-position: range
+	// restart on the fresh deck, buffering until it lands
+	if st.hasPendingSeek {
+		st.hasPendingSeek = false
+		st.position = st.pendingSeek
+		rt.mixer.Seek(ev.deck, st.pendingSeek)
+	} else if ev.startSecs > 0 {
+		rt.mixer.Seek(ev.deck, ev.startSecs)
+	}
 	if t != nil {
-		Log(cfg, fmt.Sprintf("playing: %s -- %s (media in %s)", t.Title, t.Artist, ev.dur.Round(time.Millisecond)))
+		Log(cfg, fmt.Sprintf("playing: %s -- %s (%s stream open in %s)",
+			t.Title, t.Artist, ev.streamKind, ev.dur.Round(time.Millisecond)))
 	}
 	rt.requestHeartbeat()
 }
@@ -963,8 +986,10 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 			mixer.SetPlaying(st.playing)
 		}
 	case "stop":
-		st.loadGen++ // invalidate in-flight download
+		st.loadGen++ // invalidate in-flight stream open
 		st.loading = false
+		st.buffering = false
+		st.hasPendingSeek = false
 		mixer.StopDeck(0)
 		mixer.StopDeck(1)
 		st.fading, st.playing, st.position = false, false, 0
@@ -999,8 +1024,16 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 			target, ok = math.Max(0, st.position+s), true
 		}
 		if ok {
-			mixer.Seek(st.activeDeck, math.Max(0, target))
+			target = math.Max(0, target)
 			st.position = target
+			if st.loading {
+				// deck not installed yet: apply on stream open
+				st.pendingSeek, st.hasPendingSeek = target, true
+			} else {
+				// async range restart; buffering until it lands
+				mixer.Seek(st.activeDeck, target)
+				st.buffering = true
+			}
 		}
 	case "volume":
 		if level, ok := num("level"); ok {

@@ -51,7 +51,12 @@ eqV2: `{"v":2,"on":true,"mode":"graphic","gain":0,
 daemon writes `laplaya-status.json` beside the exe (cache_dir)
 ~1/s: title/artist/track_id/is_playing/position/duration/
 volume/muted/shuffle/repeat/queue_position/queue_total/queue[]
-{id,title,artist}/index/queue_name/message/message_at/updated_at.
+{id,title,artist}/index/queue_name/message/message_at/updated_at,
+plus streaming fields buffering/buffered_secs/stream_kind
+(http|cache|local; buffering = playing but waiting on network,
+position frozen). playback is http streaming with range-restart
+seek, nothing downloaded by default ([audio] stream_cache=1
+opts into a background cache).
 message is user-facing feedback (next at end of queue, queue
 loaded, playlist saved) -- clients flash it on change. next/prev
 at the ends never silently replay: they set message instead

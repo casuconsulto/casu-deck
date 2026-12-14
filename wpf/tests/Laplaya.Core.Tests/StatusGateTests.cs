@@ -79,5 +79,16 @@ namespace Laplaya.Core.Tests
                 "{\"title\":\"T\",\"state\":\"paused\",\"is_playing\":false}");
             Assert.Equal("paused", s!.State);
         }
+
+        [Fact]
+        public void ParseBuffering()
+        {
+            var s = StatusSnapshot.Parse(
+                "{\"title\":\"T\",\"state\":\"playing\",\"is_playing\":true," +
+                "\"buffering\":true,\"buffered_secs\":1.5,\"stream_kind\":\"http\"}");
+            Assert.True(s!.Buffering);
+            Assert.Equal(1.5, s.BufferedSecs);
+            Assert.Equal("http", s.StreamKind);
+        }
     }
 }

@@ -41,8 +41,8 @@ oto/v3 + hajimehoshi/go-mp3, over malgo (miniaudio bindings):
   windows+linux from one runner. malgo is cgo -- cross-compile
   needs mingw toolchains per target, artifact matrix pain.
 - go-mp3 pure go decode; library verified all mp3.
-- own two-deck mixer: cache-to-file per deck (seek reliable,
-  fade-safe), linear resample to 48k, gains, master, eq post-mix.
+- own two-deck mixer: streaming decks (below), linear resample
+  to 48k, gains, master, eq post-mix.
 - limits, honest: mp3 only (flac/ogg/m4a unsupported; rust
   symphonia played more). linux output pulse/alsa via oto.
   first windows run is the real audio test.
@@ -72,12 +72,45 @@ laplaya-linux, ini example, ahk, docs, examples).
 ## startup/responsiveness contract (dec 13 2026 freeze fix)
 
 protocol listens first and status is written before any network.
-health, library sync, heartbeat, play-count, media download and
+health, library sync, heartbeat, play-count, stream open and
 audio-device init are async with bounded timeouts (health/heartbeat
-5s, api 8s, library 20s, media 60s, audio ready 10s); results land
+5s, api 8s, library 20s, stream open 20s, audio ready 10s); results land
 as events on the main loop, which never blocks on network. command
 poll backs off exponentially (cap 60s) on network error/401/5xx
 instead of retrying+logging every poll_ms. status gains phase,
 health, audio_error, has_token, library_tracks/loading, loading,
 startup_ms. log lines carry per-phase elapsed times
 (`startup: protocol listening ... in 1ms`, `daemon up in ...`).
+
+## streaming playback (dec 14 2026)
+
+oz feedback: daemon downloaded each mp3 locally before playing.
+now true http streaming, nothing stored by default:
+
+- play opens the audio url and starts after headers + first
+  frame; a producer goroutine per deck decodes ahead into a
+  bounded ~4s PCM buffer, back-pressuring the body read when
+  full. the oto callback only consumes: network stalls are
+  silence + buffering, never a blocked audio thread or loop.
+- go-mp3 trap: a seekable source makes NewDecoder scan every
+  frame header first (whole download). sources are wrapped
+  non-seeker so decode is progressive.
+- seek = async range restart: `Range: bytes=<offset>-` at the
+  estimated offset (content-length/duration; exact cbr,
+  approximate vbr), decoder resyncs on the next frame header.
+  range-ignoring servers (200) get streamed discard to the
+  offset. unknown length/duration restarts at 0 and discards
+  decoded PCM. seek failure resumes the old stream + message.
+- crossfade decks stream independently; in-deck buffers while
+  out-deck plays. pause/stop/next close the body, unblocking
+  the producer. pre-streaming `laplaya-track-*.mp3` leftovers
+  are removed at startup.
+- status: `buffering` (playing but waiting on network: initial
+  buffer, underrun, seek restart; position/listened freeze),
+  `buffered_secs`, `stream_kind` http|cache|local. wpf bar
+  shows "buffering…" and freezes its position display.
+- cache opt-in only: `[audio] stream_cache=1` (env
+  `LAPLAYA_STREAM_CACHE=1`) tees a byte-0 stream to
+  `stream-cache/<hash>.mp3` in the background while it plays;
+  completed cache serves later plays locally, partial
+  (seek/stop/next) is discarded. default off.

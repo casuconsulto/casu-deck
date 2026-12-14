@@ -42,3 +42,9 @@
 ; sem-volume-up sem-volume-down
 [state]
 ; volume=0.8
+
+[audio]
+; stream_cache=0      ; 1 = tee streamed tracks to stream-cache/
+;                       in background, later plays local.
+;                       default 0: pure http streaming, nothing
+;                       downloaded. env LAPLAYA_STREAM_CACHE
