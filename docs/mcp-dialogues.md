@@ -147,3 +147,76 @@ approvals (`executed:false`) and an explicit
   over the wire from an agent.
 - a general remote-ui framework. fields are text/choice/
   yes-no-other; that covers approval and extraction.
+
+## agent-presented views (oz dec 14 ~14:06 cst)
+
+the harness point: no predefined ui. the agent scaffolds its
+own local presentation of what it is doing; oz can also guide
+building a specific ui. mcp is the other side of the glass.
+dialogues extract answers; **views present state**. a view is
+a persistent named panel the agent creates and updates; oz
+pins it, moves it (alt-drag), resizes, closes it. buttons and
+fields in a view send answers back through the same result
+channel as dialogues.
+
+### view schema
+
+command-channel entry `cmd: "__view"`, args:
+
+```json
+{
+  "view_id": "ingest-progress",
+  "title": "pond ingest",
+  "blocks": [
+    {"type": "text", "text": "downloading 12/40"},
+    {"type": "progress", "label": "tracks", "value": 12, "max": 40},
+    {"type": "table", "columns": ["track", "state"],
+     "rows": [["a", "done"], ["b", "fetching"]]},
+    {"type": "buttons", "buttons": [
+      {"id": "pause", "label": "pause ingest"},
+      {"id": "cancel", "label": "cancel", "danger": true}]},
+    {"type": "field", "field": {"id": "note", "label": "note",
+     "type": "text"}}
+  ],
+  "ttl_secs": 3600
+}
+```
+
+block types: `text`, `progress` (value/max or percent),
+`table` (columns+rows of strings), `buttons`, `field`
+(one dialogue field, submitted with buttons or its own
+submit). caps: blocks 24, rows 100, columns 8, cell 200,
+buttons 12, title 200, view_id `[a-z0-9_-]{1,64}`.
+re-posting the same view_id replaces blocks in place
+(agent updates progress); `{"view_id": "...", "close": true}`
+removes it. views expire after ttl (default 3600, cap 86400)
+unless updated. safe declarative only — no code, no urls
+rendered as links, no images initially.
+
+### flow
+
+- api: `__view` command-key only, validated, per-entry
+  max_age like dialogues. button/field submissions are
+  answers: daemon posts result `{id: <view command id>,
+  kind: "view", view_id, button, answers, at}`; each
+  update post gets a fresh command id, so the agent's
+  `player_view` call returns on first interaction or its
+  wait budget, and re-posting re-arms. fire-and-forget
+  updates pass `wait_secs: 0`.
+- daemon: holds views in state, status gains `views`
+  (full schemas + updated_at/expires_at), local verb
+  `view-action {view_id, button, answers}` from wpf,
+  audit events `view-presented`, `view-updated`,
+  `view-action`, `view-closed`, `view-expired`. views are
+  presentation, not control: they never gate, and a view
+  cannot execute anything by itself — buttons only report.
+- wpf: one window per pinned view / a views window listing
+  agent panels; new view flashes bar + audit, pops only if
+  `present: true` in schema (agent asks for attention
+  explicitly). pin toggle keeps it across updates/restarts
+  of the ui (ini list of pinned view_ids; content still
+  agent-owned). layout guidance from oz = pin, position,
+  size persisted per view_id in ini; agent cannot move or
+  resize oz's windows.
+- casu-mcp: `player_view(view_id, title, blocks, ttl_secs,
+  present, wait_secs)` + `player_view_close(view_id)`.
