@@ -3,6 +3,15 @@
 // partitions by session), heartbeats now, counts plays at 30s.
 // local control json-lines 127.0.0.1:control_port, identical
 // verbs/status to rust (docs/local-protocol.md).
+//
+// startup/responsiveness contract (oz dec 13 2026, daemon froze
+// constantly on start): protocol listens FIRST, status file is
+// written before any network, and NO network call ever runs on
+// the main loop -- health, library sync, heartbeat, play count,
+// media download and audio-device init are all async with
+// bounded timeouts, results land as events. poll/heartbeat
+// failures back off instead of hammering. every phase logs its
+// elapsed time so a slow start is diagnosable from the log.
 package daemon
 
 import (
@@ -18,7 +27,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"laplaya/internal/audio"
@@ -26,6 +37,25 @@ import (
 	"laplaya/internal/eq"
 	"laplaya/internal/player"
 )
+
+// bounded network timeouts; vars so tests can shrink them.
+var (
+	apiTimeout     = 8 * time.Second
+	healthTimeout  = 5 * time.Second
+	libraryTimeout = 20 * time.Second
+	mediaTimeout   = 60 * time.Second
+	enqueueTimeout = 2 * time.Second
+)
+
+var transport = &http.Transport{
+	DialContext:         (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
+	TLSHandshakeTimeout: 5 * time.Second,
+	MaxIdleConnsPerHost: 4,
+}
+
+func httpClient(timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, Transport: transport}
+}
 
 type Cmd struct {
 	Cmd  string          `json:"cmd"`
@@ -45,6 +75,14 @@ func Log(cfg *config.Config, msg string) {
 // API: path written /api/player/...; cfg.API is resolved root.
 // exact url in errors, never silent unreachable (oz dec 13).
 func API(cfg *config.Config, method, path string, body any) (int, map[string]any, error) {
+	return apiCall(cfg, apiTimeout, method, path, body)
+}
+
+var tokenRe = regexp.MustCompile(`oztoken=[^&\s"]+`)
+
+func redact(s string) string { return tokenRe.ReplaceAllString(s, "oztoken=<redacted>") }
+
+func apiCall(cfg *config.Config, timeout time.Duration, method, path string, body any) (int, map[string]any, error) {
 	suffix := strings.TrimPrefix(path, "/api/player")
 	u := cfg.API + suffix
 	var rdr io.Reader
@@ -54,29 +92,30 @@ func API(cfg *config.Config, method, path string, body any) (int, map[string]any
 	}
 	req, err := http.NewRequest(method, u, rdr)
 	if err != nil {
-		return 0, nil, fmt.Errorf("%s %s: %w", method, u, err)
+		return 0, nil, fmt.Errorf("%s %s: %w", method, redact(u), err)
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+	resp, err := httpClient(timeout).Do(req)
 	if err != nil {
-		return 0, nil, fmt.Errorf("%s %s: %w", method, u, err)
+		return 0, nil, fmt.Errorf("%s %s: %s", method, redact(u), redact(err.Error()))
 	}
 	defer resp.Body.Close()
 	var data map[string]any
-	_ = json.NewDecoder(resp.Body).Decode(&data)
+	_ = json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&data)
 	return resp.StatusCode, data, nil
 }
 
-// HealthCheck startup: exact url + error surfaced in log/status.
+// HealthCheck: exact url + error surfaced in log/status.
 func HealthCheck(cfg *config.Config) error {
 	u := cfg.API + "/health"
-	resp, err := (&http.Client{Timeout: 10 * time.Second}).Get(u)
+	resp, err := httpClient(healthTimeout).Get(u)
 	if err != nil {
 		return fmt.Errorf("api unreachable: GET %s: %w", u, err)
 	}
 	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("api unhealthy: GET %s -> http %d", u, resp.StatusCode)
 	}
@@ -84,33 +123,76 @@ func HealthCheck(cfg *config.Config) error {
 	return nil
 }
 
-func LoadLibrary(cfg *config.Config, force bool) []player.Track {
-	cache := filepath.Join(cfg.CacheDir, "data-cache.json")
-	stale := force
-	if fi, err := os.Stat(cache); err != nil ||
-		time.Since(fi.ModTime()) >= time.Duration(cfg.CacheHours)*time.Hour {
-		stale = true
-	}
-	if stale {
-		u := cfg.Base + "/data.json"
-		resp, err := (&http.Client{Timeout: 60 * time.Second}).Get(u)
-		if err != nil {
-			Log(cfg, fmt.Sprintf("library sync failed: GET %s: %v", u, err))
-		} else {
-			b, _ := io.ReadAll(resp.Body)
-			resp.Body.Close()
-			if len(b) > 0 {
-				_ = os.WriteFile(cache, b, 0o644)
-			}
-		}
-	}
-	b, err := os.ReadFile(cache)
-	if err != nil {
-		return nil
-	}
+func libraryCachePath(cfg *config.Config) string {
+	return filepath.Join(cfg.CacheDir, "data-cache.json")
+}
+
+func parseLibrary(b []byte) []player.Track {
 	var tracks []player.Track
 	_ = json.Unmarshal(b, &tracks)
 	return tracks
+}
+
+// LoadCachedLibrary: local cache only, never network. stale=true
+// when missing or older than cache_hours (caller syncs async).
+func LoadCachedLibrary(cfg *config.Config) (tracks []player.Track, stale bool) {
+	cache := libraryCachePath(cfg)
+	fi, err := os.Stat(cache)
+	if err != nil || time.Since(fi.ModTime()) >= time.Duration(cfg.CacheHours)*time.Hour {
+		stale = true
+	}
+	b, err := os.ReadFile(cache)
+	if err != nil {
+		return nil, true
+	}
+	return parseLibrary(b), stale
+}
+
+// FetchLibrary: bounded network sync, atomic cache write.
+func FetchLibrary(cfg *config.Config) ([]player.Track, error) {
+	u := cfg.Base + "/data.json"
+	resp, err := httpClient(libraryTimeout).Get(u)
+	if err != nil {
+		return nil, fmt.Errorf("GET %s: %w", u, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("GET %s -> http %d", u, resp.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if err != nil {
+		return nil, fmt.Errorf("GET %s: %w", u, err)
+	}
+	tracks := parseLibrary(b)
+	if len(tracks) == 0 {
+		return nil, fmt.Errorf("GET %s: no tracks parsed (%d bytes)", u, len(b))
+	}
+	cache := libraryCachePath(cfg)
+	tmp := cache + ".tmp"
+	if os.WriteFile(tmp, b, 0o644) == nil {
+		_ = os.Rename(tmp, cache)
+	}
+	return tracks, nil
+}
+
+// LoadLibrary: sync form for driver/tui one-shot verbs only.
+// daemon startup must use LoadCachedLibrary + async FetchLibrary.
+func LoadLibrary(cfg *config.Config, force bool) []player.Track {
+	tracks, stale := LoadCachedLibrary(cfg)
+	if force || stale {
+		if fresh, err := FetchLibrary(cfg); err != nil {
+			Log(cfg, "library sync failed: "+err.Error())
+		} else {
+			return fresh
+		}
+	}
+	return tracks
+}
+
+type pendingTrack struct {
+	id   string
+	mode string // play-track | queue
+	next bool
 }
 
 type state struct {
@@ -134,6 +216,17 @@ type state struct {
 	fadeStart  time.Time
 	fading     bool
 	apiError   string
+	// startup/responsiveness observability, surfaced in status
+	phase            string // starting | running
+	health           string // pending | ok | error
+	audioError       string
+	libraryLoading   bool
+	loading          bool // media download in flight
+	loadGen          int
+	loadedPath       string
+	heartbeatPending bool
+	pending          *pendingTrack
+	startupMS        int64
 }
 
 func (st *state) current() *player.Track {
@@ -141,32 +234,6 @@ func (st *state) current() *player.Track {
 		return &st.queue[st.index]
 	}
 	return nil
-}
-
-func heartbeat(cfg *config.Config, st *state) {
-	t := st.current()
-	if t == nil || cfg.Token == "" {
-		return
-	}
-	status, _, err := API(cfg, "POST", "/api/player/now", map[string]any{
-		"track_id": t.ID, "title": t.Title, "artist": t.Artist,
-		"is_playing": st.playing,
-		"position":   math.Round(st.position*10) / 10,
-		"duration":   math.Round(st.duration*10) / 10,
-		"started_at": st.startedAt,
-		"sid":        cfg.SessionID, "oztoken": cfg.Token,
-		"device_class": cfg.SessionClass, "label": cfg.SessionLabel,
-		"queue_position": st.index + 1, "queue_total": len(st.queue),
-		"shuffle": st.shuffle, "repeat": st.repeat,
-	})
-	if err != nil {
-		st.apiError = err.Error()
-		Log(cfg, "heartbeat failed: "+err.Error())
-	} else if status != 200 {
-		Log(cfg, fmt.Sprintf("heartbeat rejected (%d) POST %s/now", status, cfg.API))
-	} else {
-		st.apiError = ""
-	}
 }
 
 func writeStatus(cfg *config.Config, st *state) {
@@ -193,14 +260,25 @@ func writeStatus(cfg *config.Config, st *state) {
 		"queue_position": st.index + 1, "queue_total": len(st.queue),
 		"queue": q, "index": st.index,
 		"api_base": cfg.API, "api_error": st.apiError,
+		"phase": st.phase, "health": st.health,
+		"audio_error": st.audioError, "has_token": cfg.Token != "",
+		"library_tracks": len(st.library), "library_loading": st.libraryLoading,
+		"loading": st.loading, "startup_ms": st.startupMS,
 		"updated_at": time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
 	}
 	b, _ := json.Marshal(status)
-	_ = os.WriteFile(filepath.Join(cfg.CacheDir, "laplaya-status.json"), b, 0o644)
+	path := filepath.Join(cfg.CacheDir, "laplaya-status.json")
+	tmp := path + ".tmp"
+	if os.WriteFile(tmp, b, 0o644) == nil && os.Rename(tmp, path) == nil {
+		return
+	}
+	_ = os.WriteFile(path, b, 0o644)
 }
 
 // ServeLocal: json-lines local protocol, one request per line,
-// one {"ok":true} response. identical to rust.
+// one response. read deadline + bounded enqueue: a wedged main
+// loop answers {"ok":false,"error":"busy"} instead of hanging
+// the client (wpf/driver read deadline is 800ms).
 func ServeLocal(ln net.Listener, cmds chan<- Cmd) {
 	for {
 		conn, err := ln.Accept()
@@ -209,160 +287,406 @@ func ServeLocal(ln net.Listener, cmds chan<- Cmd) {
 		}
 		go func(conn net.Conn) {
 			defer conn.Close()
+			_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 			line, _ := bufio.NewReader(conn).ReadString('\n')
 			var c Cmd
-			if json.Unmarshal([]byte(line), &c) == nil && c.Cmd != "" {
-				cmds <- c
+			if json.Unmarshal([]byte(line), &c) != nil || c.Cmd == "" {
+				conn.Write([]byte("{\"ok\":false,\"error\":\"bad request\"}\n"))
+				return
 			}
-			conn.Write([]byte("{\"ok\":true}\n"))
+			select {
+			case cmds <- c:
+				conn.Write([]byte("{\"ok\":true}\n"))
+			case <-time.After(enqueueTimeout):
+				conn.Write([]byte("{\"ok\":false,\"error\":\"busy\"}\n"))
+			}
 		}(conn)
 	}
 }
 
-func Run(cfg *config.Config) int {
-	cmds := make(chan Cmd, 64)
-
-	// startup health: exact url + error, no silent unreachable
-	st := &state{index: -1, volume: 0.8, repeat: "off", xfadeSecs: 4}
-	if err := HealthCheck(cfg); err != nil {
-		st.apiError = err.Error()
-		Log(cfg, err.Error())
-		fmt.Fprintln(os.Stderr, err)
+// pollDelay: exponential backoff on poll failure (network error,
+// 401 token invalid, 5xx), capped. success resets to base.
+func pollDelay(base time.Duration, failures int) time.Duration {
+	if failures <= 0 {
+		return base
 	}
-
-	// local control
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", cfg.ControlPort))
-	if err != nil {
-		Log(cfg, fmt.Sprintf("control port %d busy (daemon already running?): %v", cfg.ControlPort, err))
-		return 1
+	d := base << min(failures, 5)
+	if d > 60*time.Second {
+		d = 60 * time.Second
 	}
-	go ServeLocal(ln, cmds)
+	if d < base {
+		d = base
+	}
+	return d
+}
 
-	// api command poll target=desktop session partition
+type event struct {
+	kind       string // health | library | heartbeat | playcount | media | mixer
+	err        error
+	status     int
+	dur        time.Duration
+	tracks     []player.Track
+	gen        int
+	index      int
+	deck       int
+	path       string
+	wasPlaying bool
+	mixer      *audio.Mixer
+	title      string
+}
+
+type runtime struct {
+	cfg    *config.Config
+	st     *state
+	mixer  *audio.Mixer
+	cmds   chan Cmd
+	events chan event
+	done   chan struct{}
+	snap   atomic.Pointer[config.Config]
+	t0     time.Time
+}
+
+func (rt *runtime) publishSnap() {
+	c := *rt.cfg
+	rt.snap.Store(&c)
+}
+
+func (rt *runtime) elapsed() time.Duration { return time.Since(rt.t0).Round(time.Millisecond) }
+
+func (rt *runtime) requestHealth() {
+	cfg := rt.snap.Load()
 	go func() {
-		for {
-			if cfg.Token != "" {
-				q := url.Values{
-					"oztoken": {cfg.Token}, "sid": {cfg.SessionID},
-					"class": {cfg.SessionClass}, "label": {cfg.SessionLabel},
+		start := time.Now()
+		err := HealthCheck(cfg)
+		rt.events <- event{kind: "health", err: err, dur: time.Since(start)}
+	}()
+}
+
+func (rt *runtime) requestLibrary() {
+	if rt.st.libraryLoading {
+		return
+	}
+	rt.st.libraryLoading = true
+	cfg := rt.snap.Load()
+	go func() {
+		start := time.Now()
+		tracks, err := FetchLibrary(cfg)
+		rt.events <- event{kind: "library", tracks: tracks, err: err, dur: time.Since(start)}
+	}()
+}
+
+// requestHeartbeat: single-flight async; a slow api can never
+// stall the loop or stack up heartbeats.
+func (rt *runtime) requestHeartbeat() {
+	st, cfg := rt.st, rt.cfg
+	t := st.current()
+	if t == nil || cfg.Token == "" || st.heartbeatPending {
+		return
+	}
+	st.heartbeatPending = true
+	snap := rt.snap.Load()
+	body := map[string]any{
+		"track_id": t.ID, "title": t.Title, "artist": t.Artist,
+		"is_playing": st.playing,
+		"position":   math.Round(st.position*10) / 10,
+		"duration":   math.Round(st.duration*10) / 10,
+		"started_at": st.startedAt,
+		"sid":        cfg.SessionID, "oztoken": cfg.Token,
+		"device_class": cfg.SessionClass, "label": cfg.SessionLabel,
+		"queue_position": st.index + 1, "queue_total": len(st.queue),
+		"shuffle": st.shuffle, "repeat": st.repeat,
+	}
+	go func() {
+		status, _, err := apiCall(snap, healthTimeout, "POST", "/api/player/now", body)
+		rt.events <- event{kind: "heartbeat", status: status, err: err}
+	}()
+}
+
+func (rt *runtime) requestPlayCount(t *player.Track) {
+	cfg, snap := rt.cfg, rt.snap.Load()
+	body := map[string]any{
+		"track_id": t.ID, "listened_seconds": int(rt.st.listened),
+		"sid": cfg.SessionID, "oztoken": cfg.Token,
+	}
+	title := t.Title
+	go func() {
+		status, _, err := apiCall(snap, healthTimeout, "POST", "/api/player/play", body)
+		rt.events <- event{kind: "playcount", status: status, err: err, title: title}
+	}()
+}
+
+// pollLoop: api command poll target=desktop. own goroutine,
+// bounded api timeout, backoff on failure/401 (invalid token
+// used to retry+log every poll_ms forever).
+func (rt *runtime) pollLoop() {
+	failures := 0
+	for {
+		cfg := rt.snap.Load()
+		delay := time.Duration(cfg.PollMS) * time.Millisecond
+		if cfg.Token != "" {
+			q := url.Values{
+				"oztoken": {cfg.Token}, "sid": {cfg.SessionID},
+				"class": {cfg.SessionClass}, "label": {cfg.SessionLabel},
+			}
+			status, data, err := API(cfg, "GET", "/api/player/command?"+q.Encode(), nil)
+			switch {
+			case err != nil:
+				failures++
+				if failures == 1 || failures%10 == 0 {
+					Log(cfg, fmt.Sprintf("command poll failed (%d in a row, backing off): %v", failures, err))
 				}
-				status, data, err := API(cfg, "GET", "/api/player/command?"+q.Encode(), nil)
-				if err != nil {
-					Log(cfg, "command poll failed: "+err.Error())
-				} else if status == 401 {
-					Log(cfg, fmt.Sprintf("command poll 401 GET %s/command: token expired?", cfg.API))
+			case status == 401:
+				failures++
+				if failures == 1 || failures%10 == 0 {
+					Log(cfg, fmt.Sprintf("command poll 401 GET %s/command: token expired? (backing off, %d in a row)", cfg.API, failures))
 				}
+			case status >= 500:
+				failures++
+			default:
+				failures = 0
 				if arr, ok := data["cmds"].([]any); ok {
 					for _, item := range arr {
 						if m, ok := item.(map[string]any); ok {
 							args, _ := json.Marshal(m["args"])
 							if name, ok := m["cmd"].(string); ok {
-								cmds <- Cmd{Cmd: name, Args: args}
+								select {
+								case rt.cmds <- Cmd{Cmd: name, Args: args}:
+								case <-rt.done:
+									return
+								}
 							}
 						}
 					}
 				}
 			}
-			time.Sleep(time.Duration(cfg.PollMS) * time.Millisecond)
+			delay = pollDelay(delay, failures)
 		}
-	}()
+		select {
+		case <-time.After(delay):
+		case <-rt.done:
+			return
+		}
+	}
+}
 
+func Run(cfg *config.Config) int {
+	t0 := time.Now()
+	st := &state{index: -1, volume: 0.8, repeat: "off", xfadeSecs: 4,
+		phase: "starting", health: "pending", library: map[string]player.Track{}}
+	rt := &runtime{cfg: cfg, st: st, cmds: make(chan Cmd, 64),
+		events: make(chan event, 64), done: make(chan struct{}), t0: t0}
+	defer close(rt.done)
+	rt.publishSnap()
+
+	// 1. protocol listens first, status written before any
+	// network: clients see a responsive daemon immediately.
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", cfg.ControlPort))
+	if err != nil {
+		Log(cfg, fmt.Sprintf("control port %d busy (daemon already running?): %v", cfg.ControlPort, err))
+		return 1
+	}
+	defer ln.Close()
+	go ServeLocal(ln, rt.cmds)
+	writeStatus(cfg, st)
+	Log(cfg, fmt.Sprintf("startup: protocol listening 127.0.0.1:%d in %s", cfg.ControlPort, rt.elapsed()))
+
+	// 2. library from local cache synchronously (disk only);
+	// stale/missing syncs async, commands queue meanwhile.
+	cacheStart := time.Now()
+	tracks, stale := LoadCachedLibrary(cfg)
+	for _, t := range tracks {
+		st.library[t.ID] = t
+	}
+	Log(cfg, fmt.Sprintf("startup: library cache %d tracks in %s (stale=%v)",
+		len(tracks), time.Since(cacheStart).Round(time.Millisecond), stale))
+	if stale {
+		rt.requestLibrary()
+	}
+
+	// 3. health async; failure lands in status api_error.
+	rt.requestHealth()
+
+	// 4. audio device async behind a headless placeholder: a
+	// hung/slow device can never wedge startup or the loop.
 	eqState := eq.Default()
 	if j := cfg.IniValue("audio", "eq_json"); j != "" {
 		_ = json.Unmarshal([]byte(j), &eqState)
 	}
-	mixer, err := audio.New(eqState)
-	if err != nil {
-		Log(cfg, "no audio output: "+err.Error())
-		return 1
-	}
-	st.library = map[string]player.Track{}
-	for _, t := range LoadLibrary(cfg, false) {
-		st.library[t.ID] = t
-	}
+	rt.mixer = audio.NewHeadless(eqState)
+	go func() {
+		start := time.Now()
+		m, err := audio.New(eqState)
+		rt.events <- event{kind: "mixer", mixer: m, err: err, dur: time.Since(start)}
+	}()
 	st.xfadeOn = cfg.IniValue("audio", "crossfade_on") == "1"
 	if v := cfg.IniValue("audio", "crossfade_secs"); v != "" {
 		fmt.Sscanf(v, "%f", &st.xfadeSecs)
 	}
-	Log(cfg, "daemon up: desktop session, go engine, api "+cfg.API)
+
+	// 5. command poll goroutine (backoff inside).
+	go rt.pollLoop()
+
+	st.phase = "running"
+	st.startupMS = time.Since(t0).Milliseconds()
 	writeStatus(cfg, st)
+	Log(cfg, fmt.Sprintf("daemon up in %s: desktop session, go engine, api %s (health/library/audio finishing async)",
+		rt.elapsed(), cfg.API))
 
 	lastTick := time.Now()
 	lastHeartbeat := time.Now()
 	lastStatus := time.Now()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
 	for {
 		select {
-		case c := <-cmds:
-			if apply(cfg, st, mixer, c) {
+		case c := <-rt.cmds:
+			if rt.apply(c) {
 				Log(cfg, "daemon shutdown via local protocol")
-				mixer.SetPlaying(false)
+				rt.mixer.SetPlaying(false)
 				st.playing = false
 				writeStatus(cfg, st)
 				return 0
 			}
-		default:
+		case ev := <-rt.events:
+			rt.handleEvent(ev)
+		case now := <-ticker.C:
+			dt := now.Sub(lastTick).Seconds()
+			lastTick = now
+			rt.tick(now, dt, &lastHeartbeat, &lastStatus)
 		}
-		now := time.Now()
-		dt := now.Sub(lastTick).Seconds()
-		lastTick = now
-		if st.playing {
-			st.position += dt
-			st.listened += dt
-			if !st.counted && st.listened >= 30 {
-				st.counted = true
-				if t := st.current(); t != nil {
-					status, _, err := API(cfg, "POST", "/api/player/play", map[string]any{
-						"track_id": t.ID, "listened_seconds": int(st.listened),
-						"sid": cfg.SessionID, "oztoken": cfg.Token,
-					})
-					if err != nil {
-						Log(cfg, "play count failed: "+err.Error())
-					} else {
-						Log(cfg, fmt.Sprintf("play counted: %s (api %d)", t.Title, status))
-					}
-				}
-			}
-			if st.xfadeOn && !st.fading && st.duration > 0 &&
-				st.duration-st.position <= st.xfadeSecs &&
-				st.repeat != "one" && len(st.queue) > 1 {
-				if n := player.ResolveNext(len(st.queue), st.index, st.repeat, st.shuffle, rand.Float64()); n >= 0 {
-					playIndex(cfg, st, mixer, n)
-				}
-			}
-			if mixer.DeckEnded(st.activeDeck) && st.index >= 0 && !st.fading {
-				if n := player.ResolveNext(len(st.queue), st.index, st.repeat, st.shuffle, rand.Float64()); n >= 0 {
-					playIndex(cfg, st, mixer, n)
-				} else {
-					st.playing = false
-					mixer.SetPlaying(false)
-					heartbeat(cfg, st)
-				}
-			}
-		}
-		if st.fading {
-			t := math.Min(1, now.Sub(st.fadeStart).Seconds()/st.xfadeSecs)
-			var g [2]float64
-			g[st.fadeOut] = math.Cos(t * math.Pi / 2) // equal-power; rust had cos((1-t)...) = both decks rising
-			g[st.activeDeck] = math.Sin(t * math.Pi / 2)
-			mixer.SetGains(g[0], g[1])
-			if t >= 1 {
-				mixer.StopDeck(st.fadeOut)
-				st.fading = false
-			}
-		}
-		if now.Sub(lastHeartbeat) >= time.Duration(cfg.HeartbeatMS)*time.Millisecond {
-			lastHeartbeat = now
-			heartbeat(cfg, st)
-		}
-		if now.Sub(lastStatus) >= time.Second {
-			lastStatus = now
-			writeStatus(cfg, st)
-		}
-		time.Sleep(100 * time.Millisecond)
 	}
 }
 
-func playIndex(cfg *config.Config, st *state, mixer *audio.Mixer, i int) {
+func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *time.Time) {
+	cfg, st := rt.cfg, rt.st
+	if st.playing && !st.loading {
+		st.position += dt
+		st.listened += dt
+		if !st.counted && st.listened >= 30 {
+			st.counted = true
+			if t := st.current(); t != nil {
+				rt.requestPlayCount(t)
+			}
+		}
+		if st.xfadeOn && !st.fading && st.duration > 0 &&
+			st.duration-st.position <= st.xfadeSecs &&
+			st.repeat != "one" && len(st.queue) > 1 {
+			if n := player.ResolveNext(len(st.queue), st.index, st.repeat, st.shuffle, rand.Float64()); n >= 0 {
+				rt.playIndex(n)
+			}
+		}
+		if rt.mixer.DeckEnded(st.activeDeck) && st.index >= 0 && !st.fading && !st.loading {
+			if n := player.ResolveNext(len(st.queue), st.index, st.repeat, st.shuffle, rand.Float64()); n >= 0 {
+				rt.playIndex(n)
+			} else {
+				st.playing = false
+				rt.mixer.SetPlaying(false)
+				rt.requestHeartbeat()
+			}
+		}
+	}
+	if st.fading {
+		t := math.Min(1, now.Sub(st.fadeStart).Seconds()/st.xfadeSecs)
+		var g [2]float64
+		g[st.fadeOut] = math.Cos(t * math.Pi / 2) // equal-power; rust had cos((1-t)...) = both decks rising
+		g[st.activeDeck] = math.Sin(t * math.Pi / 2)
+		rt.mixer.SetGains(g[0], g[1])
+		if t >= 1 {
+			rt.mixer.StopDeck(st.fadeOut)
+			st.fading = false
+		}
+	}
+	if now.Sub(*lastHeartbeat) >= time.Duration(cfg.HeartbeatMS)*time.Millisecond {
+		*lastHeartbeat = now
+		rt.requestHeartbeat()
+	}
+	if now.Sub(*lastStatus) >= time.Second {
+		*lastStatus = now
+		writeStatus(cfg, st)
+	}
+}
+
+func (rt *runtime) handleEvent(ev event) {
+	cfg, st := rt.cfg, rt.st
+	switch ev.kind {
+	case "health":
+		if ev.err != nil {
+			st.health = "error"
+			st.apiError = ev.err.Error()
+			Log(cfg, fmt.Sprintf("startup: health failed in %s: %v", ev.dur.Round(time.Millisecond), ev.err))
+		} else {
+			st.health = "ok"
+			if strings.HasPrefix(st.apiError, "api ") {
+				st.apiError = ""
+			}
+			Log(cfg, fmt.Sprintf("startup: health ok in %s", ev.dur.Round(time.Millisecond)))
+		}
+	case "library":
+		st.libraryLoading = false
+		if ev.err != nil {
+			Log(cfg, fmt.Sprintf("library sync failed in %s: %v (keeping %d cached tracks)",
+				ev.dur.Round(time.Millisecond), ev.err, len(st.library)))
+		} else {
+			st.library = map[string]player.Track{}
+			for _, t := range ev.tracks {
+				st.library[t.ID] = t
+			}
+			Log(cfg, fmt.Sprintf("library synced: %d tracks in %s", len(ev.tracks), ev.dur.Round(time.Millisecond)))
+		}
+		if p := st.pending; p != nil {
+			st.pending = nil
+			rt.playTrack(p.id, p.mode, p.next)
+		}
+	case "heartbeat":
+		st.heartbeatPending = false
+		switch {
+		case ev.err != nil:
+			st.apiError = ev.err.Error()
+			Log(cfg, "heartbeat failed: "+ev.err.Error())
+		case ev.status == 401:
+			st.apiError = "heartbeat 401: token expired?"
+			Log(cfg, fmt.Sprintf("heartbeat rejected (401) POST %s/now: token expired?", cfg.API))
+		case ev.status != 200:
+			Log(cfg, fmt.Sprintf("heartbeat rejected (%d) POST %s/now", ev.status, cfg.API))
+		default:
+			st.apiError = ""
+		}
+	case "playcount":
+		if ev.err != nil {
+			Log(cfg, "play count failed: "+ev.err.Error())
+		} else {
+			Log(cfg, fmt.Sprintf("play counted: %s (api %d)", ev.title, ev.status))
+		}
+	case "mixer":
+		if ev.err != nil || ev.mixer == nil {
+			st.audioError = fmt.Sprint(ev.err)
+			Log(cfg, fmt.Sprintf("startup: no audio output in %s: %v (daemon stays up, protocol responsive)",
+				ev.dur.Round(time.Millisecond), ev.err))
+		} else {
+			rt.mixer = ev.mixer
+			rt.mixer.SetVolume(st.volume, st.muted)
+			Log(cfg, fmt.Sprintf("startup: audio ready in %s", ev.dur.Round(time.Millisecond)))
+			// track loaded into placeholder deck: reload into real one
+			if st.loadedPath != "" && st.index >= 0 && !st.loading {
+				if _, err := rt.mixer.Load(st.activeDeck, st.loadedPath); err == nil {
+					var g [2]float64
+					g[st.activeDeck] = 1
+					rt.mixer.SetGains(g[0], g[1])
+					rt.mixer.Seek(st.activeDeck, st.position)
+					rt.mixer.SetPlaying(st.playing)
+				}
+			}
+		}
+	case "media":
+		rt.finishMedia(ev)
+	}
+	writeStatus(cfg, st)
+}
+
+// playIndex: state flips immediately, download async (bounded),
+// completion event loads the deck. loop never blocks on media.
+func (rt *runtime) playIndex(i int) {
+	cfg, st := rt.cfg, rt.st
 	if i < 0 || i >= len(st.queue) {
 		return
 	}
@@ -374,67 +698,134 @@ func playIndex(cfg *config.Config, st *state, mixer *audio.Mixer, i int) {
 	if t.DurationMS != nil {
 		st.duration = *t.DurationMS / 1000
 	}
-	wasPlaying := st.playing && !st.fading
+	wasPlaying := st.playing && !st.fading && !st.loading
 	inDeck := st.activeDeck
 	if wasPlaying && st.xfadeOn {
 		inDeck = 1 - st.activeDeck
 	}
-	// cache-to-file per deck (fade-safe), seek reliable
-	path := filepath.Join(cfg.CacheDir, fmt.Sprintf("laplaya-track-%d.mp3", inDeck))
-	resp, err := (&http.Client{Timeout: 120 * time.Second}).Get(t.AudioURL)
-	downloaded := false
+	st.playing = true
+	st.loading = true
+	st.loadGen++
+	gen := st.loadGen
+	path := filepath.Join(cfg.CacheDir, fmt.Sprintf("laplaya-track-%d-%d.mp3", inDeck, gen))
+	snap := rt.snap.Load()
+	writeStatus(cfg, st)
+	go func() {
+		start := time.Now()
+		err := downloadMedia(snap, t.AudioURL, path)
+		rt.events <- event{kind: "media", gen: gen, index: i, deck: inDeck,
+			path: path, wasPlaying: wasPlaying, err: err, dur: time.Since(start)}
+	}()
+}
+
+func downloadMedia(cfg *config.Config, audioURL, path string) error {
+	resp, err := httpClient(mediaTimeout).Get(audioURL)
 	if err != nil {
-		Log(cfg, fmt.Sprintf("media download failed: GET %s: %v", t.AudioURL, err))
-	} else {
-		b, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if len(b) > 0 && os.WriteFile(path, b, 0o644) == nil {
-			downloaded = true
+		return fmt.Errorf("GET %s: %w", audioURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("GET %s -> http %d", audioURL, resp.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<30))
+	if err != nil {
+		return fmt.Errorf("GET %s: %w", audioURL, err)
+	}
+	if len(b) == 0 {
+		return fmt.Errorf("GET %s: empty body", audioURL)
+	}
+	return os.WriteFile(path, b, 0o644)
+}
+
+func (rt *runtime) finishMedia(ev event) {
+	cfg, st := rt.cfg, rt.st
+	if ev.gen != st.loadGen {
+		return // superseded by newer play/stop; stale download ignored
+	}
+	st.loading = false
+	t := st.current()
+	if ev.err != nil {
+		title := ""
+		if t != nil {
+			title = t.Title
 		}
-	}
-	if !downloaded {
+		Log(cfg, fmt.Sprintf("media download failed in %s (%s): %v", ev.dur.Round(time.Millisecond), title, ev.err))
 		st.playing = false
-		mixer.SetPlaying(false)
-		writeStatus(cfg, st)
+		rt.mixer.SetPlaying(false)
 		return
 	}
-	dur, err := mixer.Load(inDeck, path)
+	dur, err := rt.mixer.Load(ev.deck, ev.path)
 	if err != nil {
-		Log(cfg, fmt.Sprintf("media failed: %s (%s): %v", t.Title, t.AudioURL, err))
+		Log(cfg, fmt.Sprintf("media failed (%s): %v", ev.path, err))
 		st.playing = false
-		mixer.SetPlaying(false)
-		writeStatus(cfg, st)
+		rt.mixer.SetPlaying(false)
 		return
 	}
+	st.loadedPath = ev.path
 	if st.duration == 0 {
 		st.duration = dur
 	}
-	if wasPlaying && st.xfadeOn && st.xfadeSecs > 0 {
+	if ev.wasPlaying && st.playing && st.xfadeOn && st.xfadeSecs > 0 {
 		st.fadeOut = st.activeDeck
-		st.activeDeck = inDeck
+		st.activeDeck = ev.deck
 		st.fading = true
 		st.fadeStart = time.Now()
 		var g [2]float64
 		g[st.fadeOut] = 1
-		mixer.SetGains(g[0], g[1])
+		rt.mixer.SetGains(g[0], g[1])
 	} else {
-		mixer.StopDeck(1 - inDeck)
-		st.activeDeck = inDeck
+		rt.mixer.StopDeck(1 - ev.deck)
+		st.activeDeck = ev.deck
 		st.fading = false
 		var g [2]float64
-		g[inDeck] = 1
-		mixer.SetGains(g[0], g[1])
+		g[ev.deck] = 1
+		rt.mixer.SetGains(g[0], g[1])
 	}
-	mixer.SetVolume(st.volume, st.muted)
-	mixer.SetPlaying(true)
-	st.playing = true
-	Log(cfg, fmt.Sprintf("playing: %s -- %s", t.Title, t.Artist))
-	heartbeat(cfg, st)
-	writeStatus(cfg, st)
+	rt.mixer.SetVolume(st.volume, st.muted)
+	rt.mixer.SetPlaying(st.playing) // pause during download respected
+	if t != nil {
+		Log(cfg, fmt.Sprintf("playing: %s -- %s (media in %s)", t.Title, t.Artist, ev.dur.Round(time.Millisecond)))
+	}
+	rt.requestHeartbeat()
+}
+
+func (rt *runtime) playTrack(id, mode string, next bool) {
+	st := rt.st
+	t, ok := st.library[id]
+	if !ok {
+		// library may still be syncing (startup) or stale:
+		// fetch async and retry once, never block the loop.
+		if st.pending == nil {
+			st.pending = &pendingTrack{id: id, mode: mode, next: next}
+			Log(rt.cfg, "track not in library yet, syncing async: "+id)
+			rt.requestLibrary()
+			if !st.libraryLoading {
+				st.pending = nil
+				Log(rt.cfg, "unknown track_id: "+id)
+			}
+		} else {
+			Log(rt.cfg, "unknown track_id (sync already pending): "+id)
+		}
+		return
+	}
+	if mode == "play-track" {
+		st.queue = []player.Track{t}
+		rt.playIndex(0)
+	} else if next && st.index >= 0 {
+		st.queue = append(st.queue, player.Track{})
+		copy(st.queue[st.index+2:], st.queue[st.index+1:])
+		st.queue[st.index+1] = t
+	} else {
+		st.queue = append(st.queue, t)
+		if st.index < 0 {
+			rt.playIndex(0)
+		}
+	}
 }
 
 // apply returns true when daemon should exit (shutdown verb).
-func apply(cfg *config.Config, st *state, mixer *audio.Mixer, c Cmd) bool {
+func (rt *runtime) apply(c Cmd) bool {
+	cfg, st, mixer := rt.cfg, rt.st, rt.mixer
 	var a map[string]any
 	_ = json.Unmarshal(c.Args, &a)
 	if a == nil {
@@ -451,10 +842,12 @@ func apply(cfg *config.Config, st *state, mixer *audio.Mixer, c Cmd) bool {
 		tok, _ := a["token"].(string)
 		cfg.Token = tok
 		cfg.WriteINI("auth", "token", tok)
+		rt.publishSnap()
 		if tok == "" {
 			Log(cfg, "auth token cleared via local protocol")
 		} else {
 			Log(cfg, "auth token updated via local protocol")
+			rt.requestHealth()
 		}
 	case "reload-config":
 		// pick up ini edits (api base etc) without restart.
@@ -463,32 +856,40 @@ func apply(cfg *config.Config, st *state, mixer *audio.Mixer, c Cmd) bool {
 		if fresh.Token != "" {
 			cfg.Token = fresh.Token
 		}
+		rt.publishSnap()
 		Log(cfg, "config reloaded, api "+cfg.API)
+		rt.requestHealth()
 	case "play":
 		st.playing = true
-		mixer.SetPlaying(true)
+		if !st.loading {
+			mixer.SetPlaying(true)
+		}
 	case "pause":
 		st.playing = false
 		mixer.SetPlaying(false)
 	case "toggle":
 		st.playing = !st.playing
-		mixer.SetPlaying(st.playing)
+		if !st.loading {
+			mixer.SetPlaying(st.playing)
+		}
 	case "stop":
+		st.loadGen++ // invalidate in-flight download
+		st.loading = false
 		mixer.StopDeck(0)
 		mixer.StopDeck(1)
 		st.fading, st.playing, st.position = false, false, 0
 		mixer.SetPlaying(false)
 	case "next":
 		if n := player.ResolveNext(len(st.queue), st.index, st.repeat, st.shuffle, rand.Float64()); n >= 0 {
-			playIndex(cfg, st, mixer, n)
+			rt.playIndex(n)
 		}
 	case "prev":
 		if st.position > 3 || st.index <= 0 {
 			if st.index >= 0 {
-				playIndex(cfg, st, mixer, st.index)
+				rt.playIndex(st.index)
 			}
 		} else {
-			playIndex(cfg, st, mixer, st.index-1)
+			rt.playIndex(st.index - 1)
 		}
 	case "seek":
 		var target float64
@@ -535,30 +936,8 @@ func apply(cfg *config.Config, st *state, mixer *audio.Mixer, c Cmd) bool {
 		}
 	case "play-track", "queue":
 		id, _ := a["track_id"].(string)
-		if _, ok := st.library[id]; !ok {
-			st.library = map[string]player.Track{}
-			for _, t := range LoadLibrary(cfg, true) {
-				st.library[t.ID] = t
-			}
-		}
-		t, ok := st.library[id]
-		if !ok {
-			Log(cfg, "unknown track_id: "+id)
-			break
-		}
-		if c.Cmd == "play-track" {
-			st.queue = []player.Track{t}
-			playIndex(cfg, st, mixer, 0)
-		} else if next, _ := boolean("next"); next && st.index >= 0 {
-			st.queue = append(st.queue, player.Track{})
-			copy(st.queue[st.index+2:], st.queue[st.index+1:])
-			st.queue[st.index+1] = t
-		} else {
-			st.queue = append(st.queue, t)
-			if st.index < 0 {
-				playIndex(cfg, st, mixer, 0)
-			}
-		}
+		next, _ := boolean("next")
+		rt.playTrack(id, c.Cmd, next)
 	case "eq":
 		var s eq.State
 		if json.Unmarshal(c.Args, &s) == nil {

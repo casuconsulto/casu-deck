@@ -10,11 +10,13 @@ package audio
 
 import (
 	"encoding/binary"
+	"fmt"
 	"io"
 	"math"
 	"os"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/ebitengine/oto/v3"
 	"github.com/hajimehoshi/go-mp3"
@@ -132,7 +134,13 @@ func New(eqState eq.State) (*Mixer, error) {
 	if err != nil {
 		return nil, err
 	}
-	<-ready
+	// bounded: a hung audio device must not wedge daemon startup
+	// (oz dec 13 2026 freezing). daemon degrades to headless.
+	select {
+	case <-ready:
+	case <-time.After(10 * time.Second):
+		return nil, fmt.Errorf("audio device not ready in 10s")
+	}
 	m.ctx = ctx
 	m.player = ctx.NewPlayer(m)
 	m.player.Play()

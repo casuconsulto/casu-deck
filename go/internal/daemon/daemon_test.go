@@ -6,10 +6,16 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"laplaya/internal/audio"
 	"laplaya/internal/config"
+	"laplaya/internal/eq"
+	"laplaya/internal/player"
 )
 
 // protocol proof: example client shape against go daemon socket
@@ -60,5 +66,145 @@ func TestHealthCheckExactURL(t *testing.T) {
 	err := HealthCheck(bad)
 	if err == nil || !strings.Contains(err.Error(), "http://127.0.0.1:1/player/health") {
 		t.Fatalf("error must carry exact url: %v", err)
+	}
+}
+
+// --- startup freeze regression (oz dec 13 2026) ---
+// hanging api/media must never block protocol, loop, or status.
+
+func hangingServer(t *testing.T, body string) (*httptest.Server, func()) {
+	t.Helper()
+	releaseCh := make(chan struct{})
+	var once sync.Once
+	release := func() { once.Do(func() { close(releaseCh) }) }
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-releaseCh
+		w.Write([]byte(body))
+	}))
+	t.Cleanup(func() { release(); srv.Close() })
+	return srv, release
+}
+
+func testRuntime(cfg *config.Config) *runtime {
+	st := &state{index: -1, volume: 0.8, repeat: "off", phase: "running",
+		health: "pending", library: map[string]player.Track{}}
+	rt := &runtime{cfg: cfg, st: st, mixer: audio.NewHeadless(eq.Default()),
+		cmds: make(chan Cmd, 64), events: make(chan event, 64),
+		done: make(chan struct{}), t0: time.Now()}
+	rt.publishSnap()
+	return rt
+}
+
+func TestPollBackoff(t *testing.T) {
+	base := 2 * time.Second
+	if pollDelay(base, 0) != base || pollDelay(base, 1) != 4*time.Second ||
+		pollDelay(base, 3) != 16*time.Second || pollDelay(base, 99) != 60*time.Second {
+		t.Fatal("backoff sequence/cap wrong")
+	}
+}
+
+func TestHealthAndLibraryAsyncAgainstHangingServer(t *testing.T) {
+	srv, _ := hangingServer(t, `[{"id":"a","title":"t","artist":"x","audio_url":"http://x/a.mp3"}]`)
+	cfg := &config.Config{API: srv.URL + "/player", Base: srv.URL,
+		CacheDir: t.TempDir(), PollMS: 2000, HeartbeatMS: 5000, CacheHours: 24}
+	rt := testRuntime(cfg)
+	start := time.Now()
+	rt.requestHealth()
+	rt.requestLibrary()
+	if time.Since(start) > 500*time.Millisecond {
+		t.Fatal("health/library request blocked on hanging server")
+	}
+	if !rt.st.libraryLoading {
+		t.Fatal("libraryLoading not set")
+	}
+	// status writable/responsive while both hang
+	writeStatus(cfg, rt.st)
+}
+
+func TestHeartbeatSingleFlightAsync(t *testing.T) {
+	srv, _ := hangingServer(t, `{}`)
+	cfg := &config.Config{API: srv.URL + "/player", Base: srv.URL, Token: "tok",
+		CacheDir: t.TempDir(), PollMS: 2000, HeartbeatMS: 5000}
+	rt := testRuntime(cfg)
+	rt.st.queue = []player.Track{{ID: "a", Title: "t", Artist: "x"}}
+	rt.st.index = 0
+	start := time.Now()
+	rt.requestHeartbeat()
+	rt.requestHeartbeat() // single-flight: no second goroutine
+	if time.Since(start) > 500*time.Millisecond {
+		t.Fatal("heartbeat blocked loop")
+	}
+	if !rt.st.heartbeatPending {
+		t.Fatal("heartbeatPending not set")
+	}
+}
+
+func TestPlayIndexDownloadAsync(t *testing.T) {
+	srv, release := hangingServer(t, "not mp3")
+	cfg := &config.Config{API: srv.URL + "/player", Base: srv.URL,
+		CacheDir: t.TempDir(), PollMS: 2000, HeartbeatMS: 5000}
+	rt := testRuntime(cfg)
+	rt.st.queue = []player.Track{{ID: "a", Title: "t", Artist: "x", AudioURL: srv.URL + "/a.mp3"}}
+	start := time.Now()
+	rt.playIndex(0)
+	if time.Since(start) > 500*time.Millisecond {
+		t.Fatal("playIndex blocked on media download")
+	}
+	if !rt.st.loading || rt.st.index != 0 {
+		t.Fatal("loading state not set")
+	}
+	// pause during download respected, stale gen ignored
+	rt.apply(Cmd{Cmd: "pause"})
+	release()
+	ev := <-rt.events
+	rt.handleEvent(ev) // junk media: load fails, playing stays false
+	if rt.st.loading || rt.st.playing {
+		t.Fatal("media completion did not settle state")
+	}
+}
+
+func TestServeLocalBusyAndMalformed(t *testing.T) {
+	old := enqueueTimeout
+	enqueueTimeout = 100 * time.Millisecond
+	defer func() { enqueueTimeout = old }()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go ServeLocal(ln, make(chan Cmd)) // unbuffered, nobody receiving
+	for line, want := range map[string]string{
+		`{"cmd":"next","args":{}}`: `"error":"busy"`,
+		`garbage`:                  `"error":"bad request"`,
+	} {
+		conn, err := net.Dial("tcp", ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		fmt.Fprintln(conn, line)
+		resp, _ := bufio.NewReader(conn).ReadString('\n')
+		conn.Close()
+		if !strings.Contains(resp, want) {
+			t.Fatalf("%s -> %q want %s", line, resp, want)
+		}
+		if time.Since(start) > 2*time.Second {
+			t.Fatal("protocol response hung")
+		}
+	}
+}
+
+func TestLoadLibraryFallsBackToCacheOnFetchFailure(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(500)
+	}))
+	defer srv.Close()
+	cfg := &config.Config{API: srv.URL + "/player", Base: srv.URL,
+		CacheDir: t.TempDir(), CacheHours: 24}
+	os.WriteFile(libraryCachePath(cfg),
+		[]byte(`[{"id":"a","title":"cached","artist":"x","audio_url":"http://x/a.mp3"}]`), 0o644)
+	tracks := LoadLibrary(cfg, true)
+	if len(tracks) != 1 || tracks[0].Title != "cached" {
+		t.Fatalf("cache fallback broken: %+v", tracks)
 	}
 }

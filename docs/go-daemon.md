@@ -67,3 +67,17 @@ oto/v3 + hajimehoshi/go-mp3, over malgo (miniaudio bindings):
 github actions `build-go.yml`: go test, windows+linux
 cgo-free builds, artifact `laplaya-go` (laplaya.exe,
 laplaya-linux, ini example, ahk, docs, examples).
+
+
+## startup/responsiveness contract (dec 13 2026 freeze fix)
+
+protocol listens first and status is written before any network.
+health, library sync, heartbeat, play-count, media download and
+audio-device init are async with bounded timeouts (health/heartbeat
+5s, api 8s, library 20s, media 60s, audio ready 10s); results land
+as events on the main loop, which never blocks on network. command
+poll backs off exponentially (cap 60s) on network error/401/5xx
+instead of retrying+logging every poll_ms. status gains phase,
+health, audio_error, has_token, library_tracks/loading, loading,
+startup_ms. log lines carry per-phase elapsed times
+(`startup: protocol listening ... in 1ms`, `daemon up in ...`).
