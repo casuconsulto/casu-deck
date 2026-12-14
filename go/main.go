@@ -33,6 +33,15 @@ func route(args []string) string {
 	}
 }
 
+// subArgs returns args after the verb; empty when invoked with no
+// args at all (windows double-click routes to ui with args == []).
+func subArgs(args []string) []string {
+	if len(args) == 0 {
+		return nil
+	}
+	return args[1:]
+}
+
 func spawnDaemon(cfg *config.Config) {
 	// already running?
 	if driver.SendLocal(cfg, "daemon-check-noop", map[string]any{}) {
@@ -66,7 +75,7 @@ func main() {
 		code = tui.Run(cfg)
 	case "ui":
 		spawnDaemon(cfg)
-		code = gui.Run(cfg, args[1:])
+		code = gui.Run(cfg, subArgs(args))
 	default:
 		code = driver.Run(cfg, args)
 	}

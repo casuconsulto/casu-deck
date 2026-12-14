@@ -351,6 +351,9 @@ func (a *app) refreshSearch(q string) {
 func windowText(hwnd uintptr) string {
 	buf := make([]uint16, 512)
 	n, _, _ := pGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), 512)
+	if n > uintptr(len(buf)) {
+		n = uintptr(len(buf))
+	}
 	return syscall.UTF16ToString(buf[:n])
 }
 
