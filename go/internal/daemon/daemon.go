@@ -39,9 +39,15 @@ import (
 )
 
 // bounded network timeouts; vars so tests can shrink them.
+// api/heartbeat 15s (dec 14 2026): 5s heartbeat / 8s poll timed
+// out awaiting headers on a healthy-but-slow path (api answers
+// in ms locally; the slow leg is network/tls). both calls are
+// async single-flight, so a generous bound costs nothing and
+// failure detection still lands well inside heartbeat cadence
+// usefulness. poll backoff + log throttle bound the noise.
 var (
-	apiTimeout     = 8 * time.Second
-	healthTimeout  = 5 * time.Second
+	apiTimeout     = 15 * time.Second
+	healthTimeout  = 10 * time.Second
 	libraryTimeout = 20 * time.Second
 	mediaTimeout   = 60 * time.Second
 	enqueueTimeout = 2 * time.Second
@@ -450,7 +456,7 @@ func (rt *runtime) requestHeartbeat() {
 		"shuffle": st.shuffle, "repeat": st.repeat,
 	}
 	go func() {
-		status, _, err := apiCall(snap, healthTimeout, "POST", "/api/player/now", body)
+		status, _, err := apiCall(snap, apiTimeout, "POST", "/api/player/now", body)
 		rt.events <- event{kind: "heartbeat", status: status, err: err}
 	}()
 }
@@ -463,7 +469,7 @@ func (rt *runtime) requestPlayCount(t *player.Track) {
 	}
 	title := t.Title
 	go func() {
-		status, _, err := apiCall(snap, healthTimeout, "POST", "/api/player/play", body)
+		status, _, err := apiCall(snap, apiTimeout, "POST", "/api/player/play", body)
 		rt.events <- event{kind: "playcount", status: status, err: err, title: title}
 	}()
 }
@@ -485,18 +491,19 @@ func (rt *runtime) pollLoop() {
 			switch {
 			case err != nil:
 				failures++
-				if failures == 1 || failures%10 == 0 {
-					Log(cfg, fmt.Sprintf("command poll failed (%d in a row, backing off): %v", failures, err))
-				}
+				apiFailures.fail(cfg, "command poll",
+					fmt.Sprintf("command poll failed (%d in a row, backing off): %v", failures, err))
 			case status == 401:
 				failures++
-				if failures == 1 || failures%10 == 0 {
-					Log(cfg, fmt.Sprintf("command poll 401 GET %s/command: token expired? (backing off, %d in a row)", cfg.API, failures))
-				}
+				apiFailures.fail(cfg, "command poll",
+					fmt.Sprintf("command poll 401 GET %s/command: token expired? (backing off, %d in a row)", cfg.API, failures))
 			case status >= 500:
 				failures++
+				apiFailures.fail(cfg, "command poll",
+					fmt.Sprintf("command poll %d GET %s/command (backing off, %d in a row)", status, cfg.API, failures))
 			default:
 				failures = 0
+				apiFailures.ok(cfg, "command poll")
 				if arr, ok := data["cmds"].([]any); ok {
 					for _, item := range arr {
 						if m, ok := item.(map[string]any); ok {
@@ -696,14 +703,17 @@ func (rt *runtime) handleEvent(ev event) {
 		switch {
 		case ev.err != nil:
 			st.apiError = ev.err.Error()
-			Log(cfg, "heartbeat failed: "+ev.err.Error())
+			apiFailures.fail(cfg, "heartbeat", "heartbeat failed: "+ev.err.Error())
 		case ev.status == 401:
 			st.apiError = "heartbeat 401: token expired?"
-			Log(cfg, fmt.Sprintf("heartbeat rejected (401) POST %s/now: token expired?", cfg.API))
+			apiFailures.fail(cfg, "heartbeat",
+				fmt.Sprintf("heartbeat rejected (401) POST %s/now: token expired?", cfg.API))
 		case ev.status != 200:
-			Log(cfg, fmt.Sprintf("heartbeat rejected (%d) POST %s/now", ev.status, cfg.API))
+			apiFailures.fail(cfg, "heartbeat",
+				fmt.Sprintf("heartbeat rejected (%d) POST %s/now", ev.status, cfg.API))
 		default:
 			st.apiError = ""
+			apiFailures.ok(cfg, "heartbeat")
 		}
 	case "playcount":
 		if ev.err != nil {
