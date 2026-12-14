@@ -368,7 +368,7 @@ func TestAuditJSONLLinesAndVerbs(t *testing.T) {
 }
 
 func TestResultPostHTTP(t *testing.T) {
-	// real async path: POST {oztoken,id,result} to
+	// real async path: POST {token,id,result} to
 	// /api/player/command/result via apiCall in guard goroutine
 	got := make(chan map[string]any, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -387,7 +387,7 @@ func TestResultPostHTTP(t *testing.T) {
 	rt.apply(Cmd{Cmd: "pause", Origin: "mcp", ID: "cmd-11"})
 	select {
 	case body := <-got:
-		if body["oztoken"] != "sekrit" || body["id"] != "cmd-11" {
+		if body["token"] != "sekrit" || body["id"] != "cmd-11" {
 			t.Fatalf("post body: %v", body)
 		}
 		result, _ := body["result"].(map[string]any)

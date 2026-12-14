@@ -13,7 +13,7 @@ package daemon
 //
 // every request/decision lands in an append-only audit jsonl
 // (cache_dir/laplaya-mcp-audit.jsonl) and the answer posts
-// back to the api async ({oztoken,id,result} ->
+// back to the api async ({token,id,result} ->
 // /api/player/command/result) so casu-mcp can wait on it.
 // result-post failure logs, never blocks playback or the card.
 
@@ -606,15 +606,27 @@ func (rt *runtime) postResult(id, origin string, result map[string]any) {
 	if snap == nil {
 		snap = rt.cfg
 	}
-	body := map[string]any{"oztoken": snap.Token, "id": id, "result": result}
+	body := map[string]any{"token": snap.Token, "id": id, "result": result}
 	rt.guard("result-post", func() {
-		status, _, err := apiCall(snap, apiTimeout, "POST",
-			"/api/player/command/result", body)
-		switch {
-		case err != nil:
-			Log(snap, "mcp result post failed ("+id+"): "+err.Error())
-		case status >= 300:
-			Log(snap, fmt.Sprintf("mcp result post rejected (%s): http %d", id, status))
+		// bounded retry: an answer oz gave must not die on one
+		// transient network/5xx blip. 4xx is permanent, no retry.
+		for attempt := 0; attempt < 4; attempt++ {
+			if attempt > 0 {
+				time.Sleep(time.Duration(attempt*attempt) * 2 * time.Second)
+			}
+			status, _, err := apiCall(snap, apiTimeout, "POST",
+				"/api/player/command/result", body)
+			switch {
+			case err == nil && status < 300:
+				return
+			case err == nil && status < 500:
+				Log(snap, fmt.Sprintf("mcp result post rejected (%s): http %d", id, status))
+				return
+			case attempt == 3 && err != nil:
+				Log(snap, "mcp result post failed ("+id+"): "+err.Error())
+			case attempt == 3:
+				Log(snap, fmt.Sprintf("mcp result post rejected (%s): http %d", id, status))
+			}
 		}
 	})
 }
