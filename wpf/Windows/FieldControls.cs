@@ -198,6 +198,39 @@ namespace LaplayaWpf.Windows
             return false;
         }
 
+        // focus preservation across surface re-renders
+        // (immediate-mode updates must not steal the caret
+        // out of a field oz is typing in)
+        public (string? FieldId, int Caret) CaptureFocus()
+        {
+            foreach (var ui in _fields)
+            {
+                if (ui is TextUi text && text.Box.IsKeyboardFocused)
+                    return (ui.Field.Id, text.Box.CaretIndex);
+                if (ui is YesNoOtherUi yno &&
+                    yno.OtherBox.IsKeyboardFocused)
+                    return (ui.Field.Id, yno.OtherBox.CaretIndex);
+            }
+            return (null, 0);
+        }
+
+        public bool RestoreFocus(string? fieldId, int caret)
+        {
+            if (fieldId == null) return false;
+            foreach (var ui in _fields)
+            {
+                if (ui.Field.Id != fieldId) continue;
+                TextBox? box = ui is TextUi text ? text.Box
+                    : ui is YesNoOtherUi yno ? yno.OtherBox
+                    : null;
+                if (box == null) return false;
+                box.Focus();
+                box.CaretIndex = Math.Min(caret, box.Text.Length);
+                return true;
+            }
+            return false;
+        }
+
         private FieldUi Build(DialogueField field, bool bigDecision)
         {
             var panel = new StackPanel

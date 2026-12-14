@@ -26,6 +26,8 @@ namespace LaplayaWpf.Windows
         private readonly List<FieldControls> _fieldControls =
             new List<FieldControls>();
         private readonly DispatcherTimer _layoutDebounce;
+        private string _renderSignature = "";
+        private int _renderedBlocks;
         private bool _placed;      // initial layout applied
         private bool _gone;        // daemon closed/expired it
         private bool _sending;
@@ -88,13 +90,80 @@ namespace LaplayaWpf.Windows
             RefreshPinButton();
         }
 
-        // agent re-posted: replace content in place, keep
-        // window position/size and any field drafts
+        // agent re-posted / status poll repeat. immediate-
+        // mode compositing (dec 14 ~14:17): unchanged surface
+        // = no re-render at all (polls repeat it ~1/s; focus
+        // and caret are sacred), append = composite only the
+        // new blocks onto the open panel, replace = redraw
+        // in place. pin/position/size never move either way;
+        // scroll follows only if oz was already at the bottom.
         public void Update(AgentView view)
         {
+            if (view.RenderSignature() == _renderSignature)
+            {
+                _view = view;
+                UpdateMeta(view);
+                return;
+            }
+            bool atBottom = Scroller.VerticalOffset >=
+                Scroller.ScrollableHeight - 4;
+            if (view.Title == _view.Title &&
+                _renderedBlocks == _view.Blocks.Count &&
+                AgentViews.IsAppend(_view.Blocks, view.Blocks))
+            {
+                for (int i = _view.Blocks.Count;
+                     i < view.Blocks.Count; i++)
+                {
+                    var element = RenderBlock(view.Blocks[i]);
+                    if (element != null)
+                        BlocksPanel.Children.Add(element);
+                }
+                _view = view;
+                _renderSignature = view.RenderSignature();
+                _renderedBlocks = view.Blocks.Count;
+                UpdateMeta(view);
+                if (atBottom) ScrollToEndSoon();
+                return;
+            }
             var draft = CollectAnswers();
+            var (focusId, caret) = CaptureFocus();
+            double scroll = Scroller.VerticalOffset;
             _view = view;
             Render(view, draft);
+            RestoreFocus(focusId, caret);
+            RestoreScroll(scroll, atBottom);
+        }
+
+        private (string? FieldId, int Caret) CaptureFocus()
+        {
+            foreach (var fc in _fieldControls)
+            {
+                var captured = fc.CaptureFocus();
+                if (captured.FieldId != null) return captured;
+            }
+            return (null, 0);
+        }
+
+        private void RestoreFocus(string? fieldId, int caret)
+        {
+            if (fieldId == null) return;
+            foreach (var fc in _fieldControls)
+                if (fc.RestoreFocus(fieldId, caret)) return;
+        }
+
+        private void ScrollToEndSoon() =>
+            _ = Dispatcher.BeginInvoke(new Action(() =>
+                Scroller.ScrollToEnd()), DispatcherPriority.Loaded);
+
+        private void RestoreScroll(double offset, bool atBottom)
+        {
+            _ = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (atBottom) Scroller.ScrollToEnd();
+                else if (offset > 0)
+                    Scroller.ScrollToVerticalOffset(Math.Min(
+                        offset, Scroller.ScrollableHeight));
+            }), DispatcherPriority.Loaded);
         }
 
         // daemon closed/expired the view: panel goes away
@@ -191,14 +260,10 @@ namespace LaplayaWpf.Windows
         {
             Title = view.DisplayTitle;
             TitleText.Text = view.DisplayTitle;
-            var meta = "mcp view · " + view.ViewId;
-            if (view.Origin != "") meta += " · from " + view.Origin;
-            var expiry = Dialogue.FormatCountdown(
-                view.ExpiresAt, DateTimeOffset.Now);
-            if (expiry != "") meta += " · " + expiry;
-            MetaText.Text = meta;
+            UpdateMeta(view);
+            _renderSignature = view.RenderSignature();
+            _renderedBlocks = view.Blocks.Count;
 
-            double scroll = Scroller.VerticalOffset;
             BlocksPanel.Children.Clear();
             _fieldControls.Clear();
             foreach (var block in view.Blocks)
@@ -210,13 +275,16 @@ namespace LaplayaWpf.Windows
             if (draft != null)
                 foreach (var fc in _fieldControls)
                     fc.Restore(draft);
-            if (scroll > 0)
-            {
-                _ = Dispatcher.BeginInvoke(new Action(() =>
-                    Scroller.ScrollToVerticalOffset(Math.Min(
-                        scroll, Scroller.ScrollableHeight))),
-                    DispatcherPriority.Loaded);
-            }
+        }
+
+        private void UpdateMeta(AgentView view)
+        {
+            var meta = "mcp view · " + view.ViewId;
+            if (view.Origin != "") meta += " · from " + view.Origin;
+            var expiry = Dialogue.FormatCountdown(
+                view.ExpiresAt, DateTimeOffset.Now);
+            if (expiry != "") meta += " · " + expiry;
+            MetaText.Text = meta;
         }
 
         private FrameworkElement? RenderBlock(ViewBlock block)

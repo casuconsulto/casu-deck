@@ -151,6 +151,62 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void CatalogContract()
+        {
+            Assert.Equal("laplaya-dialogue/v1", AgentViews.CatalogId);
+            Assert.Contains("YesNoOther",
+                AgentViews.CatalogComponents);
+            var s = StatusSnapshot.Parse(
+                "{\"supported_catalogs\":[\"laplaya-dialogue/v1\"]}");
+            Assert.Equal(new[] { "laplaya-dialogue/v1" },
+                s!.SupportedCatalogs);
+            Assert.Empty(StatusSnapshot.Parse("{}")!
+                .SupportedCatalogs);
+        }
+
+        [Fact]
+        public void RenderSignatureStableAcrossPolls()
+        {
+            // same surface re-parsed from the next status poll:
+            // identical signature, panel skips re-render
+            Assert.Equal(Ingest().RenderSignature(),
+                Ingest().RenderSignature());
+            var changed = Ingest();
+            changed.Blocks[1].Value = 13; // progress tick
+            Assert.NotEqual(Ingest().RenderSignature(),
+                changed.RenderSignature());
+        }
+
+        [Fact]
+        public void AppendDetection()
+        {
+            var before = Ingest();
+            var appended = Ingest();
+            appended.Blocks.Add(new ViewBlock
+            {
+                Type = "text",
+                TextValue = "one more line",
+            });
+            Assert.True(AgentViews.IsAppend(
+                before.Blocks, appended.Blocks));
+            // identical is a trivial append (no new elements)
+            Assert.True(AgentViews.IsAppend(
+                before.Blocks, Ingest().Blocks));
+            // prefix edited = replace, not append
+            var edited = Ingest();
+            edited.Blocks[0].TextValue = "rewritten";
+            edited.Blocks.Add(new ViewBlock
+                { Type = "text", TextValue = "x" });
+            Assert.False(AgentViews.IsAppend(
+                before.Blocks, edited.Blocks));
+            // shrunk = replace
+            var shrunk = Ingest();
+            shrunk.Blocks.RemoveAt(0);
+            Assert.False(AgentViews.IsAppend(
+                before.Blocks, shrunk.Blocks));
+        }
+
+        [Fact]
         public void PinnedCsvRoundTrip()
         {
             var pinned = AgentViews.ParsePinned(

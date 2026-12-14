@@ -18,6 +18,16 @@ namespace Laplaya.Core
     // status shape: views: [{view_id,title,blocks:[...],
     //   present,origin,updated_at,expires_at,ttl_secs}]
     // block types: text | progress | table | buttons | field
+    //
+    // vocabulary (dec 14 ~14:16): a view is a surface, a
+    // block is a component from catalog laplaya-dialogue/v1
+    // (Text/Progress/Table/Button/TextField/ChoicePicker/
+    // YesNoOther), a button/field submit is an action.
+    // immediate-mode (dec 14 ~14:17): __view mode append
+    // composites new blocks onto the open surface daemon-
+    // side; status then simply carries more blocks, and the
+    // panel appends in place (pin/pos/size/scroll/focus
+    // survive). replace is a redraw of the same surface.
 
     public sealed class ViewButton
     {
@@ -87,6 +97,40 @@ namespace Laplaya.Core
             v == Math.Floor(v)
                 ? ((long)v).ToString(CultureInfo.InvariantCulture)
                 : v.ToString("0.##", CultureInfo.InvariantCulture);
+
+        // deterministic content signature: the panel compares
+        // these to skip no-op re-renders (status polls repeat
+        // the whole view ~1/s) and to detect appends (old
+        // blocks as a prefix of new) for in-place compositing
+        public string Signature()
+        {
+            var parts = new List<string>
+            {
+                Type, TextValue, Label,
+                Num(Value), Num(Max), Num(Percent),
+                string.Join("\u001e", Columns),
+            };
+            foreach (var row in Rows)
+                parts.Add(string.Join("\u001e", row));
+            foreach (var b in ButtonList)
+                parts.Add(b.Id + "\u001e" + b.Label + "\u001e" +
+                    (b.Danger ? "1" : "0"));
+            if (FieldDef != null)
+            {
+                parts.Add(string.Join("\u001e",
+                    FieldDef.Id, FieldDef.Label, FieldDef.Type,
+                    FieldDef.Required ? "1" : "0",
+                    FieldDef.Placeholder,
+                    FieldDef.Multiline ? "1" : "0",
+                    string.Join("\u001d", FieldDef.Options)));
+            }
+            return string.Join("\u001f", parts);
+        }
+
+        private static string Num(double? v) =>
+            v.HasValue
+                ? v.Value.ToString("R", CultureInfo.InvariantCulture)
+                : "";
     }
 
     public sealed class AgentView
@@ -115,6 +159,15 @@ namespace Laplaya.Core
                         fields.Add(b.FieldDef);
                 return fields;
             }
+        }
+
+        // what the panel would draw: title + block contents.
+        // equal signatures = skip the re-render entirely
+        public string RenderSignature()
+        {
+            var parts = new List<string> { Title };
+            foreach (var b in Blocks) parts.Add(b.Signature());
+            return string.Join("\u001c", parts);
         }
 
         public ViewButton? FindButton(string? id)
@@ -155,6 +208,31 @@ namespace Laplaya.Core
         public const int MaxTextChars = 4000;
 
         public const string ActionVerb = "view-action";
+
+        // catalog contract (dec 14 ~14:16): the agent composes
+        // only from these components, wpf validates/renders
+        // only these. wire names stay ours.
+        public const string CatalogId = "laplaya-dialogue/v1";
+        public static readonly IReadOnlyList<string> CatalogComponents =
+            new[]
+            {
+                "Text", "Progress", "Table", "Button",
+                "TextField", "ChoicePicker", "YesNoOther",
+            };
+
+        // immediate-mode append: new blocks extend the old
+        // list without touching the prefix, so the panel can
+        // composite just the new elements in place
+        public static bool IsAppend(
+            IReadOnlyList<ViewBlock> previous,
+            IReadOnlyList<ViewBlock> next)
+        {
+            if (next.Count < previous.Count) return false;
+            for (int i = 0; i < previous.Count; i++)
+                if (previous[i].Signature() != next[i].Signature())
+                    return false;
+            return true;
+        }
         public const string IniSection = "views";
 
         // ---- parse (tolerant; validation separate) ----

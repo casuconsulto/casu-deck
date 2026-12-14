@@ -102,6 +102,11 @@ namespace Laplaya.Core
             new List<AgentView>();
         public List<string> ViewParseErrors { get; set; } =
             new List<string>();
+        // catalog advertisement (dec 14 ~14:16): present when
+        // the daemon/renderer set grows past one; wpf speaks
+        // laplaya-dialogue/v1 (AgentViews.CatalogId)
+        public List<string> SupportedCatalogs { get; set; } =
+            new List<string>();
 
         public static StatusSnapshot? Parse(string? json)
         {
@@ -162,6 +167,13 @@ namespace Laplaya.Core
                     Dialogue.ParsePending(r, s.DialogueParseErrors);
                 s.AuditTail = Dialogue.ParseAuditTail(r);
                 s.Views = AgentViews.Parse(r, s.ViewParseErrors);
+                if (r.TryGetProperty("supported_catalogs", out var cats) &&
+                    cats.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var c in cats.EnumerateArray())
+                        if (c.ValueKind == JsonValueKind.String)
+                            s.SupportedCatalogs.Add(c.GetString() ?? "");
+                }
                 if (s.Repeat != "all" && s.Repeat != "one") s.Repeat = "off";
                 return s;
             }

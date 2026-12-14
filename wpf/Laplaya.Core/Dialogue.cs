@@ -21,6 +21,11 @@ namespace Laplaya.Core
     //     placeholder,multiline}],created_at,expires_at}]
     //   audit_tail: [{at,event,id,origin,cmd,title,decision,
     //     other_kind,text,executed}]
+    // vocabulary (dec 14 ~14:16): an approval card is a
+    // sign-off (structural gate, exact call held; other =
+    // reply-with-text / edit-then-approve), a dialogue is a
+    // surface with a question on it, catalog
+    // laplaya-dialogue/v1 (AgentViews.CatalogId).
     // answer verb args:
     //   dialogue-answer {id,decision,other_kind,text,answers,via}
     //   audit-list {limit}
@@ -601,7 +606,7 @@ namespace Laplaya.Core
         public static JsonObject BuildApprovalAnswerArgs(
             PendingDialogue d, string decision,
             string? otherKind = null, string? text = null,
-            string via = "keybind")
+            string via = "wpf")
         {
             var answers = new Dictionary<string, FieldAnswer>();
             var answer = FieldAnswer.YesNoOther(decision, otherKind, text);
