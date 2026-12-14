@@ -229,9 +229,11 @@ namespace Laplaya.Core
         }
 
         // nearest anchor for a dragged bar whose size changes with
-        // orientation: compare target centers to the drag center,
-        // so a horizontal bar dragged to a side edge still snaps
-        // to the (vertical) side anchor
+        // orientation: distance from the drag center to each
+        // anchor's target rect (0 when inside it), so a horizontal
+        // bar dragged to a side edge snaps to the (vertical) side
+        // anchor, and a full-height strip target wins anywhere
+        // along its edge, not just near its center
         public static string NearestForDrag(RectD work,
             double centerX, double centerY,
             bool appbar = false, double stripWidth = DefaultStripWidth)
@@ -242,8 +244,10 @@ namespace Laplaya.Core
             {
                 var size = BarSize(anchor, work, appbar, stripWidth);
                 var p = Position(anchor, work, size.Width, size.Height);
-                double dx = p.X + size.Width / 2 - centerX;
-                double dy = p.Y + size.Height / 2 - centerY;
+                double dx = Math.Max(0, Math.Max(
+                    p.X - centerX, centerX - (p.X + size.Width)));
+                double dy = Math.Max(0, Math.Max(
+                    p.Y - centerY, centerY - (p.Y + size.Height)));
                 double d = dx * dx + dy * dy;
                 if (d < bestDist)
                 {
