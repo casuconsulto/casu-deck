@@ -29,7 +29,64 @@ type Config struct {
 	// background for later local plays. default off -- playback
 	// is pure http streaming (oz dec 14 2026).
 	StreamCache bool
-	ini         map[[2]string]string
+	// Approval gate for mcp-origin commands (docs/mcp-dialogues.md,
+	// oz dec 14 2026): [approval] mode=ask|auto (default ask),
+	// auto_approve=csv of cmds that skip the card, timeout_secs
+	// (approval cards, default 45), dialogue_timeout_secs
+	// (default 300). env LAPLAYA_APPROVAL_* wins over ini.
+	// zero values mean defaults (see Approval*Effective) so a
+	// Config literal built in tests gates like production.
+	ApprovalMode        string
+	ApprovalAutoApprove []string
+	ApprovalTimeoutSecs int
+	DialogueTimeoutSecs int
+	ini                 map[[2]string]string
+}
+
+// ApprovalModeEffective: "auto" only when explicitly set;
+// anything else (incl. zero value / typo) asks. fail closed:
+// a misspelled mode must never silently ungate mcp commands.
+func (c *Config) ApprovalModeEffective() string {
+	if strings.EqualFold(strings.TrimSpace(c.ApprovalMode), "auto") {
+		return "auto"
+	}
+	return "ask"
+}
+
+// AutoApproves reports whether cmd is in the auto_approve csv.
+func (c *Config) AutoApproves(cmd string) bool {
+	for _, a := range c.ApprovalAutoApprove {
+		if a == cmd {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Config) ApprovalTimeoutEffective() int {
+	if c.ApprovalTimeoutSecs > 0 {
+		return c.ApprovalTimeoutSecs
+	}
+	return 45
+}
+
+func (c *Config) DialogueTimeoutEffective() int {
+	if c.DialogueTimeoutSecs > 0 {
+		return c.DialogueTimeoutSecs
+	}
+	return 300
+}
+
+// ParseAutoApprove splits the auto_approve csv (lowercased,
+// trimmed, empties dropped).
+func ParseAutoApprove(csv string) []string {
+	var out []string
+	for _, p := range strings.Split(csv, ",") {
+		if p = strings.ToLower(strings.TrimSpace(p)); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func ParseINI(text string) map[[2]string]string {
@@ -104,6 +161,23 @@ func Load() *Config {
 		}
 		return def
 	}
+	// sectioned variant ([approval], [audio], ...): env wins,
+	// then ini [section] key, then default.
+	getSec := func(env, section, key, def string) string {
+		if v := os.Getenv(env); v != "" {
+			return v
+		}
+		if v := ini[[2]string{section, key}]; v != "" {
+			return v
+		}
+		return def
+	}
+	getSecInt := func(env, section, key string, def int) int {
+		if n, err := strconv.Atoi(getSec(env, section, key, "")); err == nil && n > 0 {
+			return n
+		}
+		return def
+	}
 	cacheDir := get("LAPLAYA_CACHE_DIR", "cache_dir", "")
 	if cacheDir == "" {
 		cacheDir = dir
@@ -125,6 +199,13 @@ func Load() *Config {
 		ControlPort:  getInt("LAPLAYA_CONTROL_PORT", "control_port", 47831),
 		StreamCache: os.Getenv("LAPLAYA_STREAM_CACHE") == "1" ||
 			ini[[2]string{"audio", "stream_cache"}] == "1",
+		ApprovalMode: getSec("LAPLAYA_APPROVAL_MODE", "approval", "mode", "ask"),
+		ApprovalAutoApprove: ParseAutoApprove(
+			getSec("LAPLAYA_APPROVAL_AUTO_APPROVE", "approval", "auto_approve", "")),
+		ApprovalTimeoutSecs: getSecInt("LAPLAYA_APPROVAL_TIMEOUT_SECS",
+			"approval", "timeout_secs", 45),
+		DialogueTimeoutSecs: getSecInt("LAPLAYA_APPROVAL_DIALOGUE_TIMEOUT_SECS",
+			"approval", "dialogue_timeout_secs", 300),
 		ini: ini,
 	}
 }
