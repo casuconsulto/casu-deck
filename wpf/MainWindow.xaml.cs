@@ -632,8 +632,13 @@ namespace LaplayaWpf
                 bool strip = _appbar && vertical;
                 ApplyLayout(vertical, anchor, strip);
                 var work = mon.WorkDip;
-                var size = AnchorMath.BarSize(anchor, work, strip,
-                    _services.Config.StripWidth);
+                // exact closed rect (core-tested): a strip is
+                // precisely the configured strip_width, flush;
+                // this is also the post-queue-close restore, so
+                // the appbar re-registers at strip size below
+                var closed = QueueSlideout.ClosedRect(anchor, work,
+                    strip, _services.Config.StripWidth);
+                var size = new SizeD(closed.Width, closed.Height);
                 Width = size.Width;
                 Height = size.Height;
                 AppbarMenuItem.IsChecked = _appbar;
@@ -660,8 +665,7 @@ namespace LaplayaWpf
                 {
                     // not a strip: make sure no reservation lingers
                     _appBar?.Unregister();
-                    var pos = AnchorMath.Position(anchor, work,
-                        size.Width, size.Height);
+                    var pos = new PointD(closed.Left, closed.Top);
                     if (_hwnd != IntPtr.Zero)
                         Monitors.MoveWindowPx(_hwnd, mon.ToPx(pos.X, pos.Y,
                             size.Width, size.Height));
@@ -722,6 +726,9 @@ namespace LaplayaWpf
         // vertical, title/subtitle wrap inside the strip width.
         private void ApplyLayout(bool vertical, string anchor, bool strip)
         {
+            // never let slideout columns/rows survive into the
+            // plain bar layout (oz dec 14 clipped strip)
+            if (!_queueOpen) ResetQueueLayout();
             _vertical = vertical;
             var corners = AnchorMath.Corners(anchor);
             RootBorder.CornerRadius = new CornerRadius(corners.TopLeft,

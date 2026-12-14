@@ -21,11 +21,24 @@ namespace LaplayaWpf
     // overlays inward and closing restores the strip exactly.
     // queue state rides the bar's gated status poll -- no
     // second poller, no status-file reads.
+    //
+    // oz dec 14 video/screenshot regression: after the queue
+    // slid back in, the strip came back the wrong width with
+    // shuffle/repeat/find/lib/list clipped at the edge. cause:
+    // RootGrid kept its two slideout columns (star panel +
+    // auto bar) after close, so the bar sized to its content
+    // desired width instead of the strip width and overflowed
+    // the window. fixes here: panel/bar columns are fixed
+    // pixel sizes (content never reflows or squeezes during
+    // the animation, the window edge reveals/clips the panel
+    // side only), close resets RootGrid to a single cell, and
+    // PositionAtAnchor re-registers the appbar at the exact
+    // configured strip_width. geometry math + tests live in
+    // Laplaya.Core QueueSlideout.
     public partial class MainWindow
     {
-        private const double QueuePanelHeight = 380;
-        private const double QueuePanelWidth = 360;
         private bool _queueOpen;
+        private double _queuePanelSize; // width (vertical) / height
         private bool _queueAnimating;
         private string _queueRowsSignature = "";
         private List<QueueRow> _queueRows = new List<QueueRow>();
@@ -37,8 +50,13 @@ namespace LaplayaWpf
             public string Number { get; set; } = "";
             public string Title { get; set; } = "";
             public string Artist { get; set; } = "";
-            public string ArtistText =>
-                Artist == "" ? "" : "— " + Artist;
+            // title is the primary line, artist secondary under
+            // it (never a right-hand column that can squeeze
+            // the title to nothing -- oz dec 14 rows showed
+            // only "— ozmos" repeated)
+            public string ArtistText => Artist;
+            public string ToolTipText => Artist == ""
+                ? Title : Title + " — " + Artist;
             private string _marker = "";
             public string Marker
             {
@@ -67,28 +85,72 @@ namespace LaplayaWpf
         public void ToggleQueuePanel(bool open)
         {
             if (_queueAnimating || open == _queueOpen) return;
-            _queueOpen = open;
             bool vertical = AnchorMath.IsVertical(_anchor);
-            bool panelAfter = _anchor.StartsWith("top") ||
-                _anchor == "left-center";
-            LayoutQueuePanel(vertical, panelAfter);
+            bool panelAfter = QueueSlideout.PanelAfter(_anchor);
+            double stripWidth = AnchorMath.ClampStripWidth(
+                _services.Config.StripWidth);
+            // work area in window (dip) coords for the clamp
+            var mon = TargetMonitor();
+            var work = new RectD(
+                mon.WorkPx.Left / mon.DpiScale,
+                mon.WorkPx.Top / mon.DpiScale,
+                mon.WorkPx.Width / mon.DpiScale,
+                mon.WorkPx.Height / mon.DpiScale);
 
             double fromW = Width, fromH = Height;
             double fromL = Left, fromT = Top;
             double toW = fromW, toH = fromH, toL = fromL, toT = fromT;
-            if (vertical)
+            if (open)
             {
-                toW = open ? fromW + QueuePanelWidth
-                    : Math.Max(40, fromW - QueuePanelWidth);
+                // fixed readable panel size regardless of strip
+                // width, shrunk only by the room actually
+                // available inward from the flush edge
+                double room = vertical
+                    ? (panelAfter
+                        ? work.Right - (fromL + fromW)
+                        : fromL - work.Left)
+                    : (panelAfter
+                        ? work.Bottom - (fromT + fromH)
+                        : fromT - work.Top);
+                double panel = vertical
+                    ? QueueSlideout.PanelWidthFor(work.Width,
+                        stripWidth)
+                    : QueueSlideout.PanelHeightFor(work.Height,
+                        fromH);
+                _queuePanelSize = Math.Max(0,
+                    Math.Min(panel, room));
+                if (vertical)
+                {
+                    toW = fromW + _queuePanelSize;
+                    if (!panelAfter) toL = fromL - _queuePanelSize;
+                }
+                else
+                {
+                    toH = fromH + _queuePanelSize;
+                    if (!panelAfter) toT = fromT - _queuePanelSize;
+                }
+            }
+            else if (vertical)
+            {
+                // animate back to the exact configured strip
+                // width; PositionAtAnchor then re-registers
+                // the appbar reservation at that same width
+                toW = stripWidth;
                 if (!panelAfter) toL = fromL + (fromW - toW);
             }
             else
             {
-                toH = open ? fromH + QueuePanelHeight
-                    : Math.Max(40, fromH - QueuePanelHeight);
+                toH = AnchorMath.HorizontalHeight;
                 if (!panelAfter) toT = fromT + (fromH - toH);
             }
 
+            _queueOpen = open;
+            // bar column at its actual current width opening
+            // (appbar-approved px may differ a hair from the
+            // dip strip_width), exact strip_width closing
+            LayoutQueuePanel(vertical, panelAfter,
+                vertical ? (open ? fromW : stripWidth) : fromW,
+                vertical ? fromH : AnchorMath.HorizontalHeight);
             if (open)
             {
                 QueuePanel.Visibility = Visibility.Visible;
@@ -121,15 +183,22 @@ namespace LaplayaWpf
             };
             fade.Completed += (_, _) =>
             {
-                Width = toW; Height = toH; Left = toL; Top = toT;
-                QueuePanel.Opacity = open ? 1 : 0;
-                if (!open)
+                _queueAnimating = false;
+                if (open)
                 {
-                    QueuePanel.Visibility = Visibility.Collapsed;
-                    // exact flush/strip restore after the slide
+                    Width = toW; Height = toH;
+                    Left = toL; Top = toT;
+                    QueuePanel.Opacity = 1;
+                }
+                else
+                {
+                    // single-cell grid first, then exact
+                    // flush/strip + appbar restore: the strip
+                    // must come back at configured strip_width
+                    // with nothing clipped (oz dec 14)
+                    ResetQueueLayout();
                     PositionAtAnchor(_anchor);
                 }
-                _queueAnimating = false;
             };
             QueuePanel.BeginAnimation(OpacityProperty, fade);
         }
@@ -138,9 +207,8 @@ namespace LaplayaWpf
         // panel must never distort flush placement math.
         private void CloseQueuePanelInstant()
         {
-            if (!_queueOpen && QueuePanel.Visibility !=
-                    Visibility.Visible)
-                return;
+            bool wasOpen = _queueOpen ||
+                QueuePanel.Visibility == Visibility.Visible;
             _queueOpen = false;
             _queueAnimating = false;
             BeginAnimation(WidthProperty, null);
@@ -148,27 +216,75 @@ namespace LaplayaWpf
             BeginAnimation(LeftProperty, null);
             BeginAnimation(TopProperty, null);
             QueuePanel.BeginAnimation(OpacityProperty, null);
-            QueuePanel.Opacity = 0;
-            QueuePanel.Visibility = Visibility.Collapsed;
+            if (wasOpen) ResetQueueLayout();
         }
 
-        private void LayoutQueuePanel(bool vertical, bool panelAfter)
+        // back to the plain bar: one star cell, no fixed
+        // sizes, panel collapsed. without this the slideout's
+        // star/auto columns linger and the bar sizes to its
+        // content instead of the strip width (the dec 14
+        // clipped-controls regression).
+        private void ResetQueueLayout()
+        {
+            QueuePanel.Opacity = 0;
+            QueuePanel.Visibility = Visibility.Collapsed;
+            QueuePanel.Width = double.NaN;
+            QueuePanel.Height = double.NaN;
+            BarGrid.Width = double.NaN;
+            BarGrid.Height = double.NaN;
+            RootGrid.Width = double.NaN;
+            RootGrid.Height = double.NaN;
+            RootGrid.HorizontalAlignment =
+                HorizontalAlignment.Stretch;
+            RootGrid.VerticalAlignment =
+                VerticalAlignment.Stretch;
+            RootGrid.RowDefinitions.Clear();
+            RootGrid.ColumnDefinitions.Clear();
+            RootGrid.RowDefinitions.Add(new RowDefinition
+            {
+                Height = new GridLength(1, GridUnitType.Star),
+            });
+            RootGrid.ColumnDefinitions.Add(new ColumnDefinition
+            {
+                Width = new GridLength(1, GridUnitType.Star),
+            });
+            Grid.SetRow(BarGrid, 0);
+            Grid.SetColumn(BarGrid, 0);
+            Grid.SetRow(QueuePanel, 0);
+            Grid.SetColumn(QueuePanel, 0);
+            _queuePanelSize = 0;
+        }
+
+        // fixed pixel columns/rows for bar + panel, and the
+        // root grid pinned to the flush edge: during the
+        // animation the window is smaller than the content
+        // and clips only the panel side, so neither the strip
+        // controls nor the queue rows reflow, squeeze, or
+        // overlap mid-slide.
+        private void LayoutQueuePanel(bool vertical,
+            bool panelAfter, double barWidth, double barHeight)
         {
             RootGrid.RowDefinitions.Clear();
             RootGrid.ColumnDefinitions.Clear();
             if (vertical)
             {
+                double panel = _queuePanelSize;
+                RootGrid.Width = barWidth + panel;
+                RootGrid.Height = double.NaN;
+                RootGrid.HorizontalAlignment = panelAfter
+                    ? HorizontalAlignment.Left
+                    : HorizontalAlignment.Right;
+                RootGrid.VerticalAlignment =
+                    VerticalAlignment.Stretch;
                 RootGrid.ColumnDefinitions.Add(new ColumnDefinition
                 {
-                    Width = panelAfter
-                        ? new GridLength(1, GridUnitType.Auto)
-                        : new GridLength(1, GridUnitType.Star),
+                    Width = new GridLength(panelAfter
+                        ? barWidth : panel),
                 });
                 RootGrid.ColumnDefinitions.Add(new ColumnDefinition
                 {
-                    Width = panelAfter
-                        ? new GridLength(1, GridUnitType.Star)
-                        : new GridLength(1, GridUnitType.Auto),
+                    Width = new GridLength(panelAfter
+                        ? panel : barWidth),
                 });
                 RootGrid.RowDefinitions.Add(new RowDefinition
                 {
@@ -178,24 +294,33 @@ namespace LaplayaWpf
                 Grid.SetColumn(QueuePanel, panelAfter ? 1 : 0);
                 Grid.SetRow(BarGrid, 0);
                 Grid.SetRow(QueuePanel, 0);
-                BarGrid.Width = _services.Config.StripWidth;
+                BarGrid.Width = barWidth;
+                BarGrid.Height = double.NaN;
+                QueuePanel.Width = panel;
+                QueuePanel.Height = double.NaN;
                 QueuePanel.BorderThickness = panelAfter
                     ? new Thickness(1, 0, 0, 0)
                     : new Thickness(0, 0, 1, 0);
             }
             else
             {
+                double panel = _queuePanelSize;
+                RootGrid.Height = barHeight + panel;
+                RootGrid.Width = double.NaN;
+                RootGrid.VerticalAlignment = panelAfter
+                    ? VerticalAlignment.Top
+                    : VerticalAlignment.Bottom;
+                RootGrid.HorizontalAlignment =
+                    HorizontalAlignment.Stretch;
                 RootGrid.RowDefinitions.Add(new RowDefinition
                 {
-                    Height = panelAfter
-                        ? new GridLength(1, GridUnitType.Auto)
-                        : new GridLength(1, GridUnitType.Star),
+                    Height = new GridLength(panelAfter
+                        ? barHeight : panel),
                 });
                 RootGrid.RowDefinitions.Add(new RowDefinition
                 {
-                    Height = panelAfter
-                        ? new GridLength(1, GridUnitType.Star)
-                        : new GridLength(1, GridUnitType.Auto),
+                    Height = new GridLength(panelAfter
+                        ? panel : barHeight),
                 });
                 RootGrid.ColumnDefinitions.Add(new ColumnDefinition
                 {
@@ -206,7 +331,9 @@ namespace LaplayaWpf
                 Grid.SetColumn(BarGrid, 0);
                 Grid.SetColumn(QueuePanel, 0);
                 BarGrid.Width = double.NaN;
-                BarGrid.Height = 74;
+                BarGrid.Height = barHeight;
+                QueuePanel.Width = double.NaN;
+                QueuePanel.Height = panel;
                 QueuePanel.BorderThickness = panelAfter
                     ? new Thickness(0, 1, 0, 0)
                     : new Thickness(0, 0, 0, 1);

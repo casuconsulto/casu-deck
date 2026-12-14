@@ -160,15 +160,26 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
+                <!-- header in real columns: title ellipsizes,
+                     count + close always fully visible, nothing
+                     right-aligned on top of anything else -->
                 <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
                     <TextBlock x:Name="QueueTitleText" Text="queue"
+                               Grid.Column="0"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
                                Style="{StaticResource HeadingText}" />
                     <TextBlock x:Name="QueueCountText"
+                               Grid.Column="1" Margin="10,0,8,0"
                                Style="{StaticResource MutedText}"
-                               HorizontalAlignment="Right"
-                               VerticalAlignment="Center" Margin="0,0,44,0" />
+                               VerticalAlignment="Center" />
                     <Button Content="×" ToolTip="close queue (esc)"
-                            HorizontalAlignment="Right"
+                            Grid.Column="2"
                             VerticalAlignment="Center" MinWidth="34"
                             Style="{StaticResource ChipButton}"
                             Click="QueueCloseBtn_Click" />
@@ -189,24 +200,33 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Grid>
+                            <!-- marker + number columns, then title
+                                 primary full-width (ellipsized) with
+                                 artist secondary/smaller under it;
+                                 no artist column squeezing title -->
+                            <Grid ToolTip="{Binding ToolTipText}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="18" />
-                                    <ColumnDefinition Width="48" />
+                                    <ColumnDefinition Width="40" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" MaxWidth="190" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="{Binding Marker}"
+                                           VerticalAlignment="Center"
                                            Foreground="{StaticResource Accent}" />
                                 <TextBlock Grid.Column="1" Text="{Binding Number}"
+                                           VerticalAlignment="Center"
                                            TextAlignment="Right" Padding="0,0,12,0"
                                            Foreground="{StaticResource Muted}" />
-                                <TextBlock Grid.Column="2" Text="{Binding Title}"
-                                           TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="3" Text="{Binding ArtistText}"
-                                           Margin="10,0,0,0"
-                                           TextTrimming="CharacterEllipsis"
-                                           Foreground="{StaticResource Muted}" />
+                                <StackPanel Grid.Column="2"
+                                            VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Title}"
+                                               FontSize="13"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding ArtistText}"
+                                               FontSize="11"
+                                               TextTrimming="CharacterEllipsis"
+                                               Foreground="{StaticResource Muted}" />
+                                </StackPanel>
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
