@@ -68,6 +68,14 @@ func httpClient(timeout time.Duration) *http.Client {
 type Cmd struct {
 	Cmd  string          `json:"cmd"`
 	Args json.RawMessage `json:"args"`
+	// Origin tags who sent it: "" / "local" (local protocol),
+	// "remote" (oz's /remote/ page via api), "mcp" (agent via
+	// api command key -- gated, docs/mcp-dialogues.md),
+	// "local-approved" (held mcp cmd oz approved; never re-gates).
+	Origin string `json:"origin"`
+	// ID is the api command-channel id; mcp results post back
+	// against it. local protocol commands leave it empty.
+	ID string `json:"id"`
 	// reply, when set, receives the response payload (queue-list
 	// etc). local protocol only; api-polled commands leave it nil.
 	reply chan map[string]any
@@ -252,6 +260,13 @@ type state struct {
 	exitReason       string // set by shutdown verb / signal
 	authState        string // none | unknown | ok | expired (401)
 	lastPublished    string // status transition signature, log on change
+	// mcp dialogues/approvals (dialogue.go): pending cards
+	// oldest-first + in-memory audit tail (jsonl on disk is
+	// the durable copy, loaded at boot).
+	pendingDialogues []*pendingDialogue
+	views            []*agentView // agent-presented panels, first-presented order
+	auditTail        []map[string]any
+	dialogueSeq      int // generated card ids when api id absent
 }
 
 func (st *state) current() *player.Track {
@@ -359,7 +374,7 @@ func statusSnapshot(cfg *config.Config, st *state) map[string]any {
 		"message":     st.message, "message_at": st.messageAt,
 		"api_base": cfg.API, "api_error": st.apiError,
 		"auth_state": authStateOf(cfg, st),
-		"phase": st.phase, "health": st.health,
+		"phase":      st.phase, "health": st.health,
 		"audio_error": st.audioError, "has_token": cfg.Token != "",
 		"library_tracks": len(st.library), "library_loading": st.libraryLoading,
 		"loading": st.loading, "startup_ms": st.startupMS,
@@ -369,7 +384,13 @@ func statusSnapshot(cfg *config.Config, st *state) map[string]any {
 		"buffering":     st.loading || (st.playing && st.buffering),
 		"buffered_secs": math.Round(st.bufferedSecs*10) / 10,
 		"stream_kind":   st.streamKind,
-		"updated_at":    time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+		// mcp gate readout (docs/mcp-dialogues.md): pending
+		// cards full-schema oldest-first for wpf to render,
+		// last 20 audit entries for the live log window.
+		"pending_dialogues": pendingSnapshot(st),
+		"views":             viewsSnapshot(st),
+		"audit_tail":        auditSnapshot(st, 20),
+		"updated_at":        time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
 	}
 	return status
 }
@@ -429,7 +450,7 @@ func writeDaemonLock(cfg *config.Config, st *state) {
 	exe, _ := os.Executable()
 	b, _ := json.Marshal(map[string]any{
 		"pid": os.Getpid(), "boot_id": st.bootID, "exe": exe,
-		"engine": "go",
+		"engine":     "go",
 		"started_at": st.bootStartedAt.UTC().Format("2006-01-02T15:04:05.000Z"),
 	})
 	if err := writeFileAtomic(daemonLockPath(cfg), b); err != nil {
@@ -543,6 +564,9 @@ type runtime struct {
 	done          chan struct{}
 	snap          atomic.Pointer[config.Config]
 	t0            time.Time
+	// resultPoster, when set, replaces the async api result
+	// post (tests capture answers without a server).
+	resultPoster func(result map[string]any)
 }
 
 func (rt *runtime) publishSnap() {
@@ -675,8 +699,14 @@ func (rt *runtime) pollLoop() {
 						if m, ok := item.(map[string]any); ok {
 							args, _ := json.Marshal(m["args"])
 							if name, ok := m["cmd"].(string); ok {
+								// origin/id tag the gate: api marks
+								// command-key posts "mcp", oz-token
+								// posts "remote" (docs/mcp-dialogues.md)
+								origin, _ := m["origin"].(string)
+								id, _ := m["id"].(string)
 								select {
-								case rt.cmds <- Cmd{Cmd: name, Args: args}:
+								case rt.cmds <- Cmd{Cmd: name, Args: args,
+									Origin: origin, ID: id}:
 								case <-rt.done:
 									return
 								}
@@ -744,6 +774,7 @@ func Run(cfg *config.Config) (code int) {
 	}
 	defer ln.Close()
 	rt.recordBoot()
+	rt.loadAuditTail() // mcp audit window survives restarts
 	writeDaemonLock(cfg, st)
 	defer removeDaemonLock(cfg, st)
 	rt.guard("local-protocol", func() { ServeLocal(ln, rt.cmds) })
@@ -840,6 +871,8 @@ func Run(cfg *config.Config) (code int) {
 
 func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *time.Time) {
 	cfg, st := rt.cfg, rt.st
+	rt.expireDialogues(now) // approval/dialogue cards past deadline
+	rt.expireViews(now)     // agent views past ttl
 	st.buffering = rt.mixer.Buffering(st.activeDeck)
 	st.bufferedSecs = rt.mixer.BufferedSecs(st.activeDeck)
 	if err := rt.mixer.TakeSeekError(st.activeDeck); err != nil {
@@ -1151,8 +1184,10 @@ func (rt *runtime) applyCmd(c Cmd) bool {
 	return exit
 }
 
-// apply returns (exit, response payload). payload nil = plain ok.
-func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
+// applyExec is the verb switch itself; apply (dialogue.go)
+// is the mcp gate in front of it. returns (exit, response
+// payload). payload nil = plain ok.
+func (rt *runtime) applyExec(c Cmd) (bool, map[string]any) {
 	cfg, st, mixer := rt.cfg, rt.st, rt.mixer
 	var a map[string]any
 	_ = json.Unmarshal(c.Args, &a)
@@ -1189,9 +1224,13 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 			rt.requestHealth()
 		}
 	case "reload-config":
-		// pick up ini edits (api base etc) without restart.
+		// pick up ini edits (api base, approval gate) sans restart.
 		fresh := config.Load()
 		cfg.API, cfg.Base = fresh.API, fresh.Base
+		cfg.ApprovalMode = fresh.ApprovalMode
+		cfg.ApprovalAutoApprove = fresh.ApprovalAutoApprove
+		cfg.ApprovalTimeoutSecs = fresh.ApprovalTimeoutSecs
+		cfg.DialogueTimeoutSecs = fresh.DialogueTimeoutSecs
 		if fresh.Token != "" && fresh.Token != cfg.Token {
 			cfg.Token = fresh.Token
 			st.authState = ""

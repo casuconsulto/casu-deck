@@ -1,0 +1,1001 @@
+package daemon
+
+// mcp dialogues + approval cards (docs/mcp-dialogues.md, oz
+// dec 14 2026): the daemon is the gate. mcp-origin playback
+// commands do not execute on arrival -- they become pending
+// approval dialogues (yes / no / other, other = yes-and with
+// text or no-instead with a counter-instruction) that oz
+// answers from wpf/keybinds via the local protocol. arbitrary
+// "__dialogue" requests from mcp render as field forms; the
+// answers are the product, nothing executes. local protocol
+// commands and remote-origin commands (oz's own /remote/ page)
+// never gate -- local control is untouched, ever.
+//
+// every request/decision lands in an append-only audit jsonl
+// (cache_dir/laplaya-mcp-audit.jsonl) and the answer posts
+// back to the api async ({oztoken,id,result} ->
+// /api/player/command/result) so casu-mcp can wait on it.
+// result-post failure logs, never blocks playback or the card.
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// dialogueField is one rendered input. types: text, choice
+// (single-select from options), yes-no-other (other text is
+// yes-and or no-instead).
+type dialogueField struct {
+	ID          string   `json:"id"`
+	Label       string   `json:"label"`
+	Type        string   `json:"type"`
+	Required    bool     `json:"required,omitempty"`
+	Placeholder string   `json:"placeholder,omitempty"`
+	Multiline   bool     `json:"multiline,omitempty"`
+	Options     []string `json:"options,omitempty"`
+}
+
+// pendingDialogue is a held approval card or an arbitrary
+// dialogue awaiting oz. status carries these verbatim
+// (pending_dialogues, oldest first) for wpf to render.
+type pendingDialogue struct {
+	ID          string          `json:"id"`
+	Kind        string          `json:"kind"` // approval | dialogue
+	Title       string          `json:"title"`
+	Body        string          `json:"body"`
+	Fields      []dialogueField `json:"fields"`
+	Origin      string          `json:"origin"`
+	Cmd         string          `json:"cmd,omitempty"`  // held command (approval)
+	Args        json.RawMessage `json:"args,omitempty"` // held args (approval)
+	RequestedAt string          `json:"requested_at"`
+	ExpiresAt   string          `json:"expires_at"`
+	TimeoutSecs int             `json:"timeout_secs"`
+
+	held    Cmd       // approval: command to execute on yes
+	expires time.Time // deadline; tick expires past it
+}
+
+type dialogueRequest struct {
+	Title       string          `json:"title"`
+	Body        string          `json:"body"`
+	Fields      []dialogueField `json:"fields"`
+	TimeoutSecs int             `json:"timeout_secs"`
+}
+
+// playbackCmds gate when origin=mcp. readOnlyCmds execute at
+// once (still audited + result-posted, so an mcp status query
+// gets its answer instead of a wait timeout). everything else
+// from mcp -- shutdown, set-token, reload-config, the dialogue
+// verbs themselves, unknown verbs -- is refused: an agent must
+// never stop the daemon, swap its token, or answer its own card.
+var playbackCmds = map[string]bool{
+	"play": true, "pause": true, "toggle": true, "stop": true,
+	"next": true, "prev": true, "seek": true, "volume": true,
+	"mute": true, "shuffle": true, "repeat": true,
+	"play-track": true, "queue": true, "queue-add": true,
+	"queue-remove": true, "queue-clear": true, "queue-move": true,
+	"queue-play": true, "play-index": true, "queue-build": true,
+	"playlist-load": true, "playlist-save": true, "m3u-load": true,
+	"eq": true, "crossfade": true, "library-refresh": true,
+}
+
+var readOnlyCmds = map[string]bool{
+	"status": true, "queue-list": true,
+	"system-playlists": true, "playlist-list": true,
+}
+
+func isoNow() string {
+	return time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+}
+
+// apply is the gate in front of applyExec (the verb switch).
+// origin "" / "local" / "remote" / "local-approved" execute
+// immediately; only origin "mcp" is gated or refused.
+func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
+	switch c.Cmd {
+	case "dialogue-list", "dialogue-answer", "audit-list", "view-action":
+		if c.Origin == "mcp" {
+			return false, rt.refuseMCP(c, "dialogue verbs are local-only")
+		}
+		return false, rt.applyDialogueVerb(c)
+	case "__dialogue":
+		return false, rt.requestDialogue(c)
+	case "__view":
+		// presentation, not control: never gates, never
+		// executes. mcp-only per spec (api command key).
+		if c.Origin != "mcp" {
+			return false, map[string]any{"ok": false,
+				"error": "__view is mcp-only"}
+		}
+		return false, rt.presentView(c)
+	}
+	if c.Origin != "mcp" {
+		return rt.applyExec(c)
+	}
+	switch {
+	case readOnlyCmds[c.Cmd]:
+		return rt.executeMCP(c, "auto-approved")
+	case !playbackCmds[c.Cmd]:
+		return false, rt.refuseMCP(c, "command not available via mcp: "+c.Cmd)
+	case rt.cfg.ApprovalModeEffective() == "auto" || rt.cfg.AutoApproves(c.Cmd):
+		return rt.executeMCP(c, "auto-approved")
+	default:
+		return false, rt.holdApproval(c)
+	}
+}
+
+// executeMCP runs an mcp command that skipped the card
+// (mode=auto, auto_approve list, or read-only): audit
+// requested + auto-approved + executed, post the result.
+func (rt *runtime) executeMCP(c Cmd, decision string) (bool, map[string]any) {
+	id := rt.dialogueID(c)
+	rt.audit("requested", id, c.Origin, "approval", c.Cmd, "mcp request: "+c.Cmd, nil)
+	rt.audit("auto-approved", id, c.Origin, "approval", c.Cmd, "mcp request: "+c.Cmd, nil)
+	exit, resp := rt.applyExec(c)
+	rt.audit("executed", id, c.Origin, "approval", c.Cmd, "mcp request: "+c.Cmd,
+		map[string]any{"decision": decision})
+	result := answerResult(id, "approval", decision, "", "", nil, true, "auto")
+	if resp != nil {
+		result["response"] = resp
+	}
+	rt.postResult(id, c.Origin, result)
+	return exit, resp
+}
+
+// refuseMCP: mcp asked for something it may never do. audited
+// as requested + denied, result posted as a plain no with the
+// reason in text -- a veto is a normal result, not an error.
+func (rt *runtime) refuseMCP(c Cmd, reason string) map[string]any {
+	id := rt.dialogueID(c)
+	rt.audit("requested", id, c.Origin, "approval", c.Cmd, "mcp request: "+c.Cmd, nil)
+	rt.audit("denied", id, c.Origin, "approval", c.Cmd, "mcp request: "+c.Cmd,
+		map[string]any{"decision": "no", "text": reason})
+	rt.postResult(id, c.Origin,
+		answerResult(id, "approval", "no", "", reason, nil, false, "auto"))
+	Log(rt.cfg, "mcp command refused: "+c.Cmd+" ("+reason+")")
+	return map[string]any{"ok": false, "error": reason}
+}
+
+// dialogueID: the command-channel id when present (results
+// correlate on it), else a locally generated one so the card
+// is still answerable.
+func (rt *runtime) dialogueID(c Cmd) string {
+	if c.ID != "" {
+		return c.ID
+	}
+	rt.st.dialogueSeq++
+	return fmt.Sprintf("dlg-%d-%d", time.Now().UnixMilli(), rt.st.dialogueSeq)
+}
+
+// holdApproval synthesizes the approval card and parks the
+// command. nothing executes until dialogue-answer says yes
+// (or other/yes-and); timeout is a denial.
+func (rt *runtime) holdApproval(c Cmd) map[string]any {
+	cfg, st := rt.cfg, rt.st
+	id := rt.dialogueID(c)
+	timeout := cfg.ApprovalTimeoutEffective()
+	now := time.Now()
+	p := &pendingDialogue{
+		ID: id, Kind: "approval",
+		Title: "mcp request: " + c.Cmd,
+		Body:  rt.approvalBody(c),
+		Fields: []dialogueField{{ID: "decision", Label: "approve?",
+			Type: "yes-no-other", Required: true}},
+		Origin: c.Origin, Cmd: c.Cmd, Args: c.Args,
+		RequestedAt: now.UTC().Format("2006-01-02T15:04:05.000Z"),
+		ExpiresAt:   now.Add(time.Duration(timeout) * time.Second).UTC().Format("2006-01-02T15:04:05.000Z"),
+		TimeoutSecs: timeout,
+		held:        c, expires: now.Add(time.Duration(timeout) * time.Second),
+	}
+	st.pendingDialogues = append(st.pendingDialogues, p)
+	rt.audit("requested", id, c.Origin, "approval", c.Cmd, p.Title, nil)
+	Log(cfg, fmt.Sprintf("mcp approval pending: %s (%s) -- card up, expires in %ds", c.Cmd, id, timeout))
+	writeStatus(cfg, st)
+	return map[string]any{"ok": true, "pending": true, "id": id, "kind": "approval"}
+}
+
+func (rt *runtime) approvalBody(c Cmd) string {
+	var a map[string]any
+	_ = json.Unmarshal(c.Args, &a)
+	body := "an mcp agent wants to: " + rt.describeCmd(c, a)
+	if t := rt.st.current(); t != nil {
+		state := "paused"
+		if rt.st.playing {
+			state = "playing"
+		}
+		body += fmt.Sprintf("\n\ncurrently: %s -- %s (%s)", t.Title, t.Artist, state)
+	} else {
+		body += "\n\ncurrently: nothing playing"
+	}
+	if len(c.Args) > 0 && string(c.Args) != "{}" && string(c.Args) != "null" {
+		args := string(c.Args)
+		if len(args) > 500 {
+			args = args[:500] + "..."
+		}
+		body += "\nargs: " + args
+	}
+	if len([]rune(body)) > 4000 {
+		body = string([]rune(body)[:4000])
+	}
+	return body
+}
+
+// describeCmd: plain-language summary of the held command,
+// track titles resolved from the library/queue where possible.
+func (rt *runtime) describeCmd(c Cmd, a map[string]any) string {
+	st := rt.st
+	num := func(k string) (float64, bool) { v, ok := a[k].(float64); return v, ok }
+	str := func(k string) string { s, _ := a[k].(string); return s }
+	trackName := func(id string) string {
+		if t, ok := st.library[id]; ok {
+			return fmt.Sprintf("%q by %s", t.Title, t.Artist)
+		}
+		return "track " + id
+	}
+	switch c.Cmd {
+	case "play":
+		return "resume playback"
+	case "pause":
+		return "pause playback"
+	case "toggle":
+		return "toggle play/pause"
+	case "stop":
+		return "stop playback"
+	case "next":
+		return "skip to the next track"
+	case "prev":
+		return "go to the previous track"
+	case "seek":
+		if p, ok := num("position"); ok {
+			return fmt.Sprintf("seek to %.0fs", p)
+		}
+		if s, ok := num("seconds"); ok {
+			return fmt.Sprintf("seek %+.0fs", s)
+		}
+		return "seek"
+	case "volume":
+		if level, ok := num("level"); ok {
+			return fmt.Sprintf("set volume to %.0f%%", level*100)
+		}
+		return "change volume"
+	case "mute":
+		if v, ok := a["muted"].(bool); ok && v {
+			return "mute"
+		} else if ok {
+			return "unmute"
+		}
+		return "toggle mute"
+	case "shuffle":
+		if v, ok := a["on"].(bool); ok && v {
+			return "turn shuffle on"
+		} else if ok {
+			return "turn shuffle off"
+		}
+		return "toggle shuffle"
+	case "repeat":
+		if m := str("mode"); m != "" {
+			return "set repeat to " + m
+		}
+		return "cycle repeat mode"
+	case "play-track":
+		return "play " + trackName(str("track_id")) + " (replaces the queue)"
+	case "queue", "queue-add":
+		if next, _ := a["next"].(bool); next {
+			return "queue " + trackName(str("track_id")) + " next"
+		}
+		return "queue " + trackName(str("track_id"))
+	case "queue-remove":
+		if i, ok := num("index"); ok && int(i) >= 0 && int(i) < len(st.queue) {
+			t := st.queue[int(i)]
+			return fmt.Sprintf("remove %q by %s from the queue (index %d)", t.Title, t.Artist, int(i))
+		}
+		return "remove a track from the queue"
+	case "queue-clear":
+		return "clear the queue"
+	case "queue-move":
+		from, _ := num("from")
+		to, _ := num("to")
+		return fmt.Sprintf("move queue index %.0f to %.0f", from, to)
+	case "queue-play", "play-index":
+		if i, ok := num("index"); ok && int(i) >= 0 && int(i) < len(st.queue) {
+			t := st.queue[int(i)]
+			return fmt.Sprintf("play queue index %d: %q by %s", int(i), t.Title, t.Artist)
+		}
+		return "play a queue index"
+	case "queue-build":
+		desc := "build a queue from " + str("source")
+		if q := str("query"); q != "" {
+			desc += fmt.Sprintf(" matching %q", q)
+		}
+		if play, _ := a["play"].(bool); play {
+			desc += " and play it"
+		}
+		return desc
+	case "playlist-load":
+		desc := "load playlist " + str("playlist_id")
+		if append_, _ := a["append"].(bool); append_ {
+			desc = "append playlist " + str("playlist_id") + " to the queue"
+		}
+		return desc
+	case "playlist-save":
+		return fmt.Sprintf("save the current queue as playlist %q", str("name"))
+	case "m3u-load":
+		return "load local playlist file " + str("path")
+	case "eq":
+		return "change the eq"
+	case "crossfade":
+		return "change crossfade settings"
+	case "library-refresh":
+		return "refresh the library"
+	default:
+		return "run " + c.Cmd
+	}
+}
+
+// requestDialogue validates an arbitrary dialogue and parks
+// it. a malformed dialogue is refused, never rendered
+// half-broken: audit + result decision "invalid" with the
+// reason, no card.
+func (rt *runtime) requestDialogue(c Cmd) map[string]any {
+	cfg, st := rt.cfg, rt.st
+	var req dialogueRequest
+	id := rt.dialogueID(c)
+	if err := json.Unmarshal(c.Args, &req); err != nil {
+		return rt.refuseDialogue(c, id, "", "dialogue args are not valid json: "+err.Error())
+	}
+	if problem := validateDialogue(req); problem != "" {
+		return rt.refuseDialogue(c, id, req.Title, problem)
+	}
+	timeout := req.TimeoutSecs
+	if timeout <= 0 {
+		timeout = cfg.DialogueTimeoutEffective()
+	}
+	if timeout > 3600 {
+		timeout = 3600
+	}
+	now := time.Now()
+	p := &pendingDialogue{
+		ID: id, Kind: "dialogue", Title: req.Title, Body: req.Body,
+		Fields: req.Fields, Origin: c.Origin,
+		RequestedAt: now.UTC().Format("2006-01-02T15:04:05.000Z"),
+		ExpiresAt:   now.Add(time.Duration(timeout) * time.Second).UTC().Format("2006-01-02T15:04:05.000Z"),
+		TimeoutSecs: timeout,
+		expires:     now.Add(time.Duration(timeout) * time.Second),
+	}
+	st.pendingDialogues = append(st.pendingDialogues, p)
+	rt.audit("requested", id, c.Origin, "dialogue", "__dialogue", req.Title, nil)
+	Log(cfg, fmt.Sprintf("mcp dialogue pending: %q (%s, %d fields) -- card up, expires in %ds",
+		req.Title, id, len(req.Fields), timeout))
+	writeStatus(cfg, st)
+	return map[string]any{"ok": true, "pending": true, "id": id, "kind": "dialogue"}
+}
+
+func (rt *runtime) refuseDialogue(c Cmd, id, title, problem string) map[string]any {
+	rt.audit("requested", id, c.Origin, "dialogue", "__dialogue", title, nil)
+	rt.audit("denied", id, c.Origin, "dialogue", "__dialogue", title,
+		map[string]any{"decision": "invalid", "text": problem})
+	rt.postResult(id, c.Origin,
+		answerResult(id, "dialogue", "invalid", "", problem, nil, false, "auto"))
+	Log(rt.cfg, "mcp dialogue refused: "+problem)
+	return map[string]any{"ok": false, "error": problem}
+}
+
+var dialogueIDRe = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
+
+// validateDialogue enforces the spec caps: title 200, body
+// 4000, fields 12, options 24, ids [a-z0-9_-]{1,64} unique,
+// field types text|choice|yes-no-other. returns "" when valid.
+func validateDialogue(req dialogueRequest) string {
+	if strings.TrimSpace(req.Title) == "" {
+		return "dialogue title is required"
+	}
+	if len([]rune(req.Title)) > 200 {
+		return "dialogue title over 200 chars"
+	}
+	if len([]rune(req.Body)) > 4000 {
+		return "dialogue body over 4000 chars"
+	}
+	if len(req.Fields) == 0 {
+		return "dialogue needs at least one field"
+	}
+	if len(req.Fields) > 12 {
+		return "dialogue over 12 fields"
+	}
+	seen := map[string]bool{}
+	for _, f := range req.Fields {
+		if !dialogueIDRe.MatchString(f.ID) {
+			return "bad field id: " + f.ID
+		}
+		if seen[f.ID] {
+			return "duplicate field id: " + f.ID
+		}
+		seen[f.ID] = true
+		if strings.TrimSpace(f.Label) == "" {
+			return "field " + f.ID + " needs a label"
+		}
+		switch f.Type {
+		case "text", "yes-no-other":
+		case "choice":
+			if len(f.Options) == 0 {
+				return "choice field " + f.ID + " needs options"
+			}
+			if len(f.Options) > 24 {
+				return "choice field " + f.ID + " over 24 options"
+			}
+		default:
+			return "field " + f.ID + " has unknown type: " + f.Type
+		}
+	}
+	return ""
+}
+
+// applyDialogueVerb: local protocol dialogue-list /
+// dialogue-answer / audit-list. local only (apply refuses mcp).
+func (rt *runtime) applyDialogueVerb(c Cmd) map[string]any {
+	var a map[string]any
+	_ = json.Unmarshal(c.Args, &a)
+	if a == nil {
+		a = map[string]any{}
+	}
+	switch c.Cmd {
+	case "dialogue-list":
+		return map[string]any{"ok": true,
+			"pending_dialogues": pendingSnapshot(rt.st)}
+	case "audit-list":
+		limit := 20
+		if n, ok := a["limit"].(float64); ok && n > 0 {
+			limit = int(n)
+		}
+		if limit > 500 {
+			limit = 500
+		}
+		return map[string]any{"ok": true, "audit": auditSnapshot(rt.st, limit)}
+	case "dialogue-answer":
+		return rt.answerDialogue(a)
+	case "view-action":
+		return rt.viewAction(a)
+	}
+	return map[string]any{"ok": false, "error": "unknown dialogue verb"}
+}
+
+// answerDialogue resolves a pending card. approval: yes and
+// other/yes-and execute the held command (origin
+// local-approved, so it never re-gates); no and
+// other/no-instead drop it. dialogue: nothing executes, the
+// answers are the product. either way audit + result post.
+func (rt *runtime) answerDialogue(a map[string]any) map[string]any {
+	cfg, st := rt.cfg, rt.st
+	str := func(k string) string { s, _ := a[k].(string); return s }
+	id, decision := str("id"), str("decision")
+	otherKind, text, via := str("other_kind"), str("text"), str("via")
+	if via == "" {
+		via = "wpf"
+	}
+	idx := -1
+	for i, p := range st.pendingDialogues {
+		if p.ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return map[string]any{"ok": false, "error": "no such pending dialogue: " + id}
+	}
+	p := st.pendingDialogues[idx]
+	if decision == "" && p.Kind == "dialogue" {
+		decision = "yes" // submitted form; answers carry the content
+	}
+	if decision != "yes" && decision != "no" && decision != "other" {
+		return map[string]any{"ok": false, "error": "decision must be yes|no|other"}
+	}
+	if decision == "other" {
+		if otherKind == "" {
+			otherKind = "no-instead" // fail closed: other without a toggle denies
+		}
+		if otherKind != "yes-and" && otherKind != "no-instead" {
+			return map[string]any{"ok": false, "error": "other_kind must be yes-and|no-instead"}
+		}
+	} else {
+		otherKind = ""
+	}
+	answers, _ := a["answers"].(map[string]any)
+	st.pendingDialogues = append(st.pendingDialogues[:idx], st.pendingDialogues[idx+1:]...)
+
+	executed := false
+	if p.Kind == "approval" {
+		event := map[string]string{"yes": "approved", "no": "denied", "other": "other"}[decision]
+		rt.audit(event, p.ID, p.Origin, p.Kind, p.Cmd, p.Title,
+			map[string]any{"decision": decision, "other_kind": otherKind,
+				"text": text, "via": via})
+		if decision == "yes" || (decision == "other" && otherKind == "yes-and") {
+			held := p.held
+			held.Origin = "local-approved" // approved by oz; never re-gate
+			rt.apply(held)
+			executed = true
+			rt.audit("executed", p.ID, p.Origin, p.Kind, p.Cmd, p.Title,
+				map[string]any{"decision": decision, "via": via})
+		}
+		if answers == nil {
+			answers = map[string]any{"decision": map[string]any{
+				"decision": decision, "other_kind": nilOr(otherKind), "text": nilOr(text)}}
+		}
+	} else {
+		rt.audit("answered", p.ID, p.Origin, p.Kind, "__dialogue", p.Title,
+			map[string]any{"decision": decision, "other_kind": otherKind,
+				"text": text, "via": via, "answers": answers})
+	}
+	rt.postResult(p.ID, p.Origin,
+		answerResult(p.ID, p.Kind, decision, otherKind, text, answers, executed, via))
+	Log(cfg, fmt.Sprintf("mcp %s %s: decision=%s other_kind=%s executed=%v via=%s",
+		p.Kind, p.ID, decision, otherKind, executed, via))
+	writeStatus(cfg, st)
+	return map[string]any{"ok": true, "id": p.ID, "kind": p.Kind,
+		"decision": decision, "executed": executed}
+}
+
+// expireDialogues resolves cards past their deadline: timeout
+// is a denial for approvals and an explicit decision for
+// dialogues, never silence. called from tick.
+func (rt *runtime) expireDialogues(now time.Time) {
+	cfg, st := rt.cfg, rt.st
+	if len(st.pendingDialogues) == 0 {
+		return
+	}
+	kept := st.pendingDialogues[:0]
+	expired := []*pendingDialogue{}
+	for _, p := range st.pendingDialogues {
+		if now.After(p.expires) {
+			expired = append(expired, p)
+		} else {
+			kept = append(kept, p)
+		}
+	}
+	if len(expired) == 0 {
+		return
+	}
+	st.pendingDialogues = kept
+	for _, p := range expired {
+		cmd := p.Cmd
+		if cmd == "" {
+			cmd = "__dialogue"
+		}
+		rt.audit("timeout", p.ID, p.Origin, p.Kind, cmd, p.Title,
+			map[string]any{"decision": "timeout", "via": "timeout"})
+		rt.postResult(p.ID, p.Origin,
+			answerResult(p.ID, p.Kind, "timeout", "", "", nil, false, "timeout"))
+		Log(cfg, fmt.Sprintf("mcp %s timed out: %s (%s) -- not executed", p.Kind, p.Title, p.ID))
+	}
+	writeStatus(cfg, st)
+}
+
+func nilOr(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// answerResult is the spec answer shape posted to the api.
+func answerResult(id, kind, decision, otherKind, text string,
+	answers map[string]any, executed bool, via string) map[string]any {
+	return map[string]any{
+		"id": id, "kind": kind, "decision": decision,
+		"other_kind": nilOr(otherKind), "text": nilOr(text),
+		"answers": answers, "executed": executed,
+		"answered_at": isoNow(), "answered_via": via,
+	}
+}
+
+// postResult: async off the main loop via guard; failure logs,
+// never blocks playback or the card. only mcp-origin requests
+// with a command id post -- local/remote never wait on results.
+func (rt *runtime) postResult(id, origin string, result map[string]any) {
+	if origin != "mcp" || id == "" {
+		return
+	}
+	if rt.resultPoster != nil { // test hook
+		rt.resultPoster(result)
+		return
+	}
+	snap := rt.snap.Load()
+	if snap == nil {
+		snap = rt.cfg
+	}
+	body := map[string]any{"oztoken": snap.Token, "id": id, "result": result}
+	rt.guard("result-post", func() {
+		status, _, err := apiCall(snap, apiTimeout, "POST",
+			"/api/player/command/result", body)
+		switch {
+		case err != nil:
+			Log(snap, "mcp result post failed ("+id+"): "+err.Error())
+		case status >= 300:
+			Log(snap, fmt.Sprintf("mcp result post rejected (%s): http %d", id, status))
+		}
+	})
+}
+
+// --- audit ---
+
+func (rt *runtime) audit(event, id, origin, kind, cmd, title string, extra map[string]any) {
+	entry := map[string]any{
+		"ts": isoNow(), "event": event, "id": id, "origin": origin,
+		"kind": kind, "cmd": cmd, "title": title,
+	}
+	for k, v := range extra {
+		if s, ok := v.(string); ok && s == "" && k != "text" {
+			continue // keep lines lean: no empty other_kind/via noise
+		}
+		entry[k] = v
+	}
+	st := rt.st
+	st.auditTail = append(st.auditTail, entry)
+	if len(st.auditTail) > 500 {
+		st.auditTail = st.auditTail[len(st.auditTail)-500:]
+	}
+	b, err := json.Marshal(entry)
+	if err != nil {
+		return
+	}
+	path := filepath.Join(rt.cfg.CacheDir, "laplaya-mcp-audit.jsonl")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		Log(rt.cfg, "mcp audit write failed: "+err.Error())
+		return
+	}
+	_, _ = f.Write(append(b, '\n'))
+	_ = f.Close()
+}
+
+// loadAuditTail seeds the in-memory tail from the jsonl at
+// boot so the audit window shows history across restarts.
+func (rt *runtime) loadAuditTail() {
+	b, err := os.ReadFile(filepath.Join(rt.cfg.CacheDir, "laplaya-mcp-audit.jsonl"))
+	if err != nil {
+		return
+	}
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) > 100 {
+		lines = lines[len(lines)-100:]
+	}
+	for _, line := range lines {
+		var entry map[string]any
+		if json.Unmarshal([]byte(line), &entry) == nil && entry != nil {
+			rt.st.auditTail = append(rt.st.auditTail, entry)
+		}
+	}
+}
+
+func auditSnapshot(st *state, limit int) []map[string]any {
+	out := []map[string]any{}
+	tail := st.auditTail
+	if len(tail) > limit {
+		tail = tail[len(tail)-limit:]
+	}
+	return append(out, tail...)
+}
+
+// pendingSnapshot: full schemas, oldest first, as plain maps
+// for status/protocol json.
+func pendingSnapshot(st *state) []map[string]any {
+	out := []map[string]any{}
+	for _, p := range st.pendingDialogues {
+		b, _ := json.Marshal(p)
+		var m map[string]any
+		_ = json.Unmarshal(b, &m)
+		out = append(out, m)
+	}
+	return out
+}
+
+// --- agent-presented views (oz dec 14 ~14:06 cst) ---
+//
+// dialogues extract answers; views present state. a view is a
+// persistent named panel the agent creates and updates by
+// re-posting the same view_id (blocks replace in place);
+// {"view_id": "...", "close": true} removes it; ttl expiry
+// (default 3600, cap 86400) removes it unless updated.
+// presentation is not control: views never gate and cannot
+// execute anything -- buttons/fields only report back through
+// the result channel (view-action local verb from wpf).
+// safe declarative only: no code, no urls-as-links, no images.
+
+type viewButton struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Danger bool   `json:"danger,omitempty"`
+}
+
+type viewBlock struct {
+	Type    string         `json:"type"` // text|progress|table|buttons|field
+	Text    string         `json:"text,omitempty"`
+	Label   string         `json:"label,omitempty"`
+	Value   *float64       `json:"value,omitempty"`
+	Max     *float64       `json:"max,omitempty"`
+	Percent *float64       `json:"percent,omitempty"`
+	Columns []string       `json:"columns,omitempty"`
+	Rows    [][]string     `json:"rows,omitempty"`
+	Buttons []viewButton   `json:"buttons,omitempty"`
+	Field   *dialogueField `json:"field,omitempty"`
+}
+
+type agentView struct {
+	ViewID    string      `json:"view_id"`
+	Title     string      `json:"title"`
+	Blocks    []viewBlock `json:"blocks"`
+	Present   bool        `json:"present,omitempty"` // agent asks for attention
+	Origin    string      `json:"origin"`
+	UpdatedAt string      `json:"updated_at"`
+	ExpiresAt string      `json:"expires_at"`
+	TTLSecs   int         `json:"ttl_secs"`
+
+	cmdID   string // latest __view command id; actions post against it
+	expires time.Time
+}
+
+type viewRequest struct {
+	ViewID  string      `json:"view_id"`
+	Title   string      `json:"title"`
+	Blocks  []viewBlock `json:"blocks"`
+	TTLSecs int         `json:"ttl_secs"`
+	Present bool        `json:"present"`
+	Close   bool        `json:"close"`
+}
+
+// presentView validates and stores/replaces/closes a view.
+// invalid views are refused whole (audit view-refused + result
+// with error), never rendered half-broken.
+func (rt *runtime) presentView(c Cmd) map[string]any {
+	cfg, st := rt.cfg, rt.st
+	var req viewRequest
+	id := rt.dialogueID(c)
+	if err := json.Unmarshal(c.Args, &req); err != nil {
+		return rt.refuseView(c, id, "", "view args are not valid json: "+err.Error())
+	}
+	if !dialogueIDRe.MatchString(req.ViewID) {
+		return rt.refuseView(c, id, req.ViewID, "bad view_id: "+req.ViewID)
+	}
+	if req.Close {
+		for i, v := range st.views {
+			if v.ViewID == req.ViewID {
+				st.views = append(st.views[:i], st.views[i+1:]...)
+				rt.audit("view-closed", id, c.Origin, "view", "__view", v.Title,
+					map[string]any{"view_id": req.ViewID})
+				Log(cfg, "mcp view closed: "+req.ViewID)
+				writeStatus(cfg, st)
+				return map[string]any{"ok": true, "view_id": req.ViewID, "closed": true}
+			}
+		}
+		return map[string]any{"ok": true, "view_id": req.ViewID, "closed": false}
+	}
+	if problem := validateView(req); problem != "" {
+		return rt.refuseView(c, id, req.ViewID, problem)
+	}
+	ttl := req.TTLSecs
+	if ttl <= 0 {
+		ttl = 3600
+	}
+	if ttl > 86400 {
+		ttl = 86400
+	}
+	now := time.Now()
+	for _, v := range st.views {
+		if v.ViewID == req.ViewID {
+			// replace in place: position/pin survive, content
+			// and the action result target move to this post.
+			v.Title, v.Blocks, v.Present = req.Title, req.Blocks, req.Present
+			v.Origin, v.cmdID, v.TTLSecs = c.Origin, id, ttl
+			v.UpdatedAt = now.UTC().Format("2006-01-02T15:04:05.000Z")
+			v.expires = now.Add(time.Duration(ttl) * time.Second)
+			v.ExpiresAt = v.expires.UTC().Format("2006-01-02T15:04:05.000Z")
+			rt.audit("view-updated", id, c.Origin, "view", "__view", req.Title,
+				map[string]any{"view_id": req.ViewID})
+			writeStatus(cfg, st)
+			return map[string]any{"ok": true, "view_id": req.ViewID, "updated": true}
+		}
+	}
+	v := &agentView{
+		ViewID: req.ViewID, Title: req.Title, Blocks: req.Blocks,
+		Present: req.Present, Origin: c.Origin, TTLSecs: ttl, cmdID: id,
+		UpdatedAt: now.UTC().Format("2006-01-02T15:04:05.000Z"),
+		expires:   now.Add(time.Duration(ttl) * time.Second),
+	}
+	v.ExpiresAt = v.expires.UTC().Format("2006-01-02T15:04:05.000Z")
+	st.views = append(st.views, v)
+	rt.audit("view-presented", id, c.Origin, "view", "__view", req.Title,
+		map[string]any{"view_id": req.ViewID})
+	Log(cfg, fmt.Sprintf("mcp view presented: %q (%s, %d blocks, ttl %ds)",
+		req.Title, req.ViewID, len(req.Blocks), ttl))
+	writeStatus(cfg, st)
+	return map[string]any{"ok": true, "view_id": req.ViewID, "updated": false}
+}
+
+func (rt *runtime) refuseView(c Cmd, id, viewID, problem string) map[string]any {
+	rt.audit("view-refused", id, c.Origin, "view", "__view", "",
+		map[string]any{"view_id": viewID, "text": problem})
+	rt.postResult(id, c.Origin, map[string]any{
+		"id": id, "kind": "view", "view_id": viewID,
+		"error": problem, "at": isoNow()})
+	Log(rt.cfg, "mcp view refused: "+problem)
+	return map[string]any{"ok": false, "error": problem}
+}
+
+// validateView enforces the spec caps: blocks 24, rows 100,
+// columns 8, cell 200, buttons 12, title 200. block types
+// text|progress|table|buttons|field only.
+func validateView(req viewRequest) string {
+	if strings.TrimSpace(req.Title) == "" {
+		return "view title is required"
+	}
+	if len([]rune(req.Title)) > 200 {
+		return "view title over 200 chars"
+	}
+	if len(req.Blocks) == 0 {
+		return "view needs at least one block"
+	}
+	if len(req.Blocks) > 24 {
+		return "view over 24 blocks"
+	}
+	buttonIDs := map[string]bool{}
+	for _, b := range req.Blocks {
+		switch b.Type {
+		case "text":
+			if len([]rune(b.Text)) > 4000 {
+				return "text block over 4000 chars"
+			}
+		case "progress":
+			if b.Percent != nil && (*b.Percent < 0 || *b.Percent > 100) {
+				return "progress percent out of 0-100"
+			}
+			if b.Max != nil && *b.Max <= 0 {
+				return "progress max must be positive"
+			}
+			if b.Value != nil && *b.Value < 0 {
+				return "progress value must not be negative"
+			}
+			if b.Percent == nil && b.Value == nil {
+				return "progress needs value/max or percent"
+			}
+		case "table":
+			if len(b.Columns) > 8 {
+				return "table over 8 columns"
+			}
+			if len(b.Rows) > 100 {
+				return "table over 100 rows"
+			}
+			for _, col := range b.Columns {
+				if len([]rune(col)) > 200 {
+					return "table cell over 200 chars"
+				}
+			}
+			for _, row := range b.Rows {
+				if len(row) > len(b.Columns) {
+					return "table row wider than columns"
+				}
+				for _, cell := range row {
+					if len([]rune(cell)) > 200 {
+						return "table cell over 200 chars"
+					}
+				}
+			}
+		case "buttons":
+			if len(b.Buttons) == 0 {
+				return "buttons block needs at least one button"
+			}
+			if len(b.Buttons) > 12 {
+				return "buttons block over 12 buttons"
+			}
+			for _, btn := range b.Buttons {
+				if !dialogueIDRe.MatchString(btn.ID) {
+					return "bad button id: " + btn.ID
+				}
+				if buttonIDs[btn.ID] {
+					return "duplicate button id: " + btn.ID
+				}
+				buttonIDs[btn.ID] = true
+				if strings.TrimSpace(btn.Label) == "" {
+					return "button " + btn.ID + " needs a label"
+				}
+			}
+		case "field":
+			if b.Field == nil {
+				return "field block needs a field"
+			}
+			if problem := validateDialogue(dialogueRequest{
+				Title: "view", Fields: []dialogueField{*b.Field}}); problem != "" {
+				return problem
+			}
+		default:
+			return "unknown block type: " + b.Type
+		}
+	}
+	return ""
+}
+
+// viewAction is the local verb wpf sends on button/field
+// submit. the view stays up; the action reports through the
+// result channel against the latest __view command id, so the
+// agent's player_view call returns and re-posting re-arms.
+func (rt *runtime) viewAction(a map[string]any) map[string]any {
+	str := func(k string) string { s, _ := a[k].(string); return s }
+	viewID, button, via := str("view_id"), str("button"), str("via")
+	if via == "" {
+		via = "wpf"
+	}
+	var view *agentView
+	for _, v := range rt.st.views {
+		if v.ViewID == viewID {
+			view = v
+			break
+		}
+	}
+	if view == nil {
+		return map[string]any{"ok": false, "error": "no such view: " + viewID}
+	}
+	if button != "" {
+		known := false
+		for _, b := range view.Blocks {
+			for _, btn := range b.Buttons {
+				if btn.ID == button {
+					known = true
+				}
+			}
+		}
+		if !known {
+			return map[string]any{"ok": false,
+				"error": "view " + viewID + " has no button " + button}
+		}
+	}
+	answers, _ := a["answers"].(map[string]any)
+	rt.audit("view-action", view.cmdID, view.Origin, "view", "__view", view.Title,
+		map[string]any{"view_id": viewID, "button": button,
+			"answers": answers, "via": via})
+	rt.postResult(view.cmdID, view.Origin, map[string]any{
+		"id": view.cmdID, "kind": "view", "view_id": viewID,
+		"button": nilOr(button), "answers": answers,
+		"at": isoNow(), "answered_via": via})
+	Log(rt.cfg, fmt.Sprintf("mcp view action: %s button=%s via=%s", viewID, button, via))
+	return map[string]any{"ok": true, "view_id": viewID, "button": button}
+}
+
+// expireViews drops views past ttl (unless updated since).
+func (rt *runtime) expireViews(now time.Time) {
+	st := rt.st
+	if len(st.views) == 0 {
+		return
+	}
+	kept := st.views[:0]
+	expired := []*agentView{}
+	for _, v := range st.views {
+		if now.After(v.expires) {
+			expired = append(expired, v)
+		} else {
+			kept = append(kept, v)
+		}
+	}
+	if len(expired) == 0 {
+		return
+	}
+	st.views = kept
+	for _, v := range expired {
+		rt.audit("view-expired", v.cmdID, v.Origin, "view", "__view", v.Title,
+			map[string]any{"view_id": v.ViewID})
+		Log(rt.cfg, "mcp view expired: "+v.ViewID)
+	}
+	writeStatus(rt.cfg, st)
+}
+
+func viewsSnapshot(st *state) []map[string]any {
+	out := []map[string]any{}
+	for _, v := range st.views {
+		b, _ := json.Marshal(v)
+		var m map[string]any
+		_ = json.Unmarshal(b, &m)
+		out = append(out, m)
+	}
+	return out
+}
