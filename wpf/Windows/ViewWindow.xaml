@@ -1,0 +1,47 @@
+<Window x:Class="LaplayaWpf.Windows.ViewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="mcp view" Width="440" Height="380"
+        MinWidth="300" MinHeight="200"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="CanResizeWithGrip" Topmost="True" ShowInTaskbar="False"
+        WindowStartupLocation="CenterScreen">
+    <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
+            BorderThickness="1" CornerRadius="12" Padding="16">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" x:Name="Header" Background="Transparent">
+                <StackPanel Margin="0,0,150,0">
+                    <TextBlock x:Name="TitleText" Style="{StaticResource HeadingText}"
+                               FontSize="14" TextWrapping="Wrap" />
+                    <TextBlock x:Name="MetaText" Style="{StaticResource MutedText}"
+                               TextWrapping="Wrap" Margin="0,2,0,0" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                            VerticalAlignment="Top">
+                    <Button x:Name="PinBtn" Content="pin" Margin="0,0,8,0"
+                            ToolTip="pin: keep this panel across updates and ui restarts (position/size remembered)"
+                            Style="{StaticResource ChipButton}"
+                            Click="PinBtn_Click" />
+                    <Button Content="×" ToolTip="close panel (esc); the view stays in the audit window"
+                            MinWidth="34" Style="{StaticResource ChipButton}"
+                            Click="CloseBtn_Click" />
+                </StackPanel>
+            </Grid>
+
+            <ScrollViewer x:Name="Scroller" Grid.Row="1" Margin="0,12,0,0"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="BlocksPanel" />
+            </ScrollViewer>
+
+            <TextBlock x:Name="StatusText" Grid.Row="2" Margin="0,10,0,0"
+                       Style="{StaticResource MutedText}" TextWrapping="Wrap" />
+        </Grid>
+    </Border>
+</Window>

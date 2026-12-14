@@ -108,6 +108,21 @@ namespace LaplayaWpf.Services
             finally { _gate.Release(); }
         }
 
+        // read one section's values (e.g. [views] pin/layout
+        // state the config resolver does not model). re-reads
+        // the file so daemon-side edits are seen.
+        public async Task<Dictionary<string, string>> SectionValuesAsync(
+            string section)
+        {
+            await _gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                await ReloadLockedAsync().ConfigureAwait(false);
+                return _doc.SectionValues(section);
+            }
+            finally { _gate.Release(); }
+        }
+
         public Task<AppConfig> SetAsync(string section, string key, string? value) =>
             SetManyAsync(new[] { (section, key, value) });
     }

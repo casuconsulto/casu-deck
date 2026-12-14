@@ -123,6 +123,7 @@ namespace LaplayaWpf
                 CheckUpdate = () => _ = Guard(
                     () => CheckForUpdatesAsync()),
                 Logs = ShowLogs,
+                Audit = ToggleAudit,
                 DaemonStart = () => _ = Guard(DaemonStartAsync),
                 DaemonStop = () => _ = Guard(DaemonStopAsync),
                 DaemonStatus = () => _ = Guard(DaemonStatusAsync),
@@ -150,6 +151,7 @@ namespace LaplayaWpf
             _progressTimer.Tick += (_, _) => UpdateProgress();
             _progressTimer.Start();
 
+            await LoadViewStateAsync();
             _ = Task.Run(() => PollLoopAsync(_pollCts.Token));
         }
 
@@ -196,6 +198,7 @@ namespace LaplayaWpf
                 case "cheatsheet": ToggleCheatSheet(); break;
                 case "options": ShowOptions(); break;
                 case "logs": ShowLogs(); break;
+                case "audit": ToggleAudit(); break;
                 case "eq": ShowEq(); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
                 case "toggle": ToggleBar(); break;
@@ -259,6 +262,18 @@ namespace LaplayaWpf
                 _statusReceivedAt = DateTime.Now;
             }
             var s = _status;
+            // mcp cards/views/audit ride the freshest real
+            // snapshot, not the anti-flicker display gate: a
+            // held display snapshot must not delay a card, and
+            // a foreign/stale writer must not pop one
+            if (status != null &&
+                !(status.IsLegacyForeign && s != null &&
+                  s.BootId != "") &&
+                !(s != null && !ReferenceEquals(s, status) &&
+                  StatusEpoch.IsStale(s, status)))
+            {
+                ProcessDialoguesAndViews(status);
+            }
             if (s != null && s.Message != "" &&
                 s.Message != _lastDaemonMessage)
             {
@@ -435,6 +450,14 @@ namespace LaplayaWpf
                 case "pond": ShowPond(); break;
                 case "options": ShowOptions(); break;
                 case "logs": ShowLogs(); break;
+                case "approve-top":
+                    await AnswerTopCardAsync(Dialogue.DecisionYes);
+                    break;
+                case "veto-top":
+                    await AnswerTopCardAsync(Dialogue.DecisionNo);
+                    break;
+                case "other-focus-top": OtherFocusTopCard(); break;
+                case "audit": ToggleAudit(); break;
                 case "bar": ToggleBar(); break;
                 case "cheatsheet": ToggleCheatSheet(); break;
                 case "daemon": await DaemonStatusAsync(); break;
@@ -1283,6 +1306,7 @@ namespace LaplayaWpf
             try { _cheat?.Close(); } catch { }
             try { _options?.Close(); } catch { }
             try { _logsWindow?.Close(); } catch { }
+            CloseDialogueWindows();
             try { _ghost?.Close(); } catch { }
             try { _appBar?.Dispose(); } catch { }
             try { _hotkeys?.Dispose(); } catch { }
@@ -1339,6 +1363,7 @@ namespace LaplayaWpf
         private void MenuCheat_Click(object sender, RoutedEventArgs e) => ToggleCheatSheet();
         private void MenuOptions_Click(object sender, RoutedEventArgs e) => ShowOptions();
         private void MenuLogs_Click(object sender, RoutedEventArgs e) => ShowLogs();
+        private void MenuAudit_Click(object sender, RoutedEventArgs e) => ToggleAudit();
         private void MenuHide_Click(object sender, RoutedEventArgs e) => HideBar();
         private void MenuQuit_Click(object sender, RoutedEventArgs e) => Quit();
 

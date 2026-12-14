@@ -28,6 +28,7 @@ namespace LaplayaWpf.Services
             public Action Options { get; set; } = () => { };
             public Action CheckUpdate { get; set; } = () => { };
             public Action Logs { get; set; } = () => { };
+            public Action Audit { get; set; } = () => { };
             public Action DaemonStart { get; set; } = () => { };
             public Action DaemonStop { get; set; } = () => { };
             public Action DaemonStatus { get; set; } = () => { };
@@ -72,6 +73,7 @@ namespace LaplayaWpf.Services
             Add("options", cb.Options);
             Add("check for updates", cb.CheckUpdate);
             Add("logs (ctrl+alt+win+g)", cb.Logs);
+            Add("mcp audit + views (ctrl+alt+win+a)", cb.Audit);
             var appbarItem = new ToolStripMenuItem(
                 "appbar strip (reserve space)")
             {
