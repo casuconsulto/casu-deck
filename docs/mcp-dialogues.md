@@ -220,3 +220,48 @@ rendered as links, no images initially.
   resize oz's windows.
 - casu-mcp: `player_view(view_id, title, blocks, ttl_secs,
   present, wait_secs)` + `player_view_close(view_id)`.
+
+## vocabulary alignment (oz dec 14 ~14:16 cst references)
+
+four references, one shape converging: **bb** (getbb.app, the
+agent ide that builds itself — every surface first-class,
+agent customizes the workspace it runs in), **OpenUI** (model
+composes interfaces from a component library you define;
+define components, generate prompt, render stream), **A2UI**
+(declarative catalog contract: surface, component, data
+model, action; ui is data not code; renderer advertises
+supportedCatalogIds, agent picks catalogId per surface),
+**SynapseOrch** (sign-offs: run pauses at a human step,
+approve/reject/reply-with-text; ask-first tool policy by
+kind; show the whole thing, let them edit not just accept).
+
+our terms map onto theirs, wire names stay ours:
+
+| ours | theirs | note |
+|---|---|---|
+| view (`view_id`) | surface (`surfaceId`) | agent-controlled area |
+| block | component | from a fixed catalog, never invented |
+| button/field submit | action | event + context back to agent |
+| approval card | sign-off | structural gate, exact call held |
+| other (yes-and/no-instead) | reply-with-text / edit-then-approve | synapseorch's edit point |
+| auto_approve csv / mode | ask-first tool policy | by kind, not by name, as it grows |
+| audit jsonl | run record | what waited, what he said, what ran |
+
+catalog: this system is catalog `laplaya-dialogue/v1`.
+components: `Text`, `Progress`, `Table`, `Button`,
+`TextField`, `ChoicePicker`, `YesNoOther` (wire block/field
+types text/progress/table/buttons/field and text/choice/
+yes-no-other). the catalog is the contract: agent composes
+only from it, renderer validates against it, instructions
+for the agent derive from it (casu-mcp tool descriptions),
+so they cannot drift from what wpf can draw. future: data
+model separate from components (a2ui) so progress updates
+patch values without resending blocks; component ids +
+flat adjacency list if nesting ever earns it; catalog
+advertisement in status (`supported_catalogs`) when a
+second renderer (web/mobile) exists. bb's lesson is the
+direction, not the mechanism: the workspace itself is
+agent-programmable, features ship as compositions — views
+are our first plugin-shaped surface, declarative where bb
+is code, because this renderer sits on oz's desktop next
+to his playback and the gate is the point.
