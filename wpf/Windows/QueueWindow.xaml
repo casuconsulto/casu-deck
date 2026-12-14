@@ -25,19 +25,50 @@
                            HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>
 
+            <!-- virtualized+recycling explicitly: queues run to
+                 hundreds of rows. horizontal scrollbar off and
+                 stretch rows so titles ellipsize instead of
+                 forcing infinite-width measure. -->
             <ListBox x:Name="QueueList" Grid.Row="1" Margin="0,10,0,0"
                      Style="{StaticResource DarkListBox}"
+                     VirtualizingPanel.IsVirtualizing="True"
+                     VirtualizingPanel.VirtualizationMode="Recycling"
+                     ScrollViewer.CanContentScroll="True"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      MouseDoubleClick="QueueList_MouseDoubleClick">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem"
+                           BasedOn="{StaticResource DarkListBoxItem}">
+                        <Setter Property="HorizontalContentAlignment"
+                                Value="Stretch" />
+                    </Style>
+                </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding Marker}" Width="34"
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="48" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" MaxWidth="190" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{Binding Marker}"
                                        Foreground="{StaticResource Accent}" />
-                            <TextBlock Text="{Binding Title}" />
-                            <TextBlock Text=" — " Foreground="{StaticResource Muted}" />
-                            <TextBlock Text="{Binding Artist}"
+                            <!-- padded tabular number column: the old
+                                 single 34px marker+number textblock
+                                 overflowed at 3 digits and jammed
+                                 into the title (319VÖLKERSREEL) -->
+                            <TextBlock Grid.Column="1" Text="{Binding Number}"
+                                       TextAlignment="Right"
+                                       Padding="0,0,12,0"
                                        Foreground="{StaticResource Muted}" />
-                        </StackPanel>
+                            <TextBlock Grid.Column="2" Text="{Binding Title}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="3" Text="{Binding ArtistText}"
+                                       Margin="10,0,0,0"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{StaticResource Muted}" />
+                        </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>

@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.ComponentModel;
 using System.Net.Http;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Laplaya.Core;
 using LaplayaWpf.Services;
@@ -25,14 +28,31 @@ namespace LaplayaWpf.Windows
         private int _currentIndex = -1;
         private string _lastMessage = "";
         private readonly QueueGate _gate = new QueueGate();
-        private string _lastSignature = "";
+        private string _lastRowsSignature = "";
+        private List<QueueRow> _rows = new List<QueueRow>();
+        private bool _refreshing;
 
-        public sealed class QueueRow
+        public sealed class QueueRow : INotifyPropertyChanged
         {
             public int Index { get; set; }
-            public string Marker { get; set; } = "";
+            public string Number { get; set; } = "";
             public string Title { get; set; } = "";
             public string Artist { get; set; } = "";
+            public string ArtistText =>
+                Artist == "" ? "" : "— " + Artist;
+            private string _marker = "";
+            public string Marker
+            {
+                get => _marker;
+                set
+                {
+                    if (_marker == value) return;
+                    _marker = value;
+                    PropertyChanged?.Invoke(this,
+                        new PropertyChangedEventArgs(nameof(Marker)));
+                }
+            }
+            public event PropertyChangedEventHandler? PropertyChanged;
         }
 
         public QueueWindow(AppServices services, IAppHost host)
@@ -40,6 +60,7 @@ namespace LaplayaWpf.Windows
             InitializeComponent();
             _services = services;
             _host = host;
+            WindowDrag.Attach(this);
             Header.MouseLeftButtonDown += (_, e) =>
             {
                 if (e.ButtonState == MouseButtonState.Pressed) DragMove();
@@ -71,10 +92,27 @@ namespace LaplayaWpf.Windows
 
         private async Task RefreshQueueAsync()
         {
+            // no overlapping polls: a slow status read must not
+            // stack timer ticks that then apply out of order
+            if (_refreshing) return;
+            _refreshing = true;
+            try
+            {
+                await RefreshQueueInnerAsync();
+            }
+            finally
+            {
+                _refreshing = false;
+            }
+        }
+
+        private async Task RefreshQueueInnerAsync()
+        {
             // gated: stale/torn/transient-empty polls never clear
-            // a populated queue (oz dec 14 flicker); unchanged
-            // signature never rebuilds the list (that rebuild
-            // itself was the visual clear/repopulate)
+            // a populated queue (oz dec 14 flicker); daemon
+            // restarts are a new boot epoch, accepted immediately
+            // (the viewer used to freeze on the old queue because
+            // seq/version reset under the gate's high-water mark)
             var status = _gate.Accept(
                 await _services.Daemon.ReadStatusAsync());
             if (status == null)
@@ -88,18 +126,25 @@ namespace LaplayaWpf.Windows
             CountText.Text = status.QueueTotal == 0
                 ? "empty"
                 : (status.Index + 1) + " / " + status.QueueTotal;
-            var signature = QueueGate.Signature(status);
-            if (signature == _lastSignature)
+            if (status.Message != "" && status.Message != _lastMessage)
             {
-                if (status.Message != "" && status.Message != _lastMessage)
-                {
-                    _lastMessage = status.Message;
-                    StatusText.Text = status.Message;
-                }
+                _lastMessage = status.Message;
+                StatusText.Text = status.Message;
+            }
+            var rowsSignature = QueueGate.RowsSignature(status);
+            if (rowsSignature == _lastRowsSignature &&
+                _rows.Count == status.Queue.Count)
+            {
+                // contents unchanged: update current markers in
+                // place. replacing ItemsSource here reset scroll
+                // and blanked the list on every track change.
+                UpdateMarkers(status);
                 return;
             }
-            _lastSignature = signature;
+            _lastRowsSignature = rowsSignature;
             int selected = (QueueList.SelectedItem as QueueRow)?.Index ?? -1;
+            var scroller = FindScroller(QueueList);
+            double scrollOffset = scroller?.VerticalOffset ?? 0;
             var rows = new List<QueueRow>();
             for (int i = 0; i < status.Queue.Count; i++)
             {
@@ -107,28 +152,56 @@ namespace LaplayaWpf.Windows
                 rows.Add(new QueueRow
                 {
                     Index = i,
-                    Marker = i == status.Index
-                        ? (status.IsPlaying ? "▶ " : "⏸ ") + (i + 1)
-                        : "  " + (i + 1),
+                    Number = (i + 1).ToString(),
                     Title = q.Title,
                     Artist = q.Artist,
                 });
             }
+            _rows = rows;
+            UpdateMarkers(status);
             QueueList.ItemsSource = rows;
             if (selected >= 0 && selected < rows.Count)
                 QueueList.SelectedIndex = selected;
             else if (status.Index >= 0 && status.Index < rows.Count)
                 QueueList.SelectedIndex = status.Index;
-            if (status.Message != "" && status.Message != _lastMessage)
+            // keep the user's place in a long queue across a
+            // contents change instead of jumping to the top
+            if (scroller != null && scrollOffset > 0)
             {
-                _lastMessage = status.Message;
-                StatusText.Text = status.Message;
+                _ = Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    var sv = FindScroller(QueueList);
+                    if (sv != null)
+                        sv.ScrollToVerticalOffset(Math.Min(
+                            scrollOffset, sv.ScrollableHeight));
+                }), DispatcherPriority.Loaded);
             }
-            else if (status.QueueTotal == 0)
+            if (status.QueueTotal == 0 && status.Message == "")
             {
                 StatusText.Text =
                     "queue empty -- build one below, or find tracks (shift+enter queues next)";
             }
+        }
+
+        private void UpdateMarkers(StatusSnapshot status)
+        {
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                _rows[i].Marker = i == status.Index
+                    ? (status.IsPlaying ? "▶" : "⏸") : "";
+            }
+        }
+
+        private static ScrollViewer? FindScroller(DependencyObject root)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                if (child is ScrollViewer sv) return sv;
+                var found = FindScroller(child);
+                if (found != null) return found;
+            }
+            return null;
         }
 
         private async Task RefreshPlaylistsAsync()

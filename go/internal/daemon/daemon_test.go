@@ -234,6 +234,16 @@ func TestPausedStatusSticky(t *testing.T) {
 	if m := read(); m["title"] != "Arms Dealer" || m["state"] != "paused" || m["is_playing"] != false {
 		t.Fatalf("paused status wrong: %v", m)
 	}
+	// boot_id names the process epoch: seq/version reset on
+	// restart, clients gate per-boot (oz dec 14 queue freeze)
+	boot1, _ := read()["boot_id"].(string)
+	if boot1 == "" {
+		t.Fatal("status missing boot_id")
+	}
+	writeStatus(cfg, st)
+	if read()["boot_id"] != boot1 {
+		t.Fatal("boot_id must be stable within one daemon process")
+	}
 	// heartbeat failure + library sync must not clear the track
 	rt.handleEvent(event{kind: "heartbeat", err: fmt.Errorf("boom")})
 	rt.handleEvent(event{kind: "library", tracks: []player.Track{{ID: "2", Title: "x"}}})

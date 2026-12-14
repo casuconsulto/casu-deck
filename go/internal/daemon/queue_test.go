@@ -136,12 +136,12 @@ func TestQueueVersionBumpsOnlyOnChange(t *testing.T) {
 		t.Fatal("append must bump version")
 	}
 	st.index = 1
-	if queueVersion(st) != v1+2 {
-		t.Fatal("index change must bump version")
+	if queueVersion(st) != v1+1 {
+		t.Fatal("index change must not bump contents version")
 	}
 	st.queue = nil
 	st.index = -1
-	if queueVersion(st) != v1+3 {
+	if queueVersion(st) != v1+2 {
 		t.Fatal("clear must bump version (real empty lands)")
 	}
 }

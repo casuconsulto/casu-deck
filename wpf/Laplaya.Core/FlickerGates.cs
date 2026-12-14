@@ -28,25 +28,22 @@ namespace Laplaya.Core
         public StatusSnapshot? Accept(StatusSnapshot? next)
         {
             if (next == null) return _current;
-            if (_current != null)
+            bool restart = _current != null &&
+                StatusEpoch.IsRestart(_current, next);
+            if (_current != null && !restart)
             {
-                if (_current.StatusSeq > 0 && next.StatusSeq > 0 &&
-                    next.StatusSeq < _current.StatusSeq)
+                if (StatusEpoch.IsStale(_current, next))
                     return _current;
                 if (_current.QueueVersion > 0 && next.QueueVersion > 0 &&
                     next.QueueVersion < _current.QueueVersion)
-                    return _current;
-                if (_current.UpdatedAt != null && next.UpdatedAt != null &&
-                    next.UpdatedAt.Value < _current.UpdatedAt.Value &&
-                    next.StatusSeq == 0)
                     return _current;
             }
 
             bool clearing = next.Queue.Count == 0 &&
                 _current != null && _current.Queue.Count > 0;
-            bool versionAdvanced = _current != null &&
+            bool versionAdvanced = restart || (_current != null &&
                 next.QueueVersion > _current.QueueVersion &&
-                next.QueueVersion > 0;
+                next.QueueVersion > 0);
             if (clearing && !versionAdvanced)
             {
                 long stamp = next.StatusSeq > 0
@@ -70,15 +67,25 @@ namespace Laplaya.Core
 
         // row identity for rebuild decisions: version when the
         // daemon provides it, else ids+index+name+playing
-        public static string Signature(StatusSnapshot s)
+        public static string Signature(StatusSnapshot s) =>
+            RowsSignature(s) + ":" + s.Index + ":" +
+            (s.IsPlaying ? "1" : "0");
+
+        // row identity only (contents, not current/playing):
+        // index or play-state changes update markers in place
+        // instead of replacing ItemsSource, which reset scroll
+        // and blanked the list on every track change. boot id
+        // included: a restarted daemon can reuse version numbers
+        // for a different queue.
+        public static string RowsSignature(StatusSnapshot s)
         {
             if (s.QueueVersion > 0)
-                return "v" + s.QueueVersion + ":" + s.Index + ":" +
-                    (s.IsPlaying ? "1" : "0");
+                return s.BootId + "|v" + s.QueueVersion + "|" +
+                    s.QueueName + "|" + s.Queue.Count;
             var ids = new List<string>();
             foreach (var q in s.Queue) ids.Add(q.Id);
-            return s.QueueName + "|" + s.Index + "|" +
-                (s.IsPlaying ? "1" : "0") + "|" + string.Join(",", ids);
+            return s.BootId + "|" + s.QueueName + "|" +
+                string.Join(",", ids);
         }
     }
 

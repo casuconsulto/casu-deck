@@ -30,14 +30,17 @@ namespace Laplaya.Core
         public StatusSnapshot? Accept(StatusSnapshot? next)
         {
             if (next == null) return _current;
-            // seq is authoritative when present: updated_at has
-            // ms resolution and candidate files can tie/flip
-            if (_current != null && _current.StatusSeq > 0 &&
-                next.StatusSeq > 0 && next.StatusSeq < _current.StatusSeq)
+            if (_current != null && StatusEpoch.IsStale(_current, next))
                 return _current; // stale candidate file
-            if (_current?.UpdatedAt != null && next.UpdatedAt != null &&
-                next.UpdatedAt.Value < _current.UpdatedAt.Value)
-                return _current; // stale candidate file
+            if (_current != null && StatusEpoch.IsRestart(_current, next))
+            {
+                // daemon restarted: counters reset, this snapshot
+                // is the new epoch -- accept it as-is, even empty
+                _emptyStreak = 0;
+                _lastEmptyAt = null;
+                _current = next;
+                return _current;
+            }
 
             bool clearing = next.Title == "" &&
                 _current != null && _current.Title != "";
@@ -63,6 +66,45 @@ namespace Laplaya.Core
         }
     }
 
+    // daemon epoch handling shared by the status/queue gates.
+    // status_seq and queue_version are per-process counters:
+    // after a daemon restart they start over from small
+    // numbers, so "smaller seq = stale" is only true within
+    // one boot. boot_id names the epoch; for older daemons
+    // without it, a seq regression with a newer updated_at
+    // is the restart tell.
+    public static class StatusEpoch
+    {
+        public static bool IsRestart(StatusSnapshot current,
+            StatusSnapshot next)
+        {
+            if (current.BootId != "" && next.BootId != "" &&
+                current.BootId != next.BootId)
+                return !Older(next, current);
+            // no boot ids: counters went backwards while wall
+            // clock advanced = restarted daemon
+            return next.StatusSeq > 0 && current.StatusSeq > 0 &&
+                next.StatusSeq < current.StatusSeq &&
+                current.UpdatedAt != null && next.UpdatedAt != null &&
+                next.UpdatedAt.Value > current.UpdatedAt.Value;
+        }
+
+        public static bool IsStale(StatusSnapshot current,
+            StatusSnapshot next)
+        {
+            if (IsRestart(current, next)) return false;
+            if (Older(next, current)) return true;
+            // same epoch (or unknown): smaller seq is a stale
+            // candidate file, even on an updated_at tie
+            return current.StatusSeq > 0 && next.StatusSeq > 0 &&
+                next.StatusSeq < current.StatusSeq;
+        }
+
+        private static bool Older(StatusSnapshot a, StatusSnapshot b) =>
+            a.UpdatedAt != null && b.UpdatedAt != null &&
+            a.UpdatedAt.Value < b.UpdatedAt.Value;
+    }
+
     public static class StatusSelection
     {
         // freshest candidate wins, never first-parseable: a stale
@@ -75,11 +117,17 @@ namespace Laplaya.Core
             foreach (var c in candidates)
             {
                 if (c == null) continue;
-                if (best == null ||
-                    c.StatusSeq > best.StatusSeq ||
-                    (c.StatusSeq == best.StatusSeq &&
-                     (c.UpdatedAt ?? DateTimeOffset.MinValue) >
-                     (best.UpdatedAt ?? DateTimeOffset.MinValue)))
+                if (best == null) { best = c; continue; }
+                // updated_at first: seq/version reset when the
+                // daemon restarts, so a stale candidate from the
+                // previous boot can carry a much larger seq than
+                // the live file and shadow it for hours (oz dec
+                // 14 queue viewer stopped updating). seq only
+                // breaks updated_at ties within one boot.
+                var cAt = c.UpdatedAt ?? DateTimeOffset.MinValue;
+                var bAt = best.UpdatedAt ?? DateTimeOffset.MinValue;
+                if (cAt > bAt ||
+                    (cAt == bAt && c.StatusSeq > best.StatusSeq))
                     best = c;
             }
             return best;

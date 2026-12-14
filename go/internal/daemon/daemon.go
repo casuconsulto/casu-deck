@@ -241,6 +241,7 @@ type state struct {
 	message          string // last user-facing feedback (next at end, queue loaded…)
 	messageAt        string
 	startupMS        int64
+	bootID           string // per-process epoch; seq/version reset on restart
 	statusSeq        int64  // monotonic per status write
 	queueVersion     int64  // bumps when queue signature changes
 	queueSig         string // ids+index+name signature
@@ -276,10 +277,13 @@ func writeFileAtomic(path string, b []byte) error {
 
 var lastStatusWriteErrLog time.Time
 
-// queueVersion bumps exactly when the queue signature
-// (name+index+track ids) changes; stable across polls.
+// queueVersion bumps exactly when queue contents change
+// (name+track ids; NOT index -- current-track moves travel
+// in status.index, and bumping here made the wpf queue
+// viewer rebuild/blank its whole list on every track
+// change, oz dec 14). stable across polls.
 func queueVersion(st *state) int64 {
-	sig := st.queueName + "|" + fmt.Sprint(st.index)
+	sig := st.queueName
 	for _, tr := range st.queue {
 		sig += "|" + tr.ID
 	}
@@ -310,6 +314,9 @@ func writeStatus(cfg *config.Config, st *state) {
 	// versioned queue snapshot (oz dec 14 queue flicker):
 	// clients gate on queue_version/status_seq instead of
 	// trusting whichever status file a poll happened to read.
+	if st.bootID == "" {
+		st.bootID = fmt.Sprintf("%d-%d", time.Now().UnixMilli(), os.Getpid())
+	}
 	st.queueVersion = queueVersion(st)
 	st.statusSeq++
 	q := []map[string]any{}
@@ -330,7 +337,7 @@ func writeStatus(cfg *config.Config, st *state) {
 		"queue_position": st.index + 1, "queue_total": len(st.queue),
 		"queue": q, "index": st.index,
 		"queue_name": st.queueName, "queue_version": st.queueVersion,
-		"status_seq": st.statusSeq,
+		"status_seq": st.statusSeq, "boot_id": st.bootID,
 		"message":    st.message, "message_at": st.messageAt,
 		"api_base": cfg.API, "api_error": st.apiError,
 		"phase": st.phase, "health": st.health,
@@ -571,7 +578,8 @@ func (rt *runtime) pollLoop() {
 func Run(cfg *config.Config) int {
 	t0 := time.Now()
 	st := &state{index: -1, volume: 0.8, repeat: "off", xfadeSecs: 4,
-		phase: "starting", health: "pending", library: map[string]player.Track{}}
+		bootID: fmt.Sprintf("%d-%d", t0.UnixMilli(), os.Getpid()),
+		phase:  "starting", health: "pending", library: map[string]player.Track{}}
 	rt := &runtime{cfg: cfg, st: st, cmds: make(chan Cmd, 64),
 		events: make(chan event, 64), done: make(chan struct{}), t0: t0}
 	defer close(rt.done)

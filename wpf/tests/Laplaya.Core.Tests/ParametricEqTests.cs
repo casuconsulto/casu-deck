@@ -241,6 +241,92 @@ namespace Laplaya.Core.Tests
             Assert.Same(fresh, gate.Accept(stale));
         }
 
+        private static StatusSnapshot BootSnap(string boot, long seq,
+            long qv, int queue, int atSeconds, string title = "song")
+        {
+            var s = Snap(seq, qv, queue, title);
+            s.BootId = boot;
+            s.UpdatedAt = System.DateTimeOffset.UnixEpoch
+                .AddSeconds(atSeconds);
+            return s;
+        }
+
+        [Fact]
+        public void QueueGateDaemonRestartAcceptedImmediately()
+        {
+            // oz dec 14: queue viewer stopped updating. seq and
+            // queue_version reset on daemon restart, so the new
+            // daemon's snapshots sat under the gate's high-water
+            // mark and were ignored indefinitely.
+            var gate = new QueueGate();
+            var oldBoot = BootSnap("boot-a", 5000, 40, 326, 100);
+            Assert.Same(oldBoot, gate.Accept(oldBoot));
+            var newBoot = BootSnap("boot-b", 3, 1, 12, 200);
+            Assert.Same(newBoot, gate.Accept(newBoot));
+            // restarted daemon with an empty queue is a real
+            // clear, not a transient empty
+            var gate2 = new QueueGate();
+            gate2.Accept(BootSnap("boot-a", 5000, 40, 326, 100));
+            var empty = BootSnap("boot-b", 1, 1, 0, 200, "");
+            Assert.Same(empty, gate2.Accept(empty));
+            // a stale candidate from the previous boot arriving
+            // after the restart is still rejected
+            Assert.Same(empty,
+                gate2.Accept(BootSnap("boot-a", 5001, 41, 326, 150)));
+        }
+
+        [Fact]
+        public void StatusGateDaemonRestartAcceptedImmediately()
+        {
+            var gate = new StatusGate();
+            gate.Accept(BootSnap("boot-a", 5000, 40, 1, 100));
+            var newBoot = BootSnap("boot-b", 2, 1, 1, 200, "new song");
+            Assert.Same(newBoot, gate.Accept(newBoot));
+        }
+
+        [Fact]
+        public void SeqRegressionWithNewerClockIsRestart()
+        {
+            // older daemon without boot_id
+            var gate = new QueueGate();
+            var old = Snap(5000, 40, 50);
+            old.UpdatedAt = System.DateTimeOffset.UnixEpoch
+                .AddSeconds(100);
+            gate.Accept(old);
+            var restarted = Snap(3, 1, 12);
+            restarted.UpdatedAt = System.DateTimeOffset.UnixEpoch
+                .AddSeconds(200);
+            Assert.Same(restarted, gate.Accept(restarted));
+        }
+
+        [Fact]
+        public void FreshestUpdatedAtBeatsStaleBootSeq()
+        {
+            var staleBoot = BootSnap("boot-a", 9000, 40, 326, 100);
+            var liveBoot = BootSnap("boot-b", 3, 1, 12, 200);
+            Assert.Same(liveBoot, StatusSelection.Freshest(
+                new StatusSnapshot?[] { staleBoot, liveBoot }));
+            Assert.Same(liveBoot, StatusSelection.Freshest(
+                new StatusSnapshot?[] { liveBoot, staleBoot }));
+        }
+
+        [Fact]
+        public void RowsSignatureIgnoresIndexAndPlaying()
+        {
+            var a = BootSnap("boot-a", 10, 5, 3, 100);
+            var b = BootSnap("boot-a", 11, 5, 3, 101);
+            b.Index = 2;
+            b.IsPlaying = true;
+            Assert.Equal(QueueGate.RowsSignature(a),
+                QueueGate.RowsSignature(b));
+            Assert.NotEqual(QueueGate.Signature(a),
+                QueueGate.Signature(b));
+            // same version number, different boot: different rows
+            var c = BootSnap("boot-b", 1, 5, 3, 200);
+            Assert.NotEqual(QueueGate.RowsSignature(a),
+                QueueGate.RowsSignature(c));
+        }
+
         [Fact]
         public void LocalOverrideGateHoldsUntilDaemonCatchesUp()
         {

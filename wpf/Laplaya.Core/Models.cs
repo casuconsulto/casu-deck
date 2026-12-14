@@ -65,6 +65,11 @@ namespace Laplaya.Core
         // 0 = older daemon, gates fall back to updated_at.
         public long StatusSeq { get; set; }
         public long QueueVersion { get; set; }
+        // per-daemon-process epoch: seq/version restart from
+        // small numbers when the daemon restarts, so gates must
+        // not compare counters across boot ids (oz dec 14:
+        // queue viewer stopped updating after daemon restarts)
+        public string BootId { get; set; } = "";
         public DateTimeOffset? UpdatedAt { get; set; }
         public List<QueueItem> Queue { get; set; } = new List<QueueItem>();
 
@@ -103,6 +108,7 @@ namespace Laplaya.Core
                     Message = GetString(r, "message"),
                     StatusSeq = (long)GetDouble(r, "status_seq"),
                     QueueVersion = (long)GetDouble(r, "queue_version"),
+                    BootId = GetString(r, "boot_id"),
                 };
                 var upd = GetString(r, "updated_at");
                 if (DateTimeOffset.TryParse(upd, out var dto)) s.UpdatedAt = dto;
