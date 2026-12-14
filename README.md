@@ -1,17 +1,20 @@
 **go daemon in `go/`** (dec 13 2026, oz: daemon rebuild in go):
 same ini/env config, api default https://api.casuconsulto.click/player,
 same local protocol/status/eqV2/crossfade, bubbletea tui, driver
-cli + `health` verb. artifact `laplaya-go` from github actions
-build-go (windows+linux). go gui bar (native win32, internal/gui) +
-ahk driver are protocol clients; rust egui bar retired/archived
-in rust/ (ctrl+alt+/ popup died via ahk launching a ui verb
-the go exe didn't have -- go bar registers hotkeys in-process). migration: [docs/go-daemon.md](docs/go-daemon.md).
-protocol unchanged -- swap the binary, keep the ini.
+cli. artifact `laplaya-go` from github actions build-go
+(windows+linux). **go is daemon only** (oz dec 13 2026): the go
+win32 gui bar froze repeatedly, archived old/go-gui/; interface
+is the **c# wpf client in `wpf/`** (artifact `laplaya-wpf`,
+sleek anchored bar, search/eq/cheat popups, tray, options
+dialogue with re-auth/reset). ahk driver + tui remain protocol
+clients; rust egui bar retired in rust/. migration:
+[docs/go-daemon.md](docs/go-daemon.md). protocol unchanged --
+swap the binary, keep the ini.
 
-**double-click `laplaya.exe`.** no args = ui bar + daemon spawn;
-first run asks api base + passcode once. `laplaya.exe tui` is the
-full-screen terminal client, `laplaya.exe help` lists driver verbs.
-(ps1 interim: `run-laplaya.bat`.)
+**double-click `laplaya-wpf.exe`** for the bar (it starts the
+daemon). `laplaya.exe` alone = headless daemon; `laplaya.exe tui`
+terminal client; `laplaya.exe reset-auth|config-path|status`
+for auth/config/status; `laplaya.exe help` lists driver verbs.
 
 # laplaya-remote
 
@@ -31,7 +34,7 @@ powershell, wpf, and the playback engine ship with windows.
 
 the daemon is driven by anything speaking the local protocol
 (json lines, 127.0.0.1:47831): [docs/local-protocol.md](docs/local-protocol.md).
-clients: go gui bar, bubbletea tui, driver cli, ahk keybind router
+clients: c# wpf bar, bubbletea tui, driver cli, ahk keybind router
 (`ahk/laplaya-keys.ahk`, keys only), `examples/client.py`.
 
 ## the pieces

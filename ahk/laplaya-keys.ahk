@@ -1,15 +1,16 @@
 ; laplaya-keys.ahk -- keybinds only. all driving is done by
 ; laplaya.exe (go) driver verbs speaking the daemon local
 ; protocol (docs/local-protocol.md). ahk routes keys, nothing
-; else. go gui bar registers these hotkeys itself too; run
+; else. wpf bar registers these hotkeys itself too; run
 ; this only if you want ahk routing instead (not both, or
 ; transport fires twice).
 ;
 ; lifecycle: Persistent(true) + OnError dialog/log. a hotkey
 ; script should stay resident; earlier dialogues "immediately
-; dying" were Run launching `laplaya.exe ui` when the go exe
-; had no ui verb (unknown verb = instant exit) and silent
-; Run failures. both fixed: go exe has ui, failures dialog.
+; dying" were Run launching a ui verb the exe didn't have
+; (unknown verb = instant exit) and silent Run failures.
+; go gui froze dec 13 2026 and was retired; ui popups now
+; launch laplaya-wpf.exe (single-instance forwards intent).
 #Requires AutoHotkey v2.0
 #SingleInstance Force
 Persistent(true)
@@ -43,14 +44,16 @@ Drive(cmd, args := "") {
 }
 
 Ui(arg := "") {
-    global Exe
+    ; wpf client beside daemon exe; second launch forwards
+    ; --search/--cheatsheet intent to running instance.
+    wpf := RegExReplace(Exe, "laplaya\.exe$", "laplaya-wpf.exe")
     try {
-        ; second launch signals the running bar (single-instance
-        ; control port) instead of spawning a dying duplicate
-        Run('"' Exe '" ui' (arg ? " " arg : ""), , "Hide")
+        if !FileExist(wpf)
+            throw Error("laplaya-wpf.exe not found beside laplaya.exe")
+        Run('"' wpf '"' (arg ? " " arg : ""), , "Hide")
     } catch as e {
         Log("ui " arg " failed: " e.Message)
-        MsgBox("could not run laplaya.exe ui: " e.Message, "la.playa keys", 0x10)
+        MsgBox("could not run laplaya-wpf.exe: " e.Message, "la.playa keys", 0x10)
     }
 }
 
@@ -69,7 +72,7 @@ Ui(arg := "") {
 ^!#Left::Drive("prev")
 ^!#m::Drive("mute")
 
-; ui popups via the go bar (signals running instance)
+; ui popups via wpf bar (signals running instance)
 ^#NumpadEnter::Ui("--search")
 ^!#f::Ui("--search")
 ^!/::Ui("--cheatsheet")

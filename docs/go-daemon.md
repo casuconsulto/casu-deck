@@ -52,13 +52,15 @@ oto/v3 + hajimehoshi/go-mp3, over malgo (miniaudio bindings):
 - tui: bubbletea reactive full-screen (alt screen, raw keys,
   now/queue/search/eq/auth panes), same local protocol.
 - driver cli: same verbs + `health`.
-- gui: go native win32 bar (internal/gui, syscall, no cgo):
-  anchored bottom-right, alt-drag edge snap, transport/volume/
-  find/search popup/eq panel/cheat popup/tray, global hotkeys
-  in-process (ctrl+alt+/ cheat sheet), single-instance control
-  port signals running bar. fyne (cgo+gl, slow), giu (cgo
-  imgui), gio (no window position/topmost), wails (webview
-  heavy) evaluated and rejected. rust egui bar retired.
+- gui: NOT go. native win32 bar (internal/gui) froze on oz's
+  machine dec 13 2026 (auth prompt unsubmittable, main window
+  locked on launch); archived old/go-gui/. oz ruled go daemon
+  only, interface c# wpf (`wpf/`, artifact laplaya-wpf) for
+  pretty custom styling headroom. protocol is the seam.
+- daemon verbs: no args = headless daemon; `reset-auth`,
+  `config-path`, `status`, `stop-daemon` driver verbs;
+  set-token/reload-config/shutdown protocol verbs so wpf
+  options can re-auth/reset without daemon restart.
 
 ## build
 

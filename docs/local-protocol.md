@@ -27,6 +27,9 @@ request: `{"cmd": "<verb>", "args": { ... }}`
 | queue | `{"track_id": id, "next": bool}` | append or insert-next |
 | eq | eqV2 state object | live biquad chain, persisted |
 | crossfade | `{"on": bool, "secs": 0-12}` | persisted |
+| set-token | `{"token": "..."}` | live auth update/clear, persisted, no restart |
+| reload-config | | re-read ini api base/token |
+| shutdown | | daemon exits cleanly |
 
 eqV2: `{"v":2,"on":true,"mode":"graphic","gain":0,
 "graphic":{"count":10,"gains":[db,...]},
@@ -44,8 +47,11 @@ no status verb on the socket (yet).
 ## driver cli (helper script)
 
 `laplaya.exe command <verb> [json]`, `play <id>`, `queue <id>`,
-`now`, `search <q>`, `auth`, `daemon-check`, `eq '<json>'`,
-`crossfade '<json>'`. json stdout, exit 2 = unauthorized.
+`now`, `search <q>`, `auth`, `reset-auth`, `auth-status`,
+`config-path`, `status`, `stop-daemon`, `health`, `daemon-check`,
+`eq '<json>'`, `crossfade '<json>'`. json stdout, exit 2 =
+unauthorized. no args = daemon headless; `ui` is retired (go gui
+froze dec 13 2026) -- interface is the c# wpf client `wpf/`.
 ahk (ahk/laplaya-keys.ahk) only routes keybinds to this.
 
 ## server api

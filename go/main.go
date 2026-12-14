@@ -1,6 +1,7 @@
-// laplaya -- go daemon + clients. no args = gui bar on windows
-// (spawns daemon), tui elsewhere; daemon|ui|tui|driver verbs.
-// gui is native win32 (internal/gui), rust egui bar retired.
+// laplaya -- go daemon only (oz dec 13 2026: go gui froze,
+// interface is c# wpf in wpf/). no args / double-click = daemon
+// headless foreground, status file + log beside exe; tui verb
+// spawns daemon + terminal client; rest are driver verbs.
 package main
 
 import (
@@ -13,20 +14,15 @@ import (
 	"laplaya/internal/config"
 	"laplaya/internal/daemon"
 	"laplaya/internal/driver"
-	"laplaya/internal/gui"
-	"runtime"
 	"laplaya/internal/tui"
 )
 
 func route(args []string) string {
 	if len(args) == 0 {
-		if runtime.GOOS == "windows" {
-			return "ui"
-		}
-		return "tui"
+		return "daemon"
 	}
 	switch args[0] {
-	case "daemon", "tui", "ui":
+	case "daemon", "tui":
 		return args[0]
 	default:
 		return "driver"
@@ -34,7 +30,8 @@ func route(args []string) string {
 }
 
 // subArgs returns args after the verb; empty when invoked with no
-// args at all (windows double-click routes to ui with args == []).
+// args at all (windows double-click). regression dec 13 2026:
+// args[1:] on empty args panicked slice bounds [1:0].
 func subArgs(args []string) []string {
 	if len(args) == 0 {
 		return nil
@@ -43,7 +40,6 @@ func subArgs(args []string) []string {
 }
 
 func spawnDaemon(cfg *config.Config) {
-	// already running?
 	if driver.SendLocal(cfg, "daemon-check-noop", map[string]any{}) {
 		return
 	}
@@ -69,13 +65,17 @@ func main() {
 	code := 0
 	switch route(args) {
 	case "daemon":
+		fmt.Fprintf(os.Stderr, "laplaya daemon (headless). status: %s  log: %s  config: %s\n",
+			filepath.Join(cfg.CacheDir, "laplaya-status.json"),
+			filepath.Join(cfg.CacheDir, "laplaya-daemon.log"),
+			cfg.IniPath())
+		if cfg.Token == "" {
+			fmt.Fprintln(os.Stderr, "no auth token yet: run `laplaya auth`, or use the wpf client options dialogue")
+		}
 		code = daemon.Run(cfg)
 	case "tui":
 		spawnDaemon(cfg)
 		code = tui.Run(cfg)
-	case "ui":
-		spawnDaemon(cfg)
-		code = gui.Run(cfg, subArgs(args))
 	default:
 		code = driver.Run(cfg, args)
 	}

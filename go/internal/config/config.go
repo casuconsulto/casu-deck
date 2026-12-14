@@ -123,6 +123,19 @@ func Load() *Config {
 	}
 }
 
+// IniPath: where laplaya-remote.ini lives (beside exe / LAPLAYA_DIR).
+func (c *Config) IniPath() string {
+	return filepath.Join(c.Dir, "laplaya-remote.ini")
+}
+
+func (c *Config) StatusPath() string {
+	return filepath.Join(c.CacheDir, "laplaya-status.json")
+}
+
+func (c *Config) LogPath() string {
+	return filepath.Join(c.CacheDir, "laplaya-daemon.log")
+}
+
 func (c *Config) IniValue(section, key string) string {
 	return c.ini[[2]string{section, key}]
 }

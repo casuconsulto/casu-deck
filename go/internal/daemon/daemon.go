@@ -293,7 +293,13 @@ func Run(cfg *config.Config) int {
 	for {
 		select {
 		case c := <-cmds:
-			apply(cfg, st, mixer, c)
+			if apply(cfg, st, mixer, c) {
+				Log(cfg, "daemon shutdown via local protocol")
+				mixer.SetPlaying(false)
+				st.playing = false
+				writeStatus(cfg, st)
+				return 0
+			}
 		default:
 		}
 		now := time.Now()
@@ -427,7 +433,8 @@ func playIndex(cfg *config.Config, st *state, mixer *audio.Mixer, i int) {
 	writeStatus(cfg, st)
 }
 
-func apply(cfg *config.Config, st *state, mixer *audio.Mixer, c Cmd) {
+// apply returns true when daemon should exit (shutdown verb).
+func apply(cfg *config.Config, st *state, mixer *audio.Mixer, c Cmd) bool {
 	var a map[string]any
 	_ = json.Unmarshal(c.Args, &a)
 	if a == nil {
@@ -436,6 +443,27 @@ func apply(cfg *config.Config, st *state, mixer *audio.Mixer, c Cmd) {
 	num := func(k string) (float64, bool) { v, ok := a[k].(float64); return v, ok }
 	boolean := func(k string) (bool, bool) { v, ok := a[k].(bool); return v, ok }
 	switch c.Cmd {
+	case "shutdown":
+		writeStatus(cfg, st)
+		return true
+	case "set-token":
+		// wpf options re-auth / reset-auth without daemon restart.
+		tok, _ := a["token"].(string)
+		cfg.Token = tok
+		cfg.WriteINI("auth", "token", tok)
+		if tok == "" {
+			Log(cfg, "auth token cleared via local protocol")
+		} else {
+			Log(cfg, "auth token updated via local protocol")
+		}
+	case "reload-config":
+		// pick up ini edits (api base etc) without restart.
+		fresh := config.Load()
+		cfg.API, cfg.Base = fresh.API, fresh.Base
+		if fresh.Token != "" {
+			cfg.Token = fresh.Token
+		}
+		Log(cfg, "config reloaded, api "+cfg.API)
 	case "play":
 		st.playing = true
 		mixer.SetPlaying(true)
@@ -554,4 +582,5 @@ func apply(cfg *config.Config, st *state, mixer *audio.Mixer, c Cmd) {
 		}
 	}
 	writeStatus(cfg, st)
+	return false
 }

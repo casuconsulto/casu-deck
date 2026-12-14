@@ -62,11 +62,53 @@ func Run(cfg *config.Config, args []string) int {
 		if status == 200 {
 			if token, ok := data["token"].(string); ok {
 				cfg.WriteINI("auth", "token", token)
-				out(map[string]any{"ok": true})
+				cfg.Token = token
+				live := SendLocal(cfg, "set-token", map[string]any{"token": token})
+				out(map[string]any{"ok": true, "daemon_notified": live})
 				return 0
 			}
 		}
 		out(map[string]any{"ok": false, "status": status, "url": cfg.API + "/auth"})
+		return 2
+	case "reset-auth":
+		// clear saved token; live daemon drops it too, no restart.
+		cfg.WriteINI("auth", "token", "")
+		was := cfg.Token != ""
+		cfg.Token = ""
+		live := SendLocal(cfg, "set-token", map[string]any{"token": ""})
+		out(map[string]any{"ok": true, "had_token": was, "daemon_notified": live,
+			"config": cfg.IniPath()})
+		return 0
+	case "config-path":
+		out(map[string]any{"ok": true, "config": cfg.IniPath(),
+			"dir": cfg.Dir, "cache_dir": cfg.CacheDir,
+			"status": cfg.StatusPath(), "log": cfg.LogPath(),
+			"api_base": cfg.API, "player_base": cfg.Base,
+			"control_port": cfg.ControlPort, "has_token": cfg.Token != ""})
+		return 0
+	case "status":
+		st := Status(cfg)
+		fresh := false
+		if fi, err := os.Stat(cfg.StatusPath()); err == nil {
+			fresh = time.Since(fi.ModTime()) < 10*time.Second
+		}
+		st["daemon_fresh"] = fresh
+		st["config"] = cfg.IniPath()
+		st["log"] = cfg.LogPath()
+		out(st)
+		if fresh {
+			return 0
+		}
+		return 1
+	case "stop-daemon":
+		ok := SendLocal(cfg, "shutdown", map[string]any{})
+		out(map[string]any{"ok": ok})
+		if ok {
+			return 0
+		}
+		return 1
+	case "ui":
+		fmt.Fprintln(os.Stderr, "go gui retired dec 13 2026 (froze); interface is the c# wpf client (laplaya-wpf.exe), go binary is daemon only")
 		return 2
 	case "auth-status":
 		out(map[string]any{"ok": cfg.Token != "", "api_base": cfg.API})
@@ -144,7 +186,7 @@ func Run(cfg *config.Config, args []string) int {
 		out(map[string]any{"ok": true, "results": results})
 		return 0
 	default:
-		fmt.Fprintln(os.Stderr, "laplaya daemon|tui|auth|auth-status|health|now|command <cmd> [json]|play <id>|queue <id>|search <q>|daemon-check|eq '<json>'|crossfade '<json>'")
+		fmt.Fprintln(os.Stderr, "laplaya daemon|tui|auth|reset-auth|auth-status|config-path|status|stop-daemon|health|now|command <cmd> [json]|play <id>|queue <id>|search <q>|daemon-check|eq '<json>'|crossfade '<json>'  (gui: laplaya-wpf.exe)")
 		return 2
 	}
 }
