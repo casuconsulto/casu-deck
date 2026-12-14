@@ -64,13 +64,24 @@ func (rt *runtime) replaceQueue(tracks []player.Track, name string, play bool, s
 	if len(tracks) > maxQueue {
 		tracks = tracks[:maxQueue]
 	}
-	st.queue = tracks
-	st.queueName = name
 	if len(tracks) == 0 {
+		// never publish an empty queue over a live one during
+		// a transition (oz dec 14 flicker): a playlist whose
+		// ids all missed the library, an empty build, etc.
+		// keep the current queue playing and say why.
+		if len(st.queue) > 0 {
+			rt.setMessage("queue load produced no tracks (" + name +
+				") -- keeping current queue")
+			return
+		}
+		st.queue = tracks
+		st.queueName = name
 		st.index = -1
 		rt.setMessage("queue empty: " + name)
 		return
 	}
+	st.queue = tracks
+	st.queueName = name
 	if start < 0 || start >= len(tracks) {
 		start = 0
 	}

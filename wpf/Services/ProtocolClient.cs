@@ -24,8 +24,10 @@ namespace LaplayaWpf.Services
             _log = log;
         }
 
+        // quiet: status polls run ~1/s; a down daemon must not
+        // log-spam (the bar already shows daemon offline).
         public async Task<Protocol.Response> SendAsync(string cmd, JsonObject? args = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default, bool quiet = false)
         {
             int port = _port();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -46,21 +48,21 @@ namespace LaplayaWpf.Services
                 var response = await reader.ReadLineAsync(timeout.Token)
                     .ConfigureAwait(false);
                 var parsed = Protocol.ParseResponse(response);
-                if (!parsed.Ok)
+                if (!parsed.Ok && !quiet)
                     _log.Write("protocol " + cmd + " -> " + parsed.Error);
                 return parsed;
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
                 var msg = "daemon timeout on 127.0.0.1:" + port + " (" + cmd + ")";
-                _log.Write(msg);
+                if (!quiet) _log.Write(msg);
                 return new Protocol.Response { Ok = false, Error = msg };
             }
             catch (Exception ex) when (ex is SocketException || ex is IOException)
             {
                 var msg = "daemon unreachable on 127.0.0.1:" + port +
                     " (" + cmd + "): " + ex.Message;
-                _log.Write(msg);
+                if (!quiet) _log.Write(msg);
                 return new Protocol.Response { Ok = false, Error = msg };
             }
         }

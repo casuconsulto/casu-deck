@@ -28,6 +28,7 @@ namespace LaplayaWpf
         private LibraryWindow? _libraryWindow;
         private PondWindow? _pondWindow;
         private string _lastDaemonMessage = "";
+        private string _lastAuthState = "";
         private EqWindow? _eqWindow;
         private CheatSheetWindow? _cheat;
         private OptionsWindow? _options;
@@ -254,6 +255,23 @@ namespace LaplayaWpf
                 _lastDaemonMessage = s.Message;
                 ShowInfo(s.Message);
             }
+            if (s != null && s.AuthState != "" &&
+                s.AuthState != _lastAuthState)
+            {
+                var prevAuth = _lastAuthState;
+                _lastAuthState = s.AuthState;
+                if (s.AuthState == "expired")
+                {
+                    _services.Log.Write("auth: daemon reports token " +
+                        "expired (401) -- re-login in options");
+                    ShowError("token expired -- options (ctrl+alt+win+o) " +
+                        "to re-login");
+                }
+                else if (prevAuth == "expired" && s.AuthState == "ok")
+                {
+                    ShowInfo("auth ok -- token accepted");
+                }
+            }
             _updatingFromStatus = true;
             try
             {
@@ -328,7 +346,9 @@ namespace LaplayaWpf
             }
             if (s == null || s.Title == "")
             {
-                SubtitleText.Text = s != null && s.ApiError != ""
+                SubtitleText.Text = s != null && s.AuthState == "expired"
+                    ? "token expired -- options to re-login"
+                    : s != null && s.ApiError != ""
                     ? s.ApiError
                     : "nothing playing · find a track";
                 return;
@@ -340,7 +360,9 @@ namespace LaplayaWpf
                 parts.Add(s.QueuePosition + "/" + s.QueueTotal);
             parts.Add(FormatTime(CurrentPosition()) + " / " +
                 FormatTime(s.Duration));
-            if (s.ApiError != "") parts.Add(s.ApiError);
+            if (s.AuthState == "expired")
+                parts.Add("token expired -- re-login in options");
+            else if (s.ApiError != "") parts.Add(s.ApiError);
             SubtitleText.Text = string.Join(" · ", parts);
         }
 
@@ -438,20 +460,31 @@ namespace LaplayaWpf
             _ = Task.Run(async () =>
             {
                 double current = level;
-                while (true)
+                try
                 {
-                    var error = await _services.SendAsync("volume",
-                        Protocol.VolumeArgs(current));
-                    double? next = null;
-                    await Dispatcher.InvokeAsync(() =>
+                    while (true)
                     {
-                        if (error != "") ShowError(error);
-                        next = _volumePending;
-                        _volumePending = null;
-                        if (next == null) _volumeSendInFlight = false;
-                    });
-                    if (next == null) break;
-                    current = next.Value;
+                        var error = await _services.SendAsync("volume",
+                            Protocol.VolumeArgs(current));
+                        double? next = null;
+                        await Dispatcher.InvokeAsync(() =>
+                        {
+                            if (error != "") ShowError(error);
+                            next = _volumePending;
+                            _volumePending = null;
+                            if (next == null) _volumeSendInFlight = false;
+                        });
+                        if (next == null) break;
+                        current = next.Value;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // never let a volume send die as an unobserved
+                    // task exception (oz dec 14 log paste NRE here)
+                    _services.Log.Error("volume send", ex);
+                    _volumeSendInFlight = false;
+                    _volumePending = null;
                 }
             });
         }

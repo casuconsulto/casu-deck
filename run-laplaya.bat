@@ -5,6 +5,13 @@ rem which starts the daemon behind it.
 rem "run-laplaya.bat hidden" is the startup-shortcut form:
 rem same launch, no console window left hanging around.
 cd /d "%~dp0"
+rem wpf ui + go daemon are the player now (oz dec 13-14). the
+rem ps1 ui/daemon below are retired: the ps1 daemon running
+rem beside the go daemon caused status flicker + 401 spam.
+if exist "%~dp0laplaya-wpf.exe" (
+  start "" "%~dp0laplaya-wpf.exe"
+  exit /b 0
+)
 rem downloaded zips carry mark-of-the-web; without unblocking,
 rem powershell shows a run prompt per script -- in a hidden
 rem console that prompt is invisible and nothing happens.

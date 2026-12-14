@@ -70,6 +70,18 @@ namespace Laplaya.Core
         // not compare counters across boot ids (oz dec 14:
         // queue viewer stopped updating after daemon restarts)
         public string BootId { get; set; } = "";
+        // engine + auth (dec 14 foreign-writer flicker): go
+        // daemon stamps engine="go", boot_id, status_seq. the
+        // retired ps1 daemon stamps none of them (and no queue
+        // array); rust stamps engine="rust" only. a snapshot
+        // with no boot_id and no seq is a legacy foreign writer
+        // once a go snapshot has been seen -- gates ignore it.
+        public string Engine { get; set; } = "";
+        public long Pid { get; set; }
+        // none | unknown | ok | expired (401; re-login prompt)
+        public string AuthState { get; set; } = "";
+        public bool IsLegacyForeign =>
+            BootId == "" && StatusSeq == 0;
         public DateTimeOffset? UpdatedAt { get; set; }
         public List<QueueItem> Queue { get; set; } = new List<QueueItem>();
 
@@ -109,6 +121,9 @@ namespace Laplaya.Core
                     StatusSeq = (long)GetDouble(r, "status_seq"),
                     QueueVersion = (long)GetDouble(r, "queue_version"),
                     BootId = GetString(r, "boot_id"),
+                    Engine = GetString(r, "engine"),
+                    Pid = (long)GetDouble(r, "pid"),
+                    AuthState = GetString(r, "auth_state"),
                 };
                 var upd = GetString(r, "updated_at");
                 if (DateTimeOffset.TryParse(upd, out var dto)) s.UpdatedAt = dto;

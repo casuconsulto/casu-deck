@@ -65,8 +65,25 @@ opts into a background cache).
 message is user-facing feedback (next at end of queue, queue
 loaded, playlist saved) -- clients flash it on change. next/prev
 at the ends never silently replay: they set message instead
-(repeat-one excepted, and it says so). clients poll the file;
-no status verb on the socket (yet). anti-flicker contract:
+(repeat-one excepted, and it says so). canonical status read is
+the protocol `status` verb (same map as the file, socket only
+reaches the daemon holding the control port); the file is a
+fallback at the single canonical cache_dir path. oz dec 14
+2026: a retired ps1 daemon still running beside the go daemon
+wrote empty status over the file ~1/s (queue/now-playing
+flicker) and spammed command poll 401 every 2s with a dead
+token. defenses: wpf polls the socket first; legacy foreign
+snapshots (no boot_id/status_seq) are ignored once a go boot
+is seen; empty-after-track/queue must be explicit state
+(empty/stopped) sustained 5 snapshots over 4s; the daemon
+writes laplaya-daemon.lock (pid/boot/exe) and
+laplaya-daemon.ps1 refuses to start beside laplaya.exe
+(-ForceOld overrides); run-laplaya.bat launches the wpf ui.
+auth_state (none|unknown|ok|expired) rides status: on 401 the
+daemon backs command poll off to 5m for that token and stops
+heartbeating until set-token; wpf prompts re-login in options.
+status transitions (state/title/queue/auth) log one line each.
+anti-flicker contract:
 status_seq increments every write, queue_version increments
 only when queue contents (name+ids, not index) change, and
 boot_id names the daemon process epoch -- seq/version reset

@@ -35,6 +35,8 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void TransientFreshEmptyNeedsConfirmation()
         {
+            // sustained explicit empty: 5 distinct snapshots
+            // spanning >= 4s (dec 14 foreign-writer flicker)
             var gate = new StatusGate();
             var paused = Snap("Arms Dealer", "paused", 100);
             gate.Accept(paused);
@@ -45,8 +47,45 @@ namespace Laplaya.Core.Tests
             Assert.Same(back, gate.Accept(back));
             Assert.Same(back, gate.Accept(Snap("", "empty", 104)));
             Assert.Same(back, gate.Accept(Snap("", "empty", 105)));
-            var cleared = Snap("", "empty", 106);
+            Assert.Same(back, gate.Accept(Snap("", "empty", 106)));
+            Assert.Same(back, gate.Accept(Snap("", "empty", 107)));
+            var cleared = Snap("", "empty", 108);
             Assert.Same(cleared, gate.Accept(cleared));
+        }
+
+        [Fact]
+        public void ForeignLegacyWriterIgnoredOnceGoSeen()
+        {
+            // oz dec 14: retired ps1 daemon wrote empty status
+            // (no boot_id/seq/queue) beside the go daemon.
+            var gate = new StatusGate();
+            var live = Snap("Arms Dealer", "playing", 100);
+            live.BootId = "boot-a";
+            live.StatusSeq = 500;
+            gate.Accept(live);
+            for (int i = 1; i <= 10; i++)
+            {
+                var foreign = Snap("", "", 100 + i);
+                Assert.True(foreign.IsLegacyForeign);
+                Assert.Same(live, gate.Accept(foreign));
+            }
+            // inconsistent empty (playing, no title) never clears
+            var bogus = Snap("", "playing", 200);
+            bogus.BootId = "boot-a";
+            bogus.StatusSeq = 600;
+            Assert.Same(live, gate.Accept(bogus));
+        }
+
+        [Fact]
+        public void ParseEngineAuthPid()
+        {
+            var s = StatusSnapshot.Parse(
+                "{\"engine\":\"go\",\"auth_state\":\"expired\"," +
+                "\"pid\":1234,\"boot_id\":\"b\",\"status_seq\":7}");
+            Assert.Equal("go", s!.Engine);
+            Assert.Equal("expired", s.AuthState);
+            Assert.Equal(1234, s.Pid);
+            Assert.False(s.IsLegacyForeign);
         }
 
         [Fact]

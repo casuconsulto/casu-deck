@@ -31,7 +31,10 @@
                               Checked="Mode_Changed" Unchecked="Mode_Changed" />
                 </StackPanel>
                 <StackPanel x:Name="PresetPanel" Orientation="Horizontal"
-                            HorizontalAlignment="Right" />
+                            HorizontalAlignment="Right" Margin="0,0,44,0" />
+                <Button Content="×" ToolTip="close (esc)" HorizontalAlignment="Right"
+                        VerticalAlignment="Center" MinWidth="34"
+                        Style="{StaticResource ChipButton}" Click="CloseBtn_Click" />
             </Grid>
 
             <!-- parametric: response curve + draggable nodes -->

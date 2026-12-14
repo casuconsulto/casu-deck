@@ -32,6 +32,12 @@ namespace Laplaya.Core
         private static readonly Regex DaemonStamp = new Regex(
             @"^\[(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\]\s?(.*)$",
             RegexOptions.Compiled);
+        // retired ps1 daemon: 2026-12-14 11:09:09 msg (local,
+        // no brackets -- oz dec 14 log paste showed --:--:--
+        // for 2997 lines because this shape never parsed)
+        private static readonly Regex LegacyStamp = new Regex(
+            @"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s+(.*)$",
+            RegexOptions.Compiled);
         // wpf: [2026-12-14 12:01:56] msg (local)
         private static readonly Regex WpfStamp = new Regex(
             @"^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\]\s?(.*)$",
@@ -44,6 +50,7 @@ namespace Laplaya.Core
             "daemon killed", "daemon stopped", "daemon restarted",
             "kill player", "respawn", "backing off respawn",
             "laplaya-wpf starting", "laplaya-wpf exiting",
+            "retired daemon", "status transition:", "auth:",
         };
 
         public static LogLine Parse(string source, string raw)
@@ -57,6 +64,15 @@ namespace Laplaya.Core
                     DateTimeStyles.AssumeUniversal, out var dto))
             {
                 line.At = dto;
+                text = m.Groups[2].Value;
+            }
+            else if ((m = LegacyStamp.Match(text)).Success &&
+                DateTime.TryParseExact(m.Groups[1].Value,
+                    "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var legacy))
+            {
+                line.At = new DateTimeOffset(legacy,
+                    TimeZoneInfo.Local.GetUtcOffset(legacy));
                 text = m.Groups[2].Value;
             }
             else if ((m = WpfStamp.Match(text)).Success &&

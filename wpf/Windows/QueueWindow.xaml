@@ -22,7 +22,10 @@
                 <TextBlock x:Name="TitleText" Text="queue"
                            Style="{StaticResource HeadingText}" />
                 <TextBlock x:Name="CountText" Style="{StaticResource MutedText}"
-                           HorizontalAlignment="Right" VerticalAlignment="Center" />
+                           HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,44,0" />
+                <Button Content="×" ToolTip="close (esc)" HorizontalAlignment="Right"
+                        VerticalAlignment="Center" MinWidth="34"
+                        Style="{StaticResource ChipButton}" Click="CloseBtn_Click" />
             </Grid>
 
             <!-- virtualized+recycling explicitly: queues run to

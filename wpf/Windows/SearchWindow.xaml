@@ -19,7 +19,10 @@
             <Grid Grid.Row="0" x:Name="Header" Background="Transparent">
                 <TextBlock Text="find" Style="{StaticResource HeadingText}" />
                 <TextBlock x:Name="CountText" Style="{StaticResource MutedText}"
-                           HorizontalAlignment="Right" VerticalAlignment="Center" />
+                           HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,44,0" />
+                <Button Content="×" ToolTip="close (esc)" HorizontalAlignment="Right"
+                        VerticalAlignment="Center" MinWidth="34"
+                        Style="{StaticResource ChipButton}" Click="CloseBtn_Click" />
             </Grid>
 
             <TextBox x:Name="QueryBox" Grid.Row="1" Margin="0,10,0,10"

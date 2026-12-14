@@ -63,6 +63,19 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void ParsesLegacyPs1Stamp()
+        {
+            // oz dec 14 log paste: retired ps1 daemon lines
+            // showed --:--:-- (2997 of them)
+            var l = LogLines.Parse("daemon",
+                "2026-12-14 11:09:09 command poll 401: token expired?");
+            Assert.NotNull(l.At);
+            Assert.Equal("command poll 401: token expired?", l.Text);
+            Assert.Equal("error", l.Level);
+            Assert.StartsWith("11:09:09", l.Display);
+        }
+
+        [Fact]
         public void FilterLevelsAndSearch()
         {
             var boot = LogLines.Parse("daemon",

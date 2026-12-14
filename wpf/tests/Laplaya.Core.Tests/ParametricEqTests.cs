@@ -215,8 +215,31 @@ namespace Laplaya.Core.Tests
         {
             var gate = new QueueGate();
             gate.Accept(Snap(10, 5, 50));
-            var cleared = Snap(11, 6, 0); // daemon bumped version
+            // explicit clear: version advanced + stopped + no title
+            var cleared = Snap(11, 6, 0, "");
+            cleared.State = "stopped";
             Assert.Same(cleared, gate.Accept(cleared));
+            // version-advanced empty still claiming a title is a
+            // transition artifact: held, not an instant clear
+            var gate2 = new QueueGate();
+            var full = Snap(10, 5, 50);
+            gate2.Accept(full);
+            Assert.Same(full, gate2.Accept(Snap(11, 6, 0)));
+        }
+
+        [Fact]
+        public void QueueForeignLegacyWriterIgnored()
+        {
+            var gate = new QueueGate();
+            var live = BootSnap("boot-a", 500, 5, 50, 100);
+            gate.Accept(live);
+            for (int i = 1; i <= 10; i++)
+            {
+                var foreign = Snap(0, 0, 0, "");
+                foreign.UpdatedAt = System.DateTimeOffset.UnixEpoch
+                    .AddSeconds(100 + i);
+                Assert.Same(live, gate.Accept(foreign));
+            }
         }
 
         [Fact]
@@ -263,12 +286,22 @@ namespace Laplaya.Core.Tests
             Assert.Same(oldBoot, gate.Accept(oldBoot));
             var newBoot = BootSnap("boot-b", 3, 1, 12, 200);
             Assert.Same(newBoot, gate.Accept(newBoot));
-            // restarted daemon with an empty queue is a real
-            // clear, not a transient empty
+            // restarted daemon with an empty queue: explicit
+            // empty state, but still sustained (5 snapshots /
+            // 4s) before it clears the view -- a foreign or
+            // transitional empty must not win instantly
             var gate2 = new QueueGate();
-            gate2.Accept(BootSnap("boot-a", 5000, 40, 326, 100));
-            var empty = BootSnap("boot-b", 1, 1, 0, 200, "");
-            Assert.Same(empty, gate2.Accept(empty));
+            var oldFull = BootSnap("boot-a", 5000, 40, 326, 100);
+            gate2.Accept(oldFull);
+            StatusSnapshot? empty = null;
+            for (int i = 0; i < 5; i++)
+            {
+                empty = BootSnap("boot-b", 1 + i, 1, 0, 200 + i, "");
+                empty.State = "empty";
+                var got = gate2.Accept(empty);
+                if (i < 4) Assert.Same(oldFull, got);
+                else Assert.Same(empty, got);
+            }
             // a stale candidate from the previous boot arriving
             // after the restart is still rejected
             Assert.Same(empty,

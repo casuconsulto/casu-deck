@@ -250,6 +250,8 @@ type state struct {
 	bootReason       string // why this boot (env, spawner-named)
 	bootStartedAt    time.Time
 	exitReason       string // set by shutdown verb / signal
+	authState        string // none | unknown | ok | expired (401)
+	lastPublished    string // status transition signature, log on change
 }
 
 func (st *state) current() *player.Track {
@@ -299,7 +301,16 @@ func queueVersion(st *state) int64 {
 	return st.queueVersion
 }
 
-func writeStatus(cfg *config.Config, st *state) {
+// statusSnapshot builds the status map shared by the status
+// file and the protocol `status` verb. the verb is the
+// canonical read path (oz dec 14 flicker, round 3): a retired
+// ps1 daemon was still running beside the go daemon, writing
+// the same laplaya-status.json empty ~1/s and polling the api
+// with a dead token every 2s. file polls alternated between
+// two writers; socket polls can only ever reach the daemon
+// holding the control port. the file stays as a fallback /
+// driver surface, single canonical path cache_dir.
+func statusSnapshot(cfg *config.Config, st *state) map[string]any {
 	t := st.current()
 	title, artist, id := "", "", ""
 	if t != nil {
@@ -323,7 +334,6 @@ func writeStatus(cfg *config.Config, st *state) {
 		st.bootID = fmt.Sprintf("%d-%d", time.Now().UnixMilli(), os.Getpid())
 	}
 	st.queueVersion = queueVersion(st)
-	st.statusSeq++
 	q := []map[string]any{}
 	for i, tr := range st.queue {
 		if i >= 1000 {
@@ -348,6 +358,7 @@ func writeStatus(cfg *config.Config, st *state) {
 		"uptime_secs": int64(time.Since(st.bootStartedAt).Seconds()),
 		"message":     st.message, "message_at": st.messageAt,
 		"api_base": cfg.API, "api_error": st.apiError,
+		"auth_state": authStateOf(cfg, st),
 		"phase": st.phase, "health": st.health,
 		"audio_error": st.audioError, "has_token": cfg.Token != "",
 		"library_tracks": len(st.library), "library_loading": st.libraryLoading,
@@ -360,12 +371,80 @@ func writeStatus(cfg *config.Config, st *state) {
 		"stream_kind":   st.streamKind,
 		"updated_at":    time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
 	}
+	return status
+}
+
+// authStateOf: none (no token) | unknown (token, api not yet
+// answered) | ok | expired (401 seen; poll/heartbeat back way
+// off until set-token). surfaced so wpf can prompt re-login
+// instead of the user reading 401 spam in the log.
+func authStateOf(cfg *config.Config, st *state) string {
+	if cfg.Token == "" {
+		return "none"
+	}
+	if st.authState == "" {
+		return "unknown"
+	}
+	return st.authState
+}
+
+func writeStatus(cfg *config.Config, st *state) {
+	st.statusSeq++
+	status := statusSnapshot(cfg, st)
+	// transition log: one line when what the ui shows actually
+	// changes (state/title/queue), never per-second. makes
+	// "queue cleared / nothing playing" attributable in the
+	// merged log viewer instead of guesswork.
+	sig := fmt.Sprintf("%s|%s|%d|%d|%s", status["state"],
+		status["title"], len(st.queue), st.index, authStateOf(cfg, st))
+	if sig != st.lastPublished {
+		if st.lastPublished != "" {
+			Log(cfg, fmt.Sprintf("status transition: state=%s title=%q queue=%d index=%d auth=%s loading=%v",
+				status["state"], status["title"], len(st.queue),
+				st.index, authStateOf(cfg, st), st.loading))
+		}
+		st.lastPublished = sig
+	}
 	b, _ := json.Marshal(status)
 	path := filepath.Join(cfg.CacheDir, "laplaya-status.json")
 	if err := writeFileAtomic(path, b); err != nil &&
 		time.Since(lastStatusWriteErrLog) > time.Minute {
 		lastStatusWriteErrLog = time.Now()
 		Log(cfg, "status write failed (keeping previous status file): "+err.Error())
+	}
+}
+
+// daemon lock marker: cache_dir/laplaya-daemon.lock names the
+// one live status writer (pid/boot/exe). the retired ps1
+// daemon checks it and refuses to start beside the go daemon
+// (oz dec 14: it ran for hours writing empty status + 401
+// spam into the same files). stale locks are overwritten --
+// the control port bind above is the real single-instance
+// guarantee for go daemons.
+func daemonLockPath(cfg *config.Config) string {
+	return filepath.Join(cfg.CacheDir, "laplaya-daemon.lock")
+}
+
+func writeDaemonLock(cfg *config.Config, st *state) {
+	exe, _ := os.Executable()
+	b, _ := json.Marshal(map[string]any{
+		"pid": os.Getpid(), "boot_id": st.bootID, "exe": exe,
+		"engine": "go",
+		"started_at": st.bootStartedAt.UTC().Format("2006-01-02T15:04:05.000Z"),
+	})
+	if err := writeFileAtomic(daemonLockPath(cfg), b); err != nil {
+		Log(cfg, "daemon lock write failed: "+err.Error())
+	}
+}
+
+func removeDaemonLock(cfg *config.Config, st *state) {
+	b, err := os.ReadFile(daemonLockPath(cfg))
+	if err != nil {
+		return
+	}
+	var lock map[string]any
+	if json.Unmarshal(b, &lock) == nil && lock["boot_id"] == st.bootID {
+		_ = os.Remove(daemonLockPath(cfg))
 	}
 }
 
@@ -500,8 +579,9 @@ func (rt *runtime) requestLibrary() {
 func (rt *runtime) requestHeartbeat() {
 	st, cfg := rt.st, rt.cfg
 	t := st.current()
-	if t == nil || cfg.Token == "" || st.heartbeatPending {
-		return
+	if t == nil || cfg.Token == "" || st.heartbeatPending ||
+		st.authState == "expired" {
+		return // 401: quiet until re-login (set-token)
 	}
 	st.heartbeatPending = true
 	snap := rt.snap.Load()
@@ -538,12 +618,23 @@ func (rt *runtime) requestPlayCount(t *player.Track) {
 // pollLoop: api command poll target=desktop. own goroutine,
 // bounded api timeout, backoff on failure/401 (invalid token
 // used to retry+log every poll_ms forever).
+// auth401Backoff: a 401 will not fix itself -- the token is
+// dead until the user re-logs in. poll at most this often
+// while the same token keeps 401ing (oz dec 14: a retired
+// daemon spammed command poll 401 every 2s for hours; the go
+// daemon must never do that even with an expired token).
+// set-token changes the token and polling resumes at once.
+const auth401Backoff = 5 * time.Minute
+
 func (rt *runtime) pollLoop() {
 	failures := 0
+	expiredToken := ""
 	for {
 		cfg := rt.snap.Load()
 		delay := time.Duration(cfg.PollMS) * time.Millisecond
-		if cfg.Token != "" {
+		if cfg.Token != "" && cfg.Token == expiredToken {
+			delay = auth401Backoff
+		} else if cfg.Token != "" {
 			q := url.Values{
 				"oztoken": {cfg.Token}, "sid": {cfg.SessionID},
 				"class": {cfg.SessionClass}, "label": {cfg.SessionLabel},
@@ -556,14 +647,28 @@ func (rt *runtime) pollLoop() {
 					fmt.Sprintf("command poll failed (%d in a row, backing off): %v", failures, err))
 			case status == 401:
 				failures++
+				expiredToken = cfg.Token
+				select {
+				case rt.events <- event{kind: "auth", status: 401}:
+				case <-rt.done:
+					return
+				}
 				apiFailures.fail(cfg, "command poll",
-					fmt.Sprintf("command poll 401 GET %s/command: token expired? (backing off, %d in a row)", cfg.API, failures))
+					fmt.Sprintf("command poll 401 GET %s/command: token expired -- re-login in wpf options; polling backs off to %s until the token changes", cfg.API, auth401Backoff))
 			case status >= 500:
 				failures++
 				apiFailures.fail(cfg, "command poll",
 					fmt.Sprintf("command poll %d GET %s/command (backing off, %d in a row)", status, cfg.API, failures))
 			default:
 				failures = 0
+				if expiredToken != "" {
+					expiredToken = ""
+					select {
+					case rt.events <- event{kind: "auth", status: 200}:
+					case <-rt.done:
+						return
+					}
+				}
 				apiFailures.ok(cfg, "command poll")
 				if arr, ok := data["cmds"].([]any); ok {
 					for _, item := range arr {
@@ -581,11 +686,31 @@ func (rt *runtime) pollLoop() {
 				}
 			}
 			delay = pollDelay(delay, failures)
+			if expiredToken != "" && delay < auth401Backoff {
+				delay = auth401Backoff
+			}
 		}
-		select {
-		case <-time.After(delay):
-		case <-rt.done:
-			return
+		// sleep in slices while auth-expired so a set-token
+		// (re-login) resumes polling within seconds, not
+		// after the full 5m backoff.
+		deadline := time.Now().Add(delay)
+		for {
+			wait := time.Until(deadline)
+			if wait <= 0 {
+				break
+			}
+			if expiredToken != "" && wait > 5*time.Second {
+				wait = 5 * time.Second
+			}
+			select {
+			case <-time.After(wait):
+			case <-rt.done:
+				return
+			}
+			if expiredToken != "" &&
+				rt.snap.Load().Token != expiredToken {
+				break
+			}
 		}
 	}
 }
@@ -619,6 +744,8 @@ func Run(cfg *config.Config) (code int) {
 	}
 	defer ln.Close()
 	rt.recordBoot()
+	writeDaemonLock(cfg, st)
+	defer removeDaemonLock(cfg, st)
 	rt.guard("local-protocol", func() { ServeLocal(ln, rt.cmds) })
 	// ctrl+c / SIGTERM: clean marked exit, not a vanish.
 	sigCh := make(chan os.Signal, 1)
@@ -778,6 +905,18 @@ func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *ti
 func (rt *runtime) handleEvent(ev event) {
 	cfg, st := rt.cfg, rt.st
 	switch ev.kind {
+	case "auth":
+		if ev.status == 401 {
+			if st.authState != "expired" {
+				st.authState = "expired"
+				st.apiError = "token expired -- re-login in wpf options (auth)"
+				Log(cfg, "auth: token expired (401); poll/heartbeat quiet until set-token")
+			}
+		} else if st.authState == "expired" {
+			st.authState = "ok"
+			st.apiError = ""
+			Log(cfg, "auth: token accepted again")
+		}
 	case "health":
 		if ev.err != nil {
 			st.health = "error"
@@ -813,7 +952,8 @@ func (rt *runtime) handleEvent(ev event) {
 			st.apiError = ev.err.Error()
 			apiFailures.fail(cfg, "heartbeat", "heartbeat failed: "+ev.err.Error())
 		case ev.status == 401:
-			st.apiError = "heartbeat 401: token expired?"
+			st.authState = "expired"
+			st.apiError = "token expired -- re-login in wpf options (auth)"
 			apiFailures.fail(cfg, "heartbeat",
 				fmt.Sprintf("heartbeat rejected (401) POST %s/now: token expired?", cfg.API))
 		case ev.status != 200:
@@ -821,6 +961,7 @@ func (rt *runtime) handleEvent(ev event) {
 				fmt.Sprintf("heartbeat rejected (%d) POST %s/now", ev.status, cfg.API))
 		default:
 			st.apiError = ""
+			st.authState = "ok"
 			apiFailures.ok(cfg, "heartbeat")
 		}
 	case "playcount":
@@ -1021,6 +1162,12 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 	num := func(k string) (float64, bool) { v, ok := a[k].(float64); return v, ok }
 	boolean := func(k string) (bool, bool) { v, ok := a[k].(bool); return v, ok }
 	switch c.Cmd {
+	case "status":
+		// canonical status read (socket, not the contested
+		// file). no writeStatus: polls must not churn seq.
+		return false, statusSnapshot(cfg, st)
+	case "daemon-check-noop":
+		return false, nil
 	case "shutdown":
 		if r, ok := a["reason"].(string); ok && r != "" {
 			st.exitReason = "protocol-shutdown:" + r
@@ -1031,6 +1178,8 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 		// wpf options re-auth / reset-auth without daemon restart.
 		tok, _ := a["token"].(string)
 		cfg.Token = tok
+		st.authState = ""
+		st.apiError = ""
 		cfg.WriteINI("auth", "token", tok)
 		rt.publishSnap()
 		if tok == "" {
@@ -1043,8 +1192,10 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 		// pick up ini edits (api base etc) without restart.
 		fresh := config.Load()
 		cfg.API, cfg.Base = fresh.API, fresh.Base
-		if fresh.Token != "" {
+		if fresh.Token != "" && fresh.Token != cfg.Token {
 			cfg.Token = fresh.Token
+			st.authState = ""
+			st.apiError = ""
 		}
 		rt.publishSnap()
 		Log(cfg, "config reloaded, api "+cfg.API)

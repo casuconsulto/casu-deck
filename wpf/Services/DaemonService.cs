@@ -60,48 +60,76 @@ namespace LaplayaWpf.Services
         public string StatusFilePath =>
             Path.Combine(_ini.Current.CacheDir, "laplaya-status.json");
 
-        // status file may live in cache_dir or beside the daemon exe
-        public string[] StatusFileCandidates()
-        {
-            var daemonDir = Path.GetDirectoryName(ResolveDaemonPath()) ?? _ini.BaseDir;
-            return new[]
-            {
-                StatusFilePath,
-                Path.Combine(daemonDir, "laplaya-status.json"),
-                Path.Combine(_ini.BaseDir, "laplaya-status.json"),
-            };
-        }
+        // canonical status read (oz dec 14 flicker round 3):
+        // the protocol `status` verb first -- socket polls can
+        // only reach the daemon holding the control port. the
+        // status FILE is a fallback at exactly one canonical
+        // path (cache_dir); beside-exe candidates are gone,
+        // they were stale-shadow bait. a retired ps1 daemon
+        // was still writing that file empty ~1/s (and 401-
+        // spamming the api with a dead token): if the file
+        // shows a legacy foreign snapshot (no boot_id/seq)
+        // while the socket daemon is up, say so in the log,
+        // throttled, with the kill instructions.
+        private DateTime _lastForeignWarn = DateTime.MinValue;
 
         public async Task<StatusSnapshot?> ReadStatusAsync()
         {
-            // freshest candidate wins (oz dec 13 flicker: first-
-            // parseable let a stale empty status file beside the
-            // exe shadow the live cache_dir one whenever a read
-            // raced the daemon's atomic rename). FileShare.Delete
-            // so our open never blocks that rename on windows.
-            var found = new System.Collections.Generic.List<StatusSnapshot?>();
-            var seen = new System.Collections.Generic.HashSet<string>(
-                StringComparer.OrdinalIgnoreCase);
-            foreach (var path in StatusFileCandidates())
+            var resp = await _protocol.SendAsync("status", quiet: true)
+                .ConfigureAwait(false);
+            if (resp.Ok)
             {
-                if (!seen.Add(path)) continue;
-                try
-                {
-                    if (!File.Exists(path)) continue;
-                    using var fs = new FileStream(path, FileMode.Open,
-                        FileAccess.Read,
-                        FileShare.ReadWrite | FileShare.Delete);
-                    using var reader = new StreamReader(fs);
-                    var text = await reader.ReadToEndAsync()
-                        .ConfigureAwait(false);
-                    found.Add(StatusSnapshot.Parse(text));
-                }
-                catch (Exception ex)
-                {
-                    _log.Write("status read failed " + path + ": " + ex.Message);
-                }
+                var snap = StatusSnapshot.Parse(resp.Raw);
+                if (snap != null && snap.BootId != "")
+                    return snap;
+                // older go daemon without the status verb answers
+                // plain {"ok":true}: fall through to the file
             }
-            return StatusSelection.Freshest(found);
+            return await ReadStatusFileAsync().ConfigureAwait(false);
+        }
+
+        private async Task<StatusSnapshot?> ReadStatusFileAsync()
+        {
+            try
+            {
+                var path = StatusFilePath;
+                if (!File.Exists(path)) return null;
+                string text;
+                using (var fs = new FileStream(path, FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete))
+                using (var reader = new StreamReader(fs))
+                {
+                    text = await reader.ReadToEndAsync()
+                        .ConfigureAwait(false);
+                }
+                var snap = StatusSnapshot.Parse(text);
+                if (snap != null && snap.IsLegacyForeign &&
+                    snap.UpdatedAt != null &&
+                    DateTimeOffset.Now - snap.UpdatedAt.Value <
+                        TimeSpan.FromSeconds(10) &&
+                    DateTime.Now - _lastForeignWarn >
+                        TimeSpan.FromMinutes(5))
+                {
+                    _lastForeignWarn = DateTime.Now;
+                    _log.Write("WARNING: status file is being written " +
+                        "by a retired daemon (no boot_id/seq -- ps1 or " +
+                        "rust era). it clears the queue/now-playing " +
+                        "display and may spam api 401s. kill it: task " +
+                        "manager > powershell.exe running " +
+                        "laplaya-daemon.ps1 (or laplaya-ui.ps1), and " +
+                        "remove any startup shortcut to " +
+                        "run-laplaya.bat/laplaya-ui.ps1. the go daemon " +
+                        "is the only supported daemon now.");
+                }
+                return snap;
+            }
+            catch (Exception ex)
+            {
+                _log.Write("status read failed " + StatusFilePath +
+                    ": " + ex.Message);
+                return null;
+            }
         }
 
         public Task<bool> ProbeAsync() => _protocol.ProbeAsync();

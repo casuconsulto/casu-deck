@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Laplaya.Core;
 using LaplayaWpf.Services;
@@ -88,10 +89,21 @@ namespace LaplayaWpf.Windows
                 var fresh = await Task.Run(ReadNewLines)
                     .ConfigureAwait(true);
                 if (fresh.Count == 0) { UpdateCount(); return; }
+                // append-only incremental (oz dec 14: every new
+                // line clobbered selection -- RebuildVisible
+                // cleared the ObservableCollection each poll).
+                // new lines append; selection and scroll are
+                // untouched unless follow-tail is on.
                 _all.AddRange(fresh);
                 if (_all.Count > MaxLines)
-                    _all.RemoveRange(0, _all.Count - MaxLines);
-                RebuildVisible();
+                {
+                    int drop = _all.Count - MaxLines;
+                    var dropped = _all.GetRange(0, drop);
+                    _all.RemoveRange(0, drop);
+                    foreach (var line in dropped)
+                        _visible.Remove(line);
+                }
+                AppendVisible(fresh);
             }
             catch (Exception ex)
             {
@@ -154,17 +166,64 @@ namespace LaplayaWpf.Windows
         private string LevelFilter =>
             (LevelBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "all";
 
+        // live tail: append matching fresh lines only. never
+        // Clear() here -- that destroys selection + scroll.
+        private void AppendVisible(List<LogLine> fresh)
+        {
+            var search = SearchBox?.Text ?? "";
+            var level = LevelFilter;
+            foreach (var line in fresh)
+                if (LogLines.Matches(line, level, search))
+                    _visible.Add(line);
+            UpdateCount();
+            if (FollowCheck?.IsChecked == true && _visible.Count > 0)
+                LogList.ScrollIntoView(_visible[_visible.Count - 1]);
+        }
+
+        // filter/search change only: full rebuild, but the
+        // user's selection and scroll offset survive it.
         private void RebuildVisible()
         {
-            var search = SearchBox.Text;
+            var search = SearchBox?.Text ?? "";
             var level = LevelFilter;
+            var selected = new HashSet<LogLine>(
+                LogList.SelectedItems.Cast<LogLine>());
+            var scroller = FindScroller(LogList);
+            double offset = scroller?.VerticalOffset ?? 0;
             _visible.Clear();
             foreach (var line in LogLines.Merge(_all))
                 if (LogLines.Matches(line, level, search))
                     _visible.Add(line);
+            foreach (var line in _visible)
+                if (selected.Contains(line))
+                    LogList.SelectedItems.Add(line);
             UpdateCount();
-            if (FollowCheck.IsChecked == true && _visible.Count > 0)
+            if (FollowCheck?.IsChecked == true && _visible.Count > 0)
                 LogList.ScrollIntoView(_visible[_visible.Count - 1]);
+            else if (scroller != null && offset > 0)
+            {
+                _ = Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    var sv = FindScroller(LogList);
+                    if (sv != null)
+                        sv.ScrollToVerticalOffset(Math.Min(
+                            offset, sv.ScrollableHeight));
+                }), DispatcherPriority.Loaded);
+            }
+        }
+
+        private static ScrollViewer? FindScroller(
+            DependencyObject root)
+        {
+            if (root == null) return null;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                if (child is ScrollViewer sv) return sv;
+                var found = FindScroller(child);
+                if (found != null) return found;
+            }
+            return null;
         }
 
         private void UpdateCount()
@@ -204,6 +263,9 @@ namespace LaplayaWpf.Windows
                 StatusText.Text = "copy failed: " + ex.Message;
             }
         }
+
+        private void CloseBtn_Click(object sender, RoutedEventArgs e) =>
+            Close();
 
         private void PauseBtn_Click(object sender, RoutedEventArgs e)
         {

@@ -9,25 +9,36 @@ namespace Laplaya.Core
     // flicker, plus the queue window rebuilt ItemsSource on
     // every 1s poll. rules:
     //  - null / older status_seq / older queue_version: ignore
-    //  - empty queue after non-empty only lands when the daemon
-    //    queue_version advanced (a real clear/load) or after
-    //    EmptyConfirmations distinct advancing snapshots
-    //    (older daemons without versions)
+    //  - empty queue after non-empty lands immediately only
+    //    on an explicit clear (queue_version advanced + state
+    //    stopped/empty + no title); every other empty must
+    //    sustain EmptyConfirmations snapshots over EmptySpan
+    //  - legacy foreign snapshots ignored once a go boot seen
     //  - Signature() tells the view whether rows actually
     //    changed, so unchanged polls never rebuild the list
     public sealed class QueueGate
     {
-        public const int EmptyConfirmations = 3;
+        public const int EmptyConfirmations = 5;
+        public static readonly TimeSpan EmptySpan =
+            TimeSpan.FromSeconds(4);
 
         private StatusSnapshot? _current;
         private int _emptyStreak;
         private long _lastEmptySeq = -1;
+        private DateTimeOffset? _firstEmptyAt;
+        private DateTimeOffset? _lastEmptyAt;
 
         public StatusSnapshot? Current => _current;
 
         public StatusSnapshot? Accept(StatusSnapshot? next)
         {
             if (next == null) return _current;
+            // foreign legacy writer: see StatusGate (dec 14
+            // retired ps1 daemon wrote queue-less empty status
+            // beside the go daemon and cleared this view).
+            if (_current != null && _current.BootId != "" &&
+                next.IsLegacyForeign)
+                return _current;
             bool restart = _current != null &&
                 StatusEpoch.IsRestart(_current, next);
             if (_current != null && !restart)
@@ -41,25 +52,45 @@ namespace Laplaya.Core
 
             bool clearing = next.Queue.Count == 0 &&
                 _current != null && _current.Queue.Count > 0;
-            bool versionAdvanced = restart || (_current != null &&
+            // immediate clear only for an explicit daemon clear:
+            // queue_version advanced AND state stopped/empty AND
+            // no current title. a version-advanced empty that
+            // still claims a playing/paused title is a
+            // transition artifact and must sustain like any
+            // other empty. restart-empty also sustains.
+            bool explicitClear = clearing && !restart &&
+                _current != null &&
                 next.QueueVersion > _current.QueueVersion &&
-                next.QueueVersion > 0);
-            if (clearing && !versionAdvanced)
+                next.QueueVersion > 0 &&
+                next.Title == "" &&
+                (next.State == "stopped" || next.State == "empty");
+            if (clearing && !explicitClear)
             {
+                if (next.State != "" && next.State != "empty" &&
+                    next.State != "stopped")
+                    return _current; // inconsistent, never counts
                 long stamp = next.StatusSeq > 0
                     ? next.StatusSeq
                     : next.UpdatedAt?.ToUnixTimeMilliseconds() ?? -1;
                 if (stamp != _lastEmptySeq)
                 {
+                    if (_emptyStreak == 0)
+                        _firstEmptyAt = next.UpdatedAt;
                     _emptyStreak++;
                     _lastEmptySeq = stamp;
+                    _lastEmptyAt = next.UpdatedAt;
                 }
-                if (_emptyStreak < EmptyConfirmations) return _current;
+                bool sustained = _emptyStreak >= EmptyConfirmations &&
+                    (_firstEmptyAt == null || _lastEmptyAt == null ||
+                     _lastEmptyAt.Value - _firstEmptyAt.Value >= EmptySpan);
+                if (!sustained) return _current;
             }
             else
             {
                 _emptyStreak = 0;
                 _lastEmptySeq = -1;
+                _firstEmptyAt = null;
+                _lastEmptyAt = null;
             }
             _current = next;
             return _current;

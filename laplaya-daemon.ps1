@@ -31,7 +31,25 @@
 # switches: -Check prints status json and exits (engine/token/daemon).
 #           -Once runs one poll cycle (tests).
 
-param([switch]$Check, [switch]$Once)
+param([switch]$Check, [switch]$Once, [switch]$ForceOld)
+
+# RETIRED (oz dec 14 2026): the go daemon (laplaya.exe) is the
+# only daemon. this ps1 daemon kept running beside it for
+# hours, writing empty laplaya-status.json over the go
+# daemon's (queue/now-playing flicker) and spamming command
+# poll 401 every 2s with a dead token into the shared log.
+# refuse to start when the go daemon is present (exe beside
+# this script, or its lock marker in cache_dir) unless
+# -ForceOld is passed explicitly. pure ascii (ps5.1 rule).
+if (-not $Check -and -not $ForceOld) {
+    $here = Split-Path -Parent $MyInvocation.MyCommand.Path
+    $goExe = Join-Path $here 'laplaya.exe'
+    $lock = Join-Path $here 'laplaya-daemon.lock'
+    if ((Test-Path $goExe) -or (Test-Path $lock)) {
+        Write-Host 'laplaya-daemon.ps1 is retired: the go daemon (laplaya.exe) owns playback/status. not starting. (-ForceOld overrides, expect flicker.)'
+        exit 0
+    }
+}
 
 $ErrorActionPreference = 'Continue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12

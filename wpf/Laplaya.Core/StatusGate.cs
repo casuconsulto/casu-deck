@@ -11,16 +11,28 @@ namespace Laplaya.Core
     // unconditionally. rules here:
     //  - null (read/parse failure) never clears the display
     //  - a snapshot older than the displayed one is stale: ignore
-    //  - empty title after a track needs EmptyConfirmations
-    //    consecutive fresh empty snapshots before clearing
-    //    (daemon restart / real stop-empty still lands, ~3 polls)
+    //  - empty title after a track needs explicit empty/
+    //    stopped state sustained over EmptyConfirmations
+    //    distinct snapshots spanning EmptySpan before clearing
+    //  - legacy foreign snapshots (no boot_id/seq: retired
+    //    ps1/rust daemon still writing the status file) are
+    //    ignored once a go-daemon snapshot has been seen
     //  - stopped/paused with a title applies immediately
     public sealed class StatusGate
     {
-        public const int EmptyConfirmations = 3;
+        // empty-after-track must be explicit (state empty/
+        // stopped) AND sustained: this many distinct advancing
+        // snapshots spanning EmptySpan. oz dec 14 round 3: a
+        // retired ps1 daemon wrote empty status ~1/s beside
+        // the go daemon; 3 confirmations was not enough when
+        // poll phase drift produced runs of foreign empties.
+        public const int EmptyConfirmations = 5;
+        public static readonly TimeSpan EmptySpan =
+            TimeSpan.FromSeconds(4);
 
         private StatusSnapshot? _current;
         private int _emptyStreak;
+        private DateTimeOffset? _firstEmptyAt;
         private DateTimeOffset? _lastEmptyAt;
 
         public StatusSnapshot? Current => _current;
@@ -30,35 +42,42 @@ namespace Laplaya.Core
         public StatusSnapshot? Accept(StatusSnapshot? next)
         {
             if (next == null) return _current;
+            // foreign legacy writer (retired ps1/rust daemon:
+            // no boot_id, no seq, no queue): once a go-daemon
+            // snapshot has been seen, legacy snapshots are
+            // never display state again, however fresh. this
+            // is the dec 14 flicker root cause.
+            if (_current != null && _current.BootId != "" &&
+                next.IsLegacyForeign)
+                return _current;
             if (_current != null && StatusEpoch.IsStale(_current, next))
                 return _current; // stale candidate file
-            if (_current != null && StatusEpoch.IsRestart(_current, next))
-            {
-                // daemon restarted: counters reset, this snapshot
-                // is the new epoch -- accept it as-is, even empty
-                _emptyStreak = 0;
-                _lastEmptyAt = null;
-                _current = next;
-                return _current;
-            }
-
             bool clearing = next.Title == "" &&
                 _current != null && _current.Title != "";
             if (clearing)
             {
-                // only count distinct, advancing empty snapshots;
-                // re-reading the same stale empty file is one vote
+                // inconsistent empty (claims playing/paused with
+                // no title) never counts toward clearing
+                if (next.State != "" && next.State != "empty" &&
+                    next.State != "stopped")
+                    return _current;
                 if (_lastEmptyAt == null || next.UpdatedAt == null ||
                     next.UpdatedAt.Value > _lastEmptyAt.Value)
                 {
+                    if (_emptyStreak == 0)
+                        _firstEmptyAt = next.UpdatedAt;
                     _emptyStreak++;
                     _lastEmptyAt = next.UpdatedAt;
                 }
-                if (_emptyStreak < EmptyConfirmations) return _current;
+                bool sustained = _emptyStreak >= EmptyConfirmations &&
+                    (_firstEmptyAt == null || _lastEmptyAt == null ||
+                     _lastEmptyAt.Value - _firstEmptyAt.Value >= EmptySpan);
+                if (!sustained) return _current;
             }
             else
             {
                 _emptyStreak = 0;
+                _firstEmptyAt = null;
                 _lastEmptyAt = null;
             }
             _current = next;
