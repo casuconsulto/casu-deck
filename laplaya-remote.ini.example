@@ -25,7 +25,13 @@
 [ui]
 ; layout=sleek        ; sleek anchored bar (default) or big buttons
 ; accent=#7cfc9a      ; ui/tui accent color
-; anchor=bottom-right ; corners + edge-centers; alt-drag snaps
+; anchor=bottom-right ; corners + edge-centers, flush to the
+;                       work-area edges; alt-drag snaps.
+;                       left-center/right-center = vertical bar
+; appbar=0            ; 1 = full-height side strip reserving
+;                       screen space (windows appbar; maximized
+;                       windows stop at it). env LAPLAYA_APPBAR
+; strip_width=88      ; vertical strip width, 64-240
 ; always_on_top=1
 ; fade=1              ; semi-transparent until hovered (sleek only)
 ; idle_opacity=205    ; 0-255, lower is ghostlier

@@ -62,6 +62,9 @@ namespace LaplayaWpf.Windows
                 PlayerBaseBox.Text = cfg.PlayerBaseRaw;
                 ResolvedApiText.Text = "api: " + cfg.Api;
                 AnchorCombo.SelectedItem = cfg.Anchor;
+                AppbarCheck.IsChecked = _host.AppbarOn;
+                StripWidthBox.Text = cfg.StripWidth.ToString("0",
+                    CultureInfo.InvariantCulture);
                 AccentBox.Text = cfg.Accent;
                 AlwaysOnTopCheck.IsChecked = cfg.AlwaysOnTop;
                 FadeCheck.IsChecked = cfg.Fade;
@@ -205,8 +208,56 @@ namespace LaplayaWpf.Windows
         {
             if (_loading) return;
             if (AnchorCombo.SelectedItem is string anchor)
-                await Guard(() => _host.ApplyAnchorAsync(anchor));
+                await Guard(async () =>
+                {
+                    await _host.ApplyAnchorAsync(anchor);
+                    // horizontal anchor exits appbar mode; sync box
+                    _loading = true;
+                    try { AppbarCheck.IsChecked = _host.AppbarOn; }
+                    finally { _loading = false; }
+                });
         }
+
+        private async void AppbarCheck_Changed(object sender,
+            RoutedEventArgs e)
+        {
+            if (_loading) return;
+            await Guard(async () =>
+            {
+                await _host.ApplyAppbarAsync(
+                    AppbarCheck.IsChecked == true);
+                var cfg = await _services.Ini.LoadAsync();
+                _loading = true;
+                try { AnchorCombo.SelectedItem = cfg.Anchor; }
+                finally { _loading = false; }
+                SetStatus(AppbarCheck.IsChecked == true
+                    ? "appbar strip on (" + cfg.Anchor +
+                      "): screen space reserved"
+                    : "appbar strip off");
+            });
+        }
+
+        private async void ApplyStripWidthBtn_Click(object sender,
+            RoutedEventArgs e) =>
+            await Guard(async () =>
+            {
+                if (!double.TryParse(StripWidthBox.Text.Trim(),
+                        NumberStyles.Float, CultureInfo.InvariantCulture,
+                        out var width))
+                {
+                    SetStatus("strip width must be a number (64-240)");
+                    return;
+                }
+                width = AnchorMath.ClampStripWidth(width);
+                StripWidthBox.Text = width.ToString("0",
+                    CultureInfo.InvariantCulture);
+                await _services.Ini.SetAsync("ui", "strip_width",
+                    width.ToString("0", CultureInfo.InvariantCulture));
+                var cfg = await _services.Ini.LoadAsync();
+                await _host.ApplyAnchorAsync(cfg.Anchor);
+                SetStatus("strip width " + width.ToString("0",
+                    CultureInfo.InvariantCulture) + " applied + saved");
+            });
 
         private async void ApplyAccentBtn_Click(object sender, RoutedEventArgs e) =>
             await Guard(async () =>

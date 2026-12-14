@@ -20,6 +20,11 @@ namespace Laplaya.Core
         public string CacheDir { get; set; } = "";
         public string DaemonPathRaw { get; set; } = "";  // [config] daemon_path
         public string Anchor { get; set; } = AnchorMath.Default;
+        // [ui] appbar=1: side anchor becomes a full-height strip
+        // reserving screen space (windows appbar)
+        public bool Appbar { get; set; }
+        // [ui] strip_width: vertical strip width in dips
+        public double StripWidth { get; set; } = AnchorMath.DefaultStripWidth;
         public string Accent { get; set; } = "#7cfc9a";
         public bool AlwaysOnTop { get; set; } = true;
         public bool Fade { get; set; } = true;
@@ -96,6 +101,8 @@ namespace Laplaya.Core
                 Token = Get("LAPLAYA_TOKEN", "auth", "token"),
                 DaemonPathRaw = ini.Get("config", "daemon_path", ""),
                 Anchor = AnchorMath.Normalize(ini.Get("ui", "anchor", AnchorMath.Default)),
+                Appbar = IniValues.Bool(
+                    Get("LAPLAYA_APPBAR", "ui", "appbar"), false),
                 Accent = ini.Get("ui", "accent", "#7cfc9a"),
                 AlwaysOnTop = IniValues.Bool(ini.Get("ui", "always_on_top", ""), true),
                 Fade = IniValues.Bool(ini.Get("ui", "fade", ""), true),
@@ -113,6 +120,9 @@ namespace Laplaya.Core
             cfg.CacheDir = cacheRaw == ""
                 ? baseDir
                 : Path.IsPathRooted(cacheRaw) ? cacheRaw : Path.Combine(baseDir, cacheRaw);
+
+            if (IniValues.TryDouble(ini.Get("ui", "strip_width", ""), out var strip))
+                cfg.StripWidth = AnchorMath.ClampStripWidth(strip);
 
             if (IniValues.TryInt(ini.Get("ui", "idle_opacity", ""), out var idle))
                 cfg.IdleOpacity = Math.Min(255, Math.Max(0, idle));

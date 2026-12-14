@@ -28,6 +28,7 @@
                     <MenuItem Header="right-center" Tag="right-center" Click="MenuAnchor_Click" />
                     <MenuItem Header="left-center" Tag="left-center" Click="MenuAnchor_Click" />
                 </MenuItem>
+                <MenuItem x:Name="AppbarMenuItem" Header="appbar strip (reserve space)" IsCheckable="True" Click="MenuAppbar_Click" />
                 <MenuItem Header="daemon start" Click="MenuDaemonStart_Click" />
                 <MenuItem Header="daemon stop" Click="MenuDaemonStop_Click" />
                 <MenuItem Header="daemon status" Click="MenuDaemonStatus_Click" />
@@ -38,7 +39,7 @@
             </ContextMenu>
         </Border.ContextMenu>
 
-        <Grid>
+        <Grid x:Name="BarGrid">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="14" />
                 <ColumnDefinition Width="Auto" />
@@ -49,10 +50,10 @@
             </Grid.ColumnDefinitions>
 
             <!-- halftone grip strip: alt-drag from here (or the title) -->
-            <Border Grid.Column="0" Background="{StaticResource HalftoneAccentBrush}"
+            <Border x:Name="Grip" Grid.Column="0" Background="{StaticResource HalftoneAccentBrush}"
                     CornerRadius="12,0,0,12" ToolTip="alt-drag to move (snaps to anchor)" />
 
-            <StackPanel Grid.Column="1" Orientation="Horizontal"
+            <StackPanel x:Name="TransportPanel" Grid.Column="1" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="8,0,4,0">
                 <Button x:Name="PrevBtn" Content="⏮" ToolTip="previous (ctrl+win+kp4)"
                         Style="{StaticResource TransportButton}" Click="PrevBtn_Click" />
@@ -64,13 +65,13 @@
                         Style="{StaticResource TransportButton}" Click="NextBtn_Click" />
             </StackPanel>
 
-            <Grid Grid.Column="2" VerticalAlignment="Center" Margin="8,0">
+            <Grid x:Name="InfoPanel" Grid.Column="2" VerticalAlignment="Center" Margin="8,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <StackPanel Grid.Row="0" Orientation="Horizontal">
+                <StackPanel x:Name="TitleRow" Grid.Row="0" Orientation="Horizontal">
                     <Ellipse x:Name="StatusDot" Width="8" Height="8"
                              VerticalAlignment="Center" Margin="0,0,7,0"
                              Fill="{StaticResource Muted}"
@@ -96,7 +97,7 @@
                 </Border>
             </Grid>
 
-            <StackPanel Grid.Column="3" Orientation="Horizontal"
+            <StackPanel x:Name="TogglePanel" Grid.Column="3" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="2,0">
                 <CheckBox x:Name="ShuffleToggle" Content="shuf" Margin="0,0,5,0"
                           ToolTip="shuffle (ctrl+win+kp*)"
@@ -106,7 +107,7 @@
                           Style="{StaticResource ToggleChip}" Click="RepeatToggle_Click" />
             </StackPanel>
 
-            <StackPanel Grid.Column="4" Orientation="Horizontal"
+            <StackPanel x:Name="VolumePanel" Grid.Column="4" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="8,0,2,0">
                 <Slider x:Name="VolumeSlider" Width="80" VerticalAlignment="Center"
                         Style="{StaticResource DarkSlider}"
@@ -120,16 +121,16 @@
                           Style="{StaticResource ToggleChip}" Click="MuteToggle_Click" />
             </StackPanel>
 
-            <StackPanel Grid.Column="5" Orientation="Horizontal"
+            <StackPanel x:Name="ActionPanel" Grid.Column="5" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="6,0,10,0">
-                <Button Content="find" Margin="0,0,5,0"
+                <Button x:Name="FindBtn" Content="find" Margin="0,0,5,0"
                         ToolTip="search tracks (ctrl+alt+win+f)"
                         Style="{StaticResource ChipButton}" Click="FindBtn_Click" />
-                <Button Content="eq" Margin="0,0,5,0" ToolTip="equalizer"
+                <Button x:Name="EqBtn" Content="eq" Margin="0,0,5,0" ToolTip="equalizer"
                         Style="{StaticResource ChipButton}" Click="EqBtn_Click" />
-                <Button Content="⚙" Margin="0,0,5,0" ToolTip="options"
+                <Button x:Name="OptionsBtn" Content="⚙" Margin="0,0,5,0" ToolTip="options"
                         Style="{StaticResource ChipButton}" Click="OptionsBtn_Click" />
-                <Button Content="–" ToolTip="hide bar (tray / ctrl+win+kp/ brings it back)"
+                <Button x:Name="HideBtn" Content="–" ToolTip="hide bar (tray / ctrl+win+kp/ brings it back)"
                         Style="{StaticResource ChipButton}" Click="HideBtn_Click" />
             </StackPanel>
         </Grid>

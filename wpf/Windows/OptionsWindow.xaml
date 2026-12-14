@@ -79,6 +79,22 @@
                                 Style="{StaticResource ChipButton}"
                                 Click="ApplyAccentBtn_Click" />
                     </StackPanel>
+                    <CheckBox x:Name="AppbarCheck"
+                              Content="appbar strip (full-height side strip, reserves screen space)"
+                              Margin="0,10,0,0" Style="{StaticResource DarkCheckBox}"
+                              Checked="AppbarCheck_Changed" Unchecked="AppbarCheck_Changed" />
+                    <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                               Margin="0,4,0,0"
+                               Text="side anchors (left-center / right-center) are vertical; with appbar on, maximized/fullscreen windows stop at the strip. enabling it moves the bar to a side edge." />
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="strip width" Style="{StaticResource MutedText}"
+                                   VerticalAlignment="Center" Width="90" />
+                        <TextBox x:Name="StripWidthBox" Width="70"
+                                 Style="{StaticResource DarkTextBox}" />
+                        <Button Content="apply strip width" Margin="8,0,0,0"
+                                Style="{StaticResource ChipButton}"
+                                Click="ApplyStripWidthBtn_Click" />
+                    </StackPanel>
                     <CheckBox x:Name="AlwaysOnTopCheck" Content="always on top"
                               Margin="0,10,0,0" Style="{StaticResource DarkCheckBox}"
                               Checked="UiCheck_Changed" Unchecked="UiCheck_Changed" />

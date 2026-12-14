@@ -53,6 +53,142 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void FlushByDefault()
+        {
+            // oz dec 14: no margin gap on any anchor
+            Assert.Equal(0, AnchorMath.DefaultMargin);
+            var br = AnchorMath.Position("bottom-right", Work, 760, 74);
+            Assert.Equal(1920 - 760, br.X);
+            Assert.Equal(1040 - 74, br.Y);
+            var tl = AnchorMath.Position("top-left", Work, 760, 74);
+            Assert.Equal(0, tl.X);
+            Assert.Equal(0, tl.Y);
+            var rc = AnchorMath.Position("right-center", Work, 88, 640);
+            Assert.Equal(1920 - 88, rc.X);
+            Assert.Equal((1040 - 640) / 2.0, rc.Y);
+            var lc = AnchorMath.Position("left-center", Work, 88, 1040);
+            Assert.Equal(0, lc.X);
+            Assert.Equal(0, lc.Y);
+        }
+
+        [Fact]
+        public void VerticalSideAnchorsAndSizes()
+        {
+            Assert.True(AnchorMath.IsVertical("left-center"));
+            Assert.True(AnchorMath.IsVertical("right"));
+            Assert.False(AnchorMath.IsVertical("bottom-right"));
+            Assert.False(AnchorMath.IsVertical("top-center"));
+
+            var horiz = AnchorMath.BarSize("bottom-right", Work);
+            Assert.Equal(760, horiz.Width);
+            Assert.Equal(74, horiz.Height);
+
+            var vert = AnchorMath.BarSize("right-center", Work);
+            Assert.Equal(88, vert.Width);
+            Assert.Equal(640, vert.Height); // centered column
+
+            var strip = AnchorMath.BarSize("right-center", Work,
+                appbar: true);
+            Assert.Equal(88, strip.Width);
+            Assert.Equal(1040, strip.Height); // full work height
+
+            // appbar flag on a horizontal anchor stays horizontal;
+            // enabling appbar from there lands on the right edge
+            var notStrip = AnchorMath.BarSize("bottom-center", Work,
+                appbar: true);
+            Assert.Equal(74, notStrip.Height);
+            Assert.Equal("right-center",
+                AnchorMath.AppbarAnchor("bottom-right"));
+            Assert.Equal("left-center",
+                AnchorMath.AppbarAnchor("left-center"));
+        }
+
+        [Fact]
+        public void StripRectFullMonitorHeight()
+        {
+            var bounds = new RectD(1920, 0, 2560, 1440);
+            var right = AnchorMath.StripRect("right-center", bounds);
+            Assert.Equal(1920 + 2560 - 88, right.Left);
+            Assert.Equal(0, right.Top);
+            Assert.Equal(88, right.Width);
+            Assert.Equal(1440, right.Height);
+
+            var left = AnchorMath.StripRect("left-center", bounds, 120);
+            Assert.Equal(1920, left.Left);
+            Assert.Equal(120, left.Width);
+
+            // width clamps
+            Assert.Equal(64, AnchorMath.StripRect("left-center",
+                bounds, 10).Width);
+            Assert.Equal(240, AnchorMath.StripRect("left-center",
+                bounds, 9999).Width);
+            Assert.Equal(88, AnchorMath.ClampStripWidth(0));
+        }
+
+        [Fact]
+        public void FlushCornersAndEdges()
+        {
+            var br = AnchorMath.Corners("bottom-right");
+            Assert.Equal(12, br.TopLeft);
+            Assert.Equal(0, br.TopRight);
+            Assert.Equal(0, br.BottomRight);
+            Assert.Equal(0, br.BottomLeft);
+
+            var lc = AnchorMath.Corners("left-center");
+            Assert.Equal(0, lc.TopLeft);
+            Assert.Equal(12, lc.TopRight);
+            Assert.Equal(12, lc.BottomRight);
+            Assert.Equal(0, lc.BottomLeft);
+
+            Assert.Equal((false, false, true, true),
+                AnchorMath.FlushEdges("bottom-right"));
+            Assert.Equal((true, false, false, false),
+                AnchorMath.FlushEdges("left-center"));
+            Assert.Equal((true, true, false, true),
+                AnchorMath.FlushEdges("left-center", appbar: true));
+            Assert.Equal((false, true, true, true),
+                AnchorMath.FlushEdges("right-center", appbar: true));
+        }
+
+        [Fact]
+        public void NearestForDragAcrossOrientations()
+        {
+            // drag center near the right edge -> vertical anchor
+            Assert.Equal("right-center", AnchorMath.NearestForDrag(
+                Work, centerX: 1880, centerY: 520));
+            Assert.Equal("left-center", AnchorMath.NearestForDrag(
+                Work, centerX: 30, centerY: 520));
+            Assert.Equal("bottom-right", AnchorMath.NearestForDrag(
+                Work, centerX: 1700, centerY: 1010));
+            Assert.Equal("top-center", AnchorMath.NearestForDrag(
+                Work, centerX: 960, centerY: 20));
+            // appbar strip target is full-height; still nearest
+            Assert.Equal("right-center", AnchorMath.NearestForDrag(
+                Work, centerX: 1900, centerY: 100, appbar: true));
+        }
+
+        [Fact]
+        public void AppbarConfig()
+        {
+            var ini = IniDocument.Parse(
+                "[ui]\nanchor=left-center\nappbar=1\nstrip_width=120\n");
+            var cfg = ConfigResolver.Resolve(ini, "/base", _ => null);
+            Assert.True(cfg.Appbar);
+            Assert.Equal(120, cfg.StripWidth);
+
+            var cfg2 = ConfigResolver.Resolve(
+                IniDocument.Parse("[ui]\nstrip_width=9999\n"),
+                "/base", name => name == "LAPLAYA_APPBAR" ? "1" : null);
+            Assert.True(cfg2.Appbar); // env wins
+            Assert.Equal(240, cfg2.StripWidth); // clamped
+
+            var cfg3 = ConfigResolver.Resolve(
+                IniDocument.Parse(""), "/base", _ => null);
+            Assert.False(cfg3.Appbar);
+            Assert.Equal(88, cfg3.StripWidth);
+        }
+
+        [Fact]
         public void OffsetWorkArea()
         {
             // second monitor to the right, taskbar on the left edge

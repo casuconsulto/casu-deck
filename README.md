@@ -109,10 +109,17 @@ queue popup (shuffle artist/search/all), system playlists
 (suno, suno legacy, each soundcloud slug, yung innanet, stems,
 each artist), saved playlists, or a local .m3u.
 
-the bar anchors to corners/edge-centers (bottom-right above the
-taskbar by default, bottom-center over it if you like), alt-drag
-snaps between anchors, plain drag does nothing. `layout=big` in
-the ini brings back big buttons.
+the bar anchors flush to the work-area edges (corners +
+edge-centers, no margin gap; bottom-right above the taskbar by
+default), alt-drag snaps between anchors (across monitors too),
+plain drag does nothing. side anchors (left-center/right-center)
+switch the bar to a vertical column. appbar mode (options, tray,
+or bar menu; `[ui] appbar=1`) makes the side bar a full-height
+strip that reserves screen space via the windows appbar api --
+maximized/fullscreen windows stop at its edge instead of
+extending under it; hiding the bar releases the space.
+`strip_width` (64-240, default 88) sets the column width.
+`layout=big` in the ini brings back big buttons.
 
 ## self-hosting / config
 
@@ -133,7 +140,7 @@ is overridable in `laplaya-remote.ini` `[config]` (env wins):
 | heartbeat_ms | LAPLAYA_HEARTBEAT_MS | 5000 | now-playing heartbeat |
 | cache_hours | LAPLAYA_CACHE_HOURS | 24 | library cache age |
 
-bar knobs live in `[ui]` (anchor/always_on_top/fade/idle_opacity),
+bar knobs live in `[ui]` (anchor/appbar/strip_width/always_on_top/fade/idle_opacity),
 keybind overrides in `[keybinds]` (`next=ctrl+win+kp6` style;
 see the ini example for slugs).
 

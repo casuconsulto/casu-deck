@@ -19,6 +19,8 @@ namespace LaplayaWpf.Services
         void ToggleCheatSheet();
         void ShowOptions(bool focusAuth = false);
         Task ApplyAnchorAsync(string anchor);
+        Task ApplyAppbarAsync(bool on);
+        bool AppbarOn { get; }
         Task<string> RebindHotkeysAsync();
         void ApplyAccent(string accentHex);
         void RefreshFromConfig();

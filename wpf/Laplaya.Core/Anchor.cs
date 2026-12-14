@@ -24,14 +24,53 @@ namespace Laplaya.Core
         public double Y { get; }
     }
 
-    // anchored bar placement: 4 corners + 4 edge-centers inside the
-    // work area (above the taskbar). alt-drag snaps to the nearest;
-    // the anchor is the position, free-floating coords are ignored.
+    public readonly struct SizeD
+    {
+        public SizeD(double width, double height)
+        {
+            Width = width; Height = height;
+        }
+        public double Width { get; }
+        public double Height { get; }
+    }
+
+    // corner radii in wpf CornerRadius order (tl, tr, br, bl)
+    public readonly struct CornersD
+    {
+        public CornersD(double topLeft, double topRight,
+            double bottomRight, double bottomLeft)
+        {
+            TopLeft = topLeft; TopRight = topRight;
+            BottomRight = bottomRight; BottomLeft = bottomLeft;
+        }
+        public double TopLeft { get; }
+        public double TopRight { get; }
+        public double BottomRight { get; }
+        public double BottomLeft { get; }
+    }
+
+    // anchored bar placement: 4 corners + 4 edge-centers, flush
+    // against the work-area edges (no margin gap; oz dec 14).
+    // side-middle anchors (left-center/right-center) switch the
+    // bar to a vertical layout; with appbar mode on they become a
+    // full-height strip that reserves screen space (windows
+    // appbar), so maximized/fullscreen windows stop at its edge.
+    // alt-drag snaps to the nearest anchor; the anchor is the
+    // position, free-floating coords are ignored.
     // same anchor set + legacy aliases as old/laplaya-remote.ahk.
     public static class AnchorMath
     {
         public const string Default = "bottom-right";
-        public const double DefaultMargin = 10;
+        // flush: anchors sit directly on the work-area edge
+        public const double DefaultMargin = 0;
+
+        public const double HorizontalWidth = 760;
+        public const double HorizontalHeight = 74;
+        public const double DefaultStripWidth = 88;
+        public const double MinStripWidth = 64;
+        public const double MaxStripWidth = 240;
+        // vertical bar without appbar: centered, this tall at most
+        public const double VerticalMaxHeight = 640;
 
         public static readonly IReadOnlyList<string> All = new[]
         {
@@ -55,7 +94,41 @@ namespace Laplaya.Core
             return Default;
         }
 
-        // top-left for the bar at an anchor
+        // side-middle anchors get the vertical layout
+        public static bool IsVertical(string? anchor)
+        {
+            var a = Normalize(anchor);
+            return a == "left-center" || a == "right-center";
+        }
+
+        // appbar strip only exists on a side edge; enabling appbar
+        // from a horizontal anchor lands here
+        public static string AppbarAnchor(string? anchor) =>
+            IsVertical(anchor) ? Normalize(anchor) : "right-center";
+
+        public static double ClampStripWidth(double width)
+        {
+            if (double.IsNaN(width) || width <= 0) return DefaultStripWidth;
+            return Math.Min(MaxStripWidth, Math.Max(MinStripWidth, width));
+        }
+
+        // bar size at an anchor. vertical + appbar = full work-area
+        // height strip; vertical alone = centered column.
+        public static SizeD BarSize(string? anchor, RectD work,
+            bool appbar = false, double stripWidth = DefaultStripWidth)
+        {
+            if (!IsVertical(anchor))
+                return new SizeD(
+                    Math.Min(HorizontalWidth, work.Width),
+                    HorizontalHeight);
+            double w = Math.Min(ClampStripWidth(stripWidth), work.Width);
+            double h = appbar
+                ? work.Height
+                : Math.Min(VerticalMaxHeight, work.Height);
+            return new SizeD(w, h);
+        }
+
+        // top-left for the bar at an anchor, flush by default
         public static PointD Position(string? anchor, RectD work,
             double width, double height, double margin = DefaultMargin)
         {
@@ -78,6 +151,64 @@ namespace Laplaya.Core
             }
         }
 
+        // full strip rect for appbar registration: flush to the
+        // side edge, spanning the whole monitor height (the shell
+        // adjusts via ABM_QUERYPOS/SETPOS around taskbar + other
+        // appbars). bounds = monitor rect, not work area.
+        public static RectD StripRect(string? anchor, RectD bounds,
+            double stripWidth = DefaultStripWidth)
+        {
+            double w = Math.Min(ClampStripWidth(stripWidth), bounds.Width);
+            return Normalize(anchor) == "left-center"
+                ? new RectD(bounds.Left, bounds.Top, w, bounds.Height)
+                : new RectD(bounds.Right - w, bounds.Top, w, bounds.Height);
+        }
+
+        // flush edges are square, free edges keep the radius, so
+        // the bar reads as docked rather than floating near an edge
+        public static CornersD Corners(string? anchor, double radius = 12)
+        {
+            switch (Normalize(anchor))
+            {
+                // flush right + bottom: only top-left is free
+                case "bottom-right": return new CornersD(radius, 0, 0, 0);
+                case "bottom-left": return new CornersD(0, radius, 0, 0);
+                case "top-right": return new CornersD(0, 0, 0, radius);
+                case "top-left": return new CornersD(0, 0, radius, 0);
+                // flush bottom only
+                case "bottom-center":
+                    return new CornersD(radius, radius, 0, 0);
+                case "top-center":
+                    return new CornersD(0, 0, radius, radius);
+                // flush side only: inner corners rounded
+                case "left-center":
+                    return new CornersD(0, radius, radius, 0);
+                case "right-center":
+                    return new CornersD(radius, 0, 0, radius);
+                default: return new CornersD(radius, 0, 0, 0);
+            }
+        }
+
+        // which edges sit flush on the work area / monitor, so
+        // the border can drop on those sides (left, top, right,
+        // bottom). appbar strip is flush top+bottom too.
+        public static (bool Left, bool Top, bool Right, bool Bottom)
+            FlushEdges(string? anchor, bool appbar = false)
+        {
+            switch (Normalize(anchor))
+            {
+                case "bottom-right": return (false, false, true, true);
+                case "bottom-left": return (true, false, false, true);
+                case "top-right": return (false, true, true, false);
+                case "top-left": return (true, true, false, false);
+                case "bottom-center": return (false, false, false, true);
+                case "top-center": return (false, true, false, false);
+                case "left-center": return (true, appbar, false, appbar);
+                case "right-center": return (false, appbar, true, appbar);
+                default: return (false, false, true, true);
+            }
+        }
+
         public static string Nearest(RectD work, double width, double height,
             double currentX, double currentY, double margin = DefaultMargin)
         {
@@ -87,6 +218,32 @@ namespace Laplaya.Core
             {
                 var p = Position(anchor, work, width, height, margin);
                 double dx = p.X - currentX, dy = p.Y - currentY;
+                double d = dx * dx + dy * dy;
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = anchor;
+                }
+            }
+            return best;
+        }
+
+        // nearest anchor for a dragged bar whose size changes with
+        // orientation: compare target centers to the drag center,
+        // so a horizontal bar dragged to a side edge still snaps
+        // to the (vertical) side anchor
+        public static string NearestForDrag(RectD work,
+            double centerX, double centerY,
+            bool appbar = false, double stripWidth = DefaultStripWidth)
+        {
+            string best = Default;
+            double bestDist = double.MaxValue;
+            foreach (var anchor in All)
+            {
+                var size = BarSize(anchor, work, appbar, stripWidth);
+                var p = Position(anchor, work, size.Width, size.Height);
+                double dx = p.X + size.Width / 2 - centerX;
+                double dy = p.Y + size.Height / 2 - centerY;
                 double d = dx * dx + dy * dy;
                 if (d < bestDist)
                 {

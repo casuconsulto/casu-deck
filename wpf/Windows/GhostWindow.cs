@@ -1,7 +1,10 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Interop;
 using System.Windows.Shapes;
+using Laplaya.Core;
+using LaplayaWpf.Services;
 
 namespace LaplayaWpf.Windows
 {
@@ -37,6 +40,17 @@ namespace LaplayaWpf.Windows
             Width = width;
             Height = height;
             if (!IsVisible) Show();
+        }
+
+        // physical-px placement on the drag-target monitor, so
+        // the ghost previews the exact flush rect (mixed dpi)
+        public void ShowAtPx(RectD rectPx, double dpiScale)
+        {
+            Width = rectPx.Width / dpiScale;
+            Height = rectPx.Height / dpiScale;
+            if (!IsVisible) Show();
+            var hwnd = new WindowInteropHelper(this).Handle;
+            Monitors.MoveWindowPx(hwnd, rectPx);
         }
     }
 }

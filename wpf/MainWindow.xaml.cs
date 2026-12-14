@@ -36,6 +36,12 @@ namespace LaplayaWpf
         private List<KeybindDef> _binds = new List<KeybindDef>();
         private List<string> _hotkeyFailures = new List<string>();
         private string _anchor = AnchorMath.Default;
+        private bool _appbar;
+        private AppBarService? _appBar;
+        private IntPtr _hwnd = IntPtr.Zero;
+        private bool _vertical;
+        private bool _placing;
+        private DateTime _lastAppbarReposition = DateTime.MinValue;
         private StatusSnapshot? _status;
         private readonly StatusGate _statusGate = new StatusGate();
         private DateTime _statusReceivedAt = DateTime.MinValue;
@@ -62,12 +68,23 @@ namespace LaplayaWpf
             MouseLeave += (_, _) => ApplyIdleOpacity();
             LocationChanged += OnLocationChanged;
             Closing += OnClosing;
+            // appbar reservation follows visibility: show registers
+            // the strip, hide releases the space back to the shell
+            IsVisibleChanged += (_, _) =>
+            {
+                if (IsVisible) PositionAtAnchor(_anchor);
+                else _appBar?.Unregister();
+            };
+            Activated += (_, _) => _appBar?.NotifyActivate();
         }
 
         public async Task InitializeAsync()
         {
             var cfg = _services.Config;
             _anchor = cfg.Anchor;
+            _appbar = cfg.Appbar;
+            if (_appbar) _anchor = AnchorMath.AppbarAnchor(_anchor);
+            _appBar = new AppBarService(_services.Log);
             try { ApplyAccent(cfg.Accent); }
             catch (Exception ex) { _services.Log.Error("accent " + cfg.Accent, ex); }
             RefreshFromConfig();
@@ -86,11 +103,18 @@ namespace LaplayaWpf
                 DaemonStart = () => _ = Guard(DaemonStartAsync),
                 DaemonStop = () => _ = Guard(DaemonStopAsync),
                 DaemonStatus = () => _ = Guard(DaemonStatusAsync),
+                ToggleAppbar = () => _ = Guard(
+                    () => ApplyAppbarAsync(!_appbar)),
+                IsAppbar = () => _appbar,
                 Quit = Quit,
                 Kill = () => _ = Guard(KillPlayerAsync),
             }, _services.Log);
 
             var hwnd = new WindowInteropHelper(this).EnsureHandle();
+            _hwnd = hwnd;
+            var source = HwndSource.FromHwnd(hwnd);
+            source?.AddHook(WndProc);
+            PositionAtAnchor(_anchor);
             _hotkeys = new HotkeyManager(hwnd,
                 bind => _ = Guard(() => DispatchActionAsync(bind.Action)),
                 _services.Log);
@@ -152,7 +176,7 @@ namespace LaplayaWpf
                 case "kill": _ = Guard(KillPlayerAsync); break;
                 case "toggle": ToggleBar(); break;
                 default:
-                    if (!IsVisible) Show();
+                    if (!IsVisible) ShowBar();
                     Activate();
                     break;
             }
@@ -435,31 +459,279 @@ namespace LaplayaWpf
 
         // ---- bar chrome: anchor, alt-drag, fade ----
 
-        private RectD WorkArea()
-        {
-            // primary monitor work area (excludes taskbar), same as
-            // the old ahk bar's MonitorGetWorkArea(1)
-            var wa = SystemParameters.WorkArea;
-            return new RectD(wa.Left, wa.Top, wa.Width, wa.Height);
-        }
+        // monitor the bar is on (nearest), primary before first show
+        private MonitorInfo TargetMonitor() =>
+            _hwnd != IntPtr.Zero && IsVisible
+                ? Monitors.ForWindow(_hwnd)
+                : Monitors.Primary();
 
-        private void PositionAtAnchor(string anchor)
+        public bool AppbarOn => _appbar;
+
+        // flush placement: anchor math in monitor-local dips,
+        // final move in physical px so the flush edge lands on
+        // the exact pixel at any dpi / monitor. side anchors are
+        // vertical; appbar+side is the full-height reserved strip.
+        private void PositionAtAnchor(string anchor, MonitorInfo? monitor = null)
         {
-            var p = AnchorMath.Position(anchor, WorkArea(), Width, Height);
-            Left = p.X;
-            Top = p.Y;
+            if (_placing) return;
+            _placing = true;
+            try
+            {
+                var mon = monitor ?? TargetMonitor();
+                bool vertical = AnchorMath.IsVertical(anchor);
+                bool strip = _appbar && vertical;
+                ApplyLayout(vertical, anchor, strip);
+                var work = mon.WorkDip;
+                var size = AnchorMath.BarSize(anchor, work, strip,
+                    _services.Config.StripWidth);
+                Width = size.Width;
+                Height = size.Height;
+                AppbarMenuItem.IsChecked = _appbar;
+
+                if (strip && IsVisible && _hwnd != IntPtr.Zero &&
+                    _appBar != null)
+                {
+                    var boundsDip = new RectD(0, 0,
+                        mon.BoundsPx.Width / mon.DpiScale,
+                        mon.BoundsPx.Height / mon.DpiScale);
+                    var proposedDip = AnchorMath.StripRect(anchor,
+                        boundsDip, _services.Config.StripWidth);
+                    var proposedPx = mon.ToPx(proposedDip.Left,
+                        proposedDip.Top, proposedDip.Width,
+                        proposedDip.Height);
+                    var approved = _appBar.RegisterOrUpdate(
+                        _hwnd, anchor, proposedPx);
+                    Width = approved.Width / mon.DpiScale;
+                    Height = approved.Height / mon.DpiScale;
+                    Monitors.MoveWindowPx(_hwnd, approved);
+                    _appBar.NotifyWindowPosChanged();
+                }
+                else
+                {
+                    // not a strip: make sure no reservation lingers
+                    _appBar?.Unregister();
+                    var pos = AnchorMath.Position(anchor, work,
+                        size.Width, size.Height);
+                    if (_hwnd != IntPtr.Zero)
+                        Monitors.MoveWindowPx(_hwnd, mon.ToPx(pos.X, pos.Y,
+                            size.Width, size.Height));
+                    else
+                    {
+                        Left = pos.X;
+                        Top = pos.Y;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error("position at anchor " + anchor, ex);
+            }
+            finally { _placing = false; }
         }
 
         public async Task ApplyAnchorAsync(string anchor)
         {
             _anchor = AnchorMath.Normalize(anchor);
+            // appbar strip only exists on a side edge; choosing a
+            // horizontal anchor exits strip mode
+            if (_appbar && !AnchorMath.IsVertical(_anchor))
+                _appbar = false;
             PositionAtAnchor(_anchor);
+            await SavePlacementAsync();
+        }
+
+        // appbar toggle (options / tray / bar menu): on = side
+        // anchor + full-height strip reserving screen space,
+        // off = back to the plain anchored bar
+        public async Task ApplyAppbarAsync(bool on)
+        {
+            _appbar = on;
+            if (on) _anchor = AnchorMath.AppbarAnchor(_anchor);
+            if (!IsVisible) Show();
+            PositionAtAnchor(_anchor);
+            await SavePlacementAsync();
+            ShowInfo(on
+                ? "appbar strip on: space reserved on the " +
+                  (_anchor == "left-center" ? "left" : "right") + " edge"
+                : "appbar strip off");
+        }
+
+        private async Task SavePlacementAsync()
+        {
             await _services.Ini.SetManyAsync(new (string, string, string?)[]
             {
                 ("ui", "anchor", _anchor),
+                ("ui", "appbar", _appbar ? "1" : "0"),
                 ("ui", "x", ((int)Left).ToString(CultureInfo.InvariantCulture)),
                 ("ui", "y", ((int)Top).ToString(CultureInfo.InvariantCulture)),
             });
+        }
+
+        // reorient the bar: horizontal row <-> vertical column.
+        // same controls, grid axes swapped; volume slider goes
+        // vertical, title/subtitle wrap inside the strip width.
+        private void ApplyLayout(bool vertical, string anchor, bool strip)
+        {
+            _vertical = vertical;
+            var corners = AnchorMath.Corners(anchor);
+            RootBorder.CornerRadius = new CornerRadius(corners.TopLeft,
+                corners.TopRight, corners.BottomRight, corners.BottomLeft);
+            var flush = AnchorMath.FlushEdges(anchor, strip);
+            RootBorder.BorderThickness = new Thickness(
+                flush.Left ? 0 : 1, flush.Top ? 0 : 1,
+                flush.Right ? 0 : 1, flush.Bottom ? 0 : 1);
+            Grip.CornerRadius = vertical
+                ? new CornerRadius(corners.TopLeft, corners.TopRight, 0, 0)
+                : new CornerRadius(corners.TopLeft, 0, 0, corners.BottomLeft);
+
+            BarGrid.ColumnDefinitions.Clear();
+            BarGrid.RowDefinitions.Clear();
+            var panels = new FrameworkElement[]
+            {
+                Grip, TransportPanel, InfoPanel, TogglePanel,
+                VolumePanel, ActionPanel,
+            };
+            if (!vertical)
+            {
+                BarGrid.ColumnDefinitions.Add(
+                    new ColumnDefinition { Width = new GridLength(14) });
+                BarGrid.ColumnDefinitions.Add(new ColumnDefinition
+                    { Width = GridLength.Auto });
+                BarGrid.ColumnDefinitions.Add(new ColumnDefinition
+                    { Width = new GridLength(1, GridUnitType.Star) });
+                BarGrid.ColumnDefinitions.Add(new ColumnDefinition
+                    { Width = GridLength.Auto });
+                BarGrid.ColumnDefinitions.Add(new ColumnDefinition
+                    { Width = GridLength.Auto });
+                BarGrid.ColumnDefinitions.Add(new ColumnDefinition
+                    { Width = GridLength.Auto });
+                BarGrid.RowDefinitions.Add(new RowDefinition
+                    { Height = new GridLength(1, GridUnitType.Star) });
+                for (int i = 0; i < panels.Length; i++)
+                {
+                    Grid.SetColumn(panels[i], i);
+                    Grid.SetRow(panels[i], 0);
+                }
+            }
+            else
+            {
+                BarGrid.ColumnDefinitions.Add(new ColumnDefinition
+                    { Width = new GridLength(1, GridUnitType.Star) });
+                BarGrid.RowDefinitions.Add(
+                    new RowDefinition { Height = new GridLength(14) });
+                BarGrid.RowDefinitions.Add(new RowDefinition
+                    { Height = GridLength.Auto });
+                BarGrid.RowDefinitions.Add(new RowDefinition
+                    { Height = new GridLength(1, GridUnitType.Star) });
+                BarGrid.RowDefinitions.Add(new RowDefinition
+                    { Height = GridLength.Auto });
+                BarGrid.RowDefinitions.Add(new RowDefinition
+                    { Height = GridLength.Auto });
+                BarGrid.RowDefinitions.Add(new RowDefinition
+                    { Height = GridLength.Auto });
+                for (int i = 0; i < panels.Length; i++)
+                {
+                    Grid.SetColumn(panels[i], 0);
+                    Grid.SetRow(panels[i], i);
+                }
+            }
+
+            var orientation = vertical
+                ? Orientation.Vertical : Orientation.Horizontal;
+            TransportPanel.Orientation = orientation;
+            TogglePanel.Orientation = orientation;
+            VolumePanel.Orientation = orientation;
+            ActionPanel.Orientation = orientation;
+            TitleRow.Orientation = orientation;
+
+            TransportPanel.Margin = vertical
+                ? new Thickness(0, 10, 0, 4) : new Thickness(8, 0, 4, 0);
+            TransportPanel.HorizontalAlignment = vertical
+                ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            TransportPanel.VerticalAlignment = vertical
+                ? VerticalAlignment.Top : VerticalAlignment.Center;
+            PlayBtn.Margin = vertical
+                ? new Thickness(0, 6, 0, 6) : new Thickness(6, 0, 6, 0);
+
+            InfoPanel.Margin = vertical
+                ? new Thickness(6, 8, 6, 8) : new Thickness(8, 0, 8, 0);
+            InfoPanel.VerticalAlignment = vertical
+                ? VerticalAlignment.Top : VerticalAlignment.Center;
+            StatusDot.Margin = vertical
+                ? new Thickness(0, 0, 0, 5) : new Thickness(0, 0, 7, 0);
+            StatusDot.HorizontalAlignment = vertical
+                ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            TitleText.MaxWidth = vertical ? 76 : 300;
+            TitleText.TextWrapping = vertical
+                ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            TitleText.TextAlignment = vertical
+                ? TextAlignment.Center : TextAlignment.Left;
+            SubtitleText.Margin = vertical
+                ? new Thickness(0, 3, 0, 0) : new Thickness(15, 1, 0, 0);
+            SubtitleText.TextWrapping = vertical
+                ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            SubtitleText.TextAlignment = vertical
+                ? TextAlignment.Center : TextAlignment.Left;
+            ProgressTrack.Margin = vertical
+                ? new Thickness(2, 6, 2, 0) : new Thickness(15, 3, 0, 0);
+
+            TogglePanel.Margin = vertical
+                ? new Thickness(0, 4, 0, 4) : new Thickness(2, 0, 2, 0);
+            TogglePanel.HorizontalAlignment = vertical
+                ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            ShuffleToggle.Margin = vertical
+                ? new Thickness(0, 0, 0, 5) : new Thickness(0, 0, 5, 0);
+
+            VolumePanel.Margin = vertical
+                ? new Thickness(0, 6, 0, 6) : new Thickness(8, 0, 2, 0);
+            VolumePanel.HorizontalAlignment = vertical
+                ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            VolumeSlider.Style = (Style)FindResource(
+                vertical ? "EqSlider" : "DarkSlider");
+            VolumeSlider.Orientation = orientation;
+            VolumeSlider.Width = vertical ? 24 : 80;
+            VolumeSlider.Height = vertical ? 96 : double.NaN;
+            VolumeSlider.HorizontalAlignment = vertical
+                ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            MuteToggle.Margin = vertical
+                ? new Thickness(0, 7, 0, 0) : new Thickness(7, 0, 0, 0);
+
+            ActionPanel.Margin = vertical
+                ? new Thickness(6, 4, 6, 10) : new Thickness(6, 0, 10, 0);
+            ActionPanel.HorizontalAlignment = vertical
+                ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+            FindBtn.Margin = vertical
+                ? new Thickness(0, 0, 0, 5) : new Thickness(0, 0, 5, 0);
+            EqBtn.Margin = FindBtn.Margin;
+            OptionsBtn.Margin = FindBtn.Margin;
+            HideBtn.Margin = new Thickness(0);
+        }
+
+        // shell -> appbar messages: ABN_POSCHANGED (taskbar /
+        // other appbar / display change) re-reserves the strip;
+        // display + dpi changes re-place any anchored bar flush
+        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam,
+            IntPtr lParam, ref bool handled)
+        {
+            const int WM_DISPLAYCHANGE = 0x007E;
+            const int WM_DPICHANGED = 0x02E0;
+            bool appbarPosChanged = _appBar != null &&
+                msg == (int)_appBar.CallbackMessage &&
+                wParam.ToInt32() == AppBarService.ABN_POSCHANGED;
+            if (appbarPosChanged || msg == WM_DISPLAYCHANGE ||
+                msg == WM_DPICHANGED)
+            {
+                if (DateTime.Now - _lastAppbarReposition >
+                    TimeSpan.FromMilliseconds(250))
+                {
+                    _lastAppbarReposition = DateTime.Now;
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (IsVisible) PositionAtAnchor(_anchor);
+                    }));
+                }
+            }
+            return IntPtr.Zero;
         }
 
         private void RootBorder_MouseLeftButtonDown(object sender,
@@ -472,6 +744,27 @@ namespace LaplayaWpf
             try
             {
                 _dragging = true;
+                // release the strip reservation while dragging;
+                // drop re-registers if it lands on a side anchor
+                _appBar?.Unregister();
+                if (_appbar && _vertical && _hwnd != IntPtr.Zero)
+                {
+                    // shrink the full-height strip to the compact
+                    // column under the cursor so drag + snap-center
+                    // math behave; drop re-expands on a side anchor
+                    var mon = TargetMonitor();
+                    var compact = AnchorMath.BarSize(_anchor,
+                        mon.WorkDip, appbar: false,
+                        _services.Config.StripWidth);
+                    Width = compact.Width;
+                    Height = compact.Height;
+                    var (cx, cy) = Monitors.CursorPx();
+                    Monitors.MoveWindowPx(_hwnd, new RectD(
+                        cx - compact.Width * mon.DpiScale / 2,
+                        cy - 40 * mon.DpiScale,
+                        compact.Width * mon.DpiScale,
+                        compact.Height * mon.DpiScale));
+                }
                 _ghost ??= new GhostWindow();
                 UpdateGhost();
                 DragMove(); // modal until mouse-up; LocationChanged fires
@@ -484,9 +777,15 @@ namespace LaplayaWpf
             {
                 _dragging = false;
                 _ghost?.Hide();
-                var nearest = AnchorMath.Nearest(WorkArea(), Width, Height,
-                    Left, Top);
-                _ = Guard(() => ApplyAnchorAsync(nearest));
+                var (nearest, monitor) = NearestAnchorForDrag();
+                _ = Guard(async () =>
+                {
+                    _anchor = nearest;
+                    if (_appbar && !AnchorMath.IsVertical(_anchor))
+                        _appbar = false;
+                    PositionAtAnchor(_anchor, monitor);
+                    await SavePlacementAsync();
+                });
             }
         }
 
@@ -495,12 +794,40 @@ namespace LaplayaWpf
             if (_dragging) UpdateGhost();
         }
 
+        // nearest anchor + its monitor, from the dragged bar's
+        // center in physical px (multi-monitor drag targeting)
+        private (string Anchor, MonitorInfo Monitor) NearestAnchorForDrag()
+        {
+            var rect = Monitors.WindowRectPx(_hwnd);
+            double centerX, centerY;
+            if (rect.HasValue)
+            {
+                centerX = rect.Value.Left + rect.Value.Width / 2;
+                centerY = rect.Value.Top + rect.Value.Height / 2;
+            }
+            else
+            {
+                (centerX, centerY) = Monitors.CursorPx();
+            }
+            var mon = Monitors.ForPointPx(centerX, centerY);
+            double localX = (centerX - mon.BoundsPx.Left) / mon.DpiScale;
+            double localY = (centerY - mon.BoundsPx.Top) / mon.DpiScale;
+            var nearest = AnchorMath.NearestForDrag(mon.WorkDip,
+                localX, localY, _appbar, _services.Config.StripWidth);
+            return (nearest, mon);
+        }
+
         private void UpdateGhost()
         {
             if (_ghost == null) return;
-            var nearest = AnchorMath.Nearest(WorkArea(), Width, Height, Left, Top);
-            var p = AnchorMath.Position(nearest, WorkArea(), Width, Height);
-            _ghost.ShowAt(p.X, p.Y, Width, Height);
+            var (nearest, mon) = NearestAnchorForDrag();
+            var size = AnchorMath.BarSize(nearest, mon.WorkDip,
+                _appbar && AnchorMath.IsVertical(nearest),
+                _services.Config.StripWidth);
+            var pos = AnchorMath.Position(nearest, mon.WorkDip,
+                size.Width, size.Height);
+            _ghost.ShowAtPx(mon.ToPx(pos.X, pos.Y, size.Width, size.Height),
+                mon.DpiScale);
         }
 
         private static bool IsInteractive(DependencyObject? source)
@@ -559,12 +886,19 @@ namespace LaplayaWpf
 
         public void ToggleBar()
         {
-            if (IsVisible) Hide();
-            else
-            {
-                Show();
-                Topmost = _services.Config.AlwaysOnTop;
-            }
+            if (IsVisible) HideBar();
+            else ShowBar();
+        }
+
+        // hide releases the appbar reservation (IsVisibleChanged);
+        // show re-places flush + re-registers the strip
+        public void HideBar() => Hide();
+
+        public void ShowBar()
+        {
+            Show();
+            Topmost = _services.Config.AlwaysOnTop;
+            PositionAtAnchor(_anchor);
         }
 
         public void ShowSearch()
@@ -729,6 +1063,7 @@ namespace LaplayaWpf
             try { _cheat?.Close(); } catch { }
             try { _options?.Close(); } catch { }
             try { _ghost?.Close(); } catch { }
+            try { _appBar?.Dispose(); } catch { }
             try { _hotkeys?.Dispose(); } catch { }
             try { _tray?.Dispose(); } catch { }
             Application.Current.Shutdown();
@@ -739,7 +1074,7 @@ namespace LaplayaWpf
         {
             if (_quitting) return;
             e.Cancel = true; // close = hide to tray; quit is explicit
-            Hide();
+            HideBar();
         }
 
         // ---- daemon actions ----
@@ -771,7 +1106,7 @@ namespace LaplayaWpf
         private void FindBtn_Click(object sender, RoutedEventArgs e) => ShowSearch();
         private void EqBtn_Click(object sender, RoutedEventArgs e) => ShowEq();
         private void OptionsBtn_Click(object sender, RoutedEventArgs e) => ShowOptions();
-        private void HideBtn_Click(object sender, RoutedEventArgs e) => Hide();
+        private void HideBtn_Click(object sender, RoutedEventArgs e) => HideBar();
         private void MenuSearch_Click(object sender, RoutedEventArgs e) => ShowSearch();
         private void MenuQueue_Click(object sender, RoutedEventArgs e) => ShowQueue();
         private void MenuLibrary_Click(object sender, RoutedEventArgs e) => ShowLibrary();
@@ -779,11 +1114,14 @@ namespace LaplayaWpf
         private void MenuEq_Click(object sender, RoutedEventArgs e) => ShowEq();
         private void MenuCheat_Click(object sender, RoutedEventArgs e) => ToggleCheatSheet();
         private void MenuOptions_Click(object sender, RoutedEventArgs e) => ShowOptions();
-        private void MenuHide_Click(object sender, RoutedEventArgs e) => Hide();
+        private void MenuHide_Click(object sender, RoutedEventArgs e) => HideBar();
         private void MenuQuit_Click(object sender, RoutedEventArgs e) => Quit();
 
         private async void MenuKill_Click(object sender, RoutedEventArgs e) =>
             await Guard(KillPlayerAsync);
+
+        private async void MenuAppbar_Click(object sender, RoutedEventArgs e) =>
+            await Guard(() => ApplyAppbarAsync(!_appbar));
 
         private async void MenuAnchor_Click(object sender, RoutedEventArgs e)
         {

@@ -29,6 +29,8 @@ namespace LaplayaWpf.Services
             public Action DaemonStart { get; set; } = () => { };
             public Action DaemonStop { get; set; } = () => { };
             public Action DaemonStatus { get; set; } = () => { };
+            public Action ToggleAppbar { get; set; } = () => { };
+            public Func<bool> IsAppbar { get; set; } = () => false;
             public Action Quit { get; set; } = () => { };
             public Action Kill { get; set; } = () => { };
         }
@@ -66,6 +68,24 @@ namespace LaplayaWpf.Services
             Add("eq", cb.Eq);
             Add("keybinds (ctrl+alt+/)", cb.CheatSheet);
             Add("options", cb.Options);
+            var appbarItem = new ToolStripMenuItem(
+                "appbar strip (reserve space)")
+            {
+                BackColor = Color.FromArgb(18, 18, 22),
+                ForeColor = Color.FromArgb(232, 232, 232),
+                CheckOnClick = false,
+            };
+            appbarItem.Click += (_, _) =>
+            {
+                try { cb.ToggleAppbar(); }
+                catch (Exception ex) { log.Error("tray appbar", ex); }
+            };
+            _menu.Items.Add(appbarItem);
+            _menu.Opening += (_, _) =>
+            {
+                try { appbarItem.Checked = cb.IsAppbar(); }
+                catch { }
+            };
             Separator();
             Add("daemon start", cb.DaemonStart);
             Add("daemon stop", cb.DaemonStop);
