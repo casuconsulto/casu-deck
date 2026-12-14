@@ -84,6 +84,24 @@ namespace Laplaya.Core
             BootId == "" && StatusSeq == 0;
         public DateTimeOffset? UpdatedAt { get; set; }
         public List<QueueItem> Queue { get; set; } = new List<QueueItem>();
+        // mcp dialogues (dec 14 2026, docs/mcp-dialogues.md):
+        // pending approval/dialogue cards oldest-first (valid
+        // schemas only -- malformed ones are refused at parse,
+        // reasons in DialogueParseErrors) + last audit entries
+        // for the live readout window. empty on older daemons.
+        public List<PendingDialogue> PendingDialogues { get; set; } =
+            new List<PendingDialogue>();
+        public List<AuditEntry> AuditTail { get; set; } =
+            new List<AuditEntry>();
+        public List<string> DialogueParseErrors { get; set; } =
+            new List<string>();
+        // agent-presented views (dec 14 ~14:06): persistent
+        // named panels, valid schemas only, reasons for
+        // refused ones in ViewParseErrors
+        public List<AgentView> Views { get; set; } =
+            new List<AgentView>();
+        public List<string> ViewParseErrors { get; set; } =
+            new List<string>();
 
         public static StatusSnapshot? Parse(string? json)
         {
@@ -140,6 +158,10 @@ namespace Laplaya.Core
                         });
                     }
                 }
+                s.PendingDialogues =
+                    Dialogue.ParsePending(r, s.DialogueParseErrors);
+                s.AuditTail = Dialogue.ParseAuditTail(r);
+                s.Views = AgentViews.Parse(r, s.ViewParseErrors);
                 if (s.Repeat != "all" && s.Repeat != "one") s.Repeat = "off";
                 return s;
             }
