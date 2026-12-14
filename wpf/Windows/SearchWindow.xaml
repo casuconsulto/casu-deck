@@ -24,7 +24,7 @@
 
             <TextBox x:Name="QueryBox" Grid.Row="1" Margin="0,10,0,10"
                      Style="{StaticResource DarkTextBox}" FontSize="14"
-                     ToolTip="type to filter; enter plays, shift+enter queues next" />
+                     ToolTip="search tracks + playlists; enter plays/loads, shift+enter queues next, ctrl+enter queues last" />
 
             <ListBox x:Name="ResultsList" Grid.Row="2"
                      Style="{StaticResource DarkListBox}"
@@ -34,7 +34,7 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding Title}" />
                             <TextBlock Text=" — " Foreground="{StaticResource Muted}" />
-                            <TextBlock Text="{Binding Artist}"
+                            <TextBlock Text="{Binding Subtitle}"
                                        Foreground="{StaticResource Muted}" />
                         </StackPanel>
                     </DataTemplate>

@@ -139,4 +139,53 @@ namespace Laplaya.Core
             return groups;
         }
     }
+
+    // one row in the find window: a track or a playlist
+    public sealed class SearchHit
+    {
+        public Track? Track { get; set; }
+        public PlaylistInfo? Playlist { get; set; }
+        public bool IsPlaylist => Playlist != null;
+        public string Title => IsPlaylist ? Playlist!.Name : Track!.Title;
+        public string Subtitle => IsPlaylist
+            ? "playlist · " + Playlist!.TrackCount + " tracks" +
+              (Playlist.System ? " · system" : "")
+            : Track!.Artist;
+        public string Display => Title + " — " + Subtitle;
+    }
+
+    public static class UnifiedSearch
+    {
+        // tracks + playlists (system and user) in one list.
+        // matching playlists rank first (enter loads the whole
+        // thing -- the point of searching them), then tracks.
+        // empty query = tracks only, as before: 100+ system
+        // playlists would flood the default view.
+        public static List<SearchHit> Filter(
+            IReadOnlyList<Track> tracks,
+            IReadOnlyList<PlaylistInfo> playlists,
+            string? query, int cap = 200)
+        {
+            var hits = new List<SearchHit>();
+            var terms = (query ?? "").ToLowerInvariant()
+                .Split(new[] { ' ', '\t' },
+                    StringSplitOptions.RemoveEmptyEntries);
+            if (terms.Length > 0)
+            {
+                foreach (var pl in playlists)
+                {
+                    var hay = (pl.Name + " " + pl.Id).ToLowerInvariant();
+                    if (terms.All(t => hay.Contains(t)))
+                        hits.Add(new SearchHit { Playlist = pl });
+                    if (hits.Count >= cap) return hits;
+                }
+            }
+            foreach (var t in Library.Filter(tracks, query, cap))
+            {
+                hits.Add(new SearchHit { Track = t });
+                if (hits.Count >= cap) break;
+            }
+            return hits;
+        }
+    }
 }

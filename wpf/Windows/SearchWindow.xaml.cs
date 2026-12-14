@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Net.Http;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -14,6 +15,7 @@ namespace LaplayaWpf.Windows
         private readonly AppServices _services;
         private readonly IAppHost _host;
         private List<Track> _library = new List<Track>();
+        private List<PlaylistInfo> _playlists = new List<PlaylistInfo>();
         private CancellationTokenSource? _filterCts;
 
         public SearchWindow(AppServices services, IAppHost host)
@@ -41,15 +43,38 @@ namespace LaplayaWpf.Windows
                 StatusText.Text = "loading library…";
                 var result = await _services.Library.LoadAsync(force);
                 _library = result.Tracks;
+                await LoadPlaylistsAsync();
                 StatusText.Text = result.Error != ""
                     ? result.Error
-                    : _library.Count + " tracks · " + result.Source;
+                    : _library.Count + " tracks · " + _playlists.Count +
+                      " playlists · " + result.Source;
                 ScheduleFilter(immediate: true);
             }
             catch (Exception ex)
             {
                 _services.Log.Error("search library load", ex);
                 StatusText.Text = "library load failed: " + ex.Message;
+            }
+        }
+
+        // system playlists from library groupings + user
+        // playlists from the api, merged/deduped like queue window
+        private async Task LoadPlaylistsAsync()
+        {
+            var system = Playlists.SystemFromLibrary(_library);
+            try
+            {
+                using var http = new HttpClient
+                    { Timeout = TimeSpan.FromSeconds(8) };
+                var json = await http.GetStringAsync(
+                    _services.Config.Api + "/playlists");
+                _playlists = Playlists.Merge(system,
+                    Playlists.ParseList(json));
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error("search playlists fetch", ex);
+                _playlists = system; // system lists still searchable
             }
         }
 
@@ -60,12 +85,13 @@ namespace LaplayaWpf.Windows
             _filterCts = cts;
             var query = QueryBox.Text;
             var library = _library;
+            var playlists = _playlists;
             _ = Task.Run(async () =>
             {
                 try
                 {
                     if (!immediate) await Task.Delay(80, cts.Token);
-                    var results = Library.Filter(library, query, cap: 200);
+                    var results = UnifiedSearch.Filter(library, playlists, query, cap: 200);
                     await Dispatcher.InvokeAsync(() =>
                     {
                         if (cts.IsCancellationRequested) return;
@@ -83,7 +109,7 @@ namespace LaplayaWpf.Windows
             });
         }
 
-        private Track? Selected => ResultsList.SelectedItem as Track;
+        private SearchHit? Selected => ResultsList.SelectedItem as SearchHit;
 
         private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
@@ -131,29 +157,53 @@ namespace LaplayaWpf.Windows
 
         private async Task PlaySelectedAsync()
         {
-            var track = Selected;
-            if (track == null) return;
-            var error = await _services.SendAsync("play-track",
-                Protocol.PlayTrackArgs(track.Id));
+            var hit = Selected;
+            if (hit == null) return;
+            string error;
+            string info;
+            if (hit.IsPlaylist)
+            {
+                error = await _services.SendAsync("playlist-load",
+                    Protocol.PlaylistLoadArgs(hit.Playlist!.Id,
+                        shuffle: false, play: true));
+                info = "loading playlist " + hit.Playlist.Name;
+            }
+            else
+            {
+                error = await _services.SendAsync("play-track",
+                    Protocol.PlayTrackArgs(hit.Track!.Id));
+                info = "playing " + hit.Track.Display;
+            }
             if (error != "")
             {
                 StatusText.Text = error;
                 _host.ShowError(error);
                 return;
             }
-            _host.ShowInfo("playing " + track.Display);
+            _host.ShowInfo(info);
             Close();
         }
 
         private async Task QueueSelectedAsync(bool next)
         {
-            var track = Selected;
-            if (track == null) return;
-            var error = await _services.SendAsync("queue",
-                Protocol.QueueArgs(track.Id, next));
+            var hit = Selected;
+            if (hit == null) return;
+            string error;
+            if (hit.IsPlaylist)
+            {
+                error = await _services.SendAsync("playlist-load",
+                    Protocol.PlaylistLoadArgs(hit.Playlist!.Id,
+                        shuffle: false, play: false,
+                        append: true, next: next));
+            }
+            else
+            {
+                error = await _services.SendAsync("queue",
+                    Protocol.QueueArgs(hit.Track!.Id, next));
+            }
             StatusText.Text = error != ""
                 ? error
-                : (next ? "queued next: " : "queued: ") + track.Display;
+                : (next ? "queued next: " : "queued: ") + hit.Display;
             if (error != "") _host.ShowError(error);
         }
 

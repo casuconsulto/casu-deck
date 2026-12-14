@@ -274,9 +274,14 @@ namespace LaplayaWpf
                         VolumeSlider.Value = s.Volume;
                     MuteToggle.IsChecked = s.Muted;
                     ShuffleToggle.IsChecked = s.Shuffle;
+                    ShuffleToggle.Content = s.Shuffle ? "shuffle on" : "shuffle";
+                    ShuffleToggle.ToolTip = "shuffle " +
+                        (s.Shuffle ? "on" : "off") + " (ctrl+win+kp*)";
                     RepeatToggle.IsChecked = s.Repeat != "off";
                     RepeatToggle.Content = s.Repeat == "off"
-                        ? "rep" : "rep·" + s.Repeat;
+                        ? "repeat" : "repeat·" + s.Repeat;
+                    RepeatToggle.ToolTip = "repeat " + s.Repeat +
+                        " (ctrl+win+kp+ cycles off/all/one)";
                 }
             }
             finally { _updatingFromStatus = false; }
@@ -439,9 +444,14 @@ namespace LaplayaWpf
         private async void NextBtn_Click(object sender, RoutedEventArgs e) =>
             await Guard(() => SendVerbAsync("next"));
 
-        private async void ShuffleToggle_Click(object sender, RoutedEventArgs e) =>
+        private async void ShuffleToggle_Click(object sender, RoutedEventArgs e)
+        {
+            bool on = ShuffleToggle.IsChecked == true;
+            ShuffleToggle.Content = on ? "shuffle on" : "shuffle";
+            ShowInfo("shuffle " + (on ? "on" : "off"));
             await Guard(() => SendVerbAsync("shuffle",
-                Protocol.ShuffleArgs(ShuffleToggle.IsChecked == true)));
+                Protocol.ShuffleArgs(on)));
+        }
 
         private async void MuteToggle_Click(object sender, RoutedEventArgs e) =>
             await Guard(() => SendVerbAsync("mute",
@@ -453,6 +463,10 @@ namespace LaplayaWpf
                 var current = _status?.Repeat ?? "off";
                 var next = current == "off" ? "all"
                     : current == "all" ? "one" : "off";
+                RepeatToggle.IsChecked = next != "off";
+                RepeatToggle.Content = next == "off"
+                    ? "repeat" : "repeat·" + next;
+                ShowInfo("repeat " + next);
                 await SendVerbAsync("repeat", Protocol.RepeatArgs(next));
             });
 
@@ -738,6 +752,8 @@ namespace LaplayaWpf
                 ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
             FindBtn.Margin = vertical
                 ? new Thickness(0, 0, 0, 5) : new Thickness(0, 0, 5, 0);
+            LibBtn.Margin = FindBtn.Margin;
+            ListBtn.Margin = FindBtn.Margin;
             EqBtn.Margin = FindBtn.Margin;
             OptionsBtn.Margin = FindBtn.Margin;
             HideBtn.Margin = new Thickness(0);
@@ -1140,6 +1156,8 @@ namespace LaplayaWpf
         // ---- menu / buttons ----
 
         private void FindBtn_Click(object sender, RoutedEventArgs e) => ShowSearch();
+        private void LibBtn_Click(object sender, RoutedEventArgs e) => ShowLibrary();
+        private void ListBtn_Click(object sender, RoutedEventArgs e) => ShowQueue();
         private void EqBtn_Click(object sender, RoutedEventArgs e) => ShowEq();
         private void OptionsBtn_Click(object sender, RoutedEventArgs e) => ShowOptions();
         private void HideBtn_Click(object sender, RoutedEventArgs e) => HideBar();

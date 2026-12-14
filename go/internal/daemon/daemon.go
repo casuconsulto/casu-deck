@@ -406,6 +406,8 @@ type event struct {
 	ids        []string // playlist track ids
 	shuffle    bool
 	play       bool
+	append     bool // playlist-load: queue instead of replace
+	next       bool // append right after current track
 }
 
 type runtime struct {

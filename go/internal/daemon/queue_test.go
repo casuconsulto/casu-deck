@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"laplaya/internal/config"
 	"laplaya/internal/player"
 )
 
@@ -99,5 +100,25 @@ func TestParseM3U(t *testing.T) {
 	}
 	if matched[2].ID != "m3u:https://x/9.mp3" {
 		t.Fatalf("unmatched keeps m3u id: %+v", matched[2])
+	}
+}
+
+func TestAppendQueueNextAndLast(t *testing.T) {
+	lib := testLibrary()
+	rt := testRuntime(&config.Config{CacheDir: t.TempDir()})
+	rt.st.index = 0
+	rt.st.queue = []player.Track{lib["1"], lib["2"]}
+	rt.appendQueue([]player.Track{lib["3"]}, "morbid", true)
+	if len(rt.st.queue) != 3 || rt.st.queue[1].ID != "3" || rt.st.index != 0 {
+		t.Fatalf("queue next insert: %+v index %d", rt.st.queue, rt.st.index)
+	}
+	rt.appendQueue([]player.Track{lib["4"], lib["5"]}, "suno", false)
+	if len(rt.st.queue) != 5 || rt.st.queue[4].ID != "5" {
+		t.Fatalf("queue last append: %+v", rt.st.queue)
+	}
+	empty := testRuntime(&config.Config{CacheDir: t.TempDir()})
+	empty.appendQueue([]player.Track{lib["6"]}, "yung innanet", false)
+	if len(empty.st.queue) != 1 || empty.st.index != 0 {
+		t.Fatalf("append into empty: %+v index %d", empty.st.queue, empty.st.index)
 	}
 }

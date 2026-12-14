@@ -129,3 +129,50 @@ namespace Laplaya.Core.Tests
         }
     }
 }
+
+namespace Laplaya.Core.Tests
+{
+    public class UnifiedSearchTests
+    {
+        private static readonly System.Collections.Generic.List<Track> Tracks =
+            new System.Collections.Generic.List<Track>
+            {
+                new Track { Id = "1", Title = "suno song", Artist = "oz" },
+                new Track { Id = "2", Title = "other", Artist = "morbid" },
+            };
+        private static readonly System.Collections.Generic.List<PlaylistInfo> Lists =
+            new System.Collections.Generic.List<PlaylistInfo>
+            {
+                new PlaylistInfo { Id = "sys:suno", Name = "suno", TrackCount = 606, System = true },
+                new PlaylistInfo { Id = "user1", Name = "suno favorites", TrackCount = 12 },
+                new PlaylistInfo { Id = "sys:sc:morbid", Name = "soundcloud · morbid", TrackCount = 193, System = true },
+            };
+
+        [Fact]
+        public void PlaylistsRankFirstOnMatch()
+        {
+            var hits = UnifiedSearch.Filter(Tracks, Lists, "suno");
+            Assert.True(hits[0].IsPlaylist);
+            Assert.Equal("sys:suno", hits[0].Playlist!.Id);
+            Assert.True(hits[1].IsPlaylist); // user playlist too
+            Assert.False(hits[2].IsPlaylist); // then the track
+            Assert.Contains("playlist", hits[0].Subtitle);
+        }
+
+        [Fact]
+        public void EmptyQueryTracksOnly()
+        {
+            var hits = UnifiedSearch.Filter(Tracks, Lists, "");
+            Assert.Equal(2, hits.Count);
+            Assert.All(hits, h => Assert.False(h.IsPlaylist));
+        }
+
+        [Fact]
+        public void MultiTermMatchesPlaylistIdAndName()
+        {
+            var hits = UnifiedSearch.Filter(Tracks, Lists, "soundcloud morbid");
+            Assert.True(hits[0].IsPlaylist);
+            Assert.Equal("sys:sc:morbid", hits[0].Playlist!.Id);
+        }
+    }
+}

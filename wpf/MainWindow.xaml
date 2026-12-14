@@ -99,11 +99,11 @@
 
             <StackPanel x:Name="TogglePanel" Grid.Column="3" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="2,0">
-                <CheckBox x:Name="ShuffleToggle" Content="shuf" Margin="0,0,5,0"
-                          ToolTip="shuffle (ctrl+win+kp*)"
+                <CheckBox x:Name="ShuffleToggle" Content="shuffle" Margin="0,0,5,0"
+                          ToolTip="shuffle off (ctrl+win+kp*)"
                           Style="{StaticResource ToggleChip}" Click="ShuffleToggle_Click" />
-                <CheckBox x:Name="RepeatToggle" Content="rep"
-                          ToolTip="repeat off/all/one (ctrl+win+kp+)"
+                <CheckBox x:Name="RepeatToggle" Content="repeat"
+                          ToolTip="repeat off (ctrl+win+kp+ cycles off/all/one)"
                           Style="{StaticResource ToggleChip}" Click="RepeatToggle_Click" />
             </StackPanel>
 
@@ -128,6 +128,12 @@
                 <Button x:Name="FindBtn" Content="find" Margin="0,0,5,0"
                         ToolTip="search tracks (ctrl+alt+win+f)"
                         Style="{StaticResource ChipButton}" Click="FindBtn_Click" />
+                <Button x:Name="LibBtn" Content="lib" Margin="0,0,5,0"
+                        ToolTip="library browser (ctrl+alt+win+l)"
+                        Style="{StaticResource ChipButton}" Click="LibBtn_Click" />
+                <Button x:Name="ListBtn" Content="list" Margin="0,0,5,0"
+                        ToolTip="queue / playlists (ctrl+alt+win+q)"
+                        Style="{StaticResource ChipButton}" Click="ListBtn_Click" />
                 <Button x:Name="EqBtn" Content="eq" Margin="0,0,5,0" ToolTip="equalizer"
                         Style="{StaticResource ChipButton}" Click="EqBtn_Click" />
                 <Button x:Name="OptionsBtn" Content="⚙" Margin="0,0,5,0" ToolTip="options"

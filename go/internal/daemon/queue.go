@@ -81,6 +81,38 @@ func (rt *runtime) replaceQueue(tracks []player.Track, name string, play bool, s
 	rt.setMessage(fmt.Sprintf("queue loaded: %s (%d tracks)", name, len(tracks)))
 }
 
+// appendQueue queues tracks without disturbing playback:
+// next = insert right after current, else at the end.
+func (rt *runtime) appendQueue(tracks []player.Track, name string, next bool) {
+	st := rt.st
+	if len(st.queue) == 0 {
+		rt.replaceQueue(tracks, name, false, 0)
+		return
+	}
+	at := len(st.queue)
+	if next && st.index >= 0 && st.index < len(st.queue) {
+		at = st.index + 1
+	}
+	room := maxQueue - len(st.queue)
+	if room <= 0 {
+		rt.setMessage("queue full (" + fmt.Sprint(maxQueue) + ")")
+		return
+	}
+	if len(tracks) > room {
+		tracks = tracks[:room]
+	}
+	merged := make([]player.Track, 0, len(st.queue)+len(tracks))
+	merged = append(merged, st.queue[:at]...)
+	merged = append(merged, tracks...)
+	merged = append(merged, st.queue[at:]...)
+	st.queue = merged
+	where := "queued"
+	if next {
+		where = "queued next"
+	}
+	rt.setMessage(fmt.Sprintf("%s: %s (%d tracks)", where, name, len(tracks)))
+}
+
 // buildQueueTracks: source all|artist|search over the library,
 // deterministic order, optional shuffle, capped.
 func buildQueueTracks(library map[string]player.Track, source, query string,
@@ -189,14 +221,14 @@ func matchLibrary(tracks []player.Track, library map[string]player.Track) []play
 
 // requestPlaylistLoad: async api fetch, result lands as event;
 // the loop never blocks on the network.
-func (rt *runtime) requestPlaylistLoad(id string, shuffle, play bool) {
+func (rt *runtime) requestPlaylistLoad(id string, shuffle, play, appendQ, next bool) {
 	snap := rt.snap.Load()
 	go func() {
 		start := time.Now()
 		status, data, err := apiCall(snap, apiTimeout, "GET",
 			"/api/player/playlist?id="+url.QueryEscape(id), nil)
 		ev := event{kind: "playlist", err: err, status: status,
-			dur: time.Since(start), shuffle: shuffle, play: play}
+			dur: time.Since(start), shuffle: shuffle, play: play, append: appendQ, next: next}
 		if err == nil && status == 200 {
 			if pl, ok := data["playlist"].(map[string]any); ok {
 				ev.title, _ = pl["name"].(string)
@@ -271,7 +303,11 @@ func (rt *runtime) handlePlaylistEvent(ev event) {
 		if name == "" {
 			name = "playlist"
 		}
-		rt.replaceQueue(tracks, name, ev.play, 0)
+		if ev.append {
+			rt.appendQueue(tracks, name, ev.next)
+		} else {
+			rt.replaceQueue(tracks, name, ev.play, 0)
+		}
 		if unknown > 0 {
 			rt.setMessage(fmt.Sprintf("%s (%d unknown tracks skipped -- library stale?)",
 				st.message, unknown))
@@ -428,11 +464,15 @@ func (rt *runtime) applyQueue(c Cmd, a map[string]any) (map[string]any, bool) {
 			if boolean("shuffle", false) {
 				rand.Shuffle(len(tracks), func(i, j int) { tracks[i], tracks[j] = tracks[j], tracks[i] })
 			}
-			rt.replaceQueue(tracks, sp.Name, boolean("play", true), 0)
+			if boolean("append", false) {
+				rt.appendQueue(tracks, sp.Name, boolean("next", false))
+			} else {
+				rt.replaceQueue(tracks, sp.Name, boolean("play", true), 0)
+			}
 			return rt.queueSnapshot(), true
 		}
 		rt.setMessage("loading playlist " + id + "…")
-		rt.requestPlaylistLoad(id, boolean("shuffle", false), boolean("play", true))
+		rt.requestPlaylistLoad(id, boolean("shuffle", false), boolean("play", true), boolean("append", false), boolean("next", false))
 		return map[string]any{"ok": true, "message": st.message}, true
 	case "playlist-save":
 		name := strings.TrimSpace(str("name"))
