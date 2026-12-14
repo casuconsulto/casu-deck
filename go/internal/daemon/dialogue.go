@@ -699,6 +699,13 @@ func pendingSnapshot(st *state) []map[string]any {
 // re-posting the same view_id (blocks replace in place);
 // {"view_id": "...", "close": true} removes it; ttl expiry
 // (default 3600, cap 86400) removes it unless updated.
+// mode (oz ~14:17, immediate-mode composition): "replace"
+// (default) is a redraw; "append" adds blocks to the existing
+// surface so the agent can emit one line without resending
+// the whole screen. cap 24 still applies on append: oldest
+// existing text blocks drop first; buttons/fields (and every
+// other non-text block) never drop silently -- an append that
+// cannot fit by dropping old text refuses whole.
 // presentation is not control: views never gate and cannot
 // execute anything -- buttons/fields only report back through
 // the result channel (view-action local verb from wpf).
@@ -737,13 +744,31 @@ type agentView struct {
 	expires time.Time
 }
 
+const viewBlocksCap = 24
+
 type viewRequest struct {
-	ViewID  string      `json:"view_id"`
-	Title   string      `json:"title"`
-	Blocks  []viewBlock `json:"blocks"`
-	TTLSecs int         `json:"ttl_secs"`
-	Present bool        `json:"present"`
-	Close   bool        `json:"close"`
+	ViewID string      `json:"view_id"`
+	Title  string      `json:"title"`
+	Mode   string      `json:"mode"` // replace (default) | append
+	Blocks []viewBlock `json:"blocks"`
+	// TTLSecs 0 = absent: replace/create default 3600, append
+	// keeps the existing view's ttl (and refreshes expiry).
+	TTLSecs int `json:"ttl_secs"`
+	// Present nil = absent: replace/create default false,
+	// append keeps the existing flag.
+	Present *bool `json:"present"`
+	Close   bool  `json:"close"`
+}
+
+func (req viewRequest) mode() string {
+	if req.Mode == "" {
+		return "replace"
+	}
+	return req.Mode
+}
+
+func (req viewRequest) present() bool {
+	return req.Present != nil && *req.Present
 }
 
 // presentView validates and stores/replaces/closes a view.
@@ -775,6 +800,65 @@ func (rt *runtime) presentView(c Cmd) map[string]any {
 	if problem := validateView(req); problem != "" {
 		return rt.refuseView(c, id, req.ViewID, problem)
 	}
+	mode := req.mode()
+	now := time.Now()
+	for _, v := range st.views {
+		if v.ViewID != req.ViewID {
+			continue
+		}
+		// update in place: position/pin survive, the action
+		// result target moves to this post either way.
+		dropped := 0
+		if mode == "append" {
+			if problem := appendIDCollision(v.Blocks, req.Blocks); problem != "" {
+				return rt.refuseView(c, id, req.ViewID, problem)
+			}
+			merged, n, fits := appendViewBlocks(v.Blocks, req.Blocks)
+			if !fits {
+				return rt.refuseView(c, id, req.ViewID, fmt.Sprintf(
+					"append over %d blocks: %d existing + %d new, "+
+						"protected buttons/fields never drop; "+
+						"replace or close first",
+					viewBlocksCap, len(v.Blocks), len(req.Blocks)))
+			}
+			v.Blocks, dropped = merged, n
+			if req.Title != "" {
+				v.Title = req.Title
+			}
+			if req.Present != nil {
+				v.Present = *req.Present
+			}
+		} else {
+			v.Title, v.Blocks, v.Present = req.Title, req.Blocks, req.present()
+		}
+		ttl := req.TTLSecs
+		if ttl <= 0 {
+			ttl = v.TTLSecs // append keeps; replace re-defaults below
+			if mode == "replace" || ttl <= 0 {
+				ttl = 3600
+			}
+		}
+		if ttl > 86400 {
+			ttl = 86400
+		}
+		v.Origin, v.cmdID, v.TTLSecs = c.Origin, id, ttl
+		v.UpdatedAt = now.UTC().Format("2006-01-02T15:04:05.000Z")
+		v.expires = now.Add(time.Duration(ttl) * time.Second)
+		v.ExpiresAt = v.expires.UTC().Format("2006-01-02T15:04:05.000Z")
+		rt.audit("view-updated", id, c.Origin, "view", "__view", v.Title,
+			map[string]any{"view_id": req.ViewID, "mode": mode,
+				"dropped": dropped})
+		writeStatus(cfg, st)
+		return map[string]any{"ok": true, "view_id": req.ViewID,
+			"updated": true, "mode": mode,
+			"blocks": len(v.Blocks), "dropped": dropped}
+	}
+	// no existing surface: append creates it (first emitted
+	// element), but a new panel still needs a title.
+	if strings.TrimSpace(req.Title) == "" {
+		return rt.refuseView(c, id, req.ViewID,
+			"view title is required")
+	}
 	ttl := req.TTLSecs
 	if ttl <= 0 {
 		ttl = 3600
@@ -782,36 +866,77 @@ func (rt *runtime) presentView(c Cmd) map[string]any {
 	if ttl > 86400 {
 		ttl = 86400
 	}
-	now := time.Now()
-	for _, v := range st.views {
-		if v.ViewID == req.ViewID {
-			// replace in place: position/pin survive, content
-			// and the action result target move to this post.
-			v.Title, v.Blocks, v.Present = req.Title, req.Blocks, req.Present
-			v.Origin, v.cmdID, v.TTLSecs = c.Origin, id, ttl
-			v.UpdatedAt = now.UTC().Format("2006-01-02T15:04:05.000Z")
-			v.expires = now.Add(time.Duration(ttl) * time.Second)
-			v.ExpiresAt = v.expires.UTC().Format("2006-01-02T15:04:05.000Z")
-			rt.audit("view-updated", id, c.Origin, "view", "__view", req.Title,
-				map[string]any{"view_id": req.ViewID})
-			writeStatus(cfg, st)
-			return map[string]any{"ok": true, "view_id": req.ViewID, "updated": true}
-		}
-	}
 	v := &agentView{
 		ViewID: req.ViewID, Title: req.Title, Blocks: req.Blocks,
-		Present: req.Present, Origin: c.Origin, TTLSecs: ttl, cmdID: id,
+		Present: req.present(), Origin: c.Origin, TTLSecs: ttl, cmdID: id,
 		UpdatedAt: now.UTC().Format("2006-01-02T15:04:05.000Z"),
 		expires:   now.Add(time.Duration(ttl) * time.Second),
 	}
 	v.ExpiresAt = v.expires.UTC().Format("2006-01-02T15:04:05.000Z")
 	st.views = append(st.views, v)
 	rt.audit("view-presented", id, c.Origin, "view", "__view", req.Title,
-		map[string]any{"view_id": req.ViewID})
+		map[string]any{"view_id": req.ViewID, "mode": mode})
 	Log(cfg, fmt.Sprintf("mcp view presented: %q (%s, %d blocks, ttl %ds)",
 		req.Title, req.ViewID, len(req.Blocks), ttl))
 	writeStatus(cfg, st)
-	return map[string]any{"ok": true, "view_id": req.ViewID, "updated": false}
+	return map[string]any{"ok": true, "view_id": req.ViewID,
+		"updated": false, "mode": mode, "blocks": len(req.Blocks),
+		"dropped": 0}
+}
+
+// appendViewBlocks composites added onto existing under the
+// cap: oldest existing text blocks drop first. non-text
+// blocks (buttons/fields protected, progress/table too) and
+// the newly added blocks never drop -- if it still does not
+// fit, fits=false and the caller refuses the append whole,
+// leaving the existing view untouched.
+func appendViewBlocks(existing, added []viewBlock) (
+	merged []viewBlock, dropped int, fits bool) {
+	merged = append(append([]viewBlock{}, existing...), added...)
+	kept := len(existing) // merged[:kept] is the old surface
+	for len(merged) > viewBlocksCap {
+		idx := -1
+		for i := 0; i < kept; i++ {
+			if merged[i].Type == "text" {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
+			return nil, dropped, false
+		}
+		merged = append(merged[:idx], merged[idx+1:]...)
+		kept--
+		dropped++
+	}
+	return merged, dropped, true
+}
+
+// appendIDCollision refuses an append whose button/field ids
+// already exist on the surface (validateView only sees the
+// new post; merged duplicates would make view-action
+// ambiguous, and protected blocks cannot drop to resolve it).
+func appendIDCollision(existing, added []viewBlock) string {
+	buttons, fields := map[string]bool{}, map[string]bool{}
+	for _, b := range existing {
+		for _, btn := range b.Buttons {
+			buttons[btn.ID] = true
+		}
+		if b.Field != nil {
+			fields[b.Field.ID] = true
+		}
+	}
+	for _, b := range added {
+		for _, btn := range b.Buttons {
+			if buttons[btn.ID] {
+				return "append duplicates button id: " + btn.ID
+			}
+		}
+		if b.Field != nil && fields[b.Field.ID] {
+			return "append duplicates field id: " + b.Field.ID
+		}
+	}
+	return ""
 }
 
 func (rt *runtime) refuseView(c Cmd, id, viewID, problem string) map[string]any {
@@ -826,9 +951,15 @@ func (rt *runtime) refuseView(c Cmd, id, viewID, problem string) map[string]any 
 
 // validateView enforces the spec caps: blocks 24, rows 100,
 // columns 8, cell 200, buttons 12, title 200. block types
-// text|progress|table|buttons|field only.
+// text|progress|table|buttons|field only. mode replace|append
+// (absent = replace); append may omit the title (existing
+// surface keeps its own -- presentView still requires one
+// when append creates the view).
 func validateView(req viewRequest) string {
-	if strings.TrimSpace(req.Title) == "" {
+	if req.Mode != "" && req.Mode != "replace" && req.Mode != "append" {
+		return "bad view mode: " + req.Mode
+	}
+	if strings.TrimSpace(req.Title) == "" && req.mode() != "append" {
 		return "view title is required"
 	}
 	if len([]rune(req.Title)) > 200 {
@@ -837,7 +968,7 @@ func validateView(req viewRequest) string {
 	if len(req.Blocks) == 0 {
 		return "view needs at least one block"
 	}
-	if len(req.Blocks) > 24 {
+	if len(req.Blocks) > viewBlocksCap {
 		return "view over 24 blocks"
 	}
 	buttonIDs := map[string]bool{}

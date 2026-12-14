@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -545,5 +546,143 @@ func TestViewValidation(t *testing.T) {
 		Args: []byte(`{"view_id":"v","title":"t","blocks":[{"type":"text","text":"x"}]}`)})
 	if resp["ok"] != false || len(h.rt.st.views) != 0 {
 		t.Fatalf("local __view must refuse: %v", resp)
+	}
+}
+
+// immediate-mode composition (oz ~14:17): mode append adds
+// blocks to the existing surface under the 24 cap.
+func TestViewAppendMode(t *testing.T) {
+	h := newDialogueHarness(t)
+	texts := func(prefix string, n int) string {
+		parts := make([]string, n)
+		for i := range parts {
+			parts[i] = fmt.Sprintf(
+				`{"type":"text","text":"%s%d"}`, prefix, i)
+		}
+		return strings.Join(parts, ",")
+	}
+	view := func(id string) *agentView {
+		for _, v := range h.rt.st.views {
+			if v.ViewID == id {
+				return v
+			}
+		}
+		return nil
+	}
+
+	// append creates a missing surface (first emitted element),
+	// title required for the create
+	resp := h.mcp("__view", "app-0", `{"view_id":"log","mode":"append",
+		"blocks":[{"type":"text","text":"orphan"}]}`)
+	if resp["ok"] != false || view("log") != nil {
+		t.Fatalf("append-create without title must refuse: %v", resp)
+	}
+	resp = h.mcp("__view", "app-1", `{"view_id":"log","mode":"append",
+		"title":"build log","present":true,"ttl_secs":7200,
+		"blocks":[{"type":"text","text":"start"},
+			{"type":"buttons","buttons":[{"id":"stop","label":"stop"}]}]}`)
+	if resp["ok"] != true || resp["updated"] != false ||
+		resp["mode"] != "append" || len(view("log").Blocks) != 2 {
+		t.Fatalf("append-create: %v", resp)
+	}
+	// append without title/present/ttl: blocks composite,
+	// title + present + ttl survive, expiry refreshes
+	resp = h.mcp("__view", "app-2", `{"view_id":"log","mode":"append",
+		"blocks":[{"type":"text","text":"compiling"},
+			{"type":"progress","percent":50}]}`)
+	v := view("log")
+	if resp["ok"] != true || resp["updated"] != true ||
+		resp["blocks"] != 4 || resp["dropped"] != 0 ||
+		len(v.Blocks) != 4 || v.Blocks[2].Text != "compiling" ||
+		v.Title != "build log" || !v.Present || v.TTLSecs != 7200 {
+		t.Fatalf("append composite: %v view=%+v", resp, v)
+	}
+	// explicit present/title on append do update
+	resp = h.mcp("__view", "app-3", `{"view_id":"log","mode":"append",
+		"title":"build log 2","present":false,
+		"blocks":[{"type":"text","text":"linking"}]}`)
+	if v.Title != "build log 2" || v.Present || len(v.Blocks) != 5 {
+		t.Fatalf("append title/present: %v view=%+v", resp, v)
+	}
+	// duplicate protected id across append refuses whole
+	before := len(h.results)
+	resp = h.mcp("__view", "app-4", `{"view_id":"log","mode":"append",
+		"blocks":[{"type":"buttons","buttons":[{"id":"stop","label":"again"}]}]}`)
+	if resp["ok"] != false || len(v.Blocks) != 5 ||
+		len(h.results) != before+1 ||
+		h.results[before]["error"] == nil ||
+		!hasEvent(h.auditEvents(), "view-refused") {
+		t.Fatalf("append dup button: %v results=%v", resp, h.results)
+	}
+
+	// over cap: oldest existing text drops first, protected stay
+	h.mcp("__view", "app-5", `{"view_id":"feed","title":"feed","blocks":[`+
+		texts("t", 20)+`,
+		{"type":"buttons","buttons":[{"id":"ack","label":"ack"}]},
+		{"type":"field","field":{"id":"note","label":"note","type":"text"}}]}`)
+	resp = h.mcp("__view", "app-6", `{"view_id":"feed","mode":"append",
+		"blocks":[`+texts("n", 5)+`]}`)
+	f := view("feed")
+	if resp["ok"] != true || resp["dropped"] != 3 ||
+		len(f.Blocks) != 24 || f.Blocks[0].Text != "t3" ||
+		f.Blocks[17].Type != "buttons" || f.Blocks[18].Type != "field" ||
+		f.Blocks[23].Text != "n4" {
+		t.Fatalf("append drop oldest text: %v first=%+v", resp, f.Blocks[0])
+	}
+	// audit carries the append + drop count
+	found := false
+	for _, e := range h.rt.st.auditTail {
+		if e["event"] == "view-updated" && e["mode"] == "append" &&
+			e["dropped"] == 3 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("audit append/dropped: %v", h.rt.st.auditTail)
+	}
+
+	// protected over cap refuses: 24 buttons blocks, append a
+	// text line -- nothing droppable, view untouched, result
+	// error + audit view-refused
+	btns := make([]string, 24)
+	for i := range btns {
+		btns[i] = fmt.Sprintf(
+			`{"type":"buttons","buttons":[{"id":"b%d","label":"b"}]}`, i)
+	}
+	h.mcp("__view", "app-7", `{"view_id":"full","title":"full","blocks":[`+
+		strings.Join(btns, ",")+`]}`)
+	before = len(h.results)
+	resp = h.mcp("__view", "app-8", `{"view_id":"full","mode":"append",
+		"blocks":[{"type":"text","text":"one more"}]}`)
+	if resp["ok"] != false || len(view("full").Blocks) != 24 ||
+		len(h.results) != before+1 ||
+		h.results[before]["kind"] != "view" ||
+		h.results[before]["error"] == nil {
+		t.Fatalf("protected over cap: %v results=%v", resp, h.results)
+	}
+	// appended blocks themselves never drop to make room:
+	// 23 protected + 1 text, append 2 buttons -> drop the
+	// text, still one over -> refuse
+	h.mcp("__view", "app-9", `{"view_id":"tight","title":"tight","blocks":[`+
+		strings.Join(btns[:23], ",")+
+		`,{"type":"text","text":"only"}]}`)
+	resp = h.mcp("__view", "app-10", `{"view_id":"tight","mode":"append",
+		"blocks":[{"type":"buttons","buttons":[{"id":"x1","label":"x"}]},
+			{"type":"buttons","buttons":[{"id":"x2","label":"x"}]}]}`)
+	if resp["ok"] != false || len(view("tight").Blocks) != 24 {
+		t.Fatalf("append must not drop its own blocks: %v", resp)
+	}
+
+	// bad mode refuses; explicit replace still redraws whole
+	resp = h.mcp("__view", "app-11", `{"view_id":"log","mode":"prepend",
+		"title":"t","blocks":[{"type":"text","text":"x"}]}`)
+	if resp["ok"] != false || len(view("log").Blocks) != 5 {
+		t.Fatalf("bad mode: %v", resp)
+	}
+	resp = h.mcp("__view", "app-12", `{"view_id":"log","mode":"replace",
+		"title":"fresh","blocks":[{"type":"text","text":"only"}]}`)
+	if resp["ok"] != true || resp["mode"] != "replace" ||
+		len(view("log").Blocks) != 1 || view("log").Title != "fresh" {
+		t.Fatalf("explicit replace: %v", resp)
 	}
 }
