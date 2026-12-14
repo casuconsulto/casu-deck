@@ -17,6 +17,7 @@
                 <MenuItem Header="eq" Click="MenuEq_Click" />
                 <MenuItem Header="keybinds (ctrl+alt+/)" Click="MenuCheat_Click" />
                 <MenuItem Header="options (ctrl+alt+win+o)" Click="MenuOptions_Click" />
+                <MenuItem Header="logs (ctrl+alt+win+g)" Click="MenuLogs_Click" />
                 <Separator />
                 <MenuItem Header="anchor">
                     <MenuItem Header="bottom-right" Tag="bottom-right" Click="MenuAnchor_Click" />

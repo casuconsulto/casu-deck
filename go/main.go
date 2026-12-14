@@ -49,6 +49,8 @@ func spawnDaemon(cfg *config.Config) {
 	}
 	cmd := exec.Command(exe, "daemon")
 	cmd.Dir = cfg.Dir
+	cmd.Env = append(os.Environ(),
+		"LAPLAYA_BOOT_REASON=tui", "LAPLAYA_SPAWNED_BY=tui")
 	if f, err := os.OpenFile(filepath.Join(cfg.CacheDir, "laplaya-daemon.log"),
 		os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 		cmd.Stdout, cmd.Stderr = f, f

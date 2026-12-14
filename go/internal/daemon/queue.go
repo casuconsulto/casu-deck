@@ -55,7 +55,7 @@ func (rt *runtime) queueSnapshot() map[string]any {
 	return map[string]any{"ok": true, "queue": q, "index": st.index,
 		"queue_total": len(st.queue), "queue_name": st.queueName,
 		"queue_version": queueVersion(st),
-		"message": st.message}
+		"message":       st.message}
 }
 
 // replaceQueue installs tracks as the queue and (usually) plays.
@@ -224,7 +224,7 @@ func matchLibrary(tracks []player.Track, library map[string]player.Track) []play
 // the loop never blocks on the network.
 func (rt *runtime) requestPlaylistLoad(id string, shuffle, play, appendQ, next bool) {
 	snap := rt.snap.Load()
-	go func() {
+	rt.guard("playlist-load", func() {
 		start := time.Now()
 		status, data, err := apiCall(snap, apiTimeout, "GET",
 			"/api/player/playlist?id="+url.QueryEscape(id), nil)
@@ -245,14 +245,14 @@ func (rt *runtime) requestPlaylistLoad(id string, shuffle, play, appendQ, next b
 			ev.err = fmt.Errorf("GET %s/playlist?id=%s -> http %d", snap.API, id, status)
 		}
 		rt.events <- ev
-	}()
+	})
 }
 
 // requestPlaylistSave: create api playlist from current queue,
 // then add tracks one by one (api has no bulk add). async.
 func (rt *runtime) requestPlaylistSave(name string, ids []string) {
 	snap := rt.snap.Load()
-	go func() {
+	rt.guard("playlist-save", func() {
 		start := time.Now()
 		ev := event{kind: "playlist-save", title: name}
 		status, data, err := apiCall(snap, apiTimeout, "POST",
@@ -277,7 +277,7 @@ func (rt *runtime) requestPlaylistSave(name string, ids []string) {
 		ev.index = added
 		ev.dur = time.Since(start)
 		rt.events <- ev
-	}()
+	})
 }
 
 func (rt *runtime) handlePlaylistEvent(ev event) {

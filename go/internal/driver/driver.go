@@ -121,7 +121,7 @@ func Run(cfg *config.Config, args []string) int {
 		}
 		return 1
 	case "stop-daemon":
-		ok := SendLocal(cfg, "shutdown", map[string]any{})
+		ok := SendLocal(cfg, "shutdown", map[string]any{"reason": "driver-stop-daemon"})
 		out(map[string]any{"ok": ok})
 		if ok {
 			return 0

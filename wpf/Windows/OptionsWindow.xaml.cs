@@ -332,7 +332,7 @@ namespace LaplayaWpf.Windows
             await Guard(async () =>
             {
                 SetStatus("starting daemon…");
-                bool up = await _services.Daemon.EnsureRunningAsync(force: true);
+                bool up = await _services.Daemon.EnsureRunningAsync(force: true, reason: "wpf-manual-start");
                 DaemonStatusText.Text = await _services.Daemon.StatusTextAsync();
                 SetStatus(up ? "daemon up" :
                     "daemon did not come up; check " +
@@ -369,6 +369,9 @@ namespace LaplayaWpf.Windows
                 SetStatus("health exit " + code + ": " +
                     (stdout != "" ? stdout : stderr));
             });
+
+        private void ViewLogsBtn_Click(object sender, RoutedEventArgs e) =>
+            _host.ShowLogs();
 
         private void OpenWpfLogBtn_Click(object sender, RoutedEventArgs e) =>
             OpenPath(_services.Log.FilePath);

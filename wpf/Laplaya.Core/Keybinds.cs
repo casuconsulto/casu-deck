@@ -82,6 +82,7 @@ namespace Laplaya.Core
             Def("sem-options", "semantic (ctrl+alt+win)", "options",     "settings / options", "ctrl+alt+win+o"),
             Def("sem-pond",    "semantic (ctrl+alt+win)", "pond",        "retention-pond",  "ctrl+alt+win+r"),
             Def("sem-kill",    "semantic (ctrl+alt+win)", "kill",        "kill player (wpf + daemon, no confirm)", "ctrl+alt+win+x"),
+            Def("sem-logs",    "semantic (ctrl+alt+win)", "logs",        "logs (daemon + wpf)", "ctrl+alt+win+g"),
         };
 
         // context keys, listed on the cheat sheet only (not global)

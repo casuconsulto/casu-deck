@@ -39,7 +39,7 @@ request: `{"cmd": "<verb>", "args": { ... }}`
 | crossfade | `{"on": bool, "secs": 0-12}` | persisted |
 | set-token | `{"token": "..."}` | live auth update/clear, persisted, no restart |
 | reload-config | | re-read ini api base/token |
-| shutdown | | daemon exits cleanly |
+| shutdown | {reason} | daemon exits cleanly, reason logged with uptime |
 
 eqV2: `{"v":2,"on":true,"mode":"graphic","gain":0,
 "graphic":{"count":10,"gains":[db,...]},
@@ -79,6 +79,36 @@ and let optimistic local toggles (volume/shuffle/repeat/mute/
 play) win over pre-click poll state until the daemon catches
 up. wpf implements this in StatusGate/QueueGate/VolumeGate/
 LocalOverrideGate (Laplaya.Core).
+
+## daemon lifecycle + logs (oz dec 14 2026)
+
+every boot/exit leaves evidence, because "why did the daemon
+restart so many times" had no answer: spawners name themselves
+(`LAPLAYA_BOOT_REASON` / `LAPLAYA_SPAWNED_BY` env -- wpf-
+autolaunch, wpf-restart, wpf-manual-start, wpf-command-retry,
+tui, manual), the daemon logs `boot:`/`exit:` lines with
+boot_id, pid, reason and uptime, appends one json event per
+boot/exit/duplicate-spawn/previous-unclean to
+`laplaya-daemon-boots.jsonl` (cache_dir), and keeps the latest
+boot in `laplaya-daemon-boot.json` (last_seen heartbeat ~10s).
+an open boot record at next start = previous daemon died
+uncleanly (crash/kill/power) and is logged as a warning with
+its last-seen bound. panics (main loop + guarded goroutines)
+log a stack and mark `exit_reason=panic:<where>`, code 2.
+a spawn that finds the control port bound is a duplicate: it
+logs `duplicate-spawn`, exits 1, and never overwrites the live
+daemon's boot record. status carries pid/boot_reason/
+started_at/uptime_secs alongside boot_id.
+
+wpf side: daemon stdout/stderr captured to
+`laplaya-daemon-stderr.log`, exit watcher logs code/uptime/
+expected-vs-unexpected, respawn backoff is exponential
+(15s..300s) on crash loops, no duplicate spawn while the
+spawned process is alive-but-unanswering, and only a truly
+unreachable daemon earns a command-retry respawn. visible
+logs window (ctrl+alt+win+g, tray/bar menu, options > view
+logs) merges daemon + wpf + stderr + boot markers into one
+live tail with search/level filter/copy/open-folder.
 
 ## driver cli (helper script)
 

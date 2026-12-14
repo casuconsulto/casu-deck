@@ -26,8 +26,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -245,6 +247,9 @@ type state struct {
 	statusSeq        int64  // monotonic per status write
 	queueVersion     int64  // bumps when queue signature changes
 	queueSig         string // ids+index+name signature
+	bootReason       string // why this boot (env, spawner-named)
+	bootStartedAt    time.Time
+	exitReason       string // set by shutdown verb / signal
 }
 
 func (st *state) current() *player.Track {
@@ -338,7 +343,10 @@ func writeStatus(cfg *config.Config, st *state) {
 		"queue": q, "index": st.index,
 		"queue_name": st.queueName, "queue_version": st.queueVersion,
 		"status_seq": st.statusSeq, "boot_id": st.bootID,
-		"message":    st.message, "message_at": st.messageAt,
+		"pid": os.Getpid(), "boot_reason": st.bootReason,
+		"started_at":  st.bootStartedAt.UTC().Format("2006-01-02T15:04:05.000Z"),
+		"uptime_secs": int64(time.Since(st.bootStartedAt).Seconds()),
+		"message":     st.message, "message_at": st.messageAt,
 		"api_base": cfg.API, "api_error": st.apiError,
 		"phase": st.phase, "health": st.health,
 		"audio_error": st.audioError, "has_token": cfg.Token != "",
@@ -372,6 +380,11 @@ func ServeLocal(ln net.Listener, cmds chan<- Cmd) {
 			return
 		}
 		go func(conn net.Conn) {
+			defer func() {
+				if r := recover(); r != nil {
+					fmt.Fprintf(os.Stderr, "PANIC in local protocol handler: %v\n%s", r, debug.Stack())
+				}
+			}()
 			defer conn.Close()
 			_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 			line, _ := bufio.NewReader(conn).ReadString('\n')
@@ -441,14 +454,16 @@ type event struct {
 }
 
 type runtime struct {
-	cfg    *config.Config
-	st     *state
-	mixer  *audio.Mixer
-	cmds   chan Cmd
-	events chan event
-	done   chan struct{}
-	snap   atomic.Pointer[config.Config]
-	t0     time.Time
+	cfg           *config.Config
+	st            *state
+	boot          *bootRecord
+	lastBootTouch time.Time
+	mixer         *audio.Mixer
+	cmds          chan Cmd
+	events        chan event
+	done          chan struct{}
+	snap          atomic.Pointer[config.Config]
+	t0            time.Time
 }
 
 func (rt *runtime) publishSnap() {
@@ -460,11 +475,11 @@ func (rt *runtime) elapsed() time.Duration { return time.Since(rt.t0).Round(time
 
 func (rt *runtime) requestHealth() {
 	cfg := rt.snap.Load()
-	go func() {
+	rt.guard("health", func() {
 		start := time.Now()
 		err := HealthCheck(cfg)
 		rt.events <- event{kind: "health", err: err, dur: time.Since(start)}
-	}()
+	})
 }
 
 func (rt *runtime) requestLibrary() {
@@ -473,11 +488,11 @@ func (rt *runtime) requestLibrary() {
 	}
 	rt.st.libraryLoading = true
 	cfg := rt.snap.Load()
-	go func() {
+	rt.guard("library", func() {
 		start := time.Now()
 		tracks, err := FetchLibrary(cfg)
 		rt.events <- event{kind: "library", tracks: tracks, err: err, dur: time.Since(start)}
-	}()
+	})
 }
 
 // requestHeartbeat: single-flight async; a slow api can never
@@ -501,10 +516,10 @@ func (rt *runtime) requestHeartbeat() {
 		"queue_position": st.index + 1, "queue_total": len(st.queue),
 		"shuffle": st.shuffle, "repeat": st.repeat,
 	}
-	go func() {
+	rt.guard("heartbeat", func() {
 		status, _, err := apiCall(snap, apiTimeout, "POST", "/api/player/now", body)
 		rt.events <- event{kind: "heartbeat", status: status, err: err}
-	}()
+	})
 }
 
 func (rt *runtime) requestPlayCount(t *player.Track) {
@@ -514,10 +529,10 @@ func (rt *runtime) requestPlayCount(t *player.Track) {
 		"sid": cfg.SessionID, "oztoken": cfg.Token,
 	}
 	title := t.Title
-	go func() {
+	rt.guard("playcount", func() {
 		status, _, err := apiCall(snap, apiTimeout, "POST", "/api/player/play", body)
 		rt.events <- event{kind: "playcount", status: status, err: err, title: title}
-	}()
+	})
 }
 
 // pollLoop: api command poll target=desktop. own goroutine,
@@ -575,25 +590,47 @@ func (rt *runtime) pollLoop() {
 	}
 }
 
-func Run(cfg *config.Config) int {
+func Run(cfg *config.Config) (code int) {
 	t0 := time.Now()
 	st := &state{index: -1, volume: 0.8, repeat: "off", xfadeSecs: 4,
-		bootID: fmt.Sprintf("%d-%d", t0.UnixMilli(), os.Getpid()),
-		phase:  "starting", health: "pending", library: map[string]player.Track{}}
+		bootID:        fmt.Sprintf("%d-%d", t0.UnixMilli(), os.Getpid()),
+		bootStartedAt: t0,
+		phase:         "starting", health: "pending", library: map[string]player.Track{}}
 	rt := &runtime{cfg: cfg, st: st, cmds: make(chan Cmd, 64),
 		events: make(chan event, 64), done: make(chan struct{}), t0: t0}
 	defer close(rt.done)
 	rt.publishSnap()
+	// main-loop panic: log stack + mark exit instead of
+	// vanishing (goroutine panics go through rt.guard).
+	defer func() {
+		if r := recover(); r != nil {
+			Log(cfg, fmt.Sprintf("PANIC in daemon main loop: %v\n%s", r, debug.Stack()))
+			rt.recordExit("panic:main-loop")
+			code = 2
+		}
+	}()
 
 	// 1. protocol listens first, status written before any
 	// network: clients see a responsive daemon immediately.
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", cfg.ControlPort))
 	if err != nil {
-		Log(cfg, fmt.Sprintf("control port %d busy (daemon already running?): %v", cfg.ControlPort, err))
+		recordDuplicateSpawn(cfg, st.bootID, cfg.ControlPort, err)
 		return 1
 	}
 	defer ln.Close()
-	go ServeLocal(ln, rt.cmds)
+	rt.recordBoot()
+	rt.guard("local-protocol", func() { ServeLocal(ln, rt.cmds) })
+	// ctrl+c / SIGTERM: clean marked exit, not a vanish.
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt)
+	rt.guard("signal", func() {
+		sig := <-sigCh
+		select {
+		case rt.cmds <- Cmd{Cmd: "shutdown",
+			Args: []byte(fmt.Sprintf(`{"reason":"signal:%s"}`, sig))}:
+		case <-rt.done:
+		}
+	})
 	if stale, _ := filepath.Glob(filepath.Join(cfg.CacheDir, "laplaya-track-*.mp3")); len(stale) > 0 {
 		for _, f := range stale {
 			_ = os.Remove(f) // pre-streaming download leftovers
@@ -626,18 +663,18 @@ func Run(cfg *config.Config) int {
 		_ = json.Unmarshal([]byte(j), &eqState)
 	}
 	rt.mixer = audio.NewHeadless(eqState)
-	go func() {
+	rt.guard("mixer", func() {
 		start := time.Now()
 		m, err := audio.New(eqState)
 		rt.events <- event{kind: "mixer", mixer: m, err: err, dur: time.Since(start)}
-	}()
+	})
 	st.xfadeOn = cfg.IniValue("audio", "crossfade_on") == "1"
 	if v := cfg.IniValue("audio", "crossfade_secs"); v != "" {
 		fmt.Sscanf(v, "%f", &st.xfadeSecs)
 	}
 
 	// 5. command poll goroutine (backoff inside).
-	go rt.pollLoop()
+	rt.guard("poll", rt.pollLoop)
 
 	st.phase = "running"
 	st.startupMS = time.Since(t0).Milliseconds()
@@ -654,10 +691,14 @@ func Run(cfg *config.Config) int {
 		select {
 		case c := <-rt.cmds:
 			if rt.applyCmd(c) {
-				Log(cfg, "daemon shutdown via local protocol")
+				reason := st.exitReason
+				if reason == "" {
+					reason = "protocol-shutdown"
+				}
 				rt.mixer.SetPlaying(false)
 				st.playing = false
 				writeStatus(cfg, st)
+				rt.recordExit(reason)
 				return 0
 			}
 		case ev := <-rt.events:
@@ -727,6 +768,10 @@ func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *ti
 	if now.Sub(*lastStatus) >= time.Second {
 		*lastStatus = now
 		writeStatus(cfg, st)
+		if now.Sub(rt.lastBootTouch) >= 10*time.Second {
+			rt.lastBootTouch = now
+			rt.touchBootRecord()
+		}
 	}
 }
 
@@ -849,14 +894,14 @@ func (rt *runtime) playIndexAt(i int, startSecs float64, preserve bool) {
 	gen := st.loadGen
 	snap := rt.snap.Load()
 	writeStatus(cfg, st)
-	go func() {
+	rt.guard("media", func() {
 		start := time.Now()
 		stream, dur, kind, err := openTrackStream(snap, t)
 		rt.events <- event{kind: "media", gen: gen, index: i, deck: inDeck,
 			stream: stream, durSecs: dur, streamKind: kind,
 			startSecs: startSecs, wasPlaying: wasPlaying,
 			err: err, dur: time.Since(start)}
-	}()
+	})
 }
 
 func (rt *runtime) finishMedia(ev event) {
@@ -977,6 +1022,9 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 	boolean := func(k string) (bool, bool) { v, ok := a[k].(bool); return v, ok }
 	switch c.Cmd {
 	case "shutdown":
+		if r, ok := a["reason"].(string); ok && r != "" {
+			st.exitReason = "protocol-shutdown:" + r
+		}
 		writeStatus(cfg, st)
 		return true, nil
 	case "set-token":

@@ -26,6 +26,7 @@ namespace LaplayaWpf.Services
             public Action Eq { get; set; } = () => { };
             public Action CheatSheet { get; set; } = () => { };
             public Action Options { get; set; } = () => { };
+            public Action Logs { get; set; } = () => { };
             public Action DaemonStart { get; set; } = () => { };
             public Action DaemonStop { get; set; } = () => { };
             public Action DaemonStatus { get; set; } = () => { };
@@ -68,6 +69,7 @@ namespace LaplayaWpf.Services
             Add("eq", cb.Eq);
             Add("keybinds (ctrl+alt+/)", cb.CheatSheet);
             Add("options", cb.Options);
+            Add("logs (ctrl+alt+win+g)", cb.Logs);
             var appbarItem = new ToolStripMenuItem(
                 "appbar strip (reserve space)")
             {

@@ -16,6 +16,7 @@ namespace LaplayaWpf.Services
         void ShowLibrary();
         void ShowPond();
         void ShowEq();
+        void ShowLogs();
         void ToggleCheatSheet();
         void ShowOptions(bool focusAuth = false);
         Task ApplyAnchorAsync(string anchor);
@@ -81,7 +82,13 @@ namespace LaplayaWpf.Services
             var resp = await Protocol.SendAsync(cmd, args).ConfigureAwait(false);
             if (resp.Ok) return "";
             if (!ensureDaemon) return resp.Error;
-            if (await Daemon.EnsureRunningAsync().ConfigureAwait(false))
+            // only a truly unreachable daemon earns a respawn
+            // attempt: busy/timeout/protocol errors mean it is
+            // alive, and spawning then just makes a duplicate
+            // that exits port-busy (oz dec 14 restart audit).
+            if (!resp.Error.Contains("unreachable")) return resp.Error;
+            if (await Daemon.EnsureRunningAsync(
+                    reason: "wpf-command-retry").ConfigureAwait(false))
             {
                 resp = await Protocol.SendAsync(cmd, args).ConfigureAwait(false);
                 if (resp.Ok) return "";

@@ -155,6 +155,9 @@
                         <Button Content="health" Margin="0,0,6,6"
                                 Style="{StaticResource ChipButton}"
                                 Click="DaemonHealthBtn_Click" />
+                        <Button Content="view logs" Margin="0,0,6,6"
+                                Style="{StaticResource PrimaryButton}"
+                                Click="ViewLogsBtn_Click" />
                         <Button Content="open wpf log" Margin="0,0,6,6"
                                 Style="{StaticResource ChipButton}"
                                 Click="OpenWpfLogBtn_Click" />

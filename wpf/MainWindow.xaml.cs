@@ -31,6 +31,7 @@ namespace LaplayaWpf
         private EqWindow? _eqWindow;
         private CheatSheetWindow? _cheat;
         private OptionsWindow? _options;
+        private LogsWindow? _logsWindow;
         private GhostWindow? _ghost;
 
         private List<KeybindDef> _binds = new List<KeybindDef>();
@@ -110,6 +111,7 @@ namespace LaplayaWpf
                 Eq = ShowEq,
                 CheatSheet = ToggleCheatSheet,
                 Options = () => ShowOptions(),
+                Logs = ShowLogs,
                 DaemonStart = () => _ = Guard(DaemonStartAsync),
                 DaemonStop = () => _ = Guard(DaemonStopAsync),
                 DaemonStatus = () => _ = Guard(DaemonStatusAsync),
@@ -182,6 +184,7 @@ namespace LaplayaWpf
                 case "pond": ShowPond(); break;
                 case "cheatsheet": ToggleCheatSheet(); break;
                 case "options": ShowOptions(); break;
+                case "logs": ShowLogs(); break;
                 case "eq": ShowEq(); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
                 case "toggle": ToggleBar(); break;
@@ -398,6 +401,7 @@ namespace LaplayaWpf
                 case "library": ShowLibrary(); break;
                 case "pond": ShowPond(); break;
                 case "options": ShowOptions(); break;
+                case "logs": ShowLogs(); break;
                 case "bar": ToggleBar(); break;
                 case "cheatsheet": ToggleCheatSheet(); break;
                 case "daemon": await DaemonStatusAsync(); break;
@@ -1066,6 +1070,17 @@ namespace LaplayaWpf
             _options.Activate();
         }
 
+        public void ShowLogs()
+        {
+            if (_logsWindow == null)
+            {
+                _logsWindow = new LogsWindow(_services);
+                _logsWindow.Closed += (_, _) => _logsWindow = null;
+            }
+            _logsWindow.Show();
+            _logsWindow.Activate();
+        }
+
         public async Task<string> RebindHotkeysAsync()
         {
             var cfg = await _services.Ini.LoadAsync();
@@ -1142,6 +1157,7 @@ namespace LaplayaWpf
             try { _eqWindow?.Close(); } catch { }
             try { _cheat?.Close(); } catch { }
             try { _options?.Close(); } catch { }
+            try { _logsWindow?.Close(); } catch { }
             try { _ghost?.Close(); } catch { }
             try { _appBar?.Dispose(); } catch { }
             try { _hotkeys?.Dispose(); } catch { }
@@ -1161,7 +1177,7 @@ namespace LaplayaWpf
 
         private async Task DaemonStartAsync()
         {
-            bool up = await _services.Daemon.EnsureRunningAsync(force: true);
+            bool up = await _services.Daemon.EnsureRunningAsync(force: true, reason: "wpf-manual-start");
             if (up) ShowInfo("daemon up");
             else ShowError("daemon did not come up; check the daemon log");
         }
@@ -1196,6 +1212,7 @@ namespace LaplayaWpf
         private void MenuEq_Click(object sender, RoutedEventArgs e) => ShowEq();
         private void MenuCheat_Click(object sender, RoutedEventArgs e) => ToggleCheatSheet();
         private void MenuOptions_Click(object sender, RoutedEventArgs e) => ShowOptions();
+        private void MenuLogs_Click(object sender, RoutedEventArgs e) => ShowLogs();
         private void MenuHide_Click(object sender, RoutedEventArgs e) => HideBar();
         private void MenuQuit_Click(object sender, RoutedEventArgs e) => Quit();
 

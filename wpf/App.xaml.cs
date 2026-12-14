@@ -48,6 +48,7 @@ namespace LaplayaWpf
                     case "cheatsheet": return "cheatsheet";
                     case "--options": case "options": return "options";
                     case "--eq": case "eq": return "eq";
+                    case "--logs": case "logs": return "logs";
                     case "--toggle": case "toggle": return "toggle";
                     case "--kill": case "kill": return "kill";
                     case "--show": case "show": return "show";
