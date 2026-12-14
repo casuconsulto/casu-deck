@@ -52,10 +52,13 @@ oto/v3 + hajimehoshi/go-mp3, over malgo (miniaudio bindings):
 - tui: bubbletea reactive full-screen (alt screen, raw keys,
   now/queue/search/eq/auth panes), same local protocol.
 - driver cli: same verbs + `health`.
-- gui: rust egui bar stays as protocol client for now. fyne
-  (cgo, cross-compile pain, dated look) and wails (webview,
-  heavy, js ui) evaluated and deferred -- daemon first, gui is
-  a skin; revisit if egui client dies.
+- gui: go native win32 bar (internal/gui, syscall, no cgo):
+  anchored bottom-right, alt-drag edge snap, transport/volume/
+  find/search popup/eq panel/cheat popup/tray, global hotkeys
+  in-process (ctrl+alt+/ cheat sheet), single-instance control
+  port signals running bar. fyne (cgo+gl, slow), giu (cgo
+  imgui), gio (no window position/topmost), wails (webview
+  heavy) evaluated and rejected. rust egui bar retired.
 
 ## build
 

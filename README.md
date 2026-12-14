@@ -2,8 +2,10 @@
 same ini/env config, api default https://api.casuconsulto.click/player,
 same local protocol/status/eqV2/crossfade, bubbletea tui, driver
 cli + `health` verb. artifact `laplaya-go` from github actions
-build-go (windows+linux). rust egui bar + ahk driver remain
-protocol clients. migration: [docs/go-daemon.md](docs/go-daemon.md).
+build-go (windows+linux). go gui bar (native win32, internal/gui) +
+ahk driver are protocol clients; rust egui bar retired/archived
+in rust/ (ctrl+alt+/ popup died via ahk launching a ui verb
+the go exe didn't have -- go bar registers hotkeys in-process). migration: [docs/go-daemon.md](docs/go-daemon.md).
 protocol unchanged -- swap the binary, keep the ini.
 
 **double-click `laplaya.exe`.** no args = ui bar + daemon spawn;
@@ -29,7 +31,7 @@ powershell, wpf, and the playback engine ship with windows.
 
 the daemon is driven by anything speaking the local protocol
 (json lines, 127.0.0.1:47831): [docs/local-protocol.md](docs/local-protocol.md).
-clients: egui bar, ratatui tui, driver cli, ahk keybind router
+clients: go gui bar, bubbletea tui, driver cli, ahk keybind router
 (`ahk/laplaya-keys.ahk`, keys only), `examples/client.py`.
 
 ## the pieces

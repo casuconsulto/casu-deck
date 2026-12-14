@@ -1,7 +1,6 @@
-// laplaya -- go daemon + clients. no args = tui (spawns daemon
-// hint if down); daemon|tui|driver verbs. gui: rust egui bar
-// remains protocol-compatible client; fyne/wails evaluated in
-// docs/go-daemon.md, daemon first.
+// laplaya -- go daemon + clients. no args = gui bar on windows
+// (spawns daemon), tui elsewhere; daemon|ui|tui|driver verbs.
+// gui is native win32 (internal/gui), rust egui bar retired.
 package main
 
 import (
@@ -14,15 +13,20 @@ import (
 	"laplaya/internal/config"
 	"laplaya/internal/daemon"
 	"laplaya/internal/driver"
+	"laplaya/internal/gui"
+	"runtime"
 	"laplaya/internal/tui"
 )
 
 func route(args []string) string {
 	if len(args) == 0 {
+		if runtime.GOOS == "windows" {
+			return "ui"
+		}
 		return "tui"
 	}
 	switch args[0] {
-	case "daemon", "tui":
+	case "daemon", "tui", "ui":
 		return args[0]
 	default:
 		return "driver"
@@ -60,6 +64,9 @@ func main() {
 	case "tui":
 		spawnDaemon(cfg)
 		code = tui.Run(cfg)
+	case "ui":
+		spawnDaemon(cfg)
+		code = gui.Run(cfg, args[1:])
 	default:
 		code = driver.Run(cfg, args)
 	}
