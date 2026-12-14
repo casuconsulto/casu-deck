@@ -22,6 +22,7 @@ namespace LaplayaWpf.Windows
         public LibraryWindow(AppServices services, IAppHost host)
         {
             InitializeComponent();
+            WindowDrag.Attach(this);
             _services = services;
             _host = host;
             Header.MouseLeftButtonDown += (_, e) =>

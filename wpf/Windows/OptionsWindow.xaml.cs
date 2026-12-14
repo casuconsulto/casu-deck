@@ -27,6 +27,7 @@ namespace LaplayaWpf.Windows
         public OptionsWindow(AppServices services, IAppHost host, bool focusAuth = false)
         {
             InitializeComponent();
+            WindowDrag.Attach(this);
             _services = services;
             _host = host;
             _focusAuth = focusAuth;

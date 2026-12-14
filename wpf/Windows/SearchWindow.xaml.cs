@@ -22,6 +22,7 @@ namespace LaplayaWpf.Windows
         public SearchWindow(AppServices services, IAppHost host)
         {
             InitializeComponent();
+            WindowDrag.Attach(this);
             _services = services;
             _host = host;
             Header.MouseLeftButtonDown += (_, e) =>

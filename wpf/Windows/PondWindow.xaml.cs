@@ -29,6 +29,7 @@ namespace LaplayaWpf.Windows
         public PondWindow(AppServices services, IAppHost host)
         {
             InitializeComponent();
+            WindowDrag.Attach(this);
             _services = services;
             _host = host;
             Header.MouseLeftButtonDown += (_, e) =>

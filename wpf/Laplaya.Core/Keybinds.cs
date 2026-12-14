@@ -93,7 +93,7 @@ namespace Laplaya.Core
             ("up / down", "pick result (in search)"),
             ("esc", "close search / popup"),
             ("enter / del", "play / remove selected (in queue)"),
-            ("alt-drag", "move bar (snaps to anchor)"),
+            ("alt-drag", "move bar (snaps to anchor) / any popup window"),
         };
 
         public sealed class ResolveResult

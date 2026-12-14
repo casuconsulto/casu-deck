@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Laplaya.Core;
+using LaplayaWpf.Services;
 
 namespace LaplayaWpf.Windows
 {
@@ -14,6 +15,7 @@ namespace LaplayaWpf.Windows
         public CheatSheetWindow(IReadOnlyList<KeybindDef> binds)
         {
             InitializeComponent();
+            WindowDrag.Attach(this);
             Header.MouseLeftButtonDown += (_, e) =>
             {
                 if (e.ButtonState == MouseButtonState.Pressed) DragMove();
