@@ -83,6 +83,12 @@ namespace Laplaya.Core
             Def("sem-pond",    "semantic (ctrl+alt+win)", "pond",        "retention-pond",  "ctrl+alt+win+r"),
             Def("sem-kill",    "semantic (ctrl+alt+win)", "kill",        "kill player (wpf + daemon, no confirm)", "ctrl+alt+win+x"),
             Def("sem-logs",    "semantic (ctrl+alt+win)", "logs",        "logs (daemon + wpf)", "ctrl+alt+win+g"),
+            // mcp approval cards (oz dec 14 2026): act on the
+            // top pending card without touching the mouse
+            Def("sem-approve", "mcp approvals (ctrl+alt+win)", "approve-top",    "approve top mcp card (yes)",       "ctrl+alt+win+y"),
+            Def("sem-veto",    "mcp approvals (ctrl+alt+win)", "veto-top",       "veto top mcp card (no)",           "ctrl+alt+win+n"),
+            Def("sem-other",   "mcp approvals (ctrl+alt+win)", "other-focus-top","other… on top mcp card (focus text)", "ctrl+alt+win+u"),
+            Def("sem-audit",   "mcp approvals (ctrl+alt+win)", "audit",          "mcp audit readout",                "ctrl+alt+win+a"),
         };
 
         // context keys, listed on the cheat sheet only (not global)
@@ -94,6 +100,9 @@ namespace Laplaya.Core
             ("up / down", "pick result (in search)"),
             ("esc", "close search / popup"),
             ("enter / del", "play / remove selected (in queue)"),
+            ("y / n / o", "yes / no / other (in mcp card, not typing)"),
+            ("ctrl+enter", "submit mcp card"),
+            ("esc", "snooze mcp card (returns in ~30s if still pending)"),
             ("alt-drag", "move bar (snaps to anchor) / any popup window"),
         };
 
