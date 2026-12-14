@@ -265,3 +265,27 @@ agent-programmable, features ship as compositions — views
 are our first plugin-shaped surface, declarative where bb
 is code, because this renderer sits on oz's desktop next
 to his playback and the gate is the point.
+
+## immediate-mode composition (oz dec 14 ~14:17 cst, templeos)
+
+the templeos/holyc vibe: code composites elements directly
+onto the screen, no new program, structured ui. translated:
+a view is a live surface, not a document the agent submits
+for rendering. the agent emits elements whenever it has
+something to show — a line, a progress tick, a button —
+and they composite into the surface oz already has open.
+no redeploy, no new window per thought, no build step
+between intent and pixels.
+
+mechanically: `__view` gains `mode: "replace" | "append"`
+(default replace). append adds blocks to the existing
+surface (cap still applies; oldest text blocks drop first
+when over cap, buttons/fields never drop silently — over
+cap with protected blocks refuses). replace is a redraw.
+same view_id, same window, oz's pin/position/size survive
+both. this is immediate-mode in spirit with retained-mode
+safety: every element still comes from the catalog, still
+validated, still audited; the agent just never has to
+resend the whole screen to add one line to it. dialogues
+are the same surface with a question on it; approval is a
+sign-off element. one canvas, elements anytime.
