@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- la.playa wpf bar. publish (windows):
+       dotnet publish LaplayaWpf.csproj -c Release
+       -> bin/Release/net8.0-windows/win-x64/publish/laplaya-wpf.exe
+       single-file self-contained; drop it beside laplaya.exe
+       (the go daemon) + laplaya-remote.ini.
+       no external nuget packages: tray is winforms NotifyIcon. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- implicit usings off: wpf + winforms both define Button,
+         TextBox, Application, ... explicit usings everywhere. -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <AssemblyName>laplaya-wpf</AssemblyName>
+    <RootNamespace>LaplayaWpf</RootNamespace>
+    <!-- per-monitor dpi: anchored bar must land on the real
+         work-area edge at any scaling -->
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- publish shape -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- wpf does not trim safely; keep the whole runtime -->
+    <PublishTrimmed>false</PublishTrimmed>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="Laplaya.Core\Laplaya.Core.csproj" />
+  </ItemGroup>
+  <!-- subprojects live under this folder; keep their sources out
+       of this project's default globs -->
+  <ItemGroup>
+    <Compile Remove="Laplaya.Core\**\*.cs" />
+    <Compile Remove="tests\**\*.cs" />
+    <Page Remove="Laplaya.Core\**\*.xaml" />
+    <Page Remove="tests\**\*.xaml" />
+    <ApplicationDefinition Remove="Laplaya.Core\**\*.xaml" />
+    <ApplicationDefinition Remove="tests\**\*.xaml" />
+    <None Remove="Laplaya.Core\**\*" />
+    <None Remove="tests\**\*" />
+    <Content Remove="Laplaya.Core\**\*" />
+    <Content Remove="tests\**\*" />
+  </ItemGroup>
+</Project>

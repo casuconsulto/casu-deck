@@ -1,0 +1,30 @@
+<Window x:Class="LaplayaWpf.Windows.CheatSheetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="la.playa keybinds" Width="560" Height="640"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" Topmost="True" ShowInTaskbar="False"
+        WindowStartupLocation="CenterScreen">
+    <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
+            BorderThickness="1" CornerRadius="12" Padding="18">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0" x:Name="Header" Background="Transparent">
+                <TextBlock Text="la.playa keybinds" Style="{StaticResource HeadingText}" />
+                <Button Content="close (esc)" HorizontalAlignment="Right"
+                        Style="{StaticResource ChipButton}" Click="CloseBtn_Click" />
+            </Grid>
+            <ScrollViewer Grid.Row="1" Margin="0,10,0,0"
+                          VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="RowsPanel" />
+            </ScrollViewer>
+            <TextBlock Grid.Row="2" Margin="0,10,0,0"
+                       Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                       Text="esc or ctrl+alt+/ closes. note: ctrl+win+kpenter also fires on ctrl+win+enter (windows cannot tell the two enters apart for global hotkeys). overrides live in laplaya-remote.ini [keybinds], editable in options." />
+        </Grid>
+    </Border>
+</Window>

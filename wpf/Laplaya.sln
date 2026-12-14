@@ -1,0 +1,32 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "LaplayaWpf", "LaplayaWpf.csproj", "{2C6150E1-5B1A-4523-8D55-CA2DBE124BAB}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Laplaya.Core", "Laplaya.Core\Laplaya.Core.csproj", "{371F2438-5600-4013-ABD4-19EE944E16EC}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Laplaya.Core.Tests", "tests\Laplaya.Core.Tests\Laplaya.Core.Tests.csproj", "{FE63EDF2-0138-401A-941C-97CECD6CC712}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{2C6150E1-5B1A-4523-8D55-CA2DBE124BAB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2C6150E1-5B1A-4523-8D55-CA2DBE124BAB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2C6150E1-5B1A-4523-8D55-CA2DBE124BAB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2C6150E1-5B1A-4523-8D55-CA2DBE124BAB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{371F2438-5600-4013-ABD4-19EE944E16EC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{371F2438-5600-4013-ABD4-19EE944E16EC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{371F2438-5600-4013-ABD4-19EE944E16EC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{371F2438-5600-4013-ABD4-19EE944E16EC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{FE63EDF2-0138-401A-941C-97CECD6CC712}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FE63EDF2-0138-401A-941C-97CECD6CC712}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FE63EDF2-0138-4013-ABD4-19EE944E16EC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FE63EDF2-0138-4013-ABD4-19EE944E16EC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FE63EDF2-0138-4013-ABD4-19EE944E16EC}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

@@ -1,0 +1,121 @@
+# laplaya-wpf — la.playa desktop bar (C# WPF)
+
+sleek anchored bar for the la.playa daemon. the daemon
+(`laplaya.exe`, go) stays headless; this is a pure client:
+
+- **local protocol**: json-lines tcp `127.0.0.1:<control_port>`
+  (default 47831, ini `[config] control_port` /
+  `LAPLAYA_CONTROL_PORT`). verbs: play/pause/toggle/stop/next/
+  prev/seek/volume/mute/shuffle/repeat/play-track/queue/eq/
+  crossfade, plus shutdown/set-token/reload-config.
+- **status**: polls `laplaya-status.json` (cache_dir / beside
+  daemon) ~1/s (`[ui] ui_poll_ms`).
+- **library**: `data-cache.json` beside exe/cache_dir, else
+  `GET {player_base}/data.json`; search filters locally.
+- **config**: shared `laplaya-remote.ini` beside the exe
+  (`[config] api_base_url player_base_url control_port cache_dir
+  daemon_path`, `[auth] token`, `[ui] anchor accent
+  always_on_top fade idle_opacity`, `[audio] eq_json
+  crossfade_on crossfade_secs`, `[keybinds]` overrides,
+  `[player] autolaunch`). env wins over ini, same as the daemon.
+- **auth**: `POST {api}/auth {"passcode":...}` → token written
+  to ini `[auth]` and pushed to the live daemon via `set-token`.
+  reset clears ini + `set-token` empty. api default
+  `https://api.casuconsulto.click/player`.
+- **daemon lifecycle**: on launch, if the protocol is
+  unreachable, spawns `laplaya.exe daemon` hidden (beside this
+  exe, parent dir, or `[config] daemon_path`). stop uses the
+  `shutdown` verb, then driver `stop-daemon`, then kill.
+  driver verbs used: status/reset-auth/config-path/auth-status/
+  health/stop-daemon (best-effort; older daemons degrade).
+
+everything io-shaped is async off the ui thread — protocol,
+status file, ini, library, auth, process spawn. the previous go
+gui froze; this one is built so it can't.
+
+## layout
+
+```
+LaplayaWpf.csproj     net8.0-windows wpf+winforms, single-file
+                      self-contained publish, exe laplaya-wpf.exe
+App.xaml(.cs)         single-instance (mutex + named pipe);
+                      second launch forwards --search /
+                      --cheatsheet / --options / --eq / --toggle
+MainWindow.xaml(.cs)  the bar: transport, now-playing, seek,
+                      shuffle/repeat, volume, find/eq/options,
+                      alt-drag snap, fade, context menu
+Windows/              SearchWindow, EqWindow (10-band graphic,
+                      presets flat/bass/vocal/lofi), CheatSheet,
+                      Options, GhostWindow (snap preview)
+Services/             ProtocolClient, DaemonService,
+                      LibraryService, AuthService, IniStore,
+                      HotkeyManager (RegisterHotKey), TrayService
+                      (winforms NotifyIcon, no nuget), Log
+Laplaya.Core/         pure logic, net8.0, no windows deps:
+                      protocol build/parse, ini, anchor math,
+                      eqV2, keybind table/parser, config resolve,
+                      status/library parsing + filter
+tests/                xunit tests for Laplaya.Core
+Themes/Theme.xaml     dark + halftone dots + neon #7cfc9a, mono
+```
+
+## build / publish / test (windows)
+
+```powershell
+dotnet test tests\Laplaya.Core.Tests\Laplaya.Core.Tests.csproj
+dotnet publish LaplayaWpf.csproj -c Release
+# -> bin\Release\net8.0-windows\win-x64\publish\laplaya-wpf.exe
+```
+
+drop `laplaya-wpf.exe` beside `laplaya.exe` +
+`laplaya-remote.ini` and run it. log: `laplaya-wpf.log` beside
+the exe. ci: `dotnet test` works on a windows runner (core has
+no wpf deps, so linux runners work too).
+
+## bar behavior
+
+- anchored bottom-right by default; **alt-drag** snaps to the 8
+  anchors (corners + edge-centers, primary monitor work area)
+  with a dashed ghost preview. plain drag does nothing.
+- fades to `[ui] idle_opacity` (default 205/255) when not
+  hovered (`fade=0` disables). always-on-top default on.
+- close/hide goes to tray; quit is explicit (tray/menu).
+- click the progress bar to seek. volume slider debounced.
+- no token on launch → options opens on the auth section
+  (non-blocking; the bar stays usable).
+
+## hotkeys (defaults = ahk/laplaya-keys.ahk + old ahk bar)
+
+| keys | action |
+|---|---|
+| ctrl+win+kp6 / kp4 / kp5 / kp0 | next / prev / play-pause / stop |
+| ctrl+win+kp* / kp+ | shuffle / repeat |
+| ctrl+alt+kp. | mute |
+| ctrl+win+kpenter | search |
+| ctrl+win+kp/ | show / hide bar |
+| ctrl+win+kp- | daemon status |
+| ctrl+alt+/ | keybinds cheat sheet |
+| ctrl+alt+win+space / left / right | play-pause / prev / next |
+| ctrl+alt+win+up / down | volume ±0.05 |
+| ctrl+alt+win+m / f / h / p | mute / search / bar / daemon status |
+
+in search: enter plays, shift+enter queues next, ctrl+enter
+queues last, up/down picks, esc closes.
+
+overrides: ini `[keybinds] <slug>=<spec>` (slugs next, previous,
+toggle, stop, shuffle, repeat, mute, search, bar, daemon,
+keybinds, sem-*), human format (`ctrl+win+kp6`) or legacy ahk
+format (`^#Numpad6`). editable in options, re-registered live.
+the cheat sheet renders from the same table that registers the
+hotkeys, so it cannot drift.
+
+known limits:
+
+- `RegisterHotKey` cannot tell numpad-enter from main enter
+  (same VK_RETURN), so ctrl+win+kpenter also fires on
+  ctrl+win+enter.
+- don't run the ahk keybind script at the same time: transport
+  would fire twice / registration would fail (failures are
+  logged + shown in the bar).
+- anchoring uses the primary monitor work area, like the old
+  ahk bar.

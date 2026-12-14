@@ -1,0 +1,139 @@
+using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace LaplayaWpf.Services
+{
+    // tray icon via winforms NotifyIcon (no external nuget).
+    // created on the ui thread; menu callbacks fire there too.
+    public sealed class TrayService : IDisposable
+    {
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool DestroyIcon(IntPtr hIcon);
+
+        private readonly NotifyIcon _icon;
+        private readonly ContextMenuStrip _menu;
+        private DateTime _lastBalloon = DateTime.MinValue;
+
+        public sealed class Callbacks
+        {
+            public Action ToggleBar { get; set; } = () => { };
+            public Action Search { get; set; } = () => { };
+            public Action Eq { get; set; } = () => { };
+            public Action CheatSheet { get; set; } = () => { };
+            public Action Options { get; set; } = () => { };
+            public Action DaemonStart { get; set; } = () => { };
+            public Action DaemonStop { get; set; } = () => { };
+            public Action DaemonStatus { get; set; } = () => { };
+            public Action Quit { get; set; } = () => { };
+        }
+
+        public TrayService(Callbacks cb, Log log)
+        {
+            _menu = new ContextMenuStrip
+            {
+                BackColor = Color.FromArgb(18, 18, 22),
+                ForeColor = Color.FromArgb(232, 232, 232),
+                Font = new Font("Consolas", 9.5f),
+                ShowImageMargin = false,
+            };
+            void Add(string text, Action action)
+            {
+                var item = new ToolStripMenuItem(text)
+                {
+                    BackColor = Color.FromArgb(18, 18, 22),
+                    ForeColor = Color.FromArgb(232, 232, 232),
+                };
+                item.Click += (_, _) =>
+                {
+                    try { action(); }
+                    catch (Exception ex) { log.Error("tray menu " + text, ex); }
+                };
+                _menu.Items.Add(item);
+            }
+            void Separator() => _menu.Items.Add(new ToolStripSeparator());
+
+            Add("show / hide bar", cb.ToggleBar);
+            Add("search tracks", cb.Search);
+            Add("eq", cb.Eq);
+            Add("keybinds (ctrl+alt+/)", cb.CheatSheet);
+            Add("options", cb.Options);
+            Separator();
+            Add("daemon start", cb.DaemonStart);
+            Add("daemon stop", cb.DaemonStop);
+            Add("daemon status", cb.DaemonStatus);
+            Separator();
+            Add("quit", cb.Quit);
+
+            _icon = new NotifyIcon
+            {
+                Icon = MakeIcon(),
+                Text = "la.playa",
+                ContextMenuStrip = _menu,
+                Visible = true,
+            };
+            _icon.DoubleClick += (_, _) =>
+            {
+                try { cb.ToggleBar(); }
+                catch (Exception ex) { log.Error("tray double-click", ex); }
+            };
+        }
+
+        public void ShowBalloon(string title, string text, bool error = false)
+        {
+            // throttled: errors surface in the bar + log first,
+            // balloons are only a nudge
+            if (DateTime.Now - _lastBalloon < TimeSpan.FromSeconds(20)) return;
+            _lastBalloon = DateTime.Now;
+            try
+            {
+                _icon.BalloonTipTitle = title;
+                _icon.BalloonTipText = text;
+                _icon.BalloonTipIcon = error ? ToolTipIcon.Warning : ToolTipIcon.Info;
+                _icon.ShowBalloonTip(4000);
+            }
+            catch { }
+        }
+
+        private static Icon MakeIcon()
+        {
+            using var bmp = new Bitmap(32, 32);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.Clear(Color.Transparent);
+                using var bg = new SolidBrush(Color.FromArgb(10, 10, 12));
+                g.FillEllipse(bg, 1, 1, 30, 30);
+                using var accent = new SolidBrush(Color.FromArgb(124, 252, 154));
+                g.FillPolygon(accent, new[]
+                {
+                    new PointF(12, 9), new PointF(12, 23), new PointF(24, 16),
+                });
+                using var pink = new SolidBrush(Color.FromArgb(255, 46, 196));
+                g.FillEllipse(pink, 23, 4, 6, 6);
+            }
+            var handle = bmp.GetHicon();
+            try
+            {
+                using var fromHandle = Icon.FromHandle(handle);
+                return (Icon)fromHandle.Clone();
+            }
+            finally
+            {
+                DestroyIcon(handle);
+            }
+        }
+
+        public void Dispose()
+        {
+            try
+            {
+                _icon.Visible = false;
+                _icon.Dispose();
+                _menu.Dispose();
+            }
+            catch { }
+        }
+    }
+}

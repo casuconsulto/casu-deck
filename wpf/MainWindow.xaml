@@ -1,0 +1,133 @@
+<Window x:Class="LaplayaWpf.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="la.playa" Width="760" Height="74"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" Topmost="True" ShowInTaskbar="False"
+        WindowStartupLocation="Manual">
+    <Border x:Name="RootBorder" Background="{StaticResource Bg}"
+            BorderBrush="{StaticResource Line}" BorderThickness="1"
+            CornerRadius="12" MouseLeftButtonDown="RootBorder_MouseLeftButtonDown">
+        <Border.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="search tracks" Click="MenuSearch_Click" />
+                <MenuItem Header="eq" Click="MenuEq_Click" />
+                <MenuItem Header="keybinds (ctrl+alt+/)" Click="MenuCheat_Click" />
+                <MenuItem Header="options" Click="MenuOptions_Click" />
+                <Separator />
+                <MenuItem Header="anchor">
+                    <MenuItem Header="bottom-right" Tag="bottom-right" Click="MenuAnchor_Click" />
+                    <MenuItem Header="bottom-center" Tag="bottom-center" Click="MenuAnchor_Click" />
+                    <MenuItem Header="bottom-left" Tag="bottom-left" Click="MenuAnchor_Click" />
+                    <MenuItem Header="top-right" Tag="top-right" Click="MenuAnchor_Click" />
+                    <MenuItem Header="top-center" Tag="top-center" Click="MenuAnchor_Click" />
+                    <MenuItem Header="top-left" Tag="top-left" Click="MenuAnchor_Click" />
+                    <MenuItem Header="right-center" Tag="right-center" Click="MenuAnchor_Click" />
+                    <MenuItem Header="left-center" Tag="left-center" Click="MenuAnchor_Click" />
+                </MenuItem>
+                <MenuItem Header="daemon start" Click="MenuDaemonStart_Click" />
+                <MenuItem Header="daemon stop" Click="MenuDaemonStop_Click" />
+                <MenuItem Header="daemon status" Click="MenuDaemonStatus_Click" />
+                <Separator />
+                <MenuItem Header="hide bar" Click="MenuHide_Click" />
+                <MenuItem Header="quit" Click="MenuQuit_Click" />
+            </ContextMenu>
+        </Border.ContextMenu>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- halftone grip strip: alt-drag from here (or the title) -->
+            <Border Grid.Column="0" Background="{StaticResource HalftoneAccentBrush}"
+                    CornerRadius="12,0,0,12" ToolTip="alt-drag to move (snaps to anchor)" />
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal"
+                        VerticalAlignment="Center" Margin="8,0,4,0">
+                <Button x:Name="PrevBtn" Content="⏮" ToolTip="previous (ctrl+win+kp4)"
+                        Style="{StaticResource TransportButton}" Click="PrevBtn_Click" />
+                <Button x:Name="PlayBtn" Content="▶" Margin="6,0"
+                        Width="40" Height="40" FontSize="16"
+                        ToolTip="play / pause (ctrl+win+kp5)"
+                        Style="{StaticResource TransportButton}" Click="PlayBtn_Click" />
+                <Button x:Name="NextBtn" Content="⏭" ToolTip="next (ctrl+win+kp6)"
+                        Style="{StaticResource TransportButton}" Click="NextBtn_Click" />
+            </StackPanel>
+
+            <Grid Grid.Column="2" VerticalAlignment="Center" Margin="8,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Grid.Row="0" Orientation="Horizontal">
+                    <Ellipse x:Name="StatusDot" Width="8" Height="8"
+                             VerticalAlignment="Center" Margin="0,0,7,0"
+                             Fill="{StaticResource Muted}"
+                             ToolTip="daemon status" />
+                    <TextBlock x:Name="TitleText" Text="la.playa" FontSize="13"
+                               FontWeight="Bold" Style="{StaticResource BaseText}"
+                               TextTrimming="CharacterEllipsis" MaxWidth="300" />
+                </StackPanel>
+                <TextBlock x:Name="SubtitleText" Grid.Row="1" Margin="15,1,0,0"
+                           Text="starting…" Style="{StaticResource MutedText}"
+                           TextTrimming="CharacterEllipsis" />
+                <Border x:Name="ProgressTrack" Grid.Row="2" Height="10"
+                        Margin="15,3,0,0" Background="Transparent"
+                        Cursor="Hand" ToolTip="click to seek"
+                        MouseLeftButtonDown="ProgressTrack_MouseLeftButtonDown">
+                    <Grid VerticalAlignment="Center">
+                        <Border Height="4" CornerRadius="2"
+                                Background="{StaticResource Line}" />
+                        <Border x:Name="ProgressFill" Height="4" CornerRadius="2"
+                                HorizontalAlignment="Left" Width="0"
+                                Background="{DynamicResource Accent}" />
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <StackPanel Grid.Column="3" Orientation="Horizontal"
+                        VerticalAlignment="Center" Margin="2,0">
+                <CheckBox x:Name="ShuffleToggle" Content="shuf" Margin="0,0,5,0"
+                          ToolTip="shuffle (ctrl+win+kp*)"
+                          Style="{StaticResource ToggleChip}" Click="ShuffleToggle_Click" />
+                <CheckBox x:Name="RepeatToggle" Content="rep"
+                          ToolTip="repeat off/all/one (ctrl+win+kp+)"
+                          Style="{StaticResource ToggleChip}" Click="RepeatToggle_Click" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="4" Orientation="Horizontal"
+                        VerticalAlignment="Center" Margin="8,0,2,0">
+                <Slider x:Name="VolumeSlider" Width="80" VerticalAlignment="Center"
+                        Style="{StaticResource DarkSlider}"
+                        Minimum="0" Maximum="1" Value="0.8"
+                        ToolTip="volume"
+                        ValueChanged="VolumeSlider_ValueChanged"
+                        PreviewMouseLeftButtonDown="VolumeSlider_PreviewMouseLeftButtonDown"
+                        PreviewMouseLeftButtonUp="VolumeSlider_PreviewMouseLeftButtonUp" />
+                <CheckBox x:Name="MuteToggle" Content="mute" Margin="7,0,0,0"
+                          ToolTip="mute (ctrl+alt+kp.)"
+                          Style="{StaticResource ToggleChip}" Click="MuteToggle_Click" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="5" Orientation="Horizontal"
+                        VerticalAlignment="Center" Margin="6,0,10,0">
+                <Button Content="find" Margin="0,0,5,0"
+                        ToolTip="search tracks (ctrl+win+kpenter)"
+                        Style="{StaticResource ChipButton}" Click="FindBtn_Click" />
+                <Button Content="eq" Margin="0,0,5,0" ToolTip="equalizer"
+                        Style="{StaticResource ChipButton}" Click="EqBtn_Click" />
+                <Button Content="⚙" Margin="0,0,5,0" ToolTip="options"
+                        Style="{StaticResource ChipButton}" Click="OptionsBtn_Click" />
+                <Button Content="–" ToolTip="hide bar (tray / ctrl+win+kp/ brings it back)"
+                        Style="{StaticResource ChipButton}" Click="HideBtn_Click" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

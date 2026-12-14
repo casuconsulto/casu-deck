@@ -1,0 +1,87 @@
+using System;
+using System.IO;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using Laplaya.Core;
+
+namespace LaplayaWpf.Services
+{
+    // what popup windows need from the bar (implemented by
+    // MainWindow). keeps windows from referencing each other.
+    public interface IAppHost
+    {
+        void ToggleBar();
+        void ShowSearch();
+        void ShowEq();
+        void ToggleCheatSheet();
+        void ShowOptions(bool focusAuth = false);
+        Task ApplyAnchorAsync(string anchor);
+        Task<string> RebindHotkeysAsync();
+        void ApplyAccent(string accentHex);
+        void RefreshFromConfig();
+        void ShowError(string message);
+        void ShowInfo(string message);
+        void Quit();
+    }
+
+    // composition root: one of each service, shared eq state.
+    public sealed class AppServices
+    {
+        public string ExeDir { get; }
+        public Log Log { get; }
+        public IniStore Ini { get; }
+        public ProtocolClient Protocol { get; }
+        public DaemonService Daemon { get; }
+        public LibraryService Library { get; }
+        public AuthService Auth { get; }
+
+        // live eq state, loaded from [audio] eq_json, edited by
+        // the eq popup / options, sent to the daemon on change
+        public EqState Eq { get; set; } = new EqState();
+
+        public AppConfig Config => Ini.Current;
+
+        public AppServices()
+        {
+            ExeDir = AppContext.BaseDirectory.TrimEnd(
+                Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (ExeDir == "") ExeDir = Directory.GetCurrentDirectory();
+            var baseDir = Environment.GetEnvironmentVariable("LAPLAYA_DIR");
+            if (string.IsNullOrWhiteSpace(baseDir)) baseDir = ExeDir;
+
+            Log = new Log(ExeDir);
+            Ini = new IniStore(baseDir, Log);
+            Protocol = new ProtocolClient(() => Ini.Current.ControlPort, Log);
+            Daemon = new DaemonService(Ini, Protocol, Log);
+            Library = new LibraryService(Ini, Daemon, Log);
+            Auth = new AuthService(Log);
+        }
+
+        public async Task InitializeAsync()
+        {
+            var cfg = await Ini.LoadAsync().ConfigureAwait(false);
+            Eq = EqState.Parse(cfg.EqJson);
+            Log.Write("laplaya-wpf starting; ini=" + Ini.IniPath +
+                " api=" + cfg.Api + " port=" + cfg.ControlPort +
+                " anchor=" + cfg.Anchor +
+                " token=" + (cfg.Token == "" ? "missing" : "present"));
+        }
+
+        // send a protocol verb; on failure try to (re)start the
+        // daemon once and retry, so transport keys work after the
+        // daemon died. returns "" on success, error text otherwise.
+        public async Task<string> SendAsync(string cmd, JsonObject? args = null,
+            bool ensureDaemon = true)
+        {
+            var resp = await Protocol.SendAsync(cmd, args).ConfigureAwait(false);
+            if (resp.Ok) return "";
+            if (!ensureDaemon) return resp.Error;
+            if (await Daemon.EnsureRunningAsync().ConfigureAwait(false))
+            {
+                resp = await Protocol.SendAsync(cmd, args).ConfigureAwait(false);
+                if (resp.Ok) return "";
+            }
+            return resp.Error;
+        }
+    }
+}

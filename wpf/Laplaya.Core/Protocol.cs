@@ -1,0 +1,113 @@
+using System;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Laplaya.Core
+{
+    // local protocol: json-lines tcp 127.0.0.1:<control_port>,
+    // request {"cmd":"verb","args":{...}}, response {"ok":true}.
+    // see docs/local-protocol.md. pure build/parse here; the socket
+    // lives in the wpf app's ProtocolClient.
+    public static class Protocol
+    {
+        public const int DefaultControlPort = 47831;
+
+        // unknown verbs are ignored by the daemon and still answered
+        // {"ok":true}, which makes this a safe reachability probe
+        // (same trick the go gui spawnDaemon uses).
+        public const string ProbeVerb = "daemon-check-noop";
+
+        public static string BuildRequest(string cmd, JsonObject? args = null)
+        {
+            var req = new JsonObject
+            {
+                ["cmd"] = cmd ?? "",
+                ["args"] = args ?? new JsonObject(),
+            };
+            return req.ToJsonString();
+        }
+
+        public static JsonObject VolumeArgs(double level) =>
+            new JsonObject { ["level"] = Math.Round(StatusSnapshot.Clamp01(level), 3) };
+
+        public static JsonObject SeekPositionArgs(double positionSeconds) =>
+            new JsonObject { ["position"] = Math.Max(0, positionSeconds) };
+
+        public static JsonObject SeekDeltaArgs(double deltaSeconds) =>
+            new JsonObject { ["seconds"] = deltaSeconds };
+
+        // null = omit the key = daemon toggles/cycles
+        public static JsonObject MuteArgs(bool? muted) =>
+            muted.HasValue ? new JsonObject { ["muted"] = muted.Value } : new JsonObject();
+
+        public static JsonObject ShuffleArgs(bool? on) =>
+            on.HasValue ? new JsonObject { ["on"] = on.Value } : new JsonObject();
+
+        public static JsonObject RepeatArgs(string? mode)
+        {
+            if (mode == "off" || mode == "all" || mode == "one")
+                return new JsonObject { ["mode"] = mode };
+            return new JsonObject();
+        }
+
+        public static JsonObject PlayTrackArgs(string trackId) =>
+            new JsonObject { ["track_id"] = trackId ?? "" };
+
+        public static JsonObject QueueArgs(string trackId, bool next) =>
+            new JsonObject { ["track_id"] = trackId ?? "", ["next"] = next };
+
+        public static JsonObject EqArgs(EqState eq) => (eq ?? new EqState()).ToJsonNode();
+
+        // set-token: push a fresh token to the live daemon after
+        // re-auth; empty token = reset. shutdown / reload-config
+        // take no args.
+        public static JsonObject SetTokenArgs(string token) =>
+            new JsonObject { ["token"] = token ?? "" };
+
+        public static JsonObject CrossfadeArgs(bool on, double secs) =>
+            new JsonObject
+            {
+                ["on"] = on,
+                ["secs"] = Math.Min(12, Math.Max(0, secs)),
+            };
+
+        public sealed class Response
+        {
+            public bool Ok { get; set; }
+            public string Error { get; set; } = "";
+            public string Raw { get; set; } = "";
+        }
+
+        public static Response ParseResponse(string? line)
+        {
+            var resp = new Response { Raw = line ?? "" };
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                resp.Error = "empty response from daemon";
+                return resp;
+            }
+            try
+            {
+                using var doc = JsonDocument.Parse(line.Trim());
+                var r = doc.RootElement;
+                if (r.ValueKind != JsonValueKind.Object)
+                {
+                    resp.Error = "malformed response from daemon: " + line.Trim();
+                    return resp;
+                }
+                resp.Ok = StatusSnapshot.GetBool(r, "ok");
+                if (!resp.Ok)
+                {
+                    resp.Error = StatusSnapshot.GetString(r, "error");
+                    if (resp.Error == "") resp.Error = "daemon replied ok:false";
+                }
+                return resp;
+            }
+            catch (JsonException)
+            {
+                resp.Error = "malformed response from daemon: " + line.Trim();
+                return resp;
+            }
+        }
+    }
+}

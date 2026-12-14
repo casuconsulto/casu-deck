@@ -1,0 +1,338 @@
+using System;
+using System.Collections.Generic;
+
+namespace Laplaya.Core
+{
+    [Flags]
+    public enum HotkeyModifiers
+    {
+        None = 0,
+        Alt = 0x0001,     // MOD_ALT
+        Ctrl = 0x0002,    // MOD_CONTROL
+        Shift = 0x0004,   // MOD_SHIFT
+        Win = 0x0008,     // MOD_WIN
+    }
+
+    public sealed class KeybindDef
+    {
+        public string Slug { get; set; } = "";
+        public string Group { get; set; } = "";
+        public string Action { get; set; } = "";   // action id the app dispatches
+        public string Label { get; set; } = "";    // human action text
+        public string Display { get; set; } = "";  // e.g. ctrl+win+kp6
+        public HotkeyModifiers Modifiers { get; set; }
+        public int VirtualKey { get; set; }
+    }
+
+    // one table registers the binds AND renders the cheat sheet, so
+    // the list cannot drift from reality (old ahk rule). defaults
+    // are exactly ahk/laplaya-keys.ahk + old/laplaya-remote.ahk:
+    // search is ctrl+win+kpenter and ctrl+alt+win+f (not ctrl+alt+f).
+    // overrides: ini [keybinds] <slug>=<spec>, human format
+    // (ctrl+win+kp6) or legacy ahk format (^#Numpad6, ^!#Space, ^!/).
+    public static class Keybinds
+    {
+        private static KeybindDef Def(string slug, string group, string action,
+            string label, string display)
+        {
+            if (!TryParse(display, out var mods, out var vk, out var normalized))
+                throw new InvalidOperationException("bad built-in keybind: " + display);
+            return new KeybindDef
+            {
+                Slug = slug,
+                Group = group,
+                Action = action,
+                Label = label,
+                Display = normalized,
+                Modifiers = mods,
+                VirtualKey = vk,
+            };
+        }
+
+        public static IReadOnlyList<KeybindDef> Defaults { get; } = new[]
+        {
+            Def("next",        "transport", "next",        "next",            "ctrl+win+kp6"),
+            Def("previous",    "transport", "prev",        "previous",        "ctrl+win+kp4"),
+            Def("toggle",      "transport", "toggle",      "play / pause",    "ctrl+win+kp5"),
+            Def("stop",        "transport", "stop",        "stop",            "ctrl+win+kp0"),
+            Def("shuffle",     "transport", "shuffle",     "shuffle",         "ctrl+win+kp*"),
+            Def("repeat",      "transport", "repeat",      "repeat",          "ctrl+win+kp+"),
+            Def("mute",        "transport", "mute",        "mute",            "ctrl+alt+kp."),
+            Def("search",      "search",    "search",      "search tracks",   "ctrl+win+kpenter"),
+            Def("bar",         "bar + player", "bar",      "show / hide bar", "ctrl+win+kp/"),
+            Def("daemon",      "bar + player", "daemon",   "daemon status",   "ctrl+win+kp-"),
+            Def("keybinds",    "bar + player", "cheatsheet", "keybinds list", "ctrl+alt+/"),
+            Def("sem-toggle",  "semantic (ctrl+alt+win)", "toggle",      "play / pause",    "ctrl+alt+win+space"),
+            Def("sem-previous","semantic (ctrl+alt+win)", "prev",        "previous",        "ctrl+alt+win+left"),
+            Def("sem-next",    "semantic (ctrl+alt+win)", "next",        "next",            "ctrl+alt+win+right"),
+            Def("sem-volume-up",  "semantic (ctrl+alt+win)", "volume-up",   "volume up",     "ctrl+alt+win+up"),
+            Def("sem-volume-down","semantic (ctrl+alt+win)", "volume-down", "volume down",   "ctrl+alt+win+down"),
+            Def("sem-mute",    "semantic (ctrl+alt+win)", "mute",        "mute",            "ctrl+alt+win+m"),
+            Def("sem-search",  "semantic (ctrl+alt+win)", "search",      "search tracks",   "ctrl+alt+win+f"),
+            Def("sem-bar",     "semantic (ctrl+alt+win)", "bar",         "show / hide bar", "ctrl+alt+win+h"),
+            Def("sem-daemon",  "semantic (ctrl+alt+win)", "daemon",      "daemon status",   "ctrl+alt+win+p"),
+        };
+
+        // context keys, listed on the cheat sheet only (not global)
+        public static readonly IReadOnlyList<(string Display, string Label)> ContextKeys = new[]
+        {
+            ("enter", "play selected (in search)"),
+            ("shift+enter", "queue selected next (in search)"),
+            ("ctrl+enter", "queue selected last (in search)"),
+            ("up / down", "pick result (in search)"),
+            ("esc", "close search / popup"),
+            ("alt-drag", "move bar (snaps to anchor)"),
+        };
+
+        public sealed class ResolveResult
+        {
+            public List<KeybindDef> Binds { get; } = new List<KeybindDef>();
+            public List<string> Errors { get; } = new List<string>();
+        }
+
+        public static ResolveResult Resolve(IReadOnlyDictionary<string, string>? overrides)
+        {
+            var result = new ResolveResult();
+            foreach (var def in Defaults)
+            {
+                string? spec = null;
+                if (overrides != null)
+                {
+                    foreach (var kv in overrides)
+                    {
+                        if (string.Equals(kv.Key, def.Slug, StringComparison.OrdinalIgnoreCase))
+                            spec = kv.Value;
+                    }
+                }
+                if (string.IsNullOrWhiteSpace(spec))
+                {
+                    result.Binds.Add(Clone(def));
+                    continue;
+                }
+                if (TryParse(spec, out var mods, out var vk, out var display))
+                {
+                    var bind = Clone(def);
+                    bind.Modifiers = mods;
+                    bind.VirtualKey = vk;
+                    bind.Display = display;
+                    result.Binds.Add(bind);
+                }
+                else
+                {
+                    result.Errors.Add("keybind " + def.Slug + ": cannot parse \"" +
+                        spec.Trim() + "\", keeping " + def.Display);
+                    result.Binds.Add(Clone(def));
+                }
+            }
+            return result;
+        }
+
+        private static KeybindDef Clone(KeybindDef d) => new KeybindDef
+        {
+            Slug = d.Slug,
+            Group = d.Group,
+            Action = d.Action,
+            Label = d.Label,
+            Display = d.Display,
+            Modifiers = d.Modifiers,
+            VirtualKey = d.VirtualKey,
+        };
+
+        // parses human (ctrl+alt+win+f) and ahk (^!#f, ^#Numpad6)
+        // specs. note: RegisterHotKey cannot tell numpad-enter from
+        // main enter (same VK_RETURN), so kpenter also fires on
+        // ctrl+win+enter. display keeps kpenter for honesty about
+        // the intended key.
+        public static bool TryParse(string? spec, out HotkeyModifiers modifiers,
+            out int virtualKey, out string display)
+        {
+            modifiers = HotkeyModifiers.None;
+            virtualKey = 0;
+            display = "";
+            if (string.IsNullOrWhiteSpace(spec)) return false;
+            var s = spec.Trim();
+
+            string keyPart;
+            // human specs start with a modifier word (ctrl+...);
+            // anything else with ^!#+ prefixes is legacy ahk format
+            int firstPlus = s.IndexOf('+');
+            bool human = IsModifierWord(s) ||
+                (firstPlus > 0 && TryModifier(s.Substring(0, firstPlus), out _));
+            if (human)
+            {
+                // human format; "+" itself is a key (kp+), so a spec
+                // ending in "++" means modifiers + the plus key
+                var parts = SplitHuman(s);
+                if (parts.Count == 0) return false;
+                keyPart = parts[parts.Count - 1];
+                for (int i = 0; i < parts.Count - 1; i++)
+                {
+                    if (!TryModifier(parts[i], out var m)) return false;
+                    modifiers |= m;
+                }
+            }
+            else
+            {
+                // ahk format: ^ ctrl, ! alt, # win, + shift prefix
+                int i = 0;
+                while (i < s.Length && (s[i] == '^' || s[i] == '!' || s[i] == '#' || s[i] == '+'))
+                {
+                    switch (s[i])
+                    {
+                        case '^': modifiers |= HotkeyModifiers.Ctrl; break;
+                        case '!': modifiers |= HotkeyModifiers.Alt; break;
+                        case '#': modifiers |= HotkeyModifiers.Win; break;
+                        case '+': modifiers |= HotkeyModifiers.Shift; break;
+                    }
+                    i++;
+                }
+                keyPart = s.Substring(i);
+            }
+
+            if (!TryVirtualKey(keyPart, out virtualKey, out var keyDisplay))
+                return false;
+            if (modifiers == HotkeyModifiers.None) return false; // global bare keys: no
+            display = FormatDisplay(modifiers, keyDisplay);
+            return true;
+        }
+
+        private static bool IsModifierWord(string s) => TryModifier(s, out _);
+
+        private static List<string> SplitHuman(string s)
+        {
+            // "ctrl+win+kp+" -> [ctrl, win, kp+]; "ctrl+alt+/" -> [ctrl, alt, /]
+            var parts = new List<string>();
+            var rest = s;
+            while (true)
+            {
+                int plus = rest.IndexOf('+');
+                if (plus < 0) { parts.Add(rest.Trim()); break; }
+                var head = rest.Substring(0, plus).Trim();
+                if (!TryModifier(head, out _))
+                {
+                    parts.Add(rest.Trim()); // remainder is the key, e.g. kp+
+                    break;
+                }
+                parts.Add(head);
+                rest = rest.Substring(plus + 1);
+                if (rest == "") { parts.Add("+"); break; }
+            }
+            parts.RemoveAll(p => p == "");
+            return parts;
+        }
+
+        private static bool TryModifier(string word, out HotkeyModifiers modifier)
+        {
+            modifier = HotkeyModifiers.None;
+            switch (word.Trim().ToLowerInvariant())
+            {
+                case "ctrl": case "control": modifier = HotkeyModifiers.Ctrl; return true;
+                case "alt": modifier = HotkeyModifiers.Alt; return true;
+                case "shift": modifier = HotkeyModifiers.Shift; return true;
+                case "win": case "super": case "meta": case "cmd":
+                    modifier = HotkeyModifiers.Win; return true;
+                default: return false;
+            }
+        }
+
+        public static string FormatDisplay(HotkeyModifiers modifiers, string keyDisplay)
+        {
+            var parts = new List<string>();
+            if ((modifiers & HotkeyModifiers.Ctrl) != 0) parts.Add("ctrl");
+            if ((modifiers & HotkeyModifiers.Alt) != 0) parts.Add("alt");
+            if ((modifiers & HotkeyModifiers.Win) != 0) parts.Add("win");
+            if ((modifiers & HotkeyModifiers.Shift) != 0) parts.Add("shift");
+            parts.Add(keyDisplay);
+            return string.Join("+", parts);
+        }
+
+        private static bool TryVirtualKey(string key, out int vk, out string display)
+        {
+            vk = 0;
+            display = "";
+            var k = (key ?? "").Trim().ToLowerInvariant();
+            if (k == "") return false;
+
+            // numpad: kp6 / numpad6 / np6, kp* numpadmult, etc.
+            string? np = null;
+            if (k.StartsWith("kp")) np = k.Substring(2);
+            else if (k.StartsWith("numpad")) np = k.Substring(6);
+            else if (k.StartsWith("np")) np = k.Substring(2);
+            if (np != null)
+            {
+                switch (np)
+                {
+                    case "*": case "mult": case "multiply":
+                        vk = 0x6A; display = "kp*"; return true;
+                    case "+": case "add":
+                        vk = 0x6B; display = "kp+"; return true;
+                    case "-": case "sub": case "subtract":
+                        vk = 0x6D; display = "kp-"; return true;
+                    case ".": case "dot": case "decimal":
+                        vk = 0x6E; display = "kp."; return true;
+                    case "/": case "div": case "divide":
+                        vk = 0x6F; display = "kp/"; return true;
+                    case "enter": case "return":
+                        vk = 0x0D; display = "kpenter"; return true;
+                    default:
+                        if (np.Length == 1 && np[0] >= '0' && np[0] <= '9')
+                        {
+                            vk = 0x60 + (np[0] - '0');
+                            display = "kp" + np;
+                            return true;
+                        }
+                        return false;
+                }
+            }
+
+            switch (k)
+            {
+                case "space": vk = 0x20; display = "space"; return true;
+                case "enter": case "return": vk = 0x0D; display = "enter"; return true;
+                case "esc": case "escape": vk = 0x1B; display = "esc"; return true;
+                case "tab": vk = 0x09; display = "tab"; return true;
+                case "left": vk = 0x25; display = "left"; return true;
+                case "up": vk = 0x26; display = "up"; return true;
+                case "right": vk = 0x27; display = "right"; return true;
+                case "down": vk = 0x28; display = "down"; return true;
+                case "home": vk = 0x24; display = "home"; return true;
+                case "end": vk = 0x23; display = "end"; return true;
+                case "pgup": case "pageup": vk = 0x21; display = "pgup"; return true;
+                case "pgdn": case "pagedown": vk = 0x22; display = "pgdn"; return true;
+                case "ins": case "insert": vk = 0x2D; display = "ins"; return true;
+                case "del": case "delete": vk = 0x2E; display = "del"; return true;
+                case "/": vk = 0xBF; display = "/"; return true;   // VK_OEM_2
+                case ".": vk = 0xBE; display = "."; return true;   // VK_OEM_PERIOD
+                case ",": vk = 0xBC; display = ","; return true;
+                case "-": vk = 0xBD; display = "-"; return true;
+                case "=": vk = 0xBB; display = "="; return true;
+                case ";": vk = 0xBA; display = ";"; return true;
+                case "'": vk = 0xDE; display = "'"; return true;
+                case "[": vk = 0xDB; display = "["; return true;
+                case "]": vk = 0xDD; display = "]"; return true;
+                case "\\": vk = 0xDC; display = "\\"; return true;
+                case "`": vk = 0xC0; display = "`"; return true;
+            }
+            if (k.Length == 1 && k[0] >= 'a' && k[0] <= 'z')
+            {
+                vk = char.ToUpperInvariant(k[0]);
+                display = k;
+                return true;
+            }
+            if (k.Length == 1 && k[0] >= '0' && k[0] <= '9')
+            {
+                vk = k[0];
+                display = k;
+                return true;
+            }
+            if (k.Length >= 2 && k[0] == 'f' &&
+                int.TryParse(k.Substring(1), out var fn) && fn >= 1 && fn <= 24)
+            {
+                vk = 0x70 + fn - 1;
+                display = k;
+                return true;
+            }
+            return false;
+        }
+    }
+}

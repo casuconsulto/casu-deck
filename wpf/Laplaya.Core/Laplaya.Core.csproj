@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- pure logic: protocol, ini, anchor math, eqV2, keybinds.
+       no windows/wpf deps so it unit-tests anywhere. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <RootNamespace>Laplaya.Core</RootNamespace>
+    <AssemblyName>Laplaya.Core</AssemblyName>
+  </PropertyGroup>
+</Project>

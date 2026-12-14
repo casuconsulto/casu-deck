@@ -1,0 +1,4 @@
+bin/
+obj/
+*.user
+laplaya-wpf.log

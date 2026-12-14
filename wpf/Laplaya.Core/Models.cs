@@ -1,0 +1,241 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+
+namespace Laplaya.Core
+{
+    public sealed class Track
+    {
+        public string Id { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string Artist { get; set; } = "";
+        public string AudioUrl { get; set; } = "";
+        public double? DurationMs { get; set; }
+
+        public string Display =>
+            string.IsNullOrEmpty(Artist) ? Title : Title + " — " + Artist;
+    }
+
+    public sealed class QueueItem
+    {
+        public string Id { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string Artist { get; set; } = "";
+    }
+
+    // laplaya-status.json, written by the daemon ~1/s. parsing is
+    // tolerant: missing/odd fields fall back, never throw.
+    public sealed class StatusSnapshot
+    {
+        public bool Ok { get; set; }
+        public bool Daemon { get; set; }
+        public string Title { get; set; } = "";
+        public string Artist { get; set; } = "";
+        public string TrackId { get; set; } = "";
+        public bool IsPlaying { get; set; }
+        public double Position { get; set; }
+        public double Duration { get; set; }
+        public double Volume { get; set; } = 0.8;
+        public bool Muted { get; set; }
+        public bool Shuffle { get; set; }
+        public string Repeat { get; set; } = "off";
+        public int QueuePosition { get; set; }
+        public int QueueTotal { get; set; }
+        public int Index { get; set; } = -1;
+        public string ApiBase { get; set; } = "";
+        public string ApiError { get; set; } = "";
+        public DateTimeOffset? UpdatedAt { get; set; }
+        public List<QueueItem> Queue { get; set; } = new List<QueueItem>();
+
+        public static StatusSnapshot? Parse(string? json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var r = doc.RootElement;
+                if (r.ValueKind != JsonValueKind.Object) return null;
+                var s = new StatusSnapshot
+                {
+                    Ok = GetBool(r, "ok"),
+                    Daemon = GetBool(r, "daemon"),
+                    Title = GetString(r, "title"),
+                    Artist = GetString(r, "artist"),
+                    TrackId = GetString(r, "track_id"),
+                    IsPlaying = GetBool(r, "is_playing"),
+                    Position = GetDouble(r, "position"),
+                    Duration = GetDouble(r, "duration"),
+                    Volume = Clamp01(GetDouble(r, "volume", 0.8)),
+                    Muted = GetBool(r, "muted"),
+                    Shuffle = GetBool(r, "shuffle"),
+                    Repeat = GetString(r, "repeat", "off"),
+                    QueuePosition = (int)GetDouble(r, "queue_position"),
+                    QueueTotal = (int)GetDouble(r, "queue_total"),
+                    Index = (int)GetDouble(r, "index", -1),
+                    ApiBase = GetString(r, "api_base"),
+                    ApiError = GetString(r, "api_error"),
+                };
+                var upd = GetString(r, "updated_at");
+                if (DateTimeOffset.TryParse(upd, out var dto)) s.UpdatedAt = dto;
+                if (r.TryGetProperty("queue", out var q) && q.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in q.EnumerateArray())
+                    {
+                        if (item.ValueKind != JsonValueKind.Object) continue;
+                        s.Queue.Add(new QueueItem
+                        {
+                            Id = GetString(item, "id"),
+                            Title = GetString(item, "title"),
+                            Artist = GetString(item, "artist"),
+                        });
+                    }
+                }
+                if (s.Repeat != "all" && s.Repeat != "one") s.Repeat = "off";
+                return s;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        internal static string GetString(JsonElement o, string name, string fallback = "")
+        {
+            if (o.TryGetProperty(name, out var v))
+            {
+                if (v.ValueKind == JsonValueKind.String) return v.GetString() ?? fallback;
+                if (v.ValueKind == JsonValueKind.Number) return v.GetRawText();
+            }
+            return fallback;
+        }
+
+        internal static bool GetBool(JsonElement o, string name, bool fallback = false)
+        {
+            if (o.TryGetProperty(name, out var v))
+            {
+                if (v.ValueKind == JsonValueKind.True) return true;
+                if (v.ValueKind == JsonValueKind.False) return false;
+            }
+            return fallback;
+        }
+
+        internal static double GetDouble(JsonElement o, string name, double fallback = 0)
+        {
+            if (o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number &&
+                v.TryGetDouble(out var d))
+                return d;
+            return fallback;
+        }
+
+        internal static double Clamp01(double v) => Math.Min(1, Math.Max(0, v));
+    }
+
+    public static class Library
+    {
+        // data-cache.json / data.json: array of tracks, or an object
+        // wrapping one under tracks/data/items. tolerant, never throws.
+        public static List<Track> ParseTracks(string? json)
+        {
+            var outList = new List<Track>();
+            if (string.IsNullOrWhiteSpace(json)) return outList;
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                JsonElement arr = default;
+                bool found = false;
+                if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                {
+                    arr = doc.RootElement;
+                    found = true;
+                }
+                else if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var key in new[] { "tracks", "data", "items", "results" })
+                    {
+                        if (doc.RootElement.TryGetProperty(key, out var v) &&
+                            v.ValueKind == JsonValueKind.Array)
+                        {
+                            arr = v;
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+                if (!found) return outList;
+                foreach (var item in arr.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    var t = new Track
+                    {
+                        Id = StatusSnapshot.GetString(item, "id"),
+                        Title = StatusSnapshot.GetString(item, "title"),
+                        Artist = StatusSnapshot.GetString(item, "artist"),
+                        AudioUrl = StatusSnapshot.GetString(item, "audio_url"),
+                    };
+                    if (item.TryGetProperty("duration_ms", out var d) &&
+                        d.ValueKind == JsonValueKind.Number && d.TryGetDouble(out var ms))
+                        t.DurationMs = ms;
+                    if (t.Id != "") outList.Add(t);
+                }
+            }
+            catch (JsonException)
+            {
+                // partial/corrupt cache: caller falls back to network
+            }
+            return outList;
+        }
+
+        // every whitespace term must appear in "title artist",
+        // case-insensitive. mirrors go player.FilterLibrary.
+        public static List<Track> Filter(IReadOnlyList<Track> tracks, string? query, int cap = 200)
+        {
+            var outList = new List<Track>();
+            var terms = (query ?? "").ToLowerInvariant()
+                .Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var t in tracks)
+            {
+                if (terms.Length > 0)
+                {
+                    var hay = (t.Title + " " + t.Artist).ToLowerInvariant();
+                    bool ok = true;
+                    foreach (var term in terms)
+                    {
+                        if (!hay.Contains(term)) { ok = false; break; }
+                    }
+                    if (!ok) continue;
+                }
+                outList.Add(t);
+                if (outList.Count >= cap) break;
+            }
+            return outList;
+        }
+    }
+
+    public static class AuthResponse
+    {
+        // POST {api}/auth {"passcode":...} -> {"token":...}
+        public static string? ParseToken(string? json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.ValueKind != JsonValueKind.Object) return null;
+                var token = StatusSnapshot.GetString(doc.RootElement, "token");
+                return token == "" ? null : token;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        public static string BuildRequestBody(string passcode)
+        {
+            return JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                ["passcode"] = passcode ?? "",
+            });
+        }
+    }
+}
