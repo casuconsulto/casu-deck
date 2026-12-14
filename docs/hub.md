@@ -37,27 +37,29 @@ sign-offs and scaffolding land.
 
 ## naming
 
-the app needs a hub identity separate from la.playa, or
-every future surface reads as a music feature. options,
-oz's call, none adopted by this spec:
+decided, oz dec 14 2026 ~15:08 cst: **casu-deck**.
+("casu conshellto?" was considered, laughed at, and
+preserved here for posterity. lol.) the app needs a hub
+identity separate from la.playa, or every future surface
+reads as a music feature. options considered:
 
 | name | vibe | cost |
 |---|---|---|
 | casu hub | plain, says what it is | generic; "hub" already means projects-hub web |
 | casu shell | accurate (shell owns windows, modules plug in) | shell implies terminal to some ears |
-| casu deck | control surface, strip/appbar native | new word to learn |
+| casu-deck | control surface, strip/appbar native | new word to learn — **chosen** |
 | casu console | operator console, audit/sign-off native | enterprise whiff |
 | tacitus console | the agent's local face | ties hub to one agent; agent-agnostic direction says no |
 | laplaya hub | zero rename cost | keeps music name on general thing; the problem restated |
 
-recommendation: **casu deck** if a fresh name is wanted,
-**casu shell** if accuracy beats flavor. whichever wins:
-exe/shortcut/tray/title take the hub name, la.playa keeps
+casu-deck it is. "hub" remains the architecture word for
+the shell layer in code and docs; casu-deck is the
+product name. when phase 4 (identity) executes:
+exe/shortcut/tray/title take casu-deck, la.playa keeps
 its name inside the player module (bar title, icon can
 stay until a hub mark exists), repo renames only when oz
 says (github rename redirects; do it once, deliberately).
-until oz picks, code and docs say "hub" for the shell
-layer and "laplaya" for the product as shipped. no
+until then, "laplaya" stays the product as shipped. no
 half-renames.
 
 ## module boundaries
@@ -170,8 +172,9 @@ at every step:
    player channel keeps carrying player commands.
    `hub_ask`/`hub_view` tools land; `player_ask`/
    `player_view` alias to them.
-4. **identity**: oz picks the name; exe/shortcut/tray/
-   title/ini section names migrate with old-name aliases
+4. **identity**: name is casu-deck (oz, dec 14 ~15:08
+   cst); exe/shortcut/tray/title/ini section names
+   migrate with old-name aliases
    (ini keys read old, write new; shortcut replaced;
    self-update handles the rename swap and rollback).
    repo rename last, once.
@@ -198,13 +201,16 @@ worse).
   direction, not mechanism (see mcp-dialogues.md).
 - moving server logic local. casu-mcp stays the server;
   the hub presents, gates, and audits.
-- renaming anything before oz picks a name.
+- renaming anything outside phase 4. the name is picked
+  (casu-deck); the rename still happens once, whole,
+  with aliases — no half-renames in the meantime.
 
 ## open calls for oz
 
-1. hub name (table above).
-2. hub channel timing: phase 3 as written, or straight to
+(hub name closed dec 14 ~15:08 cst: casu-deck.)
+
+1. hub channel timing: phase 3 as written, or straight to
    hub channel when module two lands.
-3. second module: pond view vs tasks sign-off vs other.
-4. icon: la.playa touch icon stays hub-wide until a hub
+2. second module: pond view vs tasks sign-off vs other.
+3. icon: la.playa touch icon stays hub-wide until a hub
    mark, or player-only with a neutral hub glyph.
