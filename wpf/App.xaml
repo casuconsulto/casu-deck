@@ -7,6 +7,12 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Themes/Theme.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- every window wears the la.playa icon (bar,
+                 popups, cards, view panels, ghost) -->
+            <Style TargetType="Window">
+                <Setter Property="Icon"
+                        Value="pack://application:,,,/laplaya.ico" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
