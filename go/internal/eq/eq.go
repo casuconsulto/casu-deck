@@ -15,6 +15,9 @@ type FilterSpec struct {
 	Freq float64 `json:"freq"`
 	Q    float64 `json:"q"`
 	Gain float64 `json:"gain"`
+	// Off: per-band bypass (parametric editor). additive --
+	// absent means enabled, web eqV2 states keep working.
+	Off bool `json:"off,omitempty"`
 }
 
 type State struct {
@@ -37,9 +40,13 @@ func Default() State {
 	s.Graphic.Count = 10
 	s.Graphic.Gains = make([]float64, 10)
 	s.Parametric.Filters = []FilterSpec{
-		{"lowshelf", 200, 0.707, 0},
-		{"peaking", 1000, 0.9, 0},
-		{"highshelf", 4000, 0.707, 0},
+		{"highpass", 30, 0.707, 0, false},
+		{"lowshelf", 120, 0.707, 0, false},
+		{"peaking", 400, 1, 0, false},
+		{"peaking", 1000, 1, 0, false},
+		{"peaking", 3000, 1, 0, false},
+		{"highshelf", 8000, 0.707, 0, false},
+		{"lowpass", 18000, 0.707, 0, false},
 	}
 	return s
 }
@@ -98,6 +105,12 @@ func (s State) Sanitized() State {
 	}
 	for i := range s.Parametric.Filters {
 		f := &s.Parametric.Filters[i]
+		switch f.Kind {
+		case "peaking", "lowshelf", "highshelf", "lowpass",
+			"highpass", "bandpass", "notch":
+		default:
+			f.Kind = "peaking"
+		}
 		f.Freq = clamp(f.Freq, 20, 20000)
 		f.Q = clamp(f.Q, 0.1, 18)
 		f.Gain = clamp(f.Gain, -18, 18)
@@ -110,7 +123,13 @@ func (s State) Specs() []FilterSpec {
 		return nil
 	}
 	if s.Mode == "parametric" {
-		return append([]FilterSpec(nil), s.Parametric.Filters...)
+		out := make([]FilterSpec, 0, len(s.Parametric.Filters))
+		for _, f := range s.Parametric.Filters {
+			if !f.Off {
+				out = append(out, f)
+			}
+		}
+		return out
 	}
 	freqs := BandFreqs(s.Graphic.Count)
 	q := BandQ(s.Graphic.Count)
@@ -132,7 +151,7 @@ func (s State) Specs() []FilterSpec {
 		if i < len(s.Graphic.Gains) {
 			g = s.Graphic.Gains[i]
 		}
-		out[i] = FilterSpec{kind, f, qq, g}
+		out[i] = FilterSpec{Kind: kind, Freq: f, Q: qq, Gain: g}
 	}
 	return out
 }

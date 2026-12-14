@@ -45,6 +45,11 @@ eqV2: `{"v":2,"on":true,"mode":"graphic","gain":0,
 "graphic":{"count":10,"gains":[db,...]},
 "parametric":{"filters":[{"type":"peaking","freq":1000,
 "q":0.9,"gain":3}]}}` -- same shape as the web player.
+filter types: peaking/lowshelf/highshelf/lowpass/highpass/
+bandpass/notch, freq 20-20000, q 0.1-18, gain +-18db, max 32
+bands. additive `"off":true` per filter = band bypass (absent
+= enabled). wpf eq window edits parametric FL-style (curve,
+draggable nodes, wheel=q) or graphic 10-band.
 
 ## status
 

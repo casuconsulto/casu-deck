@@ -36,7 +36,7 @@ func TestEqV2RoundtripBypass(t *testing.T) {
 }
 
 func TestPeakingBoosts(t *testing.T) {
-	b := NewBiquad(FilterSpec{"peaking", 1000, 1, 12}, 44100)
+	b := NewBiquad(FilterSpec{Kind: "peaking", Freq: 1000, Q: 1, Gain: 12}, 44100)
 	peak := 0.0
 	for i := 0; i < 4410; i++ {
 		x := math.Sin(2 * math.Pi * 1000 * float64(i) / 44100)
@@ -44,5 +44,33 @@ func TestPeakingBoosts(t *testing.T) {
 	}
 	if peak <= 2 {
 		t.Fatal(peak)
+	}
+}
+
+func TestParametricOffAndBogusType(t *testing.T) {
+	raw := `{"v":2,"on":true,"mode":"parametric","parametric":{"filters":[
+		{"type":"peaking","freq":1000,"q":1,"gain":6,"off":true},
+		{"type":"bogus","freq":500,"q":1,"gain":3},
+		{"type":"lowpass","freq":8000,"q":0.707,"gain":0}]}}`
+	var s State
+	if err := json.Unmarshal([]byte(raw), &s); err != nil {
+		t.Fatal(err)
+	}
+	s = s.Sanitized()
+	specs := s.Specs()
+	if len(specs) != 2 {
+		t.Fatal("off band must be skipped", specs)
+	}
+	if specs[0].Kind != "peaking" {
+		t.Fatal("bogus type must sanitize to peaking", specs[0])
+	}
+	// off round-trips, absent stays absent
+	out, _ := json.Marshal(s)
+	var back State
+	if err := json.Unmarshal(out, &back); err != nil {
+		t.Fatal(err)
+	}
+	if !back.Parametric.Filters[0].Off || back.Parametric.Filters[1].Off {
+		t.Fatal("off roundtrip", string(out))
 	}
 }
