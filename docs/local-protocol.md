@@ -38,8 +38,50 @@ request: `{"cmd": "<verb>", "args": { ... }}`
 | eq | eqV2 state object | live biquad chain, persisted |
 | crossfade | `{"on": bool, "secs": 0-12}` | persisted |
 | set-token | `{"token": "..."}` | live auth update/clear, persisted, no restart |
-| reload-config | | re-read ini api base/token |
+| reload-config | | re-read ini api base/token + [approval] gate |
+| dialogue-list | | response: pending_dialogues[] (approval cards + dialogues, oldest first) |
+| dialogue-answer | `{"id": s, "decision": "yes\|no\|other", "other_kind": "yes-and\|no-instead", "text": s, "answers": {...}, "via": "wpf\|keybind"}` | resolve a pending card: approval yes / other+yes-and executes the held mcp command, no / other+no-instead drops it; dialogue records answers, executes nothing |
+| audit-list | `{"limit": n}` (default 20, max 500) | response: audit[] mcp audit entries, chronological |
+| view-action | `{"view_id": s, "button": s, "answers": {...}, "via": s}` | report a button/field submit on an agent-presented view; posts result kind `view` to the api, view stays up |
 | shutdown | {reason} | daemon exits cleanly, reason logged with uptime |
+
+## mcp dialogues, approvals, views (oz dec 14 2026)
+
+full contract: docs/mcp-dialogues.md. daemon side: api-polled
+commands carry `origin` + `id` (api tags command-key posts
+`mcp`, oz-token posts `remote`). only `mcp` gates: playback
+verbs become pending approval dialogues (kind `approval`,
+title `mcp request: <cmd>`, plain-language body, one
+`yes-no-other` field id `decision`) and do not execute until
+`dialogue-answer` yes / other+yes-and; no / other+no-instead
+drops; timeout (default 45s) is a denial. `__dialogue` from
+mcp parks an arbitrary field form (kind `dialogue`, caps:
+title 200 / body 4000 / fields 12 / options 24 / ids
+`[a-z0-9_-]{1,64}` unique; malformed = refused, result
+decision `invalid`, never rendered half-broken). `__view`
+from mcp stores/replaces/closes an agent-presented panel
+(blocks text/progress/table/buttons/field; caps blocks 24 /
+rows 100 / columns 8 / cell 200 / buttons 12; ttl default
+3600 cap 86400) -- presentation only, never gates, never
+executes; buttons report via `view-action`. read-only mcp
+verbs (status/queue-list/playlist-list/system-playlists)
+execute at once; shutdown/set-token/reload-config/dialogue
+verbs/unknown verbs from mcp are refused. local protocol and
+remote-origin commands never gate.
+
+config `[approval]`: `mode=ask|auto` (default ask; auto
+executes mcp commands immediately, still audited),
+`auto_approve=pause,volume` (csv skipping the card),
+`timeout_secs=45`, `dialogue_timeout_secs=300`; env
+`LAPLAYA_APPROVAL_MODE` / `_AUTO_APPROVE` / `_TIMEOUT_SECS` /
+`_DIALOGUE_TIMEOUT_SECS` win. audit is append-only jsonl at
+`cache_dir/laplaya-mcp-audit.jsonl` (events requested /
+auto-approved / approved / denied / other / timeout /
+answered / executed / view-presented / view-updated /
+view-action / view-closed / view-expired / view-refused;
+every line id/origin/kind/cmd/title/ts). answers post async
+to the api `{oztoken, id, result}` ->
+`/api/player/command/result`; failure logs, never blocks.
 
 eqV2: `{"v":2,"on":true,"mode":"graphic","gain":0,
 "graphic":{"count":10,"gains":[db,...]},
@@ -57,6 +99,9 @@ daemon writes `laplaya-status.json` beside the exe (cache_dir)
 ~1/s: title/artist/track_id/is_playing/position/duration/
 volume/muted/shuffle/repeat/queue_position/queue_total/queue[]
 {id,title,artist}/index/queue_name/message/message_at/updated_at,
+plus pending_dialogues[] (full approval/dialogue schemas,
+oldest first), views[] (agent-presented panels + updated_at/
+expires_at), audit_tail[] (last 20 mcp audit entries),
 plus streaming fields buffering/buffered_secs/stream_kind
 (http|cache|local; buffering = playing but waiting on network,
 position frozen). playback is http streaming with range-restart

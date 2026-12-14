@@ -58,3 +58,16 @@
 ;                       in background, later plays local.
 ;                       default 0: pure http streaming, nothing
 ;                       downloaded. env LAPLAYA_STREAM_CACHE
+
+[approval]
+; mcp gate (docs/mcp-dialogues.md): mcp-origin player commands
+; wait for a yes/no/other approval card; local control never gates.
+; mode=ask                ; ask|auto, default ask. auto executes
+;                         ; mcp commands immediately (still audited).
+;                         ; env LAPLAYA_APPROVAL_MODE
+; auto_approve=pause,volume ; csv of cmds that skip the card.
+;                         ; env LAPLAYA_APPROVAL_AUTO_APPROVE
+; timeout_secs=45         ; approval card expiry = denial.
+;                         ; env LAPLAYA_APPROVAL_TIMEOUT_SECS
+; dialogue_timeout_secs=300 ; arbitrary dialogue expiry.
+;                         ; env LAPLAYA_APPROVAL_DIALOGUE_TIMEOUT_SECS
