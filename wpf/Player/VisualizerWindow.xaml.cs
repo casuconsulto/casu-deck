@@ -1,13 +1,17 @@
 using System;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Laplaya.Core.Player;
 using LaplayaWpf.Services;
+using Microsoft.Web.WebView2.Core;
 
 namespace LaplayaWpf.Windows
 {
@@ -16,7 +20,8 @@ namespace LaplayaWpf.Windows
     // by the daemon analysis tap -- post-eq actual output, with
     // pre-eq available for comparison in spectrum mode.
     // modes: spectrum / scope / spectrogram / waveform /
-    // mixer / panel / 343 (embed placeholder, see hub.md).
+    // mixer / panel / 343 (webview2-hosted embed, fed
+    // post-eq bins; browser fallback, see hub.md).
     public partial class VisualizerWindow : Window
     {
         public static readonly string[] Modes =
@@ -32,6 +37,16 @@ namespace LaplayaWpf.Windows
         private WindowState _savedState;
         private double _savedLeft, _savedTop, _savedWidth, _savedHeight;
         private bool _savedTopmost;
+
+        // 343 embed state
+        private Embed343Options _embedOptions = new Embed343Options();
+        private bool _embedReady;
+        private bool _embedFailed;
+        private bool _embedInitStarted;
+        private bool _embedOptionsLoaded;
+        private bool _applyingEmbedOptions;
+        private readonly DispatcherTimer _embedPersistTimer =
+            new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
 
         public string Mode { get; private set; }
 
@@ -86,7 +101,14 @@ namespace LaplayaWpf.Windows
             {
                 _poller?.Dispose();
                 _poller = null;
+                try { Embed343View.Dispose(); } catch { }
             };
+            _embedPersistTimer.Tick += (_, _) =>
+            {
+                _embedPersistTimer.Stop();
+                _ = PersistEmbedOptionsAsync();
+            };
+            InitEmbedOptionControls();
             SetMode(Mode);
         }
 
@@ -97,10 +119,16 @@ namespace LaplayaWpf.Windows
             Title = "la.playa visualizer: " + mode;
             TitleText.Text = "visualizer · " + mode;
             _surface.Mode = mode;
-            Embed343Panel.Visibility = mode == "343"
+            bool embed = mode == "343";
+            Embed343Options.Visibility = embed
                 ? Visibility.Visible : Visibility.Collapsed;
-            _surface.Visibility = mode == "343"
+            Embed343View.Visibility = embed && !_embedFailed
+                ? Visibility.Visible : Visibility.Collapsed;
+            Embed343Fallback.Visibility = embed && _embedFailed
+                ? Visibility.Visible : Visibility.Collapsed;
+            _surface.Visibility = embed
                 ? Visibility.Collapsed : Visibility.Visible;
+            if (embed) _ = EnsureEmbedAsync();
             foreach (var child in ModePanel.Children)
             {
                 if (child is Button b)
@@ -112,12 +140,13 @@ namespace LaplayaWpf.Windows
 
         private void SyncPoller()
         {
-            bool want = IsVisible && Mode != "343";
+            bool want = IsVisible;
             if (want && _poller == null)
             {
                 _poller = new AnalysisPoller(_services, frame =>
                 {
-                    _surface.Push(frame);
+                    if (Mode == "343") PostEmbedAudio(frame);
+                    else _surface.Push(frame);
                     StatusText.Text =
                         (frame.Playing ? "playing" : "paused") +
                         (frame.Title != "" ? " · " + frame.Title : "") +
@@ -173,12 +202,288 @@ namespace LaplayaWpf.Windows
         private void FullscreenBtn_Click(object sender, RoutedEventArgs e) =>
             ToggleFullscreen();
 
-        private void Open343_Click(object sender, RoutedEventArgs e)
+        // ---- 343 embed (webview2 host) ---------------------
+        // hosting was never the blocker: the embed serves
+        // fine from 343.casuconsulto.click, wpf just had no
+        // webview. options ride the url on first load, then
+        // `set` postMessages; audio bins post at poll rate.
+        // the bridge script translates host messages into
+        // same-origin window postMessages (the embed's
+        // origin check accepts its own origin) and forwards
+        // embed events (ready/error) back to the host.
+        private const string EmbedBridgeScript = @"
+window.chrome.webview.addEventListener('message', function (e) {
+  window.postMessage(e.data, window.location.origin);
+});
+window.addEventListener('message', function (e) {
+  if (e.data && e.data.type === '343-viz' && e.data.event) {
+    window.chrome.webview.postMessage(e.data);
+  }
+});";
+
+        private void InitEmbedOptionControls()
+        {
+            _applyingEmbedOptions = true;
+            try
+            {
+                ReactivityBox.Items.Clear();
+                foreach (var (id, label) in Embed343Options.DefaultModes)
+                    ReactivityBox.Items.Add(new ComboBoxItem
+                    { Content = label, Tag = id });
+                MouseBox.Items.Clear();
+                foreach (var m in Embed343Options.MouseModes)
+                    MouseBox.Items.Add(new ComboBoxItem
+                    { Content = m, Tag = m });
+                ApplyEmbedOptionsToControls();
+            }
+            finally { _applyingEmbedOptions = false; }
+        }
+
+        private void ApplyEmbedOptionsToControls()
+        {
+            _applyingEmbedOptions = true;
+            try
+            {
+                SelectCombo(ReactivityBox, _embedOptions.Reactivity);
+                SelectCombo(MouseBox, _embedOptions.Mouse);
+                SensitivitySlider.Value = _embedOptions.Sensitivity;
+                SensitivityText.Text = _embedOptions.Sensitivity
+                    .ToString("0.00", CultureInfo.InvariantCulture) + "x";
+                AutoVjCheck.IsChecked = _embedOptions.AutoVj;
+            }
+            finally { _applyingEmbedOptions = false; }
+        }
+
+        private static void SelectCombo(ComboBox box, string tag)
+        {
+            foreach (var item in box.Items)
+                if (item is ComboBoxItem c && (string)c.Tag == tag)
+                {
+                    box.SelectedItem = c;
+                    return;
+                }
+        }
+
+        private static string ComboTag(ComboBox box, string fallback) =>
+            box.SelectedItem is ComboBoxItem c
+                ? (string)c.Tag : fallback;
+
+        private async Task EnsureEmbedAsync()
+        {
+            if (!_embedOptionsLoaded)
+            {
+                _embedOptionsLoaded = true;
+                try
+                {
+                    var values = await _services.Ini
+                        .SectionValuesAsync("viz343");
+                    _embedOptions = Embed343Options.FromIni(values);
+                    ApplyEmbedOptionsToControls();
+                }
+                catch (Exception ex)
+                {
+                    _services.Log.Error("loading viz343 options", ex);
+                }
+            }
+            if (_embedInitStarted || _embedFailed) return;
+            _embedInitStarted = true;
+            try
+            {
+                var userData = Path.Combine(
+                    _services.Config.CacheDir, "webview2-343");
+                var env = await CoreWebView2Environment.CreateAsync(
+                    null, userData);
+                await Embed343View.EnsureCoreWebView2Async(env);
+                var core = Embed343View.CoreWebView2;
+                core.Settings.AreDefaultContextMenusEnabled = false;
+                core.Settings.AreDevToolsEnabled = false;
+                core.Settings.IsStatusBarEnabled = false;
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                    EmbedBridgeScript);
+                core.WebMessageReceived += Embed_WebMessageReceived;
+                core.NavigationStarting += (_, e) =>
+                {
+                    // only the embed origin navigates in-window;
+                    // anything else goes to the browser
+                    if (!Embed343Feed.IsEmbedUrl(e.Uri))
+                    {
+                        e.Cancel = true;
+                        OpenInBrowser(e.Uri);
+                    }
+                };
+                core.NewWindowRequested += (_, e) =>
+                {
+                    e.Handled = true;
+                    OpenInBrowser(e.Uri);
+                };
+                core.NavigationCompleted += (_, e) =>
+                {
+                    if (!e.IsSuccess && Mode == "343")
+                        ShowEmbedFallback(
+                            "the embed did not load (" +
+                            e.WebErrorStatus + "). check the " +
+                            "connection, retry, or open it in " +
+                            "the browser with the same options.");
+                };
+                core.Navigate(_embedOptions.Url());
+            }
+            catch (Exception ex)
+            {
+                // missing webview2 runtime lands here
+                _services.Log.Error("webview2 343 embed init", ex);
+                ShowEmbedFallback(
+                    "webview2 could not start here (" +
+                    ex.GetType().Name + "). the embed still " +
+                    "works in the browser with the same options; " +
+                    "installing the microsoft edge webview2 " +
+                    "runtime enables it in-window.");
+            }
+        }
+
+        private void ShowEmbedFallback(string text)
+        {
+            _embedFailed = true;
+            _embedReady = false;
+            Embed343FallbackText.Text = text;
+            if (Mode == "343")
+            {
+                Embed343View.Visibility = Visibility.Collapsed;
+                Embed343Fallback.Visibility = Visibility.Visible;
+            }
+            StatusText.Text = "343 embed fallback · browser keeps " +
+                "the same options";
+        }
+
+        private void Embed_WebMessageReceived(object? sender,
+            CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            string json;
+            try { json = e.WebMessageAsJson; }
+            catch { return; }
+            if (!Embed343Feed.TryParseEvent(json, out var ev,
+                    out var modes, out var message))
+                return;
+            if (ev == "ready")
+            {
+                _embedReady = true;
+                if (modes.Count > 0)
+                {
+                    _applyingEmbedOptions = true;
+                    try
+                    {
+                        ReactivityBox.Items.Clear();
+                        foreach (var (id, label) in modes)
+                            ReactivityBox.Items.Add(new ComboBoxItem
+                            { Content = label, Tag = id });
+                    }
+                    finally { _applyingEmbedOptions = false; }
+                    ApplyEmbedOptionsToControls();
+                }
+                PostEmbedMessage(_embedOptions.SetMessageJson());
+                StatusText.Text =
+                    "343 embed live in-window · post-eq bins · " +
+                    "f11 fullscreen";
+            }
+            else if (ev == "error")
+            {
+                _services.Log.Write("343 embed error: " + message);
+                ShowEmbedFallback(
+                    "the embed reported an error" +
+                    (message != "" ? " (" + message + ")" : "") +
+                    ". retry, or open it in the browser.");
+            }
+        }
+
+        private void PostEmbedMessage(string json)
+        {
+            if (!_embedReady || Embed343View.CoreWebView2 == null)
+                return;
+            try
+            {
+                Embed343View.CoreWebView2.PostWebMessageAsJson(json);
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error("posting to 343 embed", ex);
+            }
+        }
+
+        private void PostEmbedAudio(AnalysisFrame frame)
+        {
+            if (!_embedReady) return;
+            PostEmbedMessage(Embed343Feed.AudioMessageJson(frame));
+        }
+
+        private void EmbedOptionsChanged()
+        {
+            if (_applyingEmbedOptions) return;
+            _embedOptions = new Embed343Options
+            {
+                Reactivity = ComboTag(ReactivityBox, "pulse"),
+                Sensitivity = SensitivitySlider.Value,
+                AutoVj = AutoVjCheck.IsChecked == true,
+                Mouse = ComboTag(MouseBox, "off"),
+            }.Normalized();
+            SensitivityText.Text = _embedOptions.Sensitivity
+                .ToString("0.00", CultureInfo.InvariantCulture) + "x";
+            PostEmbedMessage(_embedOptions.SetMessageJson());
+            _embedPersistTimer.Stop();
+            _embedPersistTimer.Start();
+        }
+
+        private async Task PersistEmbedOptionsAsync()
         {
             try
             {
-                Process.Start(new ProcessStartInfo(
-                    "https://343.casuconsulto.click/embed/?embed=1&autovj=1")
+                await _services.Ini.SetManyAsync(
+                    _embedOptions.ToIni());
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error("saving viz343 options", ex);
+            }
+        }
+
+        private void ReactivityBox_Changed(object sender,
+            SelectionChangedEventArgs e) => EmbedOptionsChanged();
+
+        private void MouseBox_Changed(object sender,
+            SelectionChangedEventArgs e) => EmbedOptionsChanged();
+
+        private void SensitivitySlider_Changed(object sender,
+            RoutedPropertyChangedEventArgs<double> e) =>
+            EmbedOptionsChanged();
+
+        private void AutoVjCheck_Changed(object sender,
+            RoutedEventArgs e) => EmbedOptionsChanged();
+
+        private void Burst343_Click(object sender, RoutedEventArgs e) =>
+            PostEmbedMessage(Embed343Feed.BurstMessageJson());
+
+        private void Retry343_Click(object sender, RoutedEventArgs e)
+        {
+            _embedFailed = false;
+            _embedReady = false;
+            _embedInitStarted = false;
+            Embed343Fallback.Visibility = Visibility.Collapsed;
+            Embed343View.Visibility = Visibility.Visible;
+            if (Embed343View.CoreWebView2 != null)
+            {
+                _embedInitStarted = true;
+                Embed343View.CoreWebView2.Navigate(
+                    _embedOptions.Url());
+            }
+            else
+            {
+                _ = EnsureEmbedAsync();
+            }
+        }
+
+        private void OpenInBrowser(string url)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(url)
                 { UseShellExecute = true });
             }
             catch (Exception ex)
@@ -186,6 +491,9 @@ namespace LaplayaWpf.Windows
                 _services.Log.Error("open 343 embed", ex);
             }
         }
+
+        private void Open343_Click(object sender, RoutedEventArgs e) =>
+            OpenInBrowser(_embedOptions.Url());
 
         private void CloseBtn_Click(object sender, RoutedEventArgs e) => Close();
     }

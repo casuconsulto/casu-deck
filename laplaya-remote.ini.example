@@ -71,3 +71,12 @@
 ;                         ; env LAPLAYA_APPROVAL_TIMEOUT_SECS
 ; dialogue_timeout_secs=300 ; arbitrary dialogue expiry.
 ;                         ; env LAPLAYA_APPROVAL_DIALOGUE_TIMEOUT_SECS
+
+[viz343]
+; 343 embed visualizer options (written by the visualizer
+; window; docs/hub.md visualizers). reactivity mode id,
+; sensitivity 0.05-2.5, autovj 1/0, mouse mode id.
+; reactivity=pulse
+; sensitivity=0.60
+; autovj=1
+; mouse=off

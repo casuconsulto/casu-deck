@@ -4,7 +4,13 @@
        -> bin/Release/net8.0-windows/win-x64/publish/laplaya-wpf.exe
        single-file self-contained; drop it beside laplaya.exe
        (the go daemon) + laplaya-remote.ini.
-       no external nuget packages: tray is winforms NotifyIcon. -->
+       one nuget package: Microsoft.Web.WebView2, hosting the
+       343 embed in the visualizer window (oz dec 15 2026:
+       hosting was never the blocker, wpf had no webview).
+       tray is still winforms NotifyIcon. the webview2 native
+       loader rides the single-file self-extract; the runtime
+       itself is the evergreen one on the machine, with a
+       browser fallback when it is missing. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -37,6 +43,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="Laplaya.Core\Laplaya.Core.csproj" />
+    <PackageReference Include="Microsoft.Web.WebView2"
+                      Version="1.0.2903.40" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="laplaya.ico" />

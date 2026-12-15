@@ -1,6 +1,7 @@
 <Window x:Class="LaplayaWpf.Windows.VisualizerWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="la.playa visualizer" Width="760" Height="480"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanResizeWithGrip" Topmost="False" ShowInTaskbar="False"
@@ -13,6 +14,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
@@ -43,28 +45,88 @@
                     ClipToBounds="True">
                 <Grid>
                     <ContentControl x:Name="SurfaceHost" />
-                    <!-- 343 embed placeholder: no webview in the
-                         zero-nuget wpf build yet (see docs/hub.md
-                         visualizers); opens the live embed. -->
-                    <StackPanel x:Name="Embed343Panel" Visibility="Collapsed"
+                    <!-- 343 embed hosted in webview2 (oz dec 15
+                         2026): 343.casuconsulto.click/embed/
+                         chrome-less, fed post-eq analysis bins
+                         over the postMessage bridge. -->
+                    <wv2:WebView2 x:Name="Embed343View"
+                                  Visibility="Collapsed" />
+                    <!-- fallback: webview2 runtime missing or
+                         navigation failed. browser keeps the
+                         same options via url params. -->
+                    <StackPanel x:Name="Embed343Fallback"
+                                Visibility="Collapsed"
                                 VerticalAlignment="Center"
                                 HorizontalAlignment="Center" Margin="24">
                         <TextBlock Text="343 engine"
                                    Style="{StaticResource HeadingText}"
                                    HorizontalAlignment="Center" />
-                        <TextBlock Margin="0,10,0,0" MaxWidth="520"
+                        <TextBlock x:Name="Embed343FallbackText"
+                                   Margin="0,10,0,0" MaxWidth="520"
                                    TextWrapping="Wrap" TextAlignment="Center"
                                    Style="{StaticResource MutedText}"
-                                   Text="the 343 infinity engine embeds chrome-less and eats audio bins over postMessage -- the daemon analysis frame already carries them. embedding it here needs a webview host (webview2 breaks the zero-nuget build; decision in docs/hub.md). until then it opens live in the browser, same options as the web player." />
-                        <Button Content="open 343 embed" Margin="0,16,0,0"
-                                HorizontalAlignment="Center"
-                                Style="{StaticResource ChipButton}"
-                                Click="Open343_Click" />
+                                   Text="webview2 could not host the embed here." />
+                        <StackPanel Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    Margin="0,16,0,0">
+                            <Button Content="retry in-window"
+                                    Style="{StaticResource ChipButton}"
+                                    Click="Retry343_Click" />
+                            <Button Content="open in browser" Margin="8,0,0,0"
+                                    Style="{StaticResource ChipButton}"
+                                    Click="Open343_Click" />
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </Border>
 
-            <TextBlock x:Name="StatusText" Grid.Row="2"
+            <!-- 343 options, same set the web player exposes
+                 (reactivity + sensitivity) plus autovj/mouse/
+                 burst from the embed contract. changes post
+                 `set`, never reload the embed. -->
+            <StackPanel x:Name="Embed343Options" Grid.Row="2"
+                        Orientation="Horizontal" Visibility="Collapsed"
+                        Margin="0,0,0,8" VerticalAlignment="Center">
+                <TextBlock Text="reactivity" VerticalAlignment="Center"
+                           Style="{StaticResource MutedText}" />
+                <ComboBox x:Name="ReactivityBox" Width="110"
+                          Margin="6,0,0,0"
+                          Style="{StaticResource DarkComboBox}"
+                          SelectionChanged="ReactivityBox_Changed" />
+                <TextBlock Text="sensitivity" Margin="12,0,0,0"
+                           VerticalAlignment="Center"
+                           Style="{StaticResource MutedText}" />
+                <Slider x:Name="SensitivitySlider" Width="110"
+                        Margin="6,0,0,0" VerticalAlignment="Center"
+                        Minimum="0.05" Maximum="2.5" Value="0.6"
+                        Style="{StaticResource DarkSlider}"
+                        ValueChanged="SensitivitySlider_Changed" />
+                <TextBlock x:Name="SensitivityText" Text="0.60x"
+                           Margin="6,0,0,0" VerticalAlignment="Center"
+                           Style="{StaticResource MutedText}" />
+                <CheckBox x:Name="AutoVjCheck" Content="autovj"
+                          Margin="12,0,0,0" VerticalAlignment="Center"
+                          Style="{StaticResource ToggleChip}"
+                          Checked="AutoVjCheck_Changed"
+                          Unchecked="AutoVjCheck_Changed" />
+                <TextBlock Text="mouse" Margin="12,0,0,0"
+                           VerticalAlignment="Center"
+                           Style="{StaticResource MutedText}" />
+                <ComboBox x:Name="MouseBox" Width="120"
+                          Margin="6,0,0,0"
+                          Style="{StaticResource DarkComboBox}"
+                          SelectionChanged="MouseBox_Changed" />
+                <Button Content="burst" Margin="12,0,0,0"
+                        ToolTip="trigger a glitch burst"
+                        Style="{StaticResource ChipButton}"
+                        Click="Burst343_Click" />
+                <Button Content="browser" Margin="6,0,0,0"
+                        ToolTip="open the embed in the default browser"
+                        Style="{StaticResource ChipButton}"
+                        Click="Open343_Click" />
+            </StackPanel>
+
+            <TextBlock x:Name="StatusText" Grid.Row="3"
                        Style="{StaticResource MutedText}"
                        Text="post-eq analysis from the daemon · f11 fullscreen · esc close" />
         </Grid>

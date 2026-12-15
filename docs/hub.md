@@ -166,25 +166,30 @@ built:
   fullscreen on the window's monitor, esc exits/closes,
   repeat command toggles closed like every popup.
 
-343 embed feasibility: the engine already embeds
-chrome-less (`343.casuconsulto.click/embed/`, url params
-for fx/gain/autovj) and takes audio over postMessage
-(`{type:'343-viz', cmd:'audio', data:bins}` -- the web
-player feeds it analyser bins; the daemon analysis frame
-carries equivalent bands, so data plumbing is solved).
-the blocker is hosting: wpf has no webview in the
-zero-nuget build. options, oz's call: (a) webview2 nuget
--- breaks zero-nuget, adds a runtime dependency (present
-on most win11, evergreen installer otherwise), single-file
-publish needs care; (b) local bridge page in the default
-browser fed by a localhost websocket/http poll of the
-analysis verb -- no new deps, but it's a browser tab, not
-a deck window, and fullscreen/panel composition is lost;
-(c) native port of a 343 subset -- real work, glitch
-fidelity risk. shipped interim: `viz-343` window explains
-and opens the live embed. recommendation: (a) when oz
-wants it in-window, it's one package and the bins are
-already here.
+343 embed, built (oz dec 15 2026, "how is hosting the
+blocker? 343.casuconsulto.click? whatever makes sense"):
+hosting was never the blocker -- the embed serves fine
+chrome-less from `343.casuconsulto.click/embed/`; wpf
+simply had no webview to put it in. the visualizer's 343
+mode now hosts it in-window via webview2 (the one nuget
+package in the build; native loader rides the single-file
+self-extract, runtime is the machine's evergreen one).
+options match the web player and the embed contract:
+reactivity mode (list from the embed's ready event,
+fallback pulse/spectrum/beat/calm/off), sensitivity
+0.05-2.5, autovj, mouse mode, glitch burst. options ride
+the url on first load, later changes post `set` -- never
+a reload. audio: daemon post-eq log bands resampled to
+128 linear analyser-style byte bins, posted ~30fps over
+a bridge script that translates host messages into
+same-origin window postMessages (the embed's origin check
+accepts its own origin) and forwards ready/error events
+back. navigation is gated to the embed origin; anything
+else opens in the browser. persisted in ini `[viz343]`.
+fallback: missing webview2 runtime, navigation failure,
+or an embed error shows retry + open-in-browser with the
+same options in the url. webview2 user data lives in
+`<cache_dir>/webview2-343`.
 
 ## command palette + command registry
 
