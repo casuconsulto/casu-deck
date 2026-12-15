@@ -9,4 +9,12 @@
     <RootNamespace>Laplaya.Core</RootNamespace>
     <AssemblyName>Laplaya.Core</AssemblyName>
   </PropertyGroup>
+  <!-- shipped interface manifests embed as last-good fallback;
+       the same files ship beside the exe under manifests/ and
+       hot-reload from disk (or the ini override dir). one
+       source file, two carriers, no drift. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\manifests\hub-prompt.manifest.json"
+                      LogicalName="Laplaya.Core.manifests.hub-prompt.manifest.json" />
+  </ItemGroup>
 </Project>

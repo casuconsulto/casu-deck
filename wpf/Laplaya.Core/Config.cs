@@ -36,6 +36,11 @@ namespace Laplaya.Core
         public double CrossfadeSecs { get; set; } = 4;
         public Dictionary<string, string> KeybindOverrides { get; set; } =
             new Dictionary<string, string>();
+        // [hub] manifest_dir: interface-manifest override
+        // directory (point at a checkout for hot-reload
+        // iteration). "" = bundled manifests/ beside the exe.
+        // env LAPLAYA_MANIFEST_DIR wins.
+        public string ManifestDirRaw { get; set; } = "";
     }
 
     public static class ConfigResolver
@@ -110,6 +115,8 @@ namespace Laplaya.Core
                 EqJson = ini.Get("audio", "eq_json", ""),
                 CrossfadeOn = IniValues.Bool(ini.Get("audio", "crossfade_on", ""), false),
                 KeybindOverrides = ini.SectionValues("keybinds"),
+                ManifestDirRaw = Get("LAPLAYA_MANIFEST_DIR",
+                    "hub", "manifest_dir"),
             };
 
             if (IniValues.TryInt(Get("LAPLAYA_CONTROL_PORT", "config", "control_port"), out var port)

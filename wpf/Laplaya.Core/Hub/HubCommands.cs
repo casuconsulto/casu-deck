@@ -24,9 +24,10 @@ namespace Laplaya.Core.Hub
             C("palette", "command palette",
                 "type to find and run any command", "palette",
                 "commands fuzzy launcher"),
-            C("prompt", "prompt",
-                "freeform prompt dispatch element", "prompt",
-                "ask tacitus dispatch freeform prompt router"),
+            // hub.prompt is declared in
+            // manifests/hub-prompt.manifest.json and generated
+            // into the registry from there (manifest proof
+            // surface, oz dec 15 2026) -- not hand-registered.
             C("bar", "show / hide bar",
                 "toggle the anchored bar or strip", "bar"),
             C("cheatsheet", "keybinds list",

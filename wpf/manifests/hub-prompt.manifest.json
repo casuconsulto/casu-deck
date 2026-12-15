@@ -1,0 +1,106 @@
+{
+  "functions": [
+    {
+      "action": "prompt",
+      "description": "freeform prompt dispatch element",
+      "id": "hub.prompt",
+      "keywords": "ask tacitus dispatch freeform prompt router",
+      "palette": true,
+      "title": "prompt"
+    },
+    {
+      "action": "prompt-dispatch",
+      "description": "dispatch the prompt field text",
+      "id": "hub.prompt.dispatch",
+      "keywords": "prompt dispatch send",
+      "palette": false,
+      "title": "dispatch prompt"
+    },
+    {
+      "action": "close-surface",
+      "description": "close the prompt surface",
+      "id": "hub.prompt.close",
+      "keywords": "prompt close",
+      "palette": false,
+      "title": "close prompt"
+    }
+  ],
+  "module": "hub",
+  "schema": "casu-deck-manifest/v1",
+  "surface": {
+    "height": 360,
+    "id": "hub.prompt",
+    "root": {
+      "children": [
+        {
+          "children": [
+            {
+              "id": "heading",
+              "role": "heading",
+              "text": "prompt",
+              "type": "text"
+            },
+            {
+              "id": "header-spacer",
+              "type": "spacer"
+            },
+            {
+              "id": "close",
+              "label": "close (esc)",
+              "onClick": "hub.prompt.close",
+              "type": "button"
+            }
+          ],
+          "id": "header",
+          "orientation": "row",
+          "spacing": 8,
+          "type": "stack"
+        },
+        {
+          "grow": true,
+          "id": "prompt-text",
+          "multiline": true,
+          "onSubmit": "hub.prompt.dispatch",
+          "placeholder": "type anything",
+          "tooltip": "freeform prompt; ctrl+enter dispatches",
+          "type": "field"
+        },
+        {
+          "children": [
+            {
+              "grow": true,
+              "id": "hint",
+              "role": "muted",
+              "text": "ctrl+enter dispatches to the prompt outbox; esc closes.",
+              "type": "text"
+            },
+            {
+              "enabledWhen": "hub.prompt.has-text",
+              "id": "dispatch",
+              "label": "dispatch",
+              "onClick": "hub.prompt.dispatch",
+              "primary": true,
+              "type": "button"
+            }
+          ],
+          "id": "footer",
+          "orientation": "row",
+          "spacing": 8,
+          "type": "stack"
+        },
+        {
+          "bind": "hub.manifest.source",
+          "id": "source",
+          "role": "muted",
+          "type": "text"
+        }
+      ],
+      "id": "root",
+      "orientation": "column",
+      "spacing": 10,
+      "type": "stack"
+    },
+    "title": "casu-deck prompt",
+    "width": 620
+  }
+}

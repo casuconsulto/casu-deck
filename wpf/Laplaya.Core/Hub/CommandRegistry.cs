@@ -59,15 +59,56 @@ namespace Laplaya.Core.Hub
             foreach (var c in commands) Register(c);
         }
 
-        // the shipped registry: hub commands + player commands.
-        // a future module adds one RegisterAll line here and its
-        // own commands file; nothing else in hub or player moves.
-        public static CommandRegistry Default()
+        // code-registered commands only (hub + player lanes).
+        // manifest-declared functions generate the rest.
+        public static IReadOnlyList<CommandDef> CodeCommands { get; } =
+            HubCommands.All.Concat(Player.PlayerCommands.All).ToList();
+
+        // actions a manifest function may bind: every
+        // code-registered dispatch action, plus "prompt"
+        // (its command is manifest-declared, its dispatch
+        // case is shell code). hub built-ins join in the
+        // parser. anything else is an unbound function and
+        // rejects the manifest load.
+        public static IReadOnlyCollection<string> ManifestActions { get; } =
+            CodeCommands.Select(c => c.Action)
+                .Concat(new[] { "prompt" })
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        // command ids a manifest may not claim.
+        public static IReadOnlyCollection<string> ReservedCommandIds { get; } =
+            CodeCommands.Select(c => c.Id).ToList();
+
+        // registry = code commands + one manifest's generated
+        // commands, rebuilt whole on every hot reload so the
+        // palette never offers a command the surface no longer
+        // declares (or misses one it just gained). swap is
+        // atomic from the caller's side: build new, replace
+        // reference, old registry keeps serving until then.
+        public static CommandRegistry WithManifest(
+            InterfaceManifest manifest)
         {
             var registry = new CommandRegistry();
-            registry.RegisterAll(HubCommands.All);
-            registry.RegisterAll(Player.PlayerCommands.All);
+            registry.RegisterAll(CodeCommands);
+            registry.RegisterAll(manifest.Commands());
             return registry;
+        }
+
+        // the shipped registry: code commands + the bundled
+        // prompt manifest's generated commands. a future
+        // module adds its commands file or its manifest;
+        // nothing else in hub or player moves.
+        public static CommandRegistry Default()
+        {
+            var parsed = ManifestParser.Parse(
+                BundledManifests.PromptJson(), "embedded:" +
+                BundledManifests.PromptFile, ManifestActions,
+                ReservedCommandIds);
+            if (!parsed.Ok || parsed.Manifest == null)
+                throw new InvalidOperationException(
+                    "bundled prompt manifest invalid: " +
+                    string.Join("; ", parsed.Errors));
+            return WithManifest(parsed.Manifest);
         }
 
         // every row settings can edit, derived from this
