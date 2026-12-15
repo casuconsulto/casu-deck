@@ -709,14 +709,71 @@ surface) and get their own lanes when built:
   namespaces without colliding with player/hub lanes.
 
 
+### dashboard translation + module homes (oz dec 15 ~17:05 cst)
+
+oz: casu-deck modules are homes for properties, and
+the dashboard definitely translates. the web dashboard
+(Your Muse Dash: days-sober, appointments, tasks,
+battery) becomes a deck surface, and its pieces become
+modules: **tasks** (waiting/needs-you, sign-off on
+dispatch), **battery** (cads/pems eight dimensions,
+graphs, noon prompt surface), **calendar** (today,
+bus plans, appointment cards), and a **tech aggregator**
+(deploy status, service health, git feed, audit
+summary -- the operator readout). each is a module by
+the standing contract: namespace, commands in the
+registry/router, status section, manifest surface,
+gateable declarations where wire-origin matters.
+
+the deck dashboard is the customizable local dashboard
+and the reference implementation for the web ui/ux:
+layout is a manifest oz edits (hot reload, state by
+object id), modules are tiles/panels he arranges, and
+what proves good locally -- density, ordering, glance
+hierarchy -- is what the web dashboard then mirrors.
+local-first design proof, web follows, not the reverse.
+privacy boundary unchanged: battery/recovery data is
+local surface only, never in agent views or wire
+payloads beyond the existing cads endpoint rules.
+
+### llm-built modules, approval-gated installs
+
+oz, dec 15 2026 ~17:05 cst: an llm integrated into
+casu-deck builds its own new modules/pieces in place,
+openui/a2ui style, with an approval gate on installs.
+
+shape: the agent composes a module the same way it
+composes a dialogue -- declarative manifest from the
+catalog, function declarations bound to existing
+registered actions or hub built-ins, no arbitrary code
+(the safety section is unchanged and load-bearing
+here). the composed module arrives as an install
+proposal card: name, namespace, manifest preview
+rendered inert, commands it would register, status
+fields it would read, keybinds it requests. oz answers
+yes / no / other; only yes installs. installed
+llm-built modules are first-party-by-approval: same
+validation, same caps, same audit, listed in options
+with provenance (who proposed, when approved) and a
+one-click uninstall that removes manifest +
+registrations atomically. an llm module cannot grant
+itself wire access, keybinds still resolve through hub
+conflict rules, and its functions gate like everyone
+else's. code-bearing modules remain compiled-in and
+ours; llm-built pieces are manifest-tier until a human
+promotes one into the repo.
+
+
 ## non-goals
 
 - splitting into multiple apps/binaries. one install is
   the point; modules are codepaths, not products.
 - a plugin system for third parties. modules are ours,
   compiled in, registered in code; manifests are
-  first-party data, not a plugin format, and carry no
-  arbitrary code. bb's plugin lesson is direction, not
+  first-party data (llm-built pieces become first-party
+  only through the approval-gated install above), not
+  a third-party plugin format, and carry no arbitrary
+  code. bb's plugin lesson is direction, not
   mechanism (see mcp-dialogues.md).
 - moving server logic local. casu-mcp stays the server;
   the hub presents, gates, and audits.
