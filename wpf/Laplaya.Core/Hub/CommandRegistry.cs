@@ -70,6 +70,40 @@ namespace Laplaya.Core.Hub
             return registry;
         }
 
+        // every row settings can edit, derived from this
+        // registry joined to the default keybind table: all
+        // default binds (aliases included) plus one unbound row
+        // per registered command with no default bind, so a new
+        // command is bindable in settings with zero settings
+        // code. unbound slug = command id (ini [keybinds]
+        // player.eq=ctrl+alt+e); existing slug overrides keep
+        // their meaning untouched.
+        public List<KeybindDef> BindableDefs()
+        {
+            var defs = new List<KeybindDef>(Keybinds.Defaults);
+            var boundActions = new HashSet<string>(
+                defs.Select(d => d.Action),
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var c in _commands)
+            {
+                if (boundActions.Contains(c.Action)) continue;
+                defs.Add(new KeybindDef
+                {
+                    Slug = c.Id,
+                    Group = c.Module + " (unbound by default)",
+                    Action = c.Action,
+                    Label = c.Title,
+                    Display = "",
+                });
+            }
+            return defs;
+        }
+
+        public Keybinds.ResolveResult ResolveBinds(
+            IReadOnlyDictionary<string, string>? overrides) =>
+            Keybinds.Resolve(overrides,
+                BindableDefs().Skip(Keybinds.Defaults.Count));
+
         // palette search: fuzzy subsequence over title, then
         // description/keywords/module. empty query = everything,
         // module-grouped in registration order. keybind display
@@ -83,8 +117,10 @@ namespace Laplaya.Core.Hub
                 StringComparer.OrdinalIgnoreCase);
             if (binds != null)
                 foreach (var b in binds)
-                    if (!bindByAction.ContainsKey(b.Action))
-                        bindByAction[b.Action] = b.Display;
+                    bindByAction[b.Action] =
+                        bindByAction.TryGetValue(b.Action, out var old)
+                            ? old + " / " + b.Display
+                            : b.Display;
 
             var q = (query ?? "").Trim().ToLowerInvariant();
             var entries = new List<PaletteEntry>();

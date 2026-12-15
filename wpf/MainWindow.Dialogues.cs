@@ -53,6 +53,13 @@ namespace LaplayaWpf
         // [views] ini state: pinned ids + per-view layout.
         // loaded once before the poll starts so pinned panels
         // reopen where oz left them.
+        private string BindDisplay(string action)
+        {
+            foreach (var b in _binds)
+                if (b.Action == action) return b.Display;
+            return "unbound";
+        }
+
         private async Task LoadViewStateAsync()
         {
             try
@@ -119,7 +126,9 @@ namespace LaplayaWpf
                         " (" + d.Id + ")");
                     ShowInfo(d.IsApproval
                         ? "mcp approval: " + d.DisplayTitle +
-                          " (ctrl+alt+win+y/n/u)"
+                          " (" + BindDisplay("approve-top") + "/" +
+                          BindDisplay("veto-top") + "/" +
+                          BindDisplay("other-focus-top") + ")"
                         : "mcp dialogue: " + d.DisplayTitle);
                 }
             }
@@ -330,7 +339,8 @@ namespace LaplayaWpf
                     ShowInfo("mcp view: " + view.DisplayTitle +
                         (view.Present
                             ? ""
-                            : " (ctrl+alt+win+a to open)"));
+                            : " (" + BindDisplay("audit") +
+                              " to open)"));
                 }
 
                 if (_viewWindows.TryGetValue(view.ViewId,

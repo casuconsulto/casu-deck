@@ -297,7 +297,7 @@ namespace LaplayaWpf
                 {
                     _services.Log.Write("auth: daemon reports token " +
                         "expired (401) -- re-login in options");
-                    ShowError("token expired -- options (ctrl+alt+win+o) " +
+                    ShowError("token expired -- open options " +
                         "to re-login");
                 }
                 else if (prevAuth == "expired" && s.AuthState == "ok")
@@ -343,15 +343,14 @@ namespace LaplayaWpf
                         ShuffleToggle.IsChecked = s.Shuffle;
                         ShuffleToggle.Content = s.Shuffle ? "shuffle on" : "shuffle";
                         ShuffleToggle.ToolTip = "shuffle " +
-                            (s.Shuffle ? "on" : "off") + " (ctrl+win+kp*)";
+                            (s.Shuffle ? "on" : "off");
                     }
                     if (_repeatGate.AcceptStatus(s.Repeat, DateTime.Now))
                     {
                         RepeatToggle.IsChecked = s.Repeat != "off";
                         RepeatToggle.Content = s.Repeat == "off"
                             ? "repeat" : "repeat·" + s.Repeat;
-                        RepeatToggle.ToolTip = "repeat " + s.Repeat +
-                            " (ctrl+win+kp+ cycles off/all/one)";
+                        RepeatToggle.ToolTip = "repeat " + s.Repeat;
                     }
                 }
             }
@@ -1263,7 +1262,8 @@ namespace LaplayaWpf
         public async Task<string> RebindHotkeysAsync()
         {
             var cfg = await _services.Ini.LoadAsync();
-            var resolved = Keybinds.Resolve(cfg.KeybindOverrides);
+            var resolved = CommandRegistry.Default()
+                .ResolveBinds(cfg.KeybindOverrides);
             _binds = resolved.Binds;
             foreach (var error in resolved.Errors)
                 _services.Log.Write(error);

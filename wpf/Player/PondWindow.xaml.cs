@@ -89,7 +89,7 @@ namespace LaplayaWpf.Windows
             if (_services.Config.Token == "")
             {
                 HealthText.Text = "no oz token -- authenticate in options";
-                StatusText.Text = "pond needs the oz token (options, ctrl+alt+win+o)";
+                StatusText.Text = "pond needs the oz token (see options)";
             }
             // library stats (local listing, no pond auth needed)
             var lib = await _services.Library.LoadAsync(force: false);

@@ -72,11 +72,11 @@ namespace LaplayaWpf.Services
             Add("library browser", cb.Library);
             Add("retention-pond", cb.Pond);
             Add("eq", cb.Eq);
-            Add("keybinds (ctrl+alt+/)", cb.CheatSheet);
+            Add("keybinds", cb.CheatSheet);
             Add("options", cb.Options);
             Add("check for updates", cb.CheckUpdate);
-            Add("logs (ctrl+alt+win+g)", cb.Logs);
-            Add("mcp audit + views (ctrl+alt+win+a)", cb.Audit);
+            Add("logs", cb.Logs);
+            Add("mcp audit + views", cb.Audit);
             var appbarItem = new ToolStripMenuItem(
                 "appbar strip (reserve space)")
             {
@@ -101,7 +101,7 @@ namespace LaplayaWpf.Services
             Add("daemon status", cb.DaemonStatus);
             Separator();
             Add("quit (ui only)", cb.Quit);
-            Add("kill player (ctrl+alt+win+x)", cb.Kill);
+            Add("kill player", cb.Kill);
 
             _icon = new NotifyIcon
             {

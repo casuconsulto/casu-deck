@@ -24,7 +24,7 @@
                 <TextBlock x:Name="CountText" Style="{StaticResource MutedText}"
                            HorizontalAlignment="Right" VerticalAlignment="Center"
                            Margin="0,0,44,0" />
-                <Button Content="×" ToolTip="close (esc / ctrl+alt+win+a)"
+                <Button Content="×" ToolTip="close (esc)"
                         HorizontalAlignment="Right" VerticalAlignment="Center"
                         MinWidth="34" Style="{StaticResource ChipButton}"
                         Click="CloseBtn_Click" />

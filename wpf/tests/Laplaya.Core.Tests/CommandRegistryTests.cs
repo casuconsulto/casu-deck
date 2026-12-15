@@ -99,6 +99,47 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void SettingsRowsDeriveFromRegistryIncludingUnbound()
+        {
+            var registry = CommandRegistry.Default();
+            var rows = registry.BindableDefs();
+            // every registered command has an editable row
+            foreach (var c in registry.Commands)
+                Assert.Contains(rows, r => r.Action == c.Action);
+            var eq = rows.Single(r => r.Slug == "player.eq");
+            Assert.Equal("", eq.Display); // unbound by default
+            // no override -> still unbound, defaults unchanged
+            var plain = registry.ResolveBinds(null);
+            Assert.DoesNotContain(plain.Binds,
+                b => b.Action == "eq");
+            Assert.Equal(Keybinds.Defaults.Count, plain.Binds.Count);
+            // override binds it; existing slug override untouched
+            var bound = registry.ResolveBinds(
+                new Dictionary<string, string>
+                {
+                    ["player.eq"] = "ctrl+alt+e",
+                    ["sem-search"] = "ctrl+alt+f",
+                });
+            Assert.Equal("ctrl+alt+e", bound.Binds.Single(
+                b => b.Action == "eq").Display);
+            Assert.Equal("ctrl+alt+f", bound.Binds.Single(
+                b => b.Slug == "sem-search").Display);
+        }
+
+        [Fact]
+        public void PaletteShowsEveryBindForAnAction()
+        {
+            var registry = CommandRegistry.Default();
+            var entries = registry.Search("",
+                registry.ResolveBinds(null).Binds);
+            var next = entries.Single(
+                e => e.Command.Id == "player.next");
+            Assert.Contains("ctrl+win+kp6", next.KeybindDisplay);
+            Assert.Contains("ctrl+alt+win+right",
+                next.KeybindDisplay);
+        }
+
+        [Fact]
         public void PaletteKeybindIsSemanticAndNotNarrator()
         {
             var bind = Keybinds.Defaults.Single(

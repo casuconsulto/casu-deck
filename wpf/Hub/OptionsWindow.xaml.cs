@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Laplaya.Core;
+using Laplaya.Core.Hub;
 using LaplayaWpf.Services;
 
 namespace LaplayaWpf.Windows
@@ -482,7 +483,7 @@ namespace LaplayaWpf.Windows
 
         private void BuildHotkeyRows()
         {
-            foreach (var def in Keybinds.Defaults)
+            foreach (var def in CommandRegistry.Default().BindableDefs())
             {
                 var grid = new Grid { Margin = new Thickness(0, 2, 0, 2) };
                 grid.ColumnDefinitions.Add(new ColumnDefinition
@@ -491,14 +492,16 @@ namespace LaplayaWpf.Windows
                     { Width = new GridLength(1, GridUnitType.Star) });
                 var label = new TextBlock
                 {
-                    Text = def.Slug + " — " + def.Label,
+                    Text = def.Label + "  [" + def.Slug + "]",
                     Style = (Style)FindResource("MutedText"),
                     VerticalAlignment = VerticalAlignment.Center,
                 };
                 var box = new TextBox
                 {
                     Style = (Style)FindResource("DarkTextBox"),
-                    ToolTip = "default: " + def.Display,
+                    ToolTip = def.Display == ""
+                        ? "unbound by default; type a chord to bind"
+                        : "default: " + def.Display,
                 };
                 Grid.SetColumn(box, 1);
                 grid.Children.Add(label);
@@ -510,7 +513,11 @@ namespace LaplayaWpf.Windows
 
         private void RefreshHotkeyRows(AppConfig cfg)
         {
-            var resolved = Keybinds.Resolve(cfg.KeybindOverrides);
+            var registry = CommandRegistry.Default();
+            var resolved = registry.ResolveBinds(cfg.KeybindOverrides);
+            foreach (var def in registry.BindableDefs())
+                if (_hotkeyBoxes.TryGetValue(def.Slug, out var box))
+                    box.Text = "";
             foreach (var bind in resolved.Binds)
             {
                 if (_hotkeyBoxes.TryGetValue(bind.Slug, out var box))
@@ -525,7 +532,7 @@ namespace LaplayaWpf.Windows
         {
             var changes = new List<(string, string, string?)>();
             var errors = new List<string>();
-            foreach (var def in Keybinds.Defaults)
+            foreach (var def in CommandRegistry.Default().BindableDefs())
             {
                 var text = _hotkeyBoxes[def.Slug].Text.Trim();
                 if (text == "" ||
@@ -557,7 +564,7 @@ namespace LaplayaWpf.Windows
             await Guard(async () =>
             {
                 var changes = new List<(string, string, string?)>();
-                foreach (var def in Keybinds.Defaults)
+                foreach (var def in CommandRegistry.Default().BindableDefs())
                     changes.Add(("keybinds", def.Slug, null));
                 var cfg = await _services.Ini.SetManyAsync(changes);
                 RefreshHotkeyRows(cfg);

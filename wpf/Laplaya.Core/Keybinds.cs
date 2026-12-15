@@ -118,10 +118,14 @@ namespace Laplaya.Core
             public List<string> Errors { get; } = new List<string>();
         }
 
-        public static ResolveResult Resolve(IReadOnlyDictionary<string, string>? overrides)
+        public static ResolveResult Resolve(
+            IReadOnlyDictionary<string, string>? overrides,
+            IEnumerable<KeybindDef>? extraDefs = null)
         {
             var result = new ResolveResult();
-            foreach (var def in Defaults)
+            var defs = new List<KeybindDef>(Defaults);
+            if (extraDefs != null) defs.AddRange(extraDefs);
+            foreach (var def in defs)
             {
                 string? spec = null;
                 if (overrides != null)
@@ -134,7 +138,10 @@ namespace Laplaya.Core
                 }
                 if (string.IsNullOrWhiteSpace(spec))
                 {
-                    result.Binds.Add(Clone(def));
+                    // extra registry defs may be unbound by
+                    // default (blank display): no override, no bind
+                    if (!string.IsNullOrWhiteSpace(def.Display))
+                        result.Binds.Add(Clone(def));
                     continue;
                 }
                 if (TryParse(spec, out var mods, out var vk, out var display))
@@ -143,8 +150,9 @@ namespace Laplaya.Core
                     {
                         result.Errors.Add("keybind " + def.Slug + ": \"" +
                             spec.Trim() + "\" is ctrl+win+enter (windows " +
-                            "narrator), retired; keeping " + def.Display);
-                        result.Binds.Add(Clone(def));
+                            "narrator), retired; keeping " +
+                            (def.Display == "" ? "unbound" : def.Display));
+                        if (def.Display != "") result.Binds.Add(Clone(def));
                         continue;
                     }
                     var bind = Clone(def);
@@ -156,8 +164,9 @@ namespace Laplaya.Core
                 else
                 {
                     result.Errors.Add("keybind " + def.Slug + ": cannot parse \"" +
-                        spec.Trim() + "\", keeping " + def.Display);
-                    result.Binds.Add(Clone(def));
+                        spec.Trim() + "\", keeping " +
+                        (def.Display == "" ? "unbound" : def.Display));
+                    if (def.Display != "") result.Binds.Add(Clone(def));
                 }
             }
             return result;

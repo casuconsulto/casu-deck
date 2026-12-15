@@ -11,15 +11,15 @@
         <Border.ContextMenu>
             <ContextMenu>
                 <MenuItem Header="search tracks" Click="MenuSearch_Click" />
-                <MenuItem Header="queue slideout (ctrl+alt+win+q)" Click="MenuQueue_Click" />
+                <MenuItem Header="queue slideout" Click="MenuQueue_Click" />
                 <MenuItem Header="playlists (in library)" Click="MenuPlaylists_Click" />
-                <MenuItem Header="library browser (ctrl+alt+win+l)" Click="MenuLibrary_Click" />
-                <MenuItem Header="retention-pond (ctrl+alt+win+r)" Click="MenuPond_Click" />
+                <MenuItem Header="library browser" Click="MenuLibrary_Click" />
+                <MenuItem Header="retention-pond" Click="MenuPond_Click" />
                 <MenuItem Header="eq" Click="MenuEq_Click" />
-                <MenuItem Header="keybinds (ctrl+alt+/)" Click="MenuCheat_Click" />
-                <MenuItem Header="options (ctrl+alt+win+o)" Click="MenuOptions_Click" />
-                <MenuItem Header="logs (ctrl+alt+win+g)" Click="MenuLogs_Click" />
-                <MenuItem Header="mcp audit + views (ctrl+alt+win+a)" Click="MenuAudit_Click" />
+                <MenuItem Header="keybinds" Click="MenuCheat_Click" />
+                <MenuItem Header="options" Click="MenuOptions_Click" />
+                <MenuItem Header="logs" Click="MenuLogs_Click" />
+                <MenuItem Header="mcp audit + views" Click="MenuAudit_Click" />
                 <Separator />
                 <MenuItem Header="anchor">
                     <MenuItem Header="bottom-right" Tag="bottom-right" Click="MenuAnchor_Click" />
@@ -38,7 +38,7 @@
                 <Separator />
                 <MenuItem Header="hide bar" Click="MenuHide_Click" />
                 <MenuItem Header="quit (ui only)" Click="MenuQuit_Click" />
-                <MenuItem Header="kill player (ctrl+alt+win+x)" Click="MenuKill_Click" />
+                <MenuItem Header="kill player" Click="MenuKill_Click" />
             </ContextMenu>
         </Border.ContextMenu>
 
@@ -59,13 +59,13 @@
 
             <StackPanel x:Name="TransportPanel" Grid.Column="1" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="8,0,4,0">
-                <Button x:Name="PrevBtn" Content="⏮" ToolTip="previous (ctrl+win+kp4)"
+                <Button x:Name="PrevBtn" Content="⏮" ToolTip="previous"
                         Style="{StaticResource TransportButton}" Click="PrevBtn_Click" />
                 <Button x:Name="PlayBtn" Content="▶" Margin="6,0"
                         Width="40" Height="40" FontSize="16"
-                        ToolTip="play / pause (ctrl+win+kp5)"
+                        ToolTip="play / pause"
                         Style="{StaticResource TransportButton}" Click="PlayBtn_Click" />
-                <Button x:Name="NextBtn" Content="⏭" ToolTip="next (ctrl+win+kp6)"
+                <Button x:Name="NextBtn" Content="⏭" ToolTip="next"
                         Style="{StaticResource TransportButton}" Click="NextBtn_Click" />
             </StackPanel>
 
@@ -104,10 +104,10 @@
             <StackPanel x:Name="TogglePanel" Grid.Column="3" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="2,0">
                 <CheckBox x:Name="ShuffleToggle" Content="shuffle" Margin="0,0,5,0"
-                          ToolTip="shuffle off (ctrl+win+kp*)"
+                          ToolTip="shuffle off"
                           Style="{StaticResource ToggleChip}" Click="ShuffleToggle_Click" />
                 <CheckBox x:Name="RepeatToggle" Content="repeat"
-                          ToolTip="repeat off (ctrl+win+kp+ cycles off/all/one)"
+                          ToolTip="repeat off"
                           Style="{StaticResource ToggleChip}" Click="RepeatToggle_Click" />
             </StackPanel>
 
@@ -123,26 +123,26 @@
                         PreviewMouseLeftButtonUp="VolumeSlider_PreviewMouseLeftButtonUp"
                         LostMouseCapture="VolumeSlider_LostMouseCapture" />
                 <CheckBox x:Name="MuteToggle" Content="mute" Margin="7,0,0,0"
-                          ToolTip="mute (ctrl+alt+kp.)"
+                          ToolTip="mute"
                           Style="{StaticResource ToggleChip}" Click="MuteToggle_Click" />
             </StackPanel>
 
             <StackPanel x:Name="ActionPanel" Grid.Column="5" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="6,0,10,0">
                 <Button x:Name="FindBtn" Content="find" Margin="0,0,5,0"
-                        ToolTip="search tracks (ctrl+alt+win+f)"
+                        ToolTip="search tracks"
                         Style="{StaticResource ChipButton}" Click="FindBtn_Click" />
                 <Button x:Name="LibBtn" Content="lib" Margin="0,0,5,0"
-                        ToolTip="library browser (ctrl+alt+win+l)"
+                        ToolTip="library browser"
                         Style="{StaticResource ChipButton}" Click="LibBtn_Click" />
                 <Button x:Name="ListBtn" Content="list" Margin="0,0,5,0"
-                        ToolTip="queue slideout (ctrl+alt+win+q); playlists live in lib"
+                        ToolTip="queue slideout; playlists live in lib"
                         Style="{StaticResource ChipButton}" Click="ListBtn_Click" />
                 <Button x:Name="EqBtn" Content="eq" Margin="0,0,5,0" ToolTip="equalizer"
                         Style="{StaticResource ChipButton}" Click="EqBtn_Click" />
                 <Button x:Name="OptionsBtn" Content="⚙" Margin="0,0,5,0" ToolTip="options"
                         Style="{StaticResource ChipButton}" Click="OptionsBtn_Click" />
-                <Button x:Name="HideBtn" Content="–" ToolTip="hide bar (tray / ctrl+win+kp/ brings it back)"
+                <Button x:Name="HideBtn" Content="–" ToolTip="hide bar (tray or its keybind brings it back)"
                         Style="{StaticResource ChipButton}" Click="HideBtn_Click" />
             </StackPanel>
         </Grid>
