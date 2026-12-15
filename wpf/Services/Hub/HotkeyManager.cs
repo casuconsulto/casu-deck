@@ -56,9 +56,13 @@ namespace LaplayaWpf.Services
                 else
                 {
                     int err = Marshal.GetLastWin32Error();
+                    var known = Keybinds.KnownWindowsCombo(
+                        bind.Modifiers, bind.VirtualKey);
                     var msg = bind.Display + " (" + bind.Label +
                         ") could not register, win32 error " + err +
-                        " -- another app may own it";
+                        (known != null
+                            ? " -- " + known
+                            : " -- another app may own it");
                     failures.Add(msg);
                     _log.Write("hotkey: " + msg);
                 }

@@ -569,6 +569,105 @@ migrating all player windows to manifests (one proof
 surface, then surface-by-surface after), any plugin or
 third-party manifest loading.
 
+## combined control surface: centralization, on purpose
+
+oz, dec 15 2026 ~16:59 cst: casu-deck will encompass
+more over time -- possibly integrating a hypr-style
+harness, a semantic screenshot engine on windows, all
+tied into this project. "i know this is conceptually
+centralizing a lot of things but the central point is an
+executable. it's not a service background tasks depend
+on, it's a foreground tool that has a background process
+it depends on... a combined control surface is by
+definition meant to be a place where you aggregate
+several tools."
+
+ratified as architecture, with the failure shape named:
+
+- **one foreground executable is the aggregation point.**
+  the wpf shell is what oz touches; the go daemon is its
+  background process. background tasks elsewhere do not
+  depend on casu-deck being up -- casu-mcp, pond, and
+  the apis keep working with the deck closed. the deck
+  aggregates presentation, sign-off, and local control;
+  it is not a load-bearing service for the fleet.
+- **centralization of surface, not of implementation.**
+  modules stay separate codepaths behind the seams
+  (ownership map): a screenshot module crashing must not
+  take the player down, a hypr module is a registration +
+  manifest + status section, not surgery on the shell.
+  the registry/palette/router is the aggregation; module
+  internals are not.
+- **failure isolation is the price of aggregation.**
+  module errors surface in-module (error surface, logs,
+  audit), never as a dead shell; the daemon supervises
+  module work with timeouts; a wedged module is
+  restartable without restarting the deck. if a module
+  cannot meet that, it stays an external tool the deck
+  launches, not a tenant.
+- **the router is the front door.** super+space (below)
+  opens the palette as general command router: every
+  module's commands, fuzzy, one chord. as modules land,
+  the router is how the aggregate stays navigable --
+  keybinds per module do not scale, the registry does.
+
+### super chords: researched, attempt + fallback
+
+oz asked whether super+p is windows-predefined, and
+named super+space as the perfect palette/router chord.
+researched dec 15 2026: both are predefined --
+**win+p is project/display mode**, **win+space is
+input-language/layout switching** (win+shift+space
+previous, win+ctrl+space prior input). ctrl+win+enter
+(narrator) remains rejected outright.
+
+built: `router-palette` default bind `win+space`
+attempts registration beside the guaranteed
+`ctrl+alt+win+c` fallback. RegisterHotKey may be
+refused by the shell; refusal is surfaced by name
+(hotkey failures in options/logs, known-combo note
+from `Keybinds.KnownWindowsCombo`), never silent, and
+the palette is reachable either way. a low-level
+keyboard hook that swallows win+space before the shell
+is explicitly not the default: it would break input
+switching for anyone with multiple layouts and is the
+kind of global interception that must be opt-in,
+ini-gated, and oz's explicit call if registration
+refusal makes it necessary. proof is on oz's machine:
+tray update, super+space, palette or a named failure.
+
+### future module seams: hypr harness, semantic screenshots
+
+spec only, no build authorized by this section. both
+fit the module contract (namespace, commands,
+gateable declarations, status section, manifest
+surface) and get their own lanes when built:
+
+- **hypr module** (`hypr.*`): window/workspace control
+  in the hyprland sense on windows -- tiling/focus/
+  workspace verbs as registry commands, router-first,
+  keybinds requested through hub conflict resolution
+  like every module. seam: `wpf/Hypr/**`,
+  `Core/Hypr/**`, daemon side only if it needs
+  persistent state. it must not fork the shell's window
+  management; it registers verbs the hub dispatches.
+- **semantic screenshot module** (`shot.*`): capture +
+  semantic annotation/ocr/element readout on windows,
+  tied into dialogues/views (an agent asks, oz approves
+  the capture scope on a card, result returns as a
+  view). privacy is the design center: capture is
+  gateable by kind (destructive-class sign-off for
+  wire-origin), local capture is local control, images
+  stay on the machine unless oz sends them, audit
+  records every capture. seam: `wpf/Shot/**`,
+  `Core/Shot/**`, daemon capture worker isolated so a
+  hung capture cannot wedge playback.
+- both land as phase 5-style second-module proofs when
+  oz calls them; until then the seams above are the
+  whole commitment, so parallel work can assume the
+  namespaces without colliding with player/hub lanes.
+
+
 ## non-goals
 
 - splitting into multiple apps/binaries. one install is

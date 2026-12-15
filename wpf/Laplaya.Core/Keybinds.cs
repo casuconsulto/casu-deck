@@ -92,6 +92,13 @@ namespace Laplaya.Core
             // command palette (oz dec 15 2026): type the thing
             // instead of remembering its keybind
             Def("sem-palette", "semantic (ctrl+alt+win)", "palette",   "command palette",                  "ctrl+alt+win+c"),
+            // general command router (oz dec 15 2026 ~16:59 cst):
+            // super+space is the perfect palette chord -- and also
+            // windows' input-language switch, so registration may
+            // be refused by the shell. attempt it; failure is
+            // surfaced (hotkey failures in options/logs), and
+            // ctrl+alt+win+c above remains the guaranteed fallback.
+            Def("router-palette", "router", "palette", "command palette / router (super+space)", "win+space"),
             // visualizer panel (oz dec 15 2026); per-mode
             // windows live in the palette
             Def("sem-viz",     "semantic (ctrl+alt+win)", "viz",       "visualizer panel",                 "ctrl+alt+win+v"),
@@ -182,6 +189,27 @@ namespace Laplaya.Core
         public static bool IsNarratorSpec(string? spec) =>
             TryParse(spec, out var mods, out var vk, out _) &&
             IsNarratorCombo(mods, vk);
+
+        // windows-predefined super chords (researched dec 15
+        // 2026): win+p = project/display mode, win+space =
+        // switch input language/layout, ctrl+win+enter =
+        // narrator (rejected outright above). the others are
+        // attemptable: RegisterHotKey may refuse, or the shell
+        // may win; either way the failure must be visible, and
+        // a fallback bind must exist. returns a human note or
+        // null when the combo is not a known windows chord.
+        public static string? KnownWindowsCombo(
+            HotkeyModifiers modifiers, int virtualKey)
+        {
+            if (modifiers != HotkeyModifiers.Win) return null;
+            if (virtualKey == 0x50) // VK_P
+                return "win+p is windows project/display mode";
+            if (virtualKey == 0x20) // VK_SPACE
+                return "win+space is windows input-language " +
+                    "switching; registration may be refused, " +
+                    "ctrl+alt+win+c is the palette fallback";
+            return null;
+        }
 
         // migration for saved ini binds (oz dec 14 2026): strip any
         // [keybinds] entry that resolves to ctrl+win+enter/kpenter,

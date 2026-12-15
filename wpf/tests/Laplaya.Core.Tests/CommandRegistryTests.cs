@@ -92,7 +92,8 @@ namespace Laplaya.Core.Tests
             Assert.Equal(registry.Commands.Count, entries.Count);
             var palette = entries.Single(
                 e => e.Command.Id == "hub.palette");
-            Assert.Equal("ctrl+alt+win+c", palette.KeybindDisplay);
+            Assert.Contains("ctrl+alt+win+c", palette.KeybindDisplay);
+            Assert.Contains("win+space", palette.KeybindDisplay);
             var eq = entries.Single(
                 e => e.Command.Id == "player.eq");
             Assert.Equal("", eq.KeybindDisplay); // unbound, honest
@@ -143,10 +144,31 @@ namespace Laplaya.Core.Tests
         public void PaletteKeybindIsSemanticAndNotNarrator()
         {
             var bind = Keybinds.Defaults.Single(
-                b => b.Action == "palette");
+                b => b.Slug == "sem-palette");
             Assert.Equal("ctrl+alt+win+c", bind.Display);
             Assert.False(Keybinds.IsNarratorCombo(
                 bind.Modifiers, bind.VirtualKey));
+        }
+
+        [Fact]
+        public void RouterPaletteAttemptsSuperSpaceWithFallback()
+        {
+            var router = Keybinds.Defaults.Single(
+                b => b.Slug == "router-palette");
+            Assert.Equal("win+space", router.Display);
+            Assert.Equal("palette", router.Action);
+            // known windows chord: note names the conflict and
+            // the fallback; win+p is project/display
+            Assert.Contains("input-language",
+                Keybinds.KnownWindowsCombo(
+                    router.Modifiers, router.VirtualKey));
+            Assert.True(Keybinds.TryParse("super+p",
+                out var mods, out var vk, out var display));
+            Assert.Equal("win+p", display);
+            Assert.Contains("project/display",
+                Keybinds.KnownWindowsCombo(mods, vk));
+            Assert.Null(Keybinds.KnownWindowsCombo(
+                HotkeyModifiers.Ctrl | HotkeyModifiers.Win, 0x50));
         }
     }
 }
