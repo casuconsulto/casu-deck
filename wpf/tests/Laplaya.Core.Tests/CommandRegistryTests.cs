@@ -74,7 +74,7 @@ namespace Laplaya.Core.Tests
             Assert.Equal("player.search",
                 registry.Search("srch")[0].Command.Id);
             Assert.Equal("hub.audit",
-                registry.Search("sign-off")[0].Command.Id);
+                registry.Search("audit trail")[0].Command.Id);
             Assert.Equal("hub.palette",
                 registry.Search("command palette")[0].Command.Id);
             Assert.Empty(registry.Search("zzzzqqqq"));

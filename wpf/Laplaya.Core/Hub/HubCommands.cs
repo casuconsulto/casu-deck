@@ -37,7 +37,7 @@ namespace Laplaya.Core.Hub
                 "debug tail"),
             C("audit", "mcp audit readout",
                 "pending cards, agent views, audit tail", "audit",
-                "approvals sign-off mcp"),
+                "approvals sign-off mcp audit trail"),
             C("approve-top", "approve top mcp card",
                 "yes on the top pending approval card",
                 "approve-top", "yes sign-off"),
