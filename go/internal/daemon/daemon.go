@@ -1203,6 +1203,32 @@ func (rt *runtime) applyExec(c Cmd) (bool, map[string]any) {
 		return false, statusSnapshot(cfg, st)
 	case "daemon-check-noop":
 		return false, nil
+	case "analysis":
+		// visualizer frame (oz dec 15 2026): pre/post-eq log
+		// spectrum, scope, waveform peaks, levels. polled
+		// ~30fps by eq/viz windows, so early return like
+		// status: no writeStatus churn. local protocol only;
+		// mcp origin is refused by the dialogue gate (unknown
+		// verb there), audio-derived data stays on the machine.
+		bands, _ := num("bands")
+		scope, _ := num("scope_points")
+		frame := mixer.Analysis(int(bands), int(scope))
+		gains := mixer.Gains()
+		eqState := mixer.EQ().State()
+		return false, map[string]any{
+			"ok": true, "analysis": frame,
+			"playing": st.playing, "volume": st.volume,
+			"muted": st.muted, "deck_gains": gains,
+			"active_deck": st.activeDeck, "fading": st.fading,
+			"crossfade_on": st.xfadeOn, "crossfade_secs": st.xfadeSecs,
+			"eq_on": eqState.On, "eq_mode": eqState.Mode,
+			"title": func() string {
+				if t := st.current(); t != nil {
+					return t.Title
+				}
+				return ""
+			}(),
+		}
 	case "shutdown":
 		if r, ok := a["reason"].(string); ok && r != "" {
 			st.exitReason = "protocol-shutdown:" + r

@@ -368,6 +368,7 @@ type Mixer struct {
 	volume  float64
 	muted   bool
 	eq      *eq.Chain
+	tap     tap // analysis ring: pre/post-eq frames (analysis.go)
 	ctx     *oto.Context
 	player  *oto.Player
 }
@@ -595,7 +596,15 @@ func (m *Mixer) Read(p []byte) (int, error) {
 					r += f[1] * gains[di]
 				}
 			}
-			l, r = m.eq.ProcessFrame(l*master, r*master)
+			preL, preR := l*master, r*master
+			l, r = m.eq.ProcessFrame(preL, preR)
+			// analysis tap: eq background reads post (actual
+			// output, moves as nodes move), visualizers may
+			// compare pre. capture outside playing too via
+			// the zero frames below so meters decay.
+			m.tap.capture(preL, preR, l, r)
+		} else {
+			m.tap.capture(0, 0, 0, 0)
 		}
 		binary.LittleEndian.PutUint32(p[i*8:], math.Float32bits(float32(l)))
 		binary.LittleEndian.PutUint32(p[i*8+4:], math.Float32bits(float32(r)))
