@@ -85,7 +85,8 @@ namespace LaplayaWpf
         private void ProcessDialoguesAndViews(StatusSnapshot status)
         {
             foreach (var error in status.DialogueParseErrors
-                         .Concat(status.ViewParseErrors))
+                         .Concat(status.ViewParseErrors)
+                         .Concat(status.HubActionParseErrors))
             {
                 if (_loggedParseErrors.Add(error))
                     _services.Log.Write("mcp: " + error);
@@ -93,6 +94,7 @@ namespace LaplayaWpf
             _auditTail = status.AuditTail;
             ProcessDialogues(status.PendingDialogues);
             ProcessViews(status.Views);
+            ProcessHubActions(status.HubActions);
             if (_auditWindow != null && _auditWindow.IsVisible)
             {
                 _auditWindow.Update(_pending, _views, _auditTail,
@@ -461,5 +463,185 @@ namespace LaplayaWpf
             }
             _viewWindows.Clear();
         }
-    }
+    
+        // ---- hub lifecycle actions (oz dec 15 2026 ~17:07) ----
+        // approved mcp hub_update/hub_reload, daemon-queued in
+        // status. claim by id, execute serially, report
+        // hub-action-done. no second confirm: the approval
+        // card was the consent. oz never touches the tray.
+        private readonly HashSet<string> _claimedHubActions =
+            new HashSet<string>();
+        private readonly Queue<HubAction> _hubActionQueue =
+            new Queue<HubAction>();
+        private bool _hubActionRunning;
+
+        private void ProcessHubActions(List<HubAction> actions)
+        {
+            var present = new HashSet<string>(
+                actions.Select(a => a.Id));
+            _claimedHubActions.RemoveWhere(
+                id => !present.Contains(id) &&
+                      _hubActionQueue.All(a => a.Id != id));
+            foreach (var action in actions)
+            {
+                if (_claimedHubActions.Add(action.Id))
+                {
+                    _services.Log.Write("hub action claimed: hub-" +
+                        action.Action + " (" + action.Id + ")" +
+                        (action.Reason != ""
+                            ? " reason: " + action.Reason : ""));
+                    _hubActionQueue.Enqueue(action);
+                }
+            }
+            if (_hubActionRunning || _hubActionQueue.Count == 0)
+                return;
+            _hubActionRunning = true;
+            _ = Guard(async () =>
+            {
+                try
+                {
+                    while (_hubActionQueue.Count > 0)
+                        await ExecuteHubActionAsync(
+                            _hubActionQueue.Dequeue());
+                }
+                finally { _hubActionRunning = false; }
+            });
+        }
+
+        private async Task ReportHubDoneAsync(HubAction action,
+            bool ok, string detail, string phase = "")
+        {
+            var error = await _services.SendAsync(
+                HubAction.DoneVerb,
+                HubAction.BuildDoneArgs(action.Id, ok, detail, phase),
+                ensureDaemon: false);
+            if (error != "")
+                _services.Log.Write("hub-action-done report failed (" +
+                    action.Id + "): " + error);
+        }
+
+        private async Task ExecuteHubActionAsync(HubAction action)
+        {
+            try
+            {
+                if (action.IsUpdate)
+                    await ExecuteHubUpdateAsync(action);
+                else
+                    await ExecuteHubReloadAsync(action);
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error("hub-" + action.Action, ex);
+                ShowError("hub-" + action.Action + " failed: " +
+                    ex.Message);
+                await ReportHubDoneAsync(action, false,
+                    "hub-" + action.Action + " failed: " + ex.Message);
+            }
+        }
+
+        private async Task ExecuteHubUpdateAsync(HubAction action)
+        {
+            ShowInfo("mcp hub update: checking edge…");
+            var info = await _services.Update.CheckAsync();
+            if (info == null)
+            {
+                await ReportHubDoneAsync(action, false,
+                    "update check returned no release info " +
+                    "(offline?); still on " +
+                    _services.Update.CurrentDescribe);
+                ShowError("hub update: no release info");
+                return;
+            }
+            if (!UpdateMath.IsNewer(
+                    LaplayaWpf.Services.UpdateService.CurrentBuild,
+                    info))
+            {
+                var detail = "already current: " +
+                    _services.Update.CurrentDescribe +
+                    " (edge is " + info.Describe() + ")";
+                await ReportHubDoneAsync(action, true, detail);
+                ShowInfo(detail);
+                return;
+            }
+            var reported = false;
+            var error = await _services.Update.DownloadAndApplyAsync(
+                info, msg => ShowInfo(msg),
+                beforeRestart: async () =>
+                {
+                    // staged + verified; daemon still up.
+                    // this report is the result casu-mcp
+                    // waits on -- after it, daemon stops and
+                    // the shell restarts into the new build.
+                    reported = true;
+                    await ReportHubDoneAsync(action, true,
+                        "update staged and verified; restarting " +
+                        "into " + info.Describe() + " from " +
+                        _services.Update.CurrentDescribe +
+                        " (config/token preserved, rollback " +
+                        "on failure; verify after restart)",
+                        phase: "applying");
+                });
+            if (error != "")
+            {
+                if (!reported)
+                    await ReportHubDoneAsync(action, false, error);
+                ShowError(error);
+                return;
+            }
+            Quit(); // staged updater swaps + relaunches
+        }
+
+        private async Task ExecuteHubReloadAsync(HubAction action)
+        {
+            ShowInfo("mcp hub reload…");
+            var parts = new List<string>();
+            var ok = true;
+
+            if (_manifests == null)
+            {
+                _manifests = new LaplayaWpf.Services.ManifestService(
+                    _services.Log);
+                _manifests.Initialize(_services.ExeDir,
+                    System.IO.Path.GetDirectoryName(
+                        _services.Ini.IniPath) ?? _services.ExeDir,
+                    _services.Config.ManifestDirRaw);
+            }
+            var manifest = _manifests.ReloadNow();
+            if (manifest.Ok)
+            {
+                parts.Add("manifests reloaded (" +
+                    _manifests.SourceLabel + ", generation " +
+                    _manifests.Slot.Generation + ")");
+            }
+            else
+            {
+                ok = false;
+                parts.Add("manifest reload rejected, last good " +
+                    "stays up: " + _manifests.Slot.LastError);
+            }
+
+            await _services.Ini.LoadAsync();
+            RefreshFromConfig();
+            parts.Add("config reloaded");
+            var binds = await RebindHotkeysAsync();
+            parts.Add("keybinds: " +
+                binds.Replace("\n", "; "));
+
+            var daemonError = await _services.SendAsync(
+                "reload-config", null, ensureDaemon: false);
+            if (daemonError == "")
+                parts.Add("daemon config reloaded");
+            else
+            {
+                ok = false;
+                parts.Add("daemon reload-config failed: " +
+                    daemonError);
+            }
+
+            var detail = string.Join("; ", parts);
+            await ReportHubDoneAsync(action, ok, detail);
+            if (ok) ShowInfo("hub reload done");
+            else ShowError("hub reload: " + detail);
+        }
+}
 }

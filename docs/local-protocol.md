@@ -93,6 +93,16 @@ execute at once; shutdown/set-token/reload-config/dialogue
 verbs/unknown verbs from mcp are refused. local protocol and
 remote-origin commands never gate.
 
+hub lifecycle (oz dec 15 2026 ~17:07): `__hub {action:
+update|reload, reason?}` from mcp always approval-gates
+(auto/auto_approve never apply); on yes the daemon queues
+`hub_actions[]` in status for the shell, which executes
+(self-update / in-place reload) and reports local-only
+`hub-action-done {id, ok, detail, phase?}`; only then the
+result posts. unclaimed actions expire 600s as timeout.
+local `hub-update`/`hub-reload` queue ungated. contract:
+docs/mcp-dialogues.md "hub lifecycle".
+
 config `[approval]`: `mode=ask|auto` (default ask; auto
 executes mcp commands immediately, still audited),
 `auto_approve=pause,volume` (csv skipping the card),
@@ -101,7 +111,7 @@ executes mcp commands immediately, still audited),
 `_DIALOGUE_TIMEOUT_SECS` win. audit is append-only jsonl at
 `cache_dir/laplaya-mcp-audit.jsonl` (events requested /
 auto-approved / approved / denied / other / timeout /
-answered / executed / view-presented / view-updated /
+answered / executed / hub-queued / hub-failed / view-presented / view-updated /
 view-action / view-closed / view-expired / view-refused;
 every line id/origin/kind/cmd/title/ts). answers post async
 to the api `{oztoken, id, result}` ->
@@ -124,7 +134,8 @@ daemon writes `laplaya-status.json` beside the exe (cache_dir)
 volume/muted/shuffle/repeat/queue_position/queue_total/queue[]
 {id,title,artist}/index/queue_name/message/message_at/updated_at,
 plus pending_dialogues[] (full approval/dialogue schemas,
-oldest first), views[] (agent-presented panels + updated_at/
+oldest first), hub_actions[] (approved lifecycle actions
+awaiting the shell), views[] (agent-presented panels + updated_at/
 expires_at), audit_tail[] (last 20 mcp audit entries),
 plus streaming fields buffering/buffered_secs/stream_kind
 (http|cache|local; buffering = playing but waiting on network,

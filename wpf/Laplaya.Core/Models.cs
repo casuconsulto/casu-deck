@@ -107,6 +107,13 @@ namespace Laplaya.Core
         // laplaya-dialogue/v1 (AgentViews.CatalogId)
         public List<string> SupportedCatalogs { get; set; } =
             new List<string>();
+        // approved hub lifecycle actions awaiting the shell
+        // (dec 15 ~17:07: mcp hub_update/hub_reload, gated +
+        // approved, daemon-queued). empty on older daemons.
+        public List<HubAction> HubActions { get; set; } =
+            new List<HubAction>();
+        public List<string> HubActionParseErrors { get; set; } =
+            new List<string>();
 
         public static StatusSnapshot? Parse(string? json)
         {
@@ -167,6 +174,7 @@ namespace Laplaya.Core
                     Dialogue.ParsePending(r, s.DialogueParseErrors);
                 s.AuditTail = Dialogue.ParseAuditTail(r);
                 s.Views = AgentViews.Parse(r, s.ViewParseErrors);
+                s.HubActions = HubAction.Parse(r, s.HubActionParseErrors);
                 if (r.TryGetProperty("supported_catalogs", out var cats) &&
                     cats.ValueKind == JsonValueKind.Array)
                 {

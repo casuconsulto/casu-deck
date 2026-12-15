@@ -79,8 +79,14 @@ namespace LaplayaWpf.Services
         // download + verify + stage + hand off. returns error
         // text, or "" once the staged updater is launched and
         // the caller should quit the ui immediately.
+        // beforeRestart (mcp hub_update): invoked once the
+        // package is downloaded, sha256-verified, extracted
+        // and staged -- the last moment the daemon is still
+        // up to receive hub-action-done and post the result
+        // casu-mcp waits on. awaited before stopping anything.
         public async Task<string> DownloadAndApplyAsync(UpdateInfo info,
-            Action<string> progress)
+            Action<string> progress,
+            Func<Task>? beforeRestart = null)
         {
             if (_busy) return "update already in progress";
             _busy = true;
@@ -143,6 +149,9 @@ namespace LaplayaWpf.Services
                 if (!File.Exists(stagedExe) || !File.Exists(stagedDaemon))
                     return "update package missing exe/daemon; " +
                            "nothing changed";
+
+                if (beforeRestart != null)
+                    await beforeRestart().ConfigureAwait(false);
 
                 progress("stopping daemon…");
                 await _daemon.StopAsync("wpf-update").ConfigureAwait(false);

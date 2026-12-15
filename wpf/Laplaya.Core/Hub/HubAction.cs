@@ -1,0 +1,79 @@
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Laplaya.Core
+{
+    // hub lifecycle actions (oz dec 15 2026 ~17:07 cst): an
+    // mcp hub_update / hub_reload the daemon gated behind an
+    // approval card and oz approved. the daemon queues it in
+    // status (hub_actions); the shell claims it by id,
+    // executes (self-update / in-place reload), and reports
+    // hub-action-done so the daemon can audit + post the
+    // result. pure model + parse + done-args here; execution
+    // in MainWindow.Dialogues.cs.
+    public sealed class HubAction
+    {
+        public string Id { get; set; } = "";
+        public string Action { get; set; } = ""; // update | reload
+        public string Reason { get; set; } = "";
+        public string Origin { get; set; } = "";
+
+        public bool IsUpdate => Action == "update";
+        public bool IsReload => Action == "reload";
+
+        public const string DoneVerb = "hub-action-done";
+
+        // status hub_actions: valid entries only; malformed
+        // ones are dropped with a reason, never executed.
+        public static List<HubAction> Parse(JsonElement root,
+            List<string> errors)
+        {
+            var list = new List<HubAction>();
+            if (!root.TryGetProperty("hub_actions", out var arr) ||
+                arr.ValueKind != JsonValueKind.Array)
+                return list;
+            foreach (var item in arr.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object)
+                {
+                    errors.Add("hub action refused: not an object");
+                    continue;
+                }
+                var action = new HubAction
+                {
+                    Id = StatusSnapshot.GetString(item, "id"),
+                    Action = StatusSnapshot.GetString(item, "action"),
+                    Reason = StatusSnapshot.GetString(item, "reason"),
+                    Origin = StatusSnapshot.GetString(item, "origin"),
+                };
+                if (action.Id == "" ||
+                    (!action.IsUpdate && !action.IsReload))
+                {
+                    errors.Add("hub action refused: bad id/action (" +
+                        action.Id + "/" + action.Action + ")");
+                    continue;
+                }
+                list.Add(action);
+            }
+            return list;
+        }
+
+        // hub-action-done args. phase "applying" is the update
+        // terminal-for-result report (staged + verified, about
+        // to stop the daemon and restart); "" is a plain
+        // finished/failed report.
+        public static JsonObject BuildDoneArgs(string id, bool ok,
+            string detail, string phase = "")
+        {
+            var args = new JsonObject
+            {
+                ["id"] = id,
+                ["ok"] = ok,
+                ["detail"] = detail ?? "",
+            };
+            if (!string.IsNullOrEmpty(phase)) args["phase"] = phase;
+            return args;
+        }
+    }
+}

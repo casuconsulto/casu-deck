@@ -304,3 +304,47 @@ validated, still audited; the agent just never has to
 resend the whole screen to add one line to it. dialogues
 are the same surface with a question on it; approval is a
 sign-off element. one canvas, elements anytime.
+
+## hub lifecycle: mcp-triggered update/reload (oz dec 15 2026 ~17:07 cst)
+
+oz, correcting the manifest-watcher reading: "a way to
+trigger updates or reloads from the mcp connector and have
+it do it in place so i never even have to do the thing."
+the watcher invariant stands (file change = presentation
+swap only); this is the explicit lifecycle counterpart.
+
+- tools: `hub_update(reason?)` / `hub_reload(reason?)` on
+  the player endpoint (the channel that exists; hub channel
+  migration in docs/hub.md). post `__hub {action, reason}`
+  target=desktop; api validates command-key only, action
+  enum, reason <=500, delivery window 900s.
+- gate: the daemon ALWAYS holds an approval card for
+  `hub-update`/`hub-reload`. approval `mode=auto` and the
+  `auto_approve` list never apply to lifecycle -- updating
+  the shell is not a playback command. card body says what
+  happens + the agent's reason. duplicate pending/queued
+  action of the same kind is refused (audited, plain no).
+- execution: on yes the daemon queues a hub action in
+  status (`hub_actions[]`); the wpf shell claims by id and
+  executes serially, no second confirm (the card was the
+  consent). update = edge check; already current reports
+  that; newer downloads + sha256-verifies + stages, reports
+  `hub-action-done {ok, phase:"applying", detail}` while
+  the daemon is still up, then stops daemon, staged exe
+  swaps + relaunches, rollback on failure. reload =
+  manifests (validate-whole, last-good on invalid) + ini
+  config + keybind rebind + daemon `reload-config`, detail
+  lists each part. local protocol `hub-update`/`hub-reload`
+  queue ungated (local never gates); remote origin refused;
+  mcp can never send `hub-action-done`.
+- result: posts only when the shell reports done (or the
+  queued action expires unclaimed after 600s -- shell not
+  running -- as decision `timeout`, executed false, detail
+  says so). shape = approval answer + `action`/`detail`/
+  optional `phase`. veto/timeout of the card itself behave
+  as every approval. audit events add `hub-queued` /
+  `hub-failed` beside requested/approved/executed/timeout.
+- wait: tools wait chunked like dialogues (default 600s,
+  clamp 30-900; `player_result` keeps waiting). after an
+  applying update, verify the new build (hub_reload /
+  player_now) instead of re-triggering update.

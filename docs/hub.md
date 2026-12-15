@@ -855,3 +855,22 @@ promotes one into the repo.
    window as proof surface. next surface migration
    (cheatsheet vs options vs a dashboard tile) is oz's
    call.
+
+### built: mcp-triggered update/reload in place (oz dec 15 2026 ~17:07 cst)
+
+correction to the watcher invariant's scope: the watcher
+never triggers lifecycle, but an explicit mcp command does.
+`hub_update` / `hub_reload` tools (player endpoint, the
+channel that exists) post `__hub {action, reason}`; the
+daemon always approval-gates lifecycle (auto mode /
+auto_approve never apply), queues the approved action in
+status (`hub_actions`), and the shell executes in place --
+self-update to latest edge with rollback, or reload
+(manifests/config/keybinds/daemon config) without restart
+-- reporting `hub-action-done` so the daemon audits and
+posts the result (action/detail, phase `applying` for a
+staged update) casu-mcp waits on. oz never touches the
+tray. full contract: docs/mcp-dialogues.md "hub lifecycle".
+owed oz device check: tray update once to a build with
+this in it, then agent-triggered hub_reload + hub_update
+cards, yes, watch it happen in place.

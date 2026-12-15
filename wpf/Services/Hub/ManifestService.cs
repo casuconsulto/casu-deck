@@ -95,6 +95,35 @@ namespace LaplayaWpf.Services
             StartWatching();
         }
 
+        // explicit in-place reload (mcp hub_reload, oz dec 15
+        // 2026 ~17:07 cst): force a load attempt now instead
+        // of waiting for a file change. same validate-whole /
+        // last-good rules as the watcher; raises Changed so
+        // surfaces re-render. returns the load result; when
+        // no file is configured the embedded manifest is
+        // already the surface and that is a success detail,
+        // not an error.
+        public ManifestLoadResult ReloadNow()
+        {
+            if (FilePath == "")
+            {
+                var embedded = new ManifestLoadResult
+                {
+                    Manifest = Slot.Current,
+                };
+                Changed?.Invoke(embedded);
+                return embedded;
+            }
+            var result = TryLoadFile();
+            _log.Write(result.Ok
+                ? "manifest reloaded on request: " + SourceLabel +
+                  " (generation " + Slot.Generation + ")"
+                : "manifest reload on request rejected, " +
+                  "last good stays up: " + Slot.LastError);
+            Changed?.Invoke(result);
+            return result;
+        }
+
         private ManifestLoadResult TryLoadFile()
         {
             string json;
