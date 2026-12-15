@@ -92,13 +92,16 @@ namespace Laplaya.Core
             // command palette (oz dec 15 2026): type the thing
             // instead of remembering its keybind
             Def("sem-palette", "semantic (ctrl+alt+win)", "palette",   "command palette",                  "ctrl+alt+win+c"),
-            // general command router (oz dec 15 2026 ~16:59 cst):
-            // super+space is the perfect palette chord -- and also
-            // windows' input-language switch, so registration may
-            // be refused by the shell. attempt it; failure is
-            // surfaced (hotkey failures in options/logs), and
-            // ctrl+alt+win+c above remains the guaranteed fallback.
-            Def("router-palette", "router", "palette", "command palette / router (super+space)", "win+space"),
+            // general command router (oz dec 15 2026 ~16:59-17:01
+            // cst): win+p palette, win+space prompt. both are
+            // windows-predefined (project/display, input-language
+            // switching) and oz uses neither, so both are ours to
+            // attempt. registration may be refused by the shell;
+            // failure is surfaced (options/logs, known-combo
+            // note), ctrl+alt+win+c remains palette fallback, and
+            // both are ordinary rebindable presets in settings.
+            Def("router-palette", "router", "palette", "command palette / router (win+p)", "win+p"),
+            Def("router-prompt", "router", "prompt", "prompt (freeform dispatch, win+space)", "win+space"),
             // visualizer panel (oz dec 15 2026); per-mode
             // windows live in the palette
             Def("sem-viz",     "semantic (ctrl+alt+win)", "viz",       "visualizer panel",                 "ctrl+alt+win+v"),
@@ -203,11 +206,13 @@ namespace Laplaya.Core
         {
             if (modifiers != HotkeyModifiers.Win) return null;
             if (virtualKey == 0x50) // VK_P
-                return "win+p is windows project/display mode";
+                return "win+p is windows project/display mode; " +
+                    "attempted as the palette chord, " +
+                    "ctrl+alt+win+c is the fallback";
             if (virtualKey == 0x20) // VK_SPACE
                 return "win+space is windows input-language " +
                     "switching; registration may be refused, " +
-                    "ctrl+alt+win+c is the palette fallback";
+                    "attempted as the prompt chord; rebindable in settings";
             return null;
         }
 

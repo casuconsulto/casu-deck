@@ -1,0 +1,34 @@
+<Window x:Class="LaplayaWpf.Hub.PromptWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="casu-deck prompt" Width="620" Height="360"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="CanResizeWithGrip" Topmost="True" ShowInTaskbar="False"
+        WindowStartupLocation="CenterScreen">
+    <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
+            BorderThickness="1" CornerRadius="12" Padding="16">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0" x:Name="Header" Background="Transparent">
+                <TextBlock Text="prompt" Style="{StaticResource HeadingText}" />
+                <Button Content="close (esc)" HorizontalAlignment="Right"
+                        Style="{StaticResource ChipButton}" Click="CloseBtn_Click" />
+            </Grid>
+            <TextBox Grid.Row="1" x:Name="PromptBox" Margin="0,10,0,10"
+                     Style="{StaticResource DarkTextBox}"
+                     AcceptsReturn="True" TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto"
+                     ToolTip="freeform prompt; ctrl+enter dispatches" />
+            <Grid Grid.Row="2">
+                <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                           Text="ctrl+enter dispatches to the prompt outbox; esc closes." />
+                <Button Content="dispatch" HorizontalAlignment="Right"
+                        Style="{StaticResource ChipButton}" Click="DispatchBtn_Click" />
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

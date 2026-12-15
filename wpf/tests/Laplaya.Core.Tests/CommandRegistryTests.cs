@@ -93,7 +93,7 @@ namespace Laplaya.Core.Tests
             var palette = entries.Single(
                 e => e.Command.Id == "hub.palette");
             Assert.Contains("ctrl+alt+win+c", palette.KeybindDisplay);
-            Assert.Contains("win+space", palette.KeybindDisplay);
+            Assert.Contains("win+p", palette.KeybindDisplay);
             var eq = entries.Single(
                 e => e.Command.Id == "player.eq");
             Assert.Equal("", eq.KeybindDisplay); // unbound, honest
@@ -155,17 +155,24 @@ namespace Laplaya.Core.Tests
         {
             var router = Keybinds.Defaults.Single(
                 b => b.Slug == "router-palette");
-            Assert.Equal("win+space", router.Display);
+            Assert.Equal("win+p", router.Display);
+            var prompt = Keybinds.Defaults.Single(
+                b => b.Slug == "router-prompt");
+            Assert.Equal("win+space", prompt.Display);
+            Assert.Equal("prompt", prompt.Action);
             Assert.Equal("palette", router.Action);
             // known windows chord: note names the conflict and
             // the fallback; win+p is project/display
-            Assert.Contains("input-language",
+            Assert.Contains("project/display",
                 Keybinds.KnownWindowsCombo(
                     router.Modifiers, router.VirtualKey));
+            Assert.Contains("input-language",
+                Keybinds.KnownWindowsCombo(
+                    prompt.Modifiers, prompt.VirtualKey));
             Assert.True(Keybinds.TryParse("super+p",
                 out var mods, out var vk, out var display));
             Assert.Equal("win+p", display);
-            Assert.Contains("project/display",
+            Assert.Contains("palette chord",
                 Keybinds.KnownWindowsCombo(mods, vk));
             Assert.Null(Keybinds.KnownWindowsCombo(
                 HotkeyModifiers.Ctrl | HotkeyModifiers.Win, 0x50));

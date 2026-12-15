@@ -621,20 +621,61 @@ input-language/layout switching** (win+shift+space
 previous, win+ctrl+space prior input). ctrl+win+enter
 (narrator) remains rejected outright.
 
-built: `router-palette` default bind `win+space`
-attempts registration beside the guaranteed
-`ctrl+alt+win+c` fallback. RegisterHotKey may be
-refused by the shell; refusal is surfaced by name
-(hotkey failures in options/logs, known-combo note
-from `Keybinds.KnownWindowsCombo`), never silent, and
-the palette is reachable either way. a low-level
-keyboard hook that swallows win+space before the shell
-is explicitly not the default: it would break input
-switching for anyone with multiple layouts and is the
-kind of global interception that must be opt-in,
-ini-gated, and oz's explicit call if registration
-refusal makes it necessary. proof is on oz's machine:
-tray update, super+space, palette or a named failure.
+oz, dec 15 2026 ~17:01 cst: he uses neither language
+nor display switching, so both chords are usable, and
+they are ordinary presets -- changeable in settings
+like every other bind, overrides in ini, nothing
+special-cased. assignment: **win+p = command palette /
+router**, **win+space = prompt** (freeform dispatch
+element, below). built: `router-palette` (`win+p`) and
+`router-prompt` (`win+space`) default binds attempt
+registration beside the guaranteed `ctrl+alt+win+c`
+palette fallback. RegisterHotKey may be refused by the
+shell; refusal is surfaced by name (hotkey failures in
+options/logs, known-combo note from
+`Keybinds.KnownWindowsCombo`), never silent. a
+low-level keyboard hook swallowing either chord before
+the shell is explicitly not the default: global
+interception must be opt-in, ini-gated, and oz's
+explicit call if registration refusal makes it
+necessary. proof is on oz's machine: tray update,
+win+p / win+space, surfaces or named failures.
+
+### prompt element + dispatch from the palette (planning)
+
+oz, dec 15 2026 ~17:01 cst: win+space is a prompt --
+a freeform element interface -- and dispatching a
+prompt from the palette is part of the plan.
+
+built now: `hub.prompt` registry command + prompt
+window (freeform multiline field, ctrl+enter
+dispatches, esc closes, toggle semantics). interim
+dispatch appends to `casu-deck-prompt-outbox.jsonl`
+beside the ini and flashes -- honest queue, no fake
+delivery claim.
+
+dispatch lane, planned in order:
+
+1. **palette freeform fallback**: palette query with
+   no command match (or an explicit dispatch row)
+   offers "dispatch as prompt: <query>" -- the router
+   and the prompt become one surface with two chords.
+   enter on that row dispatches the typed text verbatim.
+2. **routed delivery**: daemon prompt verb takes the
+   outbox entries and delivers to the agent lane
+   (bidipoqo job / hub channel when phase 3 lands),
+   with delivery state back in the audit window:
+   queued -> dispatched -> answered, answer rendered
+   as a view/dialogue. local dispatch is local control
+   (never gated -- oz typing is oz acting); anything
+   the agent then wants to do on the machine still
+   gates as wire-origin, unchanged.
+3. **element generalization**: the prompt window is the
+   manifest model's smallest surface (field + dispatch
+   coupling); when the renderer lands it becomes a
+   manifest, and prompt variants (target picker, model
+   picker, context attachments) are manifest edits,
+   not new windows.
 
 ### future module seams: hypr harness, semantic screenshots
 
