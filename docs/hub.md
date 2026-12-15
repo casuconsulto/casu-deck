@@ -22,12 +22,17 @@ one binary pair (go daemon + wpf shell), one install, one
 self-update channel. inside it, two layers:
 
 - **the hub** owns everything general: windows, keybinds,
-  tray, anchors/appbar/strip, audit, approvals, dialogues,
-  agent views, options, logs, updates, identity/auth.
+  command palette, tray, anchors/appbar/strip, audit,
+  approvals, dialogues, agent views, options, logs,
+  updates, identity/auth. it also owns rendering: layouts
+  are declared in interface manifests (below) and the hub
+  renderer realizes them.
 - **modules** own one property each. the player is module
   one. a module registers surfaces, commands, and status
   with the hub; it does not own windows or keybinds
-  directly.
+  directly. eventually a module ships a manifest, not
+  windows (below); phase 1 gets there one surface at a
+  time, no big-bang rewrite.
 
 the hub is the local presentation layer for casu-mcp. the
 server side stays per-property endpoints
@@ -75,6 +80,12 @@ owns, exclusively:
   resolves conflicts, renders the cheat sheet from the
   same table that registers. narrator-class conflicts
   rejected centrally.
+- command registry + command palette (next section):
+  one registry, keybinds/palette/cheatsheet are views of
+  it.
+- the declarative ui renderer: interface manifests,
+  object catalog, manifest watching + hot reload (below).
+  modules declare; the hub renders.
 - tray, start-menu identity, single-instance forwarding,
   self-update, options window shell, logs window, audit
   window.
@@ -114,6 +125,193 @@ pond) render inside hub windows. its keybinds (transport,
 queue, library, search, pond, eq) are registrations, not
 ownership. its status is a section, not the document.
 
+## command palette + command registry
+
+oz, dec 15 2026: keybinds are cool, but this wants a
+command palette type thing. agreed, and it falls out of
+the registry the hub already needs: if every action is a
+registered command, the palette is just a searchable view
+of the registry, and keybinds stop being the only way in
+(and the only thing to memorize).
+
+- **one command registry, hub-shell-owned.** every
+  invokable action in the app is a registry entry:
+  `id` (namespaced, e.g. `player.pause`, `hub.options`),
+  `module`, `title`, `description`, `action`, `keywords`.
+  no parallel action lists. if it can be done from the
+  ui, it is in the registry or it does not ship.
+- **keybinds, palette, and cheatsheet are views of the
+  registry**, not three systems. the bind table maps a
+  key spec to a command `id`; the cheatsheet renders
+  registry entries joined with their binds; the palette
+  renders all entries, bound or not, showing the bind
+  when one exists. a command with no bind is still fully
+  reachable; a bind pointing at a missing id is a startup
+  error, not a dead key. duplicate `id` registration is
+  likewise rejected loudly at startup.
+- **the palette**: hub-owned window, `ctrl+alt+win+c`,
+  toggle semantics like every hub window (repeat closes,
+  esc closes). fuzzy match over title, description,
+  keywords, and module; keyboard-first (type, arrows,
+  enter runs, esc dismisses); recent/frequent commands
+  float when the query is empty. running a command from
+  the palette is local control: never gated, same as a
+  keybind. gating is for wire-origin requests, unchanged.
+- **registration files**: hub commands register in
+  `wpf/Laplaya.Core/Hub/HubCommands.cs`, player commands
+  in `wpf/Laplaya.Core/Player/PlayerCommands.cs`. a future
+  module gets its own `<Module>Commands.cs` in its folder.
+  the
+  registry record + registration interface are shared
+  contract (phase 1 seams, below); the contents of each
+  registration file are that lane's own business, so
+  adding a player command never edits a hub file.
+- manifest-declared functions feed this same registry
+  (next section). the palette does not care whether a
+  command was registered in code or declared in a
+  manifest; the entry shape is identical.
+
+## declarative ui dsl: interface manifests
+
+oz, dec 15 2026 ~16:05 cst: layouts and rendering get
+their own dsl, ship it. interface manifests declare
+objects, function definitions, visual structure, and
+couplings — the visual basic sense of the thing: you
+declare the form, its controls, its handlers, and what
+is wired to what, and the runtime realizes it. layout
+iteration must be rapid and cheap: edit the manifest,
+see it, no rebuild, no restart.
+
+### what a manifest declares
+
+- **objects**: named instances from the hub object
+  catalog (window, strip, list, button, slider, text,
+  field, toggle, ...), each with a stable `id` unique
+  within the module, plus declarative properties (label,
+  icon, size hints, visibility). ids are identity: state
+  preservation and couplings key off them.
+- **functions/actions**: declarations — name, title,
+  description, keywords, parameter shape. a declaration
+  is not an implementation: it binds by name to an action
+  the module registered in code (or a hub built-in verb
+  like `hub.toggle-window`). an unbound function is a
+  validation error at load, never a dead button.
+- **layout tree**: the visual structure — containers,
+  nesting, ordering, spacing/anchor hints. the hub
+  renderer owns actual geometry, theme tokens, focus
+  order, and window behavior; the manifest says what
+  sits inside what, not pixel truth.
+- **bindings/couplings**: object property ↔ state or
+  status field (`label <- player.track.title`), event →
+  function (`on-click -> player.pause`), and
+  visibility/enablement predicates from a small safe set
+  (`visible-when status.player.playing`). couplings are
+  named references, resolved and checked at load.
+
+shape sketch (the model is the contract; surface syntax
+is pinned when the first manifest lands):
+
+```
+module player
+  object bar: strip
+    object play: button icon=play label="play/pause"
+      on-click -> player.toggle
+      visible-when status.player.loaded
+    object title: text bind=status.player.track.title
+  function player.toggle
+    title "play / pause" keywords "transport resume"
+```
+
+### who renders, who ships what
+
+- **the hub renderer realizes manifests.** window
+  management, anchors, theming, keyboard, and the object
+  catalog are hub-owned; a module-specific object type is
+  a registration into the catalog under the same
+  validation, not a private window class.
+- **modules ship manifests, not windows — eventually.**
+  phase 1 proves the renderer on one hub surface and
+  migrates player surfaces one at a time after; existing
+  player windows keep working until their manifest
+  replacement is verified. end state: a module is a
+  manifest + registered actions + status section, and
+  "new surface" means "new manifest section", not "new
+  window class".
+- **palette commands come from manifest functions.** a
+  function declaration becomes a registry entry
+  (`id`/`module`/`title`/`description`/`keywords` from
+  the manifest, `action` resolved to the registered
+  implementation). declaring a function is how a module
+  gets palette + cheatsheet presence; there is no second
+  list to keep in sync.
+- **dialogue blocks are the same catalog, restricted.**
+  `laplaya-dialogue/v1` blocks are a manifest fragment:
+  objects + layout only, couplings limited to answer
+  fields, no functions. one catalog, one renderer, two
+  trust levels — first-party module manifests (full
+  model) and agent-supplied dialogue fragments (the
+  subset). an agent composing a dialogue and a module
+  declaring a surface speak the same language; the
+  agent's dialect just cannot wire anything up.
+
+### safety: declarative data, no arbitrary code
+
+- a manifest is data. no script, no expression language,
+  no reflection, no arbitrary type instantiation, no
+  file/network access from a manifest. predicates are
+  the allowlisted set; verbs are hub built-ins or
+  module-registered actions; object types and properties
+  are the catalog's.
+- a manifest cannot grant itself anything: keybinds it
+  requests still go through hub conflict resolution,
+  wire-origin invocation of its functions still goes
+  through the approval gate, and local-only functions
+  stay local. declaring a function makes it reachable
+  from the palette (local, ungated) — it does not make
+  it wire-callable; that remains a daemon-side
+  declaration with a card summary.
+- bounded by construction: manifest size, object count,
+  tree depth, and coupling count all have caps; ids are
+  namespaced to the module; validation is whole-manifest
+  — one bad coupling rejects the load, it does not
+  half-render.
+- manifests are first-party only (shipped with the app,
+  or oz's own override below). this is not a plugin
+  surface and not a third-party format; agent input only
+  ever arrives as the restricted dialogue subset.
+
+### hot reload: edit, see it, keep your place
+
+- **manifest files are watched.** a change re-renders
+  the affected surface live: no restart, no rebuild.
+  writes are debounced (editors save in bursts); the new
+  manifest validates whole before anything swaps.
+- **invalid manifest keeps last good.** a failed load
+  never blanks or half-renders a surface: the last valid
+  manifest stays up, and the error lands on an error
+  surface oz can see — a non-modal banner on the affected
+  window plus the logs window — naming file, object id,
+  and what failed. fixing the file clears it on the next
+  successful load. in-flight dialogues are never mutated
+  by a reload.
+- **state is preserved by object id.** focus, scroll,
+  selection, text input, expanded/collapsed, and slider
+  position live in a state map keyed by module + object
+  id, surviving reloads. same id = same object, state
+  carries; a renamed id is a new object and starts
+  fresh — the renderer does not guess. layout-only edits
+  do not re-register commands; when functions change,
+  the registry updates atomically with the render, so
+  the palette never offers a command the surface no
+  longer declares (or misses one it just gained).
+- shipped manifests are bundled with the app; an
+  override directory (ini-configured, pointing at a
+  checkout) takes precedence for iteration, and the app
+  shows when an override is active — a stale override
+  silently shadowing the shipped ui is the failure mode
+  this exists to prevent. self-update replaces bundled
+  manifests with the rest of the install.
+
 ### future modules (shape only, not commitments)
 
 each casu-mcp property can grow a local face the same way:
@@ -122,8 +320,9 @@ pond (ingest progress view — already half here), discord
 (approval cards for destructive verbs), bouncer (send
 sign-off), gigglebitch (render progress). a module needs:
 a command namespace, gateable-command declarations with
-card summaries, optional status section, optional
-surfaces. if it needs none of those, it stays server-only;
+card summaries, optional status section, and — for any
+local surface — an interface manifest plus registered
+actions. if it needs none of those, it stays server-only;
 the hub is not a tax every property pays.
 
 ## casu-mcp relationship
@@ -157,11 +356,21 @@ at every step:
 0. **vocabulary** (this spec): docs and new code say hub /
    module / surface. no renames on disk, wire, or ini.
 1. **internal seams**: wpf splits hub shell vs player
-   surfaces (folders/namespaces, keybind registry,
-   window manager); daemon splits hub core vs player
-   module (packages, status sections additive — flat
-   fields stay until wpf reads sections). tests pin
-   behavior; geometry/hotkey/audit regressions gate merge.
+   surfaces (folders/namespaces, command registry +
+   palette, window manager, manifest renderer proof);
+   daemon splits hub core vs player module (packages,
+   status sections additive — flat fields stay until wpf
+   reads sections). tests pin behavior;
+   geometry/hotkey/audit regressions gate merge. oz,
+   dec 15 2026 ~16:04 cst: "someone can work on the media
+   player part while someone else works on the other
+   parts and it doesn't produce conflict. i don't want
+   you to have to wait to add a button to the media
+   player because there is one monolithic file that
+   implement all the things and the media player happens
+   to be in it." the ownership map, branch discipline,
+   and bounded done criteria are the next section
+   (working copy: docs/ownership.md).
 2. **command namespaces**: wire commands gain optional
    module prefix; bare player commands keep working
    forever (compat shim, additive). audit lines gain
@@ -187,18 +396,122 @@ at every step:
 invariants across all phases: local control never gates;
 timeout is a denial, never silence; audit append-only and
 complete; oz's window placement is his; declarative
-catalog only, no agent code on the desktop; one-click
-self-update keeps working (a rename that breaks update
-strands the installed base of one, who is oz, which is
-worse).
+catalog only, no agent code on the desktop; an invalid
+manifest never blanks a surface (last good stays up);
+one-click self-update keeps working (a rename that breaks
+update strands the installed base of one, who is oz,
+which is worse).
+
+## phase 1 seams: parallel player / hub work
+
+phase 1 is built by (at least) two lanes at once: player
+work does not wait for hub work, hub work does not wait
+for player work. that only holds if file ownership is
+explicit before anyone starts, so here it is. the rule
+under the table: a lane edits its own files freely; a
+change that needs the other lane's files is by definition
+a shared-contract change and goes through the contract
+path, however small it looks.
+
+### file ownership map
+
+| lane | owns |
+|---|---|
+| hub | `wpf/Hub/**` (palette + dialogue/audit/logs/options/cheatsheet/view windows, field controls), `wpf/Laplaya.Core/Hub/**` (incl. `HubCommands.cs`, registry, manifest model/renderer core), hub services (`wpf/Services/Hub/**`), go dialogue/lifecycle (`go/internal/daemon/{dialogue,lifecycle}.go` + tests) |
+| player | `wpf/Player/**` (eq/library/search/pond windows), `wpf/Laplaya.Core/Player/**` (incl. `PlayerCommands.cs`), `wpf/Services/Player/**`, `wpf/MainWindow.Queue.cs` (queue slideout surface), go audio/eq/player/queue/stream (`go/internal/{audio,eq,player}/**`, `go/internal/daemon/{queue,stream}.go` + tests) |
+| shared contract | `MainWindow*` dispatch (`wpf/MainWindow.xaml*`, `wpf/MainWindow.Dialogues.cs` — shell hosting + action dispatch; adding a player action is one dispatch case here, everything else player-lane), core `Keybinds`/`Protocol`/`Models` (`wpf/Laplaya.Core/{Keybinds,Protocol,Models}.cs`), remaining `wpf/Services/*.cs`, `wpf/App.xaml*`, `wpf/Themes/**`, `go/internal/daemon/daemon.go`, `docs/{local-protocol,mcp-dialogues,hub}.md`, csproj files + workflows (`**/*.csproj`, `.github/workflows/**`) |
+
+- tests follow the code under test: a lane's tests live
+  with its lane. the command registry record, the
+  registration interface, and the manifest model are
+  shared contract; `HubCommands.cs` / `PlayerCommands.cs`
+  contents and each lane's manifests are lane-owned.
+- anything not listed is shared contract by default until
+  this map assigns it. assigning it is a one-line spec
+  edit, not a hallway decision; until then, treat it as
+  contract and use the contract path.
+- **contract changes need both-side contract tests** in
+  the same change: a test on each side of the seam
+  (hub registration + player registration against the
+  registry record; wpf core + go against a protocol
+  fixture; manifest model + renderer against a fixture
+  manifest). a contract change with tests on one side
+  only is not done, however green that side is.
+
+### worktree / branch discipline
+
+- **separate worktrees per agent.** two agents never
+  share a checkout; each lane works in its own worktree
+  off current main. no editing in the other lane's
+  worktree to "just fix" something — that is how parallel
+  work turns into merge archaeology.
+- branches name their lane: `player-*`, `hub-*`, and
+  `contract-*` for shared-contract changes. a lane branch
+  that touches the other lane's files has mis-scoped:
+  stop, extract the contract part, land that first.
+- **merge contract first.** sequence: small standalone
+  contract change (both-side tests included) merges to
+  main, then lanes rebase onto it, then lane branches
+  merge. the first contract merge is the command registry
+  record + registration interface; `HubCommands` and
+  `PlayerCommands` then fill in parallel against it. the
+  manifest model lands the same way before either lane
+  writes manifests against it.
+- main stays buildable at every merge; merges are small
+  and frequent. a lane blocked on contract says so in
+  its branch/spec note the same session, not at merge
+  time.
+
+### bounded done criteria
+
+phase 1 is done when all of these hold, and not before;
+anything beyond this list is a later phase, however
+tempting:
+
+- [ ] hub/player folder + namespace split landed per the
+      ownership map; player behavior identical (transport,
+      queue, library, eq, search, pond smoke-checked);
+      existing go + core test suites green.
+- [ ] command registry exists; `HubCommands` +
+      `PlayerCommands` register every existing action;
+      duplicate-id and dangling-bind rejection tested.
+- [ ] palette ships: `ctrl+alt+win+c`, fuzzy over
+      title/description/keywords/module, enter runs, esc /
+      repeat-toggle closes; cheatsheet and keybinds render
+      from the registry — no hand-maintained action list
+      remains.
+- [ ] keybind parity: every pre-existing bind resolves to
+      the same action as before the split, pinned by test
+      against the old table.
+- [ ] manifest proof: one hub surface renders from an
+      interface manifest through the hub renderer; watched
+      file hot-reloads live with no restart; invalid edit
+      keeps last good + shows the error surface; state
+      preserved by object id across a reload. each of
+      those four behaviors has a test or a recorded manual
+      check.
+- [ ] daemon status sections are additive (flat fields
+      intact); geometry/hotkey/audit regression checks
+      pass.
+- [ ] diff audit against the ownership map: no lane
+      branch edited the other lane's files; every contract
+      change carried both-side contract tests.
+
+explicitly not phase 1: the casu-deck rename (phase 4),
+the hub channel (phase 3), module two (phase 5),
+migrating all player windows to manifests (one proof
+surface, then surface-by-surface after), any plugin or
+third-party manifest loading.
 
 ## non-goals
 
 - splitting into multiple apps/binaries. one install is
   the point; modules are codepaths, not products.
 - a plugin system for third parties. modules are ours,
-  compiled in, registered in code. bb's plugin lesson is
-  direction, not mechanism (see mcp-dialogues.md).
+  compiled in, registered in code; manifests are
+  first-party data, not a plugin format, and carry no
+  arbitrary code. bb's plugin lesson is direction, not
+  mechanism (see mcp-dialogues.md).
 - moving server logic local. casu-mcp stays the server;
   the hub presents, gates, and audits.
 - renaming anything outside phase 4. the name is picked
@@ -214,3 +527,8 @@ worse).
 2. second module: pond view vs tasks sign-off vs other.
 3. icon: la.playa touch icon stays hub-wide until a hub
    mark, or player-only with a neutral hub glyph.
+4. manifest surface syntax + file extension: pinned when
+   the first manifest lands; the model above is the
+   contract either way. first proof surface (cheatsheet
+   vs palette vs options) is the builder's call within
+   the phase 1 bounds.
