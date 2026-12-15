@@ -125,7 +125,7 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 			return false, rt.refuseMCP(c,
 				"hub lifecycle is mcp/local only")
 		default: // local / local-approved: never gates
-			return false, rt.queueHubAction(c, "yes", "", "", "local")
+			return false, rt.queueHubAction(c, c.Origin, "yes", "", "", "local")
 		}
 	case "__view":
 		// presentation, not control: never gates, never
@@ -566,7 +566,7 @@ func (rt *runtime) answerDialogue(a map[string]any) map[string]any {
 				// wpf reports hub-action-done (or it
 				// expires unclaimed). no result yet --
 				// executed is not true until it happens.
-				rt.queueHubAction(held, decision, otherKind, text, via)
+				rt.queueHubAction(held, p.Origin, decision, otherKind, text, via)
 				queued = true
 			} else {
 				rt.apply(held)
@@ -762,8 +762,11 @@ func (rt *runtime) requestHub(c Cmd) map[string]any {
 
 // queueHubAction parks an approved (or local) lifecycle
 // action for wpf. audit hub-queued; result posts on done.
-func (rt *runtime) queueHubAction(c Cmd, decision, otherKind,
-	text, via string) map[string]any {
+// origin is the request's origin (mcp for gated, local for
+// direct) -- NOT held.Origin, which answerDialogue rewrote
+// to local-approved; the result posts against mcp only.
+func (rt *runtime) queueHubAction(c Cmd, origin, decision,
+	otherKind, text, via string) map[string]any {
 	var a map[string]any
 	_ = json.Unmarshal(c.Args, &a)
 	reason, _ := a["reason"].(string)
@@ -773,7 +776,7 @@ func (rt *runtime) queueHubAction(c Cmd, decision, otherKind,
 	now := time.Now()
 	h := &hubAction{
 		ID: rt.dialogueID(c), Action: strings.TrimPrefix(c.Cmd, "hub-"),
-		Reason: reason, Origin: c.Origin,
+		Reason: reason, Origin: origin,
 		RequestedAt: now.UTC().Format("2006-01-02T15:04:05.000Z"),
 		ExpiresAt: now.Add(hubActionTTLSecs * time.Second).
 			UTC().Format("2006-01-02T15:04:05.000Z"),
@@ -783,7 +786,7 @@ func (rt *runtime) queueHubAction(c Cmd, decision, otherKind,
 	// local commands carry no api id; the generated id is
 	// what wpf claims/reports against either way.
 	rt.st.hubActions = append(rt.st.hubActions, h)
-	rt.audit("hub-queued", h.ID, c.Origin, "approval", c.Cmd,
+	rt.audit("hub-queued", h.ID, origin, "approval", c.Cmd,
 		"mcp request: "+c.Cmd,
 		map[string]any{"decision": decision, "via": via})
 	Log(rt.cfg, "hub action queued for wpf: "+c.Cmd+" ("+h.ID+")")
