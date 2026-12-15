@@ -113,7 +113,9 @@ namespace Laplaya.Core.Tests
             // near dc light up, top bins stay dark -- the
             // engine's bass fraction must see it as bass.
             var f = Frame(-90);
-            for (int i = 0; i < 16; i++) f.PostDb[i] = -6;
+            // log bands 0..32 reach ~112hz, covering linear
+            // bin 0 (center ~94hz at 48k sample rate)
+            for (int i = 0; i < 33; i++) f.PostDb[i] = -6;
             var bins = Embed343Feed.Bins(f);
             Assert.True(bins[0] > 200);
             Assert.Equal(0, bins[127]);
