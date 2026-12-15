@@ -84,7 +84,7 @@
                  (reactivity + sensitivity) plus autovj/mouse/
                  burst from the embed contract. changes post
                  `set`, never reload the embed. -->
-            <StackPanel x:Name="Embed343Options" Grid.Row="2"
+            <StackPanel x:Name="Embed343OptionsBar" Grid.Row="2"
                         Orientation="Horizontal" Visibility="Collapsed"
                         Margin="0,0,0,8" VerticalAlignment="Center">
                 <TextBlock Text="reactivity" VerticalAlignment="Center"

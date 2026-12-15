@@ -120,7 +120,7 @@ namespace LaplayaWpf.Windows
             TitleText.Text = "visualizer · " + mode;
             _surface.Mode = mode;
             bool embed = mode == "343";
-            Embed343Options.Visibility = embed
+            Embed343OptionsBar.Visibility = embed
                 ? Visibility.Visible : Visibility.Collapsed;
             Embed343View.Visibility = embed && !_embedFailed
                 ? Visibility.Visible : Visibility.Collapsed;
