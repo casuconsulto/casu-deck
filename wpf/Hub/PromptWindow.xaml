@@ -5,30 +5,25 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanResizeWithGrip" Topmost="True" ShowInTaskbar="False"
         WindowStartupLocation="CenterScreen">
+    <!-- shell only: the surface inside renders from
+         manifests/hub-prompt.manifest.json through the hub
+         manifest renderer and hot-reloads on edit (oz dec 15
+         2026). the error banner is hub-owned, non-modal:
+         an invalid edit keeps last good up and says why. -->
     <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
             BorderThickness="1" CornerRadius="12" Padding="16">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <Grid Grid.Row="0" x:Name="Header" Background="Transparent">
-                <TextBlock Text="prompt" Style="{StaticResource HeadingText}" />
-                <Button Content="close (esc)" HorizontalAlignment="Right"
-                        Style="{StaticResource ChipButton}" Click="CloseBtn_Click" />
-            </Grid>
-            <TextBox Grid.Row="1" x:Name="PromptBox" Margin="0,10,0,10"
-                     Style="{StaticResource DarkTextBox}"
-                     AcceptsReturn="True" TextWrapping="Wrap"
-                     VerticalScrollBarVisibility="Auto"
-                     ToolTip="freeform prompt; ctrl+enter dispatches" />
-            <Grid Grid.Row="2">
-                <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
-                           Text="ctrl+enter dispatches to the prompt outbox; esc closes." />
-                <Button Content="dispatch" HorizontalAlignment="Right"
-                        Style="{StaticResource ChipButton}" Click="DispatchBtn_Click" />
-            </Grid>
+            <Border Grid.Row="0" x:Name="ErrorBanner" Visibility="Collapsed"
+                    BorderBrush="{StaticResource Pink}" BorderThickness="1"
+                    CornerRadius="6" Padding="8" Margin="0,0,0,10">
+                <TextBlock x:Name="ErrorText" TextWrapping="Wrap"
+                           Style="{StaticResource BaseText}" />
+            </Border>
+            <ContentControl Grid.Row="1" x:Name="SurfaceHost" />
         </Grid>
     </Border>
 </Window>

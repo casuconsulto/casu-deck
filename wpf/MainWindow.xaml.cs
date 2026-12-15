@@ -37,6 +37,9 @@ namespace LaplayaWpf
         private CheatSheetWindow? _cheat;
         private PaletteWindow? _palette;
         private PromptWindow? _prompt;
+        private ManifestService? _manifests;
+        public CommandRegistry Registry =>
+            _manifests?.Registry ?? CommandRegistry.Default();
         private OptionsWindow? _options;
         private LogsWindow? _logsWindow;
         private GhostWindow? _ghost;
@@ -116,6 +119,22 @@ namespace LaplayaWpf
             catch (Exception ex) { _services.Log.Error("accent " + cfg.Accent, ex); }
             RefreshFromConfig();
             PositionAtAnchor(_anchor);
+
+            // interface manifests: load + watch. a file change
+            // only swaps the surface + generated commands; it
+            // never reloads the mcp connector or daemon.
+            _manifests = new ManifestService(_services.Log);
+            _manifests.Initialize(_services.ExeDir,
+                System.IO.Path.GetDirectoryName(
+                    _services.Ini.IniPath) ?? _services.ExeDir,
+                cfg.ManifestDirRaw);
+            _manifests.Changed += result =>
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!result.Ok)
+                        ShowError("manifest reload rejected, " +
+                            "last good stays up (see prompt/logs)");
+                }));
 
             _tray = new TrayService(new TrayService.Callbacks
             {
@@ -1216,7 +1235,7 @@ namespace LaplayaWpf
                 return;
             }
             _palette = new PaletteWindow(
-                CommandRegistry.Default(), _binds,
+                Registry, _binds,
                 action => _ = Guard(
                     () => DispatchActionAsync(action)));
             _palette.Closed += (_, _) => _palette = null;
@@ -1236,7 +1255,15 @@ namespace LaplayaWpf
                 _prompt = null;
                 return;
             }
-            _prompt = new PromptWindow(text =>
+            if (_manifests == null)
+            {
+                _manifests = new ManifestService(_services.Log);
+                _manifests.Initialize(_services.ExeDir,
+                    System.IO.Path.GetDirectoryName(
+                        _services.Ini.IniPath) ?? _services.ExeDir,
+                    _services.Config.ManifestDirRaw);
+            }
+            _prompt = new PromptWindow(_manifests, text =>
             {
                 try
                 {
@@ -1259,7 +1286,8 @@ namespace LaplayaWpf
                     _services.Log.Error("prompt dispatch", ex);
                     ShowError("prompt dispatch failed: " + ex.Message);
                 }
-            });
+            }, action => _ = Guard(
+                () => DispatchActionAsync(action)));
             _prompt.Closed += (_, _) => _prompt = null;
             _prompt.Show();
             _prompt.Activate();
@@ -1306,7 +1334,7 @@ namespace LaplayaWpf
         public async Task<string> RebindHotkeysAsync()
         {
             var cfg = await _services.Ini.LoadAsync();
-            var resolved = CommandRegistry.Default()
+            var resolved = Registry
                 .ResolveBinds(cfg.KeybindOverrides);
             _binds = resolved.Binds;
             foreach (var error in resolved.Errors)

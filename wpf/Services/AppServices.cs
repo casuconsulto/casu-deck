@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Laplaya.Core;
+using Laplaya.Core.Hub;
 
 namespace LaplayaWpf.Services
 {
@@ -26,6 +27,9 @@ namespace LaplayaWpf.Services
         Task<string> RebindHotkeysAsync();
         void ApplyAccent(string accentHex);
         void RefreshFromConfig();
+        // live command registry: code commands + manifest-
+        // generated commands, swapped whole on hot reload
+        CommandRegistry Registry { get; }
         void ShowError(string message);
         void ShowInfo(string message);
         void Quit();

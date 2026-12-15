@@ -1,60 +1,143 @@
 using System;
 using System.Windows;
 using System.Windows.Input;
+using Laplaya.Core.Hub;
 using LaplayaWpf.Services;
 
 namespace LaplayaWpf.Hub
 {
     // freeform prompt element (oz dec 15 2026 ~17:01 cst):
     // win+space opens it, type anything, ctrl+enter
-    // dispatches. interim dispatch target is the local
-    // prompt outbox jsonl beside the ini; the routed
-    // dispatch lane (agent/bidipoqo, palette freeform
-    // fallback) is planned in docs/hub.md. the element is
-    // deliberately just a field + dispatch coupling -- the
-    // manifest model's smallest surface.
+    // dispatches. phase 1 manifest proof surface (~17:07
+    // cst): the window is a shell; layout, functions, and
+    // couplings come from hub-prompt.manifest.json through
+    // the hub renderer, hot-reloaded on edit with state
+    // preserved by object id. interim dispatch target is
+    // the local prompt outbox jsonl beside the ini; routed
+    // dispatch is planned in docs/hub.md.
     public partial class PromptWindow : Window
     {
+        private readonly ManifestService _manifests;
         private readonly Action<string> _dispatch;
+        private readonly Action<string> _dispatchAction;
+        private ManifestView? _view;
+        private bool _sized;
+        private bool _dispatched;
 
-        public PromptWindow(Action<string> dispatch)
+        public PromptWindow(ManifestService manifests,
+            Action<string> dispatch, Action<string> dispatchAction)
         {
             InitializeComponent();
+            _manifests = manifests;
             _dispatch = dispatch;
+            _dispatchAction = dispatchAction;
             WindowDrag.Attach(this);
-            Header.MouseLeftButtonDown += (_, e) =>
+            PreviewKeyDown += (_, e) =>
             {
-                if (e.ButtonState == MouseButtonState.Pressed) DragMove();
-            };
-            PromptBox.PreviewKeyDown += (_, e) =>
-            {
-                if (e.Key == Key.Enter &&
-                    (Keyboard.Modifiers & ModifierKeys.Control) != 0)
-                {
-                    e.Handled = true;
-                    Dispatch();
-                }
-                else if (e.Key == Key.Escape)
+                if (e.Key == Key.Escape)
                 {
                     e.Handled = true;
                     Close();
                 }
             };
-            Loaded += (_, _) => PromptBox.Focus();
+            _manifests.Changed += OnManifestChanged;
+            Closed += (_, _) =>
+            {
+                _manifests.Changed -= OnManifestChanged;
+                if (!_dispatched) _view?.CaptureState();
+            };
+            Render();
+            Loaded += (_, _) => _view?.FocusFirstField();
+        }
+
+        private void OnManifestChanged(ManifestLoadResult result)
+        {
+            // watcher thread -> ui thread; invalid edit keeps
+            // last good rendered and shows the banner, valid
+            // edit swaps whole with state carried by object id
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (result.Ok) Render();
+                ShowError(_manifests.Slot.LastError);
+            }));
+        }
+
+        private void Render()
+        {
+            _view?.CaptureState();
+            var manifest = _manifests.Slot.Current;
+            Title = manifest.Title;
+            if (!_sized)
+            {
+                Width = manifest.Width;
+                Height = manifest.Height;
+                _sized = true;
+            }
+            _view = new ManifestView(manifest, _manifests.Slot.State,
+                StateText, StateBool, InvokeFunction);
+            SurfaceHost.Content = _view.Root;
+            ShowError(_manifests.Slot.LastError);
+        }
+
+        private void ShowError(string error)
+        {
+            if (error == "")
+            {
+                ErrorBanner.Visibility = Visibility.Collapsed;
+                return;
+            }
+            ErrorText.Text = "manifest error, last good stays up:\n" +
+                error;
+            ErrorBanner.Visibility = Visibility.Visible;
+        }
+
+        private string? StateText(string path) => path switch
+        {
+            "hub.manifest.source" => _manifests.SourceLabel,
+            "hub.manifest.error" => _manifests.Slot.LastError,
+            "hub.prompt.text-length" =>
+                PromptText().Length.ToString(),
+            _ => null,
+        };
+
+        private bool StateBool(string path) => path switch
+        {
+            "hub.prompt.has-text" => PromptText().Trim() != "",
+            _ => false,
+        };
+
+        private string PromptText() =>
+            _view?.FieldText("prompt-text") ?? "";
+
+        private void InvokeFunction(ManifestFunction fn)
+        {
+            switch (fn.Action)
+            {
+                case "close-surface":
+                    Close();
+                    break;
+                case "prompt-dispatch":
+                    Dispatch();
+                    break;
+                default:
+                    // any other registered action goes through
+                    // the shell dispatcher, same as palette/keybind
+                    _dispatchAction(fn.Action);
+                    break;
+            }
         }
 
         private void Dispatch()
         {
-            var text = PromptBox.Text.Trim();
+            var text = PromptText().Trim();
             if (text == "") return;
+            _dispatched = true;
             _dispatch(text);
+            // dispatched text is spent; clear preserved state
+            // so reopening starts fresh
+            _manifests.Slot.State.Put("hub", "prompt-text",
+                new ManifestObjectState());
             Close();
         }
-
-        private void DispatchBtn_Click(object sender, RoutedEventArgs e) =>
-            Dispatch();
-
-        private void CloseBtn_Click(object sender, RoutedEventArgs e) =>
-            Close();
     }
 }

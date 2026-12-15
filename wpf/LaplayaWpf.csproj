@@ -49,6 +49,13 @@
   <ItemGroup>
     <Resource Include="laplaya.ico" />
     <EmbeddedResource Include="laplaya.ico" LogicalName="laplaya.ico" />
+    <!-- interface manifests ship beside the exe and hot-reload
+         from disk; self-update replaces them with the install -->
+    <Content Include="manifests\*.manifest.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Link>manifests\%(Filename)%(Extension)</Link>
+    </Content>
   </ItemGroup>
   <!-- subprojects live under this folder; keep their sources out
        of this project's default globs -->
