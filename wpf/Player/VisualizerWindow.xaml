@@ -1,0 +1,72 @@
+<Window x:Class="LaplayaWpf.Windows.VisualizerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="la.playa visualizer" Width="760" Height="480"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="CanResizeWithGrip" Topmost="False" ShowInTaskbar="False"
+        MinWidth="360" MinHeight="260"
+        WindowStartupLocation="CenterScreen">
+    <Border x:Name="RootBorder" Background="{StaticResource Bg}"
+            BorderBrush="{StaticResource Line}"
+            BorderThickness="1" CornerRadius="12" Padding="14">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" x:Name="Header" Background="Transparent">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="TitleText" Text="visualizer"
+                               Style="{StaticResource HeadingText}"
+                               VerticalAlignment="Center" />
+                    <StackPanel x:Name="ModePanel" Orientation="Horizontal"
+                                Margin="12,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="FullscreenBtn" Content="fullscreen"
+                            ToolTip="fullscreen (f11 / double-click, esc exits)"
+                            Margin="0,0,6,0" MinWidth="34"
+                            Style="{StaticResource ChipButton}"
+                            Click="FullscreenBtn_Click" />
+                    <Button Content="×" ToolTip="close (esc)"
+                            VerticalAlignment="Center" MinWidth="34"
+                            Style="{StaticResource ChipButton}"
+                            Click="CloseBtn_Click" />
+                </StackPanel>
+            </Grid>
+
+            <Border Grid.Row="1" Margin="0,12,0,8"
+                    BorderBrush="{StaticResource Line}" BorderThickness="1"
+                    CornerRadius="8" Background="{StaticResource Panel}"
+                    ClipToBounds="True">
+                <Grid>
+                    <ContentControl x:Name="SurfaceHost" />
+                    <!-- 343 embed placeholder: no webview in the
+                         zero-nuget wpf build yet (see docs/hub.md
+                         visualizers); opens the live embed. -->
+                    <StackPanel x:Name="Embed343Panel" Visibility="Collapsed"
+                                VerticalAlignment="Center"
+                                HorizontalAlignment="Center" Margin="24">
+                        <TextBlock Text="343 engine"
+                                   Style="{StaticResource HeadingText}"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Margin="0,10,0,0" MaxWidth="520"
+                                   TextWrapping="Wrap" TextAlignment="Center"
+                                   Style="{StaticResource MutedText}"
+                                   Text="the 343 infinity engine embeds chrome-less and eats audio bins over postMessage -- the daemon analysis frame already carries them. embedding it here needs a webview host (webview2 breaks the zero-nuget build; decision in docs/hub.md). until then it opens live in the browser, same options as the web player." />
+                        <Button Content="open 343 embed" Margin="0,16,0,0"
+                                HorizontalAlignment="Center"
+                                Style="{StaticResource ChipButton}"
+                                Click="Open343_Click" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <TextBlock x:Name="StatusText" Grid.Row="2"
+                       Style="{StaticResource MutedText}"
+                       Text="post-eq analysis from the daemon · f11 fullscreen · esc close" />
+        </Grid>
+    </Border>
+</Window>

@@ -36,6 +36,7 @@ request: `{"cmd": "<verb>", "args": { ... }}`
 | playlist-save | `{"name": s}` | save current queue as api playlist (async) |
 | m3u-load | `{"path": s, "shuffle": bool, "play": bool}` | local .m3u/.m3u8, urls or local files |
 | eq | eqV2 state object | live biquad chain, persisted |
+| analysis | `{"bands": n, "scope_points": n}` optional | visualizer frame, response below; local only, mcp refused |
 | crossfade | `{"on": bool, "secs": 0-12}` | persisted |
 | set-token | `{"token": "..."}` | live auth update/clear, persisted, no restart |
 | reload-config | | re-read ini api base/token + [approval] gate |
@@ -44,6 +45,29 @@ request: `{"cmd": "<verb>", "args": { ... }}`
 | audit-list | `{"limit": n}` (default 20, max 500) | response: audit[] mcp audit entries, chronological |
 | view-action | `{"view_id": s, "button": s, "answers": {...}, "via": s}` | report a button/field submit on an agent-presented view; posts result kind `view` to the api, view stays up |
 | shutdown | {reason} | daemon exits cleanly, reason logged with uptime |
+
+## analysis (oz dec 15 2026)
+
+`analysis` returns one visualizer frame computed from the
+mixer tap: stereo pre-eq (summed decks x master, before
+biquads) and post-eq (actual output) rings, 16384 frames.
+response: `{ok, analysis: {seq, sample_rate, bands,
+freq_min, freq_max, db_floor, pre_db[], post_db[],
+scope_l[], scope_r[], wave_min[], wave_max[], rms_l,
+rms_r, peak_l, peak_r}, playing, volume, muted,
+deck_gains[2], active_deck, fading, crossfade_on,
+crossfade_secs, eq_on, eq_mode, title}`. spectrum is a
+4096-point hann fft folded to log bands 20hz-20khz (peak
+per band, sine-referenced db, floor -90; bands default
+128, clamp 16-256). scope is trigger-stabilized stereo
+post-eq (scope_points default 512). waveform is mono
+post-eq min/max over the ring (~341ms, 256 columns). the
+eq window background draws post_db only -- actual output,
+responsive to node drags (oz dec 15). poll ~30fps; the
+verb early-returns like `status`, no status-file churn.
+local protocol only: mcp-origin `analysis` is refused by
+the dialogue gate; audio-derived data never leaves the
+machine.
 
 ## mcp dialogues, approvals, views (oz dec 14 2026)
 

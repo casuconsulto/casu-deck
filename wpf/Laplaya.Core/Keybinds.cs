@@ -92,6 +92,9 @@ namespace Laplaya.Core
             // command palette (oz dec 15 2026): type the thing
             // instead of remembering its keybind
             Def("sem-palette", "semantic (ctrl+alt+win)", "palette",   "command palette",                  "ctrl+alt+win+c"),
+            // visualizer panel (oz dec 15 2026); per-mode
+            // windows live in the palette
+            Def("sem-viz",     "semantic (ctrl+alt+win)", "viz",       "visualizer panel",                 "ctrl+alt+win+v"),
         };
 
         // context keys, listed on the cheat sheet only (not global)

@@ -25,10 +25,13 @@ contract tests + a note in the commit, and it merges first.
 
 ## player lane (la.playa module)
 
-- `wpf/Player/**` — eq, library, pond, search windows
+- `wpf/Player/**` — eq, library, pond, search, visualizer
+  windows (spectrum/scope/spectrogram/waveform/mixer/panel)
 - `wpf/Laplaya.Core/Player/**` — player commands, eq,
-  playlists, pond, queue slideout, gates
-- `wpf/Services/Player/**` — library service
+  playlists, pond, queue slideout, gates, analysis frame
+  parse + spectrum/meter ballistics
+- `wpf/Services/Player/**` — library service, analysis
+  poller
 - `wpf/MainWindow.Queue.cs` — queue slideout surface
 - `go/internal/{audio,eq,player}/**`,
   `go/internal/daemon/{queue,stream}.go`

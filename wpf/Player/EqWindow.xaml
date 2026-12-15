@@ -29,6 +29,11 @@
                               Style="{StaticResource ToggleChip}"
                               ToolTip="parametric (FL-style bands) / graphic (10 sliders)"
                               Checked="Mode_Changed" Unchecked="Mode_Changed" />
+                    <CheckBox x:Name="SpectrumToggle" Content="spectrum"
+                              Margin="6,0,0,0" IsChecked="True"
+                              Style="{StaticResource ToggleChip}"
+                              ToolTip="live post-eq spectrum behind the curve (actual output, moves as nodes move)"
+                              Checked="Spectrum_Changed" Unchecked="Spectrum_Changed" />
                 </StackPanel>
                 <StackPanel x:Name="PresetPanel" Orientation="Horizontal"
                             HorizontalAlignment="Right" Margin="0,0,44,0" />
@@ -45,6 +50,12 @@
                 </Grid.RowDefinitions>
                 <Border BorderBrush="{StaticResource Line}" BorderThickness="1"
                         CornerRadius="8" Background="{StaticResource Panel}">
+                  <Grid>
+                    <!-- live post-eq spectrum (FL Parametric EQ 2
+                         style): where the frequencies are hitting,
+                         actual output so node drags show at once -->
+                    <Canvas x:Name="SpectrumCanvas" ClipToBounds="True"
+                            IsHitTestVisible="False" />
                     <Canvas x:Name="CurveCanvas" ClipToBounds="True"
                             Background="Transparent" Cursor="Cross"
                             SizeChanged="CurveCanvas_SizeChanged"
@@ -53,6 +64,7 @@
                             MouseLeftButtonUp="Curve_MouseLeftButtonUp"
                             MouseRightButtonDown="Curve_MouseRightButtonDown"
                             MouseWheel="Curve_MouseWheel" />
+                  </Grid>
                 </Border>
 
                 <!-- selected band controls -->

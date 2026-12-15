@@ -48,8 +48,31 @@ namespace Laplaya.Core.Player
                 "ingest queue, add url, library counts", "pond",
                 "add download ingest"),
             C("eq", "equalizer",
-                "parametric + graphic eq", "eq",
-                "bands filters sound"),
+                "parametric + graphic eq, live post-eq spectrum",
+                "eq", "bands filters sound spectrum"),
+            // visualizers (oz dec 15 2026): each mode its own
+            // window, panel = all four, any fullscreen (f11)
+            C("viz", "visualizer panel",
+                "spectrum + scope + spectrogram + waveform",
+                "viz", "visualizer viz panel fullscreen"),
+            C("viz-spectrum", "visualizer: spectrum",
+                "post-eq bars, pre-eq line, peak hold",
+                "viz-spectrum", "visualizer fft frequencies"),
+            C("viz-scope", "visualizer: oscilloscope",
+                "stereo post-eq trace, triggered",
+                "viz-scope", "visualizer oscilloscope waveform trace"),
+            C("viz-spectrogram", "visualizer: spectrogram",
+                "scrolling post-eq spectrogram",
+                "viz-spectrogram", "visualizer spectrogram waterfall"),
+            C("viz-waveform", "visualizer: waveform",
+                "post-eq peaks, last ~340ms",
+                "viz-waveform", "visualizer waveform peaks"),
+            C("viz-mixer", "visualizer: mixer readout",
+                "deck gains, volume, rms/peak meters",
+                "viz-mixer", "visualizer mixer meters levels trackist"),
+            C("viz-343", "visualizer: 343 engine",
+                "343 infinity engine embed",
+                "viz-343", "visualizer 343 glitch embed"),
         };
     }
 }

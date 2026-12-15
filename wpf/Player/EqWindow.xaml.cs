@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Laplaya.Core;
+using Laplaya.Core.Player;
 using LaplayaWpf.Services;
 
 namespace LaplayaWpf.Windows
@@ -29,6 +30,13 @@ namespace LaplayaWpf.Windows
         private bool _sendPending;
         private int _selected;
         private int _dragging = -1;
+        // live post-eq spectrum behind the curve (oz dec 15
+        // 2026, FL Parametric EQ 2 style): actual output, so
+        // dragging a node shows in the background immediately.
+        private readonly SpectrumSmoother _spectrum =
+            new SpectrumSmoother();
+        private AnalysisPoller? _poller;
+        private AnalysisFrame? _lastFrame;
 
         private EqState Eq => _services.Eq;
         private EqFilter? Selected =>
@@ -57,8 +65,11 @@ namespace LaplayaWpf.Windows
             _loading = false;
             Closing += (_, _) =>
             {
+                _poller?.Dispose();
+                _poller = null;
                 if (_sendPending) _ = SendEqAsync();
             };
+            IsVisibleChanged += (_, _) => SyncPoller();
         }
 
         // ---- graphic bands ----
@@ -149,6 +160,7 @@ namespace LaplayaWpf.Windows
                 BuildPresets(parametric);
                 RefreshBandControls();
                 DrawCurve();
+                SyncPoller();
             }
             finally { _loading = false; }
         }
@@ -236,8 +248,11 @@ namespace LaplayaWpf.Windows
             EqState.ClampRange((height / 2 - y) / (height / 2) * CurveDb,
                 -18, 18);
 
-        private void CurveCanvas_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        private void CurveCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
             DrawCurve();
+            DrawSpectrum();
+        }
 
         private void DrawCurve()
         {
@@ -623,6 +638,101 @@ namespace LaplayaWpf.Windows
             {
                 _services.Log.Error("eq send", ex);
             }
+        }
+
+        // ---- live post-eq spectrum background ----
+
+        private void Spectrum_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            SyncPoller();
+            if (SpectrumToggle.IsChecked != true)
+                SpectrumCanvas.Children.Clear();
+        }
+
+        private void SyncPoller()
+        {
+            bool want = IsVisible && Eq.Mode == "parametric" &&
+                SpectrumToggle.IsChecked == true;
+            if (want && _poller == null)
+            {
+                _poller = new AnalysisPoller(_services, OnAnalysisFrame,
+                    bands: 128, scopePoints: 64);
+                _poller.Start();
+            }
+            else if (!want && _poller != null)
+            {
+                _poller.Dispose();
+                _poller = null;
+            }
+        }
+
+        private void OnAnalysisFrame(AnalysisFrame frame)
+        {
+            _lastFrame = frame;
+            // post-eq only: the background is the actual output
+            _spectrum.Push(frame.PostDb);
+            DrawSpectrum();
+        }
+
+        private void DrawSpectrum()
+        {
+            if (SpectrumCanvas == null || _lastFrame == null) return;
+            double w = CurveCanvas.ActualWidth;
+            double h = CurveCanvas.ActualHeight;
+            SpectrumCanvas.Children.Clear();
+            if (w < 40 || h < 40 || _spectrum.Value.Length == 0) return;
+            var accent = (Brush)FindResource("Accent");
+            var pink = (Brush)FindResource("Pink");
+            int bands = _spectrum.Value.Length;
+            // filled silhouette from the bottom, x = log freq
+            // (same mapping as nodes), y = db -72..0
+            var points = new PointCollection { new Point(0, h) };
+            for (int b = 0; b < bands; b++)
+            {
+                double x = EqState.FreqToRatio(
+                    _lastFrame.BandCenterFreq(b)) * w;
+                double y = h - _lastFrame.DbToRatio(_spectrum.Value[b]) * h;
+                points.Add(new Point(x, y));
+            }
+            points.Add(new Point(w, h));
+            SpectrumCanvas.Children.Add(new Polygon
+            {
+                Points = points,
+                Fill = accent,
+                Opacity = 0.20,
+            });
+            var edge = new PointCollection();
+            for (int b = 0; b < bands; b++)
+            {
+                double x = EqState.FreqToRatio(
+                    _lastFrame.BandCenterFreq(b)) * w;
+                double y = h - _lastFrame.DbToRatio(_spectrum.Value[b]) * h;
+                edge.Add(new Point(x, y));
+            }
+            SpectrumCanvas.Children.Add(new Polyline
+            {
+                Points = edge,
+                Stroke = accent,
+                StrokeThickness = 1.2,
+                Opacity = 0.55,
+            });
+            // peak hold trace, faint pink
+            var peaks = new PointCollection();
+            for (int b = 0; b < bands; b++)
+            {
+                double x = EqState.FreqToRatio(
+                    _lastFrame.BandCenterFreq(b)) * w;
+                double y = h - _lastFrame.DbToRatio(_spectrum.Peak[b]) * h;
+                peaks.Add(new Point(x, y));
+            }
+            SpectrumCanvas.Children.Add(new Polyline
+            {
+                Points = peaks,
+                Stroke = pink,
+                StrokeThickness = 1,
+                Opacity = 0.35,
+            });
         }
 
         private void CloseBtn_Click(object sender, RoutedEventArgs e) => Close();

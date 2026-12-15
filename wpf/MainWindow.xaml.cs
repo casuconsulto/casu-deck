@@ -31,6 +31,9 @@ namespace LaplayaWpf
         private string _lastDaemonMessage = "";
         private string _lastAuthState = "";
         private EqWindow? _eqWindow;
+        // visualizers: one window per mode (oz dec 15 2026)
+        private readonly Dictionary<string, VisualizerWindow> _vizWindows =
+            new Dictionary<string, VisualizerWindow>();
         private CheatSheetWindow? _cheat;
         private PaletteWindow? _palette;
         private OptionsWindow? _options;
@@ -204,6 +207,7 @@ namespace LaplayaWpf
                 case "logs": ShowLogs(); break;
                 case "audit": ToggleAudit(); break;
                 case "eq": ShowEq(); break;
+                case "viz": ShowVisualizer("panel"); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
                 case "toggle": ToggleBar(); break;
                 default:
@@ -453,6 +457,13 @@ namespace LaplayaWpf
                 case "library": ShowLibrary(); break;
                 case "pond": ShowPond(); break;
                 case "eq": ShowEq(); break;
+                case "viz": ShowVisualizer("panel"); break;
+                case "viz-spectrum": ShowVisualizer("spectrum"); break;
+                case "viz-scope": ShowVisualizer("scope"); break;
+                case "viz-spectrogram": ShowVisualizer("spectrogram"); break;
+                case "viz-waveform": ShowVisualizer("waveform"); break;
+                case "viz-mixer": ShowVisualizer("mixer"); break;
+                case "viz-343": ShowVisualizer("343"); break;
                 case "palette": TogglePalette(); break;
                 case "options": ShowOptions(); break;
                 case "logs": ShowLogs(); break;
@@ -1151,6 +1162,31 @@ namespace LaplayaWpf
             }
             _eqWindow.Show();
             _eqWindow.Activate();
+        }
+
+        // visualizers (oz dec 15 2026): each mode its own
+        // window; repeating the command toggles it closed,
+        // same rule as every other popup. mode chips inside
+        // switch in place; f11/double-click fullscreen.
+        public void ShowVisualizer(string mode)
+        {
+            if (_vizWindows.TryGetValue(mode, out var existing))
+            {
+                if (existing.IsVisible)
+                {
+                    existing.Close();
+                    return;
+                }
+                existing.SetMode(mode);
+                existing.Show();
+                existing.Activate();
+                return;
+            }
+            var window = new VisualizerWindow(_services, mode);
+            _vizWindows[mode] = window;
+            window.Closed += (_, _) => _vizWindows.Remove(mode);
+            window.Show();
+            window.Activate();
         }
 
         public void ToggleCheatSheet()

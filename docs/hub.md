@@ -125,6 +125,67 @@ pond) render inside hub windows. its keybinds (transport,
 queue, library, search, pond, eq) are registrations, not
 ownership. its status is a section, not the document.
 
+### visualizers + eq spectrum (oz dec 15 2026)
+
+oz: FL Parametric EQ 2's background animation shows where
+the frequencies are hitting, making visual eq editing
+easier -- and desktop visualizers generally: 343 embed,
+oscilloscope, eq visualizer, spectrogram, waveform, mixer
+readout like trackist; each its own window or fullscreen,
+one or a panel in fullscreen. clarified same day: the eq
+background is the actual output, post-eq not pre, so node
+drags show their effect as they happen.
+
+built:
+
+- daemon analysis tap (`go/internal/audio/analysis.go`):
+  mixer captures stereo pre-eq (summed decks x master) and
+  post-eq (what oto plays) into a 16384-frame ring; the
+  local-protocol `analysis` verb computes on request --
+  4096-point hann fft, log bands 20hz-20khz (peak per band,
+  sine-referenced db, floor -90), trigger-stabilized stereo
+  scope, waveform min/max peaks, rms/peak levels, plus
+  mixer readout fields (deck gains, volume, eq/crossfade
+  state). fft never runs in the audio callback; capture is
+  four float writes a frame. local protocol only: mcp
+  origin is refused, audio-derived data stays on the
+  machine. poll ~30fps, early return, no status churn.
+- eq window background: live post-eq spectrum silhouette +
+  peak-hold trace behind the parametric curve, same log
+  freq x mapping as the nodes, fast-attack smoothing so a
+  drag reads instantly. toggle chip, default on, polls
+  only while parametric + visible.
+- visualizer windows (`wpf/Player/VisualizerWindow`):
+  spectrum (post bars + pre outline + peak hold), scope
+  (stereo, triggered), spectrogram (scrolling bitmap),
+  waveform (peaks), mixer (deck gains/volume/rms/peak,
+  trackist-style), panel (spectrum/scope/spectrogram/
+  waveform quadrants). each mode its own window via
+  palette (`player.viz-*`), `ctrl+alt+win+v` opens the
+  panel, mode chips switch in place, f11/double-click
+  fullscreen on the window's monitor, esc exits/closes,
+  repeat command toggles closed like every popup.
+
+343 embed feasibility: the engine already embeds
+chrome-less (`343.casuconsulto.click/embed/`, url params
+for fx/gain/autovj) and takes audio over postMessage
+(`{type:'343-viz', cmd:'audio', data:bins}` -- the web
+player feeds it analyser bins; the daemon analysis frame
+carries equivalent bands, so data plumbing is solved).
+the blocker is hosting: wpf has no webview in the
+zero-nuget build. options, oz's call: (a) webview2 nuget
+-- breaks zero-nuget, adds a runtime dependency (present
+on most win11, evergreen installer otherwise), single-file
+publish needs care; (b) local bridge page in the default
+browser fed by a localhost websocket/http poll of the
+analysis verb -- no new deps, but it's a browser tab, not
+a deck window, and fullscreen/panel composition is lost;
+(c) native port of a 343 subset -- real work, glitch
+fidelity risk. shipped interim: `viz-343` window explains
+and opens the live embed. recommendation: (a) when oz
+wants it in-window, it's one package and the bins are
+already here.
+
 ## command palette + command registry
 
 oz, dec 15 2026: keybinds are cool, but this wants a

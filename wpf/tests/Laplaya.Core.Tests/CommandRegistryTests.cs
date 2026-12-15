@@ -25,6 +25,9 @@ namespace Laplaya.Core.Tests
                 "options", "logs", "approve-top", "veto-top",
                 "other-focus-top", "audit", "bar", "cheatsheet",
                 "daemon", "kill", "palette",
+                "viz", "viz-spectrum", "viz-scope",
+                "viz-spectrogram", "viz-waveform", "viz-mixer",
+                "viz-343",
             };
 
         [Fact]
