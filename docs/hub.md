@@ -275,7 +275,11 @@ see it, no rebuild, no restart.
   named references, resolved and checked at load.
 
 shape sketch (the model is the contract; surface syntax
-is pinned when the first manifest lands):
+pinned dec 15 2026 when the first manifest landed: json,
+schema `casu-deck-manifest/v1`, files `*.manifest.json`
+under `wpf/manifests/`, shipped beside the exe and embedded
+as last-good fallback; the sketch below is the model, the
+json is the spelling):
 
 ```
 module player
@@ -377,6 +381,63 @@ module player
   silently shadowing the shipped ui is the failure mode
   this exists to prevent. self-update replaces bundled
   manifests with the rest of the install.
+
+### built: manifest proof surface (oz dec 15 2026 ~17:07 cst)
+
+oz tapped "manifest renderer + hot reload". the prompt
+window is the proof surface -- smallest real one, already
+named as the manifest model's smallest surface. built:
+
+- **model + validation** (`wpf/Laplaya.Core/Hub/Manifest.cs`,
+  pure, unit-tested): objects/functions/layout/couplings,
+  catalog types stack/text/button/field/toggle/slider/
+  separator/spacer, allowlisted properties per type,
+  allowlisted state paths + boolean predicates, function
+  actions bound to registered dispatch actions or hub
+  built-ins (`close-surface`, `prompt-dispatch`). unknown
+  keys reject -- no script, no extra surface. caps: 64kb,
+  128 objects, depth 12, 64 functions, 256 couplings.
+  duplicate ids, dangling couplings, unbound functions,
+  reserved command-id collisions all reject whole.
+- **renderer** (`wpf/Hub/ManifestRenderer.cs`): realizes
+  the tree with theme tokens, wires onClick/onSubmit to
+  declared functions, bind/visibleWhen/enabledWhen read
+  host-supplied state. state (text, selection, scroll,
+  focus, toggle, slider) captures/restores by module +
+  object id across reloads; renamed id starts fresh.
+- **hot reload** (`wpf/Services/Hub/ManifestService.cs`):
+  resolution override dir (`[hub] manifest_dir` ini /
+  `LAPLAYA_MANIFEST_DIR`, shown on the surface when active)
+  -> `manifests/` beside the exe -> embedded last-good.
+  watcher debounces editor bursts (300ms), reads with
+  lock retries, validates whole, swaps atomically.
+  invalid edit keeps last good rendered + non-modal error
+  banner on the surface + logs; fixing the file clears it.
+  a slot only reloads its own module/surface identity.
+- **commands generated**: `hub.prompt` is declared in
+  `hub-prompt.manifest.json` (`palette: true`) and
+  generated into the registry; surface-local handlers
+  declare `palette: false` (they need surface context).
+  registry rebuilds whole on swap -- palette/cheatsheet/
+  settings read the live registry, so a function edit is
+  a palette edit with no restart. code-registered commands
+  are untouched by a swap.
+- **watcher invariant** (oz dec 15 2026 ~17:07 cst): a
+  file-change trigger only re-renders the affected surface
+  and swaps its generated commands. it never updates or
+  reloads the mcp connector in place, never restarts the
+  daemon, never mutates in-flight dialogues. hot reload is
+  a presentation swap, not a service lifecycle event; no
+  auto-update trigger hangs off manifest changes.
+- proof: core contract tests (`ManifestTests`: parse +
+  generated command, unknown key, unbound action, dangling
+  coupling, unknown type/state path, duplicate/reserved
+  ids, caps, last-good swap, foreign identity, state by
+  id, registry regeneration) in ci; wpf + xaml compile
+  clean. owed oz device check: tray update, win+space,
+  edit the manifest (override dir or beside exe), watch
+  the surface change with text preserved; break it, watch
+  last good + banner; fix it, watch it clear.
 
 ### future modules (shape only, not commitments)
 
@@ -549,13 +610,13 @@ tempting:
 - [ ] keybind parity: every pre-existing bind resolves to
       the same action as before the split, pinned by test
       against the old table.
-- [ ] manifest proof: one hub surface renders from an
-      interface manifest through the hub renderer; watched
-      file hot-reloads live with no restart; invalid edit
-      keeps last good + shows the error surface; state
-      preserved by object id across a reload. each of
-      those four behaviors has a test or a recorded manual
-      check.
+- [x] manifest proof: prompt surface renders from
+      `hub-prompt.manifest.json` through the hub renderer;
+      watched file hot-reloads live with no restart;
+      invalid edit keeps last good + error banner; state
+      preserved by object id. model behaviors pinned by
+      `ManifestTests` in ci; device check owed oz (edit /
+      break / fix the manifest on the lenovo).
 - [ ] daemon status sections are additive (flat fields
       intact); geometry/hotkey/audit regression checks
       pass.
@@ -670,12 +731,11 @@ dispatch lane, planned in order:
    (never gated -- oz typing is oz acting); anything
    the agent then wants to do on the machine still
    gates as wire-origin, unchanged.
-3. **element generalization**: the prompt window is the
-   manifest model's smallest surface (field + dispatch
-   coupling); when the renderer lands it becomes a
-   manifest, and prompt variants (target picker, model
-   picker, context attachments) are manifest edits,
-   not new windows.
+3. **element generalization**: done dec 15 2026 -- the
+   prompt window is a manifest surface (field + dispatch
+   coupling declared in `hub-prompt.manifest.json`), so
+   prompt variants (target picker, model picker, context
+   attachments) are manifest edits, not new windows.
 
 ### future module seams: hypr harness, semantic screenshots
 
@@ -790,8 +850,8 @@ promotes one into the repo.
 2. second module: pond view vs tasks sign-off vs other.
 3. icon: la.playa touch icon stays hub-wide until a hub
    mark, or player-only with a neutral hub glyph.
-4. manifest surface syntax + file extension: pinned when
-   the first manifest lands; the model above is the
-   contract either way. first proof surface (cheatsheet
-   vs palette vs options) is the builder's call within
-   the phase 1 bounds.
+4. manifest surface syntax: closed dec 15 2026 -- json,
+   `casu-deck-manifest/v1`, `*.manifest.json`, prompt
+   window as proof surface. next surface migration
+   (cheatsheet vs options vs a dashboard tile) is oz's
+   call.

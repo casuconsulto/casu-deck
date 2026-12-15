@@ -80,3 +80,11 @@
 ; sensitivity=0.60
 ; autovj=1
 ; mouse=off
+
+[hub]
+; manifest_dir=    ; interface-manifest override directory
+; (point at a checkout's wpf/manifests for hot-reload
+; iteration; the surface shows when an override is active).
+; default: manifests/ beside the exe. env LAPLAYA_MANIFEST_DIR.
+; editing a manifest only re-renders its surface + generated
+; commands -- never reloads the mcp connector or daemon.
