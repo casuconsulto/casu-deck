@@ -1,0 +1,147 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Laplaya.Core.Hub
+{
+    // hub-owned command registry (casu-deck phase 1, oz dec 15
+    // 2026): one registration per command, three views of it --
+    // keybinds dispatch it, the command palette fuzzy-finds it,
+    // the cheat sheet lists it. modules register from their own
+    // files (Hub/HubCommands.cs, Player/PlayerCommands.cs) so
+    // player work and hub work never edit the same list.
+    // the registry is pure data: no delegates, no code. dispatch
+    // stays in the shell (MainWindow.DispatchActionAsync), keyed
+    // by Action. contract tests pin: unique ids, every keybind
+    // action registered, every registered action dispatchable.
+    public sealed class CommandDef
+    {
+        public string Id { get; set; } = "";        // module.name
+        public string Module { get; set; } = "";    // hub | player | ...
+        public string Title { get; set; } = "";
+        public string Description { get; set; } = "";
+        public string Action { get; set; } = "";    // dispatch id
+        public string Keywords { get; set; } = "";  // extra search text
+    }
+
+    public sealed class PaletteEntry
+    {
+        public CommandDef Command { get; set; } = new CommandDef();
+        public string KeybindDisplay { get; set; } = ""; // "" = unbound
+        public int Score { get; set; }
+    }
+
+    public sealed class CommandRegistry
+    {
+        private readonly List<CommandDef> _commands =
+            new List<CommandDef>();
+        private readonly HashSet<string> _ids =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        public IReadOnlyList<CommandDef> Commands => _commands;
+
+        public void Register(CommandDef command)
+        {
+            if (command == null) throw new ArgumentNullException(nameof(command));
+            if (string.IsNullOrWhiteSpace(command.Id) ||
+                string.IsNullOrWhiteSpace(command.Action) ||
+                string.IsNullOrWhiteSpace(command.Title))
+                throw new ArgumentException(
+                    "command needs id, title, action: " + command.Id);
+            if (!_ids.Add(command.Id))
+                throw new InvalidOperationException(
+                    "duplicate command id: " + command.Id);
+            _commands.Add(command);
+        }
+
+        public void RegisterAll(IEnumerable<CommandDef> commands)
+        {
+            foreach (var c in commands) Register(c);
+        }
+
+        // the shipped registry: hub commands + player commands.
+        // a future module adds one RegisterAll line here and its
+        // own commands file; nothing else in hub or player moves.
+        public static CommandRegistry Default()
+        {
+            var registry = new CommandRegistry();
+            registry.RegisterAll(HubCommands.All);
+            registry.RegisterAll(Player.PlayerCommands.All);
+            return registry;
+        }
+
+        // palette search: fuzzy subsequence over title, then
+        // description/keywords/module. empty query = everything,
+        // module-grouped in registration order. keybind display
+        // joins from the resolved binds by action, so the palette
+        // always shows the bind that actually fires (overrides
+        // included) -- one registry, no drift.
+        public List<PaletteEntry> Search(string? query,
+            IReadOnlyList<KeybindDef>? binds = null)
+        {
+            var bindByAction = new Dictionary<string, string>(
+                StringComparer.OrdinalIgnoreCase);
+            if (binds != null)
+                foreach (var b in binds)
+                    if (!bindByAction.ContainsKey(b.Action))
+                        bindByAction[b.Action] = b.Display;
+
+            var q = (query ?? "").Trim().ToLowerInvariant();
+            var entries = new List<PaletteEntry>();
+            foreach (var c in _commands)
+            {
+                int score = q == "" ? 1 : Score(c, q);
+                if (score <= 0) continue;
+                entries.Add(new PaletteEntry
+                {
+                    Command = c,
+                    Score = score,
+                    KeybindDisplay = bindByAction.TryGetValue(
+                        c.Action, out var d) ? d : "",
+                });
+            }
+            if (q != "")
+                entries = entries
+                    .OrderByDescending(e => e.Score)
+                    .ThenBy(e => e.Command.Title,
+                        StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            return entries;
+        }
+
+        private static int Score(CommandDef c, string q)
+        {
+            int title = SubsequenceScore(
+                c.Title.ToLowerInvariant(), q);
+            if (title > 0) return 1000 + title;
+            int rest = SubsequenceScore(
+                (c.Module + " " + c.Description + " " + c.Keywords +
+                 " " + c.Id).ToLowerInvariant(), q);
+            return rest > 0 ? rest : 0;
+        }
+
+        // subsequence match, tighter + earlier + word-boundary
+        // hits score higher. 0 = no match.
+        private static int SubsequenceScore(string text, string q)
+        {
+            int ti = 0, score = 0, lastHit = -2;
+            foreach (char qc in q)
+            {
+                if (qc == ' ') continue;
+                int found = -1;
+                for (int i = ti; i < text.Length; i++)
+                    if (text[i] == qc) { found = i; break; }
+                if (found < 0) return 0;
+                score += 10;
+                if (found == lastHit + 1) score += 15;      // contiguous
+                if (found == 0 || text[found - 1] == ' ' ||
+                    text[found - 1] == '.' || text[found - 1] == '-')
+                    score += 20;                            // word start
+                score -= Math.Min(found - ti, 9);           // gaps cost
+                lastHit = found;
+                ti = found + 1;
+            }
+            return Math.Max(score, 1);
+        }
+    }
+}

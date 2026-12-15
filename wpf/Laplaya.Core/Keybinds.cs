@@ -89,6 +89,9 @@ namespace Laplaya.Core
             Def("sem-veto",    "mcp approvals (ctrl+alt+win)", "veto-top",       "veto top mcp card (no)",           "ctrl+alt+win+n"),
             Def("sem-other",   "mcp approvals (ctrl+alt+win)", "other-focus-top","other… on top mcp card (focus text)", "ctrl+alt+win+u"),
             Def("sem-audit",   "mcp approvals (ctrl+alt+win)", "audit",          "mcp audit readout",                "ctrl+alt+win+a"),
+            // command palette (oz dec 15 2026): type the thing
+            // instead of remembering its keybind
+            Def("sem-palette", "semantic (ctrl+alt+win)", "palette",   "command palette",                  "ctrl+alt+win+c"),
         };
 
         // context keys, listed on the cheat sheet only (not global)

@@ -44,17 +44,19 @@ App.xaml(.cs)         single-instance (mutex + named pipe);
 MainWindow.xaml(.cs)  the bar: transport, now-playing, seek,
                       shuffle/repeat, volume, find/eq/options,
                       alt-drag snap, fade, context menu
-Windows/              SearchWindow, EqWindow (10-band graphic,
-                      presets flat/bass/vocal/lofi), CheatSheet,
-                      Options, GhostWindow (snap preview)
-Services/             ProtocolClient, DaemonService,
-                      LibraryService, AuthService, IniStore,
-                      HotkeyManager (RegisterHotKey), TrayService
-                      (winforms NotifyIcon, no nuget), Log
-Laplaya.Core/         pure logic, net8.0, no windows deps:
-                      protocol build/parse, ini, anchor math,
-                      eqV2, keybind table/parser, config resolve,
-                      status/library parsing + filter
+Hub/                  casu-deck shell windows: command palette
+                      (ctrl+alt+win+c), audit, cheat sheet,
+                      dialogue/view, logs, options
+Player/               la.playa module windows: search, eq,
+                      library, pond
+Services/             shared: protocol, daemon, auth, ini;
+                      Hub/ (appbar, hotkeys, tray, update),
+                      Player/ (library)
+Laplaya.Core/         pure logic, net8.0, no windows deps.
+                      Hub/ command registry + hub commands,
+                      Player/ player commands + eq/queue logic,
+                      shared protocol/keybinds/models at root.
+                      ownership map: ../docs/ownership.md
 tests/                xunit tests for Laplaya.Core
 Themes/Theme.xaml     dark + halftone dots + neon #7cfc9a, mono
 ```

@@ -1,0 +1,108 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Laplaya.Core;
+using Laplaya.Core.Hub;
+using Xunit;
+
+namespace Laplaya.Core.Tests
+{
+    // contract tests across the hub/player seam (casu-deck
+    // phase 1): the registry is the shared surface, so these
+    // pin what parallel hub/player work must keep true.
+    public class CommandRegistryTests
+    {
+        // every action the shell dispatches
+        // (MainWindow.DispatchActionAsync). adding a command
+        // with a new action means adding its dispatch case and
+        // a line here -- that friction is the contract.
+        private static readonly HashSet<string> Dispatchable =
+            new HashSet<string>
+            {
+                "next", "prev", "toggle", "stop", "shuffle",
+                "repeat", "mute", "volume-up", "volume-down",
+                "search", "queue", "library", "pond", "eq",
+                "options", "logs", "approve-top", "veto-top",
+                "other-focus-top", "audit", "bar", "cheatsheet",
+                "daemon", "kill", "palette",
+            };
+
+        [Fact]
+        public void EveryKeybindActionIsRegistered()
+        {
+            var actions = CommandRegistry.Default().Commands
+                .Select(c => c.Action).ToHashSet();
+            foreach (var bind in Keybinds.Defaults)
+                Assert.Contains(bind.Action, actions);
+        }
+
+        [Fact]
+        public void EveryRegisteredActionIsDispatchable()
+        {
+            foreach (var c in CommandRegistry.Default().Commands)
+                Assert.Contains(c.Action, Dispatchable);
+        }
+
+        [Fact]
+        public void CommandIdsAreUniqueAndModulePrefixed()
+        {
+            var commands = CommandRegistry.Default().Commands;
+            Assert.Equal(commands.Count,
+                commands.Select(c => c.Id).Distinct().Count());
+            foreach (var c in commands)
+                Assert.StartsWith(c.Module + ".", c.Id);
+        }
+
+        [Fact]
+        public void DuplicateRegistrationThrows()
+        {
+            var registry = new CommandRegistry();
+            var def = new CommandDef
+            {
+                Id = "hub.x", Module = "hub", Title = "x",
+                Action = "x",
+            };
+            registry.Register(def);
+            Assert.Throws<InvalidOperationException>(
+                () => registry.Register(def));
+        }
+
+        [Fact]
+        public void PaletteSearchFindsByFuzzyTitleAndKeywords()
+        {
+            var registry = CommandRegistry.Default();
+            Assert.Equal("player.search",
+                registry.Search("srch")[0].Command.Id);
+            Assert.Equal("hub.audit",
+                registry.Search("sign-off")[0].Command.Id);
+            Assert.Equal("hub.palette",
+                registry.Search("command palette")[0].Command.Id);
+            Assert.Empty(registry.Search("zzzzqqqq"));
+        }
+
+        [Fact]
+        public void EmptyQueryListsEverythingWithKeybindsJoined()
+        {
+            var registry = CommandRegistry.Default();
+            var binds = Keybinds.Resolve(null).Binds;
+            var entries = registry.Search("", binds);
+            Assert.Equal(registry.Commands.Count, entries.Count);
+            var palette = entries.Single(
+                e => e.Command.Id == "hub.palette");
+            Assert.Equal("ctrl+alt+win+c", palette.KeybindDisplay);
+            var eq = entries.Single(
+                e => e.Command.Id == "player.eq");
+            Assert.Equal("", eq.KeybindDisplay); // unbound, honest
+        }
+
+        [Fact]
+        public void PaletteKeybindIsSemanticAndNotNarrator()
+        {
+            var bind = Keybinds.Defaults.Single(
+                b => b.Action == "palette");
+            Assert.Equal("ctrl+alt+win+c", bind.Display);
+            Assert.False(Keybinds.IsNarratorCombo(
+                bind.Modifiers, bind.VirtualKey));
+        }
+    }
+}

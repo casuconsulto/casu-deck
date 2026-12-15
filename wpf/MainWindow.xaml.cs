@@ -10,6 +10,8 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Laplaya.Core;
+using Laplaya.Core.Hub;
+using LaplayaWpf.Hub;
 using LaplayaWpf.Services;
 using LaplayaWpf.Windows;
 
@@ -30,6 +32,7 @@ namespace LaplayaWpf
         private string _lastAuthState = "";
         private EqWindow? _eqWindow;
         private CheatSheetWindow? _cheat;
+        private PaletteWindow? _palette;
         private OptionsWindow? _options;
         private LogsWindow? _logsWindow;
         private GhostWindow? _ghost;
@@ -196,6 +199,7 @@ namespace LaplayaWpf
                 case "library": ShowLibrary(); break;
                 case "pond": ShowPond(); break;
                 case "cheatsheet": ToggleCheatSheet(); break;
+                case "palette": TogglePalette(); break;
                 case "options": ShowOptions(); break;
                 case "logs": ShowLogs(); break;
                 case "audit": ToggleAudit(); break;
@@ -448,6 +452,8 @@ namespace LaplayaWpf
                 case "queue": ShowQueue(); break;
                 case "library": ShowLibrary(); break;
                 case "pond": ShowPond(); break;
+                case "eq": ShowEq(); break;
+                case "palette": TogglePalette(); break;
                 case "options": ShowOptions(); break;
                 case "logs": ShowLogs(); break;
                 case "approve-top":
@@ -1159,6 +1165,25 @@ namespace LaplayaWpf
             _cheat.Closed += (_, _) => _cheat = null;
             _cheat.Show();
             _cheat.Activate();
+        }
+
+        // hub command palette: registry view, dispatch goes
+        // through the same path as a keybind (oz dec 15 2026)
+        public void TogglePalette()
+        {
+            if (_palette != null)
+            {
+                _palette.Close();
+                _palette = null;
+                return;
+            }
+            _palette = new PaletteWindow(
+                CommandRegistry.Default(), _binds,
+                action => _ = Guard(
+                    () => DispatchActionAsync(action)));
+            _palette.Closed += (_, _) => _palette = null;
+            _palette.Show();
+            _palette.Activate();
         }
 
         public void ShowOptions(bool focusAuth = false)
