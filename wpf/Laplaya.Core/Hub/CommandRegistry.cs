@@ -114,10 +114,14 @@ namespace Laplaya.Core.Hub
             int title = SubsequenceScore(
                 c.Title.ToLowerInvariant(), q);
             if (title > 0) return 1000 + title;
-            int rest = SubsequenceScore(
-                (c.Module + " " + c.Description + " " + c.Keywords +
-                 " " + c.Id).ToLowerInvariant(), q);
-            return rest > 0 ? rest : 0;
+            string restText = (c.Module + " " + c.Description +
+                " " + c.Keywords + " " + c.Id).ToLowerInvariant();
+            int rest = SubsequenceScore(restText, q);
+            if (rest <= 0) return 0;
+            // exact phrase in keywords/description beats a
+            // scattered subsequence ("sign-off" -> audit)
+            if (restText.Contains(q)) rest += 500;
+            return rest;
         }
 
         // subsequence match, tighter + earlier + word-boundary
