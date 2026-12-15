@@ -98,13 +98,35 @@ func isoNow() string {
 // immediately; only origin "mcp" is gated or refused.
 func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 	switch c.Cmd {
-	case "dialogue-list", "dialogue-answer", "audit-list", "view-action":
+	case "dialogue-list", "dialogue-answer", "audit-list", "view-action",
+		"hub-action-done":
 		if c.Origin == "mcp" {
 			return false, rt.refuseMCP(c, "dialogue verbs are local-only")
 		}
 		return false, rt.applyDialogueVerb(c)
 	case "__dialogue":
 		return false, rt.requestDialogue(c)
+	case "__hub":
+		// hub lifecycle (oz dec 15 2026 ~17:07 cst): explicit
+		// mcp-triggered update/reload in place. translates to
+		// hub-update / hub-reload and always gates -- see
+		// requestHub. distinct from the manifest watcher,
+		// which only swaps presentation and never triggers
+		// lifecycle.
+		return false, rt.requestHub(c)
+	case "hub-update", "hub-reload":
+		switch c.Origin {
+		case "mcp":
+			// lifecycle always asks: approval mode=auto and
+			// the auto_approve list never apply to updating
+			// or reloading the shell itself.
+			return false, rt.holdApproval(c)
+		case "remote":
+			return false, rt.refuseMCP(c,
+				"hub lifecycle is mcp/local only")
+		default: // local / local-approved: never gates
+			return false, rt.queueHubAction(c, "yes", "", "", "local")
+		}
 	case "__view":
 		// presentation, not control: never gates, never
 		// executes. mcp-only per spec (api command key).
@@ -332,6 +354,25 @@ func (rt *runtime) describeCmd(c Cmd, a map[string]any) string {
 		return "change crossfade settings"
 	case "library-refresh":
 		return "refresh the library"
+	case "hub-update":
+		desc := "update casu-deck/la.playa in place to the " +
+			"latest edge build (download + verify, restart " +
+			"ui + daemon, config/token preserved, rollback " +
+			"on failure) -- you never touch the tray"
+		if r := str("reason"); r != "" {
+			desc += "\nreason: " + r
+		}
+		return desc + "\nlifecycle command: always asks; " +
+			"auto-approve never applies"
+	case "hub-reload":
+		desc := "reload casu-deck in place (interface " +
+			"manifests, config, keybinds, daemon config) " +
+			"without restarting"
+		if r := str("reason"); r != "" {
+			desc += "\nreason: " + r
+		}
+		return desc + "\nlifecycle command: always asks; " +
+			"auto-approve never applies"
 	default:
 		return "run " + c.Cmd
 	}
@@ -459,6 +500,8 @@ func (rt *runtime) applyDialogueVerb(c Cmd) map[string]any {
 		return rt.answerDialogue(a)
 	case "view-action":
 		return rt.viewAction(a)
+	case "hub-action-done":
+		return rt.hubActionDone(a)
 	}
 	return map[string]any{"ok": false, "error": "unknown dialogue verb"}
 }
@@ -507,6 +550,7 @@ func (rt *runtime) answerDialogue(a map[string]any) map[string]any {
 	st.pendingDialogues = append(st.pendingDialogues[:idx], st.pendingDialogues[idx+1:]...)
 
 	executed := false
+	queued := false
 	if p.Kind == "approval" {
 		event := map[string]string{"yes": "approved", "no": "denied", "other": "other"}[decision]
 		rt.audit(event, p.ID, p.Origin, p.Kind, p.Cmd, p.Title,
@@ -515,10 +559,21 @@ func (rt *runtime) answerDialogue(a map[string]any) map[string]any {
 		if decision == "yes" || (decision == "other" && otherKind == "yes-and") {
 			held := p.held
 			held.Origin = "local-approved" // approved by oz; never re-gate
-			rt.apply(held)
-			executed = true
-			rt.audit("executed", p.ID, p.Origin, p.Kind, p.Cmd, p.Title,
-				map[string]any{"decision": decision, "via": via})
+			if isHubCmd(p.Cmd) {
+				// the shell (wpf) owns update/reload; the
+				// daemon queues the approved action in
+				// status and the result posts only when
+				// wpf reports hub-action-done (or it
+				// expires unclaimed). no result yet --
+				// executed is not true until it happens.
+				rt.queueHubAction(held, decision, otherKind, text, via)
+				queued = true
+			} else {
+				rt.apply(held)
+				executed = true
+				rt.audit("executed", p.ID, p.Origin, p.Kind, p.Cmd, p.Title,
+					map[string]any{"decision": decision, "via": via})
+			}
 		}
 		if answers == nil {
 			answers = map[string]any{"decision": map[string]any{
@@ -529,13 +584,15 @@ func (rt *runtime) answerDialogue(a map[string]any) map[string]any {
 			map[string]any{"decision": decision, "other_kind": otherKind,
 				"text": text, "via": via, "answers": answers})
 	}
-	rt.postResult(p.ID, p.Origin,
-		answerResult(p.ID, p.Kind, decision, otherKind, text, answers, executed, via))
-	Log(cfg, fmt.Sprintf("mcp %s %s: decision=%s other_kind=%s executed=%v via=%s",
-		p.Kind, p.ID, decision, otherKind, executed, via))
+	if !queued {
+		rt.postResult(p.ID, p.Origin,
+			answerResult(p.ID, p.Kind, decision, otherKind, text, answers, executed, via))
+	}
+	Log(cfg, fmt.Sprintf("mcp %s %s: decision=%s other_kind=%s executed=%v queued=%v via=%s",
+		p.Kind, p.ID, decision, otherKind, executed, queued, via))
 	writeStatus(cfg, st)
 	return map[string]any{"ok": true, "id": p.ID, "kind": p.Kind,
-		"decision": decision, "executed": executed}
+		"decision": decision, "executed": executed, "queued": queued}
 }
 
 // expireDialogues resolves cards past their deadline: timeout
@@ -629,6 +686,206 @@ func (rt *runtime) postResult(id, origin string, result map[string]any) {
 			}
 		}
 	})
+}
+
+
+// --- hub lifecycle: mcp-triggered update/reload (oz dec 15
+// 2026 ~17:07 cst) ---
+//
+// "a way to trigger updates or reloads from the mcp connector
+// and have it do it in place so i never even have to do the
+// thing." the manifest watcher invariant stands: file changes
+// only swap presentation. this is the explicit counterpart --
+// hub_update / hub_reload mcp tools post __hub, the daemon
+// holds an approval card (always; lifecycle never
+// auto-approves), and on yes queues a hub action in status
+// (hub_actions) for the wpf shell, which owns self-update and
+// manifest/config reload. wpf reports hub-action-done; only
+// then does the daemon audit executed/failed and post the
+// result casu-mcp is waiting on. an action wpf never claims
+// (shell not running) expires with an honest timeout result,
+// never silence. duplicate pending/queued actions of the same
+// kind are refused -- one update at a time.
+
+func isHubCmd(cmd string) bool {
+	return cmd == "hub-update" || cmd == "hub-reload"
+}
+
+// hubAction is an approved lifecycle action awaiting (or
+// being executed by) the wpf shell. status carries these
+// verbatim (hub_actions) for wpf to claim by id.
+type hubAction struct {
+	ID          string `json:"id"`
+	Action      string `json:"action"` // update | reload
+	Reason      string `json:"reason,omitempty"`
+	Origin      string `json:"origin"`
+	RequestedAt string `json:"requested_at"`
+	ExpiresAt   string `json:"expires_at"`
+
+	decision  string // yes | other (yes-and)
+	otherKind string
+	text      string // other/yes-and text, returned in result
+	via       string
+	expires   time.Time
+}
+
+const hubActionTTLSecs = 600
+
+// requestHub validates a __hub command and holds its card.
+func (rt *runtime) requestHub(c Cmd) map[string]any {
+	if c.Origin != "mcp" {
+		return map[string]any{"ok": false, "error": "__hub is mcp-only"}
+	}
+	var a map[string]any
+	_ = json.Unmarshal(c.Args, &a)
+	action, _ := a["action"].(string)
+	if action != "update" && action != "reload" {
+		return rt.refuseMCP(c, "hub action must be update|reload")
+	}
+	held := Cmd{Cmd: "hub-" + action, Args: c.Args,
+		Origin: c.Origin, ID: c.ID}
+	// one at a time: a second card/action of the same kind
+	// while one is pending or queued is refused, audited,
+	// and answered as a plain no with the reason.
+	for _, p := range rt.st.pendingDialogues {
+		if p.Cmd == held.Cmd {
+			return rt.refuseMCP(held, held.Cmd+" already pending approval")
+		}
+	}
+	for _, h := range rt.st.hubActions {
+		if "hub-"+h.Action == held.Cmd {
+			return rt.refuseMCP(held, held.Cmd+" already queued")
+		}
+	}
+	return rt.holdApproval(held)
+}
+
+// queueHubAction parks an approved (or local) lifecycle
+// action for wpf. audit hub-queued; result posts on done.
+func (rt *runtime) queueHubAction(c Cmd, decision, otherKind,
+	text, via string) map[string]any {
+	var a map[string]any
+	_ = json.Unmarshal(c.Args, &a)
+	reason, _ := a["reason"].(string)
+	if len([]rune(reason)) > 500 {
+		reason = string([]rune(reason)[:500])
+	}
+	now := time.Now()
+	h := &hubAction{
+		ID: rt.dialogueID(c), Action: strings.TrimPrefix(c.Cmd, "hub-"),
+		Reason: reason, Origin: c.Origin,
+		RequestedAt: now.UTC().Format("2006-01-02T15:04:05.000Z"),
+		ExpiresAt: now.Add(hubActionTTLSecs * time.Second).
+			UTC().Format("2006-01-02T15:04:05.000Z"),
+		decision: decision, otherKind: otherKind, text: text,
+		via: via, expires: now.Add(hubActionTTLSecs * time.Second),
+	}
+	// local commands carry no api id; the generated id is
+	// what wpf claims/reports against either way.
+	rt.st.hubActions = append(rt.st.hubActions, h)
+	rt.audit("hub-queued", h.ID, c.Origin, "approval", c.Cmd,
+		"mcp request: "+c.Cmd,
+		map[string]any{"decision": decision, "via": via})
+	Log(rt.cfg, "hub action queued for wpf: "+c.Cmd+" ("+h.ID+")")
+	writeStatus(rt.cfg, rt.st)
+	return map[string]any{"ok": true, "queued": true,
+		"id": h.ID, "action": h.Action}
+}
+
+// hubActionDone: wpf reports the outcome (local only).
+// phase "applying" is terminal for the result channel: the
+// update is staged+verified and the shell is about to stop
+// the daemon and restart into the new build, so this is the
+// last moment a result can post. detail says exactly that.
+func (rt *runtime) hubActionDone(a map[string]any) map[string]any {
+	str := func(k string) string { s, _ := a[k].(string); return s }
+	id, detail, phase := str("id"), str("detail"), str("phase")
+	ok, _ := a["ok"].(bool)
+	idx := -1
+	for i, h := range rt.st.hubActions {
+		if h.ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return map[string]any{"ok": false,
+			"error": "no such hub action: " + id}
+	}
+	h := rt.st.hubActions[idx]
+	rt.st.hubActions = append(rt.st.hubActions[:idx],
+		rt.st.hubActions[idx+1:]...)
+	if len([]rune(detail)) > 1000 {
+		detail = string([]rune(detail)[:1000])
+	}
+	event := "executed"
+	if !ok {
+		event = "hub-failed"
+	}
+	rt.audit(event, h.ID, h.Origin, "approval", "hub-"+h.Action,
+		"mcp request: hub-"+h.Action,
+		map[string]any{"decision": h.decision, "via": h.via,
+			"detail": detail, "phase": phase})
+	result := answerResult(h.ID, "approval", h.decision,
+		h.otherKind, h.text, nil, ok, h.via)
+	result["action"] = h.Action
+	result["detail"] = detail
+	if phase != "" {
+		result["phase"] = phase
+	}
+	rt.postResult(h.ID, h.Origin, result)
+	Log(rt.cfg, fmt.Sprintf("hub action done: hub-%s ok=%v phase=%s detail=%s",
+		h.Action, ok, phase, detail))
+	writeStatus(rt.cfg, rt.st)
+	return map[string]any{"ok": true, "id": h.ID, "action": h.Action}
+}
+
+// expireHubActions: an approved action the shell never
+// claimed (wpf not running) resolves as an honest timeout
+// result -- approved but not executed -- never silence.
+func (rt *runtime) expireHubActions(now time.Time) {
+	if len(rt.st.hubActions) == 0 {
+		return
+	}
+	kept := rt.st.hubActions[:0]
+	expired := []*hubAction{}
+	for _, h := range rt.st.hubActions {
+		if now.After(h.expires) {
+			expired = append(expired, h)
+		} else {
+			kept = append(kept, h)
+		}
+	}
+	if len(expired) == 0 {
+		return
+	}
+	rt.st.hubActions = kept
+	for _, h := range expired {
+		detail := "approved but the casu-deck shell never " +
+			"claimed it (wpf not running?); not executed"
+		rt.audit("timeout", h.ID, h.Origin, "approval",
+			"hub-"+h.Action, "mcp request: hub-"+h.Action,
+			map[string]any{"decision": "timeout", "detail": detail})
+		result := answerResult(h.ID, "approval", "timeout",
+			"", "", nil, false, "timeout")
+		result["action"] = h.Action
+		result["detail"] = detail
+		rt.postResult(h.ID, h.Origin, result)
+		Log(rt.cfg, "hub action expired unclaimed: hub-"+h.Action+" ("+h.ID+")")
+	}
+	writeStatus(rt.cfg, rt.st)
+}
+
+func hubActionsSnapshot(st *state) []map[string]any {
+	out := []map[string]any{}
+	for _, h := range st.hubActions {
+		out = append(out, map[string]any{
+			"id": h.ID, "action": h.Action, "reason": h.Reason,
+			"origin": h.Origin, "requested_at": h.RequestedAt,
+			"expires_at": h.ExpiresAt,
+		})
+	}
+	return out
 }
 
 // --- audit ---

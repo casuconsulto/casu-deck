@@ -686,3 +686,108 @@ func TestViewAppendMode(t *testing.T) {
 		t.Fatalf("explicit replace: %v", resp)
 	}
 }
+
+// hub lifecycle (oz dec 15 2026 ~17:07 cst): __hub always
+// gates -- even approval mode=auto / auto_approve -- yes
+// queues for wpf instead of executing, result posts only on
+// hub-action-done, duplicates refused, unclaimed expires.
+func TestHubUpdateAlwaysGatesAndQueues(t *testing.T) {
+	h := newDialogueHarness(t)
+	h.cfg.ApprovalMode = "auto"
+	h.cfg.ApprovalAutoApprove = []string{"hub-update", "hub-reload"}
+	resp := h.mcp("__hub", "hub-1", `{"action":"update","reason":"new build shipped"}`)
+	if resp["pending"] != true || len(h.rt.st.pendingDialogues) != 1 {
+		t.Fatalf("hub update must hold a card even in auto mode: %v", resp)
+	}
+	p := h.rt.st.pendingDialogues[0]
+	if p.Cmd != "hub-update" || !strings.Contains(p.Body, "update casu-deck") ||
+		!strings.Contains(p.Body, "new build shipped") ||
+		!strings.Contains(p.Body, "always asks") {
+		t.Fatalf("hub card wrong: cmd=%s body=%q", p.Cmd, p.Body)
+	}
+	// duplicate while pending: refused, answered no
+	resp = h.mcp("__hub", "hub-2", `{"action":"update"}`)
+	if resp["ok"] != false || len(h.results) != 1 ||
+		h.results[0]["decision"] != "no" {
+		t.Fatalf("duplicate hub update must refuse: resp=%v results=%v", resp, h.results)
+	}
+	// yes queues for wpf; no result yet, not executed
+	resp = h.answer(`{"id":"hub-1","decision":"yes","via":"wpf"}`)
+	if resp["queued"] != true || resp["executed"] != false {
+		t.Fatalf("yes must queue, not execute: %v", resp)
+	}
+	if len(h.results) != 1 {
+		t.Fatalf("no result before hub-action-done: %v", h.results)
+	}
+	status := statusSnapshot(h.cfg, h.rt.st)
+	ha, _ := status["hub_actions"].([]map[string]any)
+	if len(ha) != 1 || ha[0]["id"] != "hub-1" || ha[0]["action"] != "update" {
+		t.Fatalf("status hub_actions wrong: %v", status["hub_actions"])
+	}
+	// duplicate while queued: refused
+	resp = h.mcp("__hub", "hub-3", `{"action":"update"}`)
+	if resp["ok"] != false {
+		t.Fatalf("queued duplicate must refuse: %v", resp)
+	}
+	// wpf reports applying -> result posts with detail/phase
+	_, resp = h.rt.apply(Cmd{Cmd: "hub-action-done",
+		Args: []byte(`{"id":"hub-1","ok":true,"phase":"applying","detail":"restarting into build 99"}`)})
+	if resp["ok"] != true || len(h.rt.st.hubActions) != 0 {
+		t.Fatalf("hub-action-done wrong: %v", resp)
+	}
+	last := h.results[len(h.results)-1]
+	if last["decision"] != "yes" || last["executed"] != true ||
+		last["action"] != "update" || last["phase"] != "applying" ||
+		last["detail"] != "restarting into build 99" {
+		t.Fatalf("hub result wrong: %v", last)
+	}
+	events := h.auditEvents()
+	for _, want := range []string{"requested", "approved", "hub-queued", "executed"} {
+		if !hasEvent(events, want) {
+			t.Fatalf("audit missing %s: %v", want, events)
+		}
+	}
+}
+
+func TestHubReloadNoAndBadActionAndExpiry(t *testing.T) {
+	h := newDialogueHarness(t)
+	resp := h.mcp("__hub", "hub-bad", `{"action":"explode"}`)
+	if resp["ok"] != false || len(h.rt.st.pendingDialogues) != 0 {
+		t.Fatalf("bad hub action must refuse without a card: %v", resp)
+	}
+	h.mcp("__hub", "hub-r1", `{"action":"reload"}`)
+	resp = h.answer(`{"id":"hub-r1","decision":"other","other_kind":"no-instead","text":"after this track","via":"wpf"}`)
+	if resp["queued"] == true || len(h.rt.st.hubActions) != 0 {
+		t.Fatalf("no-instead must not queue: %v", resp)
+	}
+	last := h.results[len(h.results)-1]
+	if last["decision"] != "other" || last["executed"] != false ||
+		last["text"] != "after this track" {
+		t.Fatalf("veto result wrong: %v", last)
+	}
+	// approved but wpf never claims: expiry posts timeout
+	h.mcp("__hub", "hub-r2", `{"action":"reload"}`)
+	h.answer(`{"id":"hub-r2","decision":"yes","via":"wpf"}`)
+	if len(h.rt.st.hubActions) != 1 {
+		t.Fatal("expected queued reload")
+	}
+	h.rt.expireHubActions(time.Now().Add(2 * time.Hour))
+	if len(h.rt.st.hubActions) != 0 {
+		t.Fatal("expired action must clear")
+	}
+	last = h.results[len(h.results)-1]
+	if last["decision"] != "timeout" || last["executed"] != false ||
+		last["action"] != "reload" {
+		t.Fatalf("expiry result wrong: %v", last)
+	}
+	// mcp can never report its own action done
+	resp = h.mcp("hub-action-done", "hub-x", `{"id":"hub-r2","ok":true}`)
+	if resp["ok"] != false {
+		t.Fatalf("mcp hub-action-done must refuse: %v", resp)
+	}
+	// local hub-reload queues without a card (local never gates)
+	_, resp = h.rt.apply(Cmd{Cmd: "hub-reload", Args: []byte(`{}`)})
+	if resp["queued"] != true || len(h.rt.st.hubActions) != 1 {
+		t.Fatalf("local hub-reload must queue ungated: %v", resp)
+	}
+}

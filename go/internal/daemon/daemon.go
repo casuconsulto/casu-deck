@@ -264,6 +264,7 @@ type state struct {
 	// oldest-first + in-memory audit tail (jsonl on disk is
 	// the durable copy, loaded at boot).
 	pendingDialogues []*pendingDialogue
+	hubActions       []*hubAction // approved lifecycle actions awaiting wpf
 	views            []*agentView // agent-presented panels, first-presented order
 	auditTail        []map[string]any
 	dialogueSeq      int // generated card ids when api id absent
@@ -388,6 +389,7 @@ func statusSnapshot(cfg *config.Config, st *state) map[string]any {
 		// cards full-schema oldest-first for wpf to render,
 		// last 20 audit entries for the live log window.
 		"pending_dialogues": pendingSnapshot(st),
+		"hub_actions":       hubActionsSnapshot(st),
 		"views":             viewsSnapshot(st),
 		"audit_tail":        auditSnapshot(st, 20),
 		"updated_at":        time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
@@ -873,6 +875,7 @@ func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *ti
 	cfg, st := rt.cfg, rt.st
 	rt.expireDialogues(now) // approval/dialogue cards past deadline
 	rt.expireViews(now)     // agent views past ttl
+	rt.expireHubActions(now) // approved hub actions wpf never claimed
 	st.buffering = rt.mixer.Buffering(st.activeDeck)
 	st.bufferedSecs = rt.mixer.BufferedSecs(st.activeDeck)
 	if err := rt.mixer.TakeSeekError(st.activeDeck); err != nil {
