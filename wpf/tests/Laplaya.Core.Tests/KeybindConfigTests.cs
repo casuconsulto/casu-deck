@@ -207,7 +207,9 @@ namespace Laplaya.Core.Tests
                 b => b.Slug == "router-palette");
             var single = Keybinds.RegistrationCombos(palette);
             Assert.Single(single);
-            Assert.Equal((HotkeyModifiers.Win, 0x20), single[0]);
+            Assert.Equal((HotkeyModifiers.Ctrl |
+                HotkeyModifiers.Alt | HotkeyModifiers.Win, 0xBF),
+                single[0]); // ctrl+alt+win+/ (oz dec 15 ~19:27)
             // alt+win spelling covers the same three registrations
             Assert.True(Keybinds.TryParse("alt+win",
                 out var mods, out var vk, out var disp));

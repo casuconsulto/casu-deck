@@ -93,7 +93,7 @@ namespace Laplaya.Core.Tests
             var palette = entries.Single(
                 e => e.Command.Id == "hub.palette");
             Assert.Contains("ctrl+alt+win+c", palette.KeybindDisplay);
-            Assert.Contains("win+space", palette.KeybindDisplay);
+            Assert.Contains("ctrl+alt+win+/", palette.KeybindDisplay);
             var eq = entries.Single(
                 e => e.Command.Id == "player.eq");
             Assert.Equal("", eq.KeybindDisplay); // unbound, honest
@@ -151,14 +151,24 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
-        public void RouterPaletteAttemptsSuperSpaceWithFallback()
+        public void RouterPaletteSlashDefaultWithFallback()
         {
-            // oz dec 15 2026 ~18:06 cst: no hook; win+space
-            // palette, win+alt prompt (supersedes win+p palette
-            // / win+space prompt)
+            // oz dec 15 2026 ~19:27 cst: win+space does not
+            // work on his machine (shell wins input-language
+            // switching); palette/router default is
+            // ctrl+alt+win+/, win+alt prompt unchanged, no hook
             var router = Keybinds.Defaults.Single(
                 b => b.Slug == "router-palette");
-            Assert.Equal("win+space", router.Display);
+            Assert.Equal("ctrl+alt+win+/", router.Display);
+            Assert.Equal(
+                HotkeyModifiers.Ctrl | HotkeyModifiers.Alt |
+                HotkeyModifiers.Win, router.Modifiers);
+            Assert.Equal(0xBF, router.VirtualKey); // VK_OEM_2
+            Assert.Null(Keybinds.KnownWindowsCombo(
+                router.Modifiers, router.VirtualKey));
+            // no default bind claims win+space or win+p
+            Assert.DoesNotContain(Keybinds.Defaults,
+                b => b.Display == "win+space");
             var prompt = Keybinds.Defaults.Single(
                 b => b.Slug == "router-prompt");
             Assert.Equal("win+alt", prompt.Display);
@@ -171,18 +181,19 @@ namespace Laplaya.Core.Tests
             Assert.Equal("palette", fallback.Action);
             // settings rows derive from the same defaults
             var rows = CommandRegistry.Default().BindableDefs();
-            Assert.Equal("win+space", rows.Single(
+            Assert.Equal("ctrl+alt+win+/", rows.Single(
                 r => r.Slug == "router-palette").Display);
             Assert.Equal("win+alt", rows.Single(
                 r => r.Slug == "router-prompt").Display);
-            // known windows chord: note names the conflict and
-            // the fallback
+            // win+space remains a parseable override; its
+            // known-combo note names the conflict + new defaults
+            Assert.True(Keybinds.TryParse("win+space",
+                out var wsMods, out var wsVk, out var wsDisp));
+            Assert.Equal("win+space", wsDisp);
             Assert.Contains("input-language",
-                Keybinds.KnownWindowsCombo(
-                    router.Modifiers, router.VirtualKey));
-            Assert.Contains("ctrl+alt+win+c",
-                Keybinds.KnownWindowsCombo(
-                    router.Modifiers, router.VirtualKey));
+                Keybinds.KnownWindowsCombo(wsMods, wsVk));
+            Assert.Contains("ctrl+alt+win+/",
+                Keybinds.KnownWindowsCombo(wsMods, wsVk));
             Assert.Contains("modifier-only",
                 Keybinds.KnownWindowsCombo(
                     prompt.Modifiers, prompt.VirtualKey));
@@ -203,7 +214,8 @@ namespace Laplaya.Core.Tests
                 Keybinds.Resolve(null).Binds);
             var palette = entries.Single(
                 e => e.Command.Id == "hub.palette");
-            Assert.Contains("win+space", palette.KeybindDisplay);
+            Assert.Contains("ctrl+alt+win+/",
+                palette.KeybindDisplay);
             Assert.Contains("ctrl+alt+win+c",
                 palette.KeybindDisplay);
             // hub.prompt is manifest-generated at runtime; its
@@ -216,8 +228,9 @@ namespace Laplaya.Core.Tests
         public void RouterOverridesPreservedAcrossDefaultChange()
         {
             // saved ini overrides keep exact meaning when
-            // defaults move: an oz who bound win+p palette /
-            // win+space prompt yesterday keeps both today
+            // defaults move: an explicit win+p palette /
+            // win+space prompt override stays exactly that,
+            // even after the ~19:27 slash default
             var resolved = Keybinds.Resolve(
                 new Dictionary<string, string>
                 {

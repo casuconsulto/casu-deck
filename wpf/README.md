@@ -45,7 +45,8 @@ MainWindow.xaml(.cs)  the bar: transport, now-playing, seek,
                       shuffle/repeat, volume, find/eq/options,
                       alt-drag snap, fade, context menu
 Hub/                  casu-deck shell windows: command palette
-                      (ctrl+alt+win+c), audit, cheat sheet,
+                      (ctrl+alt+win+/ or ctrl+alt+win+c),
+                      audit, cheat sheet,
                       dialogue/view, logs, options
 Player/               la.playa module windows: search, eq,
                       library, pond
@@ -99,6 +100,8 @@ no wpf deps, so linux runners work too).
 | ctrl+win+kp/ | show / hide bar |
 | ctrl+win+kp- | daemon status |
 | ctrl+alt+/ | keybinds cheat sheet |
+| ctrl+alt+win+/ / ctrl+alt+win+c | command palette / router |
+| win+alt | prompt (freeform dispatch) |
 | ctrl+win+kp8 | queue / playlists |
 | ctrl+win+kp9 | settings / options |
 | ctrl+alt+win+space / left / right | play-pause / prev / next |

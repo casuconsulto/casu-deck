@@ -215,7 +215,9 @@ of the registry, and keybinds stop being the only way in
   reachable; a bind pointing at a missing id is a startup
   error, not a dead key. duplicate `id` registration is
   likewise rejected loudly at startup.
-- **the palette**: hub-owned window, `ctrl+alt+win+c`,
+- **the palette**: hub-owned window, `ctrl+alt+win+/`
+  (router default, oz dec 15 2026 ~19:27 cst;
+  `ctrl+alt+win+c` also bound),
   toggle semantics like every hub window (repeat closes,
   esc closes). fuzzy match over title, description,
   keywords, and module; keyboard-first (type, arrows,
@@ -666,7 +668,7 @@ ratified as architecture, with the failure shape named:
   restartable without restarting the deck. if a module
   cannot meet that, it stays an external tool the deck
   launches, not a tenant.
-- **the router is the front door.** super+space (below)
+- **the router is the front door.** `ctrl+alt+win+/`
   opens the palette as general command router: every
   module's commands, fuzzy, one chord. as modules land,
   the router is how the aggregate stays navigable --
@@ -690,13 +692,19 @@ special-cased. first assignment was win+p palette /
 win+space prompt. **superseded oz dec 15 2026 ~18:06
 cst: no keyboard hook; win+space = command palette /
 router, win+alt = prompt** (freeform dispatch element,
-below). win+p returns to windows untouched. built:
-`router-palette` (`win+space`) and `router-prompt`
-(`win+alt`) default binds attempt registration beside
-the guaranteed `ctrl+alt+win+c` palette fallback.
-saved ini overrides keep their exact meaning across the
-default change -- an explicit `router-palette=win+p`
-stays win+p. win+alt is a modifier-only chord:
+below). win+p returns to windows untouched.
+**superseded again oz dec 15 2026 ~19:27 cst:
+win+space does not work on oz's machine** (the shell
+wins input-language switching), **so the palette/router
+default is `ctrl+alt+win+/`**; win+alt prompt stands.
+built: `router-palette` (`ctrl+alt+win+/`) and
+`router-prompt` (`win+alt`) default binds beside the
+`ctrl+alt+win+c` palette bind. saved ini overrides keep
+their exact meaning across default changes -- an
+explicit `router-palette=win+p` stays win+p; settings
+save drops overrides equal to the default, so a machine
+that never rebound the palette picks up
+`ctrl+alt+win+/` with no ini migration. win+alt is a modifier-only chord:
 RegisterHotKey takes modifiers + one virtual key, so
 the bind is held-set win + terminal VK_MENU, expanded
 at registration to every press order (win-then-alt,
@@ -710,15 +718,16 @@ options/logs, known-combo note from
 low-level keyboard hook swallowing either chord before
 the shell is explicitly declined (oz ~18:06 cst), not
 merely non-default. proof is on oz's machine: tray
-update, win+space / win+alt, surfaces or named
-failures.
+update, ctrl+alt+win+/ palette / win+alt prompt,
+surfaces or named failures.
 
 ### prompt element + dispatch from the palette (planning)
 
 oz, dec 15 2026 ~17:01 cst: the prompt is a freeform
 element interface, and dispatching a prompt from the
 palette is part of the plan. chord reassigned ~18:06
-cst: win+alt (win+space is the palette/router).
+cst: win+alt (palette/router is ctrl+alt+win+/ since
+~19:27 cst; win+space did not work).
 
 built now: `hub.prompt` registry command + prompt
 window (freeform multiline field, ctrl+enter

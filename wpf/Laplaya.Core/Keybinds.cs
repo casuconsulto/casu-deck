@@ -92,18 +92,22 @@ namespace Laplaya.Core
             // command palette (oz dec 15 2026): type the thing
             // instead of remembering its keybind
             Def("sem-palette", "semantic (ctrl+alt+win)", "palette",   "command palette",                  "ctrl+alt+win+c"),
-            // general command router (oz dec 15 2026 ~18:06 cst,
-            // superseding win+p/win+space): win+space palette,
-            // win+alt prompt, no keyboard hook. win+space is
-            // windows input-language switching and oz does not
-            // use it; registration may be refused by the shell,
-            // failure is surfaced (options/logs, known-combo
-            // note), ctrl+alt+win+c remains palette fallback.
-            // win+alt is a modifier-only chord (see
-            // RegistrationCombos for press-order semantics).
-            // both are ordinary rebindable presets in settings;
-            // saved ini overrides keep their exact meaning.
-            Def("router-palette", "router", "palette", "command palette / router (win+space)", "win+space"),
+            // general command router (oz dec 15 2026): first
+            // win+p palette / win+space prompt, then ~18:06 cst
+            // win+space palette / win+alt prompt, no keyboard
+            // hook. superseded ~19:27 cst: win+space does not
+            // work on oz's machine (windows input-language
+            // switching wins), so the palette/router default is
+            // ctrl+alt+win+/; ctrl+alt+win+c remains the other
+            // palette bind. win+alt prompt unchanged -- it is a
+            // modifier-only chord (see RegistrationCombos for
+            // press-order semantics). both are ordinary
+            // rebindable presets in settings; saved ini
+            // overrides keep their exact meaning, and settings
+            // save drops overrides equal to the default, so a
+            // machine that never rebound router-palette picks
+            // up the new default with no ini migration.
+            Def("router-palette", "router", "palette", "command palette / router", "ctrl+alt+win+/"),
             Def("router-prompt", "router", "prompt", "prompt (freeform dispatch, win+alt)", "win+alt"),
             // visualizer panel (oz dec 15 2026); per-mode
             // windows live in the palette
@@ -215,8 +219,10 @@ namespace Laplaya.Core
             if (virtualKey == 0x20) // VK_SPACE
                 return "win+space is windows input-language " +
                     "switching; registration may be refused or " +
-                    "the shell may win; ctrl+alt+win+c is the " +
-                    "palette fallback; rebindable in settings";
+                    "the shell may win (it did on oz's machine, " +
+                    "dec 15 2026); palette defaults are " +
+                    "ctrl+alt+win+/ and ctrl+alt+win+c; " +
+                    "rebindable in settings";
             if (virtualKey == 0x12) // VK_MENU (alt as terminal key)
                 return "win+alt is a modifier-only chord; " +
                     "registration is attempted for either press " +
