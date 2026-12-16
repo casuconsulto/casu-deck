@@ -35,6 +35,11 @@ namespace Laplaya.Wpf.Tests
                 {
                     var window = new VisualizerWindow(services, mode);
                     Assert.Equal(mode, window.Mode);
+                    // minimum size floor (oz dec 16 01:51):
+                    // window refuses to shrink below content
+                    // width instead of rows wrapping/spilling
+                    Assert.True(window.MinWidth >= 880);
+                    Assert.True(window.MinHeight >= 440);
                     window.Close();
                 }
 

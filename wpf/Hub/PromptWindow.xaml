@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="casu-deck prompt" Width="620" Height="360"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="CanResizeWithGrip" Topmost="True" ShowInTaskbar="False"
+        ResizeMode="CanResizeWithGrip" MinWidth="560" MinHeight="320" Topmost="True" ShowInTaskbar="False"
         WindowStartupLocation="CenterScreen">
     <!-- shell only: the surface inside renders from
          manifests/hub-prompt.manifest.json through the hub

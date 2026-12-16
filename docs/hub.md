@@ -792,7 +792,14 @@ headers use grid columns so right-side actions never
 overlap left content, status text wraps, list items
 trim inside the viewport (no horizontal scroll).
 audited across visualizer/eq/library/search/options/
-dialogue/view windows. RegisterHotKey may be refused by the
+dialogue/view windows. superseded in mechanism
+(oz dec 16 ~01:51 cst): windows carry minimum sizes
+sized to content (visualizer 880x440, eq 780x520,
+options/library/search/pond/palette/cheatsheet at
+design size, prompt 560x320, dialogue/view 440 wide,
+audit/logs 760 wide) and refuse to shrink below
+them, so rows do not spill to the next line; wrap
+remains only as extreme-dpi safety. RegisterHotKey may be refused by the
 shell; refusal is surfaced by name (hotkey failures in
 options/logs, known-combo note from
 `Keybinds.KnownWindowsCombo`), never silent. a
