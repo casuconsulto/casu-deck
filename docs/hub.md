@@ -512,6 +512,33 @@ irc/bouncer against that api-host endpoint, never vercel
 kv. discussion/spec first: no build until oz says go
 and the api contract doc lands.
 
+built dec 16 2026 ~14:04 cst (oz: "start building a
+slide out interface for irc... i would like it if we had
+that bownser interface working now"; contract doc landed
+in bownser go/API.md "casu-deck contract"): **la.irc**
+slide-out, right-edge panel by default with pop-out
+toggle, `ctrl+alt+win+i` / palette `hub.irc` / tray item.
+wpf-direct client of api.casuconsulto.click/bownser (no
+daemon involvement): rest /conversations /recent
+/history /users /send /join /part + ws envelopes with
+last_seq resume, resync refetch, reconnect backoff.
+auth v1 is the passcode session like hardchats: login
+panel when no valid session, POST /auth, session token
+persisted ini [bouncer] session (24h ttl, expiry returns
+to login; passcode never stored); ini [bouncer] token=
+bearer + base_url= overrides reserved for the future
+dedicated deck token. conversations (ui list + dms,
+unread badges from mark_read markers), live messages
+with system rows compact, history paging, users list,
+composer (enter sends, shift+enter newline, slash rides
+the message path -- daemon owns f32 semantics),
+send_state pending rows reconciled by echo, mark_read on
+view, scroll never yanked. hide keeps connection +
+unread alive. oz-only view in v1 (f31 tacitus mirror
+envelopes filtered out). device proof owed: install,
+ctrl+alt+win+i, passcode, #tcpdirect history, live
+arrival, send one himself.
+
 ## casu-mcp relationship
 
 - endpoints stay per-property and unchanged. the hub adds
