@@ -51,11 +51,7 @@ namespace LaplayaWpf.Services
 
         private async Task LoopAsync(CancellationToken ct)
         {
-            var args = new JsonObject
-            {
-                ["bands"] = _bands,
-                ["scope_points"] = _scopePoints,
-            };
+            int consecutiveErrors = 0;
             while (!ct.IsCancellationRequested)
             {
                 var started = DateTime.UtcNow;
@@ -64,11 +60,19 @@ namespace LaplayaWpf.Services
                     _inFlight = true;
                     try
                     {
+                        // fresh args per poll: JsonNode single-
+                        // parent rule (see Protocol.BuildRequest)
+                        var args = new JsonObject
+                        {
+                            ["bands"] = _bands,
+                            ["scope_points"] = _scopePoints,
+                        };
                         var resp = await _services.Protocol
                             .SendAsync("analysis", args, ct, quiet: true)
                             .ConfigureAwait(false);
                         if (resp.Ok)
                         {
+                            consecutiveErrors = 0;
                             var frame = AnalysisFrame.Parse(resp.Raw);
                             if (frame != null)
                                 await _dispatcher.InvokeAsync(
@@ -81,8 +85,14 @@ namespace LaplayaWpf.Services
                     }
                     catch (Exception ex)
                     {
-                        _services.Log.Write("analysis poll: " +
-                            ex.Message);
+                        // throttle: 30fps error spam buried the
+                        // log (and diagnostics) dec 16 2026
+                        consecutiveErrors++;
+                        if (consecutiveErrors == 1 ||
+                            consecutiveErrors % 150 == 0)
+                            _services.Log.Write("analysis poll: " +
+                                ex.Message + " (x" +
+                                consecutiveErrors + ")");
                     }
                     finally
                     {

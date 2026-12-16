@@ -117,6 +117,9 @@ namespace LaplayaWpf.Windows
                 _embedPersistTimer.Stop();
                 _ = PersistEmbedOptionsAsync();
             };
+            _surface.SpectrumMode = SpectrumDisplay.Normalize(
+                _services.Config.SpectrumMode);
+            UpdateSpectrumModeBtn();
             InitEmbedOptionControls();
             SetMode(Mode);
         }
@@ -205,6 +208,22 @@ namespace LaplayaWpf.Windows
                 _fullscreen = false;
                 FullscreenBtn.Content = "fullscreen";
             }
+            _surface.InvalidateVisual();
+        }
+
+        private void UpdateSpectrumModeBtn() =>
+            SpectrumModeBtn.Content =
+                _surface.SpectrumMode == SpectrumDisplay.Heat
+                    ? "heat" : "silhouette";
+
+        private void SpectrumMode_Click(object sender,
+            RoutedEventArgs e)
+        {
+            _surface.SpectrumMode =
+                SpectrumDisplay.Toggle(_surface.SpectrumMode);
+            UpdateSpectrumModeBtn();
+            _ = _services.Ini.SetAsync("ui", "spectrum_mode",
+                _surface.SpectrumMode);
             _surface.InvalidateVisual();
         }
 
@@ -519,6 +538,9 @@ window.addEventListener('message', function (e) {
     public sealed class VizSurface : FrameworkElement
     {
         public string Mode { get; set; } = "panel";
+        // silhouette | heat, shared [ui] spectrum_mode
+        public string SpectrumMode { get; set; } =
+            SpectrumDisplay.Silhouette;
         private AnalysisFrame? _frame;
         private readonly SpectrumSmoother _post = new SpectrumSmoother();
         private readonly SpectrumSmoother _pre = new SpectrumSmoother();
@@ -633,8 +655,33 @@ window.addEventListener('message', function (e) {
 
         private void DrawSpectrum(DrawingContext dc, Rect r, bool label)
         {
+            if (_frame == null || _post.Value.Length == 0)
+            {
+                if (label) Label(dc, r,
+                    "spectrum · post-eq bars, pre-eq line");
+                return;
+            }
+            if (SpectrumMode == SpectrumDisplay.Heat)
+            {
+                // FL style: full-height columns, color =
+                // amplitude, red most / blue least (oz dec 16)
+                int hb = _post.Value.Length;
+                double hw = r.Width / hb;
+                for (int b = 0; b < hb; b++)
+                {
+                    var (cr, cg, cb) = SpectrumDisplay.HeatColor(
+                        _frame.DbToRatio(_post.Value[b]));
+                    dc.DrawRectangle(
+                        new SolidColorBrush(
+                            Color.FromRgb(cr, cg, cb)), null,
+                        new Rect(r.X + b * hw, r.Y,
+                            Math.Max(1, hw + 0.5), r.Height));
+                }
+                if (label) Label(dc, r,
+                    "spectrum · heat · post-eq");
+                return;
+            }
             if (label) Label(dc, r, "spectrum · post-eq bars, pre-eq line");
-            if (_frame == null || _post.Value.Length == 0) return;
             var accent = Brush("Accent", Color.FromRgb(0x7C, 0xFC, 0x9A));
             var pink = Brush("Pink", Color.FromRgb(0xFF, 0x2E, 0xC4));
             int bands = _post.Value.Length;

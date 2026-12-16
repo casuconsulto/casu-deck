@@ -180,6 +180,51 @@ namespace Laplaya.Core.Player
         }
     }
 
+
+    // spectrum display modes (oz dec 16 2026): silhouette =
+    // filled shape, height is amplitude; heat = FL Parametric
+    // EQ 2 style -- x is still log freq, the column takes the
+    // whole y, amplitude is color: red most energy, blue
+    // least (inverse of visible light, apt for db quoted
+    // negative). persisted [ui] spectrum_mode, shared by the
+    // eq background and the visualizer spectrum.
+    public static class SpectrumDisplay
+    {
+        public const string Silhouette = "silhouette";
+        public const string Heat = "heat";
+
+        public static string Normalize(string? mode) =>
+            string.Equals((mode ?? "").Trim(), Heat,
+                StringComparison.OrdinalIgnoreCase)
+                ? Heat : Silhouette;
+
+        public static string Toggle(string? mode) =>
+            Normalize(mode) == Heat ? Silhouette : Heat;
+
+        // t 0..1 (DbToRatio: 0 = floor, 1 = 0db) -> rgb.
+        // deep blue -> blue -> cyan -> green -> yellow ->
+        // orange -> red. pure, so tests pin the ends:
+        // least energy blue-dominant, most red-dominant.
+        public static (byte R, byte G, byte B) HeatColor(double t)
+        {
+            (double R, double G, double B)[] stops =
+            {
+                (10, 10, 60), (0, 60, 255), (0, 220, 255),
+                (0, 230, 90), (250, 230, 0), (255, 120, 0),
+                (255, 0, 0),
+            };
+            double pos = Math.Max(0, Math.Min(0.999, t)) *
+                (stops.Length - 1);
+            int i = (int)pos;
+            double f = pos - i;
+            byte Mix(double a, double b) =>
+                (byte)Math.Round(a + (b - a) * f);
+            return (Mix(stops[i].R, stops[i + 1].R),
+                Mix(stops[i].G, stops[i + 1].G),
+                Mix(stops[i].B, stops[i + 1].B));
+        }
+    }
+
     // meter ballistics for rms/peak bars (mixer readout).
     public sealed class MeterSmoother
     {

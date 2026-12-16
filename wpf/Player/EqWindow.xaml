@@ -34,6 +34,11 @@
                               Style="{StaticResource ToggleChip}"
                               ToolTip="live post-eq spectrum behind the curve (actual output, moves as nodes move)"
                               Checked="Spectrum_Changed" Unchecked="Spectrum_Changed" />
+                    <Button x:Name="SpectrumModeBtn" Content="heat"
+                            Margin="6,0,0,0"
+                            Style="{StaticResource ChipButton}"
+                            ToolTip="spectrum display: silhouette / heat (FL-style full-height columns, red = most energy, blue = least)"
+                            Click="SpectrumMode_Click" />
                 </StackPanel>
                 <StackPanel x:Name="PresetPanel" Orientation="Horizontal"
                             HorizontalAlignment="Right" Margin="0,0,44,0" />

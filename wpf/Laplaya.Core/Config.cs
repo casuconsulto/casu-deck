@@ -47,6 +47,10 @@ namespace Laplaya.Core
         // iteration). "" = bundled manifests/ beside the exe.
         // env LAPLAYA_MANIFEST_DIR wins.
         public string ManifestDirRaw { get; set; } = "";
+        // [ui] spectrum_mode: silhouette | heat (FL-style
+        // full-height color columns), eq background + viz
+        public string SpectrumMode { get; set; } =
+            Player.SpectrumDisplay.Silhouette;
     }
 
     public static class ConfigResolver
@@ -123,6 +127,9 @@ namespace Laplaya.Core
                 KeybindOverrides = ini.SectionValues("keybinds"),
                 ManifestDirRaw = Get("LAPLAYA_MANIFEST_DIR",
                     "hub", "manifest_dir"),
+                SpectrumMode = Player.SpectrumDisplay.Normalize(
+                    Get("LAPLAYA_SPECTRUM_MODE", "ui",
+                        "spectrum_mode")),
             };
 
             if (IniValues.TryInt(Get("LAPLAYA_CONTROL_PORT", "config", "control_port"), out var port)

@@ -27,6 +27,11 @@
                                 Margin="12,0,0,0" VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="SpectrumModeBtn" Content="heat"
+                            ToolTip="spectrum display: silhouette / heat (FL-style full-height columns, red = most energy, blue = least)"
+                            Margin="0,0,6,0" MinWidth="34"
+                            Style="{StaticResource ChipButton}"
+                            Click="SpectrumMode_Click" />
                     <Button x:Name="FullscreenBtn" Content="fullscreen"
                             ToolTip="fullscreen (f11 / double-click, esc exits)"
                             Margin="0,0,6,0" MinWidth="34"

@@ -22,7 +22,13 @@ namespace Laplaya.Core
             var req = new JsonObject
             {
                 ["cmd"] = cmd ?? "",
-                ["args"] = args ?? new JsonObject(),
+                // DeepClone: a JsonNode has exactly one parent,
+                // so reusing the caller's args object across
+                // sends (analysis poller at 30fps, SendAsync
+                // retry) threw "the node already has a parent"
+                // on every send after the first -- spectrum
+                // froze on its enable frame (oz dec 16 2026).
+                ["args"] = args?.DeepClone() ?? new JsonObject(),
             };
             return req.ToJsonString();
         }

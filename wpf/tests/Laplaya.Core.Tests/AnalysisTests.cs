@@ -93,6 +93,36 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void HeatColorEndsBlueToRed()
+        {
+            // oz dec 16 2026: red most energy, blue least
+            var low = SpectrumDisplay.HeatColor(0);
+            Assert.True(low.B > low.R && low.B > low.G);
+            var high = SpectrumDisplay.HeatColor(1);
+            Assert.True(high.R > 200 && high.G < 60 && high.B < 60);
+            var mid = SpectrumDisplay.HeatColor(0.5);
+            Assert.True(mid.G > 150); // green middle of ramp
+            // out-of-range clamps, never throws
+            Assert.Equal(low, SpectrumDisplay.HeatColor(-3));
+            Assert.Equal(high, SpectrumDisplay.HeatColor(7));
+        }
+
+        [Fact]
+        public void SpectrumModeNormalizeToggle()
+        {
+            Assert.Equal("heat",
+                SpectrumDisplay.Normalize("HEAT"));
+            Assert.Equal("silhouette",
+                SpectrumDisplay.Normalize("bogus"));
+            Assert.Equal("silhouette",
+                SpectrumDisplay.Normalize(null));
+            Assert.Equal("heat",
+                SpectrumDisplay.Toggle("silhouette"));
+            Assert.Equal("silhouette",
+                SpectrumDisplay.Toggle("heat"));
+        }
+
+        [Fact]
         public void MeterHoldsPeak()
         {
             var m = new MeterSmoother();

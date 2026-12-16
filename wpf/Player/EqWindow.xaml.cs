@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using Laplaya.Core;
 using Laplaya.Core.Player;
@@ -37,6 +38,10 @@ namespace LaplayaWpf.Windows
             new SpectrumSmoother();
         private AnalysisPoller? _poller;
         private AnalysisFrame? _lastFrame;
+        // silhouette | heat (oz dec 16 2026), [ui] spectrum_mode
+        private string _spectrumMode = SpectrumDisplay.Silhouette;
+        private WriteableBitmap? _heatBitmap;
+        private Image? _heatImage;
 
         private EqState Eq => _services.Eq;
         private EqFilter? Selected =>
@@ -61,6 +66,9 @@ namespace LaplayaWpf.Windows
             };
             foreach (var t in EqState.FilterTypes) TypeCombo.Items.Add(t);
             BuildBands();
+            _spectrumMode = SpectrumDisplay.Normalize(
+                _services.Config.SpectrumMode);
+            UpdateSpectrumModeBtn();
             RefreshFromState();
             _loading = false;
             Closing += (_, _) =>
@@ -675,6 +683,69 @@ namespace LaplayaWpf.Windows
             DrawSpectrum();
         }
 
+        private void UpdateSpectrumModeBtn() =>
+            SpectrumModeBtn.Content =
+                _spectrumMode == SpectrumDisplay.Heat
+                    ? "heat" : "silhouette";
+
+        private void SpectrumMode_Click(object sender,
+            RoutedEventArgs e)
+        {
+            _spectrumMode = SpectrumDisplay.Toggle(_spectrumMode);
+            UpdateSpectrumModeBtn();
+            _ = _services.Ini.SetAsync("ui", "spectrum_mode",
+                _spectrumMode);
+            DrawSpectrum();
+        }
+
+        // heat: FL Parametric EQ 2 style -- x log freq, column
+        // full height, amplitude is color (red most, blue
+        // least). one bitmap, columns = bands, slight vertical
+        // fade so the curve stays readable over it.
+        private void DrawHeat(double w, double h)
+        {
+            int bands = _spectrum.Value.Length;
+            const int rows = 48;
+            if (_heatBitmap == null ||
+                _heatBitmap.PixelWidth != bands)
+            {
+                _heatBitmap = new WriteableBitmap(bands, rows,
+                    96, 96, PixelFormats.Bgra32, null);
+                _heatImage = new Image
+                {
+                    Source = _heatBitmap,
+                    Stretch = Stretch.Fill,
+                    Opacity = 0.85,
+                    IsHitTestVisible = false,
+                };
+                RenderOptions.SetBitmapScalingMode(_heatImage,
+                    BitmapScalingMode.Linear);
+            }
+            var pixels = new byte[bands * rows * 4];
+            for (int b = 0; b < bands; b++)
+            {
+                double t = _lastFrame!.DbToRatio(
+                    _spectrum.Value[b]);
+                var (r, g, bl) = SpectrumDisplay.HeatColor(t);
+                for (int y = 0; y < rows; y++)
+                {
+                    // y=0 top brightest, fade toward bottom
+                    double fade = 1.0 - 0.45 * y / (rows - 1);
+                    int i = (y * bands + b) * 4;
+                    pixels[i] = (byte)(bl * fade);
+                    pixels[i + 1] = (byte)(g * fade);
+                    pixels[i + 2] = (byte)(r * fade);
+                    pixels[i + 3] = 255;
+                }
+            }
+            _heatBitmap.WritePixels(
+                new Int32Rect(0, 0, bands, rows), pixels,
+                bands * 4, 0);
+            _heatImage!.Width = w;
+            _heatImage.Height = h;
+            SpectrumCanvas.Children.Add(_heatImage);
+        }
+
         private void DrawSpectrum()
         {
             if (SpectrumCanvas == null || _lastFrame == null) return;
@@ -682,6 +753,11 @@ namespace LaplayaWpf.Windows
             double h = CurveCanvas.ActualHeight;
             SpectrumCanvas.Children.Clear();
             if (w < 40 || h < 40 || _spectrum.Value.Length == 0) return;
+            if (_spectrumMode == SpectrumDisplay.Heat)
+            {
+                DrawHeat(w, h);
+                return;
+            }
             var accent = (Brush)FindResource("Accent");
             var pink = (Brush)FindResource("Pink");
             int bands = _spectrum.Value.Length;

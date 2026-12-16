@@ -85,6 +85,26 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void BuildRequestReusesArgsObject()
+        {
+            // regression oz dec 16 2026: analysis poller reused
+            // one args JsonObject at 30fps; JsonNode single-
+            // parent rule threw on send #2, spectrum froze on
+            // its enable frame. BuildRequest must clone.
+            var args = new System.Text.Json.Nodes.JsonObject
+            {
+                ["bands"] = 128,
+                ["scope_points"] = 64,
+            };
+            var first = Protocol.BuildRequest("analysis", args);
+            var second = Protocol.BuildRequest("analysis", args);
+            var third = Protocol.BuildRequest("analysis", args);
+            Assert.Equal(first, second);
+            Assert.Equal(first, third);
+            Assert.Contains("\"bands\":128", first);
+        }
+
+        [Fact]
         public void AuthBodyAndTokenParse()
         {
             var body = Parse(AuthResponse.BuildRequestBody("hunter2"));
