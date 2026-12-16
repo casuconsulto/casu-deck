@@ -539,6 +539,70 @@ envelopes filtered out). device proof owed: install,
 ctrl+alt+win+i, passcode, #tcpdirect history, live
 arrival, send one himself.
 
+
+parity pass dec 16 2026 ~14:37 cst (oz screenshot:
+build 61 login/history/live/send proven, mirc codes
+rendered as literal digits in art rows; "make sure
+la.irc has feature parity with the web interface").
+web reference is ~/workspace/hardchats (freshest,
+dec 16 relay/f31 commits; bownser/web copy is older).
+
+| hardchats feature | la.irc |
+|---|---|
+| irc colors/formatting everywhere (parseIrc) | built: core parser port, palette from style.css, live/history/search/art/summary/pending/topic, per-segment linkify |
+| ansi viewer popout (fit-to-width, floor, scroll) | built: summary link opens viewer window, black ground, copy plain |
+| ansi inline rows instead of collapse | built: header toggle, ini [bouncer] ansi_inline persisted |
+| uploads picker/drag-drop/paste, staged preview, describe opt-in, preserve-filename | built: attach button + drop on panel + ctrl+v files/image, staged row w/ image preview + remove, toggles persisted ini, caps img 10mb / audio+video 50mb / txt+json 5mb enforced at staging |
+| upload-token flow | deck mints at api.casuconsulto.click/api/bouncer/upload-token with its passcode session bearer (same secret family, relay requireUi accepts bearer; unauthed 401 verified); ini [bouncer] upload_token_url override; dedicated-token bearer is not a ui session and mint 401s honestly |
+| slash popup/autocomplete | built: registry ported from SLASH_COMMANDS, prefix filter, up/down, enter/tab accept, esc dismiss-until-change |
+| slash semantics + dimmed » echo, /me, /join, /msg dm, /part close-dm, control cmds, // literal, bare /topic local | built: core classifier ported from web submit handler; control envelope w/ rest slash fallback |
+| archive scrollback lazy paging | built: near-top scroll auto-loads older (disarm/re-arm 240px like web), archive bar button/loading/beginning/unavailable, position preserved, one fetch in flight, duplicate-page chaining capped |
+| search scope current/all, snippet mark, more, jump-to-context, back-to-live | built |
+| mention tap, msg ctx menu (mention/message/copy), conv ctx (part/close, copy name), users dblclick dm | built |
+| mark-read/unread, users/topic, join/part, reconnect/resume | already had |
+| link rendering | built (linkify); web does not inline image previews in log, neither does deck |
+| themes/appearance selector | deferred: deck has its own theme system; hardchats theme catalogue is web-css, porting is its own project, oz call |
+| web push notifications | not-applicable-desktop as-is; desktop toast on mention/dm is the analog, deferred (needs mention detection + toast policy, oz call) |
+| tacitus read-only view switch (f31) | deferred: oz-only view v1 stands; view switch needs cross-user read wiring in state, oz call |
+| audio waveform staged preview | deferred: chip only; waveform decode is web-audio specific |
+| logout button | deferred: session expiry/login panel covers it; explicit logout is small, next pass |
+
+same build, oz addenda dec 16 ~14:40 cst:
+
+- prompt placeholder/caret baseline: theme DarkTextBox
+  content host stretches (default wpf template) and the
+  editor honors VerticalContentAlignment internally;
+  binding the host alignment put the caret half a line
+  below the placeholder. placeholder hints render at
+  typed-text size (12px) at border+padding offset in
+  manifest + dialogue fields. palette input and irc
+  composer ride the same template.
+- prompt + palette are transient: click outside
+  dismisses via Deactivated (dismissing click not
+  eaten, esc unchanged, owned child windows keep them
+  alive).
+- always-on-top: every deck window defaults Topmost
+  (bar, palette, prompt, irc, ansi popout, approvals,
+  dialogue cards, agent views, audit, logs, options,
+  cheatsheet, search, library, pond, eq, visualizer),
+  per-window pin/pinned toggle button in chrome,
+  persisted ini [windows] topmost.<key>, palette
+  hub.pin / bindable pin-toggle toggles the active
+  window. ghost snap preview is plumbing, always
+  topmost, no toggle. visualizer now defaults pinned
+  like everything else (was the one False); fullscreen
+  keeps the pin state. bar default still comes from
+  [ui] always_on_top / options checkbox.
+
+device proof owed (one install): art colors in
+summary/inline/popout, ansi-inline toggle + next burst,
+upload drag-drop + paste + picker (link lands, describe
++ preserve toggles), slash popup + /msg + /np echo,
+search + jump + back-to-live, scroll-up lazy older to
+beginning marker, prompt caret/placeholder alignment +
+click-outside dismiss (prompt + palette), pin toggle
+on irc + one other window surviving restart.
+
 ## casu-mcp relationship
 
 - endpoints stay per-property and unchanged. the hub adds
