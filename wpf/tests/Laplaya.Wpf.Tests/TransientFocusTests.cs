@@ -19,13 +19,6 @@ namespace Laplaya.Wpf.Tests
             WpfTestHost.Run(() =>
             {
                 var box = new TextBox { Text = "hello" };
-                // app implicit Window style icon pack-uri
-                // resolves against the entry assembly, which
-                // is the test host here -- lift it for this
-                // construction, restore after
-                var resources = Application.Current.Resources;
-                var windowStyle = resources[typeof(Window)];
-                resources.Remove(typeof(Window));
                 var window = new Window
                 {
                     Content = box,
@@ -53,8 +46,6 @@ namespace Laplaya.Wpf.Tests
                 finally
                 {
                     window.Close();
-                    if (windowStyle != null)
-                        resources[typeof(Window)] = windowStyle;
                 }
             });
         }
