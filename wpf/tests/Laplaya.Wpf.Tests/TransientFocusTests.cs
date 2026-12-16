@@ -26,6 +26,9 @@ namespace Laplaya.Wpf.Tests
                     Height = 120,
                     ShowInTaskbar = false,
                     Topmost = true,
+                    // app style icon pack-uri does not
+                    // resolve in the test host assembly
+                    Icon = null,
                 };
                 try
                 {
