@@ -34,12 +34,27 @@ jobs:
       - name: test core (protocol parsing etc)
         shell: pwsh
         run: |
+          # pwsh does not fail the step on a native command's
+          # nonzero exit by default: build 65 shipped with 5
+          # failing core tests inside a green run because
+          # this loop swallowed dotnet test's exit code.
+          # check $LASTEXITCODE after every test project and
+          # fail the job if any failed.
           $tests = Get-ChildItem -Recurse wpf/tests -Filter *.csproj
-          if ($tests) { foreach ($t in $tests) { dotnet test $t.FullName -c Release } }
-          else { Write-Host "no test projects" }
+          if (-not $tests) { Write-Host "no test projects"; exit 0 }
+          $failed = 0
+          foreach ($t in $tests) {
+            dotnet test $t.FullName -c Release
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "FAILED: $($t.Name) exit $LASTEXITCODE"
+              $failed++
+            }
+          }
+          if ($failed -gt 0) { exit 1 }
       - name: publish wpf client (self-contained single file)
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           # build identity for the self-updater: ci run number,
           # embedded as 0.1.0+build.<n>.<sha7>
           $sha7 = $env:GITHUB_SHA.Substring(0, 7)
@@ -50,15 +65,19 @@ jobs:
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:Version=0.1.0 -p:InformationalVersion=$infoVer `
             -o dist-wpf
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe laplaya-wpf.exe }
           Get-ChildItem dist-wpf
       - name: bundle go daemon beside wpf client
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           Push-Location go
           $env:CGO_ENABLED = "0"; $env:GOOS = "windows"; $env:GOARCH = "amd64"
           go build -trimpath -o ../dist-wpf/laplaya.exe .
+          $goExit = $LASTEXITCODE
           Pop-Location
+          if ($goExit -ne 0) { exit $goExit }
           Copy-Item laplaya-remote.ini.example, README.md dist-wpf/
           Copy-Item -Recurse docs dist-wpf/docs
           Get-ChildItem dist-wpf
