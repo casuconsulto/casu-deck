@@ -26,23 +26,14 @@ namespace Laplaya.Wpf.Tests
                 var resources = Application.Current.Resources;
                 var windowStyle = resources[typeof(Window)];
                 resources.Remove(typeof(Window));
-                Window window;
-                try
+                var window = new Window
                 {
-                    window = new Window
-                    {
-                        Content = box,
-                        Width = 300,
-                        Height = 120,
-                        ShowInTaskbar = false,
-                        Topmost = true,
-                    };
-                }
-                finally
-                {
-                    if (windowStyle != null)
-                        resources[typeof(Window)] = windowStyle;
-                }
+                    Content = box,
+                    Width = 300,
+                    Height = 120,
+                    ShowInTaskbar = false,
+                    Topmost = true,
+                };
                 try
                 {
                     bool ok = TransientFocus.Ensure(window,
@@ -62,6 +53,8 @@ namespace Laplaya.Wpf.Tests
                 finally
                 {
                     window.Close();
+                    if (windowStyle != null)
+                        resources[typeof(Window)] = windowStyle;
                 }
             });
         }
