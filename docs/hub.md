@@ -490,6 +490,18 @@ local surface — an interface manifest plus registered
 actions. if it needs none of those, it stays server-only;
 the hub is not a tax every property pays.
 
+roadmap note, oz dec 16 2026 ~13:35 cst: the bouncer api
+is moving to the api host (api.casuconsulto.click) as
+step 1 of the vercel-exit migration, which oz explicitly
+flagged as making bouncer integration into casu-deck
+easy -- once the relay lands there, a deck bouncer module
+is a clean api-host client instead of a vercel/kv polling
+client. no build ask yet; recorded so the integration is
+planned against the api-host shape, not the vercel one.
+state then: tacitus identity / multi-user bownser live
+(dec 16 ~04:11 cst), daemon on cloudzy, ec2 proxies
+/bownser*.
+
 ## casu-mcp relationship
 
 - endpoints stay per-property and unchanged. the hub adds
