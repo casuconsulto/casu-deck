@@ -434,7 +434,7 @@ named as the manifest model's smallest surface. built:
   coupling, unknown type/state path, duplicate/reserved
   ids, caps, last-good swap, foreign identity, state by
   id, registry regeneration) in ci; wpf + xaml compile
-  clean. owed oz device check: tray update, win+space,
+  clean. owed oz device check: tray update, win+alt,
   edit the manifest (override dir or beside exe), watch
   the surface change with text preserved; break it, watch
   last good + banner; fix it, watch it clear.
@@ -686,27 +686,39 @@ oz, dec 15 2026 ~17:01 cst: he uses neither language
 nor display switching, so both chords are usable, and
 they are ordinary presets -- changeable in settings
 like every other bind, overrides in ini, nothing
-special-cased. assignment: **win+p = command palette /
-router**, **win+space = prompt** (freeform dispatch
-element, below). built: `router-palette` (`win+p`) and
-`router-prompt` (`win+space`) default binds attempt
-registration beside the guaranteed `ctrl+alt+win+c`
-palette fallback. RegisterHotKey may be refused by the
+special-cased. first assignment was win+p palette /
+win+space prompt. **superseded oz dec 15 2026 ~18:06
+cst: no keyboard hook; win+space = command palette /
+router, win+alt = prompt** (freeform dispatch element,
+below). win+p returns to windows untouched. built:
+`router-palette` (`win+space`) and `router-prompt`
+(`win+alt`) default binds attempt registration beside
+the guaranteed `ctrl+alt+win+c` palette fallback.
+saved ini overrides keep their exact meaning across the
+default change -- an explicit `router-palette=win+p`
+stays win+p. win+alt is a modifier-only chord:
+RegisterHotKey takes modifiers + one virtual key, so
+the bind is held-set win + terminal VK_MENU, expanded
+at registration to every press order (win-then-alt,
+alt-then-left-win, alt-then-right-win) firing the same
+action; the logical bind counts as registered if any
+order took, partial refusal is logged, total refusal is
+a named failure. RegisterHotKey may be refused by the
 shell; refusal is surfaced by name (hotkey failures in
 options/logs, known-combo note from
 `Keybinds.KnownWindowsCombo`), never silent. a
 low-level keyboard hook swallowing either chord before
-the shell is explicitly not the default: global
-interception must be opt-in, ini-gated, and oz's
-explicit call if registration refusal makes it
-necessary. proof is on oz's machine: tray update,
-win+p / win+space, surfaces or named failures.
+the shell is explicitly declined (oz ~18:06 cst), not
+merely non-default. proof is on oz's machine: tray
+update, win+space / win+alt, surfaces or named
+failures.
 
 ### prompt element + dispatch from the palette (planning)
 
-oz, dec 15 2026 ~17:01 cst: win+space is a prompt --
-a freeform element interface -- and dispatching a
-prompt from the palette is part of the plan.
+oz, dec 15 2026 ~17:01 cst: the prompt is a freeform
+element interface, and dispatching a prompt from the
+palette is part of the plan. chord reassigned ~18:06
+cst: win+alt (win+space is the palette/router).
 
 built now: `hub.prompt` registry command + prompt
 window (freeform multiline field, ctrl+enter

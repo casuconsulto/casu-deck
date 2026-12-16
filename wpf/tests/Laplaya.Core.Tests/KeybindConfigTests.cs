@@ -160,6 +160,70 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void ParseModifierOnlyChords()
+        {
+            // win+alt (oz dec 15 2026): terminal key is itself
+            // a modifier; held set is win, virtual key VK_MENU
+            Assert.True(Keybinds.TryParse("win+alt",
+                out var mods, out var vk, out var disp));
+            Assert.Equal(HotkeyModifiers.Win, mods);
+            Assert.Equal(0x12, vk); // VK_MENU
+            Assert.Equal("win+alt", disp);
+            Assert.True(Keybinds.TryParse("super+alt",
+                out mods, out vk, out disp));
+            Assert.Equal("win+alt", disp);
+            // reverse spelling is the same physical chord from
+            // the other press order, represented distinctly
+            Assert.True(Keybinds.TryParse("alt+win",
+                out mods, out vk, out disp));
+            Assert.Equal(HotkeyModifiers.Alt, mods);
+            Assert.Equal(0x5B, vk); // VK_LWIN
+            Assert.Equal("alt+win", disp);
+            // same modifier twice is not a chord; bare modifier
+            // is not a bind
+            Assert.False(Keybinds.TryParse("win+win",
+                out _, out _, out _));
+            Assert.False(Keybinds.TryParse("alt+alt",
+                out _, out _, out _));
+            Assert.False(Keybinds.TryParse("ctrl+alt+alt",
+                out _, out _, out _));
+            Assert.False(Keybinds.TryParse("alt",
+                out _, out _, out _));
+        }
+
+        [Fact]
+        public void RegistrationCombosCoverPressOrder()
+        {
+            var prompt = Keybinds.Defaults.Single(
+                b => b.Slug == "router-prompt");
+            var combos = Keybinds.RegistrationCombos(prompt);
+            // win-then-alt, alt-then-left-win, alt-then-right-win
+            Assert.Equal(3, combos.Count);
+            Assert.Contains((HotkeyModifiers.Win, 0x12), combos);
+            Assert.Contains((HotkeyModifiers.Alt, 0x5B), combos);
+            Assert.Contains((HotkeyModifiers.Alt, 0x5C), combos);
+            // ordinary binds expand to exactly themselves
+            var palette = Keybinds.Defaults.Single(
+                b => b.Slug == "router-palette");
+            var single = Keybinds.RegistrationCombos(palette);
+            Assert.Single(single);
+            Assert.Equal((HotkeyModifiers.Win, 0x20), single[0]);
+            // alt+win spelling covers the same three registrations
+            Assert.True(Keybinds.TryParse("alt+win",
+                out var mods, out var vk, out var disp));
+            var reverse = Keybinds.RegistrationCombos(
+                new KeybindDef
+                {
+                    Slug = "x", Action = "prompt",
+                    Display = disp, Modifiers = mods,
+                    VirtualKey = vk,
+                });
+            Assert.Equal(
+                combos.OrderBy(c => c.VirtualKey).ToList(),
+                reverse.OrderBy(c => c.VirtualKey).ToList());
+        }
+
+        [Fact]
         public void ParseRejectsBareAndBogus()
         {
             Assert.False(Keybinds.TryParse("f", out _, out _, out _));       // no modifier

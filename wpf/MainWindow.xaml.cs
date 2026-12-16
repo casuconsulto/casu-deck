@@ -1243,7 +1243,7 @@ namespace LaplayaWpf
             _palette.Activate();
         }
 
-        // freeform prompt element (oz dec 15 2026): win+space.
+        // freeform prompt element (oz dec 15 2026): win+alt.
         // interim dispatch appends to the prompt outbox jsonl
         // beside the ini and flashes; routed dispatch is
         // planned in docs/hub.md (palette freeform fallback).

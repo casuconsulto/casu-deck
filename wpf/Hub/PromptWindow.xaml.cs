@@ -7,7 +7,7 @@ using LaplayaWpf.Services;
 namespace LaplayaWpf.Hub
 {
     // freeform prompt element (oz dec 15 2026 ~17:01 cst):
-    // win+space opens it, type anything, ctrl+enter
+    // win+alt opens it, type anything, ctrl+enter
     // dispatches. phase 1 manifest proof surface (~17:07
     // cst): the window is a shell; layout, functions, and
     // couplings come from hub-prompt.manifest.json through

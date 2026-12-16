@@ -46,29 +46,60 @@ namespace LaplayaWpf.Services
             UnregisterAll();
             var failures = new List<string>();
             int id = 1;
+            int logicalOk = 0;
             foreach (var bind in binds)
             {
-                uint mods = (uint)bind.Modifiers | ModNoRepeat;
-                if (RegisterHotKey(_hwnd, id, mods, (uint)bind.VirtualKey))
+                // modifier-only chords (win+alt) expand to one
+                // registration per press order; the logical bind
+                // counts as registered if any order took, and a
+                // partial refusal is logged, not hidden. total
+                // refusal is a named failure like any other.
+                var combos = Keybinds.RegistrationCombos(bind);
+                int took = 0;
+                int lastErr = 0;
+                foreach (var combo in combos)
                 {
-                    _byId[id] = bind;
+                    uint mods = (uint)combo.Modifiers | ModNoRepeat;
+                    if (RegisterHotKey(_hwnd, id, mods,
+                            (uint)combo.VirtualKey))
+                    {
+                        _byId[id] = bind;
+                        took++;
+                    }
+                    else
+                    {
+                        lastErr = Marshal.GetLastWin32Error();
+                    }
+                    id++;
+                }
+                if (took == combos.Count)
+                {
+                    logicalOk++;
+                }
+                else if (took > 0)
+                {
+                    logicalOk++;
+                    _log.Write("hotkey: " + bind.Display + " (" +
+                        bind.Label + ") registered " + took + "/" +
+                        combos.Count + " press-order combos, last " +
+                        "win32 error " + lastErr);
                 }
                 else
                 {
-                    int err = Marshal.GetLastWin32Error();
                     var known = Keybinds.KnownWindowsCombo(
                         bind.Modifiers, bind.VirtualKey);
                     var msg = bind.Display + " (" + bind.Label +
-                        ") could not register, win32 error " + err +
+                        ") could not register, win32 error " + lastErr +
                         (known != null
                             ? " -- " + known
                             : " -- another app may own it");
                     failures.Add(msg);
                     _log.Write("hotkey: " + msg);
                 }
-                id++;
             }
-            _log.Write("hotkeys registered: " + _byId.Count + "/" + binds.Count);
+            _log.Write("hotkeys registered: " + logicalOk + "/" +
+                binds.Count + " binds (" + _byId.Count +
+                " registrations)");
             return failures;
         }
 

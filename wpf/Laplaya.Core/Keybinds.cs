@@ -92,16 +92,19 @@ namespace Laplaya.Core
             // command palette (oz dec 15 2026): type the thing
             // instead of remembering its keybind
             Def("sem-palette", "semantic (ctrl+alt+win)", "palette",   "command palette",                  "ctrl+alt+win+c"),
-            // general command router (oz dec 15 2026 ~16:59-17:01
-            // cst): win+p palette, win+space prompt. both are
-            // windows-predefined (project/display, input-language
-            // switching) and oz uses neither, so both are ours to
-            // attempt. registration may be refused by the shell;
+            // general command router (oz dec 15 2026 ~18:06 cst,
+            // superseding win+p/win+space): win+space palette,
+            // win+alt prompt, no keyboard hook. win+space is
+            // windows input-language switching and oz does not
+            // use it; registration may be refused by the shell,
             // failure is surfaced (options/logs, known-combo
-            // note), ctrl+alt+win+c remains palette fallback, and
-            // both are ordinary rebindable presets in settings.
-            Def("router-palette", "router", "palette", "command palette / router (win+p)", "win+p"),
-            Def("router-prompt", "router", "prompt", "prompt (freeform dispatch, win+space)", "win+space"),
+            // note), ctrl+alt+win+c remains palette fallback.
+            // win+alt is a modifier-only chord (see
+            // RegistrationCombos for press-order semantics).
+            // both are ordinary rebindable presets in settings;
+            // saved ini overrides keep their exact meaning.
+            Def("router-palette", "router", "palette", "command palette / router (win+space)", "win+space"),
+            Def("router-prompt", "router", "prompt", "prompt (freeform dispatch, win+alt)", "win+alt"),
             // visualizer panel (oz dec 15 2026); per-mode
             // windows live in the palette
             Def("sem-viz",     "semantic (ctrl+alt+win)", "viz",       "visualizer panel",                 "ctrl+alt+win+v"),
@@ -207,13 +210,89 @@ namespace Laplaya.Core
             if (modifiers != HotkeyModifiers.Win) return null;
             if (virtualKey == 0x50) // VK_P
                 return "win+p is windows project/display mode; " +
-                    "attempted as the palette chord, " +
-                    "ctrl+alt+win+c is the fallback";
+                    "registration may be refused or the shell may " +
+                    "win; rebindable in settings";
             if (virtualKey == 0x20) // VK_SPACE
                 return "win+space is windows input-language " +
-                    "switching; registration may be refused, " +
-                    "attempted as the prompt chord; rebindable in settings";
+                    "switching; registration may be refused or " +
+                    "the shell may win; ctrl+alt+win+c is the " +
+                    "palette fallback; rebindable in settings";
+            if (virtualKey == 0x12) // VK_MENU (alt as terminal key)
+                return "win+alt is a modifier-only chord; " +
+                    "registration is attempted for either press " +
+                    "order and may be refused; rebindable in settings";
             return null;
+        }
+
+        // modifier-only chords (oz dec 15 2026 ~18:06 cst:
+        // win+alt = prompt). RegisterHotKey takes modifiers +
+        // one virtual key, so a chord whose terminal key is
+        // itself a modifier (alt/ctrl/shift/win) is represented
+        // as modifiers=<the held set>, vk=<terminal modifier>.
+        // press order matters to the os: win-then-alt arrives
+        // as MOD_WIN+VK_MENU, alt-then-win as MOD_ALT+VK_LWIN
+        // or VK_RWIN. RegistrationCombos expands one logical
+        // bind into every press-order registration so either
+        // order fires the same action; ordinary binds expand
+        // to exactly themselves. no low-level keyboard hook:
+        // if every registration is refused, the failure is
+        // surfaced like any other hotkey failure.
+        public static IReadOnlyList<(HotkeyModifiers Modifiers, int VirtualKey)>
+            RegistrationCombos(KeybindDef bind)
+        {
+            var combos = new List<(HotkeyModifiers, int)>();
+            void Add(HotkeyModifiers m, int vk)
+            {
+                if (!combos.Contains((m, vk))) combos.Add((m, vk));
+            }
+            Add(bind.Modifiers, bind.VirtualKey);
+            if (!TryModifierForVirtualKey(bind.VirtualKey, out var terminal))
+                return combos;
+            // terminal win: right-win is its own virtual key
+            if (terminal == HotkeyModifiers.Win)
+                Add(bind.Modifiers, 0x5C); // VK_RWIN
+            foreach (var held in new[]
+            {
+                HotkeyModifiers.Ctrl, HotkeyModifiers.Alt,
+                HotkeyModifiers.Win, HotkeyModifiers.Shift,
+            })
+            {
+                if ((bind.Modifiers & held) == 0) continue;
+                var swapped = (bind.Modifiers & ~held) | terminal;
+                foreach (var vk in ModifierVirtualKeys(held))
+                    Add(swapped, vk);
+            }
+            return combos;
+        }
+
+        private static bool TryModifierForVirtualKey(
+            int virtualKey, out HotkeyModifiers modifier)
+        {
+            switch (virtualKey)
+            {
+                case 0x11: modifier = HotkeyModifiers.Ctrl; return true;  // VK_CONTROL
+                case 0x12: modifier = HotkeyModifiers.Alt; return true;   // VK_MENU
+                case 0x10: modifier = HotkeyModifiers.Shift; return true; // VK_SHIFT
+                case 0x5B: case 0x5C:                                     // VK_LWIN/VK_RWIN
+                    modifier = HotkeyModifiers.Win; return true;
+                default: modifier = HotkeyModifiers.None; return false;
+            }
+        }
+
+        private static IEnumerable<int> ModifierVirtualKeys(
+            HotkeyModifiers modifier)
+        {
+            switch (modifier)
+            {
+                case HotkeyModifiers.Ctrl: return new[] { 0x11 };
+                case HotkeyModifiers.Alt: return new[] { 0x12 };
+                case HotkeyModifiers.Shift: return new[] { 0x10 };
+                // win has distinct left/right virtual keys; the
+                // generic modifier bit covers either when held,
+                // but as terminal key each side registers alone
+                case HotkeyModifiers.Win: return new[] { 0x5B, 0x5C };
+                default: return Array.Empty<int>();
+            }
         }
 
         // migration for saved ini binds (oz dec 14 2026): strip any
@@ -322,6 +401,12 @@ namespace Laplaya.Core
             if (!TryVirtualKey(keyPart, out virtualKey, out var keyDisplay))
                 return false;
             if (modifiers == HotkeyModifiers.None) return false; // global bare keys: no
+            // modifier-only chord: terminal key is a modifier
+            // (win+alt). it must add a modifier not already in
+            // the held set -- win+win / alt+alt are not chords.
+            if (TryModifierForVirtualKey(virtualKey, out var terminal) &&
+                (modifiers & terminal) != 0)
+                return false;
             display = FormatDisplay(modifiers, keyDisplay);
             return true;
         }
@@ -417,6 +502,14 @@ namespace Laplaya.Core
 
             switch (k)
             {
+                // modifier names as terminal key (win+alt);
+                // TryParse rejects same-modifier duplicates
+                case "alt": vk = 0x12; display = "alt"; return true;       // VK_MENU
+                case "ctrl": case "control":
+                    vk = 0x11; display = "ctrl"; return true;              // VK_CONTROL
+                case "shift": vk = 0x10; display = "shift"; return true;   // VK_SHIFT
+                case "win": case "super": case "meta": case "cmd":
+                    vk = 0x5B; display = "win"; return true;               // VK_LWIN
                 case "space": vk = 0x20; display = "space"; return true;
                 case "enter": case "return": vk = 0x0D; display = "enter"; return true;
                 case "esc": case "escape": vk = 0x1B; display = "esc"; return true;

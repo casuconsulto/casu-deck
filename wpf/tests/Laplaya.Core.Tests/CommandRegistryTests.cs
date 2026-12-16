@@ -93,7 +93,7 @@ namespace Laplaya.Core.Tests
             var palette = entries.Single(
                 e => e.Command.Id == "hub.palette");
             Assert.Contains("ctrl+alt+win+c", palette.KeybindDisplay);
-            Assert.Contains("win+p", palette.KeybindDisplay);
+            Assert.Contains("win+space", palette.KeybindDisplay);
             var eq = entries.Single(
                 e => e.Command.Id == "player.eq");
             Assert.Equal("", eq.KeybindDisplay); // unbound, honest
@@ -153,29 +153,85 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void RouterPaletteAttemptsSuperSpaceWithFallback()
         {
+            // oz dec 15 2026 ~18:06 cst: no hook; win+space
+            // palette, win+alt prompt (supersedes win+p palette
+            // / win+space prompt)
             var router = Keybinds.Defaults.Single(
                 b => b.Slug == "router-palette");
-            Assert.Equal("win+p", router.Display);
+            Assert.Equal("win+space", router.Display);
             var prompt = Keybinds.Defaults.Single(
                 b => b.Slug == "router-prompt");
-            Assert.Equal("win+space", prompt.Display);
+            Assert.Equal("win+alt", prompt.Display);
             Assert.Equal("prompt", prompt.Action);
             Assert.Equal("palette", router.Action);
+            // fallback stays registered beside the router chord
+            var fallback = Keybinds.Defaults.Single(
+                b => b.Slug == "sem-palette");
+            Assert.Equal("ctrl+alt+win+c", fallback.Display);
+            Assert.Equal("palette", fallback.Action);
+            // settings rows derive from the same defaults
+            var rows = CommandRegistry.Default().BindableDefs();
+            Assert.Equal("win+space", rows.Single(
+                r => r.Slug == "router-palette").Display);
+            Assert.Equal("win+alt", rows.Single(
+                r => r.Slug == "router-prompt").Display);
             // known windows chord: note names the conflict and
-            // the fallback; win+p is project/display
-            Assert.Contains("project/display",
-                Keybinds.KnownWindowsCombo(
-                    router.Modifiers, router.VirtualKey));
+            // the fallback
             Assert.Contains("input-language",
                 Keybinds.KnownWindowsCombo(
+                    router.Modifiers, router.VirtualKey));
+            Assert.Contains("ctrl+alt+win+c",
+                Keybinds.KnownWindowsCombo(
+                    router.Modifiers, router.VirtualKey));
+            Assert.Contains("modifier-only",
+                Keybinds.KnownWindowsCombo(
                     prompt.Modifiers, prompt.VirtualKey));
+            // win+p is no longer a default, but remains a
+            // parseable override with its known-combo note
+            Assert.DoesNotContain(Keybinds.Defaults,
+                b => b.Display == "win+p");
             Assert.True(Keybinds.TryParse("super+p",
                 out var mods, out var vk, out var display));
             Assert.Equal("win+p", display);
-            Assert.Contains("palette chord",
+            Assert.Contains("project/display",
                 Keybinds.KnownWindowsCombo(mods, vk));
             Assert.Null(Keybinds.KnownWindowsCombo(
                 HotkeyModifiers.Ctrl | HotkeyModifiers.Win, 0x50));
+            // palette surface shows router chord + fallback;
+            // prompt surface shows win+alt
+            var entries = CommandRegistry.Default().Search("",
+                Keybinds.Resolve(null).Binds);
+            var palette = entries.Single(
+                e => e.Command.Id == "hub.palette");
+            Assert.Contains("win+space", palette.KeybindDisplay);
+            Assert.Contains("ctrl+alt+win+c",
+                palette.KeybindDisplay);
+            // hub.prompt is manifest-generated at runtime; its
+            // bind joins by action "prompt" the same way
+            Assert.Equal("win+alt", Keybinds.Resolve(null).Binds
+                .Single(b => b.Action == "prompt").Display);
+        }
+
+        [Fact]
+        public void RouterOverridesPreservedAcrossDefaultChange()
+        {
+            // saved ini overrides keep exact meaning when
+            // defaults move: an oz who bound win+p palette /
+            // win+space prompt yesterday keeps both today
+            var resolved = Keybinds.Resolve(
+                new Dictionary<string, string>
+                {
+                    ["router-palette"] = "win+p",
+                    ["router-prompt"] = "win+space",
+                    ["sem-palette"] = "ctrl+alt+c",
+                });
+            Assert.Empty(resolved.Errors);
+            Assert.Equal("win+p", resolved.Binds.Single(
+                b => b.Slug == "router-palette").Display);
+            Assert.Equal("win+space", resolved.Binds.Single(
+                b => b.Slug == "router-prompt").Display);
+            Assert.Equal("ctrl+alt+c", resolved.Binds.Single(
+                b => b.Slug == "sem-palette").Display);
         }
     }
 }
