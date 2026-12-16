@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -10,6 +11,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using Microsoft.Win32;
 using Laplaya.Core.Hub;
 using LaplayaWpf.Services;
 
@@ -41,6 +43,29 @@ namespace LaplayaWpf.Windows
         private bool _loginBusy;
         private string _dividerBeforeId = "";
         private string _connectionText = "not connected";
+        // parity state (dec 16): archive pager, ansi mode,
+        // staged uploads, slash popup, search, local rows
+        private readonly ArchivePager _pager =
+            new ArchivePager();
+        private bool _ansiInline;
+        private bool _prefsLoaded;
+        private bool _describeImages;
+        private bool _preserveFilename;
+        private readonly List<string> _staged =
+            new List<string>();
+        private bool _sendBusy;
+        private string? _slashDismissedFor;
+        private List<SlashCommand> _slashItems =
+            new List<SlashCommand>();
+        private int _slashIndex;
+        private bool _slashOpen;
+        private string? _mentionNick;
+        private readonly List<UIElement> _localRows =
+            new List<UIElement>();
+        private List<IrcMessage>? _contextMessages;
+        private string _searchQuery = "";
+        private double? _searchBeforeTs;
+        private bool _searchLoading;
 
         private sealed class ConvRow : INotifyPropertyChanged
         {
@@ -134,7 +159,57 @@ namespace LaplayaWpf.Windows
                 e.Cancel = true;
                 HidePanel();
             };
+            ConvList.ContextMenu = BuildConvMenu();
+            UsersList.MouseDoubleClick += (_, _) =>
+            {
+                if (UsersList.SelectedItem is string u)
+                    OpenDm(StripPrefix(u));
+            };
+            _ = LoadPrefsAsync();
             RefreshStatus();
+        }
+
+        private async Task LoadPrefsAsync()
+        {
+            try
+            {
+                var v = await _services.Ini
+                    .SectionValuesAsync("bouncer");
+                string Get(string k) =>
+                    v.TryGetValue(k, out var x) ? x.Trim() : "";
+                _ = Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    _ansiInline = Get("ansi_inline") == "1";
+                    _describeImages =
+                        Get("describe_images") == "1";
+                    _preserveFilename =
+                        Get("preserve_filename") == "1";
+                    AnsiInlineCheck.IsChecked = _ansiInline;
+                    _prefsLoaded = true;
+                    RebuildMessages(scrollToBottom: false);
+                }));
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error("irc prefs", ex);
+                _prefsLoaded = true;
+            }
+        }
+
+        private void SavePref(string key, bool on)
+        {
+            if (!_prefsLoaded) return;
+            _ = _services.Ini.SetAsync("bouncer", key,
+                on ? "1" : "0");
+        }
+
+        private void AnsiInline_Changed(object sender,
+            RoutedEventArgs e)
+        {
+            _ansiInline = AnsiInlineCheck.IsChecked == true;
+            SavePref("ansi_inline", _ansiInline);
+            if (_prefsLoaded)
+                RebuildMessages(scrollToBottom: false);
         }
 
         // ---- show / hide / slide ----
@@ -420,14 +495,14 @@ namespace LaplayaWpf.Windows
             TopicText.Text = sel == null
                 ? "pick a conversation"
                 : sel.DisplayName +
-                  (sel.Topic != "" ? " — " + sel.Topic : "") +
+                  (sel.Topic != ""
+                      ? " — " + IrcFormat.PlainText(sel.Topic)
+                      : "") +
                   (sel.Users > 0
                       ? " · " + sel.Users + " users" : "");
             PartBtn.Visibility = sel != null && !sel.Dm
                 ? Visibility.Visible : Visibility.Collapsed;
-            OlderBtn.Visibility = sel != null &&
-                _state.MessagesFor(sel.Id).Count > 0
-                ? Visibility.Visible : Visibility.Collapsed;
+            RefreshArchiveBar();
         }
 
         private void ConvList_SelectionChanged(object sender,
@@ -454,6 +529,12 @@ namespace LaplayaWpf.Windows
                     _dividerBeforeId =
                         chat[chat.Count - unread].Id;
             }
+            _pager.Reset();
+            _contextMessages = null;
+            _localRows.Clear();
+            _staged.Clear();
+            RenderStaged();
+            _mentionNick = null;
             var marker = _state.Select(id);
             if (marker != "") _client.MarkRead(id, marker);
             RefreshConversations();
@@ -485,6 +566,8 @@ namespace LaplayaWpf.Windows
                 return;
             }
             _state.LoadMessages(conversation, msgs);
+            if (conversation == _state.SelectedId)
+                foreach (var m in msgs) _pager.NoteRendered(m.Ts);
             if (conversation == _state.SelectedId)
             {
                 RebuildMessages();
@@ -519,45 +602,101 @@ namespace LaplayaWpf.Windows
                 ? "users (" + users.Count + ")" : "users";
         }
 
-        private async void OlderBtn_Click(object sender,
-            RoutedEventArgs e)
+        private void RefreshArchiveBar()
+        {
+            bool has = _state.SelectedId != "" &&
+                (_contextMessages != null ||
+                 _state.MessagesFor(_state.SelectedId)
+                     .Count > 0);
+            ArchiveBar.Visibility = has
+                ? Visibility.Visible : Visibility.Collapsed;
+            OlderBtn.Visibility = _pager.BarIsButton
+                ? Visibility.Visible : Visibility.Collapsed;
+            OlderBtn.Content = _pager.BarText;
+            ArchiveNote.Visibility = _pager.BarIsButton
+                ? Visibility.Collapsed : Visibility.Visible;
+            ArchiveNote.Text = _pager.BarText;
+            BackToLiveBtn.Visibility = _pager.Context
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void OlderBtn_Click(object sender,
+            RoutedEventArgs e) => _ = LoadOlderAsync(0);
+
+        // lazy older paging (oz dec 16, web loadOlder):
+        // near-top scroll auto-fetches, button is the
+        // reliable affordance, one fetch in flight,
+        // position preserved, all-duplicate pages chain
+        // (capped in core), beginning marker at the end
+        private async Task LoadOlderAsync(int chain)
         {
             var id = _state.SelectedId;
-            var msgs = _state.MessagesFor(id);
-            if (id == "" || msgs.Count == 0) return;
-            OlderBtn.IsEnabled = false;
-            try
+            if (id == "" || !_pager.TryBeginLoad()) return;
+            RefreshArchiveBar();
+            var before = _pager.CursorTs ??
+                _state.MessagesFor(id).FirstOrDefault()?.Ts;
+            if (before == null)
             {
-                var before = msgs[0].Ts;
-                var (older, hasMore, error) =
-                    await _client.HistoryAsync(id, before);
-                if (older == null)
-                {
-                    SendStatusText.Text =
-                        "history failed: " + error;
-                    return;
-                }
-                var extentBefore = MsgScroll.ExtentHeight;
-                var offsetBefore = MsgScroll.VerticalOffset;
-                _state.LoadMessages(id, older);
-                RebuildMessages(scrollToBottom: false);
-                // keep the reading position: shift by the
-                // height the prepended page added
-                _ = Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    var delta = MsgScroll.ExtentHeight -
-                        extentBefore;
-                    MsgScroll.ScrollToVerticalOffset(
-                        offsetBefore + Math.Max(0, delta));
-                }), System.Windows.Threading
-                    .DispatcherPriority.Loaded);
-                OlderBtn.Visibility = hasMore
-                    ? Visibility.Visible : Visibility.Collapsed;
-                if (older.Count == 0)
-                    SendStatusText.Text =
-                        "no older history in the archive";
+                _pager.LoadFailed(unavailable: false);
+                RefreshArchiveBar();
+                return;
             }
-            finally { OlderBtn.IsEnabled = true; }
+            var (older, hasMore, error) =
+                await _client.HistoryAsync(id, before.Value);
+            if (id != _state.SelectedId) return;
+            if (older == null)
+            {
+                _pager.LoadFailed(
+                    error.Contains("503") ||
+                    error.Contains("unavailable"));
+                SendStatusText.Text =
+                    "history failed: " + error;
+                RefreshArchiveBar();
+                return;
+            }
+            var extentBefore = MsgScroll.ExtentHeight;
+            var offsetBefore = MsgScroll.VerticalOffset;
+            int added;
+            if (_contextMessages != null)
+            {
+                var ids = new HashSet<string>(
+                    _contextMessages.Select(m => m.Id));
+                var fresh = older.Where(
+                    m => !ids.Contains(m.Id)).ToList();
+                _contextMessages.InsertRange(0, fresh);
+                added = fresh.Count;
+            }
+            else
+            {
+                added = _state.LoadMessages(id, older);
+            }
+            RebuildMessages(scrollToBottom: false);
+            _ = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                var delta = MsgScroll.ExtentHeight -
+                    extentBefore;
+                MsgScroll.ScrollToVerticalOffset(
+                    offsetBefore + Math.Max(0, delta));
+            }), System.Windows.Threading
+                .DispatcherPriority.Loaded);
+            bool chainMore = _pager.PageLanded(older.Count,
+                added, hasMore,
+                older.Count > 0 ? older.Min(m => m.Ts)
+                    : (double?)null, chain);
+            RefreshArchiveBar();
+            if (chainMore) await LoadOlderAsync(chain + 1);
+        }
+
+        private void BackToLiveBtn_Click(object sender,
+            RoutedEventArgs e)
+        {
+            // web backToLive: full recent reload
+            _pager.Context = false;
+            _contextMessages = null;
+            _recentLoaded.Remove(_state.SelectedId);
+            RebuildMessages();
+            _ = LoadRecentAsync(_state.SelectedId);
+            RefreshArchiveBar();
         }
 
         // ---- messages rendering ----
@@ -567,8 +706,23 @@ namespace LaplayaWpf.Windows
         {
             MsgPanel.Children.Clear();
             _renderedIds.Clear();
-            AppendNewMessages();
+            if (_contextMessages != null)
+            {
+                foreach (var m in _contextMessages)
+                {
+                    if (!m.IsDisplayable) continue;
+                    MsgPanel.Children.Add(MessageRow(m));
+                    if (m.Id != "") _renderedIds.Add(m.Id);
+                }
+            }
+            else
+            {
+                AppendNewMessages();
+            }
+            foreach (var row in _localRows)
+                MsgPanel.Children.Add(row);
             RenderPending();
+            RefreshArchiveBar();
             if (scrollToBottom)
             {
                 _stickToBottom = true;
@@ -578,6 +732,7 @@ namespace LaplayaWpf.Windows
 
         private void AppendNewMessages()
         {
+            if (_contextMessages != null) return;
             var msgs = _state.MessagesFor(_state.SelectedId);
             bool appended = false;
             foreach (var m in msgs)
@@ -611,10 +766,18 @@ namespace LaplayaWpf.Windows
                     Foreground = p.State == "failed"
                         ? (Brush)FindResource("Pink")
                         : (Brush)FindResource("Muted"),
-                    Text = (p.State == "failed"
-                        ? "✗ failed (" + p.Error + "): "
-                        : "… " + p.State + ": ") + p.Text,
                 };
+                tb.Inlines.Add(
+                    new System.Windows.Documents.Run(
+                        p.State == "failed"
+                            ? "✗ failed (" + p.Error + "): "
+                            : "… " + p.State + ": "));
+                IrcTextRenderer.AppendFormatted(tb, p.Text,
+                    linkify: true,
+                    p.State == "failed"
+                        ? (Brush)FindResource("Pink")
+                        : (Brush)FindResource("Muted"),
+                    BgBrush());
                 PendingPanel.Children.Add(tb);
             }
             if (_stickToBottom) ScrollToBottomSoon();
@@ -630,6 +793,17 @@ namespace LaplayaWpf.Windows
             Margin = new Thickness(0, 6, 0, 6),
         };
 
+        private Brush InkBrush() =>
+            (Brush)FindResource("Ink");
+        private Brush BgBrush() =>
+            (Brush)FindResource("Bg");
+
+        // formatted row (web renderMessage parity): time,
+        // prefix+nick colored, body through the irc parser
+        // with per-segment linkify; action = "* nick text"
+        // one line; art = summary link to popout, or inline
+        // colored rows when ansi-inline toggle is on;
+        // click a chat row to mention its author
         private UIElement MessageRow(IrcMessage m)
         {
             var tb = new TextBlock
@@ -639,50 +813,258 @@ namespace LaplayaWpf.Windows
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 1, 0, 1),
             };
-            tb.Inlines.Add(new Run(m.TimeText + " ")
+            tb.Inlines.Add(new System.Windows.Documents.Run(
+                m.TimeText + " ")
             {
                 Foreground = (Brush)FindResource("Muted"),
             });
-            if (m.IsChat && m.Type != "action")
+            var artLines = IrcFormat.SanitizeArtLines(
+                m.ArtLines);
+            bool isArt = m.IsArt && artLines.Count > 0;
+            if (m.Type == "action")
             {
-                tb.Inlines.Add(new Run(
-                    (m.Prefix + m.Nick) + " ")
+                tb.Inlines.Add(
+                    new System.Windows.Documents.Run(
+                        "* " + m.Prefix + m.Nick + " ")
+                    { Foreground = InkBrush() });
+                IrcTextRenderer.AppendFormatted(tb, m.Text,
+                    linkify: true, InkBrush(), BgBrush());
+            }
+            else if (m.IsChat)
+            {
+                tb.Inlines.Add(
+                    new System.Windows.Documents.Run(
+                        (m.Prefix + m.Nick) + " ")
+                    {
+                        Foreground =
+                            NickBrushes[m.NickColorSlot],
+                        FontWeight = FontWeights.Bold,
+                    });
+                if (isArt && !_ansiInline)
                 {
-                    Foreground =
-                        NickBrushes[m.NickColorSlot],
-                    FontWeight = FontWeights.Bold,
-                });
-                tb.Inlines.Add(new Run(m.DisplayText())
+                    var link = new System.Windows.Documents
+                        .Hyperlink();
+                    var inner = new TextBlock
+                    {
+                        FontFamily = MonoFont(),
+                        FontSize = 12,
+                    };
+                    IrcTextRenderer.AppendFormatted(inner,
+                        m.Text, linkify: false,
+                        InkBrush(), BgBrush());
+                    foreach (var inline in inner.Inlines
+                                 .ToList())
+                    {
+                        inner.Inlines.Remove(inline);
+                        link.Inlines.Add(inline);
+                    }
+                    link.ToolTip = "view ansi art";
+                    link.Click += (_, _) =>
+                        new AnsiViewerWindow(artLines)
+                            .Show();
+                    tb.Inlines.Add(link);
+                }
+                else
                 {
-                    Foreground = (Brush)FindResource("Ink"),
-                });
+                    IrcTextRenderer.AppendFormatted(tb,
+                        m.Text, linkify: !isArt,
+                        InkBrush(), BgBrush());
+                }
             }
             else
             {
-                tb.Inlines.Add(new Run(m.DisplayText())
+                // system rows compose in core; text may
+                // still carry codes (topic/mode) -- parse
+                // the composed line so digits never leak
+                var composed = m.DisplayText();
+                var muted = (Brush)FindResource("Muted");
+                var holder = new TextBlock
                 {
-                    Foreground = m.IsSystem
-                        ? (Brush)FindResource("Muted")
-                        : (Brush)FindResource("Ink"),
-                    FontStyle = m.IsSystem
-                        ? FontStyles.Italic : FontStyles.Normal,
-                });
+                    FontFamily = MonoFont(), FontSize = 12,
+                    FontStyle = FontStyles.Italic,
+                };
+                IrcTextRenderer.AppendFormatted(holder,
+                    composed, linkify: false, muted,
+                    BgBrush());
+                foreach (var inline in holder.Inlines
+                             .ToList())
+                {
+                    holder.Inlines.Remove(inline);
+                    inline.FontStyle = FontStyles.Italic;
+                    tb.Inlines.Add(inline);
+                }
             }
-            if (m.IsArt && m.ArtLines.Count > 0)
+            UIElement row = tb;
+            if (isArt && _ansiInline)
             {
                 var panel = new StackPanel();
                 panel.Children.Add(tb);
-                panel.Children.Add(new TextBlock
+                var art = new TextBlock
                 {
-                    Text = string.Join("\n", m.ArtLines),
                     FontFamily = MonoFont(),
                     FontSize = 11,
-                    Foreground = (Brush)FindResource("Ink"),
+                    Background = Brushes.Black,
+                    Foreground = Brushes.White,
+                    Padding = new Thickness(6, 4, 6, 4),
                     TextWrapping = TextWrapping.NoWrap,
+                };
+                for (int i = 0; i < artLines.Count; i++)
+                {
+                    if (i > 0)
+                        art.Inlines.Add(
+                            new System.Windows.Documents
+                                .LineBreak());
+                    IrcTextRenderer.AppendFormatted(art,
+                        artLines[i], linkify: false,
+                        Brushes.White, Brushes.Black);
+                }
+                panel.Children.Add(new ScrollViewer
+                {
+                    Content = art,
+                    HorizontalScrollBarVisibility =
+                        ScrollBarVisibility.Auto,
+                    VerticalScrollBarVisibility =
+                        ScrollBarVisibility.Disabled,
+                    Background = Brushes.Black,
                 });
-                return panel;
+                row = panel;
             }
-            return tb;
+            // mention on click (web tap-to-mention), msg
+            // context menu; links keep their own clicks
+            if (m.IsChat && !m.Echo && m.Nick != "" &&
+                m.Nick != (_state.Status?.Nick ?? ""))
+            {
+                var nick = m.Nick;
+                tb.MouseLeftButtonUp += (_, e) =>
+                {
+                    if (e.OriginalSource is
+                        System.Windows.Documents.Hyperlink)
+                        return;
+                    SetMention(nick);
+                };
+                tb.ContextMenu = BuildMsgMenu(m);
+                tb.Cursor = Cursors.Hand;
+            }
+            return row;
+        }
+
+        private static string StripPrefix(string display) =>
+            display.TrimStart('@', '+', '%', '&', '~');
+
+        private void SetMention(string nick)
+        {
+            var sel = _state.Selected;
+            if (sel == null || sel.Dm) return;
+            var body = Composer.Text;
+            if (_mentionNick != null &&
+                body.StartsWith(_mentionNick + ": "))
+                body = body.Substring(
+                    _mentionNick.Length + 2);
+            else
+                body = System.Text.RegularExpressions.Regex
+                    .Replace(body, @"^[^\s:]+:\s?", "");
+            if (body.TrimStart().StartsWith("/")) return;
+            _mentionNick = nick;
+            Composer.Text = nick + ": " + body;
+            Composer.Focus();
+            Composer.CaretIndex = Composer.Text.Length;
+        }
+
+        private ContextMenu BuildMsgMenu(IrcMessage m)
+        {
+            var menu = new ContextMenu();
+            var mention = new MenuItem
+            { Header = "mention " + m.Nick };
+            mention.Click += (_, _) => SetMention(m.Nick);
+            var dm = new MenuItem
+            { Header = "message " + m.Nick };
+            dm.Click += (_, _) => OpenDm(m.Nick);
+            var copy = new MenuItem
+            { Header = "copy text" };
+            copy.Click += (_, _) =>
+            {
+                try
+                {
+                    Clipboard.SetText(
+                        IrcFormat.PlainText(m.Text));
+                }
+                catch { }
+            };
+            menu.Items.Add(mention);
+            menu.Items.Add(dm);
+            menu.Items.Add(copy);
+            return menu;
+        }
+
+        private ContextMenu BuildConvMenu()
+        {
+            var menu = new ContextMenu();
+            var part = new MenuItem
+            { Header = "part / close" };
+            part.Click += (_, _) => _ = PartSelectedAsync();
+            var copy = new MenuItem { Header = "copy name" };
+            copy.Click += (_, _) =>
+            {
+                var sel = _state.Selected;
+                if (sel == null) return;
+                try
+                {
+                    Clipboard.SetText(sel.DisplayName);
+                }
+                catch { }
+            };
+            menu.Items.Add(part);
+            menu.Items.Add(copy);
+            return menu;
+        }
+
+        private void OpenDm(string nick)
+        {
+            var server = _state.Selected?.Server ??
+                _state.Status?.Server ?? "";
+            var user = _state.OwnUser != ""
+                ? _state.OwnUser : "oz";
+            if (server == "")
+            {
+                SendStatusText.Text =
+                    "not connected yet";
+                return;
+            }
+            var id = IrcWire.ConversationId(user, server,
+                nick);
+            // dm may not be listed yet; select anyway --
+            // recent load + live events populate it, and
+            // visible-conversations keeps selected shown
+            // once the daemon lists it
+            SelectConversation(id, focusComposer: true);
+        }
+
+        private void AddLocalRow(string text, bool dimmed)
+        {
+            var tb = new TextBlock
+            {
+                FontFamily = MonoFont(),
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 1, 0, 1),
+                Foreground = dimmed
+                    ? (Brush)FindResource("Muted")
+                    : InkBrush(),
+                FontStyle = dimmed
+                    ? FontStyles.Italic : FontStyles.Normal,
+            };
+            tb.Inlines.Add(new System.Windows.Documents.Run(
+                DateTime.Now.ToString("HH:mm") + " ")
+            {
+                Foreground = (Brush)FindResource("Muted"),
+            });
+            IrcTextRenderer.AppendFormatted(tb, text,
+                linkify: false,
+                dimmed ? (Brush)FindResource("Muted")
+                    : InkBrush(), BgBrush());
+            _localRows.Add(tb);
+            MsgPanel.Children.Add(tb);
+            if (_stickToBottom) ScrollToBottomSoon();
         }
 
         private FontFamily MonoFont() =>
@@ -707,6 +1089,9 @@ namespace LaplayaWpf.Windows
                 MsgScroll.ScrollableHeight - 40;
             if (_stickToBottom)
                 NewMsgBtn.Visibility = Visibility.Collapsed;
+            if (_pager.OnScroll(MsgScroll.VerticalOffset) &&
+                _state.SelectedId != "")
+                _ = LoadOlderAsync(0);
         }
 
         private void NewMsgBtn_Click(object sender,
@@ -718,9 +1103,111 @@ namespace LaplayaWpf.Windows
 
         // ---- composer / join / part ----
 
+        private void Composer_TextChanged(object sender,
+            TextChangedEventArgs e)
+        {
+            if (_mentionNick != null &&
+                !Composer.Text.StartsWith(
+                    _mentionNick + ": "))
+                _mentionNick = null;
+            UpdateSlashPopup();
+        }
+
+        private void UpdateSlashPopup()
+        {
+            if (_slashDismissedFor != null &&
+                Composer.Text != _slashDismissedFor)
+                _slashDismissedFor = null;
+            var (open, items) = Slash.PopupState(
+                Composer.Text, _slashDismissedFor);
+            _slashOpen = open;
+            _slashItems = items;
+            _slashIndex = 0;
+            RenderSlashPopup();
+        }
+
+        private void RenderSlashPopup()
+        {
+            SlashItems.Children.Clear();
+            for (int i = 0; i < _slashItems.Count; i++)
+            {
+                var cmd = _slashItems[i];
+                var row = new Button
+                {
+                    Style = (Style)FindResource(
+                        i == _slashIndex
+                            ? "PrimaryButton" : "ChipButton"),
+                    HorizontalContentAlignment =
+                        HorizontalAlignment.Left,
+                    Margin = new Thickness(2),
+                    Content = cmd.Usage + "  —  " +
+                              cmd.Description,
+                };
+                var picked = cmd;
+                row.Click += (_, _) =>
+                    AcceptSlashCommand(picked);
+                SlashItems.Children.Add(row);
+            }
+            SlashPopup.Visibility = _slashOpen
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void AcceptSlashCommand(SlashCommand cmd)
+        {
+            _mentionNick = null;
+            Composer.Text = "/" + cmd.Name + " ";
+            _slashDismissedFor = null;
+            _slashOpen = false;
+            RenderSlashPopup();
+            Composer.Focus();
+            Composer.CaretIndex = Composer.Text.Length;
+        }
+
         private void Composer_PreviewKeyDown(object sender,
             KeyEventArgs e)
         {
+            // paste files (web paste parity): ctrl+v with
+            // files/image on clipboard stages them; plain
+            // text paste untouched
+            if (e.Key == Key.V &&
+                (Keyboard.Modifiers &
+                 ModifierKeys.Control) != 0 &&
+                TryPasteFiles())
+            {
+                e.Handled = true;
+                return;
+            }
+            if (_slashOpen && _slashItems.Count > 0)
+            {
+                if (e.Key == Key.Down || e.Key == Key.Up)
+                {
+                    int step = e.Key == Key.Down ? 1 : -1;
+                    _slashIndex = (_slashIndex + step +
+                        _slashItems.Count) %
+                        _slashItems.Count;
+                    RenderSlashPopup();
+                    e.Handled = true;
+                    return;
+                }
+                if ((e.Key == Key.Enter &&
+                     Keyboard.Modifiers !=
+                         ModifierKeys.Shift) ||
+                    e.Key == Key.Tab)
+                {
+                    AcceptSlashCommand(
+                        _slashItems[_slashIndex]);
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.Escape)
+                {
+                    _slashDismissedFor = Composer.Text;
+                    _slashOpen = false;
+                    RenderSlashPopup();
+                    e.Handled = true;
+                    return;
+                }
+            }
             if (e.Key == Key.Enter &&
                 Keyboard.Modifiers != ModifierKeys.Shift)
             {
@@ -732,31 +1219,418 @@ namespace LaplayaWpf.Windows
         private void SendBtn_Click(object sender,
             RoutedEventArgs e) => _ = SendComposerAsync();
 
+        // web submit handler parity: staged files upload
+        // first (links sent as messages), then text/command;
+        // slash single-line only, dimmed » echo for commands,
+        // /me action, /msg opens dm, /join switches,
+        // /part parts or closes dm, control commands via
+        // control envelope, other slash via message path
         private async Task SendComposerAsync()
         {
-            var text = Composer.Text.Trim();
+            if (_sendBusy) return;
+            var raw = Composer.Text.Trim();
             var conversation = _state.SelectedId;
-            if (text == "" || conversation == "")
+            if (conversation == "" && _staged.Count == 0)
             {
-                if (conversation == "")
-                    SendStatusText.Text =
-                        "pick a conversation first";
+                SendStatusText.Text =
+                    "pick a conversation first";
                 return;
             }
+            if (raw == "" && _staged.Count == 0) return;
             Composer.Text = "";
-            var clientId = Guid.NewGuid().ToString("N");
-            _state.AddPending(clientId, conversation, text);
-            RenderPending();
-            SendStatusText.Text = "";
-            var error = await _client.SendMessageAsync(
-                clientId, conversation, text);
-            if (error != "")
+            _slashOpen = false;
+            RenderSlashPopup();
+            var mention = _mentionNick;
+            _mentionNick = null;
+            var body = mention != null &&
+                       raw.StartsWith(mention + ": ")
+                ? raw.Substring(mention.Length + 2) : raw;
+            _sendBusy = true;
+            try
             {
-                _state.FailPending(clientId, error);
-                RenderPending();
-                SendStatusText.Text = error;
+                if (_staged.Count > 0)
+                    await UploadStagedAsync(conversation);
+                if (raw == "") return;
+                var c = Slash.Classify(body);
+                switch (c.Kind)
+                {
+                    case Slash.SendKind.UsageError:
+                        if (c.Text != "")
+                            SendStatusText.Text = c.Text;
+                        return;
+                    case Slash.SendKind.Join:
+                        JoinBox.Text = c.Arg;
+                        await JoinAsync();
+                        return;
+                    case Slash.SendKind.Msg:
+                    {
+                        OpenDm(c.Arg);
+                        var dmId = _state.SelectedId;
+                        await SendTextAsync(dmId, c.Text,
+                            "message");
+                        return;
+                    }
+                    case Slash.SendKind.Part:
+                    {
+                        var target = c.Arg;
+                        if (target == "" ||
+                            target == _state.Selected
+                                ?.DisplayName)
+                        {
+                            await PartSelectedAsync();
+                        }
+                        else if (target.StartsWith("#") ||
+                                 target.StartsWith("&"))
+                        {
+                            var server = _state.Selected
+                                    ?.Server ??
+                                _state.Status?.Server ?? "";
+                            var user = _state.OwnUser != ""
+                                ? _state.OwnUser : "oz";
+                            var id = IrcWire.ConversationId(
+                                user, server, target);
+                            var err = await _client
+                                .PartAsync(id);
+                            SendStatusText.Text = err != ""
+                                ? err : "parted " + target;
+                            await RefreshConversationListAsync();
+                        }
+                        else
+                        {
+                            // /part <nick> closes the dm
+                            // view locally (no irc traffic)
+                            AddLocalRow(
+                                "» /part " + target, true);
+                            SendStatusText.Text =
+                                "closed dm " + target;
+                        }
+                        return;
+                    }
+                    case Slash.SendKind.TopicShow:
+                        AddLocalRow("» " + body, true);
+                        AddLocalRow("topic: " +
+                            (_state.Selected?.Topic is
+                                 { Length: > 0 } t
+                                ? IrcFormat.PlainText(t)
+                                : "(no topic set)"), true);
+                        return;
+                    case Slash.SendKind.Control:
+                    {
+                        var clientId = Guid.NewGuid()
+                            .ToString("N");
+                        var err = await _client
+                            .SendControlAsync(clientId,
+                                conversation, c.Arg, c.Text,
+                                body);
+                        if (err == "")
+                            AddLocalRow("» " + body, true);
+                        else SendStatusText.Text = err;
+                        return;
+                    }
+                    case Slash.SendKind.LiteralSlash:
+                        await SendTextAsync(conversation,
+                            c.Text, "message");
+                        return;
+                    case Slash.SendKind.CommandEcho:
+                    {
+                        var clientId = Guid.NewGuid()
+                            .ToString("N");
+                        var err = await _client
+                            .SendMessageAsync(clientId,
+                                conversation, c.Text);
+                        if (err == "")
+                            AddLocalRow("» " + body, true);
+                        else SendStatusText.Text = err;
+                        return;
+                    }
+                    default:
+                        // plain message keeps mention;
+                        // /me text is mention-stripped
+                        await SendTextAsync(conversation,
+                            c.MessageKind == "action"
+                                ? c.Text : raw,
+                            c.MessageKind);
+                        return;
+                }
             }
+            finally
+            {
+                _sendBusy = false;
+                Composer.Focus();
+            }
+        }
+
+        private async Task SendTextAsync(
+            string conversation, string text, string kind)
+        {
+            var lines = text.Split('\n')
+                .Select(l => l.Trim())
+                .Where(l => l != "").ToList();
+            foreach (var line in lines)
+            {
+                var sendText = kind == "action"
+                    ? "/me " + line : line;
+                var clientId = Guid.NewGuid().ToString("N");
+                _state.AddPending(clientId, conversation,
+                    sendText);
+                RenderPending();
+                var error = await _client.SendMessageAsync(
+                    clientId, conversation, sendText);
+                if (error != "")
+                {
+                    _state.FailPending(clientId, error);
+                    RenderPending();
+                    SendStatusText.Text = error;
+                }
+            }
+            SendStatusText.Text = "";
+        }
+
+        // ---- uploads (picker / drag-drop / paste) ----
+
+        private void AttachBtn_Click(object sender,
+            RoutedEventArgs e)
+        {
+            var dlg = new OpenFileDialog
+            {
+                Multiselect = true,
+                Title = "attach files",
+                Filter = "images/audio/video/text/json|" +
+                    "*.jpg;*.jpeg;*.png;*.webp;*.gif;*.heic;" +
+                    "*.mp3;*.wav;*.ogg;*.m4a;*.flac;*.wma;" +
+                    "*.mp4;*.webm;*.mov;*.mkv;*.txt;*.json|" +
+                    "all files|*.*",
+            };
+            if (dlg.ShowDialog(this) == true)
+                StageFiles(dlg.FileNames);
+        }
+
+        private void Root_DragOver(object sender,
+            DragEventArgs e)
+        {
+            e.Effects = e.Data.GetDataPresent(
+                DataFormats.FileDrop)
+                ? DragDropEffects.Copy
+                : DragDropEffects.None;
+            e.Handled = true;
+        }
+
+        private void Root_DragLeave(object sender,
+            DragEventArgs e) { }
+
+        private void Root_Drop(object sender,
+            DragEventArgs e)
+        {
+            if (e.Data.GetData(DataFormats.FileDrop) is
+                string[] files)
+                StageFiles(files);
+            e.Handled = true;
+        }
+
+        private bool TryPasteFiles()
+        {
+            try
+            {
+                if (Clipboard.ContainsFileDropList())
+                {
+                    var files = Clipboard
+                        .GetFileDropList()
+                        .Cast<string>().ToArray();
+                    if (files.Length > 0)
+                    {
+                        StageFiles(files);
+                        return true;
+                    }
+                }
+                if (Clipboard.ContainsImage())
+                {
+                    var img = Clipboard.GetImage();
+                    if (img == null) return false;
+                    var path = Path.Combine(
+                        Path.GetTempPath(),
+                        "la-irc-paste-" +
+                        DateTime.Now.ToString(
+                            "yyyyMMdd-HHmmss") + ".png");
+                    using (var fs = File.Create(path))
+                    {
+                        var enc = new System.Windows.Media
+                            .Imaging.PngBitmapEncoder();
+                        enc.Frames.Add(System.Windows.Media
+                            .Imaging.BitmapFrame.Create(img));
+                        enc.Save(fs);
+                    }
+                    StageFiles(new[] { path });
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error("irc paste", ex);
+            }
+            return false;
+        }
+
+        private void StageFiles(IEnumerable<string> paths)
+        {
+            foreach (var path in paths)
+            {
+                var name = Path.GetFileName(path);
+                long size = 0;
+                try { size = new FileInfo(path).Length; }
+                catch { }
+                var check = UploadRules.Check(name,
+                    UploadRules.ContentTypeFor(name), size);
+                if (check != "")
+                {
+                    SendStatusText.Text = "upload: " + check;
+                    continue;
+                }
+                _staged.Add(path);
+            }
+            RenderStaged();
             Composer.Focus();
+        }
+
+        private void RenderStaged()
+        {
+            StagedPanel.Children.Clear();
+            StagedPanel.Visibility = _staged.Count > 0
+                ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var path in _staged.ToList())
+            {
+                var row = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Margin = new Thickness(0, 2, 0, 2),
+                };
+                var kind = UploadRules.Classify(
+                    Path.GetFileName(path),
+                    UploadRules.ContentTypeFor(path));
+                if (kind == UploadRules.Kind.Image)
+                {
+                    try
+                    {
+                        row.Children.Add(new Image
+                        {
+                            Source = new System.Windows.Media
+                                .Imaging.BitmapImage(
+                                    new Uri(path)),
+                            Height = 44,
+                            Margin = new Thickness(0, 0, 8, 0),
+                        });
+                    }
+                    catch { /* preview is optional */ }
+                }
+                row.Children.Add(new TextBlock
+                {
+                    Text = (kind == UploadRules.Kind.Audio
+                            ? "♪ " : "") +
+                        Path.GetFileName(path),
+                    Style = (Style)FindResource("BaseText"),
+                    VerticalAlignment =
+                        VerticalAlignment.Center,
+                });
+                var x = new Button
+                {
+                    Content = "×",
+                    Style = (Style)FindResource(
+                        "ChipButton"),
+                    Margin = new Thickness(8, 0, 0, 0),
+                    ToolTip = "remove attachment",
+                };
+                var captured = path;
+                x.Click += (_, _) =>
+                {
+                    _staged.Remove(captured);
+                    RenderStaged();
+                };
+                row.Children.Add(x);
+                StagedPanel.Children.Add(row);
+            }
+            if (_staged.Count == 0) return;
+            var toggles = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Margin = new Thickness(0, 4, 0, 0),
+            };
+            if (_staged.Any(f => UploadRules.Classify(
+                    Path.GetFileName(f),
+                    UploadRules.ContentTypeFor(f)) ==
+                UploadRules.Kind.Image))
+            {
+                var describe = new CheckBox
+                {
+                    Content = "describe images",
+                    Style = (Style)FindResource(
+                        "DarkCheckBox"),
+                    IsChecked = _describeImages,
+                    Margin = new Thickness(0, 0, 14, 0),
+                };
+                describe.Checked += (_, _) =>
+                {
+                    _describeImages = true;
+                    SavePref("describe_images", true);
+                };
+                describe.Unchecked += (_, _) =>
+                {
+                    _describeImages = false;
+                    SavePref("describe_images", false);
+                };
+                toggles.Children.Add(describe);
+            }
+            var preserve = new CheckBox
+            {
+                Content = "preserve filename",
+                Style = (Style)FindResource("DarkCheckBox"),
+                IsChecked = _preserveFilename,
+            };
+            preserve.Checked += (_, _) =>
+            {
+                _preserveFilename = true;
+                SavePref("preserve_filename", true);
+            };
+            preserve.Unchecked += (_, _) =>
+            {
+                _preserveFilename = false;
+                SavePref("preserve_filename", false);
+            };
+            toggles.Children.Add(preserve);
+            StagedPanel.Children.Add(toggles);
+        }
+
+        private async Task UploadStagedAsync(
+            string conversation)
+        {
+            var staged = _staged.ToList();
+            _staged.Clear();
+            RenderStaged();
+            foreach (var path in staged)
+            {
+                var name = Path.GetFileName(path);
+                AddLocalRow("uploading " + name + "…", true);
+                var (text, error) = await _client.UploadAsync(
+                    path, _describeImages, _preserveFilename,
+                    phase =>
+                    {
+                        if (phase == "describing")
+                            Dispatcher.BeginInvoke(
+                                new Action(() =>
+                                    AddLocalRow(
+                                        "describing " + name +
+                                        "…", true)));
+                    });
+                if (text == null)
+                {
+                    SendStatusText.Text = error;
+                    AddLocalRow("upload failed: " + name,
+                        true);
+                    _staged.Add(path); // retry on next send
+                    RenderStaged();
+                    continue;
+                }
+                await SendTextAsync(conversation, text,
+                    "message");
+            }
         }
 
         private void JoinBox_KeyDown(object sender,
@@ -816,19 +1690,231 @@ namespace LaplayaWpf.Windows
         }
 
         private async void PartBtn_Click(object sender,
-            RoutedEventArgs e)
+            RoutedEventArgs e) => await PartSelectedAsync();
+
+        private async Task PartSelectedAsync()
         {
             var sel = _state.Selected;
-            if (sel == null || sel.Dm) return;
+            if (sel == null) return;
+            if (sel.Dm)
+            {
+                // closing a dm is local (web closeConversation)
+                AddLocalRow("» /part " + sel.DisplayName,
+                    true);
+                SendStatusText.Text =
+                    "closed dm " + sel.DisplayName;
+                return;
+            }
             var error = await _client.PartAsync(sel.Id);
             SendStatusText.Text = error != ""
                 ? error : "parted " + sel.DisplayName;
-            var (convs, _) = await _client.ConversationsAsync();
+            await RefreshConversationListAsync();
+        }
+
+        private async Task RefreshConversationListAsync()
+        {
+            var (convs, _) =
+                await _client.ConversationsAsync();
             if (convs != null)
             {
                 _state.SetConversations(convs);
                 RefreshConversations();
             }
+        }
+
+        // ---- search (web parity) ----
+
+        private void SearchBtn_Click(object sender,
+            RoutedEventArgs e)
+        {
+            SearchPanel.Visibility =
+                SearchPanel.Visibility == Visibility.Visible
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
+            if (SearchPanel.Visibility ==
+                Visibility.Visible)
+            {
+                SearchBox.Focus();
+                SearchBox.SelectAll();
+            }
+        }
+
+        private void SearchClose_Click(object sender,
+            RoutedEventArgs e) =>
+            SearchPanel.Visibility = Visibility.Collapsed;
+
+        private void SearchBox_KeyDown(object sender,
+            KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                _ = RunSearchAsync(more: false);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                SearchPanel.Visibility =
+                    Visibility.Collapsed;
+                e.Handled = true;
+            }
+        }
+
+        private void SearchGo_Click(object sender,
+            RoutedEventArgs e) =>
+            _ = RunSearchAsync(more: false);
+
+        private void SearchMore_Click(object sender,
+            RoutedEventArgs e) =>
+            _ = RunSearchAsync(more: true);
+
+        private async Task RunSearchAsync(bool more)
+        {
+            if (_searchLoading) return;
+            var q = more ? _searchQuery
+                : SearchBox.Text.Trim();
+            if (q == "")
+            {
+                SearchStatus.Text =
+                    "type something to search for.";
+                return;
+            }
+            if (!more)
+            {
+                _searchQuery = q;
+                _searchBeforeTs = null;
+                SearchResults.Children.Clear();
+                SearchMoreBtn.Visibility =
+                    Visibility.Collapsed;
+            }
+            _searchLoading = true;
+            SearchStatus.Text = "searching…";
+            try
+            {
+                var scope = SearchAllCheck.IsChecked == true
+                    ? null : _state.SelectedId;
+                var (results, hasMore, next, error) =
+                    await _client.SearchAsync(q, scope,
+                        more ? _searchBeforeTs : null);
+                if (results == null)
+                {
+                    SearchStatus.Text =
+                        error.Contains("503")
+                            ? "archive unavailable — " +
+                              "search needs the archive service."
+                            : "search failed: " + error;
+                    return;
+                }
+                foreach (var r in results)
+                    SearchResults.Children.Add(
+                        SearchResultRow(r, q));
+                if (results.Count > 0)
+                    _searchBeforeTs = next ??
+                        results.Min(m => m.Ts);
+                SearchMoreBtn.Visibility = hasMore
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+                int n = SearchResults.Children.Count;
+                SearchStatus.Text = n == 0
+                    ? "no matches."
+                    : n + (n == 1 ? " result" : " results") +
+                      (hasMore ? " — more below" : "");
+            }
+            finally { _searchLoading = false; }
+        }
+
+        private UIElement SearchResultRow(IrcMessage r,
+            string q)
+        {
+            var btn = new Button
+            {
+                Style = (Style)FindResource("ChipButton"),
+                HorizontalContentAlignment =
+                    HorizontalAlignment.Left,
+                Margin = new Thickness(0, 2, 0, 2),
+            };
+            var panel = new StackPanel();
+            panel.Children.Add(new TextBlock
+            {
+                Text = r.Channel + " · " + r.Nick + " · " +
+                    r.At.ToLocalTime()
+                        .ToString("MMM d HH:mm"),
+                Style = (Style)FindResource("MutedText"),
+                TextWrapping = TextWrapping.Wrap,
+            });
+            var body = new TextBlock
+            {
+                FontFamily = MonoFont(),
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+            };
+            foreach (var piece in IrcFormat.Snippet(
+                         r.Text, q))
+                IrcTextRenderer.AddPiece(body, piece.Segment,
+                    new IrcFormat.LinkPiece
+                    { Text = piece.Segment.Text },
+                    InkBrush(), BgBrush(),
+                    marked: piece.Marked);
+            panel.Children.Add(body);
+            btn.Content = panel;
+            btn.Click += (_, _) => _ = JumpToResultAsync(r);
+            return btn;
+        }
+
+        // tap a result: archive context around it, live
+        // appends held, back-to-live reloads (web parity)
+        private async Task JumpToResultAsync(IrcMessage r)
+        {
+            var conv = _state.VisibleConversations(true)
+                .FirstOrDefault(c =>
+                    c.DisplayName == r.Channel)?.Id ??
+                _state.SelectedId;
+            if (conv == "") return;
+            SearchPanel.Visibility = Visibility.Collapsed;
+            if (conv != _state.SelectedId)
+                SelectConversation(conv,
+                    focusComposer: false);
+            _pager.Context = true;
+            RefreshArchiveBar();
+            var (msgs, hasMore, error) =
+                await _client.HistoryAsync(conv, r.Ts + 1,
+                    limit: 50);
+            if (msgs == null)
+            {
+                _pager.Context = false;
+                SendStatusText.Text =
+                    "couldn't load that archive context: " +
+                    error;
+                RefreshArchiveBar();
+                return;
+            }
+            var context = msgs.OrderBy(m => m.Ts).ToList();
+            if (!context.Any(m => m.Id == r.Id))
+            {
+                context.Add(r);
+                context = context.OrderBy(m => m.Ts)
+                    .ToList();
+            }
+            _contextMessages = context;
+            _pager.Reset();
+            _pager.Context = true;
+            foreach (var m in context)
+                _pager.NoteRendered(m.Ts);
+            if (!hasMore)
+                _pager.PageLanded(context.Count,
+                    context.Count, false,
+                    context.Min(m => m.Ts), 0);
+            RebuildMessages(scrollToBottom: false);
+            RefreshArchiveBar();
+            // scroll target into view
+            int idx = context.FindIndex(m => m.Id == r.Id);
+            if (idx >= 0 && idx < MsgPanel.Children.Count)
+                _ = Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (MsgPanel.Children[idx] is
+                        FrameworkElement el)
+                        el.BringIntoView();
+                }), System.Windows.Threading
+                    .DispatcherPriority.Loaded);
         }
 
         // ---- status ----

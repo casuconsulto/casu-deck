@@ -76,6 +76,9 @@ namespace LaplayaWpf.Services
                 .ConfigureAwait(false);
             string Get(string key) =>
                 values.TryGetValue(key, out var v) ? v.Trim() : "";
+            var upUrl = Get("upload_token_url");
+            _uploadTokenUrl = upUrl != ""
+                ? upUrl : DefaultUploadTokenUrl;
             var baseUrl = Get("base_url");
             _baseUrl = baseUrl != ""
                 ? baseUrl.TrimEnd('/') : IrcWire.DefaultBaseUrl;
@@ -397,6 +400,147 @@ namespace LaplayaWpf.Services
             catch (Exception ex)
             {
                 return path + " failed: " + ex.Message;
+            }
+        }
+
+        // f32 control command (op/kick/topic/...): ws
+        // control envelope, rest /send slash fallback when
+        // ws is down (daemon intercepts either way, web
+        // sendCommand parity)
+        public async Task<string> SendControlAsync(
+            string clientId, string conversation,
+            string action, string arg, string rawText)
+        {
+            if (Connected && await SendRawAsync(
+                    IrcWire.ControlEnvelope(clientId,
+                        conversation, action, arg))
+                    .ConfigureAwait(false))
+                return "";
+            return await SendMessageAsync(clientId,
+                conversation, rawText).ConfigureAwait(false);
+        }
+
+        // search page (archive fts via daemon /search):
+        // scope conversation or all (null = all)
+        public async Task<(List<IrcMessage>?, bool, double?,
+            string)> SearchAsync(string query,
+            string? conversation, double? beforeTs,
+            int limit = 50)
+        {
+            var path = "/search?q=" +
+                Uri.EscapeDataString(query) +
+                "&limit=" + limit;
+            if (conversation != null)
+                path += "&conversation=" +
+                    Uri.EscapeDataString(conversation);
+            if (beforeTs != null)
+                path += "&before_ts=" + beforeTs.Value
+                    .ToString(System.Globalization
+                        .CultureInfo.InvariantCulture);
+            var (body, error) = await GetAsync(path)
+                .ConfigureAwait(false);
+            if (body == null)
+                return (null, false, null, error);
+            var results = IrcWire.ParseSearchResults(body,
+                out var hasMore, out var next);
+            return (results, hasMore, next,
+                results == null ? "bad /search reply" : "");
+        }
+
+        // upload one file (web uploadFile parity): mint a
+        // short-lived token from the hardchats relay
+        // (api host /api/bouncer/upload-token, ui-session
+        // bearer -- the deck's passcode session is the same
+        // secret family, wire-compatible), then multipart
+        // POST {file, token, describe?, preserve_name?} to
+        // the up-service. returns message text
+        // ("<url> — <description>" when described) or
+        // error. ini [bouncer] upload_token_url overrides
+        // the mint endpoint. a dedicated-token bearer
+        // (ini token=) is not a ui session and the relay
+        // will 401 the mint -- surfaced honestly.
+        public const string DefaultUploadTokenUrl =
+            "https://api.casuconsulto.click/api/bouncer/upload-token";
+
+        private string _uploadTokenUrl =
+            DefaultUploadTokenUrl;
+
+        public async Task<(string?, string)> UploadAsync(
+            string filePath, bool describe,
+            bool preserveName,
+            Action<string>? onPhase = null)
+        {
+            try
+            {
+                if (_token == "")
+                    return (null, "login needed");
+                using var mintReq = new HttpRequestMessage(
+                    HttpMethod.Get, _uploadTokenUrl);
+                mintReq.Headers.Authorization =
+                    new AuthenticationHeaderValue(
+                        "Bearer", _token);
+                using var mintResp = await Http
+                    .SendAsync(mintReq, _cts.Token)
+                    .ConfigureAwait(false);
+                var mintBody = await mintResp.Content
+                    .ReadAsStringAsync().ConfigureAwait(false);
+                if (mintResp.StatusCode ==
+                    HttpStatusCode.Unauthorized)
+                    return (null,
+                        "upload token refused (401) -- " +
+                        "uploads need the passcode session");
+                if (!mintResp.IsSuccessStatusCode ||
+                    !IrcWire.TryParseUploadToken(mintBody,
+                        out var upToken, out var uploadUrl))
+                    return (null, "upload token failed: http " +
+                        (int)mintResp.StatusCode + " " +
+                        IrcWire.ErrorOf(mintBody, ""));
+                var fileName =
+                    System.IO.Path.GetFileName(filePath);
+                var kind = UploadRules.Classify(fileName,
+                    UploadRules.ContentTypeFor(fileName));
+                bool wantDescribe = describe &&
+                    kind == UploadRules.Kind.Image;
+                if (wantDescribe) onPhase?.Invoke("describing");
+                using var form = new MultipartFormDataContent();
+                var bytes = await System.IO.File
+                    .ReadAllBytesAsync(filePath, _cts.Token)
+                    .ConfigureAwait(false);
+                var fileContent = new ByteArrayContent(bytes);
+                fileContent.Headers.ContentType =
+                    new MediaTypeHeaderValue(
+                        UploadRules.ContentTypeFor(fileName));
+                form.Add(fileContent, "file", fileName);
+                form.Add(new StringContent(upToken), "token");
+                if (wantDescribe)
+                    form.Add(new StringContent("1"),
+                        "describe");
+                if (preserveName)
+                    form.Add(new StringContent("1"),
+                        "preserve_name");
+                using var upHttp = new HttpClient
+                {
+                    Timeout = TimeSpan.FromMinutes(5),
+                };
+                using var upResp = await upHttp.PostAsync(
+                    uploadUrl, form, _cts.Token)
+                    .ConfigureAwait(false);
+                var upBody = await upResp.Content
+                    .ReadAsStringAsync().ConfigureAwait(false);
+                if (!upResp.IsSuccessStatusCode ||
+                    !IrcWire.TryParseUploadResult(upBody,
+                        out var url, out var description))
+                    return (null, "upload failed: http " +
+                        (int)upResp.StatusCode + " " +
+                        IrcWire.ErrorOf(upBody, ""));
+                var text = wantDescribe && description != ""
+                    ? url + " — " + description : url;
+                return (text, "");
+            }
+            catch (Exception ex)
+            {
+                _log.Error("irc upload", ex);
+                return (null, "upload failed: " + ex.Message);
             }
         }
 

@@ -11,8 +11,11 @@
          a right-edge slide-out; pop-out toggle floats it.
          esc / close hides (connection + unread keep going),
          the keybind toggles it back. -->
-    <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
-            BorderThickness="1" CornerRadius="12" Padding="14">
+    <Border x:Name="RootBorder" Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
+            BorderThickness="1" CornerRadius="12" Padding="14"
+            AllowDrop="True"
+            DragEnter="Root_DragOver" DragOver="Root_DragOver"
+            DragLeave="Root_DragLeave" Drop="Root_Drop">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -33,6 +36,18 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal"
                             HorizontalAlignment="Right">
+                    <CheckBox x:Name="AnsiInlineCheck"
+                              Content="ansi inline"
+                              ToolTip="show ansi art rows inline as they arrive instead of collapsing to a summary (persisted)"
+                              Style="{StaticResource DarkCheckBox}"
+                              VerticalAlignment="Center"
+                              Margin="0,0,10,0"
+                              Checked="AnsiInline_Changed"
+                              Unchecked="AnsiInline_Changed" />
+                    <Button x:Name="SearchBtn" Content="search"
+                            ToolTip="search archive (this conversation or all)"
+                            Style="{StaticResource ChipButton}"
+                            Margin="0,0,8,0" Click="SearchBtn_Click" />
                     <Button x:Name="PopBtn" Content="pop out"
                             ToolTip="float as a window instead of sliding out"
                             Style="{StaticResource ChipButton}"
@@ -116,7 +131,9 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
@@ -132,13 +149,84 @@
                                 Style="{StaticResource ChipButton}"
                                 Click="PartBtn_Click" />
                     </Grid>
-                    <Button x:Name="OlderBtn" Grid.Row="1"
-                            Content="load older history"
-                            HorizontalAlignment="Left"
-                            Style="{StaticResource ChipButton}"
-                            Margin="0,6,0,6" Visibility="Collapsed"
-                            Click="OlderBtn_Click" />
-                    <Grid Grid.Row="2">
+                    <!-- archive bar (web parity): lazy older
+                         paging state; scrolling near the top
+                         auto-loads too -->
+                    <StackPanel x:Name="ArchiveBar" Grid.Row="1"
+                                Orientation="Horizontal"
+                                Margin="0,6,0,6">
+                        <Button x:Name="OlderBtn"
+                                Content="↑ load older messages"
+                                Style="{StaticResource ChipButton}"
+                                Click="OlderBtn_Click" />
+                        <TextBlock x:Name="ArchiveNote"
+                                   Style="{StaticResource MutedText}"
+                                   VerticalAlignment="Center"
+                                   Visibility="Collapsed" />
+                        <Button x:Name="BackToLiveBtn"
+                                Content="back to live ↓"
+                                Style="{StaticResource ChipButton}"
+                                Margin="8,0,0,0"
+                                Visibility="Collapsed"
+                                Click="BackToLiveBtn_Click" />
+                    </StackPanel>
+                    <!-- search panel (web parity) -->
+                    <Border x:Name="SearchPanel" Grid.Row="2"
+                            Background="{StaticResource Panel2}"
+                            BorderBrush="{StaticResource Line}"
+                            BorderThickness="1" CornerRadius="6"
+                            Padding="10" Margin="0,0,0,8"
+                            Visibility="Collapsed">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="SearchBox"
+                                         Grid.Column="0"
+                                         Style="{StaticResource DarkTextBox}"
+                                         ToolTip="search the archive"
+                                         KeyDown="SearchBox_KeyDown" />
+                                <CheckBox x:Name="SearchAllCheck"
+                                          Grid.Column="1"
+                                          Content="all conversations"
+                                          Style="{StaticResource DarkCheckBox}"
+                                          VerticalAlignment="Center"
+                                          Margin="10,0,0,0" />
+                                <Button Grid.Column="2"
+                                        Content="search"
+                                        Style="{StaticResource PrimaryButton}"
+                                        Margin="8,0,0,0"
+                                        Click="SearchGo_Click" />
+                                <Button Grid.Column="3"
+                                        Content="×"
+                                        Style="{StaticResource ChipButton}"
+                                        Margin="8,0,0,0"
+                                        Click="SearchClose_Click" />
+                            </Grid>
+                            <TextBlock x:Name="SearchStatus"
+                                       Style="{StaticResource MutedText}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,6,0,0" />
+                            <ScrollViewer MaxHeight="260"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          Margin="0,6,0,0">
+                                <StackPanel x:Name="SearchResults" />
+                            </ScrollViewer>
+                            <Button x:Name="SearchMoreBtn"
+                                    Content="more results"
+                                    Style="{StaticResource ChipButton}"
+                                    HorizontalAlignment="Left"
+                                    Margin="0,6,0,0"
+                                    Visibility="Collapsed"
+                                    Click="SearchMore_Click" />
+                        </StackPanel>
+                    </Border>
+                    <Grid Grid.Row="3">
                         <ScrollViewer x:Name="MsgScroll"
                                       VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled"
@@ -157,23 +245,50 @@
                                 Style="{StaticResource PrimaryButton}"
                                 Click="NewMsgBtn_Click" />
                     </Grid>
-                    <TextBlock x:Name="SendStatusText" Grid.Row="3"
+                    <StackPanel x:Name="StagedPanel" Grid.Row="4"
+                                Margin="0,6,0,0"
+                                Visibility="Collapsed" />
+                    <TextBlock x:Name="SendStatusText" Grid.Row="5"
                                Style="{StaticResource MutedText}"
                                TextWrapping="Wrap" Margin="0,6,0,0" />
-                    <Grid Grid.Row="4" Margin="0,6,0,0">
+                    <Grid Grid.Row="6" Margin="0,6,0,0">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="Composer" Grid.Column="0"
+                        <Button x:Name="AttachBtn" Grid.Column="0"
+                                Content="📎"
+                                ToolTip="attach files (or drag-drop / paste onto the panel)"
+                                Style="{StaticResource ChipButton}"
+                                VerticalAlignment="Bottom"
+                                Margin="0,0,8,0"
+                                Click="AttachBtn_Click" />
+                        <Grid Grid.Column="1">
+                        <TextBox x:Name="Composer"
                                  Style="{StaticResource DarkTextBox}"
                                  AcceptsReturn="True" TextWrapping="Wrap"
                                  MinHeight="34" MaxHeight="110"
                                  VerticalContentAlignment="Top"
                                  VerticalScrollBarVisibility="Auto"
                                  ToolTip="enter sends · shift+enter newline · slash commands go to the daemon"
-                                 PreviewKeyDown="Composer_PreviewKeyDown" />
-                        <Button x:Name="SendBtn" Grid.Column="1"
+                                 PreviewKeyDown="Composer_PreviewKeyDown"
+                                 TextChanged="Composer_TextChanged" />
+                        <Border x:Name="SlashPopup"
+                                Background="{StaticResource Panel2}"
+                                BorderBrush="{StaticResource Line}"
+                                BorderThickness="1" CornerRadius="6"
+                                VerticalAlignment="Bottom"
+                                Margin="0,0,0,38"
+                                MaxHeight="240"
+                                Visibility="Collapsed">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="SlashItems" />
+                            </ScrollViewer>
+                        </Border>
+                        </Grid>
+                        <Button x:Name="SendBtn" Grid.Column="2"
                                 Content="send" MinWidth="72"
                                 VerticalAlignment="Bottom"
                                 Style="{StaticResource PrimaryButton}"
