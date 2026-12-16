@@ -1,9 +1,6 @@
 using System;
 using System.IO;
 using System.Reflection;
-using System.Runtime.ExceptionServices;
-using System.Threading;
-using System.Windows;
 using System.Windows.Controls;
 using LaplayaWpf;
 using LaplayaWpf.Services;
@@ -27,13 +24,8 @@ namespace Laplaya.Wpf.Tests
         [Fact]
         public void ConstructionQueuesNoVolumeSend()
         {
-            RunSta(() =>
+            WpfTestHost.Run(() =>
             {
-                if (Application.Current == null)
-                {
-                    var app = new App();
-                    app.InitializeComponent();
-                }
                 var dir = Directory.CreateDirectory(Path.Combine(
                     Path.GetTempPath(),
                     "laplaya-wpf-tests-" + Guid.NewGuid().ToString("N")));
@@ -59,22 +51,5 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
-        private static void RunSta(Action action)
-        {
-            ExceptionDispatchInfo? failure = null;
-            var thread = new Thread(() =>
-            {
-                try { action(); }
-                catch (Exception ex)
-                {
-                    failure = ExceptionDispatchInfo.Capture(ex);
-                }
-            });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            Assert.True(thread.Join(TimeSpan.FromSeconds(60)),
-                "sta test thread did not finish");
-            failure?.Throw();
-        }
     }
 }
