@@ -523,6 +523,8 @@ namespace LaplayaWpf.Windows
                 if (_hotkeyBoxes.TryGetValue(bind.Slug, out var box))
                     box.Text = bind.Display;
             }
+            DoubleTapMsBox.Text = cfg.DoubleTapMs.ToString(
+                CultureInfo.InvariantCulture);
         }
 
         private async void SaveHotkeysBtn_Click(object sender, RoutedEventArgs e) =>
@@ -549,6 +551,20 @@ namespace LaplayaWpf.Windows
                 else
                     errors.Add(def.Slug + ": cannot parse \"" + text + "\"");
             }
+            var dtText = DoubleTapMsBox.Text.Trim();
+            if (dtText == "" ||
+                dtText == DoubleTapDetector.DefaultWindowMs
+                    .ToString(CultureInfo.InvariantCulture))
+                changes.Add(("keybinds", "double_tap_ms", null));
+            else if (int.TryParse(dtText, out var dtMs) &&
+                dtMs >= DoubleTapDetector.MinWindowMs &&
+                dtMs <= DoubleTapDetector.MaxWindowMs)
+                changes.Add(("keybinds", "double_tap_ms",
+                    dtMs.ToString(CultureInfo.InvariantCulture)));
+            else
+                errors.Add("double_tap_ms: \"" + dtText +
+                    "\" is not " + DoubleTapDetector.MinWindowMs +
+                    "-" + DoubleTapDetector.MaxWindowMs);
             if (errors.Count > 0)
             {
                 SetStatus("hotkeys not saved:\n" + string.Join("\n", errors));
@@ -566,6 +582,7 @@ namespace LaplayaWpf.Windows
                 var changes = new List<(string, string, string?)>();
                 foreach (var def in _host.Registry.BindableDefs())
                     changes.Add(("keybinds", def.Slug, null));
+                changes.Add(("keybinds", "double_tap_ms", null));
                 var cfg = await _services.Ini.SetManyAsync(changes);
                 RefreshHotkeyRows(cfg);
                 var result = await _host.RebindHotkeysAsync();
