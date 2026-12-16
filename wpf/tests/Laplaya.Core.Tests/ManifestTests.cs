@@ -202,6 +202,48 @@ namespace Laplaya.Core.Tests
             Assert.Null(store.Get("player", "prompt-text"));
         }
 
+        // prompt field sizing (oz dec 16 2026): starts ~2
+        // lines, grows to 8, never a fixed giant textarea;
+        // sizing is manifest data + renderer math, in core
+        [Fact]
+        public void PromptFieldDeclaresLineSizing()
+        {
+            var manifest = Parse(BundledManifests.PromptJson())
+                .Manifest!;
+            var field = manifest.Root.Walk()
+                .Single(o => o.Id == "prompt-text");
+            Assert.True(field.Multiline);
+            Assert.False(field.Grow);
+            Assert.Equal(2, field.MinLines);
+            Assert.Equal(8, field.MaxLines);
+            Assert.Equal(2,
+                ManifestFieldSizing.EffectiveMinLines(field));
+            Assert.Equal(8,
+                ManifestFieldSizing.EffectiveMaxLines(field));
+            double two = ManifestFieldSizing.HeightForLines(2);
+            double eight = ManifestFieldSizing.HeightForLines(8);
+            Assert.True(two > 30 && two < 60,
+                "2-line height sane: " + two);
+            Assert.True(eight > two && eight < 180,
+                "8-line cap sane: " + eight);
+        }
+
+        [Fact]
+        public void FieldSizingDefaultsAndValidation()
+        {
+            var bare = new ManifestObject { Type = "field" };
+            Assert.Equal(2,
+                ManifestFieldSizing.EffectiveMinLines(bare));
+            Assert.Equal(8,
+                ManifestFieldSizing.EffectiveMaxLines(bare));
+            // max below min rejects whole manifest
+            var bad = Parse(Mutate("\"minLines\": 2",
+                "\"minLines\": 9"));
+            Assert.False(bad.Ok);
+            Assert.Contains(bad.Errors,
+                e => e.Contains("minLines/maxLines"));
+        }
+
         [Fact]
         public void ReloadedFunctionsRegenerateRegistryAtomically()
         {

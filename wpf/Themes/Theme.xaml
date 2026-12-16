@@ -236,6 +236,11 @@
         <Setter Property="FontSize" Value="12" />
         <Setter Property="CaretBrush" Value="{DynamicResource Accent}" />
         <Setter Property="SelectionBrush" Value="{DynamicResource Accent}" />
+        <!-- single-line fields center; multiline renderers set
+             VerticalContentAlignment=Top and the template must
+             honor it (oz dec 16: prompt text was center-aligned
+             in a giant box because this was hardcoded Center) -->
+        <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
@@ -245,7 +250,7 @@
                             CornerRadius="4">
                         <ScrollViewer x:Name="PART_ContentHost"
                                       Margin="{TemplateBinding Padding}"
-                                      VerticalAlignment="Center" />
+                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">

@@ -51,15 +51,31 @@ namespace LaplayaWpf.Hub
             _controls.TryGetValue(objectId, out var el) &&
             el is TextBox box ? box.Text : "";
 
+        // real keyboard focus + caret in the first field
+        // (oz dec 16 2026: prompt looked focused -- green
+        // border -- but had no caret; logical focus set on
+        // Loaded, before the window was activated, does not
+        // survive activation). callers invoke this after
+        // Show+Activate; we also defer to Background priority
+        // so activation settles first. the focus ring is the
+        // IsKeyboardFocused trigger, so it can only show when
+        // focus is real.
         public void FocusFirstField()
         {
             foreach (var o in _manifest.Root.Walk())
                 if (o.Type == "field" &&
-                    _controls.TryGetValue(o.Id, out var el))
+                    _controls.TryGetValue(o.Id, out var el) &&
+                    el is TextBox box)
                 {
-                    el.Focus();
-                    if (el is TextBox box)
-                        box.CaretIndex = box.Text.Length;
+                    box.Dispatcher.BeginInvoke(
+                        System.Windows.Threading.DispatcherPriority
+                            .Background,
+                        new Action(() =>
+                        {
+                            box.Focus();
+                            Keyboard.Focus(box);
+                            box.CaretIndex = box.Text.Length;
+                        }));
                     return;
                 }
         }
@@ -182,7 +198,25 @@ namespace LaplayaWpf.Hub
                         VerticalScrollBarVisibility = o.Multiline
                             ? ScrollBarVisibility.Auto
                             : ScrollBarVisibility.Disabled,
+                        // multiline text starts at the top and
+                        // the box auto-grows min->max lines,
+                        // then scrolls (oz dec 16 2026); the
+                        // theme template honors this alignment
+                        VerticalContentAlignment = o.Multiline
+                            ? VerticalAlignment.Top
+                            : VerticalAlignment.Center,
                     };
+                    if (o.Multiline)
+                    {
+                        box.MinHeight = ManifestFieldSizing
+                            .HeightForLines(ManifestFieldSizing
+                                .EffectiveMinLines(o));
+                        box.MaxHeight = ManifestFieldSizing
+                            .HeightForLines(ManifestFieldSizing
+                                .EffectiveMaxLines(o));
+                        box.VerticalAlignment =
+                            VerticalAlignment.Top;
+                    }
                     box.TextChanged += (_, _) => RefreshBindings();
                     if (o.OnSubmit != "")
                         box.PreviewKeyDown += (_, e) =>
@@ -195,6 +229,39 @@ namespace LaplayaWpf.Hub
                                 Invoke(o.OnSubmit);
                             }
                         };
+                    if (o.Placeholder != "")
+                    {
+                        // watermark, top-aligned like the text;
+                        // a hint, never a submittable value
+                        var hint = new TextBlock
+                        {
+                            Text = o.Placeholder,
+                            Style = Style("MutedText"),
+                            Margin = new Thickness(8, 6, 0, 0),
+                            IsHitTestVisible = false,
+                            VerticalAlignment = o.Multiline
+                                ? VerticalAlignment.Top
+                                : VerticalAlignment.Center,
+                        };
+                        var grid = new Grid();
+                        grid.Children.Add(box);
+                        grid.Children.Add(hint);
+                        box.TextChanged += (_, _) =>
+                            hint.Visibility = box.Text == ""
+                                ? Visibility.Visible
+                                : Visibility.Collapsed;
+                        hint.Visibility = box.Text == ""
+                            ? Visibility.Visible
+                            : Visibility.Collapsed;
+                        el = grid;
+                        // state/focus lookups key off the box
+                        _controls[o.Id] = box;
+                        if (o.Tooltip != "") el.ToolTip = o.Tooltip;
+                        if (o.Bind != "" || o.VisibleWhen != "" ||
+                            o.EnabledWhen != "")
+                            _bound.Add((o, el));
+                        return el;
+                    }
                     el = box;
                     break;
                 case "toggle":

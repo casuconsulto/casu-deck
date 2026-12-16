@@ -7,8 +7,11 @@ using LaplayaWpf.Services;
 namespace LaplayaWpf.Hub
 {
     // freeform prompt element (oz dec 15 2026 ~17:01 cst):
-    // win+alt opens it, type anything, ctrl+enter
-    // dispatches. phase 1 manifest proof surface (~17:07
+    // double-alt opens it, field autofocused with caret,
+    // type anything, ctrl+enter dispatches. window height
+    // follows content (field auto-grows 2->8 lines, oz
+    // dec 16 2026); manifest height is the cap, not a fixed
+    // giant box. phase 1 manifest proof surface (~17:07
     // cst): the window is a shell; layout, functions, and
     // couplings come from hub-prompt.manifest.json through
     // the hub renderer, hot-reloaded on edit with state
@@ -47,8 +50,14 @@ namespace LaplayaWpf.Hub
                 if (!_dispatched) _view?.CaptureState();
             };
             Render();
-            Loaded += (_, _) => _view?.FocusFirstField();
+            // autofocus after activation settles -- focus set
+            // on Loaded alone looked focused (green border)
+            // with no caret (oz dec 16 2026)
+            Loaded += (_, _) => FocusPrompt();
+            Activated += (_, _) => FocusPrompt();
         }
+
+        public void FocusPrompt() => _view?.FocusFirstField();
 
         private void OnManifestChanged(ManifestLoadResult result)
         {
@@ -70,7 +79,7 @@ namespace LaplayaWpf.Hub
             if (!_sized)
             {
                 Width = manifest.Width;
-                Height = manifest.Height;
+                MaxHeight = Math.Max(360, manifest.Height);
                 _sized = true;
             }
             _view = new ManifestView(manifest, _manifests.Slot.State,

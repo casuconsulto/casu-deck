@@ -169,6 +169,7 @@ namespace LaplayaWpf
                     () => CheckForUpdatesAsync()),
                 Logs = ShowLogs,
                 Audit = ToggleAudit,
+                Approvals = ToggleApprovalsQueue,
                 DaemonStart = () => _ = Guard(DaemonStartAsync),
                 DaemonStop = () => _ = Guard(DaemonStopAsync),
                 DaemonStatus = () => _ = Guard(DaemonStatusAsync),
@@ -247,6 +248,7 @@ namespace LaplayaWpf
                 case "options": ShowOptions(); break;
                 case "logs": ShowLogs(); break;
                 case "audit": ToggleAudit(); break;
+                case "approvals": ToggleApprovalsQueue(); break;
                 case "eq": ShowEq(); break;
                 case "viz": ShowVisualizer("panel"); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
@@ -519,6 +521,7 @@ namespace LaplayaWpf
                     break;
                 case "other-focus-top": OtherFocusTopCard(); break;
                 case "audit": ToggleAudit(); break;
+                case "approvals": ToggleApprovalsQueue(); break;
                 case "bar": ToggleBar(); break;
                 case "cheatsheet": ToggleCheatSheet(); break;
                 case "daemon": await DaemonStatusAsync(); break;
@@ -1328,6 +1331,7 @@ namespace LaplayaWpf
             _prompt.Closed += (_, _) => _prompt = null;
             _prompt.Show();
             _prompt.Activate();
+            _prompt.FocusPrompt();
         }
 
         public void ShowOptions(bool focusAuth = false)

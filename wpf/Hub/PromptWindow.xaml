@@ -1,9 +1,10 @@
 <Window x:Class="LaplayaWpf.Hub.PromptWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="casu-deck prompt" Width="620" Height="360"
+        Title="casu-deck prompt" Width="620"
+        SizeToContent="Height" MaxHeight="560"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="CanResizeWithGrip" MinWidth="560" MinHeight="320" Topmost="True" ShowInTaskbar="False"
+        ResizeMode="CanResizeWithGrip" MinWidth="560" MinHeight="140" Topmost="True" ShowInTaskbar="False"
         WindowStartupLocation="CenterScreen">
     <!-- shell only: the surface inside renders from
          manifests/hub-prompt.manifest.json through the hub

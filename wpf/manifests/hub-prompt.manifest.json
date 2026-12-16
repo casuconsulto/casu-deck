@@ -57,13 +57,14 @@
           "type": "stack"
         },
         {
-          "grow": true,
           "id": "prompt-text",
           "multiline": true,
           "onSubmit": "hub.prompt.dispatch",
           "placeholder": "type anything",
           "tooltip": "freeform prompt; ctrl+enter dispatches",
-          "type": "field"
+          "type": "field",
+          "minLines": 2,
+          "maxLines": 8
         },
         {
           "children": [

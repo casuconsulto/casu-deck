@@ -38,6 +38,12 @@ namespace Laplaya.Core.Hub
         public double Spacing { get; set; }
         public bool Grow { get; set; }
         public bool Multiline { get; set; }
+        // field sizing in lines (oz dec 16 2026): multiline
+        // fields start at MinLines, grow with content to
+        // MaxLines, then scroll internally. 0 = renderer
+        // default (2 / 8). never a fixed giant textarea.
+        public int MinLines { get; set; }
+        public int MaxLines { get; set; }
         public bool Primary { get; set; }
         public bool Checked { get; set; }
         public string Placeholder { get; set; } = "";
@@ -168,6 +174,33 @@ namespace Laplaya.Core.Hub
             };
     }
 
+    // multiline field height math, pure for tests: lines of
+    // text at the theme font, plus vertical padding and
+    // border. renderer sets MinHeight/MaxHeight from this and
+    // lets the box auto-grow between them.
+    public static class ManifestFieldSizing
+    {
+        public const int DefaultMinLines = 2;
+        public const int DefaultMaxLines = 8;
+
+        public static int EffectiveMinLines(ManifestObject o) =>
+            o.MinLines > 0 ? o.MinLines : DefaultMinLines;
+
+        public static int EffectiveMaxLines(ManifestObject o) =>
+            Math.Max(EffectiveMinLines(o),
+                o.MaxLines > 0 ? o.MaxLines : DefaultMaxLines);
+
+        public static double HeightForLines(int lines,
+            double fontSize = 12, double paddingVertical = 10,
+            double borderVertical = 2)
+        {
+            // consolas-ish line height ~1.33x font size, rounded
+            // up so a line is never half-clipped
+            double line = Math.Ceiling(fontSize * 1.34);
+            return lines * line + paddingVertical + borderVertical;
+        }
+    }
+
     public static class ManifestParser
     {
         private static readonly Regex IdRe = new Regex(
@@ -185,7 +218,8 @@ namespace Laplaya.Core.Hub
             ["stack"] = Keys("orientation", "spacing", "children"),
             ["text"] = Keys("text", "role"),
             ["button"] = Keys("label", "primary"),
-            ["field"] = Keys("multiline", "placeholder"),
+            ["field"] = Keys("multiline", "placeholder",
+                "minLines", "maxLines"),
             ["toggle"] = Keys("label", "checked"),
             ["slider"] = Keys("label", "min", "max", "step", "value"),
             ["separator"] = Keys(),
@@ -420,6 +454,14 @@ namespace Laplaya.Core.Hub
                     " spacing out of range 0-64");
             o.Grow = Bool(el, "grow", false, errors, source);
             o.Multiline = Bool(el, "multiline", false, errors, source);
+            o.MinLines = (int)Num(el, "minLines", 0, errors, source);
+            o.MaxLines = (int)Num(el, "maxLines", 0, errors, source);
+            if (o.MinLines < 0 || o.MinLines > 20 ||
+                o.MaxLines < 0 || o.MaxLines > 20 ||
+                (o.MinLines > 0 && o.MaxLines > 0 &&
+                 o.MaxLines < o.MinLines))
+                errors.Add(source + ": field " + o.Id +
+                    " minLines/maxLines out of range");
             o.Primary = Bool(el, "primary", false, errors, source);
             o.Checked = Bool(el, "checked", false, errors, source);
             o.Placeholder = Str(el, "placeholder", errors, source);
