@@ -127,6 +127,11 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 		default: // local / local-approved: never gates
 			return false, rt.queueHubAction(c, c.Origin, "yes", "", "", "local")
 		}
+	case "__diagnostics", "diagnostics":
+		// remote diagnostics (oz dec 16 2026): mcp read-only,
+		// no card, audited; remote refused; local verb
+		// returns the payload directly. see diagnostics.go.
+		return false, rt.applyDiagnostics(c)
 	case "__view":
 		// presentation, not control: never gates, never
 		// executes. mcp-only per spec (api command key).
@@ -687,7 +692,6 @@ func (rt *runtime) postResult(id, origin string, result map[string]any) {
 		}
 	})
 }
-
 
 // --- hub lifecycle: mcp-triggered update/reload (oz dec 15
 // 2026 ~17:07 cst) ---
