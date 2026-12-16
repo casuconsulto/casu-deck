@@ -94,7 +94,7 @@ namespace Laplaya.Core.Tests
             var s = new IrcNotifySettings();
             s.Modes[Chan] = IrcNotifyMode.Patterns;
             s.Patterns[Chan] = new List<string>
-                { "deploy", "re:^alice: build \\d+" };
+                { "deploy", "re:^alice build \\d+" };
             var sub = Decide(s, "the DEPLOY finished");
             Assert.True(sub.Notify);
             Assert.Equal("pattern", sub.Reason);
@@ -292,8 +292,9 @@ namespace Laplaya.Core.Tests
             Assert.Equal(3, IrcNav.NextUnread(ids, 0, U, M));
             mentions.Clear();
             Assert.Equal(1, IrcNav.NextUnread(ids, 0, U, M));
-            // wraps past the end
-            Assert.Equal(1, IrcNav.NextUnread(ids, 2, U, M));
+            // forward from c hits d; from d wraps to b
+            Assert.Equal(3, IrcNav.NextUnread(ids, 2, U, M));
+            Assert.Equal(1, IrcNav.NextUnread(ids, 3, U, M));
             unread.Clear();
             Assert.Equal(-1, IrcNav.NextUnread(ids, 0, U, M));
         }
