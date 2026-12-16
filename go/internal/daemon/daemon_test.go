@@ -93,6 +93,10 @@ func testRuntime(cfg *config.Config) *runtime {
 	rt := &runtime{cfg: cfg, st: st, mixer: audio.NewHeadless(eq.Default()),
 		cmds: make(chan Cmd, 64), events: make(chan event, 64),
 		done: make(chan struct{}), t0: time.Now()}
+	// phone_push defaults on; tests must never post card
+	// live/resolved to the real relay. phone tests override
+	// with a capturing hook.
+	rt.phonePoster = func(string, map[string]any) {}
 	rt.publishSnap()
 	return rt
 }

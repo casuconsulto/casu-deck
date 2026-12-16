@@ -75,6 +75,7 @@ type pendingDialogue struct {
 	policyKind      string        // ask | veto (approval)
 	paused          bool          // timer held by interaction
 	pausedRemaining time.Duration // frozen remainder while paused
+	phoneHash       string        // card_hash pinned at park (phone.go)
 }
 
 type dialogueRequest struct {
@@ -123,6 +124,11 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 		return false, rt.applyDialogueVerb(c)
 	case "__dialogue":
 		return false, rt.requestDialogue(c)
+	case "__phone_answer", "__phone_pause":
+		// phone approvals (docs/phone-approvals.md): the
+		// answer/pause returns from casu-mcp server-side,
+		// origin mcp only -- see phone.go.
+		return false, rt.applyPhoneVerb(c)
 	case "__hub":
 		// hub lifecycle (oz dec 15 2026 ~17:07 cst): explicit
 		// mcp-triggered update/reload in place. translates to
@@ -287,6 +293,7 @@ func (rt *runtime) holdApproval(c Cmd, pol approvalPolicy) map[string]any {
 			"source": pol.Source})
 	Log(cfg, fmt.Sprintf("mcp approval pending: %s (%s) -- policy %s, %ds",
 		c.Cmd, id, pol.String(), timeout))
+	rt.parkPhoneCard(p)
 	writeStatus(cfg, st)
 	return map[string]any{"ok": true, "pending": true, "id": id,
 		"kind": "approval", "policy": pol.String(),
@@ -491,6 +498,7 @@ func (rt *runtime) requestDialogue(c Cmd) map[string]any {
 	rt.audit("requested", id, c.Origin, "dialogue", "__dialogue", req.Title, nil)
 	Log(cfg, fmt.Sprintf("mcp dialogue pending: %q (%s, %d fields) -- card up, expires in %ds",
 		req.Title, id, len(req.Fields), timeout))
+	rt.parkPhoneCard(p)
 	writeStatus(cfg, st)
 	return map[string]any{"ok": true, "pending": true, "id": id, "kind": "dialogue"}
 }
@@ -587,16 +595,32 @@ func (rt *runtime) applyDialogueVerb(c Cmd) map[string]any {
 	return map[string]any{"ok": false, "error": "unknown dialogue verb"}
 }
 
-// answerDialogue resolves a pending card. approval: yes and
-// other/yes-and execute the held command (origin
-// local-approved, so it never re-gates); no and
-// other/no-instead drop it. dialogue: nothing executes, the
-// answers are the product. either way audit + result post.
+// answerDialogue resolves a pending card from the desktop
+// (dialogue-answer local verb; via defaults wpf, keybinds
+// pass via=keybind). approval: yes and other/yes-and
+// execute the held command (origin local-approved, so it
+// never re-gates); no and other/no-instead drop it.
+// dialogue: nothing executes, the answers are the product.
+// either way audit + result post + phone resolved post.
 func (rt *runtime) answerDialogue(a map[string]any) map[string]any {
+	return rt.answerDialogueVia(a, "")
+}
+
+// answerDialogueVia is the one resolution core every
+// surface shares. forcedVia non-empty (phone) overrides
+// any via in args -- a surface cannot claim another's name
+// in audit/result. first answer wins: the card leaves
+// pendingDialogues here, on the main loop, so the losing
+// surface's answer finds nothing.
+func (rt *runtime) answerDialogueVia(a map[string]any,
+	forcedVia string) map[string]any {
 	cfg, st := rt.cfg, rt.st
 	str := func(k string) string { s, _ := a[k].(string); return s }
 	id, decision := str("id"), str("decision")
 	otherKind, text, via := str("other_kind"), str("text"), str("via")
+	if forcedVia != "" {
+		via = forcedVia
+	}
 	if via == "" {
 		via = "wpf"
 	}
@@ -670,6 +694,9 @@ func (rt *runtime) answerDialogue(a map[string]any) map[string]any {
 		rt.postResult(p.ID, p.Origin,
 			answerResult(p.ID, p.Kind, decision, otherKind, text, answers, executed, via))
 	}
+	// card resolved either way (hub queued = answered, the
+	// action executes after): phone list shows the surface.
+	rt.postPhoneResolved(p.ID, via, decision)
 	Log(cfg, fmt.Sprintf("mcp %s %s: decision=%s other_kind=%s executed=%v queued=%v via=%s",
 		p.Kind, p.ID, decision, otherKind, executed, queued, via))
 	writeStatus(cfg, st)
@@ -755,6 +782,7 @@ func (rt *runtime) expireDialogues(now time.Time) {
 				"class": p.Class, "policy": p.Policy})
 		rt.postResult(p.ID, p.Origin,
 			answerResult(p.ID, p.Kind, "timeout", "", "", nil, false, "timeout"))
+		rt.postPhoneResolved(p.ID, "timeout", "timeout")
 		Log(cfg, fmt.Sprintf("mcp %s timed out: %s (%s) -- not executed", p.Kind, p.Title, p.ID))
 	}
 	writeStatus(cfg, st)
@@ -771,6 +799,7 @@ func (rt *runtime) lapseApproval(p *pendingDialogue) {
 		"via": "veto-window", "class": p.Class, "policy": p.Policy}
 	rt.audit("auto-approved", p.ID, p.Origin, p.Kind, p.Cmd,
 		p.Title, extra)
+	rt.postPhoneResolved(p.ID, "veto-window", "auto-approved")
 	held := p.held
 	held.Origin = "local-approved" // policy-approved; never re-gate
 	held.ID = p.ID

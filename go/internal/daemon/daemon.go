@@ -574,6 +574,11 @@ type runtime struct {
 	// resultPoster, when set, replaces the async api result
 	// post (tests capture answers without a server).
 	resultPoster func(result map[string]any)
+	// phonePoster, when set, replaces the async relay
+	// live/resolved post (tests capture card posts; the
+	// shared testRuntime installs a no-op so no test ever
+	// rings the real relay).
+	phonePoster func(path string, body map[string]any)
 }
 
 func (rt *runtime) publishSnap() {

@@ -164,7 +164,11 @@ the full live key inventory; the load-bearing endpoints:
 | [viz343] origin | LAPLAYA_VIZ343_ORIGIN | https://343.casuconsulto.click | 343 embed host + webview allowlist |
 
 behavior knobs (defaults = historic values) live beside
-them: `[approval] default_veto_secs`, `[bouncer]`
+them: `[approval] default_veto_secs` and the phone-approval
+keys (`phone_push` default true, `phone_relay_url`,
+`phone_approve_url` -- every parked card also posts to the
+casu-mcp deck-cards relay for the approve pwa; see
+`docs/phone-approvals.md`), `[bouncer]`
 notify/max-messages/upload-caps/reconnect/ansi-font,
 `[hub]` respawn/balloon, `[state] volume`, `[ui]` bar
 knobs, `[keybinds]` overrides (37 slugs), `[windows]`

@@ -63,7 +63,8 @@ func TestDiagnosticsMCPExecutesNoCardAudited(t *testing.T) {
 		t.Fatalf("missing shell file must be present:false: %v", shell)
 	}
 	approval := p["approval"].(map[string]any)
-	if approval["mode_effective"] != "ask" {
+	if approval["mode_effective"] != "ask" ||
+		approval["phone_push"] != true {
 		t.Fatalf("approval section wrong: %v", approval)
 	}
 	if boots := p["boots"].([]any); len(boots) != 1 {

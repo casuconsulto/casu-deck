@@ -42,12 +42,24 @@ type Config struct {
 	// (hub.update, hub.lifecycle, player.transport, ...).
 	// env LAPLAYA_APPROVAL_* wins over ini; policy env form is
 	// LAPLAYA_APPROVAL_POLICY="hub-update=veto:120;pause=always".
+	// phone_push / phone_relay_url / phone_approve_url
+	// (docs/phone-approvals.md) live here too.
 	// zero values mean defaults (see Approval*Effective) so a
 	// Config literal built in tests gates like production.
 	ApprovalMode        string
 	ApprovalAutoApprove []string
 	ApprovalTimeoutSecs int
 	DialogueTimeoutSecs int
+	// phone approvals (docs/phone-approvals.md, oz dec 16
+	// 2026): every parked card also posts to the casu-mcp
+	// deck-cards relay for the approve pwa, and a phone
+	// answer returns as __phone_answer. phone_push default
+	// true (zero value = default, hence the Set flag);
+	// off = no live/resolved posts, phone answers refused.
+	ApprovalPhonePush       bool
+	ApprovalPhonePushSet    bool
+	ApprovalPhoneRelayURL   string
+	ApprovalPhoneApproveURL string
 	// ApprovalPolicies: raw policy.<name> values, name and
 	// value lowercased. parsing/resolution (incl. fail-closed
 	// on invalid values) lives in daemon policy.go.
@@ -78,6 +90,10 @@ const (
 	DefaultAPITimeoutSecs = 15
 	// stream header-wait bound; body has no total timeout
 	DefaultStreamTimeoutSecs = 10
+	// phone approvals relay (casu-mcp deck-cards mailbox)
+	// and the approve pwa origin the push deep link opens.
+	DefaultPhoneRelayURL   = "https://mcp.casuconsulto.click/deck-cards/v1"
+	DefaultPhoneApproveURL = "https://approve.casuconsulto.click"
 )
 
 func (c *Config) ApprovalDefaultVetoEffective() int {
@@ -147,6 +163,32 @@ func (c *Config) DialogueTimeoutEffective() int {
 		return c.DialogueTimeoutSecs
 	}
 	return 300
+}
+
+// ApprovalPhonePushEffective: default true; only an
+// explicit phone_push=false (ini/env) turns the phone
+// surface off. zero-value Config gates like production.
+func (c *Config) ApprovalPhonePushEffective() bool {
+	if c.ApprovalPhonePushSet {
+		return c.ApprovalPhonePush
+	}
+	return true
+}
+
+func (c *Config) ApprovalPhoneRelayURLEffective() string {
+	if u := strings.TrimRight(strings.TrimSpace(
+		c.ApprovalPhoneRelayURL), "/"); u != "" {
+		return u
+	}
+	return DefaultPhoneRelayURL
+}
+
+func (c *Config) ApprovalPhoneApproveURLEffective() string {
+	if u := strings.TrimRight(strings.TrimSpace(
+		c.ApprovalPhoneApproveURL), "/"); u != "" {
+		return u
+	}
+	return DefaultPhoneApproveURL
 }
 
 // ParseAutoApprove splits the auto_approve csv (lowercased,
@@ -318,6 +360,25 @@ func Load() *Config {
 			section, key, raw, def))
 		return def, false
 	}
+	knobBool := func(env, section, key string, def bool) (bool, bool) {
+		raw := strings.ToLower(strings.TrimSpace(
+			getSec(env, section, key, "")))
+		switch raw {
+		case "":
+			return def, false
+		case "true", "1", "yes", "on":
+			return true, true
+		case "false", "0", "no", "off":
+			return false, true
+		}
+		warnings = append(warnings, fmt.Sprintf(
+			"config: invalid [%s] %s %q, using %v",
+			section, key, raw, def))
+		return def, false
+	}
+	phonePush, phonePushSet := knobBool(
+		"LAPLAYA_APPROVAL_PHONE_PUSH", "approval",
+		"phone_push", true)
 	volume, volumeSet := knobFloat("LAPLAYA_VOLUME", "state",
 		"volume", DefaultVolume, 0, 1)
 	xfadeSecs, xfadeSet := knobFloat("", "audio",
@@ -342,6 +403,14 @@ func Load() *Config {
 			os.Getenv("LAPLAYA_APPROVAL_POLICY")),
 		DialogueTimeoutSecs: getSecInt("LAPLAYA_APPROVAL_DIALOGUE_TIMEOUT_SECS",
 			"approval", "dialogue_timeout_secs", 300),
+		ApprovalPhonePush:    phonePush,
+		ApprovalPhonePushSet: phonePushSet,
+		ApprovalPhoneRelayURL: getSec(
+			"LAPLAYA_APPROVAL_PHONE_RELAY_URL", "approval",
+			"phone_relay_url", DefaultPhoneRelayURL),
+		ApprovalPhoneApproveURL: getSec(
+			"LAPLAYA_APPROVAL_PHONE_APPROVE_URL", "approval",
+			"phone_approve_url", DefaultPhoneApproveURL),
 		ApprovalDefaultVetoSecs: knobInt(
 			"LAPLAYA_APPROVAL_DEFAULT_VETO_SECS", "approval",
 			"default_veto_secs", DefaultVetoSecs, 1, 3600),
@@ -353,11 +422,11 @@ func Load() *Config {
 			"stream_timeout_secs", DefaultStreamTimeoutSecs,
 			1, 600),
 		Volume: volume, VolumeSet: volumeSet,
-		CrossfadeOn:       ini[[2]string{"audio", "crossfade_on"}] == "1",
-		CrossfadeSecs:     xfadeSecs,
-		CrossfadeSecsSet:  xfadeSet,
-		Warnings:          warnings,
-		ini:               ini,
+		CrossfadeOn:      ini[[2]string{"audio", "crossfade_on"}] == "1",
+		CrossfadeSecs:    xfadeSecs,
+		CrossfadeSecsSet: xfadeSet,
+		Warnings:         warnings,
+		ini:              ini,
 	}
 }
 

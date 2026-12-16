@@ -88,3 +88,53 @@ func TestKnobsDefaultsIniEnvInvalid(t *testing.T) {
 			cfg, cfg.Warnings)
 	}
 }
+
+func TestPhoneApprovalConfig(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("LAPLAYA_DIR", dir)
+	// defaults: push on, documented relay/approve urls.
+	// zero-value Config literal behaves the same.
+	cfg := Load()
+	if !cfg.ApprovalPhonePushEffective() ||
+		cfg.ApprovalPhoneRelayURLEffective() != DefaultPhoneRelayURL ||
+		cfg.ApprovalPhoneApproveURLEffective() != DefaultPhoneApproveURL ||
+		DefaultPhoneRelayURL != "https://mcp.casuconsulto.click/deck-cards/v1" ||
+		DefaultPhoneApproveURL != "https://approve.casuconsulto.click" {
+		t.Fatalf("phone defaults: %+v", cfg)
+	}
+	if !(&Config{}).ApprovalPhonePushEffective() {
+		t.Fatal("zero-value config must default phone_push on")
+	}
+	ini := "[approval]\nphone_push=false\n" +
+		"phone_relay_url=https://relay.example/deck/v1/\n" +
+		"phone_approve_url=https://approve.example/\n"
+	if err := writeTestINI(dir, ini); err != nil {
+		t.Fatal(err)
+	}
+	cfg = Load()
+	if cfg.ApprovalPhonePushEffective() ||
+		cfg.ApprovalPhoneRelayURLEffective() != "https://relay.example/deck/v1" ||
+		cfg.ApprovalPhoneApproveURLEffective() != "https://approve.example" {
+		t.Fatalf("phone ini: %+v", cfg)
+	}
+	// env wins over ini
+	t.Setenv("LAPLAYA_APPROVAL_PHONE_PUSH", "true")
+	t.Setenv("LAPLAYA_APPROVAL_PHONE_RELAY_URL",
+		"https://env.example/deck")
+	t.Setenv("LAPLAYA_APPROVAL_PHONE_APPROVE_URL",
+		"https://env-approve.example")
+	cfg = Load()
+	if !cfg.ApprovalPhonePushEffective() ||
+		cfg.ApprovalPhoneRelayURLEffective() != "https://env.example/deck" ||
+		cfg.ApprovalPhoneApproveURLEffective() != "https://env-approve.example" {
+		t.Fatalf("phone env overlay: %+v", cfg)
+	}
+	// invalid bool falls back to default true, with warning
+	t.Setenv("LAPLAYA_APPROVAL_PHONE_PUSH", "maybe")
+	cfg = Load()
+	if !cfg.ApprovalPhonePushEffective() ||
+		len(cfg.Warnings) != 1 {
+		t.Fatalf("invalid phone_push: %+v warnings=%v",
+			cfg, cfg.Warnings)
+	}
+}

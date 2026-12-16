@@ -408,6 +408,7 @@ func (rt *runtime) buildDiagnostics(args diagnosticsArgs) map[string]any {
 	}
 	approval := map[string]any{
 		"mode_effective": cfg.ApprovalModeEffective(),
+		"phone_push":     cfg.ApprovalPhonePushEffective(),
 		"auto_approve":   append([]string{}, autoApprove...),
 		// effective approval policy (oz dec 16): configured
 		// policy.* entries + resolved policy per key command

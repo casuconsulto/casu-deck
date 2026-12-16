@@ -143,6 +143,17 @@
 ;                         ; env LAPLAYA_APPROVAL_TIMEOUT_SECS
 ; dialogue_timeout_secs=300 ; arbitrary dialogue expiry.
 ;                         ; env LAPLAYA_APPROVAL_DIALOGUE_TIMEOUT_SECS
+; phone approvals (docs/phone-approvals.md): every parked
+; card also posts to the casu-mcp deck-cards relay for the
+; approve pwa (push doorbell); first answer wins, desktop
+; or phone. off = no posts, phone answers refused,
+; desktop identical.
+; phone_push=true         ; env LAPLAYA_APPROVAL_PHONE_PUSH
+; phone_relay_url=https://mcp.casuconsulto.click/deck-cards/v1
+;                         ; env LAPLAYA_APPROVAL_PHONE_RELAY_URL
+; phone_approve_url=https://approve.casuconsulto.click
+;                         ; push deep-link origin.
+;                         ; env LAPLAYA_APPROVAL_PHONE_APPROVE_URL
 
 [hub]
 ; manifest_dir=    ; interface-manifest override directory
