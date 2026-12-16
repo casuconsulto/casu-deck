@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Xunit;
 
-namespace LaplayaWpf.Tests
+namespace Laplaya.Wpf.Tests
 {
     // caret/placeholder alignment (oz dec 16 2026, builds
     // 65-73): the DarkTextBox template put
