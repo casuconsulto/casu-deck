@@ -550,7 +550,7 @@ dec 16 relay/f31 commits; bownser/web copy is older).
 | hardchats feature | la.irc |
 |---|---|
 | irc colors/formatting everywhere (parseIrc) | built: core parser port, palette from style.css, live/history/search/art/summary/pending/topic, per-segment linkify |
-| ansi viewer popout (fit-to-width, floor, scroll) | built: summary link opens viewer window, black ground, copy plain |
+| ansi viewer popout (fit-to-width, floor, scroll) | built: summary link opens viewer window, black ground, copy plain; window matched to art size (oz dec 16 15:14 cst: core AnsiViewerSize, font cap 20 floor 8 scaling to widest line, 95% work-area cap, scroll past floor/height, sized once, manual resize not fought); multiple viewers coexist cascaded, click outside closes all except clicks in la.irc chat panel or another viewer, esc focused / × own, alt+drag moves (oz dec 16 15:15 cst) |
 | ansi inline rows instead of collapse | built: header toggle, ini [bouncer] ansi_inline persisted |
 | uploads picker/drag-drop/paste, staged preview, describe opt-in, preserve-filename | built: attach button + drop on panel + ctrl+v files/image, staged row w/ image preview + remove, toggles persisted ini, caps img 10mb / audio+video 50mb / txt+json 5mb enforced at staging |
 | upload-token flow | deck mints at api.casuconsulto.click/api/bouncer/upload-token with its passcode session bearer (same secret family, relay requireUi accepts bearer; unauthed 401 verified); ini [bouncer] upload_token_url override; dedicated-token bearer is not a ui session and mint 401s honestly |
