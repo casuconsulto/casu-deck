@@ -134,8 +134,7 @@ class TestAnchorAndGlobals(unittest.TestCase):
         self.assertIn("run-laplaya.bat", startup)
         self.assertIn("'hidden'", startup)
         readme = (ROOT / "README.md").read_text()
-        self.assertTrue(
-            readme.startswith("**double-click `run-laplaya.bat`.**"))
+        self.assertIn("**double-click `laplaya-wpf.exe`**", readme)
 
     def test_anchor_snap(self):
         self.assertIn("Snap-Bar", SCRIPT)
@@ -170,9 +169,24 @@ class TestAnchorAndGlobals(unittest.TestCase):
 
 
 class TestNoHardcodedInstance(unittest.TestCase):
+    # config-ification (oz dec 16 2026): nothing hardcoded,
+    # everything config, replicable on someone else's setup.
+    # the author's hosts/repo may appear ONLY in config-layer
+    # documented defaults, the ini example, readme, and
+    # tests. allowlist is explicit and shrinkable: removing
+    # an entry when its file stops matching is the goal;
+    # adding one needs a named reason in review.
+    ALLOWLIST = {
+        # config defaults (the one place literals may live)
+        "wpf/Laplaya.Core/Config.cs",
+        "go/internal/config/config.go",
+        # retired ps1 form: its config default + first-run
+        # prompt default; shrink when ps1 is deleted
+        "laplaya-common.ps1",
+        "laplaya-ui.ps1",
+    }
+
     def test_casuconsulto_only_in_defaults(self):
-        # self-hostable: the host appears only as the default
-        # base url (common config default + ahk first-run prompt)
         for name, text in [("driver", DRIVER), ("daemon", DAEMON)]:
             self.assertNotIn("casuconsulto", text, name)
         self.assertEqual(COMMON.count("casuconsulto"), 2)  # web + api defaults
@@ -180,6 +194,38 @@ class TestNoHardcodedInstance(unittest.TestCase):
         for frag in ["player_base_url", "LAPLAYA_BASE", "pipe_name",
                      "session_label", "poll_ms", "cache_dir"]:
             self.assertIn(frag, COMMON, frag)
+
+    def test_instance_literals_only_allowlisted(self):
+        offenders = []
+        for base in ["go", "wpf"]:
+            for path in (ROOT / base).rglob("*"):
+                if path.suffix not in (".go", ".cs", ".xaml"):
+                    continue
+                if "obj" in path.parts or "bin" in path.parts:
+                    continue
+                if "tests" in path.parts or \
+                        path.name.endswith("_test.go"):
+                    continue
+                text = path.read_text(errors="ignore")
+                if "casuconsulto" in text or "ozmos343" in text:
+                    rel = path.relative_to(ROOT).as_posix()
+                    if rel not in self.ALLOWLIST:
+                        offenders.append(rel)
+        for path in ROOT.glob("*.ps1"):
+            text = path.read_text(errors="ignore")
+            if "casuconsulto" in text or "ozmos343" in text:
+                if path.name not in self.ALLOWLIST:
+                    offenders.append(path.name)
+        self.assertEqual(offenders, [],
+            "instance literals outside config defaults: "
+            + ", ".join(offenders))
+        # allowlist stays honest: every entry still matches
+        # (shrink it when one stops)
+        for rel in self.ALLOWLIST:
+            text = (ROOT / rel).read_text(errors="ignore")
+            self.assertTrue(
+                "casuconsulto" in text or "ozmos343" in text,
+                "stale allowlist entry, shrink it: " + rel)
 
 if __name__ == "__main__":
     unittest.main()

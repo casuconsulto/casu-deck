@@ -1395,3 +1395,54 @@ tray. full contract: docs/mcp-dialogues.md "hub lifecycle".
 owed oz device check: tray update once to a build with
 this in it, then agent-triggered hub_reload + hub_update
 cards, yes, watch it happen in place.
+
+## configuration: nothing hardcoded (oz dec 16 2026 ~16:11 cst)
+
+ruling: "make sure that nothing is hardcoded in it and
+everything uses config values just in case, again, someone
+else wants to replicate this sort of pattern on their own
+setup." built same day (sets 1-3 + prompt autofocus fix).
+
+- one config layer owns every instance-specific literal:
+  wpf `ConfigResolver` defaults + go `config` defaults
+  (mirrored). author's hosts/repo appear only there, in
+  `laplaya-remote.ini.example` (the full live key
+  inventory), readme, and tests -- enforced by a grep test
+  over go + wpf + ps1 with an explicit shrinkable allowlist
+  (retired ps1 defaults are the only non-config entries).
+- precedence everywhere: env > ini > documented default.
+  invalid values fall back to the default and are logged
+  (shell log + daemon log), never silently accepted.
+- endpoints/identity: player api/web bases, `[hub]
+  update_url` (present-but-empty disables updates entirely
+  -- a replicator must never self-update into the author's
+  build; ui + diagnostics say disabled honestly,
+  `updates_enabled` in shell state), `[viz343] origin`
+  (webview allowlist derives from its host), `[bouncer]
+  base_url` (upload-token mint derives from its host, so
+  setting base alone never mints at the default host),
+  `[bouncer] user` nick fallback (empty = no fallback
+  mention match; no baked nick anywhere).
+- behavior knobs, defaults = historic values: `[approval]
+  default_veto_secs`, `[bouncer]` notify coalesce / max
+  messages / upload caps / reconnect cap / ansi font
+  cap+floor, `[config]` api/stream timeouts, `[hub]`
+  respawn ladder + balloon durations, `[state] volume`
+  (daemon + bar), crossfade default unified go/wpf.
+- dead keys removed/wired: `[ui] layout` and `x`/`y` gone
+  (ps1-era / written-never-read; anchor is placement
+  truth), `pipe_name` documented ps1-only (go daemon is
+  tcp `control_port`), `[state] volume` wired both sides.
+- prompt/palette autofocus (oz dec 16 ~16:16 cst, build
+  77): caret visible but typing went nowhere. root cause:
+  double-alt is a passive hook, so the process never got
+  last input and windows' foreground lock denied
+  `Activate()` (false return ignored); logical focus
+  rendered, keystrokes went to the foreground app. shared
+  `TransientFocus`: Show + Activate + verify `IsActive`,
+  AttachThreadInput + SetForegroundWindow fallback,
+  FocusManager/Keyboard.Focus + caret at end, verify
+  `IsKeyboardFocused`, short retry ladder, log if still
+  unfocused. click-outside deactivation only dismisses a
+  window that actually held foreground. dispatch behavior
+  unchanged.

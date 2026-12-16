@@ -1,13 +1,23 @@
-; copy to laplaya-remote.ini only to pre-seed settings; normally
-; the script creates it (first run prompts for api base url + passcode).
-; never commit the real ini: it holds your session token.
-; every value here is overridable; env vars win over ini.
+; laplaya-remote.ini -- full live key inventory.
+; copy to laplaya-remote.ini only to pre-seed settings; the
+; shell/daemon create + update it as you use options/login.
+; never commit the real ini: it holds session tokens.
+;
+; precedence everywhere: env var > ini > documented default.
+; defaults point at the author's instance so it works out of
+; the box; every endpoint/identity below is overridable, so
+; a replicator can point the whole deck at their own setup
+; (docs/hub.md "configuration"). invalid values fall back to
+; the default and are logged, never silently accepted.
+; LAPLAYA_DIR relocates the whole config/cache dir.
+; keys marked (written) are persisted by the app itself --
+; hand-editing them is fine, they will be overwritten.
+
 [config]
 ; api_base_url=https://api.casuconsulto.click/player  ; env LAPLAYA_API_BASE
 ;   primary: base serving the la.playa api. origin, origin/api,
 ;   origin/api/player, or api-host root (https://api.example/player)
-;   all accepted. when the api moves to its own host this is the
-;   one to set.
+;   all accepted.
 ; player_base_url=https://tunes.casuconsulto.click  ; env LAPLAYA_BASE
 ;   web installation url; api derived as <web>/api/player.
 ;   set both when api and web live on different hosts (web is
@@ -15,58 +25,92 @@
 ; session_id=desktop-daemon        ; env LAPLAYA_SESSION_ID
 ; session_label=desktop-daemon     ; env LAPLAYA_SESSION_LABEL
 ; session_class=desktop            ; env LAPLAYA_SESSION_CLASS
-; pipe_name=laplaya-daemon         ; local control pipe, env LAPLAYA_PIPE
-; cache_dir=                       ; default: beside the scripts
-; poll_ms=2000                     ; daemon api command poll
-; heartbeat_ms=5000                ; daemon now-playing heartbeat
-; cache_hours=24                   ; library cache refresh age
+; control_port=47831               ; local tcp control protocol
+;                                  ; (127.0.0.1), env LAPLAYA_CONTROL_PORT
+; daemon_path=                     ; laplaya.exe location;
+;                                  ; default beside the shell
+; cache_dir=                       ; default: beside the exe.
+;                                  ; env LAPLAYA_CACHE_DIR
+; poll_ms=2000                     ; daemon api command poll.
+;                                  ; env LAPLAYA_POLL_MS
+; heartbeat_ms=5000                ; daemon now-playing heartbeat.
+;                                  ; env LAPLAYA_HEARTBEAT_MS
+; cache_hours=24                   ; library cache refresh age.
+;                                  ; env LAPLAYA_CACHE_HOURS
+; api_timeout_secs=15              ; daemon api http timeout.
+;                                  ; env LAPLAYA_API_TIMEOUT_SECS
+; stream_timeout_secs=10           ; stream header-wait bound
+;                                  ; (body has no total timeout).
+;                                  ; env LAPLAYA_STREAM_TIMEOUT_SECS
+; ui_poll_ms=1000                  ; bar now-playing refresh
+;                                  ; (also read from [ui])
+; pipe_name=laplaya-daemon         ; ps1-era only: the retired
+;                                  ; powershell daemon's named
+;                                  ; pipe, env LAPLAYA_PIPE.
+;                                  ; go daemon uses control_port.
+
 [auth]
-; token=                           ; written by login, 30-day
+; token=                           ; (written) session token
+;                                  ; from login, ~30-day.
+;                                  ; env LAPLAYA_TOKEN
+
 [ui]
-; layout=sleek        ; sleek anchored bar (default) or big buttons
-; accent=#7cfc9a      ; ui/tui accent color
+; accent=#7cfc9a      ; ui accent color
 ; anchor=bottom-right ; corners + edge-centers, flush to the
 ;                       work-area edges; alt-drag snaps.
 ;                       left-center/right-center = vertical bar
 ; appbar=0            ; 1 = full-height side strip reserving
-;                       screen space (windows appbar; maximized
-;                       windows stop at it). env LAPLAYA_APPBAR
+;                       screen space (windows appbar).
+;                       env LAPLAYA_APPBAR
 ; spectrum_mode=silhouette ; silhouette | heat (FL-style
-;                       full-height color columns, red =
-;                       most energy, blue = least); eq
-;                       background + visualizer spectrum
+;                       full-height color columns).
+;                       env LAPLAYA_SPECTRUM_MODE
 ; strip_width=88      ; vertical strip width, 64-240
-; always_on_top=1
-; fade=1              ; semi-transparent until hovered (sleek only)
+; always_on_top=1     ; bar default pin (per-window pins in
+;                       [windows] below)
+; fade=1              ; semi-transparent until hovered
 ; idle_opacity=205    ; 0-255, lower is ghostlier
-; ui_poll_ms=1000     ; bar now-playing refresh (config section)
-; x=                  ; last anchored position (informational)
-; y=
+; ui_poll_ms=1000     ; bar refresh (see [config])
+; (layout= and x=/y= are dead: ps1-era / written-never-read,
+;  removed dec 16 2026. anchor is placement truth.)
+
 [player]
 ; autolaunch=1        ; start the daemon with the bar
+
 [keybinds]
-; key overrides, human format, e.g. next=ctrl+win+kp6
-; slugs: next previous toggle stop shuffle repeat mute
-; bar daemon keybinds queue options, semantic set: sem-next
-; sem-previous sem-toggle sem-mute sem-search sem-bar sem-daemon
-; sem-volume-up sem-volume-down sem-queue sem-library
-; sem-options sem-pond sem-kill
-; search default ctrl+alt+win+f; kill player ctrl+alt+win+x.
-; ctrl+win+enter/kpenter is windows narrator: never registered,
-; saved binds for it are stripped on load.
+; key overrides, human format, e.g. next=ctrl+win+kp6.
+; empty value unbinds. all 37 slugs (registry-derived;
+; options > keybinds captures actual presses):
+;   next previous toggle stop shuffle repeat mute
+;   bar daemon keybinds queue options
+;   sem-toggle sem-previous sem-next sem-volume-up
+;   sem-volume-down sem-mute sem-search sem-bar sem-daemon
+;   sem-queue sem-library sem-options sem-pond sem-kill
+;   sem-logs sem-irc sem-approvals sem-approve sem-veto
+;   sem-other sem-audit sem-palette
+;   router-palette router-prompt sem-viz
+; search default ctrl+alt+win+f; kill ctrl+alt+win+x;
+; palette ctrl+alt+win+/; prompt double-alt.
+; ctrl+win+enter/kpenter is windows narrator: never
+; registered, saved binds for it are stripped on load.
 ; double-tap binds: double-<key> or ctrl+double-<key>
-; (router-prompt default is double-alt). passive hook,
-; keys never suppressed.
+; (passive hook, keys never suppressed).
 ; double_tap_ms=350   ; release->second-press window,
 ;                       ; 150-1000, env LAPLAYA_DOUBLE_TAP_MS
+
 [state]
-; volume=0.8
+; volume=0.8          ; initial volume 0-1 (daemon + bar
+;                       ; before first snapshot).
+;                       ; env LAPLAYA_VOLUME
 
 [audio]
-; stream_cache=0      ; 1 = tee streamed tracks to stream-cache/
-;                       in background, later plays local.
-;                       default 0: pure http streaming, nothing
-;                       downloaded. env LAPLAYA_STREAM_CACHE
+; stream_cache=0      ; 1 = tee streamed tracks to
+;                       ; stream-cache/ in background.
+;                       ; default 0: pure http streaming.
+;                       ; env LAPLAYA_STREAM_CACHE
+; eq_json=            ; (written) parametric eq state
+; crossfade_on=0      ; (written by options/daemon)
+; crossfade_secs=4    ; (written) unified go/wpf default
 
 [approval]
 ; mcp gate (docs/mcp-dialogues.md): mcp-origin commands
@@ -74,21 +118,25 @@
 ; approvals queue; local control never gates.
 ; policy.<name>=ask[:secs]|veto:<secs>|always
 ;   <name> is an exact command or a daemon-assigned class
-;   (hub.update, hub.lifecycle, player.transport,
-;   player.queue, player.playlist, player.library,
-;   player.audio, player). exact beats class beats legacy.
+;   (hub.update, hub.reload, hub.lifecycle, hub,
+;   player.transport, player.playback, player.queue,
+;   player.playlist, player.library, player.audio,
+;   player.read, player). exact beats class beats legacy.
 ;   ask: queue entry, expiry denies. veto: entry with a
 ;   countdown, silence auto-approves at lapse, no vetoes.
 ;   always: no entry, executes, audited. invalid values
 ;   fail closed to ask. env LAPLAYA_APPROVAL_POLICY=
 ;   "hub-update=veto:120;pause=always"
-; defaults: hub-update/hub-reload veto:120, rest ask.
+; defaults: hub-update/hub-reload veto:<default_veto_secs>,
+; rest ask.
 ; policy.hub.lifecycle=veto:120
 ; policy.player.transport=ask
-; mode=ask                ; ask|auto, default ask. auto executes
-;                         ; mcp playback immediately (still
-;                         ; audited); never ungates lifecycle.
-;                         ; env LAPLAYA_APPROVAL_MODE
+; default_veto_secs=120  ; lifecycle veto window default.
+;                         ; env LAPLAYA_APPROVAL_DEFAULT_VETO_SECS
+; mode=ask                ; ask|auto, default ask. auto
+;                         ; executes mcp playback immediately
+;                         ; (still audited); never ungates
+;                         ; lifecycle. env LAPLAYA_APPROVAL_MODE
 ; auto_approve=pause,volume ; legacy csv = always for those
 ;                         ; cmds. env LAPLAYA_APPROVAL_AUTO_APPROVE
 ; timeout_secs=180        ; ask expiry = denial.
@@ -96,19 +144,86 @@
 ; dialogue_timeout_secs=300 ; arbitrary dialogue expiry.
 ;                         ; env LAPLAYA_APPROVAL_DIALOGUE_TIMEOUT_SECS
 
-[viz343]
-; 343 embed visualizer options (written by the visualizer
-; window; docs/hub.md visualizers). reactivity mode id,
-; sensitivity 0.05-2.5, autovj 1/0, mouse mode id.
-; reactivity=pulse
-; sensitivity=0.60
-; autovj=1
-; mouse=off
-
 [hub]
 ; manifest_dir=    ; interface-manifest override directory
-; (point at a checkout's wpf/manifests for hot-reload
-; iteration; the surface shows when an override is active).
-; default: manifests/ beside the exe. env LAPLAYA_MANIFEST_DIR.
-; editing a manifest only re-renders its surface + generated
-; commands -- never reloads the mcp connector or daemon.
+;   (point at a checkout's wpf/manifests for hot-reload
+;   iteration). default: manifests/ beside the exe.
+;   env LAPLAYA_MANIFEST_DIR. editing a manifest only
+;   re-renders its surface -- never reloads daemon/mcp.
+; update_url=https://github.com/ozmos343/laplaya-remote/releases/download/edge/version.json
+;   self-update version.json. env LAPLAYA_UPDATE_URL.
+;   PRESENT-BUT-EMPTY (update_url=) disables updates
+;   entirely -- set that on a replicated setup unless you
+;   publish your own edge release in the same shape.
+; respawn_base_secs=15    ; daemon respawn backoff ladder
+; respawn_max_secs=300    ;   base -> x2 -> cap
+; respawn_stable_secs=60  ; uptime that resets the ladder
+; balloon_secs=4          ; tray balloon duration
+; balloon_clickable_secs=6 ; clickable (irc) balloon
+; balloon_throttle_secs=20 ; min gap between plain balloons
+
+[bouncer]
+; la.irc (bownser client). defaults point at the author's
+; bouncer; point base_url at your own and everything else
+; derives.
+; base_url=https://api.casuconsulto.click/bownser
+;                         ; env LAPLAYA_BOUNCER_BASE
+; upload_token_url=       ; upload-token mint endpoint.
+;                         ; default derives from base_url
+;                         ; host: <scheme://host>/api/bouncer/upload-token
+;                         ; env LAPLAYA_BOUNCER_UPLOAD_TOKEN_URL
+; user=                   ; your bouncer user/nick fallback
+;                         ; for mention matching + dm/join
+;                         ; before hello lands. empty = no
+;                         ; fallback. env LAPLAYA_BOUNCER_USER
+; token=                  ; dedicated bearer override
+;                         ; (instead of passcode session)
+; session=                ; (written) passcode session
+; session_exp=            ; (written) session expiry, ms
+; ansi_inline=0           ; (written) art rows inline vs
+;                         ; collapsed summary link
+; describe_images=0       ; (written) upload describe toggle
+; preserve_filename=0     ; (written) upload name toggle
+; notify.json={}          ; (written) per-conversation
+;                         ; notify modes/patterns (json)
+; notify_coalesce_secs=10 ; max 1 toast/conversation/window
+; max_messages=1000       ; per-conversation history cap
+; upload_image_cap_mb=10  ; staging caps (up-service limits
+; upload_media_cap_mb=50  ;   by default; raise only if your
+; upload_text_cap_mb=5    ;   up-service allows)
+; reconnect_max_secs=30   ; ws reconnect backoff cap
+; ansi_font_cap=20        ; ansi viewer font cap
+; ansi_font_floor=8       ; ansi viewer font floor (then
+;                         ; sideways scroll)
+
+[viz343]
+; 343 embed visualizer. origin is yours to point at your
+; own embed host; the rest are (written) window options.
+; origin=https://343.casuconsulto.click
+;                         ; env LAPLAYA_VIZ343_ORIGIN.
+;                         ; webview navigation allowlist
+;                         ; derives from this host.
+; reactivity=pulse        ; (written) mode id
+; sensitivity=0.60        ; (written) 0.05-2.5
+; autovj=1                ; (written)
+; mouse=off               ; (written) mouse mode id
+
+[windows]
+; (written) per-window always-on-top pins, default pinned:
+; topmost.bar=1
+; topmost.palette=1
+; topmost.prompt=1
+; topmost.irc=1
+; topmost.ansi=1
+;   ...one topmost.<window-key> per deck window (approvals,
+;   dialogue, view, audit, logs, options, cheatsheet,
+;   search, library, pond, eq, visualizer, ...).
+
+[views]
+; (written) agent-view layout guidance: pinned view ids +
+; per-view geometry. the agent cannot move your windows.
+; pinned=ingest-progress,other-view
+; ingest-progress.x=120
+; ingest-progress.y=80
+; ingest-progress.w=420
+; ingest-progress.h=300

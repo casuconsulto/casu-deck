@@ -18,6 +18,11 @@ verifies the hash, stops the daemon, swaps exe+daemon (ini/token
 preserved, .bak rollback if the new build dies), and relaunches.
 no more redownload/extract/kill/copy. first install is manual
 from the edge release zip; after that the updater owns it.
+the feed is config: `[hub] update_url` / `LAPLAYA_UPDATE_URL`,
+and present-but-empty `update_url=` disables updates entirely
+(a replicated setup must never self-update into the author's
+build; publish your own edge release in the same shape or
+disable it).
 
 **double-click `laplaya-wpf.exe`** for the bar (it starts the
 daemon). `laplaya.exe` alone = headless daemon; `laplaya.exe tui`
@@ -26,65 +31,67 @@ for auth/config/status; `laplaya.exe help` lists driver verbs.
 
 # laplaya-remote
 
-a desktop daemon + remote for [la.playa](https://tunes.casuconsulto.click)
-that lives on your windows machine, because reaching for the browser
-tab to skip a song is a tiny tragedy repeated forty times a day.
-no browser window at all. **rust version in `rust/`** (native
-single binary: daemon/ui/tui/driver, crossfade + eq) is the
-future; the powershell form below is the interim that runs
-today. a powershell daemon is the desktop
-session, plays audio locally through windows' own media engine,
-and a wpf bar + global hotkeys drive it. zero installs --
-powershell, wpf, and the playback engine ship with windows.
-(the autohotkey form is archived in `old/`.)
+casu-deck: a desktop hub shell + daemon for la.playa (media
+player module), la.irc, approvals, palette/prompt, and
+whatever module lands next, living on your windows machine
+because reaching for the browser tab to skip a song is a
+tiny tragedy repeated forty times a day. go daemon is the
+desktop session (plays audio locally, owns gating/audit);
+c# wpf shell is the interface. rust/powershell/ahk forms are
+retired history in `rust/`, `laplaya-*.ps1`, `old/`.
 
 ## protocol
 
 the daemon is driven by anything speaking the local protocol
-(json lines, 127.0.0.1:47831): [docs/local-protocol.md](docs/local-protocol.md).
+(json lines, 127.0.0.1:`control_port`, default 47831): [docs/local-protocol.md](docs/local-protocol.md).
 clients: c# wpf bar, bubbletea tui, driver cli, ahk keybind router
 (`ahk/laplaya-keys.ahk`, keys only), `examples/client.py`.
 
 ## the pieces
 
-- `laplaya-daemon.ps1` -- the session. registers as the desktop
-  device session, polls the player api for `target=desktop`
-  commands, heartbeats now-playing, reports plays after 30s
-  listened, holds the queue, plays mp3s via wpf
-  `System.Windows.Media.MediaPlayer` (in-box; format limits are
-  whatever windows codecs play -- the library is all mp3).
-  single-instance mutex, no windows ever, status in
-  `laplaya-status.json`, log in `laplaya-daemon.log`.
-- `laplaya-driver.ps1` -- api/local cli: `auth`, `now`, `command`,
-  `play`, `queue`, `search`, `daemon-check`. json on stdout.
-  talks to the daemon over a local named pipe (instant), falls
-  back to the api command queue when the daemon is down.
-- `laplaya-common.ps1` -- shared config/ini/api/library logic.
-- `laplaya-ui.ps1` -- wpf bar + search + cheat sheet + tray,
-  global hotkeys via user32 RegisterHotKey (no autohotkey).
-  playback control talks to the daemon's local pipe only.
+- `laplaya.exe` (go, `go/`) -- the daemon + driver + tui.
+  registers as the desktop device session, polls the player
+  api for `target=desktop` commands, heartbeats now-playing,
+  reports plays, holds the queue, streams/plays audio,
+  owns the approval gate + audit. local control is the tcp
+  json-lines protocol on 127.0.0.1:`control_port` (default
+  47831, [docs/local-protocol.md](docs/local-protocol.md)) --
+  not a named pipe.
+- `laplaya-wpf.exe` (c# wpf, `wpf/`) -- casu-deck shell:
+  anchored bar, command palette, prompt, approvals queue,
+  la.irc slide-out, visualizers (incl. the [viz343] embed),
+  options/keybind capture, tray, self-update. starts and
+  supervises the daemon.
+- `laplaya-*.ps1` -- retired powershell form, kept for
+  reference/migration only. its named pipe (`pipe_name`),
+  `layout=big`, and first-run prompt are ps1-era; the go
+  daemon + wpf shell do not read them.
+- `rust/` -- retired egui form. `old/` -- ahk era.
 
-spec: [docs/daemon.md](docs/daemon.md).
+spec: [docs/hub.md](docs/hub.md) (casu-deck),
+[docs/daemon.md](docs/daemon.md) (daemon).
 
 ## install
 
-1. unzip anywhere.
-2. double-click `run-laplaya.bat`. it cds to its own folder and
-   runs `powershell -STA -ExecutionPolicy Bypass -File laplaya-ui.ps1`,
-   pausing on error so the window stays readable. (`run-laplaya.bat
-   hidden` is the no-console form the startup shortcut uses.)
-3. first run asks which la.playa instance (default oz's) and your
-   passcode once. the driver trades the passcode for a session
-   token (30 days) in `laplaya-remote.ini`. plainly: **the
-   passcode is never saved, the token is** -- asked again only
-   when the token expires (about monthly).
-4. tray -> "start with windows", or `install-startup.bat`. the
-   bar starts the daemon; the daemon is simply always there.
-5. ctrl+alt+/ lists every keybind. ctrl+alt+win+f searches
-   (only search bind; ctrl+win+enter is windows narrator, so
-   the old kpenter alias is gone): type, enter plays,
-   shift+enter queues next. ctrl+alt+win+x kills the player
-   (wpf + daemon, no confirm).
+1. unzip the edge release anywhere (or build: ci artifacts
+   `laplaya-go` + `laplaya-wpf`).
+2. double-click `laplaya-wpf.exe`. it starts the daemon,
+   shows the anchored bar, and options > connection/auth
+   takes your api base + passcode once. plainly: **the
+   passcode is never saved, the token is** (ini `[auth]`,
+   ~30 days).
+3. tray -> "start with windows" if you want it always there.
+4. ctrl+alt+/ lists every keybind. ctrl+alt+win+/ is the
+   command palette, double-alt the freeform prompt,
+   ctrl+alt+win+f search, ctrl+alt+win+i la.irc,
+   ctrl+alt+win+s approvals queue, ctrl+alt+win+x kills
+   the player (wpf + daemon, no confirm).
+
+replicating on your own setup: copy
+`laplaya-remote.ini.example` to `laplaya-remote.ini` and
+point every endpoint at your hosts (next section) --
+especially `[hub] update_url=` (empty disables updates)
+unless you publish your own edge feed.
 
 ## keybinds
 
@@ -127,30 +134,42 @@ strip that reserves screen space via the windows appbar api --
 maximized/fullscreen windows stop at its edge instead of
 extending under it; hiding the bar releases the space.
 `strip_width` (64-240, default 88) sets the column width.
-`layout=big` in the ini brings back big buttons.
 
 ## self-hosting / config
 
-nothing is hardcoded to oz's instance. defaults point at
-tunes.casuconsulto.click so it works out of the box; every value
-is overridable in `laplaya-remote.ini` `[config]` (env wins):
+nothing instance-specific is hardcoded outside the config
+layer's documented defaults (a grep test enforces this over
+go + wpf + ps1: the author's hosts/repo appear only in
+config defaults, the ini example, readme, and tests).
+defaults point at the author's instance so it works out of
+the box; every value is overridable in
+`laplaya-remote.ini`, env vars win over ini, invalid values
+fall back to the default and are logged. the ini example is
+the full live key inventory; the load-bearing endpoints:
 
 | ini key | env | default | what |
 |---|---|---|---|
-| api_base_url | LAPLAYA_API_BASE | https://api.casuconsulto.click/player | base serving the la.playa api (primary) |
-| player_base_url | LAPLAYA_BASE | (derived) | web installation url; api derived as `<web>/api/player` |
-| session_id | LAPLAYA_SESSION_ID | desktop-daemon | device session id |
-| session_label | LAPLAYA_SESSION_LABEL | desktop-daemon | label in session lists |
-| session_class | LAPLAYA_SESSION_CLASS | desktop | command target class |
-| pipe_name | LAPLAYA_PIPE | laplaya-daemon | local control pipe |
-| cache_dir | LAPLAYA_CACHE_DIR | beside scripts | cache/status/log dir |
-| poll_ms | LAPLAYA_POLL_MS | 2000 | daemon command poll |
-| heartbeat_ms | LAPLAYA_HEARTBEAT_MS | 5000 | now-playing heartbeat |
-| cache_hours | LAPLAYA_CACHE_HOURS | 24 | library cache age |
+| [config] api_base_url | LAPLAYA_API_BASE | https://api.casuconsulto.click/player | base serving the la.playa api (primary) |
+| [config] player_base_url | LAPLAYA_BASE | (derived) | web installation url; api derived as `<web>/api/player` |
+| [config] session_id/label/class | LAPLAYA_SESSION_* | desktop-daemon/desktop | device session identity |
+| [config] control_port | LAPLAYA_CONTROL_PORT | 47831 | local tcp control protocol |
+| [config] daemon_path | -- | beside shell | laplaya.exe location |
+| [config] cache_dir | LAPLAYA_CACHE_DIR | beside exe | cache/status/log dir (LAPLAYA_DIR relocates all) |
+| [config] poll_ms / heartbeat_ms / cache_hours | LAPLAYA_POLL_MS etc. | 2000 / 5000 / 24 | daemon cadences |
+| [config] api_timeout_secs / stream_timeout_secs | LAPLAYA_API_TIMEOUT_SECS etc. | 15 / 10 | daemon http bounds |
+| [hub] update_url | LAPLAYA_UPDATE_URL | author's edge version.json | self-update feed; **empty disables updates** |
+| [bouncer] base_url | LAPLAYA_BOUNCER_BASE | https://api.casuconsulto.click/bownser | la.irc bouncer api |
+| [bouncer] upload_token_url | LAPLAYA_BOUNCER_UPLOAD_TOKEN_URL | derived from base_url host | upload-token mint |
+| [bouncer] user | LAPLAYA_BOUNCER_USER | (empty) | your nick fallback for mentions/dm/join |
+| [viz343] origin | LAPLAYA_VIZ343_ORIGIN | https://343.casuconsulto.click | 343 embed host + webview allowlist |
 
-bar knobs live in `[ui]` (anchor/appbar/strip_width/always_on_top/fade/idle_opacity),
-keybind overrides in `[keybinds]` (`next=ctrl+win+kp6` style;
-see the ini example for slugs).
+behavior knobs (defaults = historic values) live beside
+them: `[approval] default_veto_secs`, `[bouncer]`
+notify/max-messages/upload-caps/reconnect/ansi-font,
+`[hub]` respawn/balloon, `[state] volume`, `[ui]` bar
+knobs, `[keybinds]` overrides (37 slugs), `[windows]`
+per-window pins, `[views]` agent-view layout, `[audio]`
+eq/crossfade/stream-cache. see the ini example.
 
 server side, your instance needs the player api this speaks:
 `POST /api/player/auth` (passcode -> token),
@@ -158,14 +177,22 @@ server side, your instance needs the player api this speaks:
 polls with `sid`/`class`/`label` to register its session),
 `POST /api/player/now` (heartbeat), `POST /api/player/play`
 (play counting), and `/data.json` (library with audio urls).
-that's the ozmos343/player api; point `api_base_url` at the base
-serving it and the daemon is yours. `api_base_url` accepts an
-origin, `origin/api`, `origin/api/player`, or an api-host root
-like `https://api.example/player`. if you only know the web
-installation url, set `player_base_url` instead and the api is
-derived as `<web>/api/player`. set both when api and web live on
-different hosts: api calls go to `api_base_url`, library sync
-(`/data.json`) still comes from the web base.
+point `api_base_url` at the base serving it and the daemon
+is yours. `api_base_url` accepts an origin, `origin/api`,
+`origin/api/player`, or an api-host root like
+`https://api.example/player`. if you only know the web
+installation url, set `player_base_url` instead and the api
+is derived as `<web>/api/player`. set both when api and web
+live on different hosts: api calls go to `api_base_url`,
+library sync (`/data.json`) still comes from the web base.
+
+la.irc needs a bownser-compatible bouncer api at
+`[bouncer] base_url` (rest + ws contract in the bownser
+repo's API.md); uploads additionally need the upload-token
+relay at the derived (or configured) mint endpoint. the
+343 visualizer needs an embed host at `[viz343] origin`
+serving `/embed/`; without one, that one mode falls back
+to the browser and everything else works.
 
 ## tests
 
