@@ -55,8 +55,12 @@ namespace LaplayaWpf.Windows
             new List<string>();
         private bool _sendBusy;
         private string? _slashDismissedFor;
-        private List<SlashCommand> _slashItems =
-            new List<SlashCommand>();
+        private List<SlashItem> _slashItems =
+            new List<SlashItem>();
+        private SlashCompletion? _completion;
+        private bool _sigVisible;
+        private bool _applyingCompletion;
+        private string _lastComposerText = "";
         private int _slashIndex;
         private bool _slashOpen;
         private string? _mentionNick;
@@ -156,6 +160,21 @@ namespace LaplayaWpf.Windows
             ConvList.ItemsSource = _convRows;
             UsersList.ItemsSource = _userRows;
             SlashPopup.PlacementTarget = Composer;
+            Composer.SelectionChanged += (_, _) =>
+            {
+                // caret movement alone never summons the
+                // popup (dsl-ide rule); it dismisses it.
+                // our own accept/placeholder moves are
+                // guarded by _applyingCompletion.
+                if (_applyingCompletion) return;
+                if (Composer.Text == _lastComposerText &&
+                    _slashOpen)
+                {
+                    _slashOpen = false;
+                    _sigVisible = false;
+                    RenderSlashPopup();
+                }
+            };
             Header.MouseLeftButtonDown += (_, e) =>
             {
                 if (!_popOut) return;
@@ -1285,15 +1304,50 @@ namespace LaplayaWpf.Windows
             UpdateSlashPopup();
         }
 
-        private void UpdateSlashPopup()
+        private List<string> CompletionChannels() =>
+            _state.VisibleConversations(true)
+                .Where(c => !c.Dm && c.Channel != "")
+                .Select(c => c.Channel)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+        private List<string> CompletionNicks()
+        {
+            var nicks = _state.UsersFor(_state.SelectedId)
+                .Select(u => u.Nick).ToList();
+            foreach (var c in _state.VisibleConversations(true))
+                if (c.Dm && c.Channel != "")
+                    nicks.Add(c.Channel);
+            return nicks
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        private void UpdateSlashPopup(bool explicitTab = false)
         {
             if (_slashDismissedFor != null &&
                 Composer.Text != _slashDismissedFor)
                 _slashDismissedFor = null;
-            var (open, items) = Slash.PopupState(
-                Composer.Text, _slashDismissedFor);
-            _slashOpen = open;
-            _slashItems = items;
+            _lastComposerText = Composer.Text;
+            if (Composer.Text == _slashDismissedFor &&
+                !explicitTab)
+            {
+                _slashOpen = false;
+                _sigVisible = false;
+                RenderSlashPopup();
+                return;
+            }
+            _completion = SlashComplete.Complete(
+                Composer.Text, Composer.CaretIndex,
+                CompletionChannels(), CompletionNicks(),
+                explicitTab);
+            _slashItems = _completion.Items;
+            _slashOpen = _completion.Open;
+            // signature strip rides with the popup, and on
+            // explicit tab even when no offers exist
+            // (freeform/rest arg, complete line)
+            _sigVisible = _completion.Signature.Count > 0 &&
+                (_slashOpen || explicitTab);
             _slashIndex = 0;
             RenderSlashPopup();
         }
@@ -1301,13 +1355,46 @@ namespace LaplayaWpf.Windows
         private void RenderSlashPopup()
         {
             SlashItems.Children.Clear();
+            // signature strip, active arg accent + bold,
+            // left-aligned like the suggestions
+            SlashSignature.Inlines.Clear();
+            if (_sigVisible && _completion != null)
+            {
+                foreach (var (text, active) in
+                         _completion.Signature)
+                {
+                    var run = new System.Windows.Documents.Run(
+                        text)
+                    {
+                        FontFamily = (FontFamily)FindResource(
+                            "FontMono"),
+                        FontSize = 12,
+                        Foreground = active
+                            ? (Brush)FindResource("Accent")
+                            : (Brush)FindResource("Muted"),
+                        FontWeight = active
+                            ? FontWeights.Bold
+                            : FontWeights.Normal,
+                    };
+                    SlashSignature.Inlines.Add(run);
+                }
+                SlashSignature.Visibility =
+                    Visibility.Visible;
+            }
+            else
+            {
+                SlashSignature.Visibility =
+                    Visibility.Collapsed;
+            }
             for (int i = 0; i < _slashItems.Count; i++)
             {
-                var cmd = _slashItems[i];
+                var item = _slashItems[i];
                 var label = new TextBlock
                 {
-                    Text = cmd.Usage + "  —  " +
-                           cmd.Description,
+                    Text = item.Detail == "" ||
+                           item.Label.Contains("—")
+                        ? item.Label
+                        : item.Label + "  —  " + item.Detail,
                     TextAlignment = TextAlignment.Left,
                     TextWrapping = TextWrapping.Wrap,
                 };
@@ -1316,8 +1403,8 @@ namespace LaplayaWpf.Windows
                     Style = (Style)FindResource(
                         i == _slashIndex
                             ? "PrimaryButton" : "ChipButton"),
-                    // left-justified suggestions (oz dec 16
-                    // 15:34 cst), full row width
+                    // left-aligned suggestions (oz dec 16
+                    // 15:34 + 16:03 correction), full width
                     HorizontalAlignment =
                         HorizontalAlignment.Stretch,
                     HorizontalContentAlignment =
@@ -1325,10 +1412,10 @@ namespace LaplayaWpf.Windows
                     Margin = new Thickness(2),
                     Content = label,
                 };
-                var picked = cmd;
+                var picked = item;
                 int index = i;
                 row.Click += (_, _) =>
-                    AcceptSlashCommand(picked);
+                    AcceptSlashItem(picked);
                 // hover selects; selection scrolls into view
                 // and stays there (mouse + keyboard alike)
                 row.MouseEnter += (_, _) =>
@@ -1344,8 +1431,9 @@ namespace LaplayaWpf.Windows
             // focused with caret (oz dec 16 15:34 cst bug)
             SlashPopup.Width = Math.Max(320,
                 Composer.ActualWidth);
-            SlashPopup.IsOpen = _slashOpen &&
-                _slashItems.Count > 0 && IsVisible;
+            SlashPopup.IsOpen = IsVisible &&
+                ((_slashOpen && _slashItems.Count > 0) ||
+                 _sigVisible);
             if (SlashPopup.IsOpen &&
                 _slashIndex >= 0 &&
                 _slashIndex < SlashItems.Children.Count)
@@ -1359,15 +1447,84 @@ namespace LaplayaWpf.Windows
             }
         }
 
-        private void AcceptSlashCommand(SlashCommand cmd)
+        private void ApplyCompletionText(string text,
+            int selStart, int selLen)
         {
+            _applyingCompletion = true;
+            try
+            {
+                Composer.Text = text;
+                _lastComposerText = text;
+                Composer.Focus();
+                Composer.Select(selStart, selLen);
+                if (selLen == 0)
+                    Composer.CaretIndex = selStart;
+            }
+            finally { _applyingCompletion = false; }
+        }
+
+        private void AcceptSlashItem(SlashItem item)
+        {
+            if (_completion == null) return;
             _mentionNick = null;
-            Composer.Text = "/" + cmd.Name + " ";
+            var (text, sel, len) = _completion.Command == null &&
+                _completion.ActiveArg == -1 &&
+                !Composer.Text.StartsWith("/")
+                ? SlashComplete.ApplyPlainNick(
+                    Composer.Text, _completion, item)
+                : SlashComplete.Apply(
+                    Composer.Text, _completion, item);
             _slashDismissedFor = null;
             _slashOpen = false;
+            // signature follows to the next arg slot
+            ApplyCompletionText(text, sel, len);
+            _completion = SlashComplete.Complete(text,
+                sel + len, CompletionChannels(),
+                CompletionNicks(), explicitTab: false);
+            _sigVisible = _completion.Signature.Count > 0 &&
+                len > 0;
+            _slashItems = new List<SlashItem>();
             RenderSlashPopup();
-            Composer.Focus();
-            Composer.CaretIndex = Composer.Text.Length;
+        }
+
+        // tab with popup closed: explicit completion --
+        // slash arg offers / signature / advance past a
+        // complete command / plain-message nick (tab-only)
+        private bool TryTabComplete()
+        {
+            if (Composer.Text.StartsWith("/"))
+            {
+                var adv = SlashComplete.ApplyAdvance(
+                    Composer.Text, Composer.CaretIndex);
+                UpdateSlashPopup(explicitTab: true);
+                if (_slashOpen) return true;
+                if (adv != null)
+                {
+                    ApplyCompletionText(adv.Value.Text,
+                        adv.Value.SelStart, adv.Value.SelLen);
+                    UpdateSlashPopup(explicitTab: true);
+                    // placeholder selected: offers for it
+                    // are one more tab away, signature now
+                    _slashOpen = false;
+                    _sigVisible = _completion != null &&
+                        _completion.Signature.Count > 0;
+                    RenderSlashPopup();
+                }
+                return true; // tab never leaves composer
+            }
+            var plain = SlashComplete.PlainNick(
+                Composer.Text, Composer.CaretIndex,
+                CompletionNicks());
+            if (plain.Open)
+            {
+                _completion = plain;
+                _slashItems = plain.Items;
+                _slashOpen = true;
+                _sigVisible = false;
+                _slashIndex = 0;
+                RenderSlashPopup();
+            }
+            return true;
         }
 
         private void Composer_PreviewKeyDown(object sender,
@@ -1401,8 +1558,7 @@ namespace LaplayaWpf.Windows
                          ModifierKeys.Shift) ||
                     e.Key == Key.Tab)
                 {
-                    AcceptSlashCommand(
-                        _slashItems[_slashIndex]);
+                    AcceptSlashItem(_slashItems[_slashIndex]);
                     e.Handled = true;
                     return;
                 }
@@ -1410,10 +1566,29 @@ namespace LaplayaWpf.Windows
                 {
                     _slashDismissedFor = Composer.Text;
                     _slashOpen = false;
+                    _sigVisible = false;
                     RenderSlashPopup();
                     e.Handled = true;
                     return;
                 }
+            }
+            if (e.Key == Key.Escape && _sigVisible)
+            {
+                _slashDismissedFor = Composer.Text;
+                _sigVisible = false;
+                RenderSlashPopup();
+                e.Handled = true;
+                return;
+            }
+            // tab: explicit completion (slash args /
+            // signature / plain nick); never focus-traverses
+            // out of the composer
+            if (e.Key == Key.Tab &&
+                Keyboard.Modifiers == ModifierKeys.None)
+            {
+                TryTabComplete();
+                e.Handled = true;
+                return;
             }
             if (e.Key == Key.Enter &&
                 Keyboard.Modifiers != ModifierKeys.Shift)
@@ -1446,6 +1621,7 @@ namespace LaplayaWpf.Windows
             if (raw == "" && _staged.Count == 0) return;
             Composer.Text = "";
             _slashOpen = false;
+            _sigVisible = false;
             RenderSlashPopup();
             var mention = _mentionNick;
             _mentionNick = null;

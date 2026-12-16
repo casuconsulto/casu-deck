@@ -345,7 +345,7 @@
                                  MinHeight="34" MaxHeight="110"
                                  VerticalContentAlignment="Top"
                                  VerticalScrollBarVisibility="Auto"
-                                 ToolTip="enter sends · shift+enter newline · slash commands go to the daemon"
+                                 ToolTip="enter sends · shift+enter newline · tab completes slash args / nicks"
                                  PreviewKeyDown="Composer_PreviewKeyDown"
                                  TextChanged="Composer_TextChanged" />
                         <!-- slash suggestions (oz dec 16 15:34
@@ -363,11 +363,20 @@
                                     BorderBrush="{StaticResource Line}"
                                     BorderThickness="1" CornerRadius="6"
                                     MaxHeight="240">
-                                <ScrollViewer x:Name="SlashScroll"
-                                              VerticalScrollBarVisibility="Auto"
-                                              HorizontalScrollBarVisibility="Disabled">
-                                    <StackPanel x:Name="SlashItems" />
-                                </ScrollViewer>
+                                <StackPanel>
+                                    <!-- signature strip: syntax
+                                         with active arg marked
+                                         (oz dec 16 16:03) -->
+                                    <TextBlock x:Name="SlashSignature"
+                                               Margin="8,6,8,2"
+                                               TextWrapping="Wrap"
+                                               Visibility="Collapsed" />
+                                    <ScrollViewer x:Name="SlashScroll"
+                                                  VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <StackPanel x:Name="SlashItems" />
+                                    </ScrollViewer>
+                                </StackPanel>
                             </Border>
                         </Popup>
                         </Grid>

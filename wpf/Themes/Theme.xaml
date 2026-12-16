@@ -241,7 +241,7 @@
              stretches and gets NO margin: the text editor
              already insets text by Padding inside the host,
              so Margin={TemplateBinding Padding} on the host
-             double-counted it -- caret/text origin sat
+             double-counted it: caret/text origin sat
              padding (7,5) right and below the placeholder
              at border+padding (8,6), i.e. one char right
              and half a line down (oz dec 16 screenshots,

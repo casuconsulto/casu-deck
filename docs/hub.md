@@ -584,7 +584,7 @@ dec 16 relay/f31 commits; bownser/web copy is older).
 | ansi inline rows instead of collapse | built: header toggle, ini [bouncer] ansi_inline persisted |
 | uploads picker/drag-drop/paste, staged preview, describe opt-in, preserve-filename | built: attach button + drop on panel + ctrl+v files/image, staged row w/ image preview + remove, toggles persisted ini, caps img 10mb / audio+video 50mb / txt+json 5mb enforced at staging |
 | upload-token flow | deck mints at api.casuconsulto.click/api/bouncer/upload-token with its passcode session bearer (same secret family, relay requireUi accepts bearer; unauthed 401 verified); ini [bouncer] upload_token_url override; dedicated-token bearer is not a ui session and mint 401s honestly |
-| slash popup/autocomplete | built: registry ported from SLASH_COMMANDS, prefix filter, up/down, enter/tab accept, esc dismiss-until-change |
+| slash popup/autocomplete | built: registry ported from SLASH_COMMANDS; grammar-driven completion (oz dec 16 16:03 cst, dsl-ide rules): per-command arg schema in core (channel/nick/choice/freeform/rest, required/optional), only syntactically-valid offers at caret (channels for channel args, current-channel users + dm nicks for nick args, mode choices), popup only mid-edit partial token or explicit tab, never complete token/valid line or on caret movement, did-you-mean for close invalid commands (/jion -> join), glue accept inserts selected placeholder for next required arg (typing replaces, tab completes), signature strip with active arg marked rides popup/tab, enter accepts only while popup open else sends, esc dismiss-until-change; plain-message nick completion tab-only |
 | slash semantics + dimmed » echo, /me, /join, /msg dm, /part close-dm, control cmds, // literal, bare /topic local | built: core classifier ported from web submit handler; control envelope w/ rest slash fallback |
 | archive scrollback lazy paging | built: near-top scroll auto-loads older (disarm/re-arm 240px like web), archive bar button/loading/beginning/unavailable, position preserved, one fetch in flight, duplicate-page chaining capped |
 | search scope current/all, snippet mark, more, jump-to-context, back-to-live | built |
@@ -599,14 +599,20 @@ dec 16 relay/f31 commits; bownser/web copy is older).
 
 same build, oz addenda dec 16 ~14:40 cst:
 
-- prompt placeholder/caret baseline: theme DarkTextBox
-  content host stretches (default wpf template) and the
-  editor honors VerticalContentAlignment internally;
-  binding the host alignment put the caret half a line
-  below the placeholder. placeholder hints render at
-  typed-text size (12px) at border+padding offset in
-  manifest + dialogue fields. palette input and irc
-  composer ride the same template.
+- prompt placeholder/caret baseline: CORRECTED dec 16
+  16:01 cst (oz screenshot, still misaligned build 73):
+  root cause was padding double-counted in the
+  DarkTextBox/DarkPasswordBox templates -- host
+  Margin={TemplateBinding Padding} plus the editor's own
+  Padding inset inside the host put caret/text origin
+  (7,5) right/below the placeholder at border+padding
+  (8,6). host margin removed; text origin is exactly
+  border+padding on every DarkTextBox surface (prompt,
+  palette, irc composer, manifest/dialogue fields);
+  placeholder hints 12px at that origin, single-line
+  hints centered without top margin. headless layout
+  test measures GetRectFromCharacterIndex(0) vs
+  border+padding, empty and first typed char.
 - prompt + palette are transient: click outside
   dismisses via Deactivated (dismissing click not
   eaten, esc unchanged, owned child windows keep them
@@ -641,7 +647,7 @@ popup navigation wins while open, composer editing keys
 untouched. slash popup fix (oz dec 16 15:34 cst): real
 overlay Popup anchored above composer growing up (in-flow
 popup grew the composer row and hid the input), suggestions
-left-justified full-width, hover selects, wheel scrolls the
+left-aligned full-width, hover selects, wheel scrolls the
 list, selection (mouse or keyboard) scrolls into view and
 stays, click accepts, esc dismiss-until-change unchanged.
 
