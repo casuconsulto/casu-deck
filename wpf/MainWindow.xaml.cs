@@ -65,7 +65,17 @@ namespace LaplayaWpf
             new CancellationTokenSource();
         private DispatcherTimer? _progressTimer;
         private bool _volumeDragging;
-        private bool _updatingFromStatus;
+        // starts true: the volume slider's xaml Value="0.8"
+        // fires ValueChanged during InitializeComponent, and
+        // QueueVolumeSend then ran before _services existed
+        // -- the send task NRE'd on _services, and the dec 14
+        // catch guard NRE'd again on _services.Log before it
+        // could reset the in-flight flags (oz dec 14 install
+        // log, still live dec 15). constructor clears it once
+        // the whole tree is built; status/adjust paths set it
+        // around programmatic slider writes so only real user
+        // drags send. same _loading pattern as EqWindow.
+        private bool _suppressVolumeEvents = true;
         private readonly VolumeGate _volumeGate = new VolumeGate();
         private readonly LocalOverrideGate<bool> _shuffleGate =
             new LocalOverrideGate<bool>();
@@ -83,8 +93,11 @@ namespace LaplayaWpf
 
         public MainWindow(AppServices services)
         {
-            InitializeComponent();
+            // services first: xaml change events fire during
+            // InitializeComponent and handlers may reach for it
             _services = services;
+            InitializeComponent();
+            _suppressVolumeEvents = false;
             MouseEnter += (_, _) => Opacity = 1.0;
             MouseLeave += (_, _) => ApplyIdleOpacity();
             LocationChanged += OnLocationChanged;
@@ -326,7 +339,7 @@ namespace LaplayaWpf
                     ShowInfo("auth ok -- token accepted");
                 }
             }
-            _updatingFromStatus = true;
+            _suppressVolumeEvents = true;
             try
             {
                 StatusDot.Fill = !online
@@ -375,7 +388,7 @@ namespace LaplayaWpf
                     }
                 }
             }
-            finally { _updatingFromStatus = false; }
+            finally { _suppressVolumeEvents = false; }
             if (s != null) UpdateQueuePanel(s);
             UpdateSubtitle();
             UpdateProgress();
@@ -506,9 +519,9 @@ namespace LaplayaWpf
         private Task AdjustVolumeAsync(double delta)
         {
             double level = Math.Min(1, Math.Max(0, VolumeSlider.Value + delta));
-            _updatingFromStatus = true;
+            _suppressVolumeEvents = true;
             try { VolumeSlider.Value = level; }
-            finally { _updatingFromStatus = false; }
+            finally { _suppressVolumeEvents = false; }
             QueueVolumeSend(level);
             return Task.CompletedTask;
         }
@@ -520,6 +533,10 @@ namespace LaplayaWpf
         // queue of stale levels, and the final value always lands.
         private void QueueVolumeSend(double level)
         {
+            // belt and braces beside _suppressVolumeEvents:
+            // never send (or log through) services that do not
+            // exist yet, whatever event path got here
+            if (_services == null || VolumeSlider == null) return;
             _volumeGate.NoteLocal(level, DateTime.Now);
             VolumeSlider.ToolTip = "volume " +
                 Math.Round(level * 100) + "%";
@@ -553,10 +570,16 @@ namespace LaplayaWpf
                 catch (Exception ex)
                 {
                     // never let a volume send die as an unobserved
-                    // task exception (oz dec 14 log paste NRE here)
-                    _services.Log.Error("volume send", ex);
+                    // task exception (oz dec 14 log paste NRE here).
+                    // reset flags BEFORE logging, and guard the log
+                    // itself: the dec 14 guard dereferenced
+                    // _services.Log while _services was still null
+                    // (constructor order), so the catch threw and
+                    // _volumeSendInFlight stayed stuck true.
                     _volumeSendInFlight = false;
                     _volumePending = null;
+                    try { _services?.Log.Error("volume send", ex); }
+                    catch { /* logging must never throw */ }
                 }
             });
         }
@@ -615,7 +638,8 @@ namespace LaplayaWpf
         {
             _volumeDragging = false;
             // final value lands even if the last move coalesced
-            QueueVolumeSend(VolumeSlider.Value);
+            if (sender is Slider slider)
+                QueueVolumeSend(slider.Value);
         }
 
         private void VolumeSlider_LostMouseCapture(object sender,
@@ -624,8 +648,10 @@ namespace LaplayaWpf
         private void VolumeSlider_ValueChanged(object sender,
             RoutedPropertyChangedEventArgs<double> e)
         {
-            if (_updatingFromStatus) return;
-            QueueVolumeSend(VolumeSlider.Value);
+            if (_suppressVolumeEvents) return;
+            // e.NewValue, not VolumeSlider.Value: during xaml
+            // load the named field may not be assigned yet
+            QueueVolumeSend(e.NewValue);
         }
 
         private async void ProgressTrack_MouseLeftButtonDown(object sender,
