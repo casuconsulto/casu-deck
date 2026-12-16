@@ -83,7 +83,10 @@ subscription rings for deck cards too).
 of `{id, kind, title, body, fields, policy, expires_at}`
 exactly as the daemon rendered the card. the relay stores
 it opaque and compares the phone's echoed hash; the daemon
-recomputes and compares again before answering.
+pins the hash at park time and compares against the pin
+before answering (pause/resume moves expires_at, so a
+literal recompute would refuse answers after any
+interaction-pause; the pin binds to the card as shown).
 
 ## phone auth
 
