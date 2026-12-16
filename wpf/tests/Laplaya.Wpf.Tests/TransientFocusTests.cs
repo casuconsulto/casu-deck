@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using LaplayaWpf.Services;
 using Xunit;
 
@@ -37,9 +38,17 @@ namespace Laplaya.Wpf.Tests
                         System.Windows.Threading
                             .DispatcherPriority.Background);
                     Assert.True(window.IsVisible);
-                    Assert.True(ok || box.IsKeyboardFocused,
-                        "box never got keyboard focus");
-                    Assert.True(box.IsKeyboardFocused);
+                    // ci runs in a non-interactive session:
+                    // windows may deny foreground outright
+                    // there, so keyboard focus is only
+                    // assertable when activation landed.
+                    // logical focus + caret must always land.
+                    Assert.Equal(box,
+                        FocusManager.GetFocusedElement(window));
+                    if (window.IsActive)
+                        Assert.True(ok &&
+                            box.IsKeyboardFocused,
+                            "active window, box unfocused");
                     Assert.Equal(box.Text.Length,
                         box.CaretIndex);
                 }
