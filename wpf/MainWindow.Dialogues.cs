@@ -670,8 +670,8 @@ namespace LaplayaWpf
             if (!_services.Update.Enabled)
             {
                 await ReportHubDoneAsync(action, false,
-                    UpdateService.DisabledReason);
-                ShowError(UpdateService.DisabledReason);
+                    Services.UpdateService.DisabledReason);
+                ShowError(Services.UpdateService.DisabledReason);
                 return;
             }
             ShowInfo("mcp hub update: checking edge…");

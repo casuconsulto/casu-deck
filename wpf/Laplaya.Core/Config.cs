@@ -304,8 +304,11 @@ namespace Laplaya.Core
             // [hub] update_url: present-but-empty disables.
             if (Present("LAPLAYA_UPDATE_URL", "hub", "update_url"))
             {
-                var raw = Raw("LAPLAYA_UPDATE_URL", "hub",
-                    "update_url");
+                // env present-but-empty wins over ini:
+                // LAPLAYA_UPDATE_URL= disables too
+                var envRaw = env("LAPLAYA_UPDATE_URL");
+                var raw = envRaw != null ? envRaw.Trim()
+                    : ini.Get("hub", "update_url", "").Trim();
                 if (raw == "") cfg.UpdateUrl = "";
                 else if (NormalizeOrigin(raw) != "" ||
                          Uri.TryCreate(raw, UriKind.Absolute,
