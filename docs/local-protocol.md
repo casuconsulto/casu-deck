@@ -41,7 +41,8 @@ request: `{"cmd": "<verb>", "args": { ... }}`
 | set-token | `{"token": "..."}` | live auth update/clear, persisted, no restart |
 | reload-config | | re-read ini api base/token + [approval] gate |
 | dialogue-list | | response: pending_dialogues[] (approval cards + dialogues, oldest first) |
-| dialogue-answer | `{"id": s, "decision": "yes\|no\|other", "other_kind": "yes-and\|no-instead", "text": s, "answers": {...}, "via": "wpf\|keybind"}` | resolve a pending card: approval yes / other+yes-and executes the held mcp command, no / other+no-instead drops it; dialogue records answers, executes nothing |
+| dialogue-answer | `{"id": s, "decision": "yes\|no\|other", "other_kind": "yes-and\|no-instead", "text": s, "answers": {...}, "via": "wpf\|keybind"}` | resolve a pending entry: approval yes / other+yes-and executes the held mcp command, no / other+no-instead drops it; dialogue records answers, executes nothing |
+| dialogue-pause | `{"id": s, "paused": bool}` | hold/release a pending approval's ask/veto timer while oz interacts (other-text focus); paused entries never expire, remainder freezes; local only, mcp refused |
 | audit-list | `{"limit": n}` (default 20, max 500) | response: audit[] mcp audit entries, chronological |
 | view-action | `{"view_id": s, "button": s, "answers": {...}, "via": s}` | report a button/field submit on an agent-presented view; posts result kind `view` to the api, view stays up |
 | diagnostics | `{"log_lines": n, "audit_limit": n, "errors_only": bool}` optional | response: `{ok, diagnostics}` casu-deck-diagnostics/v1 payload (below); local only, mcp uses `__diagnostics`, remote refused |
@@ -70,16 +71,22 @@ local protocol only: mcp-origin `analysis` is refused by
 the dialogue gate; audio-derived data never leaves the
 machine.
 
-## mcp dialogues, approvals, views (oz dec 14 2026)
+## mcp dialogues, approvals, views (oz dec 14 + dec 16 2026)
 
 full contract: docs/mcp-dialogues.md. daemon side: api-polled
 commands carry `origin` + `id` (api tags command-key posts
-`mcp`, oz-token posts `remote`). only `mcp` gates: playback
-verbs become pending approval dialogues (kind `approval`,
-title `mcp request: <cmd>`, plain-language body, one
-`yes-no-other` field id `decision`) and do not execute until
-`dialogue-answer` yes / other+yes-and; no / other+no-instead
-drops; timeout (default 45s) is a denial. `__dialogue` from
+`mcp`, oz-token posts `remote`). only `mcp` gates: gated
+verbs resolve through the approval policy (ask / veto:<secs>
+/ always per daemon-assigned class, below). ask and veto
+become pending approval entries (kind `approval`, title
+`mcp request: <cmd>`, plain-language body, one
+`yes-no-other` field id `decision`, plus `approval_class` /
+`policy` / `paused` / `remaining_secs` in status) in the hub
+approvals queue; yes / other+yes-and executes, no /
+other+no-instead drops, ask expiry (default 180s) denies,
+veto lapse auto-approves (`decision:"auto-approved"`,
+`answered_via:"veto-window"`). always executes at once,
+audited. `__dialogue` from
 mcp parks an arbitrary field form (kind `dialogue`, caps:
 title 200 / body 4000 / fields 12 / options 24 / ids
 `[a-z0-9_-]{1,64}` unique; malformed = refused, result
@@ -94,9 +101,11 @@ execute at once; shutdown/set-token/reload-config/dialogue
 verbs/unknown verbs from mcp are refused. local protocol and
 remote-origin commands never gate.
 
-hub lifecycle (oz dec 15 2026 ~17:07): `__hub {action:
-update|reload, reason?}` from mcp always approval-gates
-(auto/auto_approve never apply); on yes the daemon queues
+hub lifecycle (oz dec 15 2026 ~17:07; policy dec 16):
+`__hub {action: update|reload, reason?}` from mcp resolves
+through approval policy, default `veto:120` for both
+(mode=auto alone never ungates it); on approval (yes or
+veto lapse) the daemon queues
 `hub_actions[]` in status for the shell, which executes
 (self-update / in-place reload) and reports local-only
 `hub-action-done {id, ok, detail, phase?}`; only then the
@@ -104,12 +113,19 @@ result posts. unclaimed actions expire 600s as timeout.
 local `hub-update`/`hub-reload` queue ungated. contract:
 docs/mcp-dialogues.md "hub lifecycle".
 
-config `[approval]`: `mode=ask|auto` (default ask; auto
-executes mcp commands immediately, still audited),
-`auto_approve=pause,volume` (csv skipping the card),
-`timeout_secs=45`, `dialogue_timeout_secs=300`; env
-`LAPLAYA_APPROVAL_MODE` / `_AUTO_APPROVE` / `_TIMEOUT_SECS` /
-`_DIALOGUE_TIMEOUT_SECS` win. audit is append-only jsonl at
+config `[approval]`: `policy.<cmd-or-class>=
+ask[:secs]|veto:<secs>|always` (classes hub.update /
+hub.reload / hub.lifecycle / hub / player.transport /
+player.queue / player.playlist / player.library /
+player.audio / player.playback / player; exact > class >
+legacy > default; invalid fails closed to ask; class is
+daemon-assigned, never agent-supplied), `mode=ask|auto`
+(default ask; auto executes mcp playback immediately,
+still audited), `auto_approve=pause,volume` (legacy csv =
+always), `timeout_secs=180`, `dialogue_timeout_secs=300`;
+env `LAPLAYA_APPROVAL_MODE` / `_AUTO_APPROVE` /
+`_TIMEOUT_SECS` / `_DIALOGUE_TIMEOUT_SECS` /
+`_POLICY="name=value;..."` win. audit is append-only jsonl at
 `cache_dir/laplaya-mcp-audit.jsonl` (events requested /
 auto-approved / approved / denied / other / timeout /
 answered / executed / hub-queued / hub-failed / view-presented / view-updated /
@@ -157,8 +173,9 @@ hotkeys_registered,hotkeys_total,hotkey_failures[],
 wpf_log_path,update_log_path}` -- missing file =
 `present:false`, updated_at older than 180s = `stale:true`,
 never an error, log paths consumed but never echoed;
-`approval` (mode_effective/auto_approve[]/audit_tail,
-audit_limit default 30 cap 100); `boots` last 5 from
+`approval` (mode_effective/auto_approve[]/policy{configured,
+effective per key command,timeout_secs,default_veto}/
+audit_tail, audit_limit default 30 cap 100); `boots` last 5 from
 `laplaya-daemon-boots.jsonl`; `logs` {daemon,wpf,
 daemon_stderr,update} tails (log_lines default 60 cap 200
 each, last ~256KB window per file, missing = [] + a

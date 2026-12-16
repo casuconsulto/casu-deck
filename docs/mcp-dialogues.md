@@ -1,4 +1,4 @@
-# mcp dialogues + approval cards
+# mcp dialogues + approvals queue
 
 oz, dec 14 2026 ~14:01 cst: a local display/readout of mcp
 requests coming into the player, a live log of what they are
@@ -57,11 +57,14 @@ validation happens at the api, again in the daemon, again in
 wpf core — a malformed dialogue is refused, never rendered
 half-broken.
 
-an approval card is a dialogue the daemon synthesizes itself:
-kind `approval`, title `mcp request: <cmd>`, body describing
-the command and its args in plain language, one
-`yes-no-other` field. approving executes the held command;
-denying drops it; other carries the text back either way.
+an approval entry is a dialogue the daemon synthesizes
+itself: kind `approval`, title `mcp request: <cmd>`, body
+describing the command, its args, its daemon-assigned class
+and resolved policy in plain language, one `yes-no-other`
+field. approving executes the held command; denying drops
+it; other carries the text back either way. entries live in
+the hub approvals queue (below); a card window is one
+presentation of an entry, not the entry itself.
 
 ## answer shape
 
@@ -75,29 +78,35 @@ denying drops it; other carries the text back either way.
   "answers": {"field_id": "value or {decision,other_kind,text}"},
   "executed": true,
   "answered_at": "iso",
-  "answered_via": "wpf | keybind | timeout | auto"
+  "answered_via": "wpf | keybind | timeout | auto | always | veto-window"
 }
 ```
 
 for approvals: yes and other/yes-and execute; no and
 other/no-instead do not. for dialogues nothing executes —
-the answers are the product. timeout is a denial for
-approvals (`executed:false`) and an explicit
-`decision:"timeout"` for dialogues, never silence.
+the answers are the product. ask timeout is a denial
+(`executed:false`), veto lapse is `decision:"auto-approved"`,
+`answered_via:"veto-window"`, executed — never a fake yes —
+and dialogue timeout is an explicit `decision:"timeout"`,
+never silence.
 
 ## daemon contract
 
-- config `[approval]`: `mode = ask|auto` (default ask),
-  `auto_approve = pause,volume,...` (csv of cmds that skip
-  the card), `timeout_secs` (default 45, approval cards),
+- config `[approval]`: per-class policy (next section),
+  `mode = ask|auto` (default ask), `auto_approve =
+  pause,volume,...` (legacy csv = always for those cmds),
+  `timeout_secs` (default 180, ask expiry), and
   `dialogue_timeout_secs` (default 300). env overrides
   `LAPLAYA_APPROVAL_MODE` etc. mode=auto executes mcp
-  commands immediately but still audits them.
+  playback immediately but still audits it; it never
+  ungates lifecycle by itself.
 - status gains `pending_dialogues` (full schemas, oldest
   first) and `audit_tail` (last 20 audit entries).
 - local protocol verbs: `dialogue-list`,
   `dialogue-answer {id, decision, other_kind, text,
-  answers, via}`, `audit-list {limit}`.
+  answers, via}`, `dialogue-pause {id, paused}` (hold the
+  timer while oz interacts; local only), `audit-list
+  {limit}`.
 - audit: append-only jsonl at
   `cache_dir/laplaya-mcp-audit.jsonl`, one line per event:
   `requested`, `auto-approved`, `approved`, `denied`,
@@ -106,19 +115,83 @@ approvals (`executed:false`) and an explicit
 - result posting to the api is async off the main loop;
   failure logs, never blocks playback or the card.
 
+## approval policy + queue (oz dec 16 2026 ~02:21 cst)
+
+every gated mcp command resolves to one policy:
+
+- `ask[:secs]` — queue entry; silence at expiry denies.
+- `veto:<secs>` — queue entry with a visible countdown;
+  silence at lapse auto-approves, yes approves now, no /
+  other-no-instead vetoes. all veto timers run concurrently.
+- `always` — no entry, executes at once, still audited
+  (`decision:"auto-approved"`, `answered_via:"always"` for
+  explicit policy, `"auto"` for legacy/read-only paths).
+
+config `[approval] policy.<name>=...` where `<name>` is an
+exact command (`hub-update`) or a daemon-assigned class:
+`hub.update`, `hub.reload`, `hub.lifecycle`, `hub`,
+`player.transport`, `player.queue`, `player.playlist`,
+`player.library`, `player.audio`, `player.playback`,
+`player`. resolution: exact command > most specific class >
+legacy `auto_approve` csv / `mode=auto` (playback only) >
+built-in default. defaults: `hub-update` and `hub-reload`
+are `veto:120` — lifecycle is policy-governed like
+everything else, no longer exempt — and everything else
+asks. the class is assigned by the daemon from the held
+command alone; no wire field the requesting agent controls
+may influence it. an invalid policy value fails closed to
+ask, logs, and never falls through to a looser class.
+`LAPLAYA_APPROVAL_POLICY="hub-update=veto:120;pause=always"`
+overlays ini. ask lifetime default rose 45s -> 180s now
+that approvals queue instead of only popping a card;
+tradeoff: a caller waiting on an ask result can wait the
+full 180s (chunked waits already handle this; veto/always
+classes are how oz shortens the classes he trusts).
+
+pending entries carry `approval_class`, `policy`
+(`ask:180` / `veto:120`), `paused`, `remaining_secs` in
+status. interacting pauses the timer: other-text
+focus/typing in the queue or card sends `dialogue-pause`,
+the paused state and frozen remainder show on the entry,
+and losing focus resumes. closing/hiding the queue does
+not pause — a veto window lapsing unseen is the point for
+updates. audit lines for approvals carry `class`/`policy`
+(and `source` where policy resolved the outcome), so
+requested / auto-approved(veto-window) / executed are
+distinguishable in the trail.
+
 ## wpf contract
 
-- status poll watches `pending_dialogues`; a new one pops a
-  card (topmost, alt-draggable, close = snooze not answer —
-  the card returns; only an answer or timeout resolves it).
+- approvals queue (oz dec 16 2026, borrowing meta's
+  approvals view): a hub window listing every pending
+  approval with title, class, policy, countdown, and a
+  detail pane (body/args/requested-at, yes/no/other).
+  `ctrl+alt+win+s` toggles it (s = sign-offs; a is audit,
+  q is the track queue), palette command `hub.approvals`,
+  tray menu + tray tooltip carry the pending count. new
+  approvals land in the queue and surface via toast + tray
+  count without stealing focus; dialogues still pop cards
+  (topmost, alt-draggable, close = snooze not answer).
+  countdown text says what silence does everywhere an
+  approval is presented: "auto-approves in 1m 47s unless
+  vetoed" vs "expires in 42s · timeout denies" vs paused.
+- hard rule (oz explicit): `ctrl+alt+win+y/n/u` act ONLY
+  on an approval visible on screen — queue open with the
+  entry selected and in the viewport, or its card window
+  visible. never a hidden queue head, snoozed/hidden/
+  minimized surface, or off-viewport entry; no visible
+  target is a no-op with a toast, never fall-through. the
+  guard is pure core logic (`ApprovalsQueue`) with tests;
+  the shell only reports what is actually visible.
 - fields render dynamically: text box, choice radio list,
   yes/no/other with the other text box and a yes-and /
   no-instead toggle. required fields gate submit.
-- keybinds: `ctrl+alt+win+y` approve top card,
-  `ctrl+alt+win+n` veto top card, `ctrl+alt+win+u` focus
-  other-text on top card, `ctrl+alt+win+a` audit window
-  (live readout: pending + audit tail, toggle). inside a
-  card: y/n/o when not typing, esc snoozes.
+- keybinds: `ctrl+alt+win+s` approvals queue,
+  `ctrl+alt+win+y` approve visible, `ctrl+alt+win+n` veto
+  visible, `ctrl+alt+win+u` other-text on visible,
+  `ctrl+alt+win+a` audit window. inside a card or the
+  queue: y/n/o when not typing; esc snoozes a card, closes
+  the queue (timers keep running).
 - audit window is the readout oz asked for: what came in,
   what it wanted, what he said, what happened.
 
@@ -318,13 +391,17 @@ swap only); this is the explicit lifecycle counterpart.
   migration in docs/hub.md). post `__hub {action, reason}`
   target=desktop; api validates command-key only, action
   enum, reason <=500, delivery window 900s.
-- gate: the daemon ALWAYS holds an approval card for
-  `hub-update`/`hub-reload`. approval `mode=auto` and the
-  `auto_approve` list never apply to lifecycle -- updating
-  the shell is not a playback command. card body says what
-  happens + the agent's reason. duplicate pending/queued
-  action of the same kind is refused (audited, plain no).
-- execution: on yes the daemon queues a hub action in
+- gate: approval policy (above). default `veto:120` for
+  both update and reload (oz dec 16): the entry counts
+  down in the queue, silence auto-approves, no vetoes.
+  `mode=auto` alone never ungates lifecycle; explicit
+  `policy.hub-update=ask|always`, class policy, or
+  `auto_approve` entries move it because oz wrote them.
+  entry body says what happens + the agent's reason +
+  policy. duplicate pending/queued action of the same kind
+  is refused (audited, plain no).
+- execution: on approval (yes, or veto lapse) the daemon
+  queues a hub action in
   status (`hub_actions[]`); the wpf shell claims by id and
   executes serially, no second confirm (the card was the
   consent). update = edge check; already current reports
@@ -341,8 +418,10 @@ swap only); this is the explicit lifecycle counterpart.
   queued action expires unclaimed after 600s -- shell not
   running -- as decision `timeout`, executed false, detail
   says so). shape = approval answer + `action`/`detail`/
-  optional `phase`. veto/timeout of the card itself behave
-  as every approval. audit events add `hub-queued` /
+  optional `phase`; a veto-lapsed update reports
+  `decision:"auto-approved"`, `answered_via:"veto-window"`
+  in that final result, never a fake yes. audit events add
+  `hub-queued` /
   `hub-failed` beside requested/approved/executed/timeout.
 - wait: tools wait chunked like dialogues (default 600s,
   clamp 30-900; `player_result` keeps waiting). after an

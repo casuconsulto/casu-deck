@@ -1095,6 +1095,54 @@ bidipoqo jobs and ping tacitus through this -- wake is
 cheap and dumb, state is durable, nothing important
 rides the ping itself.
 
+## approval policy + approvals queue (oz dec 16 2026 ~02:21 cst)
+
+built same night. full contract: docs/mcp-dialogues.md
+"approval policy + queue". shape:
+
+- per-class policy, three kinds: `ask[:secs]` (queue
+  entry, expiry denies), `veto:<secs>` (entry with visible
+  countdown, silence auto-approves at lapse, no vetoes),
+  `always` (no entry, executes, audited). config
+  `[approval] policy.<cmd-or-class>=...`; exact command >
+  most specific class > legacy `auto_approve` csv /
+  `mode=auto` (playback only) > built-in default. classes
+  are daemon-assigned (`hub.update`, `hub.lifecycle`,
+  `player.transport`, ...), never agent-supplied; invalid
+  values fail closed to ask. defaults: hub-update and
+  hub-reload `veto:120` -- lifecycle is policy-governed,
+  no longer exempt -- everything else asks, ask lifetime
+  45s -> 180s now that approvals queue (caller-wait
+  tradeoff documented in mcp-dialogues.md).
+- audit/result honesty: veto lapse and always record
+  `decision:"auto-approved"` with `answered_via:
+  "veto-window"` / `"always"`, never a fake yes, including
+  the final hub_update/hub_reload result. interacting
+  (other-text focus/typing) pauses the timer with the
+  paused state visible; hiding the queue does not. all
+  veto timers run concurrently.
+- approvals queue: dedicated hub window (meta's approvals
+  idea), `ctrl+alt+win+s` + palette `hub.approvals` + tray
+  count; canonical list with class/policy/countdown and a
+  detail pane. new approvals land there with toast + tray
+  count instead of a focus-stealing card; dialogues still
+  pop cards, approval cards open manually from queue/audit.
+- hard rule (oz explicit): approve/veto/other keybinds act
+  only on an approval visible on screen -- queue selection
+  in viewport, or its card visible. never a hidden queue
+  head or off-viewport entry; no visible target is a
+  no-op, never fall-through. guard is pure core logic
+  (`ApprovalsQueue.VisibleApprovalTarget`) with tests.
+- prompt field fix (oz dec 16 ~02:24 cst, same build):
+  double-alt prompt autofocuses with a real caret (focus
+  after activation, keyboard focus, honest focus ring);
+  manifest fields declare `minLines`/`maxLines` (prompt
+  2 -> 8), renderer auto-grows top-aligned then scrolls,
+  window height follows content; theme textbox template
+  honors `VerticalContentAlignment` instead of hardcoding
+  center, so no manifest/dialogue field inherits a giant
+  center-aligned textarea.
+
 ## non-goals
 
 - splitting into multiple apps/binaries. one install is
@@ -1152,8 +1200,9 @@ correction to the watcher invariant's scope: the watcher
 never triggers lifecycle, but an explicit mcp command does.
 `hub_update` / `hub_reload` tools (player endpoint, the
 channel that exists) post `__hub {action, reason}`; the
-daemon always approval-gates lifecycle (auto mode /
-auto_approve never apply), queues the approved action in
+daemon resolves lifecycle through approval policy
+(default veto:120 since dec 16 2026; mode=auto alone
+never ungates it), queues the approved action in
 status (`hub_actions`), and the shell executes in place --
 self-update to latest edge with rollback, or reload
 (manifests/config/keybinds/daemon config) without restart
