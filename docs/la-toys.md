@@ -3,7 +3,15 @@
 status: spec, 2026-12-16. oz ruled the ui shape (below) and chose
 spec + relay to the casu-deck chat before any build. no
 implementation until oz says go after that discussion. this file
-is the contract; the web toy is the reference implementation.
+is the contract; the web toy is the reference implementation,
+with the mosaic/endless-zoom caveat under feature parity below.
+
+sanity amendment (dec 16, after la.irc parity): the parity build
+landed as edge build 65, but it shipped with 5 failing core
+tests inside a green ci run (pwsh swallowed `dotnet test` exit
+codes). a test-fix build supersedes 65; nothing here sequences
+off 65 itself, and ci verification means reading the run log's
+test counts, not the run conclusion alone.
 
 ## provenance
 
@@ -41,7 +49,12 @@ four surfaces, all of them, with roles:
    be done as well."
 
 always-on-top: per-window toggle, default topmost (oz ruling
-2026-12-16 for deck windows generally; applies here).
+2026-12-16 for deck windows generally; applies here). both that
+and click-outside dismiss are generic deck machinery as of
+build 65 (`Windows.WindowPin` attach/toggle persisted per
+window in ini, transient-surface deactivation dismiss on
+prompt/palette) — the drawer and workbench reuse them, they do
+not rebuild pin/dismiss behavior per toy.
 
 ## architecture (research 2026-12-16, tacitus proposal)
 
@@ -67,9 +80,12 @@ the webpage in a trench coat; oz ruled it out).
 - one-time shared-contract changes: `toys:` action-prefix
   dispatch in `MainWindow` (+ intent handling), `CodeCommands`
   concat in `CommandRegistry.cs`, `sem-toys` keybind def
-  (`ctrl+alt+win+t`, free in the current map), dispatchable-set
-  rule in `CommandRegistryTests` (note: `"irc"` was observed
-  missing from that set after the la.irc landing — check/fix).
+  (`ctrl+alt+win+t` — verified free in `Keybinds.cs` dec 16
+  2026; semantic letters then taken: m f h p q l o r x g i s y
+  n u a c v), dispatchable-set rule in `CommandRegistryTests`
+  (the `"irc"` gap observed after the la.irc landing, plus
+  `"pin-toggle"`, were resolved in the build-65 test-fix;
+  toys actions still add their own entries when they land).
 - after that, toy #2 costs: one folder `wpf/Toys/<Toy>/`,
   optional core logic + tests, one registry line, one catalog
   line. zero hub/player/shared files.
@@ -102,7 +118,13 @@ wants oz's explicit nod before it lands in the csproj.
 
 ## emojji-mural feature parity (web reference)
 
-the deck toy matches the web toy's behavior, deck ui aside:
+the deck toy matches the web toy's behavior, deck ui aside.
+caveat (oz, dec 16 ~14:49 cst): on the web toy itself, mosaic
+mode froze and endless zoom went blank. those two modes' web
+behavior is therefore not yet a proven reference — deck parity
+for them targets the spec'd behavior below plus the performance
+rules, and the web implementation gets rechecked as reference
+only after its own fixes land.
 
 - input: type/paste any grapheme (StringInfo text elements),
   presets, full picker (3,773 fully-qualified unicode 15.1
@@ -169,7 +191,9 @@ oz proof, same as every deck surface.
 
 ## sequencing and open calls
 
-- sequence after the la.irc parity build settles; shared files
+- sequence after the la.irc parity build settles — parity
+  landed build 65, so concretely after the test-fix build that
+  supersedes it is verified by ci log test counts; shared files
   (`MainWindow`, `Keybinds`, csproj, docs) are hot right now.
 - open: vortice nod (above); ambient strip placement (hub bar
   real estate vs player bar); palette grammar details (mode
