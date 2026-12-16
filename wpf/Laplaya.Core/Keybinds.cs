@@ -150,6 +150,23 @@ namespace Laplaya.Core
             ("enter", "send message (in irc composer)"),
             ("shift+enter", "newline (in irc composer)"),
             ("esc", "hide irc slide-out (connection stays up)"),
+            // la.irc panel-local binds (oz dec 16 2026):
+            // active only while the panel is focused, never
+            // global hotkeys; palette has hub.irc-* commands
+            ("ctrl+tab / alt+down", "next irc conversation (in la.irc)"),
+            ("ctrl+shift+tab / alt+up", "previous irc conversation (in la.irc)"),
+            ("alt+u", "next unread irc conversation, mentions first (in la.irc)"),
+            ("alt+1..9", "jump to irc conversation 1-9 (in la.irc)"),
+            ("ctrl+shift+w", "part channel / close dm (in la.irc)"),
+            ("alt+j", "join channel input (in la.irc)"),
+            ("ctrl+f", "search archive (in la.irc)"),
+            ("alt+c / ctrl+l", "focus irc composer (in la.irc)"),
+            ("alt+n", "cycle notify mode for conversation (in la.irc)"),
+            ("alt+a", "toggle ansi inline (in la.irc)"),
+            ("ctrl+shift+u", "toggle irc users list (in la.irc)"),
+            ("alt+m", "mark irc conversation read (in la.irc)"),
+            ("alt+end", "scroll irc to latest (in la.irc)"),
+            ("pgup / pgdn", "scroll irc history (in la.irc composer)"),
             ("alt-drag", "move bar (snaps to anchor) / any popup window"),
         };
 
