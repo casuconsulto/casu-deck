@@ -154,7 +154,24 @@ built:
   peak-hold trace behind the parametric curve, same log
   freq x mapping as the nodes, fast-attack smoothing so a
   drag reads instantly. toggle chip, default on, polls
-  only while parametric + visible.
+  only while parametric + visible. display modes (oz dec
+  16 2026): silhouette, or heat -- FL Parametric EQ 2
+  style, x still log freq, column full height, amplitude
+  is color (red most energy, blue least; inverse of
+  visible light, apt for db quoted negative). mode chip
+  on eq + visualizer, persisted `[ui] spectrum_mode`,
+  shared. frozen-frame bug same day: poller reused one
+  args JsonObject, JsonNode single-parent rule threw on
+  every poll after the first ("the node already has a
+  parent" x30/s in wpf log, found via hub_diagnostics);
+  BuildRequest deep-clones args, poller builds fresh args
+  and throttles error logs.
+- hover tooltips (oz dec 16 2026): label left, shortcut
+  right-aligned, shortcut derived from the resolved
+  registry binds (`ShortcutDisplay`, same join as the
+  palette) -- bar transport/actions, visualizer mode
+  chips, dialogue yes/no/other, audit refresh. rebind in
+  settings updates them; nothing hardcoded.
 - visualizer windows (`wpf/Player/VisualizerWindow`):
   spectrum (post bars + pre outline + peak hold), scope
   (stereo, triggered), spectrogram (scrolling bitmap),
