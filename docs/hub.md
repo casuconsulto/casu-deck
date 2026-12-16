@@ -760,7 +760,39 @@ at registration to every press order (win-then-alt,
 alt-then-left-win, alt-then-right-win) firing the same
 action; the logical bind counts as registered if any
 order took, partial refusal is logged, total refusal is
-a named failure. RegisterHotKey may be refused by the
+a named failure.
+
+**keybind capture editor (oz dec 16 2026 ~01:29 cst:
+"capture actual key presses rather than me having to
+type in the things"; ~01:33 cst: click the bind to
+capture, text displays not textareas).** settings bind
+rows are text displays; clicking one listens: press a
+chord, a modifier-only combo (win+alt), or double-tap
+a key (double-alt, ctrl+double-f) and the spec lands
+in the row. esc or click-outside cancels, backspace
+clears the override. global hotkeys and the double-tap
+hook are suspended while listening (capturing a bound
+chord must not fire it) and re-register on finish.
+ctrl+win+enter is rejected on the spot (narrator);
+known windows chords capture with their note; exact
+duplicates against other rows are named at capture
+time and block save, chord/double-tap overlap warns
+("both will fire"). the gesture state machine is pure
+core (`KeyCaptureSession`), fed vk events by the
+options window; captured specs round-trip through the
+same parser the registry uses. ini overrides remain
+the typed/manual path.
+
+**responsive rule (oz dec 16 2026 ~01:33 cst,
+screenshot: 343 button clipped in the visualizer top
+row, burst/browser clipped bottom-right): all ui
+flows properly -- nothing hidden outside the viewport
+or covered.** button/chip rows wrap (WrapPanel),
+headers use grid columns so right-side actions never
+overlap left content, status text wraps, list items
+trim inside the viewport (no horizontal scroll).
+audited across visualizer/eq/library/search/options/
+dialogue/view windows. RegisterHotKey may be refused by the
 shell; refusal is surfaced by name (hotkey failures in
 options/logs, known-combo note from
 `Keybinds.KnownWindowsCombo`), never silent. a
