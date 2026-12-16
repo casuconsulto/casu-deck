@@ -1,0 +1,144 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+
+namespace Laplaya.Core
+{
+    // shell state file for remote diagnostics (oz dec 16 2026
+    // ~00:28 cst: query errors remotely without describing).
+    // the wpf shell writes cache_dir/casu-deck-shell.json on
+    // startup, hotkey rebind, and ~60s (throttled status
+    // poll); the go daemon reads it for its __diagnostics
+    // shell section and tails wpf_log_path / update_log_path.
+    // the daemon never echoes the log paths back (they carry
+    // the windows user name) and treats a missing/stale file
+    // as data (present:false / stale:true), never an error --
+    // so this writer's only job is: current, complete, atomic.
+    // pure model + serialization + atomic write here; the
+    // shell (MainWindow) supplies live values.
+    public sealed class ShellState
+    {
+        public const string FileName = "casu-deck-shell.json";
+
+        public string Version { get; set; } = "";
+        public int Build { get; set; }
+        public int Pid { get; set; }
+        public DateTimeOffset StartedAt { get; set; }
+        public DateTimeOffset UpdatedAt { get; set; }
+        public int HotkeysRegistered { get; set; }
+        public int HotkeysTotal { get; set; }
+        public List<string> HotkeyFailures { get; set; } =
+            new List<string>();
+        public string WpfLogPath { get; set; } = "";
+        public string UpdateLogPath { get; set; } = "";
+
+        // daemon timestamps are rfc3339 utc with millis; match
+        // so one parser serves every surface.
+        public static string Stamp(DateTimeOffset at) =>
+            at.ToUniversalTime().ToString(
+                "yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+
+        public string ToJson()
+        {
+            var failures = new JsonArray();
+            foreach (var f in HotkeyFailures) failures.Add(f);
+            var obj = new JsonObject
+            {
+                ["version"] = Version,
+                ["build"] = Build,
+                ["pid"] = Pid,
+                ["started_at"] = Stamp(StartedAt),
+                ["updated_at"] = Stamp(UpdatedAt),
+                ["hotkeys_registered"] = HotkeysRegistered,
+                ["hotkeys_total"] = HotkeysTotal,
+                ["hotkey_failures"] = failures,
+                ["wpf_log_path"] = WpfLogPath,
+                ["update_log_path"] = UpdateLogPath,
+            };
+            // relaxed escaping: the default encoder writes
+            // version "0.1.0\u002Bbuild.77" -- valid json, but
+            // this file is meant to be eyeballed in the cache
+            // dir when diagnostics itself is the question.
+            return obj.ToJsonString(new JsonSerializerOptions
+            {
+                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+                TypeInfoResolver = new System.Text.Json.Serialization
+                    .Metadata.DefaultJsonTypeInfoResolver(),
+            });
+        }
+
+        // mirror of the daemon's parse, for round-trip tests
+        // across the seam: what wpf writes is what go reads.
+        public static ShellState? Parse(string json)
+        {
+            try
+            {
+                var node = JsonNode.Parse(json) as JsonObject;
+                if (node == null) return null;
+                string S(string key) =>
+                    node[key]?.GetValue<string>() ?? "";
+                int I(string key)
+                {
+                    var v = node[key];
+                    if (v == null) return 0;
+                    try { return v.GetValue<int>(); }
+                    catch { return 0; }
+                }
+                DateTimeOffset T(string key) =>
+                    DateTimeOffset.TryParse(S(key),
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.RoundtripKind, out var at)
+                        ? at : DateTimeOffset.MinValue;
+                var state = new ShellState
+                {
+                    Version = S("version"),
+                    Build = I("build"),
+                    Pid = I("pid"),
+                    StartedAt = T("started_at"),
+                    UpdatedAt = T("updated_at"),
+                    HotkeysRegistered = I("hotkeys_registered"),
+                    HotkeysTotal = I("hotkeys_total"),
+                    WpfLogPath = S("wpf_log_path"),
+                    UpdateLogPath = S("update_log_path"),
+                };
+                if (node["hotkey_failures"] is JsonArray arr)
+                    foreach (var item in arr)
+                        if (item != null)
+                            state.HotkeyFailures.Add(item.ToString());
+                return state;
+            }
+            catch { return null; }
+        }
+
+        // atomic write into cache_dir: tmp + rename, rename
+        // retried (windows: rename over a file the daemon has
+        // open for a diagnostics read fails sharing-violation;
+        // the read is brief, so a few retries land it). never
+        // truncate-in-place -- a torn read parses as no shell.
+        // returns the written path.
+        public static string WriteAtomic(string cacheDir, ShellState state)
+        {
+            Directory.CreateDirectory(cacheDir);
+            var path = Path.Combine(cacheDir, FileName);
+            var tmp = path + "." + state.Pid + ".tmp";
+            File.WriteAllText(tmp, state.ToJson());
+            for (int i = 0; ; i++)
+            {
+                try
+                {
+                    File.Move(tmp, path, overwrite: true);
+                    return path;
+                }
+                catch (IOException) when (i < 10)
+                {
+                    Thread.Sleep(20);
+                }
+            }
+        }
+    }
+}

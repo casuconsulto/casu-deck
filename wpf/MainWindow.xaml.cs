@@ -46,6 +46,12 @@ namespace LaplayaWpf
 
         private List<KeybindDef> _binds = new List<KeybindDef>();
         private List<string> _hotkeyFailures = new List<string>();
+        // shell state file for daemon __diagnostics (oz dec 16
+        // 2026): written on startup, hotkey rebind, and ~60s
+        // throttled on the status poll. see WriteShellState.
+        private readonly DateTimeOffset _shellStartedAt =
+            DateTimeOffset.Now;
+        private DateTime _lastShellStateWrite = DateTime.MinValue;
         private string _anchor = AnchorMath.Default;
         private bool _appbar;
         private AppBarService? _appBar;
@@ -182,6 +188,7 @@ namespace LaplayaWpf
                 bind => _ = Guard(() => DispatchActionAsync(bind.Action)),
                 _services.Log);
             await RebindHotkeysAsync();
+            WriteShellState(force: true); // startup shell state
 
             _progressTimer = new DispatcherTimer
             {
@@ -295,6 +302,7 @@ namespace LaplayaWpf
         private void ApplyStatus(StatusSnapshot? status, bool online)
         {
             _daemonOnline = online;
+            WriteShellState(); // ~60s throttled inside
             // sticky gate: transient empty/stale/null polls never
             // clear a paused track (oz dec 13 flicker)
             var gated = _statusGate.Accept(status);
@@ -1374,7 +1382,57 @@ namespace LaplayaWpf
             };
             parts.AddRange(resolved.Errors);
             parts.AddRange(_hotkeyFailures);
+            WriteShellState(force: true); // hotkeys just changed
             return string.Join("\n", parts);
+        }
+
+        // cache_dir/casu-deck-shell.json for the daemon's
+        // __diagnostics shell section (oz dec 16 2026): version/
+        // build/pid/hotkeys + wpf/update log paths to tail.
+        // startup + rebind force a write; the status poll calls
+        // unforced and this throttles to ~60s, so the daemon's
+        // stale check (180s) means "shell gone", not "poll
+        // hiccup". snapshot on the caller thread, atomic write
+        // off it; failure logs and retries next minute, never
+        // takes the bar down.
+        private void WriteShellState(bool force = false)
+        {
+            var now = DateTime.Now;
+            if (!force &&
+                now - _lastShellStateWrite < TimeSpan.FromSeconds(60))
+                return;
+            _lastShellStateWrite = now;
+            try
+            {
+                var cacheDir = _services.Config.CacheDir;
+                if (string.IsNullOrEmpty(cacheDir)) return;
+                var state = new ShellState
+                {
+                    Version = UpdateService.CurrentVersion,
+                    Build = UpdateService.CurrentBuild,
+                    Pid = Environment.ProcessId,
+                    StartedAt = _shellStartedAt,
+                    UpdatedAt = DateTimeOffset.Now,
+                    HotkeysRegistered =
+                        Math.Max(0, _binds.Count - _hotkeyFailures.Count),
+                    HotkeysTotal = _binds.Count,
+                    HotkeyFailures = new List<string>(_hotkeyFailures),
+                    WpfLogPath = _services.Log.FilePath,
+                    UpdateLogPath = _services.Update.UpdateLogPath,
+                };
+                _ = Task.Run(() =>
+                {
+                    try { ShellState.WriteAtomic(cacheDir, state); }
+                    catch (Exception ex)
+                    {
+                        _services.Log.Error("shell state write", ex);
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error("shell state snapshot", ex);
+            }
         }
 
         public void ShowError(string message)

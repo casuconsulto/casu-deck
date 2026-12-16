@@ -59,6 +59,12 @@ namespace LaplayaWpf.Services
         public static int CurrentBuild =>
             UpdateMath.ParseBuild(CurrentVersion);
 
+        // where ApplyUpdateMain logs (target = exe dir); the
+        // shell state file hands this to the daemon so
+        // __diagnostics can tail the update log.
+        public string UpdateLogPath =>
+            Path.Combine(_exeDir, "laplaya-update.log");
+
         public string CurrentDescribe =>
             CurrentBuild > 0
                 ? "build " + CurrentBuild + " (" + CurrentVersion + ")"
