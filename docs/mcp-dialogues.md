@@ -348,3 +348,18 @@ swap only); this is the explicit lifecycle counterpart.
   clamp 30-900; `player_result` keeps waiting). after an
   applying update, verify the new build (hub_reload /
   player_now) instead of re-triggering update.
+
+## remote diagnostics (oz dec 16 2026 ~00:28 cst)
+
+`__diagnostics {log_lines?, audit_limit?, errors_only?}`
+from mcp: read-only, oz authorized querying, so it never
+gates -- audited requested+executed, result posts
+`{decision:"yes", executed:true, kind:"diagnostics",
+answered_via:"auto", diagnostics:{...}}` with schema
+`casu-deck-diagnostics/v1` (daemon/shell/approval state,
+boots tail, daemon/wpf/stderr/update log tails,
+recent_errors). remote origin refused; local verb
+`diagnostics` returns the same payload directly. payload
+is redacted (secrets, url queries, `C:\Users\<name>`) and
+trimmed to <=80KB. full contract: docs/local-protocol.md
+"diagnostics".

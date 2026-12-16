@@ -44,6 +44,7 @@ request: `{"cmd": "<verb>", "args": { ... }}`
 | dialogue-answer | `{"id": s, "decision": "yes\|no\|other", "other_kind": "yes-and\|no-instead", "text": s, "answers": {...}, "via": "wpf\|keybind"}` | resolve a pending card: approval yes / other+yes-and executes the held mcp command, no / other+no-instead drops it; dialogue records answers, executes nothing |
 | audit-list | `{"limit": n}` (default 20, max 500) | response: audit[] mcp audit entries, chronological |
 | view-action | `{"view_id": s, "button": s, "answers": {...}, "via": s}` | report a button/field submit on an agent-presented view; posts result kind `view` to the api, view stays up |
+| diagnostics | `{"log_lines": n, "audit_limit": n, "errors_only": bool}` optional | response: `{ok, diagnostics}` casu-deck-diagnostics/v1 payload (below); local only, mcp uses `__diagnostics`, remote refused |
 | shutdown | {reason} | daemon exits cleanly, reason logged with uptime |
 
 ## analysis (oz dec 15 2026)
@@ -126,6 +127,52 @@ bandpass/notch, freq 20-20000, q 0.1-18, gain +-18db, max 32
 bands. additive `"off":true` per filter = band bypass (absent
 = enabled). wpf eq window edits parametric FL-style (curve,
 draggable nodes, wheel=q) or graphic 10-band.
+
+## diagnostics (oz dec 16 2026 ~00:28)
+
+query errors remotely without describing: `__diagnostics
+{log_lines?, audit_limit?, errors_only?}` from mcp is
+read-only, oz authorized querying, so no approval card --
+audited requested+executed, result posts `{decision:"yes",
+executed:true, kind:"diagnostics", answered_via:"auto",
+diagnostics:{...}}`. remote origin refused (log tails are
+mcp/local only). local verb `diagnostics` returns
+`{ok:true, diagnostics:{...}}` directly, unaudited.
+
+payload schema `casu-deck-diagnostics/v1`: `generated_at`,
+`truncated`, `errors_only`; `daemon` (pid/boot_id/
+boot_reason/started_at/uptime_secs/phase/health/auth_state/
+has_token bool/api_host host-only/library_tracks/
+library_loading/audio_error/api_error/playback_state/
+queue_total/queue_index/buffering/pending_dialogues
+{count,items[{id,kind,cmd,title,expires_at}]} +
+pending_dialogues_count/hub_actions {pending,items} +
+hub_actions_pending); `shell` (present/stale/age_secs/
+version/build/pid/started_at/updated_at/hotkeys_registered/
+hotkeys_total/hotkey_failures[]) from
+`cache_dir/casu-deck-shell.json`, which wpf writes atomically
+on startup, hotkey rebind, and ~60s (throttled status poll)
+with `{version,build,pid,started_at,updated_at,
+hotkeys_registered,hotkeys_total,hotkey_failures[],
+wpf_log_path,update_log_path}` -- missing file =
+`present:false`, updated_at older than 180s = `stale:true`,
+never an error, log paths consumed but never echoed;
+`approval` (mode_effective/auto_approve[]/audit_tail,
+audit_limit default 30 cap 100); `boots` last 5 from
+`laplaya-daemon-boots.jsonl`; `logs` {daemon,wpf,
+daemon_stderr,update} tails (log_lines default 60 cap 200
+each, last ~256KB window per file, missing = [] + a
+`log_notes` entry; errors_only filters tails to error
+lines); `recent_errors` [{source,line}] cap 50 extracted
+across the log windows (error/fail/exception/401/timeout/
+refused/nre patterns).
+
+redaction is mandatory before anything leaves: token/
+passcode/bearer/authorization/api-key values, url query
+strings, `C:\Users\<name>` -> `~`, and any occurrence of
+the configured token. marshaled payload trims log lines
+progressively (oldest first) to <=80KB, `truncated:true`
+when trimmed.
 
 ## status
 
