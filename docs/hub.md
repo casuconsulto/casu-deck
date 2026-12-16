@@ -500,7 +500,17 @@ client. no build ask yet; recorded so the integration is
 planned against the api-host shape, not the vercel one.
 state then: tacitus identity / multi-user bownser live
 (dec 16 ~04:11 cst), daemon on cloudzy, ec2 proxies
-/bownser*.
+/bownser*. shape: api.casuconsulto.click/bownser/* --
+go daemon on cloudzy behind ec2+cloudzy caddy, auth on
+every endpoint including ws, hardchats ui already on ws
+transport. remaining vercel/kv callers (casu-mcp bouncer
+module, daemon kv loops) are being migrated by a
+delegate, who also documents the deck-facing contract
+(endpoint, auth shapes by name, ws + rest surfaces) in
+bownser go/API.md / STATUS.md. future module is
+irc/bouncer against that api-host endpoint, never vercel
+kv. discussion/spec first: no build until oz says go
+and the api contract doc lands.
 
 ## casu-mcp relationship
 
