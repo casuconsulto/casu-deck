@@ -529,6 +529,16 @@ namespace LaplayaWpf
                 case "audit": ToggleAudit(); break;
                 case "approvals": ToggleApprovalsQueue(); break;
                 case "irc": ToggleIrc(); break;
+                case "irc-next": IrcAction(w => w.NavStep(1)); break;
+                case "irc-prev": IrcAction(w => w.NavStep(-1)); break;
+                case "irc-unread": IrcAction(w => w.NavUnread()); break;
+                case "irc-part": IrcAction(w => w.PartCurrent()); break;
+                case "irc-join": IrcAction(w => w.FocusJoin()); break;
+                case "irc-search": IrcAction(w => w.FocusSearch()); break;
+                case "irc-notify-cycle":
+                    IrcAction(w => w.CycleNotifyMode()); break;
+                case "irc-notify-patterns":
+                    IrcAction(w => w.OpenNotifyEditor()); break;
                 case "bar": ToggleBar(); break;
                 case "pin-toggle":
                     if (!Windows.WindowPin.ToggleActive())
@@ -1360,15 +1370,30 @@ namespace LaplayaWpf
         // la.irc slide-out (oz dec 16 2026): created once,
         // hidden not closed -- ws connection + unread counts
         // survive toggling
-        public void ToggleIrc()
+        private IrcWindow EnsureIrc()
         {
             if (_ircWindow == null)
             {
                 _ircWindow = new IrcWindow(_services);
                 Windows.WindowPin.Attach(_ircWindow,
                     _services.Ini, "irc");
+                // irc notification toasts ride the tray
+                // balloon; click opens the conversation
+                _ircWindow.ToastSink = (title, text, click) =>
+                    _tray?.ShowClickableBalloon(title, text,
+                        click);
             }
-            _ircWindow.TogglePanel();
+            return _ircWindow;
+        }
+
+        public void ToggleIrc() => EnsureIrc().TogglePanel();
+
+        // palette irc-* commands: open panel, then act
+        private void IrcAction(Action<IrcWindow> action)
+        {
+            var w = EnsureIrc();
+            w.ShowPanel();
+            action(w);
         }
 
         public void ShowOptions(bool focusAuth = false)

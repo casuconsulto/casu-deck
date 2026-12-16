@@ -44,6 +44,10 @@
                               Margin="0,0,10,0"
                               Checked="AnsiInline_Changed"
                               Unchecked="AnsiInline_Changed" />
+                    <Button x:Name="NotifyBtn" Content="notify: mentions"
+                            ToolTip="notifications for this conversation — click cycles mentions/all/patterns/off (alt+n), right-click for menu + patterns"
+                            Style="{StaticResource ChipButton}"
+                            Margin="0,0,8,0" Click="NotifyBtn_Click" />
                     <Button x:Name="SearchBtn" Content="search"
                             ToolTip="search archive (this conversation or all)"
                             Style="{StaticResource ChipButton}"
@@ -73,7 +77,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="210" MinWidth="170" />
                     <ColumnDefinition Width="*" MinWidth="320" />
-                    <ColumnDefinition Width="150" MinWidth="120" />
+                    <ColumnDefinition x:Name="UsersColumn" Width="150" MinWidth="120" />
                 </Grid.ColumnDefinitions>
 
                 <!-- conversations -->
@@ -226,6 +230,76 @@
                                     Click="SearchMore_Click" />
                         </StackPanel>
                     </Border>
+                    <!-- notify patterns editor (oz dec 16
+                         15:32 cst): shares the search row;
+                         opening one closes the other -->
+                    <Border x:Name="NotifyPanel" Grid.Row="2"
+                            Background="{StaticResource Panel2}"
+                            BorderBrush="{StaticResource Line}"
+                            BorderThickness="1" CornerRadius="6"
+                            Padding="10" Margin="0,0,0,8"
+                            Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="NotifyPanelTitle"
+                                       Style="{StaticResource BaseText}"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="patterns for this conversation, one per line. plain text = substring, case-insensitive. prefix re: for regex. matches nick + message."
+                                       Style="{StaticResource MutedText}"
+                                       TextWrapping="Wrap" Margin="0,4,0,0" />
+                            <TextBox x:Name="NotifyPatternsBox"
+                                     Style="{StaticResource DarkTextBox}"
+                                     AcceptsReturn="True" TextWrapping="Wrap"
+                                     MinHeight="52" MaxHeight="110"
+                                     VerticalContentAlignment="Top"
+                                     VerticalScrollBarVisibility="Auto"
+                                     Margin="0,6,0,0" />
+                            <TextBlock Text="global patterns (every conversation set to patterns mode), one per line"
+                                       Style="{StaticResource MutedText}"
+                                       TextWrapping="Wrap" Margin="0,8,0,0" />
+                            <TextBox x:Name="NotifyGlobalBox"
+                                     Style="{StaticResource DarkTextBox}"
+                                     AcceptsReturn="True" TextWrapping="Wrap"
+                                     MinHeight="40" MaxHeight="90"
+                                     VerticalContentAlignment="Top"
+                                     VerticalScrollBarVisibility="Auto"
+                                     Margin="0,6,0,0" />
+                            <CheckBox x:Name="NotifyMentionsCheck"
+                                      Content="patterns mode also notifies on mentions / dms"
+                                      Style="{StaticResource DarkCheckBox}"
+                                      Margin="0,8,0,0" />
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="NotifyTestBox"
+                                         Grid.Column="0"
+                                         Style="{StaticResource DarkTextBox}"
+                                         ToolTip="test text: would this notify in patterns mode?"
+                                         TextChanged="NotifyTest_Changed" />
+                                <TextBlock x:Name="NotifyTestResult"
+                                           Grid.Column="1"
+                                           Style="{StaticResource MutedText}"
+                                           VerticalAlignment="Center"
+                                           Margin="8,0,0,0" />
+                                <Button Grid.Column="2" Content="save"
+                                        Style="{StaticResource PrimaryButton}"
+                                        Margin="8,0,0,0"
+                                        Click="NotifySave_Click" />
+                                <Button Grid.Column="3" Content="×"
+                                        Style="{StaticResource ChipButton}"
+                                        Margin="8,0,0,0"
+                                        Click="NotifyClose_Click" />
+                            </Grid>
+                            <TextBlock x:Name="NotifyStatus"
+                                       Foreground="{StaticResource Pink}"
+                                       FontFamily="{StaticResource FontMono}"
+                                       FontSize="11.5"
+                                       TextWrapping="Wrap" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </Border>
                     <Grid Grid.Row="3">
                         <ScrollViewer x:Name="MsgScroll"
                                       VerticalScrollBarVisibility="Auto"
@@ -274,19 +348,28 @@
                                  ToolTip="enter sends · shift+enter newline · slash commands go to the daemon"
                                  PreviewKeyDown="Composer_PreviewKeyDown"
                                  TextChanged="Composer_TextChanged" />
-                        <Border x:Name="SlashPopup"
-                                Background="{StaticResource Panel2}"
-                                BorderBrush="{StaticResource Line}"
-                                BorderThickness="1" CornerRadius="6"
-                                VerticalAlignment="Bottom"
-                                Margin="0,0,0,38"
-                                MaxHeight="240"
-                                Visibility="Collapsed">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                          HorizontalScrollBarVisibility="Disabled">
-                                <StackPanel x:Name="SlashItems" />
-                            </ScrollViewer>
-                        </Border>
+                        <!-- slash suggestions (oz dec 16 15:34
+                             cst bug: in-flow popup grew the
+                             composer row and hid the input).
+                             a real Popup overlays above the
+                             composer, anchored to it, growing
+                             up; layout/focus/caret untouched -->
+                        <Popup x:Name="SlashPopup"
+                               Placement="Top"
+                               StaysOpen="True"
+                               AllowsTransparency="True"
+                               Focusable="False">
+                            <Border Background="{StaticResource Panel2}"
+                                    BorderBrush="{StaticResource Line}"
+                                    BorderThickness="1" CornerRadius="6"
+                                    MaxHeight="240">
+                                <ScrollViewer x:Name="SlashScroll"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel x:Name="SlashItems" />
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
                         </Grid>
                         <Button x:Name="SendBtn" Grid.Column="2"
                                 Content="send" MinWidth="72"
@@ -297,7 +380,7 @@
                 </Grid>
 
                 <!-- users -->
-                <Grid Grid.Column="2" Margin="12,0,0,0">
+                <Grid x:Name="UsersGrid" Grid.Column="2" Margin="12,0,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />

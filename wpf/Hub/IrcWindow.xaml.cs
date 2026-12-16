@@ -66,6 +66,25 @@ namespace LaplayaWpf.Windows
         private string _searchQuery = "";
         private double? _searchBeforeTs;
         private bool _searchLoading;
+        // notifications (oz dec 16 15:32 cst): settings from
+        // ini [bouncer] notify.json, matcher/coalescer in
+        // core; toast delivery is the shell's tray balloon,
+        // injected by MainWindow (click opens conversation)
+        private IrcNotifySettings _notify =
+            new IrcNotifySettings();
+        private readonly IrcNotifyCoalescer _coalescer =
+            new IrcNotifyCoalescer();
+        private readonly Dictionary<string, int>
+            _mentionUnread = new Dictionary<string, int>();
+        private readonly Dictionary<string, string>
+            _lastToastText = new Dictionary<string, string>();
+        private long _helloWatermarkSeq;
+        private double _connectUnix;
+        private bool _usersHidden;
+        private System.Windows.Threading.DispatcherTimer?
+            _coalesceTimer;
+        public Action<string, string, Action>? ToastSink
+        { get; set; }
 
         private sealed class ConvRow : INotifyPropertyChanged
         {
@@ -136,6 +155,7 @@ namespace LaplayaWpf.Windows
                     new Action(ShowLogin));
             ConvList.ItemsSource = _convRows;
             UsersList.ItemsSource = _userRows;
+            SlashPopup.PlacementTarget = Composer;
             Header.MouseLeftButtonDown += (_, e) =>
             {
                 if (!_popOut) return;
@@ -145,14 +165,31 @@ namespace LaplayaWpf.Windows
                     catch (InvalidOperationException) { }
                 }
             };
-            PreviewKeyDown += (_, e) =>
+            PreviewKeyDown += OnPanelPreviewKeyDown;
+            // right-click selects the row under the cursor so
+            // the context menu acts on that conversation
+            ConvList.PreviewMouseRightButtonDown += (_, e) =>
             {
-                if (e.Key == Key.Escape)
+                var item = ItemsControl.ContainerFromElement(
+                    ConvList,
+                    e.OriginalSource as DependencyObject)
+                    as ListBoxItem;
+                if (item?.DataContext is ConvRow row)
                 {
-                    HidePanel();
-                    e.Handled = true;
+                    ConvList.SelectedItem = row;
+                    if (row.Id != _state.SelectedId)
+                        SelectConversation(row.Id,
+                            focusComposer: false);
                 }
             };
+            NotifyBtn.ContextMenu = BuildNotifyMenu();
+            _coalesceTimer =
+                new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromSeconds(5),
+                };
+            _coalesceTimer.Tick += (_, _) => FlushCoalesced();
+            _coalesceTimer.Start();
             Closing += (_, e) =>
             {
                 // hide, never close: connection + unread live
@@ -185,7 +222,10 @@ namespace LaplayaWpf.Windows
                     _preserveFilename =
                         Get("preserve_filename") == "1";
                     AnsiInlineCheck.IsChecked = _ansiInline;
+                    _notify = IrcNotifySettings.Parse(
+                        Get("notify.json"));
                     _prefsLoaded = true;
+                    RefreshNotifyButton();
                     RebuildMessages(scrollToBottom: false);
                 }));
             }
@@ -242,6 +282,7 @@ namespace LaplayaWpf.Windows
 
         private void HidePanel()
         {
+            SlashPopup.IsOpen = false;
             _state.SetPanelVisible(false);
             Hide();
         }
@@ -376,6 +417,12 @@ namespace LaplayaWpf.Windows
             switch (env.Type)
             {
                 case "hello":
+                    // notify watermark: only live events after
+                    // this hello (and timestamped ~now) toast;
+                    // resume replay of missed messages is old
+                    _helloWatermarkSeq = env.Seq;
+                    _connectUnix = DateTimeOffset.UtcNow
+                        .ToUnixTimeSeconds();
                     LoginPanel.Visibility = Visibility.Collapsed;
                     RefreshConversations();
                     if (_state.SelectedId == "")
@@ -397,6 +444,7 @@ namespace LaplayaWpf.Windows
                     RefreshConversations();
                     break;
                 case "event":
+                    MaybeNotify(env);
                     RefreshConversations();
                     if (selectedChanged)
                     {
@@ -479,10 +527,17 @@ namespace LaplayaWpf.Windows
                         out var old) ? old
                         : new ConvRow { Id = c.Id };
                     var unread = _state.UnreadFor(c.Id);
+                    var mentions = _mentionUnread
+                        .TryGetValue(c.Id, out var mn) ? mn : 0;
                     row.Text = c.DisplayName +
                         (c.Dm ? " (dm)" : "");
-                    row.Badge = unread > 0
-                        ? unread.ToString() : "";
+                    // mention badge distinct from plain unread
+                    row.Badge = mentions > 0
+                        ? "@" + mentions +
+                          (unread > mentions
+                              ? " · " + unread : "")
+                        : unread > 0
+                            ? unread.ToString() : "";
                     _convRows.Add(row);
                 }
                 var restore = _convRows.FirstOrDefault(
@@ -502,6 +557,7 @@ namespace LaplayaWpf.Windows
                       ? " · " + sel.Users + " users" : "");
             PartBtn.Visibility = sel != null && !sel.Dm
                 ? Visibility.Visible : Visibility.Collapsed;
+            RefreshNotifyButton();
             RefreshArchiveBar();
         }
 
@@ -536,6 +592,7 @@ namespace LaplayaWpf.Windows
             RenderStaged();
             _mentionNick = null;
             var marker = _state.Select(id);
+            _mentionUnread.Remove(id);
             if (marker != "") _client.MarkRead(id, marker);
             RefreshConversations();
             RebuildMessages();
@@ -1004,23 +1061,133 @@ namespace LaplayaWpf.Windows
         private ContextMenu BuildConvMenu()
         {
             var menu = new ContextMenu();
-            var part = new MenuItem
-            { Header = "part / close" };
-            part.Click += (_, _) => _ = PartSelectedAsync();
-            var copy = new MenuItem { Header = "copy name" };
-            copy.Click += (_, _) =>
+            menu.Opened += (_, _) =>
             {
-                var sel = _state.Selected;
-                if (sel == null) return;
-                try
+                menu.Items.Clear();
+                var notify = new MenuItem
+                { Header = "notify" };
+                foreach (var item in NotifyMenuItems())
+                    notify.Items.Add(item);
+                menu.Items.Add(notify);
+                var part = new MenuItem
+                { Header = "part / close (ctrl+shift+w)" };
+                part.Click += (_, _) =>
+                    _ = PartSelectedAsync();
+                menu.Items.Add(part);
+                var copy = new MenuItem
+                { Header = "copy name" };
+                copy.Click += (_, _) =>
                 {
-                    Clipboard.SetText(sel.DisplayName);
-                }
-                catch { }
+                    var sel = _state.Selected;
+                    if (sel == null) return;
+                    try
+                    {
+                        Clipboard.SetText(sel.DisplayName);
+                    }
+                    catch { }
+                };
+                menu.Items.Add(copy);
             };
-            menu.Items.Add(part);
-            menu.Items.Add(copy);
             return menu;
+        }
+
+        private ContextMenu BuildNotifyMenu()
+        {
+            var menu = new ContextMenu();
+            menu.Opened += (_, _) =>
+            {
+                menu.Items.Clear();
+                foreach (var item in NotifyMenuItems())
+                    menu.Items.Add(item);
+            };
+            return menu;
+        }
+
+        // notify submenu for the selected conversation:
+        // mode radio (checked = effective), default reset,
+        // pattern editor, global defaults
+        private List<MenuItem> NotifyMenuItems()
+        {
+            var items = new List<MenuItem>();
+            var sel = _state.Selected;
+            if (sel == null)
+            {
+                items.Add(new MenuItem
+                {
+                    Header = "pick a conversation first",
+                    IsEnabled = false,
+                });
+                return items;
+            }
+            var effective = _notify.ResolveMode(sel.Id, sel.Dm);
+            foreach (var mode in new[]
+            {
+                IrcNotifyMode.Mentions, IrcNotifyMode.All,
+                IrcNotifyMode.Patterns, IrcNotifyMode.Off,
+            })
+            {
+                var m = mode;
+                var item = new MenuItem
+                {
+                    Header = IrcNotifySettings.ModeName(m) +
+                        (m == IrcNotifyMode.Mentions
+                            ? " (mention / dm)" : ""),
+                    IsChecked = effective == m &&
+                        _notify.HasOverride(sel.Id),
+                };
+                item.Click += (_, _) => SetNotifyMode(m);
+                items.Add(item);
+            }
+            var useDefault = new MenuItem
+            {
+                Header = "use default (" +
+                    IrcNotifySettings.ModeName(
+                        new IrcNotifySettings
+                        {
+                            DefaultChannel =
+                                _notify.DefaultChannel,
+                            DefaultDm = _notify.DefaultDm,
+                        }.ResolveMode(sel.Id, sel.Dm)) + ")",
+                IsChecked = !_notify.HasOverride(sel.Id),
+            };
+            useDefault.Click += (_, _) =>
+            {
+                _notify.Modes.Remove(sel.Id);
+                SaveNotify();
+                RefreshNotifyButton();
+                SendStatusText.Text = "notify " +
+                    sel.DisplayName + ": default";
+            };
+            items.Add(useDefault);
+            var patterns = new MenuItem
+            { Header = "edit patterns…" };
+            patterns.Click += (_, _) => OpenNotifyEditor();
+            items.Add(patterns);
+            var defaults = new MenuItem
+            { Header = "default for channels" };
+            foreach (var mode in new[]
+            {
+                IrcNotifyMode.Mentions, IrcNotifyMode.All,
+                IrcNotifyMode.Patterns, IrcNotifyMode.Off,
+            })
+            {
+                var m = mode;
+                var item = new MenuItem
+                {
+                    Header =
+                        IrcNotifySettings.ModeName(m),
+                    IsChecked = _notify.DefaultChannel == m,
+                };
+                item.Click += (_, _) =>
+                {
+                    _notify.DefaultChannel = m;
+                    SaveNotify();
+                    RefreshNotifyButton();
+                };
+                defaults.Items.Add(item);
+            }
+            items.Add(defaults);
+            return items;
         }
 
         private void OpenDm(string nick)
@@ -1137,24 +1304,59 @@ namespace LaplayaWpf.Windows
             for (int i = 0; i < _slashItems.Count; i++)
             {
                 var cmd = _slashItems[i];
+                var label = new TextBlock
+                {
+                    Text = cmd.Usage + "  —  " +
+                           cmd.Description,
+                    TextAlignment = TextAlignment.Left,
+                    TextWrapping = TextWrapping.Wrap,
+                };
                 var row = new Button
                 {
                     Style = (Style)FindResource(
                         i == _slashIndex
                             ? "PrimaryButton" : "ChipButton"),
+                    // left-justified suggestions (oz dec 16
+                    // 15:34 cst), full row width
+                    HorizontalAlignment =
+                        HorizontalAlignment.Stretch,
                     HorizontalContentAlignment =
                         HorizontalAlignment.Left,
                     Margin = new Thickness(2),
-                    Content = cmd.Usage + "  —  " +
-                              cmd.Description,
+                    Content = label,
                 };
                 var picked = cmd;
+                int index = i;
                 row.Click += (_, _) =>
                     AcceptSlashCommand(picked);
+                // hover selects; selection scrolls into view
+                // and stays there (mouse + keyboard alike)
+                row.MouseEnter += (_, _) =>
+                {
+                    if (_slashIndex == index) return;
+                    _slashIndex = index;
+                    RenderSlashPopup();
+                };
                 SlashItems.Children.Add(row);
             }
-            SlashPopup.Visibility = _slashOpen
-                ? Visibility.Visible : Visibility.Collapsed;
+            // overlay popup anchored above the composer: no
+            // layout participation, composer stays visible +
+            // focused with caret (oz dec 16 15:34 cst bug)
+            SlashPopup.Width = Math.Max(320,
+                Composer.ActualWidth);
+            SlashPopup.IsOpen = _slashOpen &&
+                _slashItems.Count > 0 && IsVisible;
+            if (SlashPopup.IsOpen &&
+                _slashIndex >= 0 &&
+                _slashIndex < SlashItems.Children.Count)
+            {
+                var selected = SlashItems
+                    .Children[_slashIndex] as FrameworkElement;
+                _ = Dispatcher.BeginInvoke(new Action(() =>
+                    selected?.BringIntoView()),
+                    System.Windows.Threading
+                        .DispatcherPriority.Loaded);
+            }
         }
 
         private void AcceptSlashCommand(SlashCommand cmd)
@@ -1712,7 +1914,10 @@ namespace LaplayaWpf.Windows
             }
             var error = await _client.PartAsync(sel.Id);
             SendStatusText.Text = error != ""
-                ? error : "parted " + sel.DisplayName;
+                ? error
+                : "parted " + sel.DisplayName +
+                  " — rejoin with alt+j / /join " +
+                  sel.DisplayName;
             await RefreshConversationListAsync();
         }
 
@@ -1732,6 +1937,7 @@ namespace LaplayaWpf.Windows
         private void SearchBtn_Click(object sender,
             RoutedEventArgs e)
         {
+            NotifyPanel.Visibility = Visibility.Collapsed;
             SearchPanel.Visibility =
                 SearchPanel.Visibility == Visibility.Visible
                     ? Visibility.Collapsed
@@ -1920,6 +2126,395 @@ namespace LaplayaWpf.Windows
                         el.BringIntoView();
                 }), System.Windows.Threading
                     .DispatcherPriority.Loaded);
+        }
+
+        // ---- notifications (oz dec 16 15:32 cst) ----
+
+        private void SaveNotify()
+        {
+            if (!_prefsLoaded) return;
+            _ = _services.Ini.SetAsync("bouncer",
+                "notify.json", _notify.ToJson());
+        }
+
+        private void RefreshNotifyButton()
+        {
+            var sel = _state.Selected;
+            if (sel == null)
+            {
+                NotifyBtn.Content = "notify: —";
+                return;
+            }
+            var mode = _notify.ResolveMode(sel.Id, sel.Dm);
+            NotifyBtn.Content = "notify: " +
+                IrcNotifySettings.ModeName(mode) +
+                (_notify.HasOverride(sel.Id) ? "" : " (default)");
+        }
+
+        private void SetNotifyMode(IrcNotifyMode mode)
+        {
+            var sel = _state.Selected;
+            if (sel == null) return;
+            _notify.Modes[sel.Id] = mode;
+            SaveNotify();
+            RefreshNotifyButton();
+            SendStatusText.Text = "notify " +
+                sel.DisplayName + ": " +
+                IrcNotifySettings.ModeName(mode);
+        }
+
+        public void CycleNotifyMode()
+        {
+            var sel = _state.Selected;
+            if (sel == null) return;
+            SetNotifyMode(IrcNotifySettings.Cycle(
+                _notify.ResolveMode(sel.Id, sel.Dm)));
+        }
+
+        private void NotifyBtn_Click(object sender,
+            RoutedEventArgs e) => CycleNotifyMode();
+
+        private void MaybeNotify(IrcEnvelope env)
+        {
+            var m = env.Event;
+            if (m == null || env.Conversation == "") return;
+            var conv = _state.VisibleConversations(true)
+                .FirstOrDefault(c =>
+                    c.Id == env.Conversation);
+            bool dm = conv?.Dm ??
+                !env.Conversation.Contains(":#");
+            bool focused = IsVisible &&
+                _state.PanelVisible &&
+                env.Conversation == _state.SelectedId;
+            bool live = IrcNotifyMatcher.IsLive(env.Seq,
+                _helloWatermarkSeq, m.Ts, _connectUnix);
+            var variants = IrcNotifyMatcher.NickVariants(
+                _state.Status?.Nick ?? "", _state.OwnUser);
+            var decision = IrcNotifyMatcher.Decide(_notify,
+                env.Conversation, dm, m, variants, focused,
+                live);
+            if (decision.IsMention && !focused && live &&
+                !m.Echo)
+                _mentionUnread[env.Conversation] =
+                    (_mentionUnread.TryGetValue(
+                        env.Conversation, out var n) ? n : 0) + 1;
+            if (!decision.Notify) return;
+            var name = conv?.DisplayName ??
+                env.Conversation.Split(':').Last();
+            var snippet = IrcFormat.PlainText(m.Text);
+            if (snippet.Length > 140)
+                snippet = snippet.Substring(0, 140) + "…";
+            var text = m.Nick + ": " + snippet;
+            _lastToastText[env.Conversation] = text;
+            double now = DateTimeOffset.UtcNow
+                .ToUnixTimeSeconds();
+            var (show, count) = _coalescer.Offer(
+                env.Conversation, now);
+            if (!show) return;
+            ShowToast(env.Conversation, name, text, count);
+        }
+
+        private void ShowToast(string conversation,
+            string name, string text, int count)
+        {
+            var title = "la.irc " + name +
+                (count > 1 ? " (" + count + " messages)" : "");
+            var body = count > 1
+                ? count + " new — latest: " + text : text;
+            ToastSink?.Invoke(title, body, () =>
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    ShowPanel();
+                    SelectConversation(conversation,
+                        focusComposer: true);
+                })));
+        }
+
+        private void FlushCoalesced()
+        {
+            double now = DateTimeOffset.UtcNow
+                .ToUnixTimeSeconds();
+            foreach (var (conv, count) in
+                _coalescer.FlushDue(now))
+            {
+                var name = _state.VisibleConversations(true)
+                    .FirstOrDefault(c => c.Id == conv)
+                    ?.DisplayName ?? conv.Split(':').Last();
+                var text = _lastToastText.TryGetValue(conv,
+                    out var t) ? t : "";
+                ShowToast(conv, name, text, count);
+            }
+        }
+
+        // pattern editor
+        public void OpenNotifyEditor()
+        {
+            var sel = _state.Selected;
+            if (sel == null) return;
+            SearchPanel.Visibility = Visibility.Collapsed;
+            NotifyPanelTitle.Text = "notify patterns — " +
+                sel.DisplayName + " (mode: " +
+                IrcNotifySettings.ModeName(
+                    _notify.ResolveMode(sel.Id, sel.Dm)) + ")";
+            NotifyPatternsBox.Text = string.Join("\n",
+                _notify.Patterns.TryGetValue(sel.Id,
+                    out var own)
+                    ? own : new List<string>());
+            NotifyGlobalBox.Text = string.Join("\n",
+                _notify.GlobalPatterns);
+            NotifyMentionsCheck.IsChecked =
+                _notify.PatternsIncludeMentions;
+            NotifyStatus.Text = "";
+            NotifyPanel.Visibility = Visibility.Visible;
+            NotifyPatternsBox.Focus();
+            UpdateNotifyTest();
+        }
+
+        private static List<string> LinesOf(string text) =>
+            text.Split('\n')
+                .Select(l => l.Trim())
+                .Where(l => l != "").ToList();
+
+        private void NotifySave_Click(object sender,
+            RoutedEventArgs e)
+        {
+            var sel = _state.Selected;
+            if (sel == null) return;
+            var own = LinesOf(NotifyPatternsBox.Text);
+            var global = LinesOf(NotifyGlobalBox.Text);
+            var invalid = own.Concat(global)
+                .Select(IrcNotifyPattern.Parse)
+                .Where(p => !p.Valid).ToList();
+            if (own.Count > 0) _notify.Patterns[sel.Id] = own;
+            else _notify.Patterns.Remove(sel.Id);
+            _notify.GlobalPatterns.Clear();
+            _notify.GlobalPatterns.AddRange(global);
+            _notify.PatternsIncludeMentions =
+                NotifyMentionsCheck.IsChecked == true;
+            // saving patterns implies patterns mode for this
+            // conversation unless it already is
+            if (own.Count > 0 &&
+                _notify.ResolveMode(sel.Id, sel.Dm) !=
+                    IrcNotifyMode.Patterns)
+                _notify.Modes[sel.Id] =
+                    IrcNotifyMode.Patterns;
+            SaveNotify();
+            RefreshNotifyButton();
+            NotifyStatus.Text = invalid.Count > 0
+                ? "saved; invalid pattern(s) ignored: " +
+                  string.Join(", ",
+                      invalid.Select(p => p.Raw))
+                : "";
+            SendStatusText.Text = "notify patterns saved " +
+                "for " + sel.DisplayName;
+            if (invalid.Count == 0)
+            {
+                NotifyPanel.Visibility =
+                    Visibility.Collapsed;
+                FocusInput();
+            }
+        }
+
+        private void NotifyClose_Click(object sender,
+            RoutedEventArgs e)
+        {
+            NotifyPanel.Visibility = Visibility.Collapsed;
+            FocusInput();
+        }
+
+        private void NotifyTest_Changed(object sender,
+            TextChangedEventArgs e) => UpdateNotifyTest();
+
+        private void UpdateNotifyTest()
+        {
+            var sel = _state.Selected;
+            var text = NotifyTestBox.Text.Trim();
+            if (sel == null || text == "")
+            {
+                NotifyTestResult.Text = "";
+                return;
+            }
+            var patterns = LinesOf(NotifyGlobalBox.Text)
+                .Concat(LinesOf(NotifyPatternsBox.Text))
+                .Select(IrcNotifyPattern.Parse).ToList();
+            var bad = patterns.FirstOrDefault(p => !p.Valid);
+            var hit = patterns.FirstOrDefault(
+                p => p.Matches(text));
+            NotifyTestResult.Text = hit != null
+                ? "would notify (" + hit.Raw + ")"
+                : bad != null
+                    ? "invalid: " + bad.Raw
+                    : "no match";
+        }
+
+        // ---- panel navigation (oz dec 16 15:33 cst) ----
+        // panel-local binds only; palette commands in
+        // HubCommands call the same public methods after
+        // opening the panel.
+
+        private List<string> NavIds() =>
+            _state.VisibleConversations(ShowAll)
+                .Select(c => c.Id).ToList();
+
+        public void NavStep(int dir)
+        {
+            var ids = NavIds();
+            int idx = IrcNav.Step(ids.Count,
+                ids.IndexOf(_state.SelectedId), dir);
+            if (idx >= 0)
+                SelectConversation(ids[idx],
+                    focusComposer: true);
+        }
+
+        public void NavUnread()
+        {
+            var ids = NavIds();
+            int idx = IrcNav.NextUnread(ids,
+                ids.IndexOf(_state.SelectedId),
+                id => _state.UnreadFor(id),
+                id => _mentionUnread.TryGetValue(id,
+                    out var n) ? n : 0);
+            if (idx >= 0)
+                SelectConversation(ids[idx],
+                    focusComposer: true);
+            else
+                SendStatusText.Text = "nothing unread";
+        }
+
+        public void NavJump(int digit)
+        {
+            var ids = NavIds();
+            int idx = IrcNav.Jump(ids.Count, digit);
+            if (idx >= 0)
+                SelectConversation(ids[idx],
+                    focusComposer: true);
+        }
+
+        public void FocusJoin()
+        {
+            JoinBox.Focus();
+            JoinBox.SelectAll();
+        }
+
+        public void FocusSearch()
+        {
+            NotifyPanel.Visibility = Visibility.Collapsed;
+            SearchPanel.Visibility = Visibility.Visible;
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+        }
+
+        public void FocusComposer() => FocusInput();
+
+        public void PartCurrent() => _ = PartSelectedAsync();
+
+        private void ToggleUsers()
+        {
+            _usersHidden = !_usersHidden;
+            UsersGrid.Visibility = _usersHidden
+                ? Visibility.Collapsed : Visibility.Visible;
+            UsersColumn.Width = _usersHidden
+                ? new GridLength(0) : new GridLength(150);
+            UsersColumn.MinWidth = _usersHidden ? 0 : 120;
+        }
+
+        private void MarkCurrentRead()
+        {
+            var marker = _state.Select(_state.SelectedId);
+            _mentionUnread.Remove(_state.SelectedId);
+            if (marker != "")
+                _client.MarkRead(_state.SelectedId, marker);
+            RefreshConversations();
+        }
+
+        // esc layers: slash popup > search/notify > panel.
+        // slash keys are the composer's while it is open.
+        private void OnPanelPreviewKeyDown(object sender,
+            KeyEventArgs e)
+        {
+            var key = e.Key == Key.System ? e.SystemKey
+                : e.Key;
+            var mods = Keyboard.Modifiers;
+            bool ctrl = (mods & ModifierKeys.Control) != 0;
+            bool alt = (mods & ModifierKeys.Alt) != 0;
+            bool shift = (mods & ModifierKeys.Shift) != 0;
+            bool win = (mods & ModifierKeys.Windows) != 0;
+            if (win) return; // global chord family owns win
+
+            if (key == Key.Escape)
+            {
+                if (_slashOpen) return; // composer dismisses
+                if (SearchPanel.Visibility ==
+                        Visibility.Visible ||
+                    NotifyPanel.Visibility ==
+                        Visibility.Visible)
+                {
+                    SearchPanel.Visibility =
+                        Visibility.Collapsed;
+                    NotifyPanel.Visibility =
+                        Visibility.Collapsed;
+                    FocusInput();
+                }
+                else HidePanel();
+                e.Handled = true;
+                return;
+            }
+            // slash popup navigation wins while open
+            if (_slashOpen &&
+                (key == Key.Up || key == Key.Down ||
+                 key == Key.Enter || key == Key.Tab))
+                return;
+
+            bool handled = true;
+            if (ctrl && key == Key.Tab)
+                NavStep(shift ? -1 : 1);
+            else if (alt && !ctrl && key == Key.Down)
+                NavStep(1);
+            else if (alt && !ctrl && key == Key.Up)
+                NavStep(-1);
+            else if (alt && !ctrl && key == Key.U)
+                NavUnread();
+            else if (alt && !ctrl && key >= Key.D1 &&
+                     key <= Key.D9)
+                NavJump(key - Key.D1 + 1);
+            else if (ctrl && shift && key == Key.W)
+                PartCurrent();
+            else if ((alt && !ctrl && key == Key.J) ||
+                     (ctrl && shift && key == Key.J))
+                FocusJoin();
+            else if (ctrl && !shift && key == Key.F)
+                FocusSearch();
+            else if ((alt && !ctrl && key == Key.C) ||
+                     (ctrl && !shift && key == Key.L))
+                FocusComposer();
+            else if (alt && !ctrl && key == Key.N)
+                CycleNotifyMode();
+            else if (alt && !ctrl && key == Key.A)
+            {
+                AnsiInlineCheck.IsChecked =
+                    AnsiInlineCheck.IsChecked != true;
+            }
+            else if (ctrl && shift && key == Key.U)
+                ToggleUsers();
+            else if (alt && !ctrl && key == Key.M)
+                MarkCurrentRead();
+            else if (alt && !ctrl && key == Key.End)
+            {
+                _stickToBottom = true;
+                ScrollToBottomSoon();
+            }
+            else if ((key == Key.PageUp ||
+                      key == Key.PageDown) &&
+                     Composer.IsKeyboardFocused)
+            {
+                double page = Math.Max(100,
+                    MsgScroll.ViewportHeight * 0.9);
+                MsgScroll.ScrollToVerticalOffset(
+                    MsgScroll.VerticalOffset +
+                    (key == Key.PageDown ? page : -page));
+            }
+            else handled = false;
+            if (handled) e.Handled = true;
         }
 
         // ---- status ----

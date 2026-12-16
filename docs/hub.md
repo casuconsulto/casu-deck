@@ -592,7 +592,7 @@ dec 16 relay/f31 commits; bownser/web copy is older).
 | mark-read/unread, users/topic, join/part, reconnect/resume | already had |
 | link rendering | built (linkify); web does not inline image previews in log, neither does deck |
 | themes/appearance selector | deferred: deck has its own theme system; hardchats theme catalogue is web-css, porting is its own project, oz call |
-| web push notifications | not-applicable-desktop as-is; desktop toast on mention/dm is the analog, deferred (needs mention detection + toast policy, oz call) |
+| web push notifications | not-applicable-desktop as-is; desktop analog built dec 16 15:32 cst (oz: configurable per channel, all/notify-only/patterns): per-conversation mode off/mentions/all/patterns, channel default mentions, dm default all, global channel/dm defaults + per-conversation override; patterns substring case-insensitive, `re:` regex opt-in timeout-guarded, global + per-conversation lists, patterns mode includes mentions unless toggled off, match nick + code-stripped text; tray balloon toast channel/nick/snippet, click opens conversation, mention badge `@n` distinct from unread; suppression own/focused/history/reconnect-replay (hello seq watermark + message-age), art summary at most one toast, coalesce max 1 toast/10s/conversation with flushed count; persisted ini [bouncer] notify.json (one json value: ids/patterns need no ini escaping); ui header notify button (click cycles, right-click menu), conversation context notify submenu, pattern editor with test field + invalid-pattern surfacing; palette hub.irc-notify / hub.irc-notify-patterns |
 | tacitus read-only view switch (f31) | deferred: oz-only view v1 stands; view switch needs cross-user read wiring in state, oz call |
 | audio waveform staged preview | deferred: chip only; waveform decode is web-audio specific |
 | logout button | deferred: session expiry/login panel covers it; explicit logout is small, next pass |
@@ -623,6 +623,27 @@ same build, oz addenda dec 16 ~14:40 cst:
   like everything else (was the one False); fullscreen
   keeps the pin state. bar default still comes from
   [ui] always_on_top / options checkbox.
+
+la.irc panel keybinds (oz dec 16 15:33 cst): panel-local
+only (focused window), never global hotkeys -- ctrl+tab/
+alt+1..9 belong to the focused app elsewhere; palette
+hub.irc-next/prev/unread/part/join/search/notify commands
+open the panel and act, cheatsheet context keys list the
+binds. map: ctrl+tab / alt+down next, ctrl+shift+tab /
+alt+up prev (wrap), alt+u next unread mentions-first,
+alt+1..9 jump, ctrl+shift+w part channel (rejoin hint) /
+close dm, alt+j join input, ctrl+f search, alt+c / ctrl+l
+composer, alt+n cycle notify, alt+a ansi inline,
+ctrl+shift+u users list, alt+m mark read, alt+end latest,
+pgup/pgdn history scroll from composer. esc layers:
+slash popup > search/notify panel > hide panel; slash
+popup navigation wins while open, composer editing keys
+untouched. slash popup fix (oz dec 16 15:34 cst): real
+overlay Popup anchored above composer growing up (in-flow
+popup grew the composer row and hid the input), suggestions
+left-justified full-width, hover selects, wheel scrolls the
+list, selection (mouse or keyboard) scrolls into view and
+stays, click accepts, esc dismiss-until-change unchanged.
 
 device proof owed (one install): art colors in
 summary/inline/popout, ansi-inline toggle + next burst,

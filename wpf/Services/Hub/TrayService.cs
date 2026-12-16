@@ -131,6 +131,14 @@ namespace LaplayaWpf.Services
                 try { cb.ToggleBar(); }
                 catch (Exception ex) { log.Error("tray double-click", ex); }
             };
+            _icon.BalloonTipClicked += (_, _) =>
+            {
+                var click = _balloonClick;
+                _balloonClick = null;
+                try { click?.Invoke(); }
+                catch (Exception ex)
+                { log.Error("tray balloon click", ex); }
+            };
         }
 
         // glanceable pending-approvals count (oz dec 16 2026):
@@ -148,6 +156,27 @@ namespace LaplayaWpf.Services
                     _approvalsItem.Text = count > 0
                         ? "approvals queue (" + count + " pending)"
                         : "approvals queue";
+            }
+            catch { }
+        }
+
+        private Action? _balloonClick;
+
+        // clickable toast (la.irc notifications, oz dec 16
+        // 2026): no 20s error-balloon throttle here -- the
+        // irc coalescer already rate-limits per conversation.
+        // click opens the conversation; a newer toast
+        // replaces the click target.
+        public void ShowClickableBalloon(string title,
+            string text, Action onClick)
+        {
+            try
+            {
+                _balloonClick = onClick;
+                _icon.BalloonTipTitle = title;
+                _icon.BalloonTipText = text;
+                _icon.BalloonTipIcon = ToolTipIcon.Info;
+                _icon.ShowBalloonTip(6000);
             }
             catch { }
         }
