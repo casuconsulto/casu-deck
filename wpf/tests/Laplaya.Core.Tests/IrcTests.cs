@@ -1,0 +1,279 @@
+using System.Collections.Generic;
+using Laplaya.Core.Hub;
+using Xunit;
+
+namespace Laplaya.Core.Tests
+{
+    // la.irc core (oz dec 16 2026): bownser api-host
+    // contract shapes, unread/mark_read, resume seq,
+    // pending-send honesty. no live server, no credentials.
+    public class IrcTests
+    {
+        private const string Conv = "irc:oz:ircd.chat:#tcpdirect";
+
+        private static IrcMessage Msg(string id, double ts,
+            string nick = "alice", string text = "hi",
+            string type = "privmsg", bool echo = false) =>
+            new IrcMessage
+            {
+                Id = id, Ts = ts, Nick = nick, Text = text,
+                Type = type, Echo = echo, Channel = "#tcpdirect",
+            };
+
+        private static IrcEnvelope Event(long seq, IrcMessage m,
+            string conv = Conv, string user = "oz") =>
+            new IrcEnvelope
+            {
+                Type = "event", Seq = seq, Conversation = conv,
+                User = user, Event = m,
+            };
+
+        [Fact]
+        public void HelloEnvelopeParses()
+        {
+            var env = IrcWire.ParseEnvelope(
+                "{\"type\":\"hello\",\"seq\":42,\"user\":\"oz\"," +
+                "\"status\":{\"nick\":\"oz\",\"server\":\"ircd.chat\"," +
+                "\"connected\":true,\"user\":\"oz\"}," +
+                "\"conversations\":[{\"id\":\"" + Conv + "\"," +
+                "\"channel\":\"#tcpdirect\",\"server\":\"ircd.chat\"," +
+                "\"user\":\"oz\",\"users\":44,\"topic\":\"t\",\"ui\":true}]," +
+                "\"mark_read\":{\"" + Conv + "\":\"ev1\"}}");
+            Assert.NotNull(env);
+            Assert.Equal("hello", env!.Type);
+            Assert.Equal(42, env.Seq);
+            Assert.Equal("oz", env.User);
+            Assert.True(env.Status!.Connected);
+            var conv = Assert.Single(env.Conversations!);
+            Assert.Equal("#tcpdirect", conv.DisplayName);
+            Assert.True(conv.Ui);
+            Assert.Equal("ev1", env.MarkRead![Conv]);
+        }
+
+        [Fact]
+        public void EventEnvelopeAndSystemText()
+        {
+            var env = IrcWire.ParseEnvelope(
+                "{\"type\":\"event\",\"seq\":7,\"conversation\":\"" +
+                Conv + "\",\"user\":\"oz\",\"event\":{\"id\":\"e1\"," +
+                "\"ts\":1765900000.5,\"type\":\"join\"," +
+                "\"channel\":\"#tcpdirect\",\"nick\":\"bob\"," +
+                "\"target\":\"#tcpdirect\",\"text\":\"\"}}");
+            Assert.NotNull(env?.Event);
+            Assert.True(env!.Event!.IsSystem);
+            Assert.Equal("bob joined", env.Event.DisplayText());
+            Assert.Equal("privmsg",
+                Msg("x", 1).Type);
+            Assert.Equal("* alice waves",
+                Msg("x", 1, text: "waves", type: "action")
+                    .DisplayText());
+            Assert.False(Msg("x", 1, type: "names")
+                .IsDisplayable);
+        }
+
+        [Fact]
+        public void MalformedJsonIsNullNotCrash()
+        {
+            Assert.Null(IrcWire.ParseEnvelope("not json"));
+            Assert.Null(IrcWire.ParseEnvelope("[1,2]"));
+            Assert.Null(IrcWire.ParseConversations("{}"));
+            Assert.False(IrcWire.TryParseAuth("{}",
+                out _, out _));
+        }
+
+        [Fact]
+        public void RestShapesParse()
+        {
+            var convs = IrcWire.ParseConversations(
+                "{\"ok\":true,\"conversations\":[{\"id\":\"" +
+                Conv + "\",\"channel\":\"#tcpdirect\",\"dm\":false}]}");
+            Assert.Single(convs!);
+            var users = IrcWire.ParseUsers(
+                "{\"ok\":true,\"users\":[{\"nick\":\"alice\"," +
+                "\"modes\":\"o\",\"prefix\":\"@\"}]}");
+            Assert.Equal("@alice", users![0].Display);
+            var msgs = IrcWire.ParseMessages(
+                "{\"ok\":true,\"has_more\":true,\"messages\":[" +
+                "{\"id\":\"e1\",\"ts\":1,\"type\":\"privmsg\"," +
+                "\"nick\":\"a\",\"text\":\"hi\"}]}",
+                out var hasMore);
+            Assert.True(hasMore);
+            Assert.Single(msgs!);
+            Assert.True(IrcWire.TryParseAuth(
+                "{\"ok\":true,\"token\":\"tok\",\"exp\":123}",
+                out var token, out var exp));
+            Assert.Equal("tok", token);
+            Assert.Equal(123, exp);
+            Assert.Equal("unauthorized",
+                IrcWire.ErrorOf(
+                    "{\"ok\":false,\"error\":\"unauthorized\"}",
+                    "fallback"));
+        }
+
+        [Fact]
+        public void OutboundEnvelopesAndWsUrl()
+        {
+            Assert.Contains("\"type\":\"message\"",
+                IrcWire.MessageEnvelope("c1", Conv, "/join #x"));
+            Assert.Contains("\"action\":\"part\"",
+                IrcWire.ControlEnvelope("c1", Conv, "part", ""));
+            Assert.Contains("\"event_id\":\"e9\"",
+                IrcWire.MarkReadEnvelope(Conv, "e9"));
+            Assert.Equal(
+                "wss://api.casuconsulto.click/bownser/ws",
+                IrcWire.WsUrl(IrcWire.DefaultBaseUrl, 0));
+            Assert.Equal(
+                "wss://api.casuconsulto.click/bownser/ws?last_seq=9",
+                IrcWire.WsUrl(IrcWire.DefaultBaseUrl + "/", 9));
+        }
+
+        [Fact]
+        public void UnreadCountsAndMarkRead()
+        {
+            var s = new IrcState();
+            s.ApplyEnvelope(new IrcEnvelope
+            {
+                Type = "hello", Seq = 1, User = "oz",
+                Status = new IrcStatus
+                    { Nick = "oz", User = "oz", Connected = true },
+                Conversations = new List<IrcConversation>
+                {
+                    new IrcConversation
+                    {
+                        Id = Conv, Channel = "#tcpdirect",
+                        User = "oz", Ui = true,
+                    },
+                },
+                MarkRead = new Dictionary<string, string>
+                    { [Conv] = "e1" },
+            });
+            s.LoadMessages(Conv, new[]
+            {
+                Msg("e1", 1), Msg("e2", 2), Msg("e3", 3),
+            });
+            // two chat lines after the marker
+            Assert.Equal(2, s.UnreadFor(Conv));
+            // live event while panel hidden increments
+            s.ApplyEnvelope(Event(2, Msg("e4", 4)));
+            Assert.Equal(3, s.UnreadFor(Conv));
+            // own echo never counts
+            s.ApplyEnvelope(Event(3,
+                Msg("e5", 5, nick: "oz", echo: true)));
+            Assert.Equal(3, s.UnreadFor(Conv));
+            // opening + selecting clears and yields marker
+            s.SetPanelVisible(true);
+            var marker = s.Select(Conv);
+            Assert.Equal("e5", marker);
+            Assert.Equal(0, s.UnreadFor(Conv));
+            // live event in selected visible conv: no unread
+            s.ApplyEnvelope(Event(4, Msg("e6", 6)));
+            Assert.Equal(0, s.UnreadFor(Conv));
+        }
+
+        [Fact]
+        public void DedupeAndResumeSeqAndResync()
+        {
+            var s = new IrcState();
+            s.ApplyEnvelope(Event(10, Msg("e1", 1)));
+            s.ApplyEnvelope(Event(11, Msg("e1", 1))); // replay
+            Assert.Single(s.MessagesFor(Conv));
+            Assert.Equal(11, s.LastSeq);
+            s.ApplyEnvelope(new IrcEnvelope
+                { Type = "resync", Seq = 99, Reason = "gap" });
+            Assert.True(s.NeedsResync);
+            Assert.Equal(99, s.LastSeq);
+            s.ClearResync();
+            Assert.False(s.NeedsResync);
+        }
+
+        [Fact]
+        public void CrossUserMirrorIgnored()
+        {
+            var s = new IrcState();
+            s.ApplyEnvelope(new IrcEnvelope
+            {
+                Type = "hello", Seq = 1, User = "oz",
+                Status = new IrcStatus
+                    { Nick = "oz", User = "oz" },
+            });
+            // f31 mirror: tacitus events reach oz connections
+            // for the read-only view; this client is oz-only
+            s.ApplyEnvelope(Event(2, Msg("e1", 1),
+                conv: "irc:tacitus:ircd.chat:#tcpdirect",
+                user: "tacitus"));
+            Assert.Empty(s.MessagesFor(
+                "irc:tacitus:ircd.chat:#tcpdirect"));
+        }
+
+        [Fact]
+        public void PendingSendLifecycle()
+        {
+            var s = new IrcState();
+            s.AddPending("c1", Conv, "hello");
+            Assert.Equal("queued", s.Pending[0].State);
+            // echo reconciles before send_state lands
+            s.ApplyEnvelope(Event(1,
+                Msg("e1", 1, nick: "oz", text: "hello",
+                    echo: true)));
+            Assert.Empty(s.Pending);
+            s.AddPending("c2", Conv, "again");
+            s.ApplyEnvelope(new IrcEnvelope
+            {
+                Type = "send_state", Seq = 2, ClientId = "c2",
+                State = "sent",
+            });
+            Assert.Empty(s.Pending);
+            s.AddPending("c3", Conv, "boom");
+            s.ApplyEnvelope(new IrcEnvelope
+            {
+                Type = "error", Seq = 3, ClientId = "c3",
+                Error = "rate limited",
+            });
+            Assert.Equal("failed", s.Pending[0].State);
+            Assert.Equal("rate limited", s.Pending[0].Error);
+        }
+
+        [Fact]
+        public void VisibleConversationsFilter()
+        {
+            var s = new IrcState();
+            s.SetConversations(new[]
+            {
+                new IrcConversation
+                {
+                    Id = Conv, Channel = "#tcpdirect",
+                    User = "oz", Ui = true,
+                },
+                new IrcConversation
+                {
+                    Id = "irc:oz:ircd.chat:#other",
+                    Channel = "#other", User = "oz", Ui = false,
+                },
+                new IrcConversation
+                {
+                    Id = "irc:oz:ircd.chat:alice",
+                    Channel = "alice", User = "oz", Dm = true,
+                },
+            });
+            var visible = s.VisibleConversations(false);
+            Assert.Equal(2, visible.Count);
+            Assert.Equal("#tcpdirect", visible[0].DisplayName);
+            Assert.Equal(3, s.VisibleConversations(true).Count);
+        }
+
+        [Fact]
+        public void HistoryPrependKeepsOrder()
+        {
+            var s = new IrcState();
+            s.LoadMessages(Conv, new[] { Msg("e3", 3) });
+            var added = s.LoadMessages(Conv, new[]
+            {
+                Msg("e1", 1), Msg("e2", 2), Msg("e3", 3),
+            });
+            Assert.Equal(2, added);
+            var msgs = s.MessagesFor(Conv);
+            Assert.Equal("e1", msgs[0].Id);
+            Assert.Equal("e3", msgs[2].Id);
+        }
+    }
+}
