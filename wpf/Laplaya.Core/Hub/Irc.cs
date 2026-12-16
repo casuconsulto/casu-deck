@@ -295,6 +295,76 @@ namespace Laplaya.Core.Hub
             return ParseList(json, "messages", ParseMessage);
         }
 
+        // search page: {ok, q, results:[archive rows],
+        // has_more, next_before_ts?} -- rows are archive
+        // shape (channel = bare channel/nick, art_lines
+        // ride along), same ParseMessage as history
+        public static List<IrcMessage>? ParseSearchResults(
+            string json, out bool hasMore,
+            out double? nextBeforeTs)
+        {
+            hasMore = false;
+            nextBeforeTs = null;
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var r = doc.RootElement;
+                hasMore = Bool(r, "has_more");
+                if (r.TryGetProperty("next_before_ts",
+                        out var nb) &&
+                    nb.ValueKind == JsonValueKind.Number &&
+                    nb.TryGetDouble(out var v))
+                    nextBeforeTs = v;
+            }
+            catch (JsonException) { return null; }
+            return ParseList(json, "results", ParseMessage);
+        }
+
+        // upload-token mint reply (hardchats relay
+        // /api/bouncer/upload-token): {ok, token, uploadUrl,
+        // expiresIn}; token is a short-lived capability for
+        // the up-service, never logged
+        public static bool TryParseUploadToken(string json,
+            out string token, out string uploadUrl)
+        {
+            token = "";
+            uploadUrl = "";
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var r = doc.RootElement;
+                if (!Bool(r, "ok")) return false;
+                token = Str(r, "token");
+                uploadUrl = Str(r, "uploadUrl");
+                return token != "" && uploadUrl != "";
+            }
+            catch (JsonException) { return false; }
+        }
+
+        // up-service reply: {ok, url, description?}
+        public static bool TryParseUploadResult(string json,
+            out string url, out string description)
+        {
+            url = "";
+            description = "";
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var r = doc.RootElement;
+                if (!Bool(r, "ok")) return false;
+                url = Str(r, "url");
+                description = Str(r, "description");
+                return url != "";
+            }
+            catch (JsonException) { return false; }
+        }
+
+        // conversation id for a dm/channel from known
+        // user+server (join/msg client shaping, web parity)
+        public static string ConversationId(string user,
+            string server, string channel) =>
+            "irc:" + user + ":" + server + ":" + channel;
+
         public static bool TryParseAuth(string json,
             out string token, out long expMs)
         {
