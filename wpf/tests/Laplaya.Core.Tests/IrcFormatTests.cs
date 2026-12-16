@@ -9,6 +9,11 @@ namespace Laplaya.Core.Tests
     // registry/classification, upload rules, archive pager.
     // screenshot regression: mirc codes rendered as literal
     // digits 13,11,08 in art rows -- never again.
+    // note: escapes here are \u00NN, never \xNN: c# \x
+    // is greedy (1-4 hex digits) where js \x03 is fixed
+    // two, so "\x0313" would be U+0313, not a color code
+    // followed by fg 13. that encoding bug shipped 5 red
+    // tests inside a green ci run (build 65, dec 16).
     public class IrcFormatTests
     {
         [Fact]
@@ -16,18 +21,18 @@ namespace Laplaya.Core.Tests
         {
             // shape from oz screenshot: fg,bg runs in art
             var segs = IrcFormat.Parse(
-                "\x0313,11██\x0308,09▒▒\x03 plain");
+                "\u000313,11██\u000308,09▒▒\u0003 plain");
             Assert.Equal(3, segs.Count);
             Assert.Equal(13, segs[0].Fg);
             Assert.Equal(11, segs[0].Bg);
             Assert.Equal("██", segs[0].Text);
             Assert.Equal(8, segs[1].Fg);
             Assert.Equal(9, segs[1].Bg);
-            Assert.Null(segs[2].Fg); // bare \x03 resets
+            Assert.Null(segs[2].Fg); // bare \u0003 resets
             Assert.Null(segs[2].Bg);
             Assert.Equal("██▒▒ plain",
                 IrcFormat.PlainText(
-                    "\x0313,11██\x0308,09▒▒\x03 plain"));
+                    "\u000313,11██\u000308,09▒▒\u0003 plain"));
         }
 
         [Fact]
@@ -35,27 +40,27 @@ namespace Laplaya.Core.Tests
         {
             // digits past two are text: color 45 (>15 =
             // default) + literal 6
-            var segs = IrcFormat.Parse("\x03456");
+            var segs = IrcFormat.Parse("\u0003456");
             Assert.Single(segs);
             Assert.Null(segs[0].Fg);
             Assert.Equal("6", segs[0].Text);
             // comma with no bg digits stays text
-            segs = IrcFormat.Parse("\x034,abc");
+            segs = IrcFormat.Parse("\u00034,abc");
             Assert.Equal(4, segs[0].Fg);
             Assert.Null(segs[0].Bg);
             Assert.Equal(",abc", segs[0].Text);
             // 99 = default slot
-            segs = IrcFormat.Parse("\x0399,99x");
+            segs = IrcFormat.Parse("\u000399,99x");
             Assert.Null(segs[0].Fg);
             Assert.Null(segs[0].Bg);
             // single digit fg,bg
-            segs = IrcFormat.Parse("\x034,8x");
+            segs = IrcFormat.Parse("\u00034,8x");
             Assert.Equal(4, segs[0].Fg);
             Assert.Equal(8, segs[0].Bg);
             // malformed: code at end, stray controls
-            Assert.Empty(IrcFormat.Parse("\x03"));
+            Assert.Empty(IrcFormat.Parse("\u0003"));
             Assert.Equal("ab",
-                IrcFormat.PlainText("a\x01\x07b\x7f"));
+                IrcFormat.PlainText("a\u0001\u0007b\u007f"));
             Assert.Equal("a\tb",
                 IrcFormat.PlainText("a\tb"));
         }
@@ -64,20 +69,20 @@ namespace Laplaya.Core.Tests
         public void TogglesAndReset()
         {
             var segs = IrcFormat.Parse(
-                "\x02bold\x02 \x1dital\x0fplain");
+                "\u0002bold\u0002 \u001dital\u000fplain");
             Assert.True(segs[0].Bold);
             Assert.False(segs[1].Bold);
             Assert.True(segs[2].Italic);
             Assert.False(segs[3].Italic);
             Assert.False(segs[3].Bold);
-            var rev = IrcFormat.Parse("\x034,8\x16x");
+            var rev = IrcFormat.Parse("\u00034,8\u0016x");
             Assert.Equal(8, rev[0].EffectiveFg);
             Assert.Equal(4, rev[0].EffectiveBg);
-            var revDef = IrcFormat.Parse("\x16x");
+            var revDef = IrcFormat.Parse("\u0016x");
             Assert.True(revDef[0].FgIsSwappedDefault);
             Assert.True(revDef[0].BgIsSwappedDefault);
             var all = IrcFormat.Parse(
-                "\x1f\x1e\x11x");
+                "\u001f\u001e\u0011x");
             Assert.True(all[0].Underline);
             Assert.True(all[0].Strike);
             Assert.True(all[0].Mono);
@@ -110,7 +115,7 @@ namespace Laplaya.Core.Tests
             Assert.Equal(100, lines.Count);
             Assert.Equal(600, lines[0].Length);
             Assert.Equal(8, IrcFormat.VisibleColumns(
-                "\x034ab\t")); // codes invisible, tab to col 8
+                "\u00034ab\t")); // codes invisible, tab to col 8
             Assert.Equal(2, IrcFormat.VisibleColumns("あ"));
             Assert.Equal(1, IrcFormat.VisibleColumns("é"));
         }
@@ -119,7 +124,7 @@ namespace Laplaya.Core.Tests
         public void SnippetMarksVisibleMatch()
         {
             var pieces = IrcFormat.Snippet(
-                "\x034hello \x039world", "WORLD");
+                "\u00034hello \u00039world", "WORLD");
             Assert.Contains(pieces,
                 p => p.Marked && p.Segment.Text == "world");
             Assert.DoesNotContain(pieces,
