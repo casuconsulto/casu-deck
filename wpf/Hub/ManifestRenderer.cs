@@ -245,8 +245,8 @@ namespace LaplayaWpf.Hub
                             // hint down 3px)
                             FontSize = 12,
                             Margin = o.Multiline
-                                ? new Thickness(8, 6, 0, 0)
-                                : new Thickness(8, 0, 0, 0),
+                                ? new Thickness(10, 6, 0, 0)
+                                : new Thickness(10, 0, 0, 0),
                             IsHitTestVisible = false,
                             VerticalAlignment = o.Multiline
                                 ? VerticalAlignment.Top

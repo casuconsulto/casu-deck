@@ -305,8 +305,8 @@ namespace LaplayaWpf.Windows
                     Style = (Style)Root.FindResource("MutedText"),
                     FontSize = 12,
                     Margin = field.Multiline
-                        ? new Thickness(8, 6, 0, 0)
-                        : new Thickness(8, 0, 0, 0),
+                        ? new Thickness(10, 6, 0, 0)
+                        : new Thickness(10, 0, 0, 0),
                     IsHitTestVisible = false,
                     VerticalAlignment = field.Multiline
                         ? VerticalAlignment.Top

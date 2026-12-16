@@ -41,8 +41,11 @@ namespace Laplaya.Wpf.Tests
                 box.ApplyTemplate();
                 box.UpdateLayout();
 
+                // editor insets Padding + a fixed 2px
+                // horizontally inside the host (measured
+                // ci dec 16: caret x=10 = 1+7+2)
                 double expectX = box.BorderThickness.Left +
-                    box.Padding.Left;
+                    box.Padding.Left + 2;
                 double expectY = box.BorderThickness.Top +
                     box.Padding.Top;
 
@@ -51,12 +54,12 @@ namespace Laplaya.Wpf.Tests
                     "no caret rect for empty box");
                 Assert.True(
                     Math.Abs(empty.X - expectX) <= 1.0,
-                    $"caret x {empty.X} != border+padding " +
-                    $"{expectX} (double-counted padding?)");
+                    $"caret x {empty.X} y {empty.Y} " +
+                    $"h {empty.Height} != x {expectX}");
                 Assert.True(
                     Math.Abs(empty.Y - expectY) <= 1.0,
-                    $"caret y {empty.Y} != border+padding " +
-                    $"{expectY} (double-counted padding?)");
+                    $"caret y {empty.Y} x {empty.X} " +
+                    $"h {empty.Height} != y {expectY}");
 
                 box.Text = "t";
                 box.UpdateLayout();

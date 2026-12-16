@@ -606,8 +606,9 @@ same build, oz addenda dec 16 ~14:40 cst:
   Margin={TemplateBinding Padding} plus the editor's own
   Padding inset inside the host put caret/text origin
   (7,5) right/below the placeholder at border+padding
-  (8,6). host margin removed; text origin is exactly
-  border+padding on every DarkTextBox surface (prompt,
+  (8,6). host margin removed; text origin is
+  border+padding+2px editor inset = (10,6), where
+  placeholder hints now sit on every DarkTextBox surface (prompt,
   palette, irc composer, manifest/dialogue fields);
   placeholder hints 12px at that origin, single-line
   hints centered without top margin. headless layout
