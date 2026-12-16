@@ -237,12 +237,16 @@ namespace LaplayaWpf.Hub
                         {
                             Text = o.Placeholder,
                             Style = Style("MutedText"),
-                            // same size/baseline as typed text
-                            // (12px, border 1 + padding 7,5);
-                            // 11px muted sat half a line above
-                            // the caret (oz dec 16)
+                            // same size/origin as typed text:
+                            // 12px at border 1 + padding 7,5
+                            // = (8,6) top-aligned; single-line
+                            // centers with no top margin (a 6px
+                            // top margin shifted the centered
+                            // hint down 3px)
                             FontSize = 12,
-                            Margin = new Thickness(8, 6, 0, 0),
+                            Margin = o.Multiline
+                                ? new Thickness(8, 6, 0, 0)
+                                : new Thickness(8, 0, 0, 0),
                             IsHitTestVisible = false,
                             VerticalAlignment = o.Multiline
                                 ? VerticalAlignment.Top

@@ -238,12 +238,16 @@
         <Setter Property="SelectionBrush" Value="{DynamicResource Accent}" />
         <!-- single-line fields center; multiline renderers set
              VerticalContentAlignment=Top. the content host
-             stretches (default wpf template shape) and the
-             text editor honors VerticalContentAlignment
-             internally; binding the host's own
-             VerticalAlignment instead put the caret half a
-             line below the placeholder baseline in the
-             2-line prompt (oz dec 16 screenshot) -->
+             stretches and gets NO margin: the text editor
+             already insets text by Padding inside the host,
+             so Margin={TemplateBinding Padding} on the host
+             double-counted it -- caret/text origin sat
+             padding (7,5) right and below the placeholder
+             at border+padding (8,6), i.e. one char right
+             and half a line down (oz dec 16 screenshots,
+             builds 65-73; the build-65 host-stretch fix
+             treated the wrong inset). text origin is now
+             exactly border+padding, where placeholders sit. -->
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
             <Setter.Value>
@@ -252,8 +256,7 @@
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="4">
-                        <ScrollViewer x:Name="PART_ContentHost"
-                                      Margin="{TemplateBinding Padding}" />
+                        <ScrollViewer x:Name="PART_ContentHost" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
@@ -266,6 +269,8 @@
         </Setter>
     </Style>
 
+    <!-- same no-host-margin rule as DarkTextBox: the
+         editor insets by Padding inside the host -->
     <Style x:Key="DarkPasswordBox" TargetType="PasswordBox">
         <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
         <Setter Property="Foreground" Value="{StaticResource Ink}" />
@@ -276,6 +281,7 @@
         <Setter Property="FontSize" Value="12" />
         <Setter Property="CaretBrush" Value="{DynamicResource Accent}" />
         <Setter Property="SelectionBrush" Value="{DynamicResource Accent}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="PasswordBox">
@@ -283,9 +289,7 @@
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="4">
-                        <ScrollViewer x:Name="PART_ContentHost"
-                                      Margin="{TemplateBinding Padding}"
-                                      VerticalAlignment="Center" />
+                        <ScrollViewer x:Name="PART_ContentHost" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
