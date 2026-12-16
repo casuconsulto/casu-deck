@@ -26,6 +26,13 @@ namespace LaplayaWpf.Services
         Task ApplyAppbarAsync(bool on);
         bool AppbarOn { get; }
         Task<string> RebindHotkeysAsync();
+        // keybind capture editor (oz dec 16 2026): while the
+        // options window listens for actual key presses, the
+        // global hotkeys (and double-tap hook) stand down so
+        // capturing ctrl+alt+win+c does not fire the palette;
+        // resume re-registers from ini
+        void SuspendHotkeys();
+        Task ResumeHotkeysAsync();
         void ApplyAccent(string accentHex);
         void RefreshFromConfig();
         // live command registry: code commands + manifest-

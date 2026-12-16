@@ -539,6 +539,95 @@ namespace Laplaya.Core
             return string.Join("+", parts);
         }
 
+        // inverse of TryVirtualKey for the keybind capture
+        // editor (oz dec 16 2026): a captured vk becomes the
+        // display name a spec would use, so capture output
+        // round-trips through TryParse. left/right modifier
+        // variants collapse to the generic name.
+        public static bool TryKeyDisplay(int vk, out string display)
+        {
+            display = "";
+            switch (vk)
+            {
+                case 0xA0: case 0xA1: vk = 0x10; break;
+                case 0xA2: case 0xA3: vk = 0x11; break;
+                case 0xA4: case 0xA5: vk = 0x12; break;
+                case 0x5C: vk = 0x5B; break;
+            }
+            switch (vk)
+            {
+                case 0x12: display = "alt"; return true;
+                case 0x11: display = "ctrl"; return true;
+                case 0x10: display = "shift"; return true;
+                case 0x5B: display = "win"; return true;
+                case 0x20: display = "space"; return true;
+                case 0x0D: display = "enter"; return true;
+                case 0x1B: display = "esc"; return true;
+                case 0x09: display = "tab"; return true;
+                case 0x25: display = "left"; return true;
+                case 0x26: display = "up"; return true;
+                case 0x27: display = "right"; return true;
+                case 0x28: display = "down"; return true;
+                case 0x24: display = "home"; return true;
+                case 0x23: display = "end"; return true;
+                case 0x21: display = "pgup"; return true;
+                case 0x22: display = "pgdn"; return true;
+                case 0x2D: display = "ins"; return true;
+                case 0x2E: display = "del"; return true;
+                case 0xBF: display = "/"; return true;
+                case 0xBE: display = "."; return true;
+                case 0xBC: display = ","; return true;
+                case 0xBD: display = "-"; return true;
+                case 0xBB: display = "="; return true;
+                case 0xBA: display = ";"; return true;
+                case 0xDE: display = "'"; return true;
+                case 0xDB: display = "["; return true;
+                case 0xDD: display = "]"; return true;
+                case 0xDC: display = "\\"; return true;
+                case 0xC0: display = "`"; return true;
+                case 0x08: display = "backspace"; return true;
+                case 0x14: display = "capslock"; return true;
+                case 0x13: display = "pause"; return true;
+                case 0x2C: display = "printscreen"; return true;
+                case 0x5D: display = "menu"; return true;
+                case 0x90: display = "numlock"; return true;
+                case 0x91: display = "scrolllock"; return true;
+                case 0xB3: display = "mediaplaypause"; return true;
+                case 0xB0: display = "medianext"; return true;
+                case 0xB1: display = "mediaprev"; return true;
+                case 0xB2: display = "mediastop"; return true;
+                case 0xAF: display = "volumeup"; return true;
+                case 0xAE: display = "volumedown"; return true;
+                case 0xAD: display = "volumemute"; return true;
+                case 0x6A: display = "kp*"; return true;
+                case 0x6B: display = "kp+"; return true;
+                case 0x6D: display = "kp-"; return true;
+                case 0x6E: display = "kp."; return true;
+                case 0x6F: display = "kp/"; return true;
+            }
+            if (vk >= 0x60 && vk <= 0x69)
+            {
+                display = "kp" + (vk - 0x60);
+                return true;
+            }
+            if (vk >= 'A' && vk <= 'Z')
+            {
+                display = char.ToLowerInvariant((char)vk).ToString();
+                return true;
+            }
+            if (vk >= '0' && vk <= '9')
+            {
+                display = ((char)vk).ToString();
+                return true;
+            }
+            if (vk >= 0x70 && vk <= 0x87)
+            {
+                display = "f" + (vk - 0x70 + 1);
+                return true;
+            }
+            return false;
+        }
+
         private static bool TryVirtualKey(string key, out int vk, out string display)
         {
             vk = 0;
@@ -613,6 +702,23 @@ namespace Laplaya.Core
                 case "]": vk = 0xDD; display = "]"; return true;
                 case "\\": vk = 0xDC; display = "\\"; return true;
                 case "`": vk = 0xC0; display = "`"; return true;
+                case "backspace": vk = 0x08; display = "backspace"; return true;
+                case "capslock": vk = 0x14; display = "capslock"; return true;
+                case "pause": vk = 0x13; display = "pause"; return true;
+                case "printscreen": vk = 0x2C; display = "printscreen"; return true;
+                case "menu": case "apps": vk = 0x5D; display = "menu"; return true;
+                case "numlock": vk = 0x90; display = "numlock"; return true;
+                case "scrolllock": vk = 0x91; display = "scrolllock"; return true;
+                // media keys (capturable in the keybind editor,
+                // oz dec 16 2026); RegisterHotKey takes them
+                // like any other vk
+                case "mediaplaypause": vk = 0xB3; display = "mediaplaypause"; return true;
+                case "medianext": vk = 0xB0; display = "medianext"; return true;
+                case "mediaprev": vk = 0xB1; display = "mediaprev"; return true;
+                case "mediastop": vk = 0xB2; display = "mediastop"; return true;
+                case "volumeup": vk = 0xAF; display = "volumeup"; return true;
+                case "volumedown": vk = 0xAE; display = "volumedown"; return true;
+                case "volumemute": vk = 0xAD; display = "volumemute"; return true;
             }
             if (k.Length == 1 && k[0] >= 'a' && k[0] <= 'z')
             {

@@ -7,6 +7,9 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
 using Laplaya.Core;
 using Laplaya.Core.Hub;
 using LaplayaWpf.Services;
@@ -22,8 +25,26 @@ namespace LaplayaWpf.Windows
         private readonly IAppHost _host;
         private readonly bool _focusAuth;
         private bool _loading = true;
-        private readonly Dictionary<string, TextBox> _hotkeyBoxes =
-            new Dictionary<string, TextBox>();
+        // bind rows are text displays, not textareas (oz
+        // dec 16 2026): click a display to capture actual
+        // key presses; specs live in _hotkeySpecs
+        private readonly Dictionary<string, TextBlock> _hotkeyDisplays =
+            new Dictionary<string, TextBlock>();
+        private readonly Dictionary<string, Border> _hotkeyBorders =
+            new Dictionary<string, Border>();
+        private readonly Dictionary<string, string> _hotkeySpecs =
+            new Dictionary<string, string>();
+
+        // keybind capture (oz dec 16 2026 ~01:29 cst): press
+        // the actual keys instead of typing the spec. while
+        // listening, global hotkeys are suspended (capturing
+        // a bound chord must not fire it) and every key event
+        // is swallowed by this window; esc or click outside
+        // cancels, backspace clears the override.
+        private string? _captureSlug;
+        private KeyCaptureSession? _capture;
+        private string _captureOriginal = "";
+        private DispatcherTimer? _captureTimer;
 
         public OptionsWindow(AppServices services, IAppHost host, bool focusAuth = false)
         {
@@ -38,7 +59,33 @@ namespace LaplayaWpf.Windows
             };
             PreviewKeyDown += (_, e) =>
             {
+                if (_capture != null)
+                {
+                    FeedCapture(e, isDown: true);
+                    e.Handled = true;
+                    return;
+                }
                 if (e.Key == Key.Escape) { Close(); e.Handled = true; }
+            };
+            PreviewKeyUp += (_, e) =>
+            {
+                if (_capture != null)
+                {
+                    FeedCapture(e, isDown: false);
+                    e.Handled = true;
+                }
+            };
+            PreviewMouseDown += (_, e) =>
+            {
+                // clicking away cancels listening (the click
+                // itself still lands where it was aimed)
+                if (_capture != null &&
+                    !IsCaptureControl(e.OriginalSource as DependencyObject))
+                    CancelCapture();
+            };
+            Closed += (_, _) =>
+            {
+                if (_capture != null) CancelCapture();
             };
             PasscodeBox.KeyDown += async (_, e) =>
             {
@@ -495,20 +542,54 @@ namespace LaplayaWpf.Windows
                     Text = def.Label + "  [" + def.Slug + "]",
                     Style = (Style)FindResource("MutedText"),
                     VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
                 };
-                var box = new TextBox
+                var slug = def.Slug;
+                var display = new TextBlock
                 {
-                    Style = (Style)FindResource("DarkTextBox"),
-                    ToolTip = def.Display == ""
-                        ? "unbound by default; type a chord to bind"
-                        : "default: " + def.Display,
+                    Style = (Style)FindResource("BaseText"),
+                    FontFamily = (FontFamily)FindResource("FontMono"),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
                 };
-                Grid.SetColumn(box, 1);
+                var border = new Border
+                {
+                    Background = (Brush)FindResource("Panel2"),
+                    BorderBrush = (Brush)FindResource("Line"),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(8, 5, 8, 5),
+                    Cursor = Cursors.Hand,
+                    Child = display,
+                    ToolTip = (def.Display == ""
+                        ? "unbound by default. "
+                        : "default: " + def.Display + ". ") +
+                        "click, then press the actual keys: chord, " +
+                        "modifier-only (win+alt), or double-tap " +
+                        "(tap alt twice). esc or click outside " +
+                        "cancels, backspace clears the override",
+                };
+                border.MouseLeftButtonDown += (_, e) =>
+                {
+                    if (_captureSlug == slug) CancelCapture();
+                    else StartCapture(slug);
+                    e.Handled = true;
+                };
+                Grid.SetColumn(border, 1);
                 grid.Children.Add(label);
-                grid.Children.Add(box);
+                grid.Children.Add(border);
                 HotkeysPanel.Children.Add(grid);
-                _hotkeyBoxes[def.Slug] = box;
+                _hotkeyDisplays[def.Slug] = display;
+                _hotkeyBorders[def.Slug] = border;
+                _hotkeySpecs[def.Slug] = "";
             }
+        }
+
+        private void SetHotkeySpec(string slug, string spec)
+        {
+            _hotkeySpecs[slug] = spec;
+            if (_hotkeyDisplays.TryGetValue(slug, out var display))
+                display.Text = spec == "" ? "(unbound)" : spec;
         }
 
         private void RefreshHotkeyRows(AppConfig cfg)
@@ -516,15 +597,141 @@ namespace LaplayaWpf.Windows
             var registry = _host.Registry;
             var resolved = registry.ResolveBinds(cfg.KeybindOverrides);
             foreach (var def in registry.BindableDefs())
-                if (_hotkeyBoxes.TryGetValue(def.Slug, out var box))
-                    box.Text = "";
+                SetHotkeySpec(def.Slug, "");
             foreach (var bind in resolved.Binds)
-            {
-                if (_hotkeyBoxes.TryGetValue(bind.Slug, out var box))
-                    box.Text = bind.Display;
-            }
+                SetHotkeySpec(bind.Slug, bind.Display);
             DoubleTapMsBox.Text = cfg.DoubleTapMs.ToString(
                 CultureInfo.InvariantCulture);
+        }
+
+        // ---- keybind capture ----
+
+        private void StartCapture(string slug)
+        {
+            if (_capture != null) CancelCapture();
+            var display = _hotkeyDisplays[slug];
+            _captureSlug = slug;
+            _captureOriginal = _hotkeySpecs[slug];
+            int windowMs = int.TryParse(DoubleTapMsBox.Text.Trim(),
+                    out var ms)
+                ? ms : DoubleTapDetector.DefaultWindowMs;
+            _capture = new KeyCaptureSession(windowMs);
+            _host.SuspendHotkeys();
+            _hotkeyBorders[slug].BorderBrush =
+                (Brush)FindResource("Accent");
+            display.Text = _capture.Preview;
+            SetStatus("capturing " + slug +
+                ": press a chord, modifier-only combo, or " +
+                "double-tap a key. esc cancels, backspace " +
+                "clears the override. global hotkeys are " +
+                "suspended while listening.");
+            Focus();
+            _captureTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(30),
+            };
+            _captureTimer.Tick += (_, _) =>
+            {
+                if (_capture == null) return;
+                ApplyCaptureResult(
+                    _capture.Tick(Environment.TickCount64));
+            };
+            _captureTimer.Start();
+        }
+
+        private void FeedCapture(KeyEventArgs e, bool isDown)
+        {
+            if (_capture == null) return;
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            int vk = KeyInterop.VirtualKeyFromKey(key);
+            if (vk == 0) return;
+            ApplyCaptureResult(_capture.Feed(
+                vk, isDown, Environment.TickCount64));
+        }
+
+        private void ApplyCaptureResult(CaptureResult result)
+        {
+            if (_captureSlug == null) return;
+            var slug = _captureSlug;
+            var display = _hotkeyDisplays[slug];
+            switch (result.Outcome)
+            {
+                case CaptureOutcome.Pending:
+                    display.Text = result.Preview;
+                    if (result.Note != "") SetStatus(result.Note);
+                    break;
+                case CaptureOutcome.Rejected:
+                    display.Text = result.Preview;
+                    SetStatus(result.Note);
+                    break;
+                case CaptureOutcome.Cancelled:
+                    EndCapture(restoreOriginal: true);
+                    SetStatus("capture cancelled; " + slug +
+                        " unchanged");
+                    break;
+                case CaptureOutcome.Cleared:
+                    EndCapture(restoreOriginal: false);
+                    SetHotkeySpec(slug, "");
+                    SetStatus(slug + " cleared (blank = " +
+                        "default on save; unbound if it has no " +
+                        "default). save + apply to take effect.");
+                    break;
+                case CaptureOutcome.Captured:
+                    EndCapture(restoreOriginal: false);
+                    SetHotkeySpec(slug, result.Spec);
+                    var notes = new List<string>();
+                    if (result.Note != "") notes.Add(result.Note);
+                    notes.AddRange(CaptureConflicts.Check(
+                        result.Spec, slug, OtherRowSpecs(slug)));
+                    SetStatus(slug + " = " + result.Spec +
+                        (notes.Count > 0
+                            ? "\n" + string.Join("\n", notes)
+                            : "") +
+                        "\nsave + apply to take effect.");
+                    break;
+            }
+        }
+
+        private IEnumerable<(string, string)> OtherRowSpecs(
+            string ownSlug)
+        {
+            foreach (var kv in _hotkeySpecs)
+                if (kv.Key != ownSlug && kv.Value.Trim() != "")
+                    yield return (kv.Key, kv.Value.Trim());
+        }
+
+        private bool IsCaptureControl(DependencyObject? source)
+        {
+            if (_captureSlug == null) return false;
+            var border = _hotkeyBorders[_captureSlug];
+            for (var node = source; node != null;
+                 node = VisualTreeHelper.GetParent(node))
+                if (node == border) return true;
+            return false;
+        }
+
+        private void CancelCapture()
+        {
+            if (_capture == null) return;
+            var slug = _captureSlug;
+            EndCapture(restoreOriginal: true);
+            SetStatus("capture cancelled; " + slug + " unchanged");
+        }
+
+        private void EndCapture(bool restoreOriginal)
+        {
+            if (_captureSlug != null)
+            {
+                if (restoreOriginal)
+                    SetHotkeySpec(_captureSlug, _captureOriginal);
+                _hotkeyBorders[_captureSlug].BorderBrush =
+                    (Brush)FindResource("Line");
+            }
+            _capture = null;
+            _captureSlug = null;
+            _captureTimer?.Stop();
+            _captureTimer = null;
+            _ = Guard(async () => await _host.ResumeHotkeysAsync());
         }
 
         private async void SaveHotkeysBtn_Click(object sender, RoutedEventArgs e) =>
@@ -532,11 +739,15 @@ namespace LaplayaWpf.Windows
 
         private async Task SaveHotkeysAsync()
         {
+            if (_capture != null) CancelCapture();
             var changes = new List<(string, string, string?)>();
             var errors = new List<string>();
+            var effective = new List<(string, string)>();
             foreach (var def in _host.Registry.BindableDefs())
             {
-                var text = _hotkeyBoxes[def.Slug].Text.Trim();
+                var text = _hotkeySpecs[def.Slug].Trim();
+                var eff = text == "" ? def.Display : text;
+                if (eff != "") effective.Add((def.Slug, eff));
                 if (text == "" ||
                     string.Equals(text, def.Display, StringComparison.OrdinalIgnoreCase))
                 {
@@ -551,6 +762,15 @@ namespace LaplayaWpf.Windows
                 else
                     errors.Add(def.Slug + ": cannot parse \"" + text + "\"");
             }
+            // exact duplicates block save (second registration
+            // would be refused / duplicate double-tap dropped);
+            // chord-vs-double overlap only warns, via rebind
+            foreach (var (slug, spec) in effective)
+                foreach (var note in CaptureConflicts.Check(
+                             spec, slug, effective))
+                    if (CaptureConflicts.IsExactDuplicate(note) &&
+                        !errors.Contains(slug + ": " + note))
+                        errors.Add(slug + ": " + note);
             var dtText = DoubleTapMsBox.Text.Trim();
             if (dtText == "" ||
                 dtText == DoubleTapDetector.DefaultWindowMs

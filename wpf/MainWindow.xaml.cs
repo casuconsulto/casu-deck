@@ -1392,6 +1392,19 @@ namespace LaplayaWpf
                 _binds, "volume-up", "volume-down");
         }
 
+        public void SuspendHotkeys()
+        {
+            _hotkeys?.UnregisterAll();
+            _services.Log.Write(
+                "hotkeys suspended (keybind capture listening)");
+        }
+
+        public async Task ResumeHotkeysAsync()
+        {
+            await RebindHotkeysAsync();
+            _services.Log.Write("hotkeys resumed after capture");
+        }
+
         public async Task<string> RebindHotkeysAsync()
         {
             var cfg = await _services.Ini.LoadAsync();

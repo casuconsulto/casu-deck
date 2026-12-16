@@ -34,14 +34,14 @@
                                Style="{StaticResource MutedText}" />
                     <TextBox x:Name="PlayerBaseBox" Style="{StaticResource DarkTextBox}"
                              Margin="0,4,0,8" />
-                    <StackPanel Orientation="Horizontal">
+                    <WrapPanel>
                         <Button x:Name="SaveConnectionBtn" Content="save connection"
                                 Style="{StaticResource ChipButton}"
                                 Click="SaveConnectionBtn_Click" />
                         <TextBlock x:Name="ResolvedApiText" Margin="12,0,0,0"
                                    Style="{StaticResource MutedText}"
                                    VerticalAlignment="Center" />
-                    </StackPanel>
+                    </WrapPanel>
 
                     <TextBlock Text="auth" Style="{StaticResource HeadingText}"
                                Margin="0,18,0,6" />
@@ -52,25 +52,25 @@
                     <PasswordBox x:Name="PasscodeBox"
                                  Style="{StaticResource DarkPasswordBox}"
                                  Margin="0,4,0,8" />
-                    <StackPanel Orientation="Horizontal">
+                    <WrapPanel>
                         <Button x:Name="AuthBtn" Content="authenticate"
                                 Style="{StaticResource PrimaryButton}"
                                 Click="AuthBtn_Click" />
                         <Button x:Name="ResetTokenBtn" Content="reset token"
                                 Margin="8,0,0,0" Style="{StaticResource ChipButton}"
                                 Click="ResetTokenBtn_Click" />
-                    </StackPanel>
+                    </WrapPanel>
 
                     <TextBlock Text="bar" Style="{StaticResource HeadingText}"
                                Margin="0,18,0,6" />
-                    <StackPanel Orientation="Horizontal">
+                    <WrapPanel>
                         <TextBlock Text="anchor" Style="{StaticResource MutedText}"
                                    VerticalAlignment="Center" Width="70" />
                         <ComboBox x:Name="AnchorCombo" Width="200"
                                   Style="{StaticResource DarkComboBox}"
                                   SelectionChanged="AnchorCombo_SelectionChanged" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    </WrapPanel>
+                    <WrapPanel Margin="0,8,0,0">
                         <TextBlock Text="accent" Style="{StaticResource MutedText}"
                                    VerticalAlignment="Center" Width="70" />
                         <TextBox x:Name="AccentBox" Width="120"
@@ -78,7 +78,7 @@
                         <Button Content="apply accent" Margin="8,0,0,0"
                                 Style="{StaticResource ChipButton}"
                                 Click="ApplyAccentBtn_Click" />
-                    </StackPanel>
+                    </WrapPanel>
                     <CheckBox x:Name="AppbarCheck"
                               Content="appbar strip (full-height side strip, reserves screen space)"
                               Margin="0,10,0,0" Style="{StaticResource DarkCheckBox}"
@@ -86,7 +86,7 @@
                     <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
                                Margin="0,4,0,0"
                                Text="side anchors (left-center / right-center) are vertical; with appbar on, maximized/fullscreen windows stop at the strip. enabling it moves the bar to a side edge." />
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <WrapPanel Margin="0,8,0,0">
                         <TextBlock Text="strip width" Style="{StaticResource MutedText}"
                                    VerticalAlignment="Center" Width="90" />
                         <TextBox x:Name="StripWidthBox" Width="70"
@@ -94,7 +94,7 @@
                         <Button Content="apply strip width" Margin="8,0,0,0"
                                 Style="{StaticResource ChipButton}"
                                 Click="ApplyStripWidthBtn_Click" />
-                    </StackPanel>
+                    </WrapPanel>
                     <CheckBox x:Name="AlwaysOnTopCheck" Content="always on top"
                               Margin="0,10,0,0" Style="{StaticResource DarkCheckBox}"
                               Checked="UiCheck_Changed" Unchecked="UiCheck_Changed" />
@@ -190,7 +190,7 @@
                     <TextBlock Text="hotkeys" Style="{StaticResource HeadingText}"
                                Margin="0,18,0,2" />
                     <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
-                               Text="human format, e.g. ctrl+win+kp6, ctrl+alt+win+f, or double-alt (double-tap a key; ctrl+double-f works too). blank or the default value clears the override. saving re-registers live." />
+                               Text="click a bind, then press the actual keys (chord, modifier-only like win+alt, or double-tap like double-alt). esc or click outside cancels; backspace clears the override. saving re-registers live." />
                     <Grid Margin="0,8,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="250" />
@@ -204,14 +204,14 @@
                                  ToolTip="release to second press, 150-1000; default 350" />
                     </Grid>
                     <StackPanel x:Name="HotkeysPanel" Margin="0,8,0,0" />
-                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                    <WrapPanel Margin="0,10,0,0">
                         <Button x:Name="SaveHotkeysBtn" Content="save + apply hotkeys"
                                 Style="{StaticResource PrimaryButton}"
                                 Click="SaveHotkeysBtn_Click" />
                         <Button x:Name="ResetHotkeysBtn" Content="reset defaults"
                                 Margin="8,0,0,0" Style="{StaticResource ChipButton}"
                                 Click="ResetHotkeysBtn_Click" />
-                    </StackPanel>
+                    </WrapPanel>
                 </StackPanel>
             </ScrollViewer>
 
