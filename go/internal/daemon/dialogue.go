@@ -1,11 +1,14 @@
 package daemon
 
-// mcp dialogues + approval cards (docs/mcp-dialogues.md, oz
-// dec 14 2026): the daemon is the gate. mcp-origin playback
-// commands do not execute on arrival -- they become pending
-// approval dialogues (yes / no / other, other = yes-and with
-// text or no-instead with a counter-instruction) that oz
-// answers from wpf/keybinds via the local protocol. arbitrary
+// mcp dialogues + approvals queue (docs/mcp-dialogues.md, oz
+// dec 14 + dec 16 2026): the daemon is the gate. mcp-origin
+// commands resolve through the approval policy (policy.go:
+// ask / veto:<secs> / always); ask and veto become pending
+// approval entries in the hub approvals queue (yes / no /
+// other, other = yes-and with text or no-instead with a
+// counter-instruction) that oz answers from wpf/keybinds via
+// the local protocol. ask silence denies at expiry, veto
+// silence auto-approves at lapse. arbitrary
 // "__dialogue" requests from mcp render as field forms; the
 // answers are the product, nothing executes. local protocol
 // commands and remote-origin commands (oz's own /remote/ page)
@@ -55,9 +58,23 @@ type pendingDialogue struct {
 	RequestedAt string          `json:"requested_at"`
 	ExpiresAt   string          `json:"expires_at"`
 	TimeoutSecs int             `json:"timeout_secs"`
+	// approval policy (oz dec 16 2026): daemon-assigned class
+	// and resolved policy wire form ("ask:180" | "veto:120"),
+	// so the queue/card render the countdown that will
+	// actually happen. paused = veto/ask timer held while oz
+	// is interacting (other-text focus); remaining_secs is
+	// the frozen remainder while paused.
+	Class         string `json:"approval_class,omitempty"`
+	Policy        string `json:"policy,omitempty"`
+	Paused        bool   `json:"paused,omitempty"`
+	RemainingSecs int    `json:"remaining_secs,omitempty"`
 
 	held    Cmd       // approval: command to execute on yes
 	expires time.Time // deadline; tick expires past it
+
+	policyKind      string        // ask | veto (approval)
+	paused          bool          // timer held by interaction
+	pausedRemaining time.Duration // frozen remainder while paused
 }
 
 type dialogueRequest struct {
@@ -98,8 +115,8 @@ func isoNow() string {
 // immediately; only origin "mcp" is gated or refused.
 func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 	switch c.Cmd {
-	case "dialogue-list", "dialogue-answer", "audit-list", "view-action",
-		"hub-action-done":
+	case "dialogue-list", "dialogue-answer", "dialogue-pause",
+		"audit-list", "view-action", "hub-action-done":
 		if c.Origin == "mcp" {
 			return false, rt.refuseMCP(c, "dialogue verbs are local-only")
 		}
@@ -109,18 +126,20 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 	case "__hub":
 		// hub lifecycle (oz dec 15 2026 ~17:07 cst): explicit
 		// mcp-triggered update/reload in place. translates to
-		// hub-update / hub-reload and always gates -- see
-		// requestHub. distinct from the manifest watcher,
+		// hub-update / hub-reload and resolves through the
+		// approval policy (default veto:120, oz dec 16) --
+		// see requestHub. distinct from the manifest watcher,
 		// which only swaps presentation and never triggers
 		// lifecycle.
 		return false, rt.requestHub(c)
 	case "hub-update", "hub-reload":
 		switch c.Origin {
 		case "mcp":
-			// lifecycle always asks: approval mode=auto and
-			// the auto_approve list never apply to updating
-			// or reloading the shell itself.
-			return false, rt.holdApproval(c)
+			// lifecycle is policy-governed like everything
+			// else (oz dec 16): default veto:120, explicit
+			// policy.* / auto_approve can move it, mode=auto
+			// alone never ungates it.
+			return rt.gateApproval(c)
 		case "remote":
 			return false, rt.refuseMCP(c,
 				"hub lifecycle is mcp/local only")
@@ -146,27 +165,62 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 	}
 	switch {
 	case readOnlyCmds[c.Cmd]:
-		return rt.executeMCP(c, "auto-approved")
+		return rt.executeMCP(c, approvalPolicy{Kind: policyAlways,
+			Class: approvalClass(c.Cmd), Source: "read-only"})
 	case !playbackCmds[c.Cmd]:
 		return false, rt.refuseMCP(c, "command not available via mcp: "+c.Cmd)
-	case rt.cfg.ApprovalModeEffective() == "auto" || rt.cfg.AutoApproves(c.Cmd):
-		return rt.executeMCP(c, "auto-approved")
 	default:
-		return false, rt.holdApproval(c)
+		return rt.gateApproval(c)
 	}
 }
 
-// executeMCP runs an mcp command that skipped the card
-// (mode=auto, auto_approve list, or read-only): audit
-// requested + auto-approved + executed, post the result.
-func (rt *runtime) executeMCP(c Cmd, decision string) (bool, map[string]any) {
+// gateApproval resolves the policy for a gated mcp command
+// and acts on it: always executes/queues now, ask and veto
+// park a queue entry. the one door every gated command --
+// playback and lifecycle alike -- goes through.
+func (rt *runtime) gateApproval(c Cmd) (bool, map[string]any) {
+	pol := rt.resolvePolicy(c.Cmd)
+	rt.logInvalidPolicy(pol)
+	if pol.Kind != policyAlways {
+		return false, rt.holdApproval(c, pol)
+	}
+	if isHubCmd(c.Cmd) {
+		id := rt.dialogueID(c)
+		extra := map[string]any{"decision": "auto-approved",
+			"via": "always", "class": pol.Class,
+			"policy": pol.String(), "source": pol.Source}
+		rt.audit("requested", id, c.Origin, "approval", c.Cmd,
+			"mcp request: "+c.Cmd, extra)
+		rt.audit("auto-approved", id, c.Origin, "approval", c.Cmd,
+			"mcp request: "+c.Cmd, extra)
+		held := c
+		held.ID = id
+		return false, rt.queueHubAction(held, c.Origin,
+			"auto-approved", "", "", "always")
+	}
+	return rt.executeMCP(c, pol)
+}
+
+// executeMCP runs an mcp command that skipped the queue
+// (policy always, legacy auto_approve / mode=auto, or
+// read-only): audit requested + auto-approved + executed,
+// post the result. decision is honestly auto-approved,
+// never a fake yes; answered_via is "always" for an explicit
+// policy and "auto" for the legacy/read-only paths.
+func (rt *runtime) executeMCP(c Cmd, pol approvalPolicy) (bool, map[string]any) {
 	id := rt.dialogueID(c)
-	rt.audit("requested", id, c.Origin, "approval", c.Cmd, "mcp request: "+c.Cmd, nil)
-	rt.audit("auto-approved", id, c.Origin, "approval", c.Cmd, "mcp request: "+c.Cmd, nil)
+	via := "auto"
+	if strings.HasPrefix(pol.Source, "policy.") {
+		via = "always"
+	}
+	extra := map[string]any{"decision": "auto-approved",
+		"via": via, "class": pol.Class,
+		"policy": pol.String(), "source": pol.Source}
+	rt.audit("requested", id, c.Origin, "approval", c.Cmd, "mcp request: "+c.Cmd, extra)
+	rt.audit("auto-approved", id, c.Origin, "approval", c.Cmd, "mcp request: "+c.Cmd, extra)
 	exit, resp := rt.applyExec(c)
-	rt.audit("executed", id, c.Origin, "approval", c.Cmd, "mcp request: "+c.Cmd,
-		map[string]any{"decision": decision})
-	result := answerResult(id, "approval", decision, "", "", nil, true, "auto")
+	rt.audit("executed", id, c.Origin, "approval", c.Cmd, "mcp request: "+c.Cmd, extra)
+	result := answerResult(id, "approval", "auto-approved", "", "", nil, true, via)
 	if resp != nil {
 		result["response"] = resp
 	}
@@ -199,34 +253,47 @@ func (rt *runtime) dialogueID(c Cmd) string {
 	return fmt.Sprintf("dlg-%d-%d", time.Now().UnixMilli(), rt.st.dialogueSeq)
 }
 
-// holdApproval synthesizes the approval card and parks the
-// command. nothing executes until dialogue-answer says yes
-// (or other/yes-and); timeout is a denial.
-func (rt *runtime) holdApproval(c Cmd) map[string]any {
+// holdApproval parks the command as an approvals-queue
+// entry under its resolved policy. ask: nothing executes
+// until dialogue-answer says yes (or other/yes-and), expiry
+// denies. veto: same, but silence at lapse auto-approves
+// (expireDialogues). interacting pauses the timer
+// (dialogue-pause); hiding the queue does not.
+func (rt *runtime) holdApproval(c Cmd, pol approvalPolicy) map[string]any {
 	cfg, st := rt.cfg, rt.st
 	id := rt.dialogueID(c)
-	timeout := cfg.ApprovalTimeoutEffective()
+	timeout := pol.Secs
+	if timeout <= 0 {
+		timeout = cfg.ApprovalTimeoutEffective()
+	}
 	now := time.Now()
 	p := &pendingDialogue{
 		ID: id, Kind: "approval",
 		Title: "mcp request: " + c.Cmd,
-		Body:  rt.approvalBody(c),
+		Body:  rt.approvalBody(c, pol),
 		Fields: []dialogueField{{ID: "decision", Label: "approve?",
 			Type: "yes-no-other", Required: true}},
 		Origin: c.Origin, Cmd: c.Cmd, Args: c.Args,
 		RequestedAt: now.UTC().Format("2006-01-02T15:04:05.000Z"),
 		ExpiresAt:   now.Add(time.Duration(timeout) * time.Second).UTC().Format("2006-01-02T15:04:05.000Z"),
 		TimeoutSecs: timeout,
-		held:        c, expires: now.Add(time.Duration(timeout) * time.Second),
+		Class:       pol.Class, Policy: pol.String(),
+		held: c, expires: now.Add(time.Duration(timeout) * time.Second),
+		policyKind: pol.Kind,
 	}
 	st.pendingDialogues = append(st.pendingDialogues, p)
-	rt.audit("requested", id, c.Origin, "approval", c.Cmd, p.Title, nil)
-	Log(cfg, fmt.Sprintf("mcp approval pending: %s (%s) -- card up, expires in %ds", c.Cmd, id, timeout))
+	rt.audit("requested", id, c.Origin, "approval", c.Cmd, p.Title,
+		map[string]any{"class": pol.Class, "policy": pol.String(),
+			"source": pol.Source})
+	Log(cfg, fmt.Sprintf("mcp approval pending: %s (%s) -- policy %s, %ds",
+		c.Cmd, id, pol.String(), timeout))
 	writeStatus(cfg, st)
-	return map[string]any{"ok": true, "pending": true, "id": id, "kind": "approval"}
+	return map[string]any{"ok": true, "pending": true, "id": id,
+		"kind": "approval", "policy": pol.String(),
+		"approval_class": pol.Class}
 }
 
-func (rt *runtime) approvalBody(c Cmd) string {
+func (rt *runtime) approvalBody(c Cmd, pol approvalPolicy) string {
 	var a map[string]any
 	_ = json.Unmarshal(c.Args, &a)
 	body := "an mcp agent wants to: " + rt.describeCmd(c, a)
@@ -245,6 +312,15 @@ func (rt *runtime) approvalBody(c Cmd) string {
 			args = args[:500] + "..."
 		}
 		body += "\nargs: " + args
+	}
+	if pol.Kind == policyVeto {
+		body += fmt.Sprintf("\n\npolicy %s (%s): auto-approves "+
+			"in %ds unless you veto. yes approves now, no vetoes.",
+			pol.String(), pol.Class, pol.Secs)
+	} else {
+		body += fmt.Sprintf("\n\npolicy %s (%s): nothing runs "+
+			"until you answer; expiry denies.",
+			pol.String(), pol.Class)
 	}
 	if len([]rune(body)) > 4000 {
 		body = string([]rune(body)[:4000])
@@ -367,8 +443,7 @@ func (rt *runtime) describeCmd(c Cmd, a map[string]any) string {
 		if r := str("reason"); r != "" {
 			desc += "\nreason: " + r
 		}
-		return desc + "\nlifecycle command: always asks; " +
-			"auto-approve never applies"
+		return desc
 	case "hub-reload":
 		desc := "reload casu-deck in place (interface " +
 			"manifests, config, keybinds, daemon config) " +
@@ -376,8 +451,7 @@ func (rt *runtime) describeCmd(c Cmd, a map[string]any) string {
 		if r := str("reason"); r != "" {
 			desc += "\nreason: " + r
 		}
-		return desc + "\nlifecycle command: always asks; " +
-			"auto-approve never applies"
+		return desc
 	default:
 		return "run " + c.Cmd
 	}
@@ -503,6 +577,8 @@ func (rt *runtime) applyDialogueVerb(c Cmd) map[string]any {
 		return map[string]any{"ok": true, "audit": auditSnapshot(rt.st, limit)}
 	case "dialogue-answer":
 		return rt.answerDialogue(a)
+	case "dialogue-pause":
+		return rt.pauseDialogue(a)
 	case "view-action":
 		return rt.viewAction(a)
 	case "hub-action-done":
@@ -560,7 +636,8 @@ func (rt *runtime) answerDialogue(a map[string]any) map[string]any {
 		event := map[string]string{"yes": "approved", "no": "denied", "other": "other"}[decision]
 		rt.audit(event, p.ID, p.Origin, p.Kind, p.Cmd, p.Title,
 			map[string]any{"decision": decision, "other_kind": otherKind,
-				"text": text, "via": via})
+				"text": text, "via": via,
+				"class": p.Class, "policy": p.Policy})
 		if decision == "yes" || (decision == "other" && otherKind == "yes-and") {
 			held := p.held
 			held.Origin = "local-approved" // approved by oz; never re-gate
@@ -600,9 +677,52 @@ func (rt *runtime) answerDialogue(a map[string]any) map[string]any {
 		"decision": decision, "executed": executed, "queued": queued}
 }
 
-// expireDialogues resolves cards past their deadline: timeout
-// is a denial for approvals and an explicit decision for
-// dialogues, never silence. called from tick.
+// pauseDialogue holds/releases a pending approval's timer
+// while oz is interacting with it (other-text focus/typing
+// in the queue or card). local only. closing/hiding the
+// queue never calls this -- a veto window lapsing unseen is
+// the point for updates; interacting is the signal oz is
+// mid-decision and the countdown must not run out under him.
+func (rt *runtime) pauseDialogue(a map[string]any) map[string]any {
+	id, _ := a["id"].(string)
+	paused, _ := a["paused"].(bool)
+	for _, p := range rt.st.pendingDialogues {
+		if p.ID != id {
+			continue
+		}
+		if p.Kind != "approval" {
+			return map[string]any{"ok": false,
+				"error": "only approvals pause: " + id}
+		}
+		now := time.Now()
+		if paused && !p.paused {
+			p.pausedRemaining = time.Until(p.expires)
+			if p.pausedRemaining < 0 {
+				p.pausedRemaining = 0
+			}
+			p.paused, p.Paused = true, true
+			p.RemainingSecs = int(p.pausedRemaining.Seconds() + 0.999)
+		} else if !paused && p.paused {
+			p.expires = now.Add(p.pausedRemaining)
+			p.ExpiresAt = p.expires.UTC().Format(
+				"2006-01-02T15:04:05.000Z")
+			p.paused, p.Paused = false, false
+			p.RemainingSecs = 0
+		}
+		writeStatus(rt.cfg, rt.st)
+		return map[string]any{"ok": true, "id": id,
+			"paused": p.Paused, "remaining_secs": p.RemainingSecs}
+	}
+	return map[string]any{"ok": false,
+		"error": "no such pending dialogue: " + id}
+}
+
+// expireDialogues resolves entries past their deadline:
+// ask approvals and dialogues time out as a denial /
+// explicit decision, veto approvals auto-approve (silence
+// was the consent oz configured). paused entries never
+// expire. called from tick; all veto timers run
+// concurrently, each entry on its own deadline.
 func (rt *runtime) expireDialogues(now time.Time) {
 	cfg, st := rt.cfg, rt.st
 	if len(st.pendingDialogues) == 0 {
@@ -611,7 +731,7 @@ func (rt *runtime) expireDialogues(now time.Time) {
 	kept := st.pendingDialogues[:0]
 	expired := []*pendingDialogue{}
 	for _, p := range st.pendingDialogues {
-		if now.After(p.expires) {
+		if !p.paused && now.After(p.expires) {
 			expired = append(expired, p)
 		} else {
 			kept = append(kept, p)
@@ -622,17 +742,54 @@ func (rt *runtime) expireDialogues(now time.Time) {
 	}
 	st.pendingDialogues = kept
 	for _, p := range expired {
+		if p.Kind == "approval" && p.policyKind == policyVeto {
+			rt.lapseApproval(p)
+			continue
+		}
 		cmd := p.Cmd
 		if cmd == "" {
 			cmd = "__dialogue"
 		}
 		rt.audit("timeout", p.ID, p.Origin, p.Kind, cmd, p.Title,
-			map[string]any{"decision": "timeout", "via": "timeout"})
+			map[string]any{"decision": "timeout", "via": "timeout",
+				"class": p.Class, "policy": p.Policy})
 		rt.postResult(p.ID, p.Origin,
 			answerResult(p.ID, p.Kind, "timeout", "", "", nil, false, "timeout"))
 		Log(cfg, fmt.Sprintf("mcp %s timed out: %s (%s) -- not executed", p.Kind, p.Title, p.ID))
 	}
 	writeStatus(cfg, st)
+}
+
+// lapseApproval executes a veto entry whose window ran out
+// unvetoed, exactly as a yes would -- except the record
+// stays honest: decision auto-approved, answered_via
+// veto-window, never a fake yes from oz. hub commands queue
+// the hub action with that decision, so the final
+// hub_update/hub_reload result carries it too.
+func (rt *runtime) lapseApproval(p *pendingDialogue) {
+	extra := map[string]any{"decision": "auto-approved",
+		"via": "veto-window", "class": p.Class, "policy": p.Policy}
+	rt.audit("auto-approved", p.ID, p.Origin, p.Kind, p.Cmd,
+		p.Title, extra)
+	held := p.held
+	held.Origin = "local-approved" // policy-approved; never re-gate
+	held.ID = p.ID
+	if isHubCmd(p.Cmd) {
+		rt.queueHubAction(held, p.Origin, "auto-approved",
+			"", "", "veto-window")
+		Log(rt.cfg, fmt.Sprintf(
+			"mcp approval veto window lapsed: %s (%s) -- auto-approved, hub action queued",
+			p.Cmd, p.ID))
+		return
+	}
+	rt.apply(held)
+	rt.audit("executed", p.ID, p.Origin, p.Kind, p.Cmd, p.Title, extra)
+	rt.postResult(p.ID, p.Origin,
+		answerResult(p.ID, p.Kind, "auto-approved", "", "",
+			nil, true, "veto-window"))
+	Log(rt.cfg, fmt.Sprintf(
+		"mcp approval veto window lapsed: %s (%s) -- auto-approved, executed",
+		p.Cmd, p.ID))
 }
 
 func nilOr(s string) any {
@@ -701,8 +858,8 @@ func (rt *runtime) postResult(id, origin string, result map[string]any) {
 // thing." the manifest watcher invariant stands: file changes
 // only swap presentation. this is the explicit counterpart --
 // hub_update / hub_reload mcp tools post __hub, the daemon
-// holds an approval card (always; lifecycle never
-// auto-approves), and on yes queues a hub action in status
+// resolves the approval policy (default veto:120), and on
+// approval -- yes, or veto lapse -- queues a hub action
 // (hub_actions) for the wpf shell, which owns self-update and
 // manifest/config reload. wpf reports hub-action-done; only
 // then does the daemon audit executed/failed and post the
@@ -726,7 +883,7 @@ type hubAction struct {
 	RequestedAt string `json:"requested_at"`
 	ExpiresAt   string `json:"expires_at"`
 
-	decision  string // yes | other (yes-and)
+	decision  string // yes | other (yes-and) | auto-approved
 	otherKind string
 	text      string // other/yes-and text, returned in result
 	via       string
@@ -735,7 +892,7 @@ type hubAction struct {
 
 const hubActionTTLSecs = 600
 
-// requestHub validates a __hub command and holds its card.
+// requestHub validates a __hub command and gates it.
 func (rt *runtime) requestHub(c Cmd) map[string]any {
 	if c.Origin != "mcp" {
 		return map[string]any{"ok": false, "error": "__hub is mcp-only"}
@@ -761,7 +918,8 @@ func (rt *runtime) requestHub(c Cmd) map[string]any {
 			return rt.refuseMCP(held, held.Cmd+" already queued")
 		}
 	}
-	return rt.holdApproval(held)
+	_, resp := rt.gateApproval(held)
+	return resp
 }
 
 // queueHubAction parks an approved (or local) lifecycle

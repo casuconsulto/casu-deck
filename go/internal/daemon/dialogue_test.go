@@ -423,7 +423,7 @@ func TestApprovalConfigINIAndEnv(t *testing.T) {
 	// zero-value config (test literals) defaults like production
 	zero := &config.Config{}
 	if zero.ApprovalModeEffective() != "ask" ||
-		zero.ApprovalTimeoutEffective() != 45 ||
+		zero.ApprovalTimeoutEffective() != 180 ||
 		zero.DialogueTimeoutEffective() != 300 {
 		t.Fatal("zero-value approval defaults wrong")
 	}
@@ -687,23 +687,25 @@ func TestViewAppendMode(t *testing.T) {
 	}
 }
 
-// hub lifecycle (oz dec 15 2026 ~17:07 cst): __hub always
-// gates -- even approval mode=auto / auto_approve -- yes
-// queues for wpf instead of executing, result posts only on
-// hub-action-done, duplicates refused, unclaimed expires.
-func TestHubUpdateAlwaysGatesAndQueues(t *testing.T) {
+// hub lifecycle (oz dec 15 2026 ~17:07 cst; policy oz
+// dec 16): __hub resolves through approval policy --
+// mode=auto alone never ungates it, default veto:120,
+// explicit policy can ask. yes queues for wpf instead of
+// executing, result posts only on hub-action-done,
+// duplicates refused, unclaimed expires.
+func TestHubUpdateGatesAndQueues(t *testing.T) {
 	h := newDialogueHarness(t)
 	h.cfg.ApprovalMode = "auto"
-	h.cfg.ApprovalAutoApprove = []string{"hub-update", "hub-reload"}
+	h.cfg.ApprovalPolicies = map[string]string{"hub-update": "ask"}
 	resp := h.mcp("__hub", "hub-1", `{"action":"update","reason":"new build shipped"}`)
 	if resp["pending"] != true || len(h.rt.st.pendingDialogues) != 1 {
-		t.Fatalf("hub update must hold a card even in auto mode: %v", resp)
+		t.Fatalf("hub update must hold an entry even in auto mode: %v", resp)
 	}
 	p := h.rt.st.pendingDialogues[0]
 	if p.Cmd != "hub-update" || !strings.Contains(p.Body, "update casu-deck") ||
 		!strings.Contains(p.Body, "new build shipped") ||
-		!strings.Contains(p.Body, "always asks") {
-		t.Fatalf("hub card wrong: cmd=%s body=%q", p.Cmd, p.Body)
+		!strings.Contains(p.Body, "nothing runs until you answer") {
+		t.Fatalf("hub entry wrong: cmd=%s body=%q", p.Cmd, p.Body)
 	}
 	// duplicate while pending: refused, answered no
 	resp = h.mcp("__hub", "hub-2", `{"action":"update"}`)

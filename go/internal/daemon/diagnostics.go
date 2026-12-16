@@ -404,7 +404,10 @@ func (rt *runtime) buildDiagnostics(args diagnosticsArgs) map[string]any {
 	approval := map[string]any{
 		"mode_effective": cfg.ApprovalModeEffective(),
 		"auto_approve":   append([]string{}, autoApprove...),
-		"audit_tail":     auditSnapshot(st, args.auditLimit),
+		// effective approval policy (oz dec 16): configured
+		// policy.* entries + resolved policy per key command
+		"policy":     rt.effectivePolicies(),
+		"audit_tail": auditSnapshot(st, args.auditLimit),
 	}
 
 	// boots: last 5 jsonl events, parsed; an unparseable

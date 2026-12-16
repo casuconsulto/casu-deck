@@ -69,14 +69,29 @@
 ;                       downloaded. env LAPLAYA_STREAM_CACHE
 
 [approval]
-; mcp gate (docs/mcp-dialogues.md): mcp-origin player commands
-; wait for a yes/no/other approval card; local control never gates.
+; mcp gate (docs/mcp-dialogues.md): mcp-origin commands
+; resolve through the approval policy into the hub
+; approvals queue; local control never gates.
+; policy.<name>=ask[:secs]|veto:<secs>|always
+;   <name> is an exact command or a daemon-assigned class
+;   (hub.update, hub.lifecycle, player.transport,
+;   player.queue, player.playlist, player.library,
+;   player.audio, player). exact beats class beats legacy.
+;   ask: queue entry, expiry denies. veto: entry with a
+;   countdown, silence auto-approves at lapse, no vetoes.
+;   always: no entry, executes, audited. invalid values
+;   fail closed to ask. env LAPLAYA_APPROVAL_POLICY=
+;   "hub-update=veto:120;pause=always"
+; defaults: hub-update/hub-reload veto:120, rest ask.
+; policy.hub.lifecycle=veto:120
+; policy.player.transport=ask
 ; mode=ask                ; ask|auto, default ask. auto executes
-;                         ; mcp commands immediately (still audited).
+;                         ; mcp playback immediately (still
+;                         ; audited); never ungates lifecycle.
 ;                         ; env LAPLAYA_APPROVAL_MODE
-; auto_approve=pause,volume ; csv of cmds that skip the card.
-;                         ; env LAPLAYA_APPROVAL_AUTO_APPROVE
-; timeout_secs=45         ; approval card expiry = denial.
+; auto_approve=pause,volume ; legacy csv = always for those
+;                         ; cmds. env LAPLAYA_APPROVAL_AUTO_APPROVE
+; timeout_secs=180        ; ask expiry = denial.
 ;                         ; env LAPLAYA_APPROVAL_TIMEOUT_SECS
 ; dialogue_timeout_secs=300 ; arbitrary dialogue expiry.
 ;                         ; env LAPLAYA_APPROVAL_DIALOGUE_TIMEOUT_SECS

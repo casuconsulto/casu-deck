@@ -873,8 +873,8 @@ func Run(cfg *config.Config) (code int) {
 
 func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *time.Time) {
 	cfg, st := rt.cfg, rt.st
-	rt.expireDialogues(now) // approval/dialogue cards past deadline
-	rt.expireViews(now)     // agent views past ttl
+	rt.expireDialogues(now)  // approval/dialogue cards past deadline
+	rt.expireViews(now)      // agent views past ttl
 	rt.expireHubActions(now) // approved hub actions wpf never claimed
 	st.buffering = rt.mixer.Buffering(st.activeDeck)
 	st.bufferedSecs = rt.mixer.BufferedSecs(st.activeDeck)
@@ -1260,6 +1260,7 @@ func (rt *runtime) applyExec(c Cmd) (bool, map[string]any) {
 		cfg.ApprovalAutoApprove = fresh.ApprovalAutoApprove
 		cfg.ApprovalTimeoutSecs = fresh.ApprovalTimeoutSecs
 		cfg.DialogueTimeoutSecs = fresh.DialogueTimeoutSecs
+		cfg.ApprovalPolicies = fresh.ApprovalPolicies
 		if fresh.Token != "" && fresh.Token != cfg.Token {
 			cfg.Token = fresh.Token
 			st.authState = ""

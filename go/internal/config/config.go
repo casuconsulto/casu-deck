@@ -30,17 +30,27 @@ type Config struct {
 	// is pure http streaming (oz dec 14 2026).
 	StreamCache bool
 	// Approval gate for mcp-origin commands (docs/mcp-dialogues.md,
-	// oz dec 14 2026): [approval] mode=ask|auto (default ask),
-	// auto_approve=csv of cmds that skip the card, timeout_secs
-	// (approval cards, default 45), dialogue_timeout_secs
-	// (default 300). env LAPLAYA_APPROVAL_* wins over ini.
+	// oz dec 14 + dec 16 2026): [approval] mode=ask|auto (default
+	// ask), auto_approve=csv of cmds that skip the queue entry,
+	// timeout_secs (ask expiry = denial, default 180 now that
+	// approvals queue instead of only popping a card),
+	// dialogue_timeout_secs (default 300), and per-class policy
+	// keys policy.<name>=ask[:secs]|veto:<secs>|always where
+	// <name> is an exact command or a daemon-assigned class
+	// (hub.update, hub.lifecycle, player.transport, ...).
+	// env LAPLAYA_APPROVAL_* wins over ini; policy env form is
+	// LAPLAYA_APPROVAL_POLICY="hub-update=veto:120;pause=always".
 	// zero values mean defaults (see Approval*Effective) so a
 	// Config literal built in tests gates like production.
 	ApprovalMode        string
 	ApprovalAutoApprove []string
 	ApprovalTimeoutSecs int
 	DialogueTimeoutSecs int
-	ini                 map[[2]string]string
+	// ApprovalPolicies: raw policy.<name> values, name and
+	// value lowercased. parsing/resolution (incl. fail-closed
+	// on invalid values) lives in daemon policy.go.
+	ApprovalPolicies map[string]string
+	ini              map[[2]string]string
 }
 
 // ApprovalModeEffective: "auto" only when explicitly set;
@@ -67,7 +77,7 @@ func (c *Config) ApprovalTimeoutEffective() int {
 	if c.ApprovalTimeoutSecs > 0 {
 		return c.ApprovalTimeoutSecs
 	}
-	return 45
+	return 180
 }
 
 func (c *Config) DialogueTimeoutEffective() int {
@@ -85,6 +95,35 @@ func ParseAutoApprove(csv string) []string {
 		if p = strings.ToLower(strings.TrimSpace(p)); p != "" {
 			out = append(out, p)
 		}
+	}
+	return out
+}
+
+// ParseApprovalPolicies collects [approval] policy.<name>=<value>
+// entries (name/value lowercased, trimmed). env form
+// "name=value;name=value" overlays ini when non-empty.
+func ParseApprovalPolicies(ini map[[2]string]string, env string) map[string]string {
+	out := map[string]string{}
+	for k, v := range ini {
+		if k[0] != "approval" {
+			continue
+		}
+		name, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(k[1])), "policy.")
+		if !ok || name == "" {
+			continue
+		}
+		out[name] = strings.ToLower(strings.TrimSpace(v))
+	}
+	for _, part := range strings.Split(env, ";") {
+		name, value, ok := strings.Cut(part, "=")
+		name = strings.ToLower(strings.TrimSpace(name))
+		if !ok || name == "" {
+			continue
+		}
+		out[name] = strings.ToLower(strings.TrimSpace(value))
+	}
+	if len(out) == 0 {
+		return nil
 	}
 	return out
 }
@@ -203,7 +242,9 @@ func Load() *Config {
 		ApprovalAutoApprove: ParseAutoApprove(
 			getSec("LAPLAYA_APPROVAL_AUTO_APPROVE", "approval", "auto_approve", "")),
 		ApprovalTimeoutSecs: getSecInt("LAPLAYA_APPROVAL_TIMEOUT_SECS",
-			"approval", "timeout_secs", 45),
+			"approval", "timeout_secs", 180),
+		ApprovalPolicies: ParseApprovalPolicies(ini,
+			os.Getenv("LAPLAYA_APPROVAL_POLICY")),
 		DialogueTimeoutSecs: getSecInt("LAPLAYA_APPROVAL_DIALOGUE_TIMEOUT_SECS",
 			"approval", "dialogue_timeout_secs", 300),
 		ini: ini,
