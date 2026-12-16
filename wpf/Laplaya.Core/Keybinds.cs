@@ -92,6 +92,9 @@ namespace Laplaya.Core
             Def("sem-pond",    "semantic (ctrl+alt+win)", "pond",        "retention-pond",  "ctrl+alt+win+r"),
             Def("sem-kill",    "semantic (ctrl+alt+win)", "kill",        "kill player (wpf + daemon, no confirm)", "ctrl+alt+win+x"),
             Def("sem-logs",    "semantic (ctrl+alt+win)", "logs",        "logs (daemon + wpf)", "ctrl+alt+win+g"),
+            // la.irc slide-out (oz dec 16 2026): i for irc,
+            // free in the chord family
+            Def("sem-irc",     "semantic (ctrl+alt+win)", "irc",         "irc slide-out (la.irc)", "ctrl+alt+win+i"),
             // mcp approvals (oz dec 14 + dec 16 2026): the queue
             // is the canonical surface; y/n/u act ONLY on an
             // approval visible on screen (queue selection in
@@ -144,6 +147,9 @@ namespace Laplaya.Core
             ("ctrl+enter", "submit mcp card"),
             ("esc", "snooze mcp card (returns in ~30s if still pending)"),
             ("y / n / o", "yes / no / other (approvals queue, selected entry)"),
+            ("enter", "send message (in irc composer)"),
+            ("shift+enter", "newline (in irc composer)"),
+            ("esc", "hide irc slide-out (connection stays up)"),
             ("alt-drag", "move bar (snaps to anchor) / any popup window"),
         };
 

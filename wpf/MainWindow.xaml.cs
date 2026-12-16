@@ -41,6 +41,7 @@ namespace LaplayaWpf
         public CommandRegistry Registry =>
             _manifests?.Registry ?? CommandRegistry.Default();
         private OptionsWindow? _options;
+        private IrcWindow? _ircWindow;
         private LogsWindow? _logsWindow;
         private GhostWindow? _ghost;
 
@@ -170,6 +171,7 @@ namespace LaplayaWpf
                 Logs = ShowLogs,
                 Audit = ToggleAudit,
                 Approvals = ToggleApprovalsQueue,
+                Irc = ToggleIrc,
                 DaemonStart = () => _ = Guard(DaemonStartAsync),
                 DaemonStop = () => _ = Guard(DaemonStopAsync),
                 DaemonStatus = () => _ = Guard(DaemonStatusAsync),
@@ -249,6 +251,7 @@ namespace LaplayaWpf
                 case "logs": ShowLogs(); break;
                 case "audit": ToggleAudit(); break;
                 case "approvals": ToggleApprovalsQueue(); break;
+                case "irc": ToggleIrc(); break;
                 case "eq": ShowEq(); break;
                 case "viz": ShowVisualizer("panel"); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
@@ -522,6 +525,7 @@ namespace LaplayaWpf
                 case "other-focus-top": OtherFocusTopCard(); break;
                 case "audit": ToggleAudit(); break;
                 case "approvals": ToggleApprovalsQueue(); break;
+                case "irc": ToggleIrc(); break;
                 case "bar": ToggleBar(); break;
                 case "cheatsheet": ToggleCheatSheet(); break;
                 case "daemon": await DaemonStatusAsync(); break;
@@ -1332,6 +1336,15 @@ namespace LaplayaWpf
             _prompt.Show();
             _prompt.Activate();
             _prompt.FocusPrompt();
+        }
+
+        // la.irc slide-out (oz dec 16 2026): created once,
+        // hidden not closed -- ws connection + unread counts
+        // survive toggling
+        public void ToggleIrc()
+        {
+            _ircWindow ??= new IrcWindow(_services);
+            _ircWindow.TogglePanel();
         }
 
         public void ShowOptions(bool focusAuth = false)

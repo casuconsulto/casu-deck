@@ -34,6 +34,7 @@ namespace LaplayaWpf.Services
             public Action Logs { get; set; } = () => { };
             public Action Audit { get; set; } = () => { };
             public Action Approvals { get; set; } = () => { };
+            public Action Irc { get; set; } = () => { };
             public Action DaemonStart { get; set; } = () => { };
             public Action DaemonStop { get; set; } = () => { };
             public Action DaemonStatus { get; set; } = () => { };
@@ -91,6 +92,7 @@ namespace LaplayaWpf.Services
             };
             _menu.Items.Add(_approvalsItem);
             Add("mcp audit + views", cb.Audit);
+            Add("irc (la.irc)", cb.Irc);
             var appbarItem = new ToolStripMenuItem(
                 "appbar strip (reserve space)")
             {

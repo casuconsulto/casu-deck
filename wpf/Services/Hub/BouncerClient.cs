@@ -1,0 +1,541 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Net.WebSockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Laplaya.Core.Hub;
+
+namespace LaplayaWpf.Services
+{
+    // la.irc transport (oz dec 16 2026): wpf-direct client of
+    // the bownser api-host contract
+    // (https://api.casuconsulto.click/bownser). no daemon
+    // involvement -- the deck is one more client, same as
+    // hardchats. auth v1: passcode session like hardchats
+    // (POST /auth -> session token persisted in ini
+    // [bouncer] session, 24h ttl, expiry returns to login);
+    // ini [bouncer] token= bearer override + base_url=
+    // override exist for the future dedicated deck token.
+    // passcode itself is never persisted or logged; neither
+    // is any token.
+    public sealed class BouncerClient : IDisposable
+    {
+        private static readonly HttpClient Http = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(20),
+        };
+
+        private readonly IniStore _ini;
+        private readonly Log _log;
+        private readonly CancellationTokenSource _cts =
+            new CancellationTokenSource();
+        private readonly SemaphoreSlim _sendGate =
+            new SemaphoreSlim(1, 1);
+        private ClientWebSocket? _ws;
+        private Task? _loop;
+        private string _baseUrl = IrcWire.DefaultBaseUrl;
+        private string _token = "";
+        private bool _tokenIsSession;
+        private long _lastSeq;
+        private bool _started;
+
+        // raised on background threads; window marshals
+        public event Action<IrcEnvelope>? Envelope;
+        // human connection state: "connected", "reconnecting
+        // in Ns", "disconnected", "login needed", ...
+        public event Action<string>? ConnectionChanged;
+        public event Action? NeedsLogin;
+
+        public bool Connected { get; private set; }
+        public bool HasToken => _token != "";
+        public string BaseUrl => _baseUrl;
+
+        public BouncerClient(IniStore ini, Log log)
+        {
+            _ini = ini;
+            _log = log;
+        }
+
+        // read ini [bouncer] and start the connect loop.
+        // idempotent; safe to call on every slide-out open.
+        public async Task StartAsync()
+        {
+            if (_started) return;
+            _started = true;
+            await ReloadConfigAsync().ConfigureAwait(false);
+            _loop = Task.Run(() => ConnectLoopAsync(_cts.Token));
+        }
+
+        private async Task ReloadConfigAsync()
+        {
+            var values = await _ini.SectionValuesAsync("bouncer")
+                .ConfigureAwait(false);
+            string Get(string key) =>
+                values.TryGetValue(key, out var v) ? v.Trim() : "";
+            var baseUrl = Get("base_url");
+            _baseUrl = baseUrl != ""
+                ? baseUrl.TrimEnd('/') : IrcWire.DefaultBaseUrl;
+            var token = Get("token");
+            if (token != "")
+            {
+                _token = token;
+                _tokenIsSession = false;
+            }
+            else
+            {
+                _token = Get("session");
+                _tokenIsSession = _token != "";
+                // expired session (24h ttl): drop it here so
+                // the panel opens on login, not on a 401 loop
+                if (_token != "" &&
+                    long.TryParse(Get("session_exp"), out var exp) &&
+                    exp > 0 &&
+                    exp <= DateTimeOffset.UtcNow
+                        .ToUnixTimeMilliseconds())
+                {
+                    _token = "";
+                    _tokenIsSession = false;
+                    await _ini.SetManyAsync(new[]
+                    {
+                        ("bouncer", "session", (string?)null),
+                        ("bouncer", "session_exp", (string?)null),
+                    }).ConfigureAwait(false);
+                }
+            }
+        }
+
+        // passcode login. returns "" on success (connect loop
+        // picks the new session up), honest error otherwise.
+        public async Task<string> LoginAsync(string passcode)
+        {
+            try
+            {
+                using var req = new HttpRequestMessage(
+                    HttpMethod.Post, _baseUrl + "/auth");
+                req.Content = new StringContent(
+                    IrcWire.AuthBody(passcode),
+                    Encoding.UTF8, "application/json");
+                using var resp = await Http.SendAsync(req)
+                    .ConfigureAwait(false);
+                var body = await resp.Content
+                    .ReadAsStringAsync().ConfigureAwait(false);
+                if (resp.StatusCode ==
+                    HttpStatusCode.TooManyRequests)
+                    return "rate limited -- wait a minute, " +
+                        "then try again";
+                if (resp.StatusCode ==
+                    HttpStatusCode.Unauthorized)
+                    return "wrong passcode";
+                if (!resp.IsSuccessStatusCode)
+                    return "login failed: http " +
+                        (int)resp.StatusCode + " " +
+                        IrcWire.ErrorOf(body, "");
+                if (!IrcWire.TryParseAuth(body, out var token,
+                        out var exp))
+                    return "login failed: no session in reply";
+                await _ini.SetManyAsync(new[]
+                {
+                    ("bouncer", "session", (string?)token),
+                    ("bouncer", "session_exp",
+                        (string?)exp.ToString()),
+                }).ConfigureAwait(false);
+                _token = token;
+                _tokenIsSession = true;
+                _log.Write("irc: passcode session established " +
+                    "(24h ttl)");
+                ConnectionChanged?.Invoke("connecting");
+                return "";
+            }
+            catch (Exception ex)
+            {
+                _log.Error("irc login", ex);
+                return "login failed: " + ex.Message;
+            }
+        }
+
+        private async Task ConnectLoopAsync(
+            CancellationToken ct)
+        {
+            int backoffSec = 1;
+            while (!ct.IsCancellationRequested)
+            {
+                if (_token == "")
+                {
+                    ConnectionChanged?.Invoke("login needed");
+                    NeedsLogin?.Invoke();
+                    // wait for LoginAsync to land a token
+                    while (_token == "" &&
+                        !ct.IsCancellationRequested)
+                        await Task.Delay(500, ct)
+                            .ConfigureAwait(false);
+                    continue;
+                }
+                try
+                {
+                    await RunSocketAsync(ct).ConfigureAwait(false);
+                    backoffSec = 1;
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (WebSocketException ex)
+                {
+                    // 401 on upgrade surfaces here on some
+                    // stacks; probe rest to tell auth expiry
+                    // from a plain drop
+                    _log.Write("irc ws dropped: " + ex.Message);
+                    if (await ProbeUnauthorizedAsync(ct)
+                            .ConfigureAwait(false))
+                    {
+                        await DropSessionAsync()
+                            .ConfigureAwait(false);
+                        continue;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _log.Error("irc connect loop", ex);
+                }
+                Connected = false;
+                if (ct.IsCancellationRequested) break;
+                ConnectionChanged?.Invoke(
+                    "reconnecting in " + backoffSec + "s");
+                try
+                {
+                    await Task.Delay(
+                        TimeSpan.FromSeconds(backoffSec), ct)
+                        .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { break; }
+                backoffSec = Math.Min(backoffSec * 2, 30);
+            }
+        }
+
+        private async Task RunSocketAsync(CancellationToken ct)
+        {
+            using var ws = new ClientWebSocket();
+            ws.Options.SetRequestHeader("Authorization",
+                "Bearer " + _token);
+            var url = IrcWire.WsUrl(_baseUrl, _lastSeq);
+            ConnectionChanged?.Invoke("connecting");
+            await ws.ConnectAsync(new Uri(url), ct)
+                .ConfigureAwait(false);
+            _ws = ws;
+            Connected = true;
+            ConnectionChanged?.Invoke("connected");
+            _log.Write("irc ws connected (resume seq " +
+                _lastSeq + ")");
+            using var pingCts =
+                CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var ping = PingLoopAsync(pingCts.Token);
+            try
+            {
+                var buffer = new byte[64 * 1024];
+                var text = new StringBuilder();
+                while (ws.State == WebSocketState.Open &&
+                    !ct.IsCancellationRequested)
+                {
+                    var result = await ws.ReceiveAsync(
+                        new ArraySegment<byte>(buffer), ct)
+                        .ConfigureAwait(false);
+                    if (result.MessageType ==
+                        WebSocketMessageType.Close)
+                        break;
+                    text.Append(Encoding.UTF8.GetString(
+                        buffer, 0, result.Count));
+                    if (!result.EndOfMessage) continue;
+                    var json = text.ToString();
+                    text.Clear();
+                    var env = IrcWire.ParseEnvelope(json);
+                    if (env == null) continue;
+                    if (env.Seq > _lastSeq) _lastSeq = env.Seq;
+                    Envelope?.Invoke(env);
+                }
+            }
+            finally
+            {
+                pingCts.Cancel();
+                try { await ping.ConfigureAwait(false); }
+                catch { /* ping loop ends with the socket */ }
+                Connected = false;
+                if (ReferenceEquals(_ws, ws)) _ws = null;
+            }
+        }
+
+        private async Task PingLoopAsync(CancellationToken ct)
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(30), ct)
+                    .ConfigureAwait(false);
+                await SendRawAsync(IrcWire.PingEnvelope())
+                    .ConfigureAwait(false);
+            }
+        }
+
+        private async Task<bool> ProbeUnauthorizedAsync(
+            CancellationToken ct)
+        {
+            try
+            {
+                using var resp = await RestAsync(HttpMethod.Get,
+                    "/status", null, ct).ConfigureAwait(false);
+                return resp.StatusCode ==
+                    HttpStatusCode.Unauthorized;
+            }
+            catch { return false; }
+        }
+
+        private async Task DropSessionAsync()
+        {
+            // only session tokens get dropped; an ini bearer
+            // override failing auth is oz's config to fix,
+            // surfaced as login-needed without deleting it
+            if (_tokenIsSession)
+            {
+                _token = "";
+                _tokenIsSession = false;
+                try
+                {
+                    await _ini.SetManyAsync(new[]
+                    {
+                        ("bouncer", "session", (string?)null),
+                        ("bouncer", "session_exp",
+                            (string?)null),
+                    }).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _log.Error("irc clearing session", ex);
+                }
+            }
+            else
+            {
+                // stop hammering with a bad override token:
+                // park until restart / config change
+                _log.Write("irc: ini [bouncer] token rejected " +
+                    "(401); not retrying");
+                _token = "";
+            }
+            ConnectionChanged?.Invoke("login needed");
+            NeedsLogin?.Invoke();
+        }
+
+        // ---- outbound ----
+
+        // returns "" when handed to ws/rest, error otherwise.
+        // send_state/echo reconcile in core state; a rest
+        // fallback ack means journaled (queued), not sent.
+        public async Task<string> SendMessageAsync(
+            string clientId, string conversation, string text)
+        {
+            if (Connected && await SendRawAsync(
+                    IrcWire.MessageEnvelope(
+                        clientId, conversation, text))
+                    .ConfigureAwait(false))
+                return "";
+            try
+            {
+                using var resp = await RestAsync(HttpMethod.Post,
+                    "/send",
+                    IrcWire.SendBody(conversation, text, clientId),
+                    _cts.Token).ConfigureAwait(false);
+                var body = await resp.Content
+                    .ReadAsStringAsync().ConfigureAwait(false);
+                if (resp.StatusCode ==
+                    HttpStatusCode.Unauthorized)
+                {
+                    await DropSessionAsync().ConfigureAwait(false);
+                    return "login needed";
+                }
+                if (!resp.IsSuccessStatusCode)
+                    return "send failed: http " +
+                        (int)resp.StatusCode + " " +
+                        IrcWire.ErrorOf(body, "");
+                return "";
+            }
+            catch (Exception ex)
+            {
+                return "send failed: " + ex.Message;
+            }
+        }
+
+        public async Task<string> JoinAsync(string conversation)
+            => await JoinPartAsync("/join", conversation)
+                .ConfigureAwait(false);
+
+        public async Task<string> PartAsync(string conversation)
+            => await JoinPartAsync("/part", conversation)
+                .ConfigureAwait(false);
+
+        private async Task<string> JoinPartAsync(string path,
+            string conversation)
+        {
+            try
+            {
+                using var resp = await RestAsync(HttpMethod.Post,
+                    path, IrcWire.JoinPartBody(conversation),
+                    _cts.Token).ConfigureAwait(false);
+                var body = await resp.Content
+                    .ReadAsStringAsync().ConfigureAwait(false);
+                if (resp.StatusCode ==
+                    HttpStatusCode.Unauthorized)
+                {
+                    await DropSessionAsync().ConfigureAwait(false);
+                    return "login needed";
+                }
+                return resp.IsSuccessStatusCode ? ""
+                    : path + " failed: http " +
+                      (int)resp.StatusCode + " " +
+                      IrcWire.ErrorOf(body, "");
+            }
+            catch (Exception ex)
+            {
+                return path + " failed: " + ex.Message;
+            }
+        }
+
+        public void MarkRead(string conversation, string eventId)
+        {
+            if (eventId == "") return;
+            _ = SendRawAsync(IrcWire.MarkReadEnvelope(
+                conversation, eventId));
+        }
+
+        private async Task<bool> SendRawAsync(string json)
+        {
+            var ws = _ws;
+            if (ws == null || ws.State != WebSocketState.Open)
+                return false;
+            await _sendGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (ws.State != WebSocketState.Open) return false;
+                await ws.SendAsync(
+                    new ArraySegment<byte>(
+                        Encoding.UTF8.GetBytes(json)),
+                    WebSocketMessageType.Text, true, _cts.Token)
+                    .ConfigureAwait(false);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _log.Write("irc ws send failed: " + ex.Message);
+                return false;
+            }
+            finally { _sendGate.Release(); }
+        }
+
+        // ---- rest reads ----
+
+        public async Task<(List<IrcMessage>?, bool, string)>
+            RecentAsync(string conversation, int limit = 100)
+        {
+            var (body, error) = await GetAsync(
+                "/recent?conversation=" +
+                Uri.EscapeDataString(conversation) +
+                "&limit=" + limit).ConfigureAwait(false);
+            if (body == null) return (null, false, error);
+            var msgs = IrcWire.ParseMessages(body, out _);
+            return (msgs, false,
+                msgs == null ? "bad /recent reply" : "");
+        }
+
+        public async Task<(List<IrcMessage>?, bool, string)>
+            HistoryAsync(string conversation, double beforeTs,
+                int limit = 100)
+        {
+            var (body, error) = await GetAsync(
+                "/history?conversation=" +
+                Uri.EscapeDataString(conversation) +
+                "&before_ts=" + beforeTs.ToString(
+                    System.Globalization.CultureInfo
+                        .InvariantCulture) +
+                "&limit=" + limit).ConfigureAwait(false);
+            if (body == null) return (null, false, error);
+            var msgs = IrcWire.ParseMessages(body,
+                out var hasMore);
+            return (msgs, hasMore,
+                msgs == null ? "bad /history reply" : "");
+        }
+
+        public async Task<(List<IrcUser>?, string)> UsersAsync(
+            string conversation)
+        {
+            var (body, error) = await GetAsync(
+                "/users?conversation=" +
+                Uri.EscapeDataString(conversation))
+                .ConfigureAwait(false);
+            if (body == null) return (null, error);
+            var users = IrcWire.ParseUsers(body);
+            return (users,
+                users == null ? "bad /users reply" : "");
+        }
+
+        public async Task<(List<IrcConversation>?, string)>
+            ConversationsAsync()
+        {
+            var (body, error) = await GetAsync("/conversations")
+                .ConfigureAwait(false);
+            if (body == null) return (null, error);
+            var convs = IrcWire.ParseConversations(body);
+            return (convs,
+                convs == null ? "bad /conversations reply" : "");
+        }
+
+        private async Task<(string?, string)> GetAsync(string path)
+        {
+            try
+            {
+                using var resp = await RestAsync(HttpMethod.Get,
+                    path, null, _cts.Token).ConfigureAwait(false);
+                var body = await resp.Content
+                    .ReadAsStringAsync().ConfigureAwait(false);
+                if (resp.StatusCode ==
+                    HttpStatusCode.Unauthorized)
+                {
+                    await DropSessionAsync().ConfigureAwait(false);
+                    return (null, "login needed");
+                }
+                if (!resp.IsSuccessStatusCode)
+                    return (null, "http " +
+                        (int)resp.StatusCode + " " +
+                        IrcWire.ErrorOf(body, ""));
+                return (body, "");
+            }
+            catch (Exception ex)
+            {
+                return (null, ex.Message);
+            }
+        }
+
+        private async Task<HttpResponseMessage> RestAsync(
+            HttpMethod method, string path, string? jsonBody,
+            CancellationToken ct)
+        {
+            var req = new HttpRequestMessage(method,
+                _baseUrl + path);
+            if (_token != "")
+                req.Headers.Authorization =
+                    new AuthenticationHeaderValue(
+                        "Bearer", _token);
+            if (jsonBody != null)
+                req.Content = new StringContent(jsonBody,
+                    Encoding.UTF8, "application/json");
+            return await Http.SendAsync(req, ct)
+                .ConfigureAwait(false);
+        }
+
+        public void Dispose()
+        {
+            _cts.Cancel();
+            try { _ws?.Abort(); } catch { }
+            _cts.Dispose();
+        }
+    }
+}
