@@ -1,6 +1,9 @@
 # prompt dispatch → 343-harness: agent-onboarding test surface
 
-status: spec, no build. oz approved spec 2026-12-16.
+status: built deck-side + api route live 2026-12-16 (oz go
+16:28 cst). oz approved spec 2026-12-16. amendment same day
+records the resolved decisions below; sequencing steps 1-3
+done, evaluation (4) and operator tier (5) remain.
 scope: casu-deck prompt dispatch routed to 343-harness through the api
 host, as a test surface for the agent-onboarding protocol. the api
 route, deck dispatch/reply ux, bootstrap assembly, config, evaluation,
@@ -62,28 +65,36 @@ deck (laptop) ──https──▶ api.casuconsulto.click/harness/v1/chat/comple
   stay box-local; accounting reads are not a deck need).
 - harness bind unchanged: `127.0.0.1:8085`, no new listener, no
   harness-side auth added. the api route is the only door.
-- auth: reuse the deck's existing api-host credential. v1 candidate
-  is the passcode-session bearer la.irc already holds (`[bouncer]
-  session`), accepted by the route the same way upload-token mint
-  accepts it. dedicated scoped deck token is the cleaner end state
-  and slots in without shape change (`[prompt] token` config,
-  below); which one v1 ships with is an open question. unauthenticated
-  requests get 401, no body detail.
+- auth (resolved 2026-12-16): v1 reuses the passcode-session
+  bearer la.irc already holds (`[bouncer] session`, expiry
+  honored deck-side); `[prompt] token` is the dedicated
+  override and wins when set. the live route accepts either.
+  unauthenticated requests get 401, no body detail. neither
+  credential present deck-side fails honest
+  `auth_unavailable` before any fetch, never sends bare.
 - caller headers set by the api route, not trusted from the client:
   `X-Harness-Client: casu-deck-prompt`, `X-Harness-User: <deck user
   from session/config>`. harness ledger attribution follows the
   existing caller convention.
-- caps at the route: request body size cap, max tokens cap,
-  per-session rate cap (dispatches/minute) and daily dispatch cap,
-  all config on the api service with conservative defaults. caps
-  exist because the route spends provider quota; hitting one returns
-  an honest 429 naming which cap.
+- caps at the route (live values 2026-12-16): 256KiB body
+  (413), max tokens clamped to 4096, 6 dispatches/minute,
+  200/day (429 naming the cap). caps exist because the route
+  spends provider quota.
+- routing class (resolved 2026-12-16): `[prompt]
+  routing_class = decision|chat|tool`, default `decision`
+  (oz: deck use is decision-model sort unless tool-call
+  capable), `local_first` default true. deck sends
+  `X-Prompt-Routing-Class` + `X-Prompt-Local-First`; the api
+  route forwards them to the harness as
+  `X-Harness-Routing-Class` / `X-Harness-Local-First`.
+  harness-side routing axes are harness-chat scope. routing
+  is recorded per dispatch in the history log.
 - error shapes honest, openai-error-shaped, never fake success:
   harness unreachable → 502 `harness_unavailable`; all providers
   exhausted/cooling → pass through harness error with provider state
   summary; route timeout → 504 `harness_timeout` with elapsed;
   auth → 401; caps → 429. deck renders the error kind verbatim.
-- streaming: not v1. request/response only. reason: reply surface,
+- streaming: not v1 (route returns 400). request/response only. reason: reply surface,
   cancellation, and evaluation logging are all simpler against a
   complete response, and cold-bootstrap latency dominates first-token
   latency anyway. streaming is an open question for v2, not a v1
@@ -150,11 +161,15 @@ before the request, deck-side or api-side:
   request; a cancelled dispatch logs as cancelled, and if the
   harness later completes it, that completion is not rendered
   (stateless: nothing to reconcile).
-- reply surface: separate window/panel (exact shape open question),
-  showing reply text plus a provenance line: provider, model, pack
-  tier, bootstrap stamps, dispatch timestamp, latency, token/cost
-  figures when the harness returns them. provenance is not
-  decoration — it is what makes runs comparable.
+- reply surface (built): panel in the prompt window below the
+  manifest surface, showing reply text plus a provenance line:
+  provider, model, pack tier, onboarding tier, routing,
+  bootstrap stamps (generated-at + source-hash + sha256 per
+  piece), dispatch timestamp, latency, token figures when the
+  harness returns them. provenance is not decoration — it is
+  what makes runs comparable. prompt text is retained after
+  dispatch; cancel (button or esc while sending) aborts and
+  logs cancelled; click-outside does not dismiss mid-flight.
 - the reply is never presented as tacitus: surface title and
   provenance name the harness agent (e.g. `harness agent · <model>`).
   no tacitus name, avatar, or voice framing on the reply surface.
@@ -186,16 +201,27 @@ can point every piece elsewhere or disable the feature. section
 | `pack` | `medium` | onboarding pack tier: small/medium/large |
 | `bootstrap_base` | `https://agent.casuconsulto.click` | onboarding front door base |
 | `onboarding_token` | empty | oz-minted operator-tier token; empty = public tier only |
-| `timeout_secs` | sized for local cold load (open question: exact value) | deck-side dispatch timeout |
-| `max_tokens` | route-capped | reply token cap requested |
-| `log_path` | alongside outbox | dispatch/evaluation jsonl |
+| `timeout_secs` | `300` (resolved: local cold load + long generation; cancel exists) | deck-side dispatch timeout |
+| `max_tokens` | `2048` (route clamps to 4096) | reply token cap requested |
+| `log_path` | `casu-deck-prompt-log.jsonl` alongside outbox | dispatch/evaluation jsonl |
+| `routing_class` | `decision` | `decision|chat|tool`, sent as `X-Prompt-Routing-Class` |
+| `local_first` | `true` | prefer local pool entries, sent as `X-Prompt-Local-First` |
 | `outbox_fallback` | `true` | on dispatch failure, also append to outbox jsonl (honest queue, manual retry; never auto-resend) |
 | `carry_context_default` | `false` | follow-up carry toggle initial state |
 
-env overrides follow the existing `LAPLAYA_*` pattern where the
-config layer already supports them. invalid values fail honest:
-bad endpoint/pack disables dispatch with a named config error in the
-prompt window, never a silent fallback to defaults oz didn't choose.
+env overrides follow the `LAPLAYA_PROMPT_*` pattern for every
+key. invalid values fail honest: any bad `[prompt]` value
+disables dispatch with a named config error in the prompt
+window, never a silent fallback to defaults oz didn't choose.
+empty `model` omits the model field from the request body
+(harness picks); bootstrap urls are `<bootstrap_base>/WELCOME.md`,
+`<bootstrap_base>/packs/<pack>.md`,
+`<bootstrap_base>/state/current.md` (verified live 2026-12-16).
+deck-side error kinds beyond the route's: `config_error`,
+`auth_unavailable`, `bootstrap_unavailable`,
+`endpoint_unreachable`, `dispatch_timeout` (deck timeout,
+distinct from route 504 `harness_timeout`), `malformed_reply`,
+`cancelled`.
 
 ## evaluation
 
@@ -268,19 +294,22 @@ is a demo, not a test surface — do not score runs from it.
 
 ## open questions
 
-- auth v1: passcode-session reuse vs dedicated deck token first.
+- auth v1: resolved 2026-12-16, passcode-session reuse with
+  `[prompt] token` dedicated override (see api route).
 - streaming in v2: worth it once reply surface exists, or
   request/response permanently.
 - session mode: deck-carried history vs harness sessions vs
   stateless forever (stateless is the honest test; session is the
   usable assistant — possibly both, mode named in provenance).
-- reply surface shape: window vs slide-out panel vs prompt window
-  expansion; where history browsing lives.
+- reply surface shape: resolved 2026-12-16, panel in the
+  prompt window. where history browsing lives remains open
+  (the jsonl is the corpus; no browser built).
 - model pinning default: harness-picks (tests protocol across
   models) vs pinned model (comparable runs). current spec:
   harness-picks default, pin by config.
-- `timeout_secs` exact default, sized against local cold load
-  measurement once the tailnet leg exists.
+- `timeout_secs` exact default: resolved 2026-12-16 at 300s,
+  revisit against local cold-load measurement once the
+  tailnet leg exists.
 - tailnet reverse leg (harness → laptop ollama): harness-chat
   scope; interface assumptions above are the contract this spec
   needs from it.

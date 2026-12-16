@@ -208,6 +208,55 @@
 ; autovj=1                ; (written)
 ; mouse=off               ; (written) mouse mode id
 
+[prompt]
+; prompt dispatch -> 343-harness (docs/prompt-harness.md):
+; stateless cold dispatch, bootstrap assembled fresh from
+; the agent-onboarding front door each time. prompt text
+; leaves this machine (deck -> api host -> harness ->
+; provider). invalid values disable dispatch with a named
+; config error in the prompt window -- no silent fallback
+; to defaults you did not choose. env LAPLAYA_PROMPT_*.
+; endpoint=https://api.casuconsulto.click/harness/v1/chat/completions
+;   dispatch target. PRESENT-BUT-EMPTY (endpoint=)
+;   disables dispatch: prompt reverts to outbox-only.
+;   env LAPLAYA_PROMPT_ENDPOINT
+; token=                   ; dedicated bearer; empty =
+;   reuse the [bouncer] passcode session la.irc holds.
+;   env LAPLAYA_PROMPT_TOKEN
+; model=                   ; empty = harness picks from
+;   its pool (incl. local entries); set = pin model id.
+;   env LAPLAYA_PROMPT_MODEL
+; pack=medium              ; onboarding pack tier:
+;   small|medium|large. env LAPLAYA_PROMPT_PACK
+; bootstrap_base=https://agent.casuconsulto.click
+;   onboarding front door (WELCOME.md, packs/<pack>.md,
+;   state/current.md). env LAPLAYA_PROMPT_BOOTSTRAP_BASE
+; onboarding_token=        ; oz-minted operator-tier
+;   token; empty = public tier only (provenance says so).
+;   env LAPLAYA_PROMPT_ONBOARDING_TOKEN
+; timeout_secs=300         ; deck-side dispatch timeout,
+;   sized for local cold load + long generation.
+;   env LAPLAYA_PROMPT_TIMEOUT_SECS
+; max_tokens=2048          ; reply token cap requested
+;   (route may cap lower). env LAPLAYA_PROMPT_MAX_TOKENS
+; log_path=                ; dispatch/evaluation jsonl;
+;   default casu-deck-prompt-log.jsonl beside the ini
+;   (alongside the outbox). relative = beside the ini.
+;   env LAPLAYA_PROMPT_LOG_PATH
+; outbox_fallback=true     ; on dispatch failure also
+;   append to casu-deck-prompt-outbox.jsonl (honest
+;   queue, manual retry, never auto-resend).
+;   env LAPLAYA_PROMPT_OUTBOX_FALLBACK
+; carry_context_default=false ; carry-context toggle
+;   initial state. off = stateless, agent has never seen
+;   the prior exchange. env LAPLAYA_PROMPT_CARRY_CONTEXT_DEFAULT
+; routing_class=decision   ; decision|chat|tool, sent as
+;   X-Prompt-Routing-Class (api forwards to harness).
+;   env LAPLAYA_PROMPT_ROUTING_CLASS
+; local_first=true         ; prefer local pool entries,
+;   sent as X-Prompt-Local-First.
+;   env LAPLAYA_PROMPT_LOCAL_FIRST
+
 [windows]
 ; (written) per-window always-on-top pins, default pinned:
 ; topmost.bar=1

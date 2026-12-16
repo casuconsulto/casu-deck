@@ -1047,6 +1047,69 @@ dispatch lane, planned in order:
    prompt variants (target picker, model picker, context
    attachments) are manifest edits, not new windows.
 
+### built: prompt dispatch -> 343-harness (oz go dec 16 2026 16:28 cst)
+
+spec + contract: `docs/prompt-harness.md` (byte-identical
+twin in specs repo). deck side built against the live api
+route (`POST api.casuconsulto.click/harness/v1/chat/completions`,
+caps 256KiB/4096-clamped/6-min/200-day, streaming 400):
+
+- **dispatch**: ctrl+enter in the prompt window, stateless
+  cold dispatch. bootstrap assembled deck-side fresh per
+  dispatch from `agent.casuconsulto.click` (`WELCOME.md` +
+  `packs/<pack>.md` + `state/current.md`, pack default
+  medium); system = welcome + pack + current-state +
+  framing (surface, stateless, text-only, grants/approval
+  cards), user = prompt verbatim. stamps (generated-at,
+  source-hash, sha256 per piece) in context, provenance,
+  and log. bootstrap fetch failure =
+  `bootstrap_unavailable`, never unbootstrapped dispatch.
+- **auth/routing**: `[bouncer]` passcode-session bearer
+  reuse, `[prompt] token` dedicated override;
+  `routing_class=decision|chat|tool` (default decision) +
+  `local_first=true` sent as `X-Prompt-*` headers, api
+  forwards as `X-Harness-*`. `[prompt]` config table in
+  ini.example; empty endpoint = outbox-only; invalid
+  values = named config error, dispatch disabled, no
+  silent fallback. timeout default 300s (local cold load).
+- **ux**: states idle/sending (phase + elapsed)/answered/
+  failed (error kind verbatim), cancel aborts + logs
+  cancelled, prompt retained, reply panel titled
+  `harness agent · <model>` (never tacitus) with
+  provenance + copy-whole + carry-context toggle (default
+  off, recorded). history jsonl
+  `casu-deck-prompt-log.jsonl` alongside the outbox:
+  ts/prompt/stamps/pack/tier/model/provider/reply-or-error/
+  latency/usage/routing/carry/auth, `score: null` until
+  scored. failure appends to outbox when
+  `outbox_fallback` (default on), never auto-resend.
+- **la.irc tab completion** (oz dec 16 ~16:28 cst, via
+  la.irc chat): bash semantics every context (slash
+  command/channel/nick/choice, plain-message nick) -- one
+  candidate completes fully with glue, multiple extend to
+  longest common prefix with popup staying, prefix ==
+  typed shows popup only, zero does nothing;
+  case-insensitive, candidate casing inserted.
+  arrow/enter/click accept unchanged; tab no longer
+  accepts/cycles.
+- **error-log triage** (oz dec 16 16:38-16:40 cst):
+  transient lifecycle guard (`TransientLifecycle`, core-
+  tested): deactivated-dismiss never during closing
+  (the 16:39 Close-inside-InternalClose throw) or the
+  350ms opening grace, close idempotent, closing
+  instance never reshown (toggle recreates fresh);
+  prompt + palette + ansi viewer. TransientFocus: box
+  must be loaded/visible before focus counts, keyboard
+  focus on the element in its focus scope, focus state
+  logged once per open (reopen-autofocus repro).
+  pin button reserves layout space on prompt/palette
+  instead of overlaying the `close (esc)` label.
+  shell-state write tmp unique per pid+guid, tolerant
+  retry, log-once on failure (update-overlap lock).
+  daemon probe quiet: timeouts during daemon restart
+  are expected, not user errors. stream 403
+  (issues/trust instrumental, 01:04) noted only.
+
 ### future module seams: hypr harness, semantic screenshots
 
 spec only, no build authorized by this section. both
