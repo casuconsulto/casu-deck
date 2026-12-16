@@ -833,7 +833,7 @@ func (rt *runtime) postResult(id, origin string, result map[string]any) {
 			if attempt > 0 {
 				time.Sleep(time.Duration(attempt*attempt) * 2 * time.Second)
 			}
-			status, _, err := apiCall(snap, apiTimeout, "POST",
+			status, _, err := apiCall(snap, apiTimeoutFor(snap), "POST",
 				"/api/player/command/result", body)
 			switch {
 			case err == nil && status < 300:

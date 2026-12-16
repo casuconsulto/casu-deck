@@ -236,7 +236,7 @@ namespace LaplayaWpf.Windows
 
         // ---- 343 embed (webview2 host) ---------------------
         // hosting was never the blocker: the embed serves
-        // fine from 343.casuconsulto.click, wpf just had no
+        // fine from the [viz343] origin, wpf just had no
         // webview. options ride the url on first load, then
         // `set` postMessages; audio bins post at poll rate.
         // the bridge script translates host messages into
@@ -311,6 +311,8 @@ window.addEventListener('message', function (e) {
                     var values = await _services.Ini
                         .SectionValuesAsync("viz343");
                     _embedOptions = Embed343Options.FromIni(values);
+                    _embedOptions.Origin =
+                        _services.Config.Viz343Origin;
                     ApplyEmbedOptionsToControls();
                 }
                 catch (Exception ex)
@@ -338,7 +340,8 @@ window.addEventListener('message', function (e) {
                 {
                     // only the embed origin navigates in-window;
                     // anything else goes to the browser
-                    if (!Embed343Feed.IsEmbedUrl(e.Uri))
+                    if (!Embed343Feed.IsEmbedUrl(e.Uri,
+                            _embedOptions.Origin))
                     {
                         e.Cancel = true;
                         OpenInBrowser(e.Uri);
@@ -458,6 +461,7 @@ window.addEventListener('message', function (e) {
                 return;
             _embedOptions = new Embed343Options
             {
+                Origin = _embedOptions.Origin,
                 Reactivity = ComboTag(ReactivityBox, "pulse"),
                 Sensitivity = SensitivitySlider.Value,
                 AutoVj = AutoVjCheck.IsChecked == true,

@@ -48,7 +48,6 @@ import (
 // failure detection still lands well inside heartbeat cadence
 // usefulness. poll backoff + log throttle bound the noise.
 var (
-	apiTimeout     = 15 * time.Second
 	healthTimeout  = 10 * time.Second
 	libraryTimeout = 20 * time.Second
 	mediaTimeout   = 60 * time.Second
@@ -59,6 +58,12 @@ var transport = &http.Transport{
 	DialContext:         (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
 	TLSHandshakeTimeout: 5 * time.Second,
 	MaxIdleConnsPerHost: 4,
+}
+
+// [config] api_timeout_secs (default 15)
+func apiTimeoutFor(cfg *config.Config) time.Duration {
+	return time.Duration(cfg.APITimeoutSecsEffective()) *
+		time.Second
 }
 
 func httpClient(timeout time.Duration) *http.Client {
@@ -94,7 +99,7 @@ func Log(cfg *config.Config, msg string) {
 // API: path written /api/player/...; cfg.API is resolved root.
 // exact url in errors, never silent unreachable (oz dec 13).
 func API(cfg *config.Config, method, path string, body any) (int, map[string]any, error) {
-	return apiCall(cfg, apiTimeout, method, path, body)
+	return apiCall(cfg, apiTimeoutFor(cfg), method, path, body)
 }
 
 var tokenRe = regexp.MustCompile(`oztoken=[^&\s"]+`)
@@ -623,7 +628,7 @@ func (rt *runtime) requestHeartbeat() {
 		"shuffle": st.shuffle, "repeat": st.repeat,
 	}
 	rt.guard("heartbeat", func() {
-		status, _, err := apiCall(snap, apiTimeout, "POST", "/api/player/now", body)
+		status, _, err := apiCall(snap, apiTimeoutFor(snap), "POST", "/api/player/now", body)
 		rt.events <- event{kind: "heartbeat", status: status, err: err}
 	})
 }
@@ -636,7 +641,7 @@ func (rt *runtime) requestPlayCount(t *player.Track) {
 	}
 	title := t.Title
 	rt.guard("playcount", func() {
-		status, _, err := apiCall(snap, apiTimeout, "POST", "/api/player/play", body)
+		status, _, err := apiCall(snap, apiTimeoutFor(snap), "POST", "/api/player/play", body)
 		rt.events <- event{kind: "playcount", status: status, err: err, title: title}
 	})
 }
@@ -749,7 +754,11 @@ func (rt *runtime) pollLoop() {
 
 func Run(cfg *config.Config) (code int) {
 	t0 := time.Now()
-	st := &state{index: -1, volume: 0.8, repeat: "off", xfadeSecs: 4,
+	for _, w := range cfg.Warnings {
+		Log(cfg, w)
+	}
+	st := &state{index: -1, volume: cfg.VolumeEffective(),
+		repeat: "off", xfadeSecs: cfg.CrossfadeSecsEffective(),
 		bootID:        fmt.Sprintf("%d-%d", t0.UnixMilli(), os.Getpid()),
 		bootStartedAt: t0,
 		phase:         "starting", health: "pending", library: map[string]player.Track{}}
@@ -828,10 +837,8 @@ func Run(cfg *config.Config) (code int) {
 		m, err := audio.New(eqState)
 		rt.events <- event{kind: "mixer", mixer: m, err: err, dur: time.Since(start)}
 	})
-	st.xfadeOn = cfg.IniValue("audio", "crossfade_on") == "1"
-	if v := cfg.IniValue("audio", "crossfade_secs"); v != "" {
-		fmt.Sscanf(v, "%f", &st.xfadeSecs)
-	}
+	st.xfadeOn = cfg.CrossfadeOn
+	st.xfadeSecs = cfg.CrossfadeSecsEffective()
 
 	// 5. command poll goroutine (backoff inside).
 	rt.guard("poll", rt.pollLoop)

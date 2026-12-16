@@ -60,7 +60,7 @@
                 <Grid>
                     <ContentControl x:Name="SurfaceHost" />
                     <!-- 343 embed hosted in webview2 (oz dec 15
-                         2026): 343.casuconsulto.click/embed/
+                         2026): [viz343] origin /embed/
                          chrome-less, fed post-eq analysis bins
                          over the postMessage bridge. -->
                     <wv2:WebView2 x:Name="Embed343View"

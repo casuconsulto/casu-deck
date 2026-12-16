@@ -2,10 +2,12 @@
 // existing laplaya-remote.ini just works. env wins, then ini
 // [config], then default. api_base_url primary (base serving the
 // la.playa api); player_base_url is web installation, api derived
-// as <web>/api/player. default api https://api.casuconsulto.click/player.
+// as <web>/api/player. documented defaults below are the
+// only instance-specific literals; all overridable.
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -50,7 +52,67 @@ type Config struct {
 	// value lowercased. parsing/resolution (incl. fail-closed
 	// on invalid values) lives in daemon policy.go.
 	ApprovalPolicies map[string]string
-	ini              map[[2]string]string
+	// behavior knobs (config-ification dec 16 2026;
+	// defaults = historic values, zero = default)
+	ApprovalDefaultVetoSecs int
+	APITimeoutSecs          int
+	StreamTimeoutSecs       int
+	Volume                  float64
+	VolumeSet               bool
+	CrossfadeOn             bool
+	CrossfadeSecs           float64
+	CrossfadeSecsSet        bool
+	// Warnings: invalid values that fell back to defaults;
+	// daemon logs them at startup (honest, never silent).
+	Warnings []string
+	ini      map[[2]string]string
+}
+
+// documented defaults (mirrored in wpf ConfigResolver)
+const (
+	DefaultWeb            = "https://tunes.casuconsulto.click"
+	DefaultAPI            = "https://api.casuconsulto.click/player"
+	DefaultVolume         = 0.8
+	DefaultCrossfadeSecs  = 4.0
+	DefaultVetoSecs       = 120
+	DefaultAPITimeoutSecs = 15
+	// stream header-wait bound; body has no total timeout
+	DefaultStreamTimeoutSecs = 10
+)
+
+func (c *Config) ApprovalDefaultVetoEffective() int {
+	if c.ApprovalDefaultVetoSecs > 0 {
+		return c.ApprovalDefaultVetoSecs
+	}
+	return DefaultVetoSecs
+}
+
+func (c *Config) VolumeEffective() float64 {
+	if c.VolumeSet {
+		return c.Volume
+	}
+	return DefaultVolume
+}
+
+func (c *Config) APITimeoutSecsEffective() int {
+	if c.APITimeoutSecs > 0 {
+		return c.APITimeoutSecs
+	}
+	return DefaultAPITimeoutSecs
+}
+
+func (c *Config) StreamTimeoutSecsEffective() int {
+	if c.StreamTimeoutSecs > 0 {
+		return c.StreamTimeoutSecs
+	}
+	return DefaultStreamTimeoutSecs
+}
+
+func (c *Config) CrossfadeSecsEffective() float64 {
+	if c.CrossfadeSecsSet {
+		return c.CrossfadeSecs
+	}
+	return DefaultCrossfadeSecs
 }
 
 // ApprovalModeEffective: "auto" only when explicitly set;
@@ -169,7 +231,7 @@ func DeriveBases(apiBase, playerBase string) (string, string) {
 		return web, api
 	}
 	if playerBase == "" {
-		return "https://tunes.casuconsulto.click", "https://api.casuconsulto.click/player"
+		return DefaultWeb, DefaultAPI
 	}
 	return playerBase, playerBase + "/api/player"
 }
@@ -227,6 +289,39 @@ func Load() *Config {
 	if token == "" {
 		token = ini[[2]string{"auth", "token"}]
 	}
+	var warnings []string
+	knobInt := func(env, section, key string, def, min, max int) int {
+		raw := getSec(env, section, key, "")
+		if raw == "" {
+			return def
+		}
+		if n, err := strconv.Atoi(strings.TrimSpace(raw)); err == nil &&
+			n >= min && n <= max {
+			return n
+		}
+		warnings = append(warnings, fmt.Sprintf(
+			"config: invalid [%s] %s %q, using %d",
+			section, key, raw, def))
+		return def
+	}
+	knobFloat := func(env, section, key string, def, min, max float64) (float64, bool) {
+		raw := getSec(env, section, key, "")
+		if raw == "" {
+			return def, false
+		}
+		if n, err := strconv.ParseFloat(strings.TrimSpace(raw), 64); err == nil &&
+			n >= min && n <= max {
+			return n, true
+		}
+		warnings = append(warnings, fmt.Sprintf(
+			"config: invalid [%s] %s %q, using %v",
+			section, key, raw, def))
+		return def, false
+	}
+	volume, volumeSet := knobFloat("LAPLAYA_VOLUME", "state",
+		"volume", DefaultVolume, 0, 1)
+	xfadeSecs, xfadeSet := knobFloat("", "audio",
+		"crossfade_secs", DefaultCrossfadeSecs, 0, 12)
 	return &Config{
 		Dir: dir, Base: base, API: api, Token: token, CacheDir: cacheDir,
 		SessionID:    get("LAPLAYA_SESSION_ID", "session_id", "desktop-daemon"),
@@ -247,7 +342,22 @@ func Load() *Config {
 			os.Getenv("LAPLAYA_APPROVAL_POLICY")),
 		DialogueTimeoutSecs: getSecInt("LAPLAYA_APPROVAL_DIALOGUE_TIMEOUT_SECS",
 			"approval", "dialogue_timeout_secs", 300),
-		ini: ini,
+		ApprovalDefaultVetoSecs: knobInt(
+			"LAPLAYA_APPROVAL_DEFAULT_VETO_SECS", "approval",
+			"default_veto_secs", DefaultVetoSecs, 1, 3600),
+		APITimeoutSecs: knobInt("LAPLAYA_API_TIMEOUT_SECS",
+			"config", "api_timeout_secs",
+			DefaultAPITimeoutSecs, 1, 600),
+		StreamTimeoutSecs: knobInt(
+			"LAPLAYA_STREAM_TIMEOUT_SECS", "config",
+			"stream_timeout_secs", DefaultStreamTimeoutSecs,
+			1, 600),
+		Volume: volume, VolumeSet: volumeSet,
+		CrossfadeOn:       ini[[2]string{"audio", "crossfade_on"}] == "1",
+		CrossfadeSecs:     xfadeSecs,
+		CrossfadeSecsSet:  xfadeSet,
+		Warnings:          warnings,
+		ini:               ini,
 	}
 }
 

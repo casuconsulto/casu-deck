@@ -237,7 +237,7 @@ func (rt *runtime) requestPlaylistLoad(id string, shuffle, play, appendQ, next b
 	snap := rt.snap.Load()
 	rt.guard("playlist-load", func() {
 		start := time.Now()
-		status, data, err := apiCall(snap, apiTimeout, "GET",
+		status, data, err := apiCall(snap, apiTimeoutFor(snap), "GET",
 			"/api/player/playlist?id="+url.QueryEscape(id), nil)
 		ev := event{kind: "playlist", err: err, status: status,
 			dur: time.Since(start), shuffle: shuffle, play: play, append: appendQ, next: next}
@@ -266,7 +266,7 @@ func (rt *runtime) requestPlaylistSave(name string, ids []string) {
 	rt.guard("playlist-save", func() {
 		start := time.Now()
 		ev := event{kind: "playlist-save", title: name}
-		status, data, err := apiCall(snap, apiTimeout, "POST",
+		status, data, err := apiCall(snap, apiTimeoutFor(snap), "POST",
 			"/api/player/playlists", map[string]any{"name": name})
 		if err != nil || status >= 300 {
 			ev.err = fmt.Errorf("create playlist %q: http %d %v", name, status, err)
@@ -278,7 +278,7 @@ func (rt *runtime) requestPlaylistSave(name string, ids []string) {
 		id, _ := pl["id"].(string)
 		added := 0
 		for _, tid := range ids {
-			s, _, e := apiCall(snap, apiTimeout, "POST", "/api/player/playlist",
+			s, _, e := apiCall(snap, apiTimeoutFor(snap), "POST", "/api/player/playlist",
 				map[string]any{"id": id, "action": "add", "track_id": tid})
 			if e == nil && s == 200 {
 				added++

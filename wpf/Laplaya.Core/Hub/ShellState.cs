@@ -34,6 +34,7 @@ namespace Laplaya.Core
         public int HotkeysTotal { get; set; }
         public List<string> HotkeyFailures { get; set; } =
             new List<string>();
+        public bool UpdatesEnabled { get; set; } = true;
         public string WpfLogPath { get; set; } = "";
         public string UpdateLogPath { get; set; } = "";
 
@@ -57,6 +58,7 @@ namespace Laplaya.Core
                 ["hotkeys_registered"] = HotkeysRegistered,
                 ["hotkeys_total"] = HotkeysTotal,
                 ["hotkey_failures"] = failures,
+                ["updates_enabled"] = UpdatesEnabled,
                 ["wpf_log_path"] = WpfLogPath,
                 ["update_log_path"] = UpdateLogPath,
             };
@@ -103,6 +105,9 @@ namespace Laplaya.Core
                     UpdatedAt = T("updated_at"),
                     HotkeysRegistered = I("hotkeys_registered"),
                     HotkeysTotal = I("hotkeys_total"),
+                    UpdatesEnabled =
+                        node["updates_enabled"]?.GetValue<bool>()
+                        ?? true,
                     WpfLogPath = S("wpf_log_path"),
                     UpdateLogPath = S("update_log_path"),
                 };

@@ -376,7 +376,10 @@ namespace Laplaya.Core.Hub
     // (unix seconds) so tests drive it deterministically.
     public sealed class IrcNotifyCoalescer
     {
-        public const double WindowSecs = 10;
+        public const double DefaultWindowSecs = 10;
+        // [bouncer] notify_coalesce_secs
+        public double WindowSecs { get; set; } =
+            DefaultWindowSecs;
         private readonly Dictionary<string, double> _lastToast =
             new Dictionary<string, double>();
         private readonly Dictionary<string, int> _pending =

@@ -27,9 +27,13 @@ namespace LaplayaWpf.Services
     // cannot overwrite itself on windows.
     public sealed class UpdateService
     {
-        public const string VersionJsonUrl =
-            "https://github.com/ozmos343/laplaya-remote/releases/" +
-            "download/edge/version.json";
+        // [hub] update_url / LAPLAYA_UPDATE_URL via config;
+        // empty disables updates entirely (replicator safety).
+        private readonly Func<AppConfig> _config;
+        public string VersionJsonUrl => _config().UpdateUrl;
+        public bool Enabled => _config().UpdatesEnabled;
+        public const string DisabledReason =
+            "updates disabled ([hub] update_url is empty)";
 
         private static readonly HttpClient Http = CreateHttp();
         private readonly string _exeDir;
@@ -37,11 +41,13 @@ namespace LaplayaWpf.Services
         private readonly Log _log;
         private bool _busy;
 
-        public UpdateService(string exeDir, DaemonService daemon, Log log)
+        public UpdateService(string exeDir, DaemonService daemon,
+            Log log, Func<AppConfig> config)
         {
             _exeDir = exeDir;
             _daemon = daemon;
             _log = log;
+            _config = config;
         }
 
         private static HttpClient CreateHttp()
@@ -72,6 +78,11 @@ namespace LaplayaWpf.Services
 
         public async Task<UpdateInfo?> CheckAsync()
         {
+            if (!Enabled)
+            {
+                _log.Write("update check: " + DisabledReason);
+                return null;
+            }
             // cache-bust: the edge asset is replaced in place
             var url = VersionJsonUrl + "?t=" +
                 DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -94,6 +105,7 @@ namespace LaplayaWpf.Services
             Action<string> progress,
             Func<Task>? beforeRestart = null)
         {
+            if (!Enabled) return DisabledReason;
             if (_busy) return "update already in progress";
             _busy = true;
             try

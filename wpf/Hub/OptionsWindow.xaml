@@ -26,7 +26,7 @@
 
                     <TextBlock Text="connection" Style="{StaticResource HeadingText}"
                                Margin="0,10,0,6" />
-                    <TextBlock Text="api base url (blank = https://api.casuconsulto.click/player)"
+                    <TextBlock x:Name="ApiBaseLabel" Text="api base url"
                                Style="{StaticResource MutedText}" />
                     <TextBox x:Name="ApiBaseBox" Style="{StaticResource DarkTextBox}"
                              Margin="0,4,0,8" />

@@ -18,7 +18,7 @@ using LaplayaWpf.Services;
 namespace LaplayaWpf.Windows
 {
     // la.irc slide-out (oz dec 16 2026 ~14:04 cst): working
-    // bouncer client against api.casuconsulto.click/bownser.
+    // bouncer client against [bouncer] base_url.
     // defaults to a right-edge slide-out panel; pop-out
     // floats it. hide (esc/close/toggle) keeps the ws
     // connection + unread counts alive; the window is
@@ -145,6 +145,7 @@ namespace LaplayaWpf.Windows
             _services = services;
             _client = new BouncerClient(services.Ini,
                 services.Log);
+            ApplyConfigKnobs();
             _client.Envelope += env =>
                 Dispatcher.BeginInvoke(
                     new Action(() => OnEnvelope(env)));
@@ -225,6 +226,21 @@ namespace LaplayaWpf.Windows
             RefreshStatus();
         }
 
+        // [bouncer] user= fallback (else "": no mention
+        // match, dm/join wait for hello) -- never a baked nick
+        private string OwnUserOrConfigured() =>
+            _state.OwnUser != "" ? _state.OwnUser
+                : _services.Config.BouncerUser;
+
+        private void ApplyConfigKnobs()
+        {
+            var cfg = _services.Config;
+            _state.MaxMessagesPerConversation =
+                cfg.BouncerMaxMessages;
+            _coalescer.WindowSecs =
+                cfg.BouncerNotifyCoalesceSecs;
+        }
+
         private async Task LoadPrefsAsync()
         {
             try
@@ -235,6 +251,7 @@ namespace LaplayaWpf.Windows
                     v.TryGetValue(k, out var x) ? x.Trim() : "";
                 _ = Dispatcher.BeginInvoke(new Action(() =>
                 {
+                    ApplyConfigKnobs();
                     _ansiInline = Get("ansi_inline") == "1";
                     _describeImages =
                         Get("describe_images") == "1";
@@ -937,8 +954,10 @@ namespace LaplayaWpf.Windows
                     link.ToolTip = "view ansi art";
                     link.Click += (_, _) =>
                     {
-                        var viewer =
-                            new AnsiViewerWindow(artLines);
+                        var viewer = new AnsiViewerWindow(
+                            artLines,
+                            _services.Config.AnsiFontCap,
+                            _services.Config.AnsiFontFloor);
                         WindowPin.Attach(viewer,
                             _services.Ini, "ansi");
                         viewer.Show();
@@ -1213,9 +1232,8 @@ namespace LaplayaWpf.Windows
         {
             var server = _state.Selected?.Server ??
                 _state.Status?.Server ?? "";
-            var user = _state.OwnUser != ""
-                ? _state.OwnUser : "oz";
-            if (server == "")
+            var user = OwnUserOrConfigured();
+            if (server == "" || user == "")
             {
                 SendStatusText.Text =
                     "not connected yet";
@@ -1668,8 +1686,7 @@ namespace LaplayaWpf.Windows
                             var server = _state.Selected
                                     ?.Server ??
                                 _state.Status?.Server ?? "";
-                            var user = _state.OwnUser != ""
-                                ? _state.OwnUser : "oz";
+                            var user = OwnUserOrConfigured();
                             var id = IrcWire.ConversationId(
                                 user, server, target);
                             var err = await _client
@@ -1861,8 +1878,12 @@ namespace LaplayaWpf.Windows
                 long size = 0;
                 try { size = new FileInfo(path).Length; }
                 catch { }
+                var capCfg = _services.Config;
                 var check = UploadRules.Check(name,
-                    UploadRules.ContentTypeFor(name), size);
+                    UploadRules.ContentTypeFor(name), size,
+                    UploadRules.MbToBytes(capCfg.UploadImageCapMb),
+                    UploadRules.MbToBytes(capCfg.UploadMediaCapMb),
+                    UploadRules.MbToBytes(capCfg.UploadTextCapMb));
                 if (check != "")
                 {
                     SendStatusText.Text = "upload: " + check;
@@ -2041,9 +2062,8 @@ namespace LaplayaWpf.Windows
             // else let /join via composer semantics decide
             var server = _state.Selected?.Server ??
                 _state.Status?.Server ?? "";
-            var user = _state.OwnUser != ""
-                ? _state.OwnUser : "oz";
-            if (server == "")
+            var user = OwnUserOrConfigured();
+            if (server == "" || user == "")
             {
                 SendStatusText.Text =
                     "not connected yet -- join after login";
@@ -2365,7 +2385,8 @@ namespace LaplayaWpf.Windows
             bool live = IrcNotifyMatcher.IsLive(env.Seq,
                 _helloWatermarkSeq, m.Ts, _connectUnix);
             var variants = IrcNotifyMatcher.NickVariants(
-                _state.Status?.Nick ?? "", _state.OwnUser);
+                _state.Status?.Nick ?? "",
+                OwnUserOrConfigured());
             var decision = IrcNotifyMatcher.Decide(_notify,
                 env.Conversation, dm, m, variants, focused,
                 live);

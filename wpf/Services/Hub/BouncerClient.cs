@@ -12,8 +12,8 @@ using Laplaya.Core.Hub;
 namespace LaplayaWpf.Services
 {
     // la.irc transport (oz dec 16 2026): wpf-direct client of
-    // the bownser api-host contract
-    // (https://api.casuconsulto.click/bownser). no daemon
+    // the bownser api-host contract ([bouncer] base_url).
+    // no daemon
     // involvement -- the deck is one more client, same as
     // hardchats. auth v1: passcode session like hardchats
     // (POST /auth -> session token persisted in ini
@@ -76,12 +76,11 @@ namespace LaplayaWpf.Services
                 .ConfigureAwait(false);
             string Get(string key) =>
                 values.TryGetValue(key, out var v) ? v.Trim() : "";
-            var upUrl = Get("upload_token_url");
-            _uploadTokenUrl = upUrl != ""
-                ? upUrl : DefaultUploadTokenUrl;
-            var baseUrl = Get("base_url");
-            _baseUrl = baseUrl != ""
-                ? baseUrl.TrimEnd('/') : IrcWire.DefaultBaseUrl;
+            // endpoints from the config layer (ini/env/default
+            // + upload-token derived from base host there)
+            var cfg = _ini.Current;
+            _uploadTokenUrl = cfg.BouncerUploadTokenUrl;
+            _baseUrl = cfg.BouncerBaseUrl;
             var token = Get("token");
             if (token != "")
             {
@@ -215,7 +214,9 @@ namespace LaplayaWpf.Services
                         .ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { break; }
-                backoffSec = Math.Min(backoffSec * 2, 30);
+                backoffSec = Math.Min(backoffSec * 2,
+                    Math.Max(1,
+                        _ini.Current.BouncerReconnectMaxSecs));
             }
         }
 
@@ -459,11 +460,7 @@ namespace LaplayaWpf.Services
         // the mint endpoint. a dedicated-token bearer
         // (ini token=) is not a ui session and the relay
         // will 401 the mint -- surfaced honestly.
-        public const string DefaultUploadTokenUrl =
-            "https://api.casuconsulto.click/api/bouncer/upload-token";
-
-        private string _uploadTokenUrl =
-            DefaultUploadTokenUrl;
+        private string _uploadTokenUrl = "";
 
         public async Task<(string?, string)> UploadAsync(
             string filePath, bool describe,
@@ -497,6 +494,14 @@ namespace LaplayaWpf.Services
                         IrcWire.ErrorOf(mintBody, ""));
                 var fileName =
                     System.IO.Path.GetFileName(filePath);
+                var capCfg = _ini.Current;
+                var capCheck = UploadRules.Check(fileName,
+                    UploadRules.ContentTypeFor(fileName),
+                    new System.IO.FileInfo(filePath).Length,
+                    UploadRules.MbToBytes(capCfg.UploadImageCapMb),
+                    UploadRules.MbToBytes(capCfg.UploadMediaCapMb),
+                    UploadRules.MbToBytes(capCfg.UploadTextCapMb));
+                if (capCheck != "") return (null, capCheck);
                 var kind = UploadRules.Classify(fileName,
                     UploadRules.ContentTypeFor(fileName));
                 bool wantDescribe = describe &&

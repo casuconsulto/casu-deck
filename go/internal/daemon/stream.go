@@ -28,11 +28,16 @@ import (
 // streamClient: no total timeout (a stream legitimately lasts
 // the whole track); header wait bounded, body stalls surface as
 // buffering state and unblock on close.
-var streamTransport = &http.Transport{
-	DialContext:           transport.DialContext,
-	TLSHandshakeTimeout:   5 * time.Second,
-	ResponseHeaderTimeout: 10 * time.Second,
-	MaxIdleConnsPerHost:   4,
+// [config] stream_timeout_secs bounds the header wait
+// (default 10); body has no total timeout.
+func streamTransportFor(cfg *config.Config) *http.Transport {
+	return &http.Transport{
+		DialContext:         transport.DialContext,
+		TLSHandshakeTimeout: 5 * time.Second,
+		ResponseHeaderTimeout: time.Duration(
+			cfg.StreamTimeoutSecsEffective()) * time.Second,
+		MaxIdleConnsPerHost: 4,
+	}
 }
 
 func streamCachePath(cfg *config.Config, audioURL string) string {
@@ -114,7 +119,8 @@ func httpOpener(cfg *config.Config, audioURL string) audio.Opener {
 		if offset > 0 {
 			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
 		}
-		resp, err := (&http.Client{Transport: streamTransport}).Do(req)
+		resp, err := (&http.Client{
+			Transport: streamTransportFor(cfg)}).Do(req)
 		if err != nil {
 			return nil, -1, fmt.Errorf("GET %s: %w", audioURL, err)
 		}

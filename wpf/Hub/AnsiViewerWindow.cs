@@ -41,12 +41,15 @@ namespace LaplayaWpf.Windows
         private readonly ScrollViewer _scroll;
         private readonly List<string> _lines;
 
-        public AnsiViewerWindow(IEnumerable<string> lines)
+        public AnsiViewerWindow(IEnumerable<string> lines,
+            double fontCap = AnsiViewerSize.FontCap,
+            double fontFloor = AnsiViewerSize.FontFloor)
         {
             _lines = IrcFormat.SanitizeArtLines(lines);
             var work = SystemParameters.WorkArea;
             var size = AnsiViewerSize.Compute(
-                _lines, work.Width, work.Height);
+                _lines, work.Width, work.Height,
+                fontCap, fontFloor);
             Title = "ansi art";
             Width = size.Width;
             Height = size.Height;

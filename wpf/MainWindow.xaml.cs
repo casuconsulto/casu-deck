@@ -141,6 +141,9 @@ namespace LaplayaWpf
             try { ApplyAccent(cfg.Accent); }
             catch (Exception ex) { _services.Log.Error("accent " + cfg.Accent, ex); }
             RefreshFromConfig();
+            // [state] volume initial (daemon snapshot wins
+            // once it lands)
+            try { VolumeSlider.Value = cfg.Volume; } catch { }
             PositionAtAnchor(_anchor);
 
             // interface manifests: load + watch. a file change
@@ -183,7 +186,7 @@ namespace LaplayaWpf
                 IsAppbar = () => _appbar,
                 Quit = Quit,
                 Kill = () => _ = Guard(KillPlayerAsync),
-            }, _services.Log);
+            }, _services.Log, () => _services.Config);
 
             var hwnd = new WindowInteropHelper(this).EnsureHandle();
             _hwnd = hwnd;
@@ -815,8 +818,8 @@ namespace LaplayaWpf
             {
                 ("ui", "anchor", _anchor),
                 ("ui", "appbar", _appbar ? "1" : "0"),
-                ("ui", "x", ((int)Left).ToString(CultureInfo.InvariantCulture)),
-                ("ui", "y", ((int)Top).ToString(CultureInfo.InvariantCulture)),
+                // [ui] x/y dropped dec 16: written, never read;
+                // anchor is the placement truth.
             });
         }
 
@@ -1309,9 +1312,10 @@ namespace LaplayaWpf
                     () => DispatchActionAsync(action)));
             Windows.WindowPin.Attach(_palette,
                 _services.Ini, "palette");
+            _palette.LogSink = m => _services.Log.Write(m);
             _palette.Closed += (_, _) => _palette = null;
             _palette.Show();
-            _palette.Activate();
+            _palette.FocusQuery();
         }
 
         // freeform prompt element (oz dec 15 2026): win+alt.
@@ -1361,9 +1365,9 @@ namespace LaplayaWpf
                 () => DispatchActionAsync(action)));
             Windows.WindowPin.Attach(_prompt,
                 _services.Ini, "prompt");
+            _prompt.LogSink = m => _services.Log.Write(m);
             _prompt.Closed += (_, _) => _prompt = null;
             _prompt.Show();
-            _prompt.Activate();
             _prompt.FocusPrompt();
         }
 
@@ -1528,6 +1532,7 @@ namespace LaplayaWpf
                         Math.Max(0, _binds.Count - _hotkeyFailures.Count),
                     HotkeysTotal = _binds.Count,
                     HotkeyFailures = new List<string>(_hotkeyFailures),
+                    UpdatesEnabled = _services.Update.Enabled,
                     WpfLogPath = _services.Log.FilePath,
                     UpdateLogPath = _services.Update.UpdateLogPath,
                 };
@@ -1597,6 +1602,11 @@ namespace LaplayaWpf
         // rollback on failure). options has the same flow.
         public async Task CheckForUpdatesAsync()
         {
+            if (!_services.Update.Enabled)
+            {
+                ShowInfo(UpdateService.DisabledReason);
+                return;
+            }
             ShowInfo("checking for updates…");
             var info = await _services.Update.CheckAsync();
             if (info == null)

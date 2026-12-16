@@ -168,6 +168,13 @@ namespace LaplayaWpf.Services
                         "a duplicate (wedged daemon, see logs)");
                     return false;
                 }
+                var rcfg = _ini.Current;
+                _backoff.BaseDelay = TimeSpan.FromSeconds(
+                    rcfg.RespawnBaseSecs);
+                _backoff.MaxDelay = TimeSpan.FromSeconds(
+                    rcfg.RespawnMaxSecs);
+                _backoff.StableAfter = TimeSpan.FromSeconds(
+                    rcfg.RespawnStableSecs);
                 var now = DateTime.UtcNow;
                 if (!_backoff.CanSpawn(now, force))
                 {

@@ -1,6 +1,15 @@
 package config
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func writeTestINI(dir, text string) error {
+	return os.WriteFile(filepath.Join(dir,
+		"laplaya-remote.ini"), []byte(text), 0o644)
+}
 
 func TestDeriveBasesAllForms(t *testing.T) {
 	cases := []struct{ apiIn, webIn, web, api string }{
@@ -32,5 +41,50 @@ func TestINIParse(t *testing.T) {
 	}
 	if m[[2]string{"auth", "token"}] != "abc" {
 		t.Fatal(m)
+	}
+}
+
+func TestKnobsDefaultsIniEnvInvalid(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("LAPLAYA_DIR", dir)
+	cfg := Load()
+	if cfg.ApprovalDefaultVetoEffective() != 120 ||
+		cfg.APITimeoutSecsEffective() != 15 ||
+		cfg.StreamTimeoutSecsEffective() != 10 ||
+		cfg.VolumeEffective() != 0.8 ||
+		cfg.CrossfadeSecsEffective() != 4 ||
+		len(cfg.Warnings) != 0 {
+		t.Fatalf("defaults: %+v warnings=%v", cfg, cfg.Warnings)
+	}
+	ini := "[approval]\ndefault_veto_secs=45\n" +
+		"[config]\napi_timeout_secs=3\nstream_timeout_secs=4\n" +
+		"[state]\nvolume=0.35\n" +
+		"[audio]\ncrossfade_on=1\ncrossfade_secs=6.5\n"
+	if err := writeTestINI(dir, ini); err != nil {
+		t.Fatal(err)
+	}
+	cfg = Load()
+	if cfg.ApprovalDefaultVetoEffective() != 45 ||
+		cfg.APITimeoutSecsEffective() != 3 ||
+		cfg.StreamTimeoutSecsEffective() != 4 ||
+		cfg.VolumeEffective() != 0.35 ||
+		!cfg.CrossfadeOn || cfg.CrossfadeSecsEffective() != 6.5 {
+		t.Fatalf("ini knobs: %+v", cfg)
+	}
+	t.Setenv("LAPLAYA_VOLUME", "0.5")
+	if got := Load().VolumeEffective(); got != 0.5 {
+		t.Fatalf("env volume %v", got)
+	}
+	t.Setenv("LAPLAYA_VOLUME", "")
+	if err := writeTestINI(dir,
+		"[approval]\ndefault_veto_secs=-5\n[state]\nvolume=2\n"); err != nil {
+		t.Fatal(err)
+	}
+	cfg = Load()
+	if cfg.ApprovalDefaultVetoEffective() != 120 ||
+		cfg.VolumeEffective() != 0.8 ||
+		len(cfg.Warnings) != 2 {
+		t.Fatalf("invalid fallback: %+v warnings=%v",
+			cfg, cfg.Warnings)
 	}
 }

@@ -587,16 +587,23 @@ namespace Laplaya.Core.Hub
             return Kind.Rejected;
         }
 
-        public static long CapFor(Kind kind) => kind switch
+        public static long CapFor(Kind kind,
+            long imageCap = ImageCap, long mediaCap = MediaCap,
+            long textCap = TextCap) => kind switch
         {
-            Kind.Image => ImageCap,
-            Kind.Text => TextCap,
-            _ => MediaCap,
+            Kind.Image => imageCap,
+            Kind.Text => textCap,
+            _ => mediaCap,
         };
+
+        public static long MbToBytes(double mb) =>
+            (long)Math.Max(1, mb * 1024 * 1024);
 
         // "" = stageable, else honest rejection reason
         public static string Check(string fileName,
-            string? contentType, long sizeBytes)
+            string? contentType, long sizeBytes,
+            long imageCap = ImageCap, long mediaCap = MediaCap,
+            long textCap = TextCap)
         {
             var kind = Classify(fileName, contentType);
             if (kind == Kind.Rejected)
@@ -604,7 +611,7 @@ namespace Laplaya.Core.Hub
                        "and json — jpeg, png, webp, gif, " +
                        "heic, mp3, wav, ogg, m4a, wma, " +
                        "mp4, webm, mov, txt, json";
-            var cap = CapFor(kind);
+            var cap = CapFor(kind, imageCap, mediaCap, textCap);
             if (sizeBytes > cap)
                 return fileName + " is " +
                        (sizeBytes / (1024 * 1024)) +

@@ -38,9 +38,9 @@ const (
 	policyAlways = "always"
 )
 
-// defaultVetoSecs: hub lifecycle veto window (oz dec 16:
-// both update and reload, 120s).
-const defaultVetoSecs = 120
+// hub lifecycle veto window default: [approval]
+// default_veto_secs (oz dec 16: both update and reload,
+// 120s default).
 
 type approvalPolicy struct {
 	Kind   string // ask | veto | always
@@ -175,7 +175,7 @@ func (rt *runtime) resolvePolicy(cmd string) approvalPolicy {
 	}
 	if isHubCmd(cmd) {
 		return approvalPolicy{Kind: policyVeto,
-			Secs: defaultVetoSecs, Class: class,
+			Secs: cfg.ApprovalDefaultVetoEffective(), Class: class,
 			Source: "default"}
 	}
 	ask.Source = "default"

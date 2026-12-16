@@ -154,6 +154,7 @@ type shellStateFile struct {
 	HotkeysRegistered int      `json:"hotkeys_registered"`
 	HotkeysTotal      int      `json:"hotkeys_total"`
 	HotkeyFailures    []string `json:"hotkey_failures"`
+	UpdatesEnabled    *bool    `json:"updates_enabled"`
 	WpfLogPath        string   `json:"wpf_log_path"`
 	UpdateLogPath     string   `json:"update_log_path"`
 }
@@ -168,6 +169,7 @@ func (rt *runtime) readShellState(now time.Time) (
 		"updated_at":         "",
 		"hotkeys_registered": 0, "hotkeys_total": 0,
 		"hotkey_failures": []string{},
+		"updates_enabled": true,
 	}
 	b, err := os.ReadFile(filepath.Join(rt.cfg.CacheDir,
 		shellStateFileName))
@@ -195,6 +197,9 @@ func (rt *runtime) readShellState(now time.Time) (
 	shell["hotkeys_registered"] = sf.HotkeysRegistered
 	shell["hotkeys_total"] = sf.HotkeysTotal
 	shell["hotkey_failures"] = failures
+	if sf.UpdatesEnabled != nil {
+		shell["updates_enabled"] = *sf.UpdatesEnabled
+	}
 	if updated, err := time.Parse(time.RFC3339, sf.UpdatedAt); err == nil {
 		age := int64(now.Sub(updated).Seconds())
 		if age < 0 {

@@ -667,6 +667,13 @@ namespace LaplayaWpf
 
         private async Task ExecuteHubUpdateAsync(HubAction action)
         {
+            if (!_services.Update.Enabled)
+            {
+                await ReportHubDoneAsync(action, false,
+                    UpdateService.DisabledReason);
+                ShowError(UpdateService.DisabledReason);
+                return;
+            }
             ShowInfo("mcp hub update: checking edge…");
             var info = await _services.Update.CheckAsync();
             if (info == null)

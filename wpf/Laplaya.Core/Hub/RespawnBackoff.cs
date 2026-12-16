@@ -14,9 +14,13 @@ namespace Laplaya.Core
     // bypasses -- oz pressing start means start.
     public sealed class RespawnBackoff
     {
-        public static readonly TimeSpan BaseDelay = TimeSpan.FromSeconds(15);
-        public static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(300);
-        public static readonly TimeSpan StableAfter = TimeSpan.FromSeconds(60);
+        public static readonly TimeSpan DefaultBaseDelay = TimeSpan.FromSeconds(15);
+        public static readonly TimeSpan DefaultMaxDelay = TimeSpan.FromSeconds(300);
+        public static readonly TimeSpan DefaultStableAfter = TimeSpan.FromSeconds(60);
+        // [hub] respawn_base/max/stable_secs
+        public TimeSpan BaseDelay { get; set; } = DefaultBaseDelay;
+        public TimeSpan MaxDelay { get; set; } = DefaultMaxDelay;
+        public TimeSpan StableAfter { get; set; } = DefaultStableAfter;
 
         private int _consecutiveFailures;
         private DateTime _nextAllowedUtc = DateTime.MinValue;
@@ -25,14 +29,21 @@ namespace Laplaya.Core
         public DateTime NextAllowedUtc => _nextAllowedUtc;
 
         // delay that the nth consecutive failure earns
-        public static TimeSpan DelayFor(int failures)
+        public static TimeSpan DelayFor(int failures) =>
+            DelayFor(failures, DefaultBaseDelay, DefaultMaxDelay);
+
+        public static TimeSpan DelayFor(int failures,
+            TimeSpan baseDelay, TimeSpan maxDelay)
         {
             if (failures <= 0) return TimeSpan.Zero;
-            double secs = BaseDelay.TotalSeconds *
+            double secs = baseDelay.TotalSeconds *
                 Math.Pow(2, Math.Min(failures - 1, 10));
             return TimeSpan.FromSeconds(
-                Math.Min(secs, MaxDelay.TotalSeconds));
+                Math.Min(secs, maxDelay.TotalSeconds));
         }
+
+        public TimeSpan DelayForFailure(int failures) =>
+            DelayFor(failures, BaseDelay, MaxDelay);
 
         public bool CanSpawn(DateTime nowUtc, bool force) =>
             force || nowUtc >= _nextAllowedUtc;
@@ -47,7 +58,7 @@ namespace Laplaya.Core
         public TimeSpan RecordFailure(DateTime nowUtc)
         {
             _consecutiveFailures++;
-            var delay = DelayFor(_consecutiveFailures);
+            var delay = DelayForFailure(_consecutiveFailures);
             _nextAllowedUtc = nowUtc + delay;
             return delay;
         }

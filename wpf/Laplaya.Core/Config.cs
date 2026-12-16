@@ -33,7 +33,8 @@ namespace Laplaya.Core
         public bool AutolaunchDaemon { get; set; } = true;
         public string EqJson { get; set; } = "";
         public bool CrossfadeOn { get; set; }
-        public double CrossfadeSecs { get; set; } = 4;
+        public double CrossfadeSecs { get; set; } =
+            ConfigResolver.DefaultCrossfadeSecs;
         public Dictionary<string, string> KeybindOverrides { get; set; } =
             new Dictionary<string, string>();
         // [keybinds] double_tap_ms: double-tap gesture window
@@ -51,12 +52,102 @@ namespace Laplaya.Core
         // full-height color columns), eq background + viz
         public string SpectrumMode { get; set; } =
             Player.SpectrumDisplay.Silhouette;
+        // ---- endpoints / identity (config-ification dec 16
+        // 2026: nothing instance-specific hardcoded outside
+        // ConfigResolver defaults; a replicator points every
+        // one of these at their own setup) ----
+        // [hub] update_url / LAPLAYA_UPDATE_URL: version.json
+        // the updater checks. present-but-empty (ini
+        // update_url= or env set empty) disables updates
+        // entirely -- a replicator must never self-update
+        // into someone else's build.
+        public string UpdateUrl { get; set; } =
+            ConfigResolver.DefaultUpdateUrl;
+        public bool UpdatesEnabled => UpdateUrl != "";
+        // [viz343] origin / LAPLAYA_VIZ343_ORIGIN
+        public string Viz343Origin { get; set; } =
+            ConfigResolver.DefaultViz343Origin;
+        // [bouncer] base_url / upload_token_url / user.
+        // upload-token derives from the base host when unset,
+        // so setting base alone never mints at the default
+        // host. user is the mention-match fallback nick
+        // before hello/status land; "" = no fallback match.
+        public string BouncerBaseUrl { get; set; } =
+            ConfigResolver.DefaultBouncerBaseUrl;
+        public string BouncerUploadTokenUrl { get; set; } = "";
+        public string BouncerUser { get; set; } = "";
+        // ---- behavior knobs (defaults = historic values) ----
+        public int ApprovalDefaultVetoSecs { get; set; } = 120;
+        public double BouncerNotifyCoalesceSecs { get; set; } = 10;
+        public int BouncerMaxMessages { get; set; } = 1000;
+        public double UploadImageCapMb { get; set; } = 10;
+        public double UploadMediaCapMb { get; set; } = 50;
+        public double UploadTextCapMb { get; set; } = 5;
+        public int BouncerReconnectMaxSecs { get; set; } = 30;
+        public double AnsiFontCap { get; set; } = 20;
+        public double AnsiFontFloor { get; set; } = 8;
+        public int ApiTimeoutSecs { get; set; } = 15;
+        public int StreamTimeoutSecs { get; set; } = 10;
+        public int RespawnBaseSecs { get; set; } = 15;
+        public int RespawnMaxSecs { get; set; } = 300;
+        public int RespawnStableSecs { get; set; } = 60;
+        public int BalloonSecs { get; set; } = 4;
+        public int BalloonClickableSecs { get; set; } = 6;
+        public int BalloonThrottleSecs { get; set; } = 20;
+        // [state] volume: initial volume before/without a
+        // daemon snapshot (daemon reads the same key).
+        public double Volume { get; set; } = 0.8;
+        // invalid config values that fell back to defaults,
+        // for the log (honest, never silent).
+        public List<string> Warnings { get; set; } =
+            new List<string>();
     }
 
     public static class ConfigResolver
     {
+        // the ONLY instance-specific literals in the shell:
+        // documented defaults, every one overridable (ini /
+        // env). grep test keeps it that way.
         public const string DefaultApi = "https://api.casuconsulto.click/player";
         public const string DefaultWeb = "https://tunes.casuconsulto.click";
+        public const string DefaultUpdateUrl =
+            "https://github.com/ozmos343/laplaya-remote/releases/" +
+            "download/edge/version.json";
+        public const string DefaultViz343Origin =
+            "https://343.casuconsulto.click";
+        public const string DefaultBouncerBaseUrl =
+            "https://api.casuconsulto.click/bownser";
+        // unified crossfade default (go daemon mirrors this)
+        public const double DefaultCrossfadeSecs = 4;
+        public const double DefaultVolume = 0.8;
+
+        // upload-token mint endpoint derived from the bouncer
+        // base: same scheme+host(+port), relay path. setting
+        // [bouncer] base_url alone must not mint tokens at
+        // the default host.
+        public static string DeriveUploadTokenUrl(string baseUrl)
+        {
+            if (Uri.TryCreate((baseUrl ?? "").Trim(),
+                    UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttps ||
+                 uri.Scheme == Uri.UriSchemeHttp))
+                return uri.GetLeftPart(UriPartial.Authority) +
+                    "/api/bouncer/upload-token";
+            return "";
+        }
+
+        // origin = scheme://host[:port], no path. invalid ->
+        // "" (caller falls back + warns).
+        public static string NormalizeOrigin(string? raw)
+        {
+            var v = (raw ?? "").Trim().TrimEnd('/');
+            if (Uri.TryCreate(v, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttps ||
+                 uri.Scheme == Uri.UriSchemeHttp) &&
+                uri.Host != "")
+                return uri.GetLeftPart(UriPartial.Authority);
+            return "";
+        }
 
         // identical semantics to go config.DeriveBases: api_base_url
         // accepts origin, origin/api, origin/api/player, or an
@@ -161,7 +252,155 @@ namespace Laplaya.Core
                 cfg.DoubleTapMs =
                     Hub.DoubleTapDetector.ClampWindowMs(dtMs);
 
+            ResolveEndpointsAndKnobs(cfg, ini, env);
             return cfg;
+        }
+    }
+
+        // endpoints/identity + behavior knobs. every value:
+        // env (where a pattern exists) > ini > historic
+        // default. invalid -> default + a Warnings entry the
+        // ini store logs; never a crash, never silent.
+        private static void ResolveEndpointsAndKnobs(
+            AppConfig cfg, IniDocument ini,
+            Func<string, string?> env)
+        {
+            string Raw(string envName, string section, string key)
+            {
+                var e = envName == "" ? null : env(envName);
+                if (!string.IsNullOrEmpty(e)) return e.Trim();
+                return ini.Get(section, key, "").Trim();
+            }
+            bool Present(string envName, string section, string key) =>
+                (envName != "" && env(envName) != null) ||
+                ini.Has(section, key);
+            void Warn(string what, string raw, string fallback) =>
+                cfg.Warnings.Add("config: invalid " + what +
+                    " '" + raw + "', using " + fallback);
+            int IntKnob(string envName, string section, string key,
+                int fallback, int min, int max)
+            {
+                var raw = Raw(envName, section, key);
+                if (raw == "") return fallback;
+                if (IniValues.TryInt(raw, out var n) &&
+                    n >= min && n <= max) return n;
+                Warn("[" + section + "] " + key, raw,
+                    fallback.ToString());
+                return fallback;
+            }
+            double DoubleKnob(string envName, string section,
+                string key, double fallback, double min, double max)
+            {
+                var raw = Raw(envName, section, key);
+                if (raw == "") return fallback;
+                if (IniValues.TryDouble(raw, out var n) &&
+                    double.IsFinite(n) && n >= min && n <= max)
+                    return n;
+                Warn("[" + section + "] " + key, raw,
+                    fallback.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture));
+                return fallback;
+            }
+
+            // [hub] update_url: present-but-empty disables.
+            if (Present("LAPLAYA_UPDATE_URL", "hub", "update_url"))
+            {
+                var raw = Raw("LAPLAYA_UPDATE_URL", "hub",
+                    "update_url");
+                if (raw == "") cfg.UpdateUrl = "";
+                else if (NormalizeOrigin(raw) != "" ||
+                         Uri.TryCreate(raw, UriKind.Absolute,
+                             out _))
+                    cfg.UpdateUrl = raw;
+                else
+                {
+                    Warn("[hub] update_url", raw,
+                        "default update url");
+                    cfg.UpdateUrl = DefaultUpdateUrl;
+                }
+            }
+
+            var vizRaw = Raw("LAPLAYA_VIZ343_ORIGIN", "viz343",
+                "origin");
+            if (vizRaw != "")
+            {
+                var origin = NormalizeOrigin(vizRaw);
+                if (origin != "") cfg.Viz343Origin = origin;
+                else Warn("[viz343] origin", vizRaw,
+                    DefaultViz343Origin);
+            }
+
+            var baseRaw = Raw("LAPLAYA_BOUNCER_BASE", "bouncer",
+                "base_url");
+            if (baseRaw != "")
+            {
+                if (NormalizeOrigin(baseRaw) != "")
+                    cfg.BouncerBaseUrl = baseRaw.TrimEnd('/');
+                else Warn("[bouncer] base_url", baseRaw,
+                    DefaultBouncerBaseUrl);
+            }
+            var upRaw = Raw("LAPLAYA_BOUNCER_UPLOAD_TOKEN_URL",
+                "bouncer", "upload_token_url");
+            if (upRaw != "" && NormalizeOrigin(upRaw) != "")
+                cfg.BouncerUploadTokenUrl = upRaw;
+            else
+            {
+                if (upRaw != "")
+                    Warn("[bouncer] upload_token_url", upRaw,
+                        "derived from base_url");
+                cfg.BouncerUploadTokenUrl =
+                    DeriveUploadTokenUrl(cfg.BouncerBaseUrl);
+            }
+            cfg.BouncerUser = Raw("LAPLAYA_BOUNCER_USER",
+                "bouncer", "user");
+
+            cfg.ApprovalDefaultVetoSecs = IntKnob(
+                "LAPLAYA_APPROVAL_DEFAULT_VETO_SECS", "approval",
+                "default_veto_secs", 120, 1, 3600);
+            cfg.BouncerNotifyCoalesceSecs = DoubleKnob("",
+                "bouncer", "notify_coalesce_secs", 10, 0, 3600);
+            cfg.BouncerMaxMessages = IntKnob("", "bouncer",
+                "max_messages", 1000, 10, 100000);
+            cfg.UploadImageCapMb = DoubleKnob("", "bouncer",
+                "upload_image_cap_mb", 10, 0.01, 10000);
+            cfg.UploadMediaCapMb = DoubleKnob("", "bouncer",
+                "upload_media_cap_mb", 50, 0.01, 10000);
+            cfg.UploadTextCapMb = DoubleKnob("", "bouncer",
+                "upload_text_cap_mb", 5, 0.01, 10000);
+            cfg.BouncerReconnectMaxSecs = IntKnob("", "bouncer",
+                "reconnect_max_secs", 30, 1, 3600);
+            cfg.AnsiFontCap = DoubleKnob("", "bouncer",
+                "ansi_font_cap", 20, 4, 200);
+            cfg.AnsiFontFloor = DoubleKnob("", "bouncer",
+                "ansi_font_floor", 8, 2, 200);
+            if (cfg.AnsiFontFloor > cfg.AnsiFontCap)
+            {
+                Warn("[bouncer] ansi_font_floor",
+                    cfg.AnsiFontFloor.ToString(), "ansi_font_cap");
+                cfg.AnsiFontFloor = cfg.AnsiFontCap;
+            }
+            cfg.ApiTimeoutSecs = IntKnob(
+                "LAPLAYA_API_TIMEOUT_SECS", "config",
+                "api_timeout_secs", 15, 1, 600);
+            cfg.StreamTimeoutSecs = IntKnob(
+                "LAPLAYA_STREAM_TIMEOUT_SECS", "config",
+                "stream_timeout_secs", 10, 1, 600);
+            cfg.RespawnBaseSecs = IntKnob("", "hub",
+                "respawn_base_secs", 15, 1, 3600);
+            cfg.RespawnMaxSecs = IntKnob("", "hub",
+                "respawn_max_secs", 300, 1, 86400);
+            cfg.RespawnStableSecs = IntKnob("", "hub",
+                "respawn_stable_secs", 60, 0, 86400);
+            if (cfg.RespawnMaxSecs < cfg.RespawnBaseSecs)
+                cfg.RespawnMaxSecs = cfg.RespawnBaseSecs;
+            cfg.BalloonSecs = IntKnob("", "hub", "balloon_secs",
+                4, 1, 120);
+            cfg.BalloonClickableSecs = IntKnob("", "hub",
+                "balloon_clickable_secs", 6, 1, 120);
+            cfg.BalloonThrottleSecs = IntKnob("", "hub",
+                "balloon_throttle_secs", 20, 0, 3600);
+            cfg.Volume = DoubleKnob("LAPLAYA_VOLUME", "state",
+                "volume", DefaultVolume, 0, 1);
         }
     }
 }

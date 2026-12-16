@@ -7,8 +7,9 @@ using System.Text.Json.Nodes;
 namespace Laplaya.Core.Player
 {
     // 343 infinity-engine embed contract (oz dec 15 2026).
-    // hosting was never the blocker -- 343.casuconsulto.click
-    // serves the chrome-less embed fine; wpf simply had no
+    // hosting was never the blocker -- the configured
+    // [viz343] origin serves the chrome-less embed fine;
+    // wpf simply had no
     // webview to put it in. webview2 hosts it in-window now,
     // this class owns the pure parts: options, url, the
     // postMessage shapes, and converting daemon analysis
@@ -17,7 +18,9 @@ namespace Laplaya.Core.Player
     // runtime is missing or navigation fails.
     public sealed class Embed343Options
     {
-        public const string Origin = "https://343.casuconsulto.click";
+        // [viz343] origin (config layer owns the default)
+        public string Origin { get; set; } =
+            ConfigResolver.DefaultViz343Origin;
         public const double MinSensitivity = 0.05;
         public const double MaxSensitivity = 2.5;
 
@@ -47,6 +50,9 @@ namespace Laplaya.Core.Player
         {
             var o = new Embed343Options
             {
+                Origin = ConfigResolver.NormalizeOrigin(Origin) is
+                    { Length: > 0 } origin
+                    ? origin : ConfigResolver.DefaultViz343Origin,
                 Reactivity = Clean(Reactivity, "pulse"),
                 Sensitivity = Math.Max(MinSensitivity,
                     Math.Min(MaxSensitivity,
@@ -75,7 +81,7 @@ namespace Laplaya.Core.Player
         public string Url()
         {
             var o = Normalized();
-            return Origin + "/embed/?embed=1" +
+            return o.Origin + "/embed/?embed=1" +
                 "&autovj=" + (o.AutoVj ? "1" : "0") +
                 "&mouse=" + Uri.EscapeDataString(o.Mouse) +
                 "&reactivity=" + Uri.EscapeDataString(o.Reactivity) +
@@ -101,6 +107,7 @@ namespace Laplaya.Core.Player
             IDictionary<string, string> values)
         {
             var o = new Embed343Options();
+            if (values.TryGetValue("origin", out var org)) o.Origin = org;
             if (values.TryGetValue("reactivity", out var r)) o.Reactivity = r;
             if (values.TryGetValue("mouse", out var m)) o.Mouse = m;
             if (values.TryGetValue("sensitivity", out var s) &&
@@ -235,14 +242,23 @@ namespace Laplaya.Core.Player
             }
         }
 
-        // only the embed origin may navigate the webview;
-        // anything else is the browser fallback's business.
-        public static bool IsEmbedUrl(string? url)
+        // only the configured embed origin may navigate the
+        // webview; anything else is the browser fallback's
+        // business. host allowlist derives from [viz343]
+        // origin (https only, same as before).
+        public static bool IsEmbedUrl(string? url,
+            string? origin = null)
         {
-            return Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+            var allowed = ConfigResolver.NormalizeOrigin(
+                origin ?? ConfigResolver.DefaultViz343Origin);
+            return allowed != "" &&
+                Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
                 uri.Scheme == Uri.UriSchemeHttps &&
-                uri.Host.Equals("343.casuconsulto.click",
-                    StringComparison.OrdinalIgnoreCase);
+                Uri.TryCreate(allowed, UriKind.Absolute,
+                    out var allowedUri) &&
+                uri.Host.Equals(allowedUri.Host,
+                    StringComparison.OrdinalIgnoreCase) &&
+                uri.Port == allowedUri.Port;
         }
     }
 }

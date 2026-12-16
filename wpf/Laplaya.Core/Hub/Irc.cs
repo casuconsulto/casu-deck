@@ -7,7 +7,7 @@ namespace Laplaya.Core.Hub
 {
     // la.irc client core (oz dec 16 2026): pure state + wire
     // shapes for the bownser api-host contract
-    // (api.casuconsulto.click/bownser, bownser go/API.md
+    // ([bouncer] base_url, bownser go/API.md
     // "casu-deck contract"). the wpf slide-out is one more
     // client of that contract; everything testable lives
     // here: envelope/rest parsing, conversation + message
@@ -161,8 +161,9 @@ namespace Laplaya.Core.Hub
 
     public static class IrcWire
     {
+        // config layer owns the documented default
         public const string DefaultBaseUrl =
-            "https://api.casuconsulto.click/bownser";
+            ConfigResolver.DefaultBouncerBaseUrl;
 
         // ---- parsing (tolerant: unknown fields ignored,
         // missing fields default; malformed json -> null) ----
@@ -516,7 +517,10 @@ namespace Laplaya.Core.Hub
     // this; the service feeds it envelopes + rest pages.
     public sealed class IrcState
     {
-        public const int MaxMessagesPerConversation = 1000;
+        public const int DefaultMaxMessagesPerConversation = 1000;
+        // [bouncer] max_messages
+        public int MaxMessagesPerConversation { get; set; } =
+            DefaultMaxMessagesPerConversation;
 
         private readonly Dictionary<string, IrcConversation>
             _conversations =

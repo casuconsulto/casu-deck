@@ -60,24 +60,32 @@ namespace LaplayaWpf.Hub
         // so activation settles first. the focus ring is the
         // IsKeyboardFocused trigger, so it can only show when
         // focus is real.
+        public TextBox? FirstFieldBox
+        {
+            get
+            {
+                foreach (var o in _manifest.Root.Walk())
+                    if (o.Type == "field" &&
+                        _controls.TryGetValue(o.Id, out var el) &&
+                        el is TextBox box)
+                        return box;
+                return null;
+            }
+        }
+
         public void FocusFirstField()
         {
-            foreach (var o in _manifest.Root.Walk())
-                if (o.Type == "field" &&
-                    _controls.TryGetValue(o.Id, out var el) &&
-                    el is TextBox box)
+            var box = FirstFieldBox;
+            if (box == null) return;
+            box.Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority
+                    .Background,
+                new Action(() =>
                 {
-                    box.Dispatcher.BeginInvoke(
-                        System.Windows.Threading.DispatcherPriority
-                            .Background,
-                        new Action(() =>
-                        {
-                            box.Focus();
-                            Keyboard.Focus(box);
-                            box.CaretIndex = box.Text.Length;
-                        }));
-                    return;
-                }
+                    box.Focus();
+                    Keyboard.Focus(box);
+                    box.CaretIndex = box.Text.Length;
+                }));
         }
 
         // capture focus/scroll/selection/text/toggle/slider

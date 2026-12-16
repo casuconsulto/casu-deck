@@ -22,6 +22,8 @@ namespace LaplayaWpf.Hub
         private readonly IReadOnlyList<KeybindDef> _binds;
         private readonly Action<string> _dispatch;
         private List<PaletteEntry> _entries = new List<PaletteEntry>();
+        private bool _everActivated;
+        public Action<string>? LogSink { get; set; }
 
         public PaletteWindow(CommandRegistry registry,
             IReadOnlyList<KeybindDef> binds, Action<string> dispatch)
@@ -38,15 +40,26 @@ namespace LaplayaWpf.Hub
             QueryBox.TextChanged += (_, _) => Refresh();
             QueryBox.PreviewKeyDown += QueryBox_PreviewKeyDown;
             Results.MouseDoubleClick += (_, _) => RunSelected();
-            Loaded += (_, _) => { QueryBox.Focus(); Refresh(); };
+            Loaded += (_, _) => { FocusQuery(); Refresh(); };
+            ContentRendered += (_, _) => FocusQuery();
+            Activated += (_, _) =>
+            {
+                _everActivated = true;
+                FocusQuery();
+            };
             // transient surface (oz dec 16): click outside
             // dismisses via deactivation, click not eaten;
             // owned child windows keep it alive
             Deactivated += (_, _) =>
             {
-                if (OwnedWindows.Count == 0) Close();
+                if (_everActivated && OwnedWindows.Count == 0)
+                    Close();
             };
         }
+
+        public void FocusQuery() =>
+            TransientFocus.Ensure(this, QueryBox, LogSink,
+                "palette");
 
         private void Refresh()
         {

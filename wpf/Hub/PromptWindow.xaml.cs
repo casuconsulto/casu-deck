@@ -26,6 +26,8 @@ namespace LaplayaWpf.Hub
         private ManifestView? _view;
         private bool _sized;
         private bool _dispatched;
+        private bool _everActivated;
+        public Action<string>? LogSink { get; set; }
 
         public PromptWindow(ManifestService manifests,
             Action<string> dispatch, Action<string> dispatchAction)
@@ -54,18 +56,30 @@ namespace LaplayaWpf.Hub
             // on Loaded alone looked focused (green border)
             // with no caret (oz dec 16 2026)
             Loaded += (_, _) => FocusPrompt();
-            Activated += (_, _) => FocusPrompt();
+            ContentRendered += (_, _) => FocusPrompt();
+            Activated += (_, _) =>
+            {
+                _everActivated = true;
+                FocusPrompt();
+            };
             // transient surface (oz dec 16): clicking
             // outside dismisses; deactivation is the signal,
             // the dismissing click itself is not eaten.
             // child owned windows keep it alive.
             Deactivated += (_, _) =>
             {
-                if (OwnedWindows.Count == 0) Close();
+                // only a window that actually held foreground
+                // can be click-outside dismissed; a failed
+                // first activation must not race-close it
+                // before TransientFocus retries land.
+                if (_everActivated && OwnedWindows.Count == 0)
+                    Close();
             };
         }
 
-        public void FocusPrompt() => _view?.FocusFirstField();
+        public void FocusPrompt() =>
+            TransientFocus.Ensure(this, _view?.FirstFieldBox,
+                LogSink, "prompt");
 
         private void OnManifestChanged(ManifestLoadResult result)
         {

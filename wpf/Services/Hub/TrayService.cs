@@ -15,6 +15,7 @@ namespace LaplayaWpf.Services
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool DestroyIcon(IntPtr hIcon);
 
+        private readonly Func<Laplaya.Core.AppConfig> _config;
         private readonly NotifyIcon _icon;
         private readonly ContextMenuStrip _menu;
         private ToolStripMenuItem? _approvalsItem;
@@ -44,8 +45,11 @@ namespace LaplayaWpf.Services
             public Action Kill { get; set; } = () => { };
         }
 
-        public TrayService(Callbacks cb, Log log)
+        public TrayService(Callbacks cb, Log log,
+            Func<Laplaya.Core.AppConfig>? config = null)
         {
+            _config = config ??
+                (() => new Laplaya.Core.AppConfig());
             _menu = new ContextMenuStrip
             {
                 BackColor = Color.FromArgb(18, 18, 22),
@@ -176,7 +180,8 @@ namespace LaplayaWpf.Services
                 _icon.BalloonTipTitle = title;
                 _icon.BalloonTipText = text;
                 _icon.BalloonTipIcon = ToolTipIcon.Info;
-                _icon.ShowBalloonTip(6000);
+                _icon.ShowBalloonTip(
+                    _config().BalloonClickableSecs * 1000);
             }
             catch { }
         }
@@ -185,14 +190,17 @@ namespace LaplayaWpf.Services
         {
             // throttled: errors surface in the bar + log first,
             // balloons are only a nudge
-            if (DateTime.Now - _lastBalloon < TimeSpan.FromSeconds(20)) return;
+            if (DateTime.Now - _lastBalloon <
+                TimeSpan.FromSeconds(
+                    _config().BalloonThrottleSecs)) return;
             _lastBalloon = DateTime.Now;
             try
             {
                 _icon.BalloonTipTitle = title;
                 _icon.BalloonTipText = text;
                 _icon.BalloonTipIcon = error ? ToolTipIcon.Warning : ToolTipIcon.Info;
-                _icon.ShowBalloonTip(4000);
+                _icon.ShowBalloonTip(
+                    _config().BalloonSecs * 1000);
             }
             catch { }
         }

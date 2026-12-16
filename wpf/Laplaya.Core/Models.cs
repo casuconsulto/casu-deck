@@ -44,7 +44,8 @@ namespace Laplaya.Core
         public string State { get; set; } = "";
         public double Position { get; set; }
         public double Duration { get; set; }
-        public double Volume { get; set; } = 0.8;
+        public double Volume { get; set; } =
+            ConfigResolver.DefaultVolume;
         public bool Muted { get; set; }
         public bool Shuffle { get; set; }
         public string Repeat { get; set; } = "off";
@@ -134,7 +135,8 @@ namespace Laplaya.Core
                     State = GetString(r, "state"),
                     Position = GetDouble(r, "position"),
                     Duration = GetDouble(r, "duration"),
-                    Volume = Clamp01(GetDouble(r, "volume", 0.8)),
+                    Volume = Clamp01(GetDouble(r, "volume",
+                        ConfigResolver.DefaultVolume)),
                     Muted = GetBool(r, "muted"),
                     Shuffle = GetBool(r, "shuffle"),
                     Repeat = GetString(r, "repeat", "off"),

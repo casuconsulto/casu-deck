@@ -48,18 +48,22 @@ namespace Laplaya.Core.Hub
 
         public static Result Compute(
             IEnumerable<string>? lines,
-            double workWidth, double workHeight)
+            double workWidth, double workHeight,
+            double fontCap = FontCap, double fontFloor = FontFloor)
         {
             var list = IrcFormat.SanitizeArtLines(lines);
             int cols = list.Count == 0 ? 0
                 : list.Max(IrcFormat.VisibleColumns);
             return Compute(cols, list.Count,
-                workWidth, workHeight);
+                workWidth, workHeight, fontCap, fontFloor);
         }
 
         public static Result Compute(int columns, int rows,
-            double workWidth, double workHeight)
+            double workWidth, double workHeight,
+            double fontCap = FontCap, double fontFloor = FontFloor)
         {
+            fontCap = Math.Max(2, fontCap);
+            fontFloor = Math.Min(fontCap, Math.Max(2, fontFloor));
             columns = Math.Max(0, columns);
             rows = Math.Max(0, rows);
             double capW = Math.Max(200,
@@ -69,13 +73,13 @@ namespace Laplaya.Core.Hub
 
             // font: largest size whose widest line fits
             // the capped width, clamped cap..floor
-            double font = FontCap;
+            double font = fontCap;
             if (columns > 0)
             {
                 double fit = (capW - ChromeWidth) /
                     (columns * CharRatio);
-                font = Math.Max(FontFloor,
-                    Math.Min(FontCap, fit));
+                font = Math.Max(fontFloor,
+                    Math.Min(fontCap, fit));
             }
 
             double artW = columns * CharRatio * font;

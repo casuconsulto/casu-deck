@@ -107,6 +107,8 @@ namespace LaplayaWpf.Windows
             try
             {
                 var cfg = await _services.Ini.LoadAsync();
+                ApiBaseLabel.Text = "api base url (blank = " +
+                    Laplaya.Core.ConfigResolver.DefaultApi + ")";
                 ApiBaseBox.Text = cfg.ApiBaseRaw;
                 PlayerBaseBox.Text = cfg.PlayerBaseRaw;
                 ResolvedApiText.Text = "api: " + cfg.Api;
@@ -125,7 +127,11 @@ namespace LaplayaWpf.Windows
                 DaemonPathText.Text = "daemon: " + _services.Daemon.ResolveDaemonPath();
                 UpdateStatusText.Text = "current: " +
                     _services.Update.CurrentDescribe +
-                    ". updates come from the rolling edge release; " +
+                    (_services.Update.Enabled
+                        ? ". updates come from [hub] update_url " +
+                          "(" + cfg.UpdateUrl + "); "
+                        : ". " + UpdateService.DisabledReason +
+                          " -- set [hub] update_url to enable. ") +
                     "one click downloads, stops the daemon, swaps " +
                     "exe+daemon (config/token preserved), relaunches, " +
                     "rolls back on failure.";
@@ -468,6 +474,14 @@ namespace LaplayaWpf.Windows
                 CheckUpdateBtn.IsEnabled = false;
                 try
                 {
+                    if (!_services.Update.Enabled)
+                    {
+                        UpdateStatusText.Text =
+                            UpdateService.DisabledReason +
+                            ". current: " +
+                            _services.Update.CurrentDescribe;
+                        return;
+                    }
                     UpdateStatusText.Text = "checking… current: " +
                         _services.Update.CurrentDescribe;
                     var info = await _services.Update.CheckAsync();

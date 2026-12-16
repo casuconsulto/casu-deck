@@ -77,6 +77,7 @@ namespace LaplayaWpf.Services
                 _log.Error("stripping retired keybinds in " + IniPath, ex);
             }
             Current = ConfigResolver.Resolve(_doc, BaseDir);
+            foreach (var w in Current.Warnings) _log.Write(w);
         }
 
         // value null = remove the key. one file write for the batch.
@@ -103,6 +104,7 @@ namespace LaplayaWpf.Services
                     throw;
                 }
                 Current = ConfigResolver.Resolve(_doc, BaseDir);
+                foreach (var w in Current.Warnings) _log.Write(w);
                 return Current;
             }
             finally { _gate.Release(); }
