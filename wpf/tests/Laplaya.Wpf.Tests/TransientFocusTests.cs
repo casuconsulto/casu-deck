@@ -27,8 +27,9 @@ namespace Laplaya.Wpf.Tests
                     ShowInTaskbar = false,
                     Topmost = true,
                     // app style icon pack-uri does not
-                    // resolve in the test host assembly
-                    Icon = null,
+                    // resolve in the test host assembly;
+                    // empty style keeps it unevaluated
+                    Style = new Style(typeof(Window)),
                 };
                 try
                 {
