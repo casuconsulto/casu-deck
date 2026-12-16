@@ -328,6 +328,11 @@
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="ItemContainerStyle"
                 Value="{StaticResource DarkListBoxItem}" />
+        <!-- items trim inside the viewport, never extend
+             past it (oz dec 16 2026 responsive audit) -->
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility"
+                Value="Disabled" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
 
     <Style x:Key="DarkComboBox" TargetType="ComboBox">

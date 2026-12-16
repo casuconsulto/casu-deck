@@ -185,7 +185,7 @@ namespace LaplayaWpf.Windows
                 {
                     Content = name,
                     Tag = name,
-                    Margin = new Thickness(6, 0, 0, 0),
+                    Margin = new Thickness(6, 0, 0, 6),
                     Style = (Style)FindResource("ChipButton"),
                 };
                 btn.Click += Preset_Click;

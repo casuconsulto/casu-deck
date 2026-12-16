@@ -78,7 +78,7 @@ namespace LaplayaWpf.Windows
                 {
                     Content = m,
                     Tag = m,
-                    Margin = new Thickness(4, 0, 0, 0),
+                    Margin = new Thickness(4, 0, 0, 6),
                     Style = (Style)FindResource("ChipButton"),
                 };
                 ShortcutTooltip.Apply(btn, "visualizer: " + m,

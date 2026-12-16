@@ -18,7 +18,12 @@
             </Grid.RowDefinitions>
 
             <Grid Grid.Row="0" x:Name="Header" Background="Transparent">
-                <StackPanel Orientation="Horizontal">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <WrapPanel Grid.Column="0" VerticalAlignment="Center">
                     <TextBlock Text="eq" Style="{StaticResource HeadingText}"
                                VerticalAlignment="Center" />
                     <CheckBox x:Name="OnToggle" Content="on" Margin="14,0,0,0"
@@ -39,10 +44,10 @@
                             Style="{StaticResource ChipButton}"
                             ToolTip="spectrum display: silhouette / heat (FL-style full-height columns, red = most energy, blue = least)"
                             Click="SpectrumMode_Click" />
-                </StackPanel>
-                <StackPanel x:Name="PresetPanel" Orientation="Horizontal"
-                            HorizontalAlignment="Right" Margin="0,0,44,0" />
-                <Button Content="×" ToolTip="close (esc)" HorizontalAlignment="Right"
+                </WrapPanel>
+                <WrapPanel x:Name="PresetPanel" Grid.Column="1"
+                            HorizontalAlignment="Right" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Content="×" ToolTip="close (esc)" HorizontalAlignment="Right"
                         VerticalAlignment="Center" MinWidth="34"
                         Style="{StaticResource ChipButton}" Click="CloseBtn_Click" />
             </Grid>
@@ -161,11 +166,11 @@
                        Style="{StaticResource MutedText}"
                        Text="drag nodes · wheel = q · double-click empty = add band · right-click node = delete" />
 
-            <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,10,0,0"
+            <WrapPanel Grid.Row="4" Margin="0,10,0,0"
                         HorizontalAlignment="Right">
                 <Button Content="close (esc)" Style="{StaticResource ChipButton}"
                         Click="CloseBtn_Click" />
-            </StackPanel>
+            </WrapPanel>
         </Grid>
     </Border>
 </Window>

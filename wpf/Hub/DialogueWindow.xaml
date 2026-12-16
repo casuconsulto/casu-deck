@@ -64,7 +64,7 @@
                 <TextBlock x:Name="HintText" Style="{StaticResource MutedText}"
                            VerticalAlignment="Center" TextWrapping="Wrap"
                            Margin="0,0,190,0" />
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <WrapPanel HorizontalAlignment="Right">
                     <Button Content="snooze" Margin="0,0,8,0"
                             ToolTip="hide ~30s; the card returns if still pending (esc)"
                             Style="{StaticResource ChipButton}"
@@ -73,7 +73,7 @@
                             ToolTip="send answer (ctrl+enter)"
                             Style="{StaticResource PrimaryButton}"
                             Click="SubmitBtn_Click" />
-                </StackPanel>
+                </WrapPanel>
             </Grid>
         </Grid>
     </Border>

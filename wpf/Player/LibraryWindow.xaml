@@ -16,7 +16,12 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid Grid.Row="0" x:Name="Header" Background="Transparent">
-                <StackPanel Orientation="Horizontal">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <WrapPanel Grid.Column="0" VerticalAlignment="Center">
                     <TextBlock Text="library" Style="{StaticResource HeadingText}"
                                VerticalAlignment="Center" />
                     <CheckBox x:Name="ArtistsTab" Content="artists"
@@ -27,10 +32,11 @@
                               Margin="6,0,0,0"
                               Style="{StaticResource ToggleChip}"
                               Click="PlaylistsTab_Click" />
-                </StackPanel>
-                <TextBlock x:Name="CountText" Style="{StaticResource MutedText}"
-                           HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,44,0" />
-                <Button Content="×" ToolTip="close (esc)" HorizontalAlignment="Right"
+                </WrapPanel>
+                <TextBlock x:Name="CountText" Grid.Column="1" Style="{StaticResource MutedText}"
+                           HorizontalAlignment="Right" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" Margin="12,0,8,0" />
+                <Button Grid.Column="2" Content="×" ToolTip="close (esc)" HorizontalAlignment="Right"
                         VerticalAlignment="Center" MinWidth="34"
                         Style="{StaticResource ChipButton}" Click="CloseBtn_Click" />
             </Grid>
@@ -48,8 +54,8 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding Artist}" />
-                                <TextBlock Text="{Binding CountText}"
+                                <TextBlock Text="{Binding Artist}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding CountText}" TextTrimming="CharacterEllipsis"
                                            Foreground="{StaticResource Muted}" />
                             </StackPanel>
                         </DataTemplate>
@@ -61,8 +67,8 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding Title}" />
-                                <TextBlock Text="{Binding AlbumText}"
+                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding AlbumText}" TextTrimming="CharacterEllipsis"
                                            Foreground="{StaticResource Muted}" />
                             </StackPanel>
                         </DataTemplate>
@@ -84,8 +90,8 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding Name}" />
-                                <TextBlock Text="{Binding CountText}"
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding CountText}" TextTrimming="CharacterEllipsis"
                                            Foreground="{StaticResource Muted}" />
                             </StackPanel>
                         </DataTemplate>

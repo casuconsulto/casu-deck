@@ -18,30 +18,39 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
+            <!-- header wraps, never clips (oz dec 16 2026
+                 screenshot: 343 mode button clipped in the
+                 top row). modes wrap under the title, actions
+                 keep their own column. -->
             <Grid Grid.Row="0" x:Name="Header" Background="Transparent">
-                <StackPanel Orientation="Horizontal">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <WrapPanel Grid.Column="0" VerticalAlignment="Center">
                     <TextBlock x:Name="TitleText" Text="visualizer"
                                Style="{StaticResource HeadingText}"
+                               VerticalAlignment="Center" Margin="0,0,12,6" />
+                    <WrapPanel x:Name="ModePanel"
                                VerticalAlignment="Center" />
-                    <StackPanel x:Name="ModePanel" Orientation="Horizontal"
-                                Margin="12,0,0,0" VerticalAlignment="Center" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                </WrapPanel>
+                <WrapPanel Grid.Column="1" HorizontalAlignment="Right"
+                           VerticalAlignment="Center">
                     <Button x:Name="SpectrumModeBtn" Content="heat"
                             ToolTip="spectrum display: silhouette / heat (FL-style full-height columns, red = most energy, blue = least)"
-                            Margin="0,0,6,0" MinWidth="34"
+                            Margin="0,0,6,6" MinWidth="34"
                             Style="{StaticResource ChipButton}"
                             Click="SpectrumMode_Click" />
                     <Button x:Name="FullscreenBtn" Content="fullscreen"
                             ToolTip="fullscreen (f11 / double-click, esc exits)"
-                            Margin="0,0,6,0" MinWidth="34"
+                            Margin="0,0,6,6" MinWidth="34"
                             Style="{StaticResource ChipButton}"
                             Click="FullscreenBtn_Click" />
                     <Button Content="×" ToolTip="close (esc)"
                             VerticalAlignment="Center" MinWidth="34"
                             Style="{StaticResource ChipButton}"
                             Click="CloseBtn_Click" />
-                </StackPanel>
+                </WrapPanel>
             </Grid>
 
             <Border Grid.Row="1" Margin="0,12,0,8"
@@ -71,8 +80,7 @@
                                    TextWrapping="Wrap" TextAlignment="Center"
                                    Style="{StaticResource MutedText}"
                                    Text="webview2 could not host the embed here." />
-                        <StackPanel Orientation="Horizontal"
-                                    HorizontalAlignment="Center"
+                        <WrapPanel HorizontalAlignment="Center"
                                     Margin="0,16,0,0">
                             <Button Content="retry in-window"
                                     Style="{StaticResource ChipButton}"
@@ -80,7 +88,7 @@
                             <Button Content="open in browser" Margin="8,0,0,0"
                                     Style="{StaticResource ChipButton}"
                                     Click="Open343_Click" />
-                        </StackPanel>
+                        </WrapPanel>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -89,50 +97,50 @@
                  (reactivity + sensitivity) plus autovj/mouse/
                  burst from the embed contract. changes post
                  `set`, never reload the embed. -->
-            <StackPanel x:Name="Embed343OptionsBar" Grid.Row="2"
-                        Orientation="Horizontal" Visibility="Collapsed"
-                        Margin="0,0,0,8" VerticalAlignment="Center">
-                <TextBlock Text="reactivity" VerticalAlignment="Center"
+            <WrapPanel x:Name="Embed343OptionsBar" Grid.Row="2"
+                        Visibility="Collapsed"
+                        Margin="0,0,0,6" VerticalAlignment="Center">
+                <TextBlock Text="reactivity" Margin="0,0,0,6" VerticalAlignment="Center"
                            Style="{StaticResource MutedText}" />
                 <ComboBox x:Name="ReactivityBox" Width="110"
-                          Margin="6,0,0,0"
+                          Margin="6,0,0,6"
                           Style="{StaticResource DarkComboBox}"
                           SelectionChanged="ReactivityBox_Changed" />
-                <TextBlock Text="sensitivity" Margin="12,0,0,0"
+                <TextBlock Text="sensitivity" Margin="12,0,0,6"
                            VerticalAlignment="Center"
                            Style="{StaticResource MutedText}" />
                 <Slider x:Name="SensitivitySlider" Width="110"
-                        Margin="6,0,0,0" VerticalAlignment="Center"
+                        Margin="6,0,0,6" VerticalAlignment="Center"
                         Minimum="0.05" Maximum="2.5" Value="0.6"
                         Style="{StaticResource DarkSlider}"
                         ValueChanged="SensitivitySlider_Changed" />
                 <TextBlock x:Name="SensitivityText" Text="0.60x"
-                           Margin="6,0,0,0" VerticalAlignment="Center"
+                           Margin="6,0,0,6" VerticalAlignment="Center"
                            Style="{StaticResource MutedText}" />
                 <CheckBox x:Name="AutoVjCheck" Content="autovj"
-                          Margin="12,0,0,0" VerticalAlignment="Center"
+                          Margin="12,0,0,6" VerticalAlignment="Center"
                           Style="{StaticResource ToggleChip}"
                           Checked="AutoVjCheck_Changed"
                           Unchecked="AutoVjCheck_Changed" />
-                <TextBlock Text="mouse" Margin="12,0,0,0"
+                <TextBlock Text="mouse" Margin="12,0,0,6"
                            VerticalAlignment="Center"
                            Style="{StaticResource MutedText}" />
                 <ComboBox x:Name="MouseBox" Width="120"
-                          Margin="6,0,0,0"
+                          Margin="6,0,0,6"
                           Style="{StaticResource DarkComboBox}"
                           SelectionChanged="MouseBox_Changed" />
-                <Button Content="burst" Margin="12,0,0,0"
+                <Button Content="burst" Margin="12,0,0,6"
                         ToolTip="trigger a glitch burst"
                         Style="{StaticResource ChipButton}"
                         Click="Burst343_Click" />
-                <Button Content="browser" Margin="6,0,0,0"
+                <Button Content="browser" Margin="6,0,0,6"
                         ToolTip="open the embed in the default browser"
                         Style="{StaticResource ChipButton}"
                         Click="Open343_Click" />
-            </StackPanel>
+            </WrapPanel>
 
             <TextBlock x:Name="StatusText" Grid.Row="3"
-                       Style="{StaticResource MutedText}"
+                       Style="{StaticResource MutedText}" TextWrapping="Wrap"
                        Text="post-eq analysis from the daemon · f11 fullscreen · esc close" />
         </Grid>
     </Border>
