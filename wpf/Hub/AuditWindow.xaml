@@ -96,7 +96,7 @@
                 <Button Content="copy selected" Margin="0,0,6,6"
                         Style="{StaticResource ChipButton}"
                         Click="CopySelectedBtn_Click" />
-                <Button Content="refresh history" Margin="0,0,6,6"
+                <Button x:Name="RefreshBtn" Content="refresh history" Margin="0,0,6,6"
                         ToolTip="re-read audit-list from the daemon"
                         Style="{StaticResource ChipButton}"
                         Click="RefreshBtn_Click" />

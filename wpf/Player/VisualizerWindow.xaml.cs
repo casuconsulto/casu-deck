@@ -80,8 +80,10 @@ namespace LaplayaWpf.Windows
                     Tag = m,
                     Margin = new Thickness(4, 0, 0, 0),
                     Style = (Style)FindResource("ChipButton"),
-                    ToolTip = "visualizer: " + m,
                 };
+                ShortcutTooltip.Apply(btn, "visualizer: " + m,
+                    m == "panel" ? "viz" : "viz-" + m,
+                    _services.Binds);
                 btn.Click += (_, _) => SetMode(m);
                 ModePanel.Children.Add(btn);
             }
@@ -120,6 +122,8 @@ namespace LaplayaWpf.Windows
             _surface.SpectrumMode = SpectrumDisplay.Normalize(
                 _services.Config.SpectrumMode);
             UpdateSpectrumModeBtn();
+            ShortcutTooltip.ApplyText(FullscreenBtn,
+                "fullscreen", "f11");
             InitEmbedOptionControls();
             SetMode(Mode);
         }

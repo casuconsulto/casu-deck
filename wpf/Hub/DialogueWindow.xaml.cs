@@ -101,9 +101,12 @@ namespace LaplayaWpf.Windows
                     },
                 };
             }
+            ShortcutTooltip.ApplyText(SubmitBtn, "send answer",
+                "ctrl+enter");
             _fields = new FieldControls(renderFields,
                 RefreshSubmitState,
                 bigDecision: dialogue.IsApproval,
+                binds: _services.Binds,
                 decisionPicked: decision =>
                 {
                     // approval yes/no are the whole answer:

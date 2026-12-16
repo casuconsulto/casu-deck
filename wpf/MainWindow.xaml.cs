@@ -384,15 +384,17 @@ namespace LaplayaWpf
                     {
                         ShuffleToggle.IsChecked = s.Shuffle;
                         ShuffleToggle.Content = s.Shuffle ? "shuffle on" : "shuffle";
-                        ShuffleToggle.ToolTip = "shuffle " +
-                            (s.Shuffle ? "on" : "off");
+                        ShortcutTooltip.Apply(ShuffleToggle,
+                            "shuffle " + (s.Shuffle ? "on" : "off"),
+                            "shuffle", _binds);
                     }
                     if (_repeatGate.AcceptStatus(s.Repeat, DateTime.Now))
                     {
                         RepeatToggle.IsChecked = s.Repeat != "off";
                         RepeatToggle.Content = s.Repeat == "off"
                             ? "repeat" : "repeat·" + s.Repeat;
-                        RepeatToggle.ToolTip = "repeat " + s.Repeat;
+                        ShortcutTooltip.Apply(RepeatToggle,
+                            "repeat " + s.Repeat, "repeat", _binds);
                     }
                 }
             }
@@ -546,8 +548,9 @@ namespace LaplayaWpf
             // exist yet, whatever event path got here
             if (_services == null || VolumeSlider == null) return;
             _volumeGate.NoteLocal(level, DateTime.Now);
-            VolumeSlider.ToolTip = "volume " +
-                Math.Round(level * 100) + "%";
+            ShortcutTooltip.ApplyActions(VolumeSlider,
+                "volume " + Math.Round(level * 100) + "%",
+                _binds, "volume-up", "volume-down");
             if (_volumeSendInFlight)
             {
                 _volumePending = level;
@@ -1365,12 +1368,38 @@ namespace LaplayaWpf
             _logsWindow.Activate();
         }
 
+        // hover: label left, registry shortcut right-aligned
+        // (oz dec 16 2026). re-applied on every rebind.
+        private void ApplyBarTooltips()
+        {
+            void T(FrameworkElement el, string label,
+                string action) =>
+                ShortcutTooltip.Apply(el, label, action, _binds);
+            T(PrevBtn, "previous", "prev");
+            T(PlayBtn, "play / pause", "toggle");
+            T(NextBtn, "next", "next");
+            T(ShuffleToggle, "shuffle", "shuffle");
+            T(RepeatToggle, "repeat", "repeat");
+            T(MuteToggle, "mute", "mute");
+            T(FindBtn, "search tracks", "search");
+            T(LibBtn, "library browser", "library");
+            T(ListBtn, "queue slideout; playlists live in lib",
+                "queue");
+            T(EqBtn, "equalizer", "eq");
+            T(OptionsBtn, "options", "options");
+            T(HideBtn, "hide bar", "bar");
+            ShortcutTooltip.ApplyActions(VolumeSlider, "volume",
+                _binds, "volume-up", "volume-down");
+        }
+
         public async Task<string> RebindHotkeysAsync()
         {
             var cfg = await _services.Ini.LoadAsync();
             var resolved = Registry
                 .ResolveBinds(cfg.KeybindOverrides);
             _binds = resolved.Binds;
+            _services.Binds = _binds;
+            ApplyBarTooltips();
             foreach (var error in resolved.Errors)
                 _services.Log.Write(error);
             _hotkeyFailures = _hotkeys?.RegisterAll(_binds,

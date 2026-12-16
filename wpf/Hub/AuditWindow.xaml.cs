@@ -48,6 +48,9 @@ namespace LaplayaWpf.Windows
             InitializeComponent();
             WindowDrag.Attach(this);
             _services = services;
+            ShortcutTooltip.Apply(RefreshBtn,
+                "re-read audit-list from the daemon", "audit",
+                _services.Binds);
             _openDialogue = openDialogue;
             _openView = openView;
             Header.MouseLeftButtonDown += (_, e) =>

@@ -31,6 +31,31 @@ namespace Laplaya.Core.Hub
         public int Score { get; set; }
     }
 
+    // hover tooltip shortcut text (oz dec 16 2026): derived
+    // from the resolved registry binds, same join the palette
+    // uses -- overrides included, aliases joined, unbound = "".
+    // surfaces render label left, this right-aligned.
+    public static class ShortcutDisplay
+    {
+        public static string ForAction(
+            IReadOnlyList<KeybindDef>? binds, string action)
+        {
+            if (binds == null || action == "") return "";
+            return string.Join(" / ", binds
+                .Where(b => string.Equals(b.Action, action,
+                    StringComparison.OrdinalIgnoreCase) &&
+                    b.Display != "")
+                .Select(b => b.Display));
+        }
+
+        public static string ForActions(
+            IReadOnlyList<KeybindDef>? binds,
+            params string[] actions) =>
+            string.Join(" / ", actions
+                .Select(a => ForAction(binds, a))
+                .Where(d => d != ""));
+    }
+
     public sealed class CommandRegistry
     {
         private readonly List<CommandDef> _commands =

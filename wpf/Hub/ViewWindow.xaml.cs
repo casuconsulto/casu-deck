@@ -458,7 +458,8 @@ namespace LaplayaWpf.Windows
             var panel = new StackPanel();
             if (block.FieldDef == null) return panel;
             var controls = new FieldControls(
-                new[] { block.FieldDef }, () => { });
+                new[] { block.FieldDef }, () => { },
+                binds: _services.Binds);
             _fieldControls.Add(controls);
             panel.Children.Add(controls.Root);
             var submit = new Button

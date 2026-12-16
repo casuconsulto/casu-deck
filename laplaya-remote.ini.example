@@ -31,6 +31,10 @@
 ; appbar=0            ; 1 = full-height side strip reserving
 ;                       screen space (windows appbar; maximized
 ;                       windows stop at it). env LAPLAYA_APPBAR
+; spectrum_mode=silhouette ; silhouette | heat (FL-style
+;                       full-height color columns, red =
+;                       most energy, blue = least); eq
+;                       background + visualizer spectrum
 ; strip_width=88      ; vertical strip width, 64-240
 ; always_on_top=1
 ; fade=1              ; semi-transparent until hovered (sleek only)

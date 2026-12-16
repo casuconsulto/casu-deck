@@ -250,5 +250,30 @@ namespace Laplaya.Core.Tests
             Assert.Equal("ctrl+alt+c", resolved.Binds.Single(
                 b => b.Slug == "sem-palette").Display);
         }
+        [Fact]
+        public void ShortcutDisplayJoinsResolvedBinds()
+        {
+            // hover tooltips (oz dec 16 2026): right-aligned
+            // shortcut derived from resolved binds, aliases
+            // joined, unbound empty, overrides respected
+            var registry = CommandRegistry.Default();
+            var binds = registry.ResolveBinds(
+                new Dictionary<string, string>
+                {
+                    ["sem-search"] = "ctrl+alt+f",
+                }).Binds;
+            Assert.Equal("ctrl+alt+f",
+                ShortcutDisplay.ForAction(binds, "search"));
+            Assert.Contains(" / ",
+                ShortcutDisplay.ForAction(binds, "next"));
+            Assert.Equal("",
+                ShortcutDisplay.ForAction(binds, "no-such"));
+            Assert.Equal("",
+                ShortcutDisplay.ForAction(null, "next"));
+            Assert.Contains(" / ",
+                ShortcutDisplay.ForActions(binds,
+                    "volume-up", "volume-down"));
+        }
+
     }
 }

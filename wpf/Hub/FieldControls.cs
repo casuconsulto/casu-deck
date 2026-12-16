@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Laplaya.Core;
+using LaplayaWpf.Services;
 
 namespace LaplayaWpf.Windows
 {
@@ -19,6 +20,7 @@ namespace LaplayaWpf.Windows
         private readonly List<FieldUi> _fields = new List<FieldUi>();
         private readonly Action _onChanged;
         private readonly Action<string>? _decisionPicked;
+        private readonly IReadOnlyList<KeybindDef>? _binds;
 
         private abstract class FieldUi
         {
@@ -113,10 +115,12 @@ namespace LaplayaWpf.Windows
         // submit yes/no immediately.
         public FieldControls(IReadOnlyList<DialogueField> fields,
             Action onChanged, bool bigDecision = false,
-            Action<string>? decisionPicked = null)
+            Action<string>? decisionPicked = null,
+            IReadOnlyList<KeybindDef>? binds = null)
         {
             _onChanged = onChanged;
             _decisionPicked = decisionPicked;
+            _binds = binds;
             foreach (var field in fields)
             {
                 var ui = Build(field, bigDecision);
@@ -355,6 +359,14 @@ namespace LaplayaWpf.Windows
             ui.YesBtn = DecisionButton("yes", big);
             ui.NoBtn = DecisionButton("no", big);
             ui.OtherBtn = DecisionButton("other…", big);
+            // hover: label left, registry shortcut right
+            ShortcutTooltip.Apply(ui.YesBtn, "approve",
+                "approve-top", _binds);
+            ShortcutTooltip.Apply(ui.NoBtn, "veto",
+                "veto-top", _binds);
+            ShortcutTooltip.Apply(ui.OtherBtn,
+                "other: yes-and / no-instead",
+                "other-focus-top", _binds);
             ui.YesBtn.Click += (_, _) => Pick(ui, Dialogue.DecisionYes);
             ui.NoBtn.Click += (_, _) => Pick(ui, Dialogue.DecisionNo);
             ui.OtherBtn.Click += (_, _) =>

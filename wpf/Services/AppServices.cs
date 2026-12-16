@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Laplaya.Core;
+using System.Collections.Generic;
 using Laplaya.Core.Hub;
 
 namespace LaplayaWpf.Services
@@ -52,6 +53,12 @@ namespace LaplayaWpf.Services
         public EqState Eq { get; set; } = new EqState();
 
         public AppConfig Config => Ini.Current;
+
+        // resolved registry binds, set by the shell on every
+        // (re)bind; popup windows derive tooltip shortcuts
+        // from this so they never hardcode a chord
+        public IReadOnlyList<KeybindDef> Binds { get; set; } =
+            new List<KeybindDef>();
 
         public AppServices()
         {
