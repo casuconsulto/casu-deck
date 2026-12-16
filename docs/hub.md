@@ -67,6 +67,25 @@ says (github rename redirects; do it once, deliberately).
 until then, "laplaya" stays the product as shipped. no
 half-renames.
 
+amended, oz dec 16 2026 ~01:50-02:17 cst (relayed from
+the local-agent chat at his ask): reality outran the
+phase plan -- casu-deck is the project and the overall
+service/daemon, and the daemon and service rename to
+casu-deck; it is no longer just la.playa. `la.` is the
+module namespace prefix (`la.<module>`); la.playa is
+specifically the local-agent media player module and the
+default ui interface that always starts when casu-deck
+starts. for now la.playa is the hub; eventually a hub
+interface gets built up and la.playa is just part of
+that (oz phrased the end state as a question, not a
+commitment). "local agent" means the general casu
+consulto agent, not just an ai agent. rename sequencing
+is one migration with aliases during transition --
+binary, service name, config paths, mcp endpoint names,
+hub channel -- so chats' muscle memory does not break
+at once. discussion/spec first: no rename implementation
+until oz rules go. detail in "dec 16 rulings" below.
+
 ## module boundaries
 
 ### hub shell (wpf)
@@ -931,25 +950,174 @@ itself wire access, keybinds still resolve through hub
 conflict rules, and its functions gate like everyone
 else's. code-bearing modules remain compiled-in and
 ours; llm-built pieces are manifest-tier until a human
-promotes one into the repo.
+promotes one into the repo. superseded in part dec 16
+2026: code-bearing modules can also attach
+programmatically -- written/compiled, pulled down,
+launched -- under the manifest+hash approval shape in
+"dec 16 rulings" below. the no-arbitrary-code rule above
+still binds manifest-tier pieces; code modules are a
+separate, explicitly approved tier, not a loophole in
+the manifest dsl.
 
+
+## dec 16 rulings: identity, module attach, wizards
+
+oz, dec 16 2026 ~01:50-02:17 cst, in the local-agent
+chat, relayed here at his explicit ask. provenance
+matters in this section: identity and the wizard/
+approval split are oz rulings; the module-attach shape
+is tacitus's defended design, which oz has not overruled
+and has not yet ratified; the wizard mechanics are
+design direction built on oz's ruling. discussion/spec
+first -- nothing here authorizes implementation until
+oz rules go, rename included.
+
+context: local-agent phase 2b live-proven dec 16
+~00:49 cst (iphone passkey enrolled, phone-approved
+grant, delete to trash, outside refused); 2b.1 built
+same night (web push pwa, cooldown ladder, proposal
+re-post, enroll re-prompt, terminal qr, page errors),
+relay+approve deployed, agent v0.3.2-phase2b1 awaiting
+oz install.
+
+### identity: casu-deck is the service, la. is the namespace
+
+- casu-deck is the project and the overall
+  service/daemon. rename daemon and service to
+  casu-deck; it is no longer just la.playa.
+- `la.` is the module namespace prefix: `la.<module>`.
+  la.playa is specifically the local-agent media player
+  module -- `.playa` is not a generic suffix -- and the
+  default ui interface that always starts when casu-deck
+  starts. for now la.playa is the hub; eventually a hub
+  interface gets built up and la.playa is just part of
+  that (end state phrased by oz as a question).
+- "local agent" means the general casu consulto agent,
+  not just an ai agent.
+- rename sequencing: one migration with aliases during
+  transition -- binary, service name, config paths, mcp
+  endpoint names, hub channel -- so chats' muscle memory
+  (tool names, paths, endpoint urls) does not break all
+  at once. old names keep working through the transition
+  and are retired deliberately, not by drift. this pulls
+  phase 4 (identity) forward in intent; it does not
+  execute it. no rename implementation until oz rules go.
+
+### programmatic module attach
+
+oz: casu-deck must be able to attach new modules at
+will, including wiring in new functionality that is
+writing and compiling a new module, pulling it down,
+and launching it.
+
+tacitus's defended shape (not overruled, not ratified):
+
+- **module manifest first.** name, version, entry point,
+  declared capabilities -- tools, paths, network, ui
+  surfaces, commands -- source/build provenance, and
+  artifact hash. the manifest is the whole claim; what
+  is not declared is not granted.
+- **install is an approved act.** manifest+hash are shown
+  canonically and oz approves like a grant (phone
+  passkey works). the artifact must match the approved
+  hash or it does not launch. a rebuild is a new hash is
+  a new approval, unless a signer has been granted.
+- **launch is supervised.** spawn, health-check, restart
+  with backoff, kill on revoke. the module talks over
+  the hub channel with its declared identity; undeclared
+  capabilities are not granted and the deck enforces
+  that, it does not trust the module to self-limit.
+- **hot attach.** commands and ui manifest register at
+  runtime; palette and hub pick them up without restart.
+  detach is unregister + kill + audit, atomically enough
+  that no dead command stays reachable.
+- **local-agent is itself a module** -- the gated one.
+  modules wanting filesystem writes ask local-agent;
+  no module gets raw paths of its own. this is the same
+  gate as phase 2 grants, reached through the deck
+  instead of around it.
+
+this supersedes the earlier "code-bearing modules remain
+compiled-in" line for approved first-party modules. it
+does not create a third-party plugin surface: attach is
+an approved act by oz, per artifact, every time the
+artifact changes.
+
+### wizards in the ui-manifest dsl
+
+oz, explicit: the declarative ui-manifest dsl carries
+wizards and multistep input interactions -- not approval
+rendering (next subsection). design direction:
+
+- steps, fields, validation, and branching are data in
+  the manifest. the deck holds partial state, resumable
+  across interruption, with expiry on stale partials so
+  a half-finished wizard does not live forever.
+- submit happens once, as a structured payload, feeding
+  gated proposals or bidipoqo jobs. the wizard collects;
+  it does not execute.
+- no secret fields, ever. a wizard never asks for a
+  password, token, or key; secrets enter through their
+  own secure flows or not at all.
+- path fields are canonicalized against allow roots
+  before they can mean anything downstream.
+- branching is show-if plus repeat-over-list, not
+  turing-complete. real logic round-trips through a
+  bidipoqo job that returns a new manifest; the dsl
+  stays data.
+- first wizards: grant proposal builder, diagnose
+  triage, extension builder -- the last authors a module
+  manifest, install goes through approval (above), and
+  the deck renders the result.
+
+### approval rendering: the hard line
+
+the signing surface stays fixed, dumb, and canonical:
+the approve page renders scope from canonical bytes, and
+what oz signs is what was shown. deck cards, wizards,
+and notifications are declarative and custom -- they can
+explain, collect, and deep-link to approve, but they are
+never the thing signed in. a custom ui must never be
+able to show one scope and sign another; that is why
+the signing surface does not get the dsl.
+
+### bidipoqo realtime wake
+
+long-poll consumer chat/worker responding on spool
+arrival plus re-arm is near-realtime: the spool is
+durable, and the only latency gap is restart, until a
+supervisor re-arms the consumer. paird heartbeat/ensure
+ownership is still the open phase-2 question. the ssh
+ping from pair programming is the same pattern smaller:
+a dumb wake channel, payload in a durable place.
+local-agent self-built extensions/uis can submit
+bidipoqo jobs and ping tacitus through this -- wake is
+cheap and dumb, state is durable, nothing important
+rides the ping itself.
 
 ## non-goals
 
 - splitting into multiple apps/binaries. one install is
   the point; modules are codepaths, not products.
-- a plugin system for third parties. modules are ours,
-  compiled in, registered in code; manifests are
-  first-party data (llm-built pieces become first-party
-  only through the approval-gated install above), not
-  a third-party plugin format, and carry no arbitrary
-  code. bb's plugin lesson is direction, not
-  mechanism (see mcp-dialogues.md).
+- a plugin system for third parties. modules are ours:
+  compiled in, or attached programmatically through the
+  dec 16 manifest+hash approval shape (first-party,
+  per-artifact, oz-approved -- not a marketplace and not
+  self-installing). ui manifests are first-party data
+  (llm-built pieces become first-party only through the
+  approval-gated install above), not a third-party
+  plugin format, and carry no arbitrary code; code lives
+  in approved module artifacts, never in the dsl. bb's
+  plugin lesson is direction, not mechanism (see
+  mcp-dialogues.md).
 - moving server logic local. casu-mcp stays the server;
   the hub presents, gates, and audits.
-- renaming anything outside phase 4. the name is picked
-  (casu-deck); the rename still happens once, whole,
-  with aliases — no half-renames in the meantime.
+- renaming anything outside the identity migration.
+  the name is picked (casu-deck) and dec 16 oz ruled the
+  daemon/service take it, with `la.` as module namespace
+  and la.playa as default ui; the rename still happens
+  once, whole, with aliases -- no half-renames in the
+  meantime, and no implementation until oz rules go.
 
 ## open calls for oz
 
@@ -965,6 +1133,18 @@ promotes one into the repo.
    window as proof surface. next surface migration
    (cheatsheet vs options vs a dashboard tile) is oz's
    call.
+5. identity migration go/no-go (dec 16): rename daemon/
+   service/binary/config/endpoints to casu-deck with
+   transition aliases, per "dec 16 rulings". ruled in
+   intent, implementation waits on oz's go; sequencing
+   detail (which alias retires when) is part of that call.
+6. module attach shape ratification (dec 16): manifest+
+   hash approval, supervised launch, hot attach/detach,
+   local-agent as gated module. tacitus's defended shape,
+   not overruled, not ratified -- oz's call before any
+   build.
+7. paird heartbeat/ensure ownership for bidipoqo
+   realtime re-arm (phase-2 question, still open).
 
 ### built: mcp-triggered update/reload in place (oz dec 15 2026 ~17:07 cst)
 
