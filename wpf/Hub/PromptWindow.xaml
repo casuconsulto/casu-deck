@@ -2,21 +2,24 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="casu-deck prompt" Width="620"
-        SizeToContent="Height" MaxHeight="560"
+        SizeToContent="Height" MaxHeight="760"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanResizeWithGrip" MinWidth="560" MinHeight="140" Topmost="True" ShowInTaskbar="False"
         WindowStartupLocation="CenterScreen">
     <!-- shell only: the surface inside renders from
          manifests/hub-prompt.manifest.json through the hub
          manifest renderer and hot-reloads on edit (oz dec 15
-         2026). the error banner is hub-owned, non-modal:
-         an invalid edit keeps last good up and says why. -->
+         2026). the error banner and the dispatch panel
+         (status / reply / provenance, docs/prompt-harness.md)
+         are hub-owned: dynamic dispatch state is not
+         manifest data. -->
     <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
             BorderThickness="1" CornerRadius="12" Padding="16">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Border Grid.Row="0" x:Name="ErrorBanner" Visibility="Collapsed"
                     BorderBrush="{StaticResource Pink}" BorderThickness="1"
@@ -25,6 +28,50 @@
                            Style="{StaticResource BaseText}" />
             </Border>
             <ContentControl Grid.Row="1" x:Name="SurfaceHost" />
+            <StackPanel Grid.Row="2" Margin="0,10,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" x:Name="StatusText"
+                               TextWrapping="Wrap"
+                               Style="{StaticResource MutedText}" />
+                    <Button Grid.Column="1" x:Name="CancelButton"
+                            Content="cancel" Visibility="Collapsed"
+                            Style="{StaticResource ChipButton}"
+                            Click="CancelButton_Click" />
+                </Grid>
+                <StackPanel x:Name="ReplyPanel" Visibility="Collapsed"
+                            Margin="0,10,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" x:Name="ReplyTitle"
+                                   Style="{StaticResource HeadingText}" />
+                        <CheckBox Grid.Column="1" x:Name="CarryToggle"
+                                  Content="carry context next dispatch"
+                                  Style="{StaticResource DarkCheckBox}"
+                                  Margin="0,0,8,0"
+                                  ToolTip="stateless by default: off means the agent has never seen the prior exchange. on prepends the previous prompt+reply, marked as carried, and is recorded in the log." />
+                        <Button Grid.Column="2" x:Name="CopyButton"
+                                Content="copy reply"
+                                Style="{StaticResource ChipButton}"
+                                Click="CopyButton_Click" />
+                    </Grid>
+                    <TextBlock x:Name="ProvenanceText" TextWrapping="Wrap"
+                               Style="{StaticResource MutedText}"
+                               Margin="0,4,0,6" />
+                    <TextBox x:Name="ReplyText" IsReadOnly="True"
+                             TextWrapping="Wrap" AcceptsReturn="True"
+                             VerticalScrollBarVisibility="Auto"
+                             MaxHeight="240" MinHeight="60"
+                             Style="{StaticResource DarkTextBox}" />
+                </StackPanel>
+            </StackPanel>
         </Grid>
     </Border>
 </Window>

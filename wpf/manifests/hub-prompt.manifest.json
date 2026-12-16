@@ -4,7 +4,7 @@
       "action": "prompt",
       "description": "freeform prompt dispatch element",
       "id": "hub.prompt",
-      "keywords": "ask tacitus dispatch freeform prompt router",
+      "keywords": "ask harness agent dispatch freeform prompt router",
       "palette": true,
       "title": "prompt"
     },
@@ -61,7 +61,7 @@
           "multiline": true,
           "onSubmit": "hub.prompt.dispatch",
           "placeholder": "type anything",
-          "tooltip": "freeform prompt; ctrl+enter dispatches",
+          "tooltip": "freeform prompt; ctrl+enter dispatches to 343-harness (stateless, bootstrap assembled fresh)",
           "type": "field",
           "minLines": 2,
           "maxLines": 8
@@ -72,7 +72,7 @@
               "grow": true,
               "id": "hint",
               "role": "muted",
-              "text": "ctrl+enter dispatches to the prompt outbox; esc closes.",
+              "text": "ctrl+enter dispatches to 343-harness via the api host; prompt text leaves this machine. esc closes.",
               "type": "text"
             },
             {

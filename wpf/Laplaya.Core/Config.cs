@@ -97,6 +97,12 @@ namespace Laplaya.Core
         // [state] volume: initial volume before/without a
         // daemon snapshot (daemon reads the same key).
         public double Volume { get; set; } = 0.8;
+        // [prompt] dispatch -> 343-harness
+        // (docs/prompt-harness.md). invalid values do NOT
+        // fall back: Prompt.Error names them and dispatch
+        // disables; empty endpoint = outbox-only by choice.
+        public Hub.PromptConfig Prompt { get; set; } =
+            new Hub.PromptConfig();
         // invalid config values that fell back to defaults,
         // for the log (honest, never silent).
         public List<string> Warnings { get; set; } =
@@ -253,6 +259,10 @@ namespace Laplaya.Core
                     Hub.DoubleTapDetector.ClampWindowMs(dtMs);
 
             ResolveEndpointsAndKnobs(cfg, ini, env);
+            cfg.Prompt = Hub.PromptConfigResolver.Resolve(
+                ini, baseDir, env);
+            if (cfg.Prompt.Error != "")
+                cfg.Warnings.Add(cfg.Prompt.Error);
             return cfg;
         }
 

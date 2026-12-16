@@ -54,8 +54,187 @@ namespace Laplaya.Core.Hub
             !Open && Signature.Count > 0;
     }
 
+    // bash-semantics tab (oz dec 16 2026 ~16:28 cst, via
+    // la.irc chat): one candidate completes fully (glue
+    // placeholder / trailing space stays); multiple extend
+    // the token to the longest common prefix when that is
+    // longer than typed, popup stays listing candidates;
+    // prefix == typed leaves text unchanged, popup is the
+    // feedback; zero candidates does nothing. matching +
+    // prefix computation case-insensitive, inserted text
+    // uses candidate casing. arrow/enter/click accept is
+    // unchanged -- tab no longer accepts/cycles.
+    public enum SlashTabKind
+    {
+        None,     // zero candidates: text untouched
+        Complete, // single candidate applied (with glue)
+        Extend,   // multiple: token extended to the lcp
+        Show,     // multiple, lcp == typed: popup feedback
+        Advance,  // complete command -> first-arg glue
+    }
+
+    public sealed class SlashTabResult
+    {
+        public SlashTabKind Kind { get; set; } =
+            SlashTabKind.None;
+        // popup state to render after the tab
+        public SlashCompletion Completion { get; set; } =
+            new SlashCompletion();
+        public string Text { get; set; } = "";
+        public int SelStart { get; set; }
+        public int SelLen { get; set; }
+        public bool TextChanged { get; set; }
+    }
+
     public static class SlashComplete
     {
+        // longest common prefix, case-insensitive compare,
+        // first candidate's casing in the result
+        public static string LongestCommonPrefix(
+            IReadOnlyList<string> candidates)
+        {
+            if (candidates.Count == 0) return "";
+            var first = candidates[0];
+            int len = first.Length;
+            for (int i = 1; i < candidates.Count; i++)
+            {
+                var c = candidates[i];
+                int n = Math.Min(len, c.Length);
+                int j = 0;
+                while (j < n && char.ToLowerInvariant(first[j])
+                        == char.ToLowerInvariant(c[j]))
+                    j++;
+                len = j;
+                if (len == 0) break;
+            }
+            return first.Substring(0, len);
+        }
+
+        // one tab press, every context: slash command /
+        // channel / nick / choice arg, plain-message nick.
+        public static SlashTabResult TabComplete(string text,
+            int caret, IReadOnlyList<string> channels,
+            IReadOnlyList<string> nicks)
+        {
+            caret = Math.Clamp(caret, 0, text.Length);
+            var result = new SlashTabResult
+            {
+                Text = text,
+                SelStart = caret,
+            };
+            bool slash = text.StartsWith("/",
+                    StringComparison.Ordinal) &&
+                !text.StartsWith("//",
+                    StringComparison.Ordinal);
+            var completion = slash
+                ? Complete(text, caret, channels, nicks,
+                    explicitTab: true)
+                : PlainNick(text, caret, nicks);
+            result.Completion = completion;
+
+            if (completion.Items.Count == 1)
+            {
+                var item = completion.Items[0];
+                var (newText, sel, len) = slash
+                    ? Apply(text, completion, item)
+                    : ApplyPlainNick(text, completion, item);
+                result.Kind = SlashTabKind.Complete;
+                result.Text = newText;
+                result.SelStart = sel;
+                result.SelLen = len;
+                result.TextChanged = newText != text;
+                // popup after a full completion: signature
+                // follows the caret, offers close (same as
+                // enter/click accept)
+                result.Completion = slash
+                    ? Complete(newText, sel + len, channels,
+                        nicks, explicitTab: false)
+                    : new SlashCompletion();
+                if (slash)
+                {
+                    result.Completion.Items =
+                        new List<SlashItem>();
+                    result.Completion.Open = false;
+                }
+                return result;
+            }
+
+            if (completion.Items.Count > 1)
+            {
+                // typed = token text up to the caret; a
+                // selected glue placeholder counts as empty
+                int start = completion.ReplaceStart;
+                int end = completion.ReplaceEnd;
+                var token = text.Substring(start,
+                    Math.Max(0, end - start));
+                bool placeholder = token.Length >= 2 &&
+                    token[0] == '<' &&
+                    token[token.Length - 1] == '>';
+                var typed = placeholder ? ""
+                    : text.Substring(start,
+                        Math.Max(0,
+                            Math.Min(caret, end) - start));
+                var lcp = LongestCommonPrefix(completion
+                    .Items.Select(i => i.Insert).ToList());
+                bool extends = lcp.Length > typed.Length &&
+                    !string.Equals(lcp, typed,
+                        StringComparison.OrdinalIgnoreCase);
+                if (!extends)
+                {
+                    result.Kind = SlashTabKind.Show;
+                    return result;
+                }
+                var newText = text.Substring(0, start) + lcp +
+                    text.Substring(end);
+                result.Kind = SlashTabKind.Extend;
+                result.Text = newText;
+                result.SelStart = start + lcp.Length;
+                result.SelLen = 0;
+                result.TextChanged = true;
+                // popup stays, narrowed to the extended
+                // prefix, replace span follows the token
+                var narrowed = new SlashCompletion
+                {
+                    Open = true,
+                    Items = completion.Items.Where(i =>
+                        i.Insert.StartsWith(lcp,
+                            StringComparison
+                                .OrdinalIgnoreCase)).ToList(),
+                    ReplaceStart = start,
+                    ReplaceEnd = start + lcp.Length,
+                    Command = completion.Command,
+                    ActiveArg = completion.ActiveArg,
+                    Signature = completion.Signature,
+                };
+                result.Completion = narrowed;
+                return result;
+            }
+
+            // zero candidates: complete command advances to
+            // its first-arg placeholder (existing glue);
+            // anything else does nothing
+            if (slash)
+            {
+                var adv = ApplyAdvance(text, caret);
+                if (adv != null)
+                {
+                    result.Kind = SlashTabKind.Advance;
+                    result.Text = adv.Value.Text;
+                    result.SelStart = adv.Value.SelStart;
+                    result.SelLen = adv.Value.SelLen;
+                    result.TextChanged = true;
+                    result.Completion = Complete(
+                        adv.Value.Text,
+                        adv.Value.SelStart + adv.Value.SelLen,
+                        channels, nicks, explicitTab: false);
+                    result.Completion.Items =
+                        new List<SlashItem>();
+                    result.Completion.Open = false;
+                }
+            }
+            return result;
+        }
+
         private static SlashArg A(string name,
             SlashArgKind kind, bool req = true,
             params string[] choices) => new SlashArg

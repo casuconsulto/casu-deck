@@ -67,9 +67,14 @@ namespace LaplayaWpf.Services
             }
         }
 
+        // probe is expected to fail while the daemon
+        // restarts (update overlap): quiet, callers log
+        // state transitions, not every timeout (oz dec 16
+        // 2026 error-log triage).
         public async Task<bool> ProbeAsync(CancellationToken ct = default)
         {
-            var resp = await SendAsync(Protocol.ProbeVerb, null, ct).ConfigureAwait(false);
+            var resp = await SendAsync(Protocol.ProbeVerb, null, ct,
+                quiet: true).ConfigureAwait(false);
             return resp.Ok;
         }
     }

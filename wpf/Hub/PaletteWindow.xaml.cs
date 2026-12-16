@@ -22,7 +22,9 @@ namespace LaplayaWpf.Hub
         private readonly IReadOnlyList<KeybindDef> _binds;
         private readonly Action<string> _dispatch;
         private List<PaletteEntry> _entries = new List<PaletteEntry>();
-        private bool _everActivated;
+        private readonly TransientLifecycle _lifecycle =
+            new TransientLifecycle();
+        private bool _focusLogged;
         public Action<string>? LogSink { get; set; }
 
         public PaletteWindow(CommandRegistry registry,
@@ -40,26 +42,47 @@ namespace LaplayaWpf.Hub
             QueryBox.TextChanged += (_, _) => Refresh();
             QueryBox.PreviewKeyDown += QueryBox_PreviewKeyDown;
             Results.MouseDoubleClick += (_, _) => RunSelected();
+            Loaded += (_, _) => _lifecycle.MarkShown(
+                DateTimeOffset.Now);
             Loaded += (_, _) => { FocusQuery(); Refresh(); };
             ContentRendered += (_, _) => FocusQuery();
             Activated += (_, _) =>
             {
-                _everActivated = true;
+                _lifecycle.MarkActivated();
                 FocusQuery();
             };
+            Closing += (_, _) => _lifecycle.MarkClosing();
+            Closed += (_, _) => _lifecycle.MarkClosed();
             // transient surface (oz dec 16): click outside
             // dismisses via deactivation, click not eaten;
             // owned child windows keep it alive
             Deactivated += (_, _) =>
             {
-                if (_everActivated && OwnedWindows.Count == 0)
-                    Close();
+                // settled + activated only; never during
+                // closing/opening transient (oz dec 16
+                // 2026 prompt lifecycle race, same shape)
+                if (_lifecycle.ShouldDismissOnDeactivate(
+                        DateTimeOffset.Now,
+                        OwnedWindows.Count))
+                    TryClose();
             };
         }
 
-        public void FocusQuery() =>
-            TransientFocus.Ensure(this, QueryBox, LogSink,
+        public bool TryClose()
+        {
+            if (!_lifecycle.TryBeginClose()) return false;
+            Close();
+            return true;
+        }
+
+        public void FocusQuery()
+        {
+            if (!_lifecycle.CanShow) return;
+            var log = _focusLogged ? null : LogSink;
+            _focusLogged = true;
+            TransientFocus.Ensure(this, QueryBox, log,
                 "palette");
+        }
 
         private void Refresh()
         {
@@ -112,7 +135,7 @@ namespace LaplayaWpf.Hub
             switch (e.Key)
             {
                 case Key.Escape:
-                    Close();
+                    TryClose();
                     e.Handled = true;
                     break;
                 case Key.Enter:
@@ -144,11 +167,11 @@ namespace LaplayaWpf.Hub
             int i = Results.SelectedIndex;
             if (i < 0 || i >= _entries.Count) return;
             string action = _entries[i].Command.Action;
-            Close();
+            TryClose();
             _dispatch(action);
         }
 
         private void CloseBtn_Click(object sender, RoutedEventArgs e) =>
-            Close();
+            TryClose();
     }
 }

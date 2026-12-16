@@ -130,19 +130,37 @@ namespace Laplaya.Core
         {
             Directory.CreateDirectory(cacheDir);
             var path = Path.Combine(cacheDir, FileName);
-            var tmp = path + "." + state.Pid + ".tmp";
-            File.WriteAllText(tmp, state.ToJson());
-            for (int i = 0; ; i++)
+            // unique tmp per write (pid+guid): update
+            // overlap runs two shells briefly and a shared
+            // pid tmp locked (oz dec 16 2026 16:15/16:39).
+            var tmp = path + "." + state.Pid + "." +
+                Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(tmp, state.ToJson());
+                for (int i = 0; ; i++)
+                {
+                    try
+                    {
+                        File.Move(tmp, path, overwrite: true);
+                        return path;
+                    }
+                    catch (Exception ex) when (
+                        (ex is IOException ||
+                         ex is UnauthorizedAccessException)
+                        && i < 25)
+                    {
+                        Thread.Sleep(20);
+                    }
+                }
+            }
+            finally
             {
                 try
                 {
-                    File.Move(tmp, path, overwrite: true);
-                    return path;
+                    if (File.Exists(tmp)) File.Delete(tmp);
                 }
-                catch (IOException) when (i < 10)
-                {
-                    Thread.Sleep(20);
-                }
+                catch { /* orphan tmp is harmless */ }
             }
         }
     }

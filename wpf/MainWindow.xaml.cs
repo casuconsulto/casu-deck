@@ -53,6 +53,7 @@ namespace LaplayaWpf
         private readonly DateTimeOffset _shellStartedAt =
             DateTimeOffset.Now;
         private DateTime _lastShellStateWrite = DateTime.MinValue;
+        private bool _shellStateWriteFailed;
         private string _anchor = AnchorMath.Default;
         private bool _appbar;
         private AppBarService? _appBar;
@@ -1302,7 +1303,7 @@ namespace LaplayaWpf
         {
             if (_palette != null)
             {
-                _palette.Close();
+                _palette.TryClose();
                 _palette = null;
                 return;
             }
@@ -1311,22 +1312,27 @@ namespace LaplayaWpf
                 action => _ = Guard(
                     () => DispatchActionAsync(action)));
             Windows.WindowPin.Attach(_palette,
-                _services.Ini, "palette");
+                _services.Ini, "palette",
+                reserveSpace: true);
             _palette.LogSink = m => _services.Log.Write(m);
             _palette.Closed += (_, _) => _palette = null;
             _palette.Show();
             _palette.FocusQuery();
         }
 
-        // freeform prompt element (oz dec 15 2026): win+alt.
-        // interim dispatch appends to the prompt outbox jsonl
-        // beside the ini and flashes; routed dispatch is
-        // planned in docs/hub.md (palette freeform fallback).
+        // freeform prompt element (oz dec 15 2026):
+        // double-alt. dispatch is stateless cold dispatch
+        // to 343-harness via the api host
+        // (docs/prompt-harness.md, oz go dec 16 2026);
+        // endpoint empty reverts to outbox-only, failures
+        // fall back to the outbox when configured.
+        private PromptDispatchService? _promptDispatch;
+
         public void TogglePrompt()
         {
             if (_prompt != null)
             {
-                _prompt.Close();
+                _prompt.TryClose();
                 _prompt = null;
                 return;
             }
@@ -1338,33 +1344,15 @@ namespace LaplayaWpf
                         _services.Ini.IniPath) ?? _services.ExeDir,
                     _services.Config.ManifestDirRaw);
             }
-            _prompt = new PromptWindow(_manifests, text =>
-            {
-                try
-                {
-                    var dir = System.IO.Path.GetDirectoryName(
-                        _services.Ini.IniPath) ?? ".";
-                    var path = System.IO.Path.Combine(dir,
-                        "casu-deck-prompt-outbox.jsonl");
-                    var line = "{\"ts\":\"" +
-                        DateTime.UtcNow.ToString("o") +
-                        "\",\"source\":\"prompt-window\",\"text\":" +
-                        System.Text.Json.JsonSerializer.Serialize(text) +
-                        "}\n";
-                    System.IO.File.AppendAllText(path, line);
-                    _services.Log.Write("prompt dispatched to outbox (" +
-                        text.Length + " chars)");
-                    ShowError("prompt queued to outbox");
-                }
-                catch (Exception ex)
-                {
-                    _services.Log.Error("prompt dispatch", ex);
-                    ShowError("prompt dispatch failed: " + ex.Message);
-                }
-            }, action => _ = Guard(
-                () => DispatchActionAsync(action)));
+            _promptDispatch ??= new PromptDispatchService(
+                _services.Ini, _services.Log);
+            _prompt = new PromptWindow(_manifests,
+                _promptDispatch,
+                action => _ = Guard(
+                    () => DispatchActionAsync(action)));
             Windows.WindowPin.Attach(_prompt,
-                _services.Ini, "prompt");
+                _services.Ini, "prompt",
+                reserveSpace: true);
             _prompt.LogSink = m => _services.Log.Write(m);
             _prompt.Closed += (_, _) => _prompt = null;
             _prompt.Show();
@@ -1538,10 +1526,23 @@ namespace LaplayaWpf
                 };
                 _ = Task.Run(() =>
                 {
-                    try { ShellState.WriteAtomic(cacheDir, state); }
+                    try
+                    {
+                        ShellState.WriteAtomic(cacheDir, state);
+                        _shellStateWriteFailed = false;
+                    }
                     catch (Exception ex)
                     {
-                        _services.Log.Error("shell state write", ex);
+                        // log once per failure run, not an
+                        // error toast every minute (update
+                        // overlap tmp lock, oz dec 16 2026)
+                        if (!_shellStateWriteFailed)
+                        {
+                            _shellStateWriteFailed = true;
+                            _services.Log.Write(
+                                "shell state write failed " +
+                                "(will retry): " + ex.Message);
+                        }
                     }
                 });
             }

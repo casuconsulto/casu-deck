@@ -1505,43 +1505,39 @@ namespace LaplayaWpf.Windows
             RenderSlashPopup();
         }
 
-        // tab with popup closed: explicit completion --
-        // slash arg offers / signature / advance past a
-        // complete command / plain-message nick (tab-only)
+        // tab: bash semantics (oz dec 16 2026 ~16:28 cst),
+        // every context (slash command/channel/nick/
+        // choice, plain-message nick): one candidate
+        // completes fully with glue, multiple extend to
+        // the longest common prefix with the popup staying
+        // up, prefix == typed leaves text and shows the
+        // popup, zero does nothing. tab never accepts the
+        // highlighted row and never leaves the composer;
+        // arrow/enter/click accept is unchanged.
         private bool TryTabComplete()
         {
-            if (Composer.Text.StartsWith("/"))
-            {
-                var adv = SlashComplete.ApplyAdvance(
-                    Composer.Text, Composer.CaretIndex);
-                UpdateSlashPopup(explicitTab: true);
-                if (_slashOpen) return true;
-                if (adv != null)
-                {
-                    ApplyCompletionText(adv.Value.Text,
-                        adv.Value.SelStart, adv.Value.SelLen);
-                    UpdateSlashPopup(explicitTab: true);
-                    // placeholder selected: offers for it
-                    // are one more tab away, signature now
-                    _slashOpen = false;
-                    _sigVisible = _completion != null &&
-                        _completion.Signature.Count > 0;
-                    RenderSlashPopup();
-                }
-                return true; // tab never leaves composer
-            }
-            var plain = SlashComplete.PlainNick(
+            var tab = SlashComplete.TabComplete(
                 Composer.Text, Composer.CaretIndex,
-                CompletionNicks());
-            if (plain.Open)
+                CompletionChannels(), CompletionNicks());
+            _slashDismissedFor = null;
+            if (tab.TextChanged)
             {
-                _completion = plain;
-                _slashItems = plain.Items;
-                _slashOpen = true;
-                _sigVisible = false;
-                _slashIndex = 0;
-                RenderSlashPopup();
+                _mentionNick = null;
+                ApplyCompletionText(tab.Text, tab.SelStart,
+                    tab.SelLen);
             }
+            _completion = tab.Completion;
+            _slashItems = tab.Completion.Items;
+            _slashOpen = tab.Completion.Open &&
+                _slashItems.Count > 0;
+            _sigVisible =
+                tab.Completion.Signature.Count > 0 &&
+                (_slashOpen ||
+                 tab.Kind == SlashTabKind.Advance ||
+                 tab.Kind == SlashTabKind.Complete ||
+                 tab.Kind == SlashTabKind.None);
+            _slashIndex = 0;
+            RenderSlashPopup();
             return true;
         }
 
@@ -1571,10 +1567,11 @@ namespace LaplayaWpf.Windows
                     e.Handled = true;
                     return;
                 }
-                if ((e.Key == Key.Enter &&
-                     Keyboard.Modifiers !=
-                         ModifierKeys.Shift) ||
-                    e.Key == Key.Tab)
+                // enter accepts the highlighted row; tab
+                // does not (bash semantics below, oz dec 16
+                // 2026 ~16:28 cst)
+                if (e.Key == Key.Enter &&
+                    Keyboard.Modifiers != ModifierKeys.Shift)
                 {
                     AcceptSlashItem(_slashItems[_slashIndex]);
                     e.Handled = true;
@@ -1598,11 +1595,12 @@ namespace LaplayaWpf.Windows
                 e.Handled = true;
                 return;
             }
-            // tab: explicit completion (slash args /
-            // signature / plain nick); never focus-traverses
-            // out of the composer
+            // tab: bash completion (single completes,
+            // multiple extend to lcp, zero nothing);
+            // never focus-traverses out of the composer
             if (e.Key == Key.Tab &&
-                Keyboard.Modifiers == ModifierKeys.None)
+                (Keyboard.Modifiers == ModifierKeys.None ||
+                 Keyboard.Modifiers == ModifierKeys.Shift))
             {
                 TryTabComplete();
                 e.Handled = true;

@@ -55,10 +55,28 @@ namespace LaplayaWpf.Services
         public static bool Ensure(Window window, TextBox? box,
             Action<string>? log = null, string what = "transient")
         {
-            if (!window.IsVisible) window.Show();
+            try
+            {
+                if (!window.IsVisible) window.Show();
+            }
+            catch (InvalidOperationException)
+            {
+                // closing/closed instance: never reshow it
+                // (oz dec 16 2026 lifecycle race); toggle
+                // recreates fresh
+                return false;
+            }
             bool ok = Attempt(window, box);
-            if (ok) return true;
-            int[] delaysMs = { 0, 50, 150, 400, 900 };
+            if (ok)
+            {
+                log?.Invoke(what + ": focus acquired " +
+                    "(active=" + window.IsActive +
+                    ", boxFocused=" +
+                    (box?.IsKeyboardFocused.ToString()
+                        ?? "n/a") + ")");
+                return true;
+            }
+            int[] delaysMs = { 0, 50, 150, 400, 900, 1600 };
             foreach (var delay in delaysMs)
             {
                 var timer = new DispatcherTimer
@@ -69,7 +87,17 @@ namespace LaplayaWpf.Services
                 {
                     timer.Stop();
                     if (!window.IsVisible) return;
-                    if (Attempt(window, box)) return;
+                    if (Attempt(window, box))
+                    {
+                        log?.Invoke(what +
+                            ": focus acquired on retry " +
+                            delay + "ms (active=" +
+                            window.IsActive +
+                            ", boxFocused=" +
+                            (box?.IsKeyboardFocused
+                                .ToString() ?? "n/a") + ")");
+                        return;
+                    }
                     if (delay == delaysMs[delaysMs.Length - 1])
                         log?.Invoke(what + ": foreground focus " +
                             "still not acquired (active=" +
@@ -93,10 +121,24 @@ namespace LaplayaWpf.Services
                     ForceForeground(window);
                 if (box != null)
                 {
-                    FocusManager.SetFocusedElement(window, box);
-                    box.Focus();
+                    // box must be loaded+visible in the
+                    // tree: focusing an unloaded box (second
+                    // open, manifest re-render race -- oz
+                    // dec 16 16:40 boxFocused=False with
+                    // active=True) silently no-ops; the
+                    // retry ladder waits it out instead.
+                    if (!box.IsLoaded || !box.IsVisible ||
+                        !box.IsEnabled)
+                        return false;
+                    // keyboard focus on the element itself,
+                    // logical focus in its own focus scope;
+                    // window-active alone is not focus.
                     Keyboard.Focus(box);
-                    box.CaretIndex = box.Text.Length;
+                    box.Focus();
+                    FocusManager.SetFocusedElement(
+                        FocusManager.GetFocusScope(box), box);
+                    if (box.IsKeyboardFocused)
+                        box.CaretIndex = box.Text.Length;
                 }
                 return window.IsActive &&
                     (box == null || box.IsKeyboardFocused);

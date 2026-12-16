@@ -26,16 +26,27 @@ namespace LaplayaWpf.Windows
             public string Key = "";
             public IniStore? Ini;
             public Button? Button;
+            public bool ReserveSpace;
         }
 
         private static readonly Dictionary<Window, Entry>
             Entries = new Dictionary<Window, Entry>();
 
+        // reserveSpace: transient chrome (prompt/palette)
+        // whose header close label sits top-right -- the
+        // pin gets its own layout column instead of
+        // overlaying the label (oz dec 16 2026: pin glyph
+        // rendered over "close (esc)").
         public static void Attach(Window window, IniStore? ini,
-            string key, bool defaultPinned = true)
+            string key, bool defaultPinned = true,
+            bool reserveSpace = false)
         {
             if (Entries.ContainsKey(window)) return;
-            var entry = new Entry { Key = key, Ini = ini };
+            var entry = new Entry
+            {
+                Key = key, Ini = ini,
+                ReserveSpace = reserveSpace,
+            };
             Entries[window] = entry;
             window.Topmost = defaultPinned;
             window.Loaded += (_, _) => InjectButton(window,
@@ -125,8 +136,13 @@ namespace LaplayaWpf.Windows
                 HorizontalAlignment =
                     HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Top,
-                // sit left of the usual close × in headers
-                Margin = new Thickness(0, 2, 52, 0),
+                // reserved-space windows: pin owns the
+                // top-right corner, content shrinks left
+                // of it. overlay windows: sit left of the
+                // usual close x in headers.
+                Margin = entry.ReserveSpace
+                    ? new Thickness(0, 2, 4, 0)
+                    : new Thickness(0, 2, 52, 0),
                 Cursor = System.Windows.Input.Cursors.Hand,
             };
             try
@@ -149,6 +165,12 @@ namespace LaplayaWpf.Windows
             else if (window.Content is Grid gg)
                 grid = gg;
             if (grid == null) return;
+            if (entry.ReserveSpace)
+            {
+                var m = grid.Margin;
+                grid.Margin = new Thickness(m.Left, m.Top,
+                    m.Right + 62, m.Bottom);
+            }
             Grid.SetRowSpan(button,
                 Math.Max(1, grid.RowDefinitions.Count));
             Grid.SetColumnSpan(button,

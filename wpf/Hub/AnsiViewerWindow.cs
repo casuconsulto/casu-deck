@@ -40,6 +40,7 @@ namespace LaplayaWpf.Windows
         private readonly TextBlock _pre;
         private readonly ScrollViewer _scroll;
         private readonly List<string> _lines;
+        private bool _closing;
 
         public AnsiViewerWindow(IEnumerable<string> lines,
             double fontCap = AnsiViewerSize.FontCap,
@@ -178,6 +179,7 @@ namespace LaplayaWpf.Windows
                 }
             };
             Open.Add(this);
+            Closing += (_, _) => _closing = true;
             Closed += (_, _) => Open.Remove(this);
             Deactivated += (_, _) =>
             {
@@ -199,7 +201,7 @@ namespace LaplayaWpf.Windows
                         break;
                     }
                     foreach (var v in Open.ToList())
-                        v.Close();
+                        if (!v._closing) v.Close();
                 }), System.Windows.Threading
                     .DispatcherPriority.Background);
             };
