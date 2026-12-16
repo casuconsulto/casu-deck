@@ -50,6 +50,11 @@
 ; search default ctrl+alt+win+f; kill player ctrl+alt+win+x.
 ; ctrl+win+enter/kpenter is windows narrator: never registered,
 ; saved binds for it are stripped on load.
+; double-tap binds: double-<key> or ctrl+double-<key>
+; (router-prompt default is double-alt). passive hook,
+; keys never suppressed.
+; double_tap_ms=350   ; release->second-press window,
+;                       ; 150-1000, env LAPLAYA_DOUBLE_TAP_MS
 [state]
 ; volume=0.8
 

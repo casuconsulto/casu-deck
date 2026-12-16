@@ -101,7 +101,7 @@ no wpf deps, so linux runners work too).
 | ctrl+win+kp- | daemon status |
 | ctrl+alt+/ | keybinds cheat sheet |
 | ctrl+alt+win+/ / ctrl+alt+win+c | command palette / router |
-| win+alt | prompt (freeform dispatch) |
+| double-alt | prompt (freeform dispatch; double-tap alt) |
 | ctrl+win+kp8 | queue / playlists |
 | ctrl+win+kp9 | settings / options |
 | ctrl+alt+win+space / left / right | play-pause / prev / next |
@@ -116,7 +116,11 @@ overrides: ini `[keybinds] <slug>=<spec>` (slugs next, previous,
 toggle, stop, shuffle, repeat, mute, bar, daemon,
 keybinds, queue, options, sem-* incl. sem-search/sem-kill), human
 format (`ctrl+win+kp6`) or legacy ahk
-format (`^#Numpad6`). editable in options, re-registered live.
+format (`^#Numpad6`). double-tap binds are a general
+type: `double-<key>` or `ctrl+double-<key>`, observed
+by a passive keyboard hook (keys never suppressed),
+window `[keybinds] double_tap_ms` (default 350).
+editable in options, re-registered live.
 the cheat sheet renders from the same table that registers the
 hotkeys, so it cannot drift.
 

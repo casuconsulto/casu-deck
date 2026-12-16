@@ -436,7 +436,7 @@ named as the manifest model's smallest surface. built:
   coupling, unknown type/state path, duplicate/reserved
   ids, caps, last-good swap, foreign identity, state by
   id, registry regeneration) in ci; wpf + xaml compile
-  clean. owed oz device check: tray update, win+alt,
+  clean. owed oz device check: tray update, double-alt prompt,
   edit the manifest (override dir or beside exe), watch
   the surface change with text preserved; break it, watch
   last good + banner; fix it, watch it clear.
@@ -697,14 +697,46 @@ below). win+p returns to windows untouched.
 win+space does not work on oz's machine** (the shell
 wins input-language switching), **so the palette/router
 default is `ctrl+alt+win+/`**; win+alt prompt stands.
+**superseded oz dec 16 2026 ~00:47 cst: prompt is
+`double-alt`** -- "why is the freeform prompt win+alt
+and that's it? can we do something like double tapping
+alt... double tapping keys is a cool way of doing
+things". double-tap is a general bind type, not a
+prompt special case: spec `double-<key>` bare
+(`double-alt`, `double-ctrl`, `double-f`) or with a
+held set (`ctrl+double-f`), parseable anywhere a chord
+is (settings rows, ini overrides, palette/cheat-sheet
+display derive from the same registry). a tap is
+down+up with no other key pressed in between (alt+f
+chord use never counts) and the held set present;
+second press within the window fires, on the press,
+not the release. window is `[keybinds] double_tap_ms`
+(env `LAPLAYA_DOUBLE_TAP_MS`, default 350, clamp
+150-1000), editable in options beside the binds.
+double-tap binds cannot RegisterHotKey, so they ride a
+**passive** `WH_KEYBOARD_LL` hook: observe-only, every
+event passed through untouched, nothing suppressed or
+swallowed, injected events ignored, hook installed
+only while a double-tap bind is resolved. that is a
+different thing from the dec 15 declined hook, which
+would have swallowed win+p/win+space before the shell.
+conflicts are named, never silent: duplicate
+double-tap specs keep the first and drop+name the
+rest; a chord overlapping a double-tap (ctrl+f beside
+ctrl+double-f) is kept with a "both will fire" note.
+hook install failure is a named hotkey failure like
+any registration refusal, visible in options/logs and
+hub_diagnostics. saved `router-prompt=win+alt`
+overrides keep their exact meaning.
 built: `router-palette` (`ctrl+alt+win+/`) and
-`router-prompt` (`win+alt`) default binds beside the
+`router-prompt` (`double-alt`) default binds beside the
 `ctrl+alt+win+c` palette bind. saved ini overrides keep
 their exact meaning across default changes -- an
 explicit `router-palette=win+p` stays win+p; settings
 save drops overrides equal to the default, so a machine
 that never rebound the palette picks up
-`ctrl+alt+win+/` with no ini migration. win+alt is a modifier-only chord:
+`ctrl+alt+win+/` with no ini migration, and likewise
+picks up double-alt. win+alt (override) is a modifier-only chord:
 RegisterHotKey takes modifiers + one virtual key, so
 the bind is held-set win + terminal VK_MENU, expanded
 at registration to every press order (win-then-alt,
@@ -718,7 +750,7 @@ options/logs, known-combo note from
 low-level keyboard hook swallowing either chord before
 the shell is explicitly declined (oz ~18:06 cst), not
 merely non-default. proof is on oz's machine: tray
-update, ctrl+alt+win+/ palette / win+alt prompt,
+update, ctrl+alt+win+/ palette / double-alt prompt,
 surfaces or named failures.
 
 ### prompt element + dispatch from the palette (planning)
@@ -726,8 +758,9 @@ surfaces or named failures.
 oz, dec 15 2026 ~17:01 cst: the prompt is a freeform
 element interface, and dispatching a prompt from the
 palette is part of the plan. chord reassigned ~18:06
-cst: win+alt (palette/router is ctrl+alt+win+/ since
-~19:27 cst; win+space did not work).
+cst: double-alt since dec 16 2026 ~00:47 cst
+(palette/router is ctrl+alt+win+/ since ~19:27 cst;
+win+space did not work, win+alt was awkward).
 
 built now: `hub.prompt` registry command + prompt
 window (freeform multiline field, ctrl+enter
