@@ -12,12 +12,31 @@ namespace LaplayaWpf.Windows
 {
     // ansi art popout (oz dec 16 2026, web art viewer
     // parity): just the block, black ground, exact lines,
-    // colored runs, fit-to-width with a floor so wide
-    // blocks scroll sideways instead of shrinking to
-    // illegibility; tall blocks scroll vertically. esc /
-    // × closes. copy-raw copies the plain text.
+    // colored runs. window matched to the size of the
+    // art (oz dec 16 15:14 cst): dimensions + font from
+    // core AnsiViewerSize -- small art small window, wide
+    // art font scales down (floor 8, then sideways
+    // scroll), tall art caps at 95% work area and
+    // scrolls vertically. sized once at open; manual
+    // resize is oz's and is not fought within a viewing,
+    // next popout re-matches its own art. esc / ×
+    // closes. copy-raw copies the plain text.
+    //
+    // multiple viewers coexist (oz dec 16 15:15 cst):
+    // opening another art never closes/replaces existing
+    // ones, new ones cascade offset. clicking outside
+    // closes them EXCEPT clicks in the la.irc chat panel
+    // (that's how more get opened) or in another viewer.
+    // rule: deactivation to anything that is neither a
+    // viewer nor the irc panel closes ALL open viewers --
+    // they're transients. esc closes the focused viewer,
+    // × its own. alt+left-drag anywhere moves a viewer.
     public sealed class AnsiViewerWindow : Window
     {
+        private static readonly List<AnsiViewerWindow>
+            Open = new List<AnsiViewerWindow>();
+        private static int _cascade;
+
         private readonly TextBlock _pre;
         private readonly ScrollViewer _scroll;
         private readonly List<string> _lines;
@@ -25,24 +44,43 @@ namespace LaplayaWpf.Windows
         public AnsiViewerWindow(IEnumerable<string> lines)
         {
             _lines = IrcFormat.SanitizeArtLines(lines);
+            var work = SystemParameters.WorkArea;
+            var size = AnsiViewerSize.Compute(
+                _lines, work.Width, work.Height);
             Title = "ansi art";
-            Width = 900;
-            Height = 640;
-            MinWidth = 420;
-            MinHeight = 300;
+            Width = size.Width;
+            Height = size.Height;
+            MinWidth = AnsiViewerSize.MinWidth;
+            MinHeight = AnsiViewerSize.MinHeight;
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
             Background = Brushes.Transparent;
             ResizeMode = ResizeMode.CanResizeWithGrip;
             Topmost = true;
             ShowInTaskbar = false;
+            // centered, cascaded so coexisting viewers
+            // don't stack exactly; clamped on screen
             WindowStartupLocation =
-                WindowStartupLocation.CenterScreen;
+                WindowStartupLocation.Manual;
+            int step = (_cascade++ % 8) * 28;
+            Left = Math.Max(work.Left, Math.Min(
+                work.Left + (work.Width - Width) / 2 + step,
+                work.Right - Width));
+            Top = Math.Max(work.Top, Math.Min(
+                work.Top + (work.Height - Height) / 2 + step,
+                work.Bottom - Height));
 
             _pre = new TextBlock
             {
                 FontFamily = (FontFamily)FindResource(
                     "FontMono"),
+                FontSize = size.FontSize,
+                // line height pinned to the core sizing
+                // math so matched height is exact
+                LineHeight = size.FontSize *
+                    AnsiViewerSize.LineRatio,
+                LineStackingStrategy =
+                    LineStackingStrategy.BlockLineHeight,
                 Foreground = Brushes.White,
                 Background = Brushes.Black,
                 Padding = new Thickness(12),
@@ -125,22 +163,45 @@ namespace LaplayaWpf.Windows
                     e.Handled = true;
                 }
             };
-            Loaded += (_, _) => FitToWidth();
-            SizeChanged += (_, _) => FitToWidth();
-        }
-
-        // web fitArtViewer: font size from widest visible
-        // line, cap 20, floor 8 (then sideways scroll)
-        private void FitToWidth()
-        {
-            if (_lines.Count == 0) return;
-            int cols = Math.Max(1, _lines.Max(
-                IrcFormat.VisibleColumns));
-            double avail = Math.Max(120,
-                Math.Min(ActualWidth - 24, 1100) - 32);
-            double ratio = 0.6; // consolas advance ~0.55-0.6em
-            double fitted = avail / (cols * ratio);
-            _pre.FontSize = Math.Max(8, Math.Min(20, fitted));
+            // alt+left-drag anywhere moves the viewer;
+            // plain click focuses/selects as before
+            PreviewMouseLeftButtonDown += (_, e) =>
+            {
+                if ((Keyboard.Modifiers &
+                     ModifierKeys.Alt) != 0)
+                {
+                    e.Handled = true;
+                    DragMove();
+                }
+            };
+            Open.Add(this);
+            Closed += (_, _) => Open.Remove(this);
+            Deactivated += (_, _) =>
+            {
+                // let the newly-clicked window activate
+                // first, then judge where focus went:
+                // viewer or irc chat panel = stay open,
+                // anything else (other app, desktop,
+                // other deck surface) = close all
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (Open.Count == 0) return;
+                    foreach (Window w in
+                             Application.Current.Windows)
+                    {
+                        if (!w.IsActive) continue;
+                        if (w is AnsiViewerWindow ||
+                            w is IrcWindow)
+                            return;
+                        break;
+                    }
+                    foreach (var v in Open.ToList())
+                        v.Close();
+                }), System.Windows.Threading
+                    .DispatcherPriority.Background);
+            };
+            // no SizeChanged refit: sizing happens once
+            // at open (above), manual resize stands
         }
     }
 
