@@ -44,7 +44,16 @@ namespace LaplayaWpf.Windows
         private bool _embedFailed;
         private bool _embedInitStarted;
         private bool _embedOptionsLoaded;
-        private bool _applyingEmbedOptions;
+        // starts true: the sensitivity slider's xaml Value
+        // fires ValueChanged during InitializeComponent,
+        // before the controls after it in the options bar
+        // (SensitivityText/AutoVjCheck/MouseBox) exist --
+        // EmbedOptionsChanged dereferenced them and every
+        // visualizer keybind died with an NRE (oz dec 15
+        // 2026). InitEmbedOptionControls clears it once the
+        // whole tree is built, same _loading pattern as
+        // EqWindow/OptionsWindow.
+        private bool _applyingEmbedOptions = true;
         private readonly DispatcherTimer _embedPersistTimer =
             new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
 
@@ -254,8 +263,9 @@ window.addEventListener('message', function (e) {
             finally { _applyingEmbedOptions = false; }
         }
 
-        private static void SelectCombo(ComboBox box, string tag)
+        private static void SelectCombo(ComboBox? box, string tag)
         {
+            if (box == null) return;
             foreach (var item in box.Items)
                 if (item is ComboBoxItem c && (string)c.Tag == tag)
                 {
@@ -264,9 +274,9 @@ window.addEventListener('message', function (e) {
                 }
         }
 
-        private static string ComboTag(ComboBox box, string fallback) =>
-            box.SelectedItem is ComboBoxItem c
-                ? (string)c.Tag : fallback;
+        private static string ComboTag(ComboBox? box, string fallback) =>
+            box?.SelectedItem is ComboBoxItem c && c.Tag is string tag
+                ? tag : fallback;
 
         private async Task EnsureEmbedAsync()
         {
@@ -396,7 +406,7 @@ window.addEventListener('message', function (e) {
 
         private void PostEmbedMessage(string json)
         {
-            if (!_embedReady || Embed343View.CoreWebView2 == null)
+            if (!_embedReady || Embed343View?.CoreWebView2 == null)
                 return;
             try
             {
@@ -416,7 +426,13 @@ window.addEventListener('message', function (e) {
 
         private void EmbedOptionsChanged()
         {
-            if (_applyingEmbedOptions) return;
+            // belt and braces beside _applyingEmbedOptions:
+            // xaml change events can fire mid-InitializeComponent
+            // while later named controls are still null
+            if (_applyingEmbedOptions || ReactivityBox == null ||
+                SensitivitySlider == null || SensitivityText == null ||
+                AutoVjCheck == null || MouseBox == null)
+                return;
             _embedOptions = new Embed343Options
             {
                 Reactivity = ComboTag(ReactivityBox, "pulse"),
