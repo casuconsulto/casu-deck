@@ -19,18 +19,30 @@ namespace Laplaya.Wpf.Tests
             WpfTestHost.Run(() =>
             {
                 var box = new TextBox { Text = "hello" };
-                var window = new Window
+                // app implicit Window style icon pack-uri
+                // resolves against the entry assembly, which
+                // is the test host here -- lift it for this
+                // construction, restore after
+                var resources = Application.Current.Resources;
+                var windowStyle = resources[typeof(Window)];
+                resources.Remove(typeof(Window));
+                Window window;
+                try
                 {
-                    Content = box,
-                    Width = 300,
-                    Height = 120,
-                    ShowInTaskbar = false,
-                    Topmost = true,
-                    // app style icon pack-uri does not
-                    // resolve in the test host assembly;
-                    // empty style keeps it unevaluated
-                    Style = new Style(typeof(Window)),
-                };
+                    window = new Window
+                    {
+                        Content = box,
+                        Width = 300,
+                        Height = 120,
+                        ShowInTaskbar = false,
+                        Topmost = true,
+                    };
+                }
+                finally
+                {
+                    if (windowStyle != null)
+                        resources[typeof(Window)] = windowStyle;
+                }
                 try
                 {
                     bool ok = TransientFocus.Ensure(window,
