@@ -20,6 +20,9 @@ namespace LaplayaWpf.Windows
         private readonly List<FieldUi> _fields = new List<FieldUi>();
         private readonly Action _onChanged;
         private readonly Action<string>? _decisionPicked;
+        // other-text keyboard focus in/out (approval timer
+        // pause while oz is mid-decision, oz dec 16 2026)
+        public event Action<bool>? OtherFocusChanged;
         private readonly IReadOnlyList<KeybindDef>? _binds;
 
         private abstract class FieldUi
@@ -411,6 +414,10 @@ namespace LaplayaWpf.Windows
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             };
             ui.OtherBox.TextChanged += (_, _) => _onChanged();
+            ui.OtherBox.GotKeyboardFocus += (_, _) =>
+                OtherFocusChanged?.Invoke(true);
+            ui.OtherBox.LostKeyboardFocus += (_, _) =>
+                OtherFocusChanged?.Invoke(false);
             ui.OtherPanel.Children.Add(ui.OtherBox);
             panel.Children.Add(ui.OtherPanel);
             ui.Refresh();

@@ -23,7 +23,7 @@ namespace Laplaya.Core.Tests
                 "repeat", "mute", "volume-up", "volume-down",
                 "search", "queue", "library", "pond", "eq",
                 "options", "logs", "approve-top", "veto-top",
-                "other-focus-top", "audit", "bar", "cheatsheet",
+                "other-focus-top", "audit", "approvals", "bar", "cheatsheet",
                 "daemon", "kill", "palette", "prompt",
                 "viz", "viz-spectrum", "viz-scope",
                 "viz-spectrogram", "viz-waveform", "viz-mixer",

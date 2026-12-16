@@ -1,0 +1,238 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using Laplaya.Core;
+using Laplaya.Core.Hub;
+using Xunit;
+
+namespace Laplaya.Core.Tests
+{
+    // approvals queue + visible-only keybind guard (oz dec 16
+    // 2026): y/n/u act only on an approval visible on screen,
+    // never a hidden queue head, snoozed card, or off-viewport
+    // entry; no visible target is a no-op, never fall-through.
+    public class ApprovalsQueueTests
+    {
+        private static PendingDialogue Approval(string id,
+            string policy = "veto:120") => new PendingDialogue
+            {
+                Id = id,
+                Kind = PendingDialogue.KindApproval,
+                Cmd = "hub-update",
+                Title = "mcp request: hub-update",
+                ApprovalClass = "hub.update",
+                Policy = policy,
+                ExpiresAt = DateTimeOffset.Now.AddSeconds(90),
+            };
+
+        private static PendingDialogue DialogueEntry(string id) =>
+            new PendingDialogue
+            {
+                Id = id,
+                Kind = PendingDialogue.KindDialogue,
+                Title = "a question",
+            };
+
+        [Fact]
+        public void HiddenQueueHeadIsNeverTarget()
+        {
+            var pending = new List<PendingDialogue>
+                { Approval("a1"), Approval("a2") };
+            // queue closed, no card: nothing visible
+            Assert.Null(ApprovalsQueue.VisibleApprovalTarget(
+                pending, new ApprovalVisibility()));
+            // queue open but nothing selected: visible rows
+            // alone do not pick a target
+            Assert.Null(ApprovalsQueue.VisibleApprovalTarget(
+                pending, new ApprovalVisibility
+                {
+                    QueueVisible = true,
+                    QueueVisibleIds =
+                        new HashSet<string> { "a1", "a2" },
+                }));
+        }
+
+        [Fact]
+        public void SelectedInViewportIsTarget()
+        {
+            var pending = new List<PendingDialogue>
+                { Approval("a1"), Approval("a2") };
+            var target = ApprovalsQueue.VisibleApprovalTarget(
+                pending, new ApprovalVisibility
+                {
+                    QueueVisible = true,
+                    QueueSelectedId = "a2",
+                    QueueVisibleIds =
+                        new HashSet<string> { "a1", "a2" },
+                });
+            Assert.Equal("a2", target?.Id);
+        }
+
+        [Fact]
+        public void SelectedOffViewportIsNotTarget()
+        {
+            var pending = new List<PendingDialogue>
+                { Approval("a1"), Approval("a2") };
+            // a2 selected but scrolled out of the viewport;
+            // a1 visible but unselected: no-op, no fall-through
+            Assert.Null(ApprovalsQueue.VisibleApprovalTarget(
+                pending, new ApprovalVisibility
+                {
+                    QueueVisible = true,
+                    QueueSelectedId = "a2",
+                    QueueVisibleIds =
+                        new HashSet<string> { "a1" },
+                }));
+        }
+
+        [Fact]
+        public void VisibleCardIsTargetHiddenCardIsNot()
+        {
+            var pending = new List<PendingDialogue>
+                { Approval("a1") };
+            Assert.Equal("a1",
+                ApprovalsQueue.VisibleApprovalTarget(pending,
+                    new ApprovalVisibility
+                    { CardVisibleId = "a1" })?.Id);
+            // snoozed/hidden card reports no visible id
+            Assert.Null(ApprovalsQueue.VisibleApprovalTarget(
+                pending, new ApprovalVisibility
+                { CardVisibleId = "" }));
+        }
+
+        [Fact]
+        public void QueueSelectionWinsOverCard()
+        {
+            var pending = new List<PendingDialogue>
+                { Approval("a1"), Approval("a2") };
+            var target = ApprovalsQueue.VisibleApprovalTarget(
+                pending, new ApprovalVisibility
+                {
+                    QueueVisible = true,
+                    QueueSelectedId = "a2",
+                    QueueVisibleIds =
+                        new HashSet<string> { "a2" },
+                    CardVisibleId = "a1",
+                });
+            Assert.Equal("a2", target?.Id);
+        }
+
+        [Fact]
+        public void VisibleDialogueIsNeverBlindAnswered()
+        {
+            var pending = new List<PendingDialogue>
+                { DialogueEntry("d1"), Approval("a1") };
+            var vis = new ApprovalVisibility
+            {
+                QueueVisible = true,
+                QueueSelectedId = "d1",
+                QueueVisibleIds = new HashSet<string> { "d1" },
+            };
+            Assert.Equal("d1", ApprovalsQueue.VisibleTarget(
+                pending, vis)?.Id);
+            Assert.Null(ApprovalsQueue.VisibleApprovalTarget(
+                pending, vis));
+        }
+
+        [Fact]
+        public void StaleVisibleIdResolvesToNull()
+        {
+            var pending = new List<PendingDialogue>
+                { Approval("a1") };
+            Assert.Null(ApprovalsQueue.VisibleApprovalTarget(
+                pending, new ApprovalVisibility
+                {
+                    QueueVisible = true,
+                    QueueSelectedId = "gone",
+                    QueueVisibleIds =
+                        new HashSet<string> { "gone" },
+                }));
+        }
+
+        [Fact]
+        public void CountdownSaysWhatSilenceDoes()
+        {
+            var now = DateTimeOffset.Now;
+            var veto = Approval("a1");
+            veto.ExpiresAt = now.AddSeconds(107);
+            Assert.Equal(
+                "auto-approves in 1m 47s unless vetoed",
+                Dialogue.FormatApprovalCountdown(veto, now));
+            var ask = Approval("a2", "ask:180");
+            ask.ExpiresAt = now.AddSeconds(42);
+            Assert.Equal("expires in 42s · timeout denies",
+                Dialogue.FormatApprovalCountdown(ask, now));
+            var paused = Approval("a3");
+            paused.Paused = true;
+            paused.RemainingSecs = 65;
+            Assert.Equal(
+                "paused · 1m 05s left before auto-approve",
+                Dialogue.FormatApprovalCountdown(paused, now));
+        }
+
+        [Fact]
+        public void RowAndMetaCarryClassPolicyCountdown()
+        {
+            var now = DateTimeOffset.Now;
+            var d = Approval("a1");
+            d.ExpiresAt = now.AddSeconds(90);
+            d.CreatedAt = now;
+            var row = ApprovalsQueue.RowText(d, now);
+            Assert.Contains("hub.update", row);
+            Assert.Contains("veto:120", row);
+            Assert.Contains("auto-approves in", row);
+            var meta = ApprovalsQueue.DetailMeta(d, now);
+            Assert.Contains("class hub.update", meta);
+            Assert.Contains("policy veto:120", meta);
+            Assert.Contains("requested", meta);
+        }
+
+        [Fact]
+        public void PolicyFieldsParseFromStatus()
+        {
+            var json = "{\"pending_dialogues\":[{" +
+                "\"id\":\"a1\",\"kind\":\"approval\"," +
+                "\"cmd\":\"hub-update\",\"title\":\"t\"," +
+                "\"approval_class\":\"hub.update\"," +
+                "\"policy\":\"veto:120\",\"paused\":true," +
+                "\"remaining_secs\":77," +
+                "\"requested_at\":\"2026-12-16T08:00:00.000Z\"," +
+                "\"expires_at\":\"2026-12-16T08:02:00.000Z\"," +
+                "\"fields\":[]}]}";
+            using var doc = JsonDocument.Parse(json);
+            var parsed = Dialogue.ParsePending(doc.RootElement);
+            var d = Assert.Single(parsed);
+            Assert.Equal("hub.update", d.ApprovalClass);
+            Assert.Equal("veto:120", d.Policy);
+            Assert.True(d.IsVeto);
+            Assert.True(d.Paused);
+            Assert.Equal(77, d.RemainingSecs);
+        }
+
+        [Fact]
+        public void CountLabelAndPauseArgs()
+        {
+            Assert.Equal("", ApprovalsQueue.CountLabel(0));
+            Assert.Equal("1 approval pending",
+                ApprovalsQueue.CountLabel(1));
+            Assert.Equal("3 approvals pending",
+                ApprovalsQueue.CountLabel(3));
+            var args = Dialogue.BuildPauseArgs("a1", true);
+            Assert.Equal("a1", args["id"]?.GetValue<string>());
+            Assert.True(args["paused"]?.GetValue<bool>());
+        }
+
+        [Fact]
+        public void ApprovalsCommandAndBindRegistered()
+        {
+            var registry = CommandRegistry.Default();
+            Assert.Contains(registry.Commands,
+                c => c.Id == "hub.approvals" &&
+                     c.Action == "approvals");
+            var binds = Keybinds.Resolve(null).Binds;
+            Assert.Contains(binds, b =>
+                b.Action == "approvals" &&
+                b.Display == "ctrl+alt+win+s");
+        }
+    }
+}

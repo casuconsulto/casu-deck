@@ -1,0 +1,135 @@
+<Window x:Class="LaplayaWpf.Windows.ApprovalsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="casu-deck approvals" Width="920" Height="620"
+        MinWidth="720" MinHeight="480"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="CanResizeWithGrip" Topmost="True" ShowInTaskbar="False"
+        WindowStartupLocation="CenterScreen">
+    <!-- approvals queue (oz dec 16 2026): every pending
+         approval, canonical list + detail. countdowns say
+         what silence does; y/n/u keybinds act only on the
+         selected entry while it is visible in this viewport
+         (or on a visible card), never a hidden queue head. -->
+    <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
+            BorderThickness="1" CornerRadius="12" Padding="16">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" x:Name="Header" Background="Transparent">
+                <TextBlock Text="approvals queue — sign-offs waiting on you"
+                           Style="{StaticResource HeadingText}"
+                           TextWrapping="Wrap" Margin="0,0,180,0" />
+                <TextBlock x:Name="CountText" Style="{StaticResource MutedText}"
+                           HorizontalAlignment="Right" VerticalAlignment="Center"
+                           Margin="0,0,44,0" />
+                <Button Content="×" ToolTip="close (esc) — timers keep running"
+                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                        MinWidth="34" Style="{StaticResource ChipButton}"
+                        Click="CloseBtn_Click" />
+            </Grid>
+
+            <Grid Grid.Row="1" Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="320" MinWidth="260" />
+                    <ColumnDefinition Width="*" MinWidth="360" />
+                </Grid.ColumnDefinitions>
+
+                <Grid Grid.Column="0">
+                    <ListBox x:Name="QueueList"
+                             Style="{StaticResource DarkListBox}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="QueueList_SelectionChanged">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Text}"
+                                           FontFamily="{StaticResource FontMono}"
+                                           FontSize="11.5"
+                                           TextWrapping="Wrap" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="QueueEmpty"
+                               Text="no approvals pending"
+                               Style="{StaticResource MutedText}"
+                               TextWrapping="Wrap" Margin="4" />
+                </Grid>
+
+                <ScrollViewer Grid.Column="1" Margin="14,0,0,0"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="DetailPanel">
+                        <TextBlock x:Name="DetailTitle"
+                                   Style="{StaticResource HeadingText}"
+                                   FontSize="15" TextWrapping="Wrap" />
+                        <TextBlock x:Name="DetailMeta"
+                                   Style="{StaticResource MutedText}"
+                                   TextWrapping="Wrap" Margin="0,4,0,0" />
+                        <ContentControl x:Name="BodyHost" Margin="0,10,0,0" />
+                        <ContentControl x:Name="ArgsHost" Margin="0,8,0,0" />
+
+                        <WrapPanel Margin="0,14,0,0">
+                            <Button x:Name="YesBtn" Content="yes"
+                                    Margin="0,0,8,8" MinWidth="96"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Click="YesBtn_Click" />
+                            <Button x:Name="NoBtn" Content="no / veto"
+                                    Margin="0,0,8,8" MinWidth="96"
+                                    Style="{StaticResource ChipButton}"
+                                    Click="NoBtn_Click" />
+                            <Button x:Name="PauseBtn" Content="pause timer"
+                                    Margin="0,0,8,8"
+                                    ToolTip="hold the countdown while you decide; closing the queue does not pause it"
+                                    Style="{StaticResource ChipButton}"
+                                    Click="PauseBtn_Click" />
+                            <Button x:Name="CardBtn" Content="open card"
+                                    Margin="0,0,8,8"
+                                    Style="{StaticResource ChipButton}"
+                                    Click="CardBtn_Click" />
+                        </WrapPanel>
+
+                        <TextBlock Text="other — reply with text"
+                                   Style="{StaticResource MutedText}"
+                                   Margin="0,6,0,0" />
+                        <WrapPanel Margin="0,6,0,6">
+                            <Button x:Name="YesAndBtn" Content="yes, and:"
+                                    Margin="0,0,8,6"
+                                    Style="{StaticResource ChipButton}"
+                                    Click="YesAndBtn_Click" />
+                            <Button x:Name="NoInsteadBtn" Content="no, instead:"
+                                    Margin="0,0,8,6"
+                                    Style="{StaticResource ChipButton}"
+                                    Click="NoInsteadBtn_Click" />
+                        </WrapPanel>
+                        <TextBox x:Name="OtherBox"
+                                 Style="{StaticResource DarkTextBox}"
+                                 AcceptsReturn="True" TextWrapping="Wrap"
+                                 Height="72"
+                                 VerticalContentAlignment="Top"
+                                 VerticalScrollBarVisibility="Auto" />
+                        <WrapPanel Margin="0,8,0,0">
+                            <Button x:Name="OtherSubmitBtn"
+                                    Content="send other"
+                                    Margin="0,0,8,8"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Click="OtherSubmitBtn_Click" />
+                            <TextBlock x:Name="HintText"
+                                       Style="{StaticResource MutedText}"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,0,8" />
+                        </WrapPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+
+            <TextBlock Grid.Row="2" x:Name="StatusText"
+                       Style="{StaticResource MutedText}"
+                       TextWrapping="Wrap" Margin="0,10,0,0" />
+        </Grid>
+    </Border>
+</Window>

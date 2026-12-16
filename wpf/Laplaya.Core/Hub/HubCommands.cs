@@ -39,17 +39,25 @@ namespace Laplaya.Core.Hub
             C("logs", "logs",
                 "daemon + wpf merged live tail", "logs",
                 "debug tail"),
+            C("approvals", "approvals queue",
+                "pending approvals with class, policy, countdown",
+                "approvals", "sign-off queue veto approve pending"),
             C("audit", "mcp audit readout",
                 "pending cards, agent views, audit tail", "audit",
-                "approvals sign-off mcp audit trail"),
-            C("approve-top", "approve top mcp card",
-                "yes on the top pending approval card",
+                "mcp audit trail history"),
+            // action ids keep their historical names (binds in
+            // oz's ini point at them); semantics are visible-only
+            // since dec 16 2026 -- see ApprovalsQueue guard
+            C("approve-top", "approve visible mcp approval",
+                "yes on the approval visible on screen (queue " +
+                "selection or card); no-op when none is visible",
                 "approve-top", "yes sign-off"),
-            C("veto-top", "veto top mcp card",
-                "no on the top pending approval card", "veto-top",
-                "reject sign-off"),
-            C("other-focus-top", "other on top mcp card",
-                "focus the other-text field on the top card",
+            C("veto-top", "veto visible mcp approval",
+                "no on the approval visible on screen (queue " +
+                "selection or card); no-op when none is visible",
+                "veto-top", "reject sign-off"),
+            C("other-focus-top", "other on visible mcp approval",
+                "focus other-text on the approval visible on screen",
                 "other-focus-top", "yes and no but instead"),
             C("daemon", "daemon status",
                 "health, library, session readout", "daemon",

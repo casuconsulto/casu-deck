@@ -17,6 +17,7 @@ namespace LaplayaWpf.Services
 
         private readonly NotifyIcon _icon;
         private readonly ContextMenuStrip _menu;
+        private ToolStripMenuItem? _approvalsItem;
         private DateTime _lastBalloon = DateTime.MinValue;
 
         public sealed class Callbacks
@@ -32,6 +33,7 @@ namespace LaplayaWpf.Services
             public Action CheckUpdate { get; set; } = () => { };
             public Action Logs { get; set; } = () => { };
             public Action Audit { get; set; } = () => { };
+            public Action Approvals { get; set; } = () => { };
             public Action DaemonStart { get; set; } = () => { };
             public Action DaemonStop { get; set; } = () => { };
             public Action DaemonStatus { get; set; } = () => { };
@@ -76,6 +78,18 @@ namespace LaplayaWpf.Services
             Add("options", cb.Options);
             Add("check for updates", cb.CheckUpdate);
             Add("logs", cb.Logs);
+            _approvalsItem = new ToolStripMenuItem("approvals queue")
+            {
+                BackColor = Color.FromArgb(18, 18, 22),
+                ForeColor = Color.FromArgb(232, 232, 232),
+            };
+            _approvalsItem.Click += (_, _) =>
+            {
+                try { cb.Approvals(); }
+                catch (Exception ex)
+                { log.Error("tray menu approvals", ex); }
+            };
+            _menu.Items.Add(_approvalsItem);
             Add("mcp audit + views", cb.Audit);
             var appbarItem = new ToolStripMenuItem(
                 "appbar strip (reserve space)")
@@ -115,6 +129,25 @@ namespace LaplayaWpf.Services
                 try { cb.ToggleBar(); }
                 catch (Exception ex) { log.Error("tray double-click", ex); }
             };
+        }
+
+        // glanceable pending-approvals count (oz dec 16 2026):
+        // tray tooltip + menu label, no badge art needed
+        public void SetApprovalsCount(int count)
+        {
+            try
+            {
+                _icon.Text = count > 0
+                    ? "la.playa · " + count +
+                      (count == 1 ? " approval" : " approvals") +
+                      " pending"
+                    : "la.playa";
+                if (_approvalsItem != null)
+                    _approvalsItem.Text = count > 0
+                        ? "approvals queue (" + count + " pending)"
+                        : "approvals queue";
+            }
+            catch { }
         }
 
         public void ShowBalloon(string title, string text, bool error = false)

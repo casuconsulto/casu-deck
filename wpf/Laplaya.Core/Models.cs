@@ -219,6 +219,14 @@ namespace Laplaya.Core
             return fallback;
         }
 
+        internal static int GetInt(JsonElement o, string name, int fallback = 0)
+        {
+            if (o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number &&
+                v.TryGetInt32(out var n))
+                return n;
+            return fallback;
+        }
+
         internal static double Clamp01(double v) => Math.Min(1, Math.Max(0, v));
     }
 

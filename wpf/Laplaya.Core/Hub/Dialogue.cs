@@ -65,8 +65,19 @@ namespace Laplaya.Core
             new List<DialogueField>();
         public DateTimeOffset? CreatedAt { get; set; }
         public DateTimeOffset? ExpiresAt { get; set; }
+        // approval policy (oz dec 16 2026): daemon-assigned
+        // class + resolved policy wire form ("ask:180" |
+        // "veto:120"); paused = timer held while oz interacts,
+        // RemainingSecs the frozen remainder. older daemons
+        // send none of this: policy "" renders as plain ask.
+        public string ApprovalClass { get; set; } = "";
+        public string Policy { get; set; } = "";
+        public bool Paused { get; set; }
+        public int RemainingSecs { get; set; }
 
         public bool IsApproval => Kind == KindApproval;
+        public bool IsVeto => Policy.StartsWith("veto",
+            StringComparison.OrdinalIgnoreCase);
 
         public string DisplayTitle =>
             Title != "" ? Title
@@ -195,6 +206,7 @@ namespace Laplaya.Core
         public const string OtherNoInstead = "no-instead";
 
         public const string AnswerVerb = "dialogue-answer";
+        public const string PauseVerb = "dialogue-pause";
         public const string ListVerb = "dialogue-list";
         public const string AuditVerb = "audit-list";
 
@@ -252,6 +264,12 @@ namespace Laplaya.Core
                     : StatusSnapshot.GetString(item, "requested_at")),
                 ExpiresAt = ParseTime(
                     StatusSnapshot.GetString(item, "expires_at")),
+                ApprovalClass = StatusSnapshot.GetString(
+                    item, "approval_class"),
+                Policy = StatusSnapshot.GetString(item, "policy"),
+                Paused = StatusSnapshot.GetBool(item, "paused"),
+                RemainingSecs = StatusSnapshot.GetInt(
+                    item, "remaining_secs"),
             };
             if (item.TryGetProperty("args", out var args) &&
                 args.ValueKind != JsonValueKind.Null &&
@@ -672,6 +690,22 @@ namespace Laplaya.Core
                 ["limit"] = Math.Min(500, Math.Max(1, limit)),
             };
 
+        // dialogue-pause args: hold/release the approval
+        // timer while oz interacts (other-text focus). hiding
+        // the queue never sends this.
+        public static JsonObject BuildPauseArgs(string id,
+            bool paused) => new JsonObject
+            {
+                ["id"] = id,
+                ["paused"] = paused,
+            };
+
+        public static string FormatSpan(int secs)
+        {
+            if (secs < 60) return secs + "s";
+            return secs / 60 + "m " + (secs % 60).ToString("00") + "s";
+        }
+
         // "expires in 42s" / "expires in 4m 05s" / "expired" /
         // "" when the daemon sent no expiry
         public static string FormatCountdown(DateTimeOffset? expiresAt,
@@ -681,9 +715,30 @@ namespace Laplaya.Core
             var left = expiresAt.Value - now;
             if (left <= TimeSpan.Zero) return "expired";
             int secs = (int)Math.Ceiling(left.TotalSeconds);
-            if (secs < 60) return "expires in " + secs + "s";
-            return "expires in " + secs / 60 + "m " +
-                (secs % 60).ToString("00") + "s";
+            return "expires in " + FormatSpan(secs);
+        }
+
+        // the countdown as oz must read it wherever an
+        // approval is presented (queue row, detail, card):
+        // veto says what silence does, ask says expiry denies,
+        // paused says the timer is held and at what remainder.
+        public static string FormatApprovalCountdown(
+            PendingDialogue d, DateTimeOffset now)
+        {
+            if (d.Paused)
+                return "paused · " + FormatSpan(
+                    Math.Max(0, d.RemainingSecs)) + " left" +
+                    (d.IsVeto ? " before auto-approve" : "");
+            if (d.ExpiresAt == null) return "";
+            var left = d.ExpiresAt.Value - now;
+            if (left <= TimeSpan.Zero)
+                return d.IsVeto ? "auto-approving…" : "expired";
+            int secs = (int)Math.Ceiling(left.TotalSeconds);
+            return d.IsVeto
+                ? "auto-approves in " + FormatSpan(secs) +
+                  " unless vetoed"
+                : "expires in " + FormatSpan(secs) +
+                  " · timeout denies";
         }
     }
 

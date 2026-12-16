@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Laplaya.Core;
+using Laplaya.Core.Hub;
 using LaplayaWpf.Services;
 
 namespace LaplayaWpf.Windows
@@ -91,9 +92,12 @@ namespace LaplayaWpf.Windows
             var rows = pending.Select(d => new Row
             {
                 Id = d.Id,
-                Display = d.Kind + " · " + d.DisplayTitle +
-                    (d.Origin != "" ? " · from " + d.Origin : "") +
-                    CountdownSuffix(d.ExpiresAt, now),
+                Display = d.IsApproval
+                    ? "approval · " +
+                      ApprovalsQueue.RowText(d, now)
+                    : d.Kind + " · " + d.DisplayTitle +
+                      (d.Origin != "" ? " · from " + d.Origin : "") +
+                      CountdownSuffix(d.ExpiresAt, now),
             }).ToList();
             var signature = string.Join("\n",
                 rows.Select(r => r.Id + "|" + r.Display));

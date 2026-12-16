@@ -41,7 +41,8 @@ namespace LaplayaWpf.Windows
 
         public DialogueWindow(PendingDialogue dialogue, int queueCount,
             AppServices services,
-            IReadOnlyDictionary<string, FieldAnswer>? draft = null)
+            IReadOnlyDictionary<string, FieldAnswer>? draft = null,
+            Action<bool>? pauseChanged = null)
         {
             InitializeComponent();
             WindowDrag.Attach(this);
@@ -64,7 +65,13 @@ namespace LaplayaWpf.Windows
             var origin = dialogue.Origin != "" ? dialogue.Origin : "mcp";
             OriginText.Text = "from " + origin +
                 (dialogue.Cmd != "" ? " · " + dialogue.Cmd : "") +
-                " · nothing runs until you answer";
+                (dialogue.ApprovalClass != ""
+                    ? " · " + dialogue.ApprovalClass : "") +
+                (dialogue.Policy != ""
+                    ? " · policy " + dialogue.Policy : "") +
+                (dialogue.IsVeto
+                    ? " · silence auto-approves"
+                    : " · nothing runs until you answer");
             if (!dialogue.IsApproval)
                 OriginText.Text = "from " + origin +
                     " · answers go back to the agent";
@@ -116,6 +123,8 @@ namespace LaplayaWpf.Windows
                         decision != Dialogue.DecisionOther)
                         _ = SubmitAsync();
                 });
+            if (pauseChanged != null && dialogue.IsApproval)
+                _fields.OtherFocusChanged += pauseChanged;
             FieldsHost.Content = _fields.Root;
             _fields.Restore(draft);
             UpdateQueue(queueCount);
@@ -158,10 +167,14 @@ namespace LaplayaWpf.Windows
 
         private void UpdateCountdown()
         {
-            var text = Dialogue.FormatCountdown(
-                _dialogue.ExpiresAt, DateTimeOffset.Now);
+            var text = _dialogue.IsApproval
+                ? Dialogue.FormatApprovalCountdown(
+                    _dialogue, DateTimeOffset.Now)
+                : Dialogue.FormatCountdown(
+                    _dialogue.ExpiresAt, DateTimeOffset.Now);
             CountdownText.Text = text;
-            CountdownText.Foreground = text == "expired"
+            CountdownText.Foreground =
+                text == "expired" || text.StartsWith("auto-approv")
                 ? (Brush)FindResource("Pink")
                 : (Brush)FindResource("Muted");
         }

@@ -3,22 +3,29 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Laplaya.Core;
+using Laplaya.Core.Hub;
 using LaplayaWpf.Windows;
 
 namespace LaplayaWpf
 {
     // mcp dialogues/approvals + agent views + audit readout
-    // (oz dec 14 2026, docs/mcp-dialogues.md). the status poll
-    // is the only feed: pending_dialogues pop cards (oldest
-    // first, close = ~30s snooze), views update panels in
-    // place (present:true pops, pinned panels persist with
-    // ini layout), audit_tail feeds the readout window.
-    // keybinds: ctrl+alt+win+y/n/u act on the top card,
-    // ctrl+alt+win+a toggles the audit window.
+    // (oz dec 14 + dec 16 2026, docs/mcp-dialogues.md). the
+    // status poll is the only feed. approvals land in the
+    // approvals queue (canonical surface, ctrl+alt+win+s)
+    // and surface via toast + tray count without stealing
+    // focus; dialogues still pop cards (oldest first, close
+    // = ~30s snooze). views update panels in place
+    // (present:true pops, pinned panels persist with ini
+    // layout), audit_tail feeds the readout window.
+    // keybinds ctrl+alt+win+y/n/u act ONLY on an approval
+    // visible on screen (queue selection in viewport or its
+    // card) -- never a hidden queue head (oz dec 16, guard
+    // in core ApprovalsQueue). ctrl+alt+win+a toggles audit.
     public partial class MainWindow
     {
         private DialogueWindow? _dialogueCard;
         private AuditWindow? _auditWindow;
+        private ApprovalsWindow? _approvalsWindow;
         private readonly DialogueSnooze _snooze = new DialogueSnooze();
         private List<PendingDialogue> _pending =
             new List<PendingDialogue>();
@@ -127,13 +134,20 @@ namespace LaplayaWpf
                         " pending: " + d.DisplayTitle +
                         " (" + d.Id + ")");
                     ShowInfo(d.IsApproval
-                        ? "mcp approval: " + d.DisplayTitle +
-                          " (" + BindDisplay("approve-top") + "/" +
-                          BindDisplay("veto-top") + "/" +
-                          BindDisplay("other-focus-top") + ")"
+                        ? "mcp approval queued: " + d.DisplayTitle +
+                          " · " + Dialogue.FormatApprovalCountdown(
+                              d, DateTimeOffset.Now) +
+                          " (" + BindDisplay("approvals") +
+                          " for the queue)"
                         : "mcp dialogue: " + d.DisplayTitle);
                 }
             }
+
+            _tray?.SetApprovalsCount(ApprovalsQueue
+                .ApprovalsOnly(EffectivePending()).Count);
+            if (_approvalsWindow != null &&
+                _approvalsWindow.IsVisible)
+                _approvalsWindow.Update(EffectivePending());
 
             if (_dialogueCard != null)
             {
@@ -161,7 +175,12 @@ namespace LaplayaWpf
         {
             if (_dialogueCard != null) return;
             var effective = EffectivePending();
-            var next = _snooze.NextToShow(effective,
+            // approvals live in the queue and never auto-pop
+            // (focus theft); only dialogues pop cards. an
+            // approval card opens manually (queue/audit).
+            var dialogues = effective
+                .Where(d => !d.IsApproval).ToList();
+            var next = _snooze.NextToShow(dialogues,
                 DateTimeOffset.Now);
             if (next != null) ShowCard(next, effective.Count);
         }
@@ -170,7 +189,8 @@ namespace LaplayaWpf
         {
             _dialogueDrafts.TryGetValue(dialogue.Id, out var draft);
             var card = new DialogueWindow(dialogue, queueCount,
-                _services, draft);
+                _services, draft,
+                paused => SetApprovalPaused(dialogue.Id, paused));
             card.Answered += id =>
             {
                 _justAnswered.Add(id);
@@ -227,26 +247,76 @@ namespace LaplayaWpf
             ShowCard(dialogue, EffectivePending().Count);
         }
 
-        // ctrl+alt+win+y / n: answer the top approval card
-        // without touching the mouse. a dialogue on top is
-        // never blind-answered -- it pops instead.
-        private async Task AnswerTopCardAsync(string decision)
+        // ---- approvals queue (oz dec 16 2026) ----
+
+        public void ToggleApprovalsQueue()
         {
-            var top = EffectivePending().FirstOrDefault();
-            if (top == null)
+            if (_approvalsWindow != null &&
+                _approvalsWindow.IsVisible)
             {
-                ShowInfo("no mcp card pending");
+                _approvalsWindow.Close();
                 return;
             }
-            if (!top.IsApproval)
+            if (_approvalsWindow == null)
             {
-                ShowInfo("top mcp card is a dialogue -- " +
-                    "answer it in the card");
-                OpenDialogueCard(top.Id);
-                return;
+                _approvalsWindow = new ApprovalsWindow(
+                    _services,
+                    (d, decision, otherKind, text) =>
+                        AnswerApprovalAsync(d, decision,
+                            otherKind, text, via: "wpf"),
+                    SetApprovalPaused,
+                    OpenDialogueCard);
+                _approvalsWindow.Closed += (_, _) =>
+                    _approvalsWindow = null;
             }
+            _approvalsWindow.Update(EffectivePending());
+            _approvalsWindow.Show();
+            _approvalsWindow.Activate();
+        }
+
+        // what is honestly on screen right now, for the
+        // visible-only keybind guard (core ApprovalsQueue)
+        private ApprovalVisibility CurrentVisibility() =>
+            new ApprovalVisibility
+            {
+                QueueVisible = _approvalsWindow != null &&
+                    _approvalsWindow.QueueOnScreen,
+                QueueSelectedId =
+                    _approvalsWindow?.SelectedId ?? "",
+                QueueVisibleIds = _approvalsWindow != null
+                    ? new HashSet<string>(
+                        _approvalsWindow.VisibleIds)
+                    : new HashSet<string>(),
+                CardVisibleId = _dialogueCard != null &&
+                    _dialogueCard.IsVisible &&
+                    _dialogueCard.WindowState !=
+                        System.Windows.WindowState.Minimized
+                    ? _dialogueCard.DialogueId : "",
+            };
+
+        // interacting pauses the timer (other-text focus in
+        // queue/card); hiding surfaces never calls this
+        private void SetApprovalPaused(string id, bool paused)
+        {
+            _ = Guard(async () =>
+            {
+                var error = await _services.SendAsync(
+                    Dialogue.PauseVerb,
+                    Dialogue.BuildPauseArgs(id, paused),
+                    ensureDaemon: false);
+                if (error != "")
+                    _services.Log.Write(
+                        "dialogue-pause failed (" + id + "): " +
+                        error);
+            });
+        }
+
+        private async Task AnswerApprovalAsync(
+            PendingDialogue target, string decision,
+            string? otherKind, string? text, string via)
+        {
             var args = Dialogue.BuildApprovalAnswerArgs(
-                top, decision, via: "keybind");
+                target, decision, otherKind, text, via: via);
             var error = await _services.SendAsync(
                 Dialogue.AnswerVerb, args, ensureDaemon: false);
             if (error != "")
@@ -255,35 +325,82 @@ namespace LaplayaWpf
                 return;
             }
             _services.Log.Write("mcp approval " +
-                (decision == Dialogue.DecisionYes
-                    ? "approved" : "vetoed") +
-                " via keybind: " + top.DisplayTitle +
-                " (" + top.Id + ")");
-            _justAnswered.Add(top.Id);
-            _dialogueDrafts.Remove(top.Id);
-            _snooze.Clear(top.Id);
+                (decision == Dialogue.DecisionYes ? "approved"
+                    : decision == Dialogue.DecisionNo ? "vetoed"
+                    : "other") +
+                " via " + via + ": " + target.DisplayTitle +
+                " (" + target.Id + ")");
+            _justAnswered.Add(target.Id);
+            _dialogueDrafts.Remove(target.Id);
+            _snooze.Clear(target.Id);
             ShowInfo((decision == Dialogue.DecisionYes
-                    ? "approved: " : "vetoed: ") + top.DisplayTitle);
+                    ? "approved: "
+                    : decision == Dialogue.DecisionNo
+                        ? "vetoed: " : "answered: ") +
+                target.DisplayTitle);
             if (_dialogueCard != null &&
-                _dialogueCard.DialogueId == top.Id)
+                _dialogueCard.DialogueId == target.Id)
             {
                 var card = _dialogueCard;
                 _dialogueCard = null;
                 card.CloseResolved();
             }
+            _approvalsWindow?.Update(EffectivePending());
+            _tray?.SetApprovalsCount(ApprovalsQueue
+                .ApprovalsOnly(EffectivePending()).Count);
             ShowNextCard();
         }
 
-        // ctrl+alt+win+u: top card up, other text focused
-        private void OtherFocusTopCard()
+        // ctrl+alt+win+y / n: answer the approval VISIBLE on
+        // screen, and only that one (oz dec 16 hard rule).
+        // no visible target = no-op with a toast, never fall
+        // through to a hidden queue head.
+        private async Task AnswerTopCardAsync(string decision)
         {
-            var top = EffectivePending().FirstOrDefault();
-            if (top == null)
+            var target = ApprovalsQueue.VisibleApprovalTarget(
+                EffectivePending(), CurrentVisibility());
+            if (target == null)
             {
-                ShowInfo("no mcp card pending");
+                var pending = ApprovalsQueue.ApprovalsOnly(
+                    EffectivePending()).Count;
+                ShowInfo(pending > 0
+                    ? "no approval visible -- " +
+                      BindDisplay("approvals") +
+                      " opens the queue (" + pending +
+                      " pending, keybinds never act blind)"
+                    : "no mcp approval pending");
+                _services.Log.Write(
+                    "approval keybind no-op: no visible target (" +
+                    pending + " pending hidden)");
                 return;
             }
-            OpenDialogueCard(top.Id);
+            await AnswerApprovalAsync(target, decision,
+                null, null, via: "keybind");
+        }
+
+        // ctrl+alt+win+u: other-text on the visible entry.
+        // queue selected -> focus its other box (pauses the
+        // timer); card visible -> focus the card's. nothing
+        // visible = no-op, same hard rule.
+        private void OtherFocusTopCard()
+        {
+            var target = ApprovalsQueue.VisibleTarget(
+                EffectivePending(), CurrentVisibility());
+            if (target == null)
+            {
+                ShowInfo("no approval visible -- " +
+                    BindDisplay("approvals") +
+                    " opens the queue");
+                return;
+            }
+            if (_approvalsWindow != null &&
+                _approvalsWindow.QueueOnScreen &&
+                _approvalsWindow.SelectedId == target.Id)
+            {
+                _approvalsWindow.FocusOther();
+                return;
+            }
+            OpenDialogueCard(target.Id);
             _dialogueCard?.FocusOther();
         }
 
@@ -457,6 +574,7 @@ namespace LaplayaWpf
         {
             try { _dialogueCard?.CloseResolved(); } catch { }
             try { _auditWindow?.Close(); } catch { }
+            try { _approvalsWindow?.Close(); } catch { }
             foreach (var window in _viewWindows.Values.ToList())
             {
                 try { window.CloseGone(); } catch { }

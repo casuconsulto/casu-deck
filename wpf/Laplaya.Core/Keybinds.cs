@@ -92,11 +92,16 @@ namespace Laplaya.Core
             Def("sem-pond",    "semantic (ctrl+alt+win)", "pond",        "retention-pond",  "ctrl+alt+win+r"),
             Def("sem-kill",    "semantic (ctrl+alt+win)", "kill",        "kill player (wpf + daemon, no confirm)", "ctrl+alt+win+x"),
             Def("sem-logs",    "semantic (ctrl+alt+win)", "logs",        "logs (daemon + wpf)", "ctrl+alt+win+g"),
-            // mcp approval cards (oz dec 14 2026): act on the
-            // top pending card without touching the mouse
-            Def("sem-approve", "mcp approvals (ctrl+alt+win)", "approve-top",    "approve top mcp card (yes)",       "ctrl+alt+win+y"),
-            Def("sem-veto",    "mcp approvals (ctrl+alt+win)", "veto-top",       "veto top mcp card (no)",           "ctrl+alt+win+n"),
-            Def("sem-other",   "mcp approvals (ctrl+alt+win)", "other-focus-top","other… on top mcp card (focus text)", "ctrl+alt+win+u"),
+            // mcp approvals (oz dec 14 + dec 16 2026): the queue
+            // is the canonical surface; y/n/u act ONLY on an
+            // approval visible on screen (queue selection in
+            // viewport, or its card), never a hidden queue head.
+            // ctrl+alt+win+s = sign-offs queue (a is audit, q is
+            // the track queue; s was free in this chord family)
+            Def("sem-approvals","mcp approvals (ctrl+alt+win)", "approvals",     "approvals queue (sign-offs)",      "ctrl+alt+win+s"),
+            Def("sem-approve", "mcp approvals (ctrl+alt+win)", "approve-top",    "approve visible mcp approval (yes)", "ctrl+alt+win+y"),
+            Def("sem-veto",    "mcp approvals (ctrl+alt+win)", "veto-top",       "veto visible mcp approval (no)",     "ctrl+alt+win+n"),
+            Def("sem-other",   "mcp approvals (ctrl+alt+win)", "other-focus-top","other… on visible mcp approval",     "ctrl+alt+win+u"),
             Def("sem-audit",   "mcp approvals (ctrl+alt+win)", "audit",          "mcp audit readout",                "ctrl+alt+win+a"),
             // command palette (oz dec 15 2026): type the thing
             // instead of remembering its keybind
@@ -138,6 +143,7 @@ namespace Laplaya.Core
             ("y / n / o", "yes / no / other (in mcp card, not typing)"),
             ("ctrl+enter", "submit mcp card"),
             ("esc", "snooze mcp card (returns in ~30s if still pending)"),
+            ("y / n / o", "yes / no / other (approvals queue, selected entry)"),
             ("alt-drag", "move bar (snaps to anchor) / any popup window"),
         };
 
