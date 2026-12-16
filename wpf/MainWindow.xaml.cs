@@ -1373,7 +1373,8 @@ namespace LaplayaWpf
             _binds = resolved.Binds;
             foreach (var error in resolved.Errors)
                 _services.Log.Write(error);
-            _hotkeyFailures = _hotkeys?.RegisterAll(_binds) ??
+            _hotkeyFailures = _hotkeys?.RegisterAll(_binds,
+                    cfg.DoubleTapMs) ??
                 new List<string>();
             var parts = new List<string>
             {

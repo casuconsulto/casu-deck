@@ -36,6 +36,12 @@ namespace Laplaya.Core
         public double CrossfadeSecs { get; set; } = 4;
         public Dictionary<string, string> KeybindOverrides { get; set; } =
             new Dictionary<string, string>();
+        // [keybinds] double_tap_ms: double-tap gesture window
+        // (release -> second press), env LAPLAYA_DOUBLE_TAP_MS.
+        // lives in [keybinds] beside the binds it times; it is
+        // not a slug, Resolve ignores it as an override.
+        public int DoubleTapMs { get; set; } =
+            Hub.DoubleTapDetector.DefaultWindowMs;
         // [hub] manifest_dir: interface-manifest override
         // directory (point at a checkout for hot-reload
         // iteration). "" = bundled manifests/ beside the exe.
@@ -142,6 +148,11 @@ namespace Laplaya.Core
 
             if (IniValues.TryDouble(ini.Get("audio", "crossfade_secs", ""), out var secs))
                 cfg.CrossfadeSecs = Math.Min(12, Math.Max(0, secs));
+
+            if (IniValues.TryInt(Get("LAPLAYA_DOUBLE_TAP_MS",
+                    "keybinds", "double_tap_ms"), out var dtMs))
+                cfg.DoubleTapMs =
+                    Hub.DoubleTapDetector.ClampWindowMs(dtMs);
 
             return cfg;
         }

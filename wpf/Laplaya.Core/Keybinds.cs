@@ -22,6 +22,13 @@ namespace Laplaya.Core
         public string Display { get; set; } = "";  // e.g. ctrl+win+kp6
         public HotkeyModifiers Modifiers { get; set; }
         public int VirtualKey { get; set; }
+        // double-tap bind (oz dec 16 2026): spec double-<key>
+        // or ctrl+double-<key>. not a RegisterHotKey chord --
+        // the shell observes taps through a passive low-level
+        // keyboard hook (never suppresses keys) and
+        // DoubleTapDetector decides. Modifiers = held set
+        // required during both taps (empty for double-alt).
+        public bool DoubleTap { get; set; }
     }
 
     // one table registers the binds AND renders the cheat sheet, so
@@ -40,7 +47,8 @@ namespace Laplaya.Core
         private static KeybindDef Def(string slug, string group, string action,
             string label, string display)
         {
-            if (!TryParse(display, out var mods, out var vk, out var normalized))
+            if (!TryParse(display, out var mods, out var vk,
+                    out var normalized, out var doubleTap))
                 throw new InvalidOperationException("bad built-in keybind: " + display);
             return new KeybindDef
             {
@@ -51,6 +59,7 @@ namespace Laplaya.Core
                 Display = normalized,
                 Modifiers = mods,
                 VirtualKey = vk,
+                DoubleTap = doubleTap,
             };
         }
 
@@ -99,16 +108,19 @@ namespace Laplaya.Core
             // work on oz's machine (windows input-language
             // switching wins), so the palette/router default is
             // ctrl+alt+win+/; ctrl+alt+win+c remains the other
-            // palette bind. win+alt prompt unchanged -- it is a
-            // modifier-only chord (see RegistrationCombos for
-            // press-order semantics). both are ordinary
+            // palette bind. prompt superseded again oz dec 16
+            // 2026 ~00:47 cst: win+alt was a modifier-only
+            // chord and awkward; prompt is double-alt (double-
+            // tap bind type, passive hook observation, timing
+            // [keybinds] double_tap_ms). win+alt remains a
+            // parseable override. both are ordinary
             // rebindable presets in settings; saved ini
             // overrides keep their exact meaning, and settings
             // save drops overrides equal to the default, so a
             // machine that never rebound router-palette picks
             // up the new default with no ini migration.
             Def("router-palette", "router", "palette", "command palette / router", "ctrl+alt+win+/"),
-            Def("router-prompt", "router", "prompt", "prompt (freeform dispatch, win+alt)", "win+alt"),
+            Def("router-prompt", "router", "prompt", "prompt (freeform dispatch, double-alt)", "double-alt"),
             // visualizer panel (oz dec 15 2026); per-mode
             // windows live in the palette
             Def("sem-viz",     "semantic (ctrl+alt+win)", "viz",       "visualizer panel",                 "ctrl+alt+win+v"),
@@ -161,9 +173,10 @@ namespace Laplaya.Core
                         result.Binds.Add(Clone(def));
                     continue;
                 }
-                if (TryParse(spec, out var mods, out var vk, out var display))
+                if (TryParse(spec, out var mods, out var vk,
+                        out var display, out var doubleTap))
                 {
-                    if (IsNarratorCombo(mods, vk))
+                    if (!doubleTap && IsNarratorCombo(mods, vk))
                     {
                         result.Errors.Add("keybind " + def.Slug + ": \"" +
                             spec.Trim() + "\" is ctrl+win+enter (windows " +
@@ -176,6 +189,7 @@ namespace Laplaya.Core
                     bind.Modifiers = mods;
                     bind.VirtualKey = vk;
                     bind.Display = display;
+                    bind.DoubleTap = doubleTap;
                     result.Binds.Add(bind);
                 }
                 else
@@ -184,6 +198,40 @@ namespace Laplaya.Core
                         spec.Trim() + "\", keeping " +
                         (def.Display == "" ? "unbound" : def.Display));
                     if (def.Display != "") result.Binds.Add(Clone(def));
+                }
+            }
+            // double-tap conflicts: two binds on the same
+            // double-tap spec would both fire on one gesture --
+            // keep the first, drop + name the rest. a chord on
+            // the same mods+key as a double-tap (ctrl+f beside
+            // ctrl+double-f) fires on the first press AND the
+            // double-tap completes: kept, but named, never
+            // silent.
+            var seenDouble = new Dictionary<string, KeybindDef>();
+            for (int i = result.Binds.Count - 1; i >= 0; i--)
+            {
+                var b = result.Binds[i];
+                if (!b.DoubleTap) continue;
+                var key = (int)b.Modifiers + ":" + b.VirtualKey;
+                if (seenDouble.TryGetValue(key, out var first))
+                {
+                    result.Errors.Add("keybind " + b.Slug + ": " +
+                        b.Display + " duplicates " + first.Slug +
+                        " (" + first.Display + "); dropped");
+                    result.Binds.RemoveAt(i);
+                }
+                else seenDouble[key] = b;
+            }
+            foreach (var b in result.Binds)
+            {
+                if (!b.DoubleTap) continue;
+                foreach (var c in result.Binds)
+                {
+                    if (c.DoubleTap || c.VirtualKey != b.VirtualKey ||
+                        c.Modifiers != b.Modifiers) continue;
+                    result.Errors.Add("keybind " + b.Slug + ": " +
+                        b.Display + " overlaps chord " + c.Slug +
+                        " (" + c.Display + "); both will fire");
                 }
             }
             return result;
@@ -247,6 +295,9 @@ namespace Laplaya.Core
             RegistrationCombos(KeybindDef bind)
         {
             var combos = new List<(HotkeyModifiers, int)>();
+            // double-tap binds never RegisterHotKey; the
+            // passive hook lane owns them (HotkeyManager)
+            if (bind.DoubleTap) return combos;
             void Add(HotkeyModifiers m, int vk)
             {
                 if (!combos.Contains((m, vk))) combos.Add((m, vk));
@@ -351,6 +402,7 @@ namespace Laplaya.Core
             Display = d.Display,
             Modifiers = d.Modifiers,
             VirtualKey = d.VirtualKey,
+            DoubleTap = d.DoubleTap,
         };
 
         // parses human (ctrl+alt+win+f) and ahk (^!#f, ^#Numpad6)
@@ -359,11 +411,22 @@ namespace Laplaya.Core
         // by Resolve/options (IsNarratorCombo), other enter combos
         // still parse.
         public static bool TryParse(string? spec, out HotkeyModifiers modifiers,
-            out int virtualKey, out string display)
+            out int virtualKey, out string display) =>
+            TryParse(spec, out modifiers, out virtualKey, out display, out _);
+
+        // double-tap specs (oz dec 16 2026): double-<key> bare
+        // (double-alt, double-ctrl, double-f) or with a held
+        // set (ctrl+double-f). bare ordinary keys stay
+        // rejected; bare double-tap is the point. the hook
+        // observing it is passive -- keys are never
+        // suppressed, so double-f still types ff.
+        public static bool TryParse(string? spec, out HotkeyModifiers modifiers,
+            out int virtualKey, out string display, out bool doubleTap)
         {
             modifiers = HotkeyModifiers.None;
             virtualKey = 0;
             display = "";
+            doubleTap = false;
             if (string.IsNullOrWhiteSpace(spec)) return false;
             var s = spec.Trim();
 
@@ -372,6 +435,7 @@ namespace Laplaya.Core
             // anything else with ^!#+ prefixes is legacy ahk format
             int firstPlus = s.IndexOf('+');
             bool human = IsModifierWord(s) ||
+                s.StartsWith("double-", StringComparison.OrdinalIgnoreCase) ||
                 (firstPlus > 0 && TryModifier(s.Substring(0, firstPlus), out _));
             if (human)
             {
@@ -404,16 +468,24 @@ namespace Laplaya.Core
                 keyPart = s.Substring(i);
             }
 
+            if (keyPart.StartsWith("double-",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                doubleTap = true;
+                keyPart = keyPart.Substring("double-".Length);
+            }
             if (!TryVirtualKey(keyPart, out virtualKey, out var keyDisplay))
                 return false;
-            if (modifiers == HotkeyModifiers.None) return false; // global bare keys: no
+            if (modifiers == HotkeyModifiers.None && !doubleTap)
+                return false; // global bare keys: no (double-tap excepted)
             // modifier-only chord: terminal key is a modifier
             // (win+alt). it must add a modifier not already in
             // the held set -- win+win / alt+alt are not chords.
             if (TryModifierForVirtualKey(virtualKey, out var terminal) &&
                 (modifiers & terminal) != 0)
                 return false;
-            display = FormatDisplay(modifiers, keyDisplay);
+            display = FormatDisplay(modifiers,
+                doubleTap ? "double-" + keyDisplay : keyDisplay);
             return true;
         }
 
