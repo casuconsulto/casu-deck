@@ -255,7 +255,6 @@ namespace Laplaya.Core
             ResolveEndpointsAndKnobs(cfg, ini, env);
             return cfg;
         }
-    }
 
         // endpoints/identity + behavior knobs. every value:
         // env (where a pattern exists) > ini > historic

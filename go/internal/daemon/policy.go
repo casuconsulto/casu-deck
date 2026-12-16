@@ -216,7 +216,7 @@ func (rt *runtime) effectivePolicies() map[string]any {
 		"configured":    configured,
 		"effective":     effective,
 		"timeout_secs":  rt.cfg.ApprovalTimeoutEffective(),
-		"default_veto":  fmt.Sprintf("veto:%d", defaultVetoSecs),
+		"default_veto":  fmt.Sprintf("veto:%d", rt.cfg.ApprovalDefaultVetoEffective()),
 		"policy_syntax": "policy.<cmd-or-class>=ask[:secs]|veto:<secs>|always",
 	}
 }
