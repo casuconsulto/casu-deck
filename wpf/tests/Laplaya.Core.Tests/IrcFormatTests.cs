@@ -96,8 +96,9 @@ namespace Laplaya.Core.Tests
                 links[1].Href);
             Assert.Contains(pieces, p => p.Text == ".");
             Assert.Contains(pieces, p => p.Text == ")");
-            Assert.Empty(IrcFormat.Linkify("no links")
-                .Where(p => p.Href != ""));
+            Assert.DoesNotContain(
+                IrcFormat.Linkify("no links"),
+                p => p.Href != "");
         }
 
         [Fact]

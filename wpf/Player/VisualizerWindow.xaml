@@ -4,7 +4,7 @@
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="la.playa visualizer" Width="880" Height="500"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="CanResizeWithGrip" Topmost="False" ShowInTaskbar="False"
+        ResizeMode="CanResizeWithGrip" Topmost="True" ShowInTaskbar="False"
         MinWidth="880" MinHeight="440"
         WindowStartupLocation="CenterScreen">
     <Border x:Name="RootBorder" Background="{StaticResource Bg}"

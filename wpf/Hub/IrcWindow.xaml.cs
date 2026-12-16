@@ -860,8 +860,13 @@ namespace LaplayaWpf.Windows
                     }
                     link.ToolTip = "view ansi art";
                     link.Click += (_, _) =>
-                        new AnsiViewerWindow(artLines)
-                            .Show();
+                    {
+                        var viewer =
+                            new AnsiViewerWindow(artLines);
+                        WindowPin.Attach(viewer,
+                            _services.Ini, "ansi");
+                        viewer.Show();
+                    };
                     tb.Inlines.Add(link);
                 }
                 else

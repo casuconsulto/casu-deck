@@ -39,6 +39,13 @@ namespace LaplayaWpf.Hub
             QueryBox.PreviewKeyDown += QueryBox_PreviewKeyDown;
             Results.MouseDoubleClick += (_, _) => RunSelected();
             Loaded += (_, _) => { QueryBox.Focus(); Refresh(); };
+            // transient surface (oz dec 16): click outside
+            // dismisses via deactivation, click not eaten;
+            // owned child windows keep it alive
+            Deactivated += (_, _) =>
+            {
+                if (OwnedWindows.Count == 0) Close();
+            };
         }
 
         private void Refresh()

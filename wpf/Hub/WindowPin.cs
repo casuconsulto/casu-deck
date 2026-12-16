@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using LaplayaWpf.Services;
+
+namespace LaplayaWpf.Windows
+{
+    // always-on-top per window (oz dec 16 2026): every
+    // deck window defaults Topmost=true, with a per-window
+    // pin toggle in its chrome, persisted in ini
+    // [windows] topmost.<key>=1|0, state visible on the
+    // button (pinned/unpinned). hub.pin palette command /
+    // bindable keybind toggles the active window.
+    // inventory: bar, palette, prompt, irc slide-out,
+    // ansi popout, approvals, dialogue cards, agent views,
+    // audit, logs, options, cheatsheet, search, library,
+    // pond, eq, visualizer. ghost snap preview is
+    // hit-test-invisible plumbing, always topmost, no
+    // toggle. visualizer fullscreen keeps its pin state
+    // (default pinned like everything else now).
+    public static class WindowPin
+    {
+        private sealed class Entry
+        {
+            public string Key = "";
+            public IniStore? Ini;
+            public Button? Button;
+        }
+
+        private static readonly Dictionary<Window, Entry>
+            Entries = new Dictionary<Window, Entry>();
+
+        public static void Attach(Window window, IniStore? ini,
+            string key, bool defaultPinned = true)
+        {
+            if (Entries.ContainsKey(window)) return;
+            var entry = new Entry { Key = key, Ini = ini };
+            Entries[window] = entry;
+            window.Topmost = defaultPinned;
+            window.Loaded += (_, _) => InjectButton(window,
+                entry);
+            window.Closed += (_, _) =>
+                Entries.Remove(window);
+            if (ini != null)
+            {
+                _ = LoadAsync(window, entry, defaultPinned);
+            }
+        }
+
+        private static async System.Threading.Tasks.Task
+            LoadAsync(Window window, Entry entry,
+                bool defaultPinned)
+        {
+            try
+            {
+                var values = await entry.Ini!
+                    .SectionValuesAsync("windows");
+                if (values.TryGetValue(
+                        "topmost." + entry.Key, out var v))
+                {
+                    bool pinned = v.Trim() != "0";
+                    _ = window.Dispatcher.BeginInvoke(new Action(
+                        () => SetPinned(window, pinned,
+                            persist: false)));
+                }
+            }
+            catch { /* default stands */ }
+        }
+
+        public static bool IsPinned(Window window) =>
+            window.Topmost;
+
+        public static void Toggle(Window window) =>
+            SetPinned(window, !window.Topmost, persist: true);
+
+        // hub.pin: toggle whichever deck window is active
+        public static bool ToggleActive()
+        {
+            foreach (Window w in Application.Current.Windows)
+            {
+                if (w.IsActive && Entries.ContainsKey(w))
+                {
+                    Toggle(w);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static void SetPinned(Window window,
+            bool pinned, bool persist)
+        {
+            window.Topmost = pinned;
+            if (Entries.TryGetValue(window, out var entry))
+            {
+                RefreshButton(entry, pinned);
+                if (persist && entry.Ini != null)
+                    _ = entry.Ini.SetAsync("windows",
+                        "topmost." + entry.Key,
+                        pinned ? "1" : "0");
+            }
+        }
+
+        private static void RefreshButton(Entry entry,
+            bool pinned)
+        {
+            if (entry.Button == null) return;
+            entry.Button.Content = pinned ? "pinned" : "pin";
+            entry.Button.Opacity = pinned ? 1.0 : 0.55;
+            entry.Button.ToolTip = pinned
+                ? "always on top — click to unpin"
+                : "not always on top — click to pin";
+        }
+
+        private static void InjectButton(Window window,
+            Entry entry)
+        {
+            if (entry.Button != null) return;
+            var button = new Button
+            {
+                FontSize = 9,
+                Padding = new Thickness(6, 1, 6, 1),
+                MinHeight = 18,
+                HorizontalAlignment =
+                    HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                // sit left of the usual close × in headers
+                Margin = new Thickness(0, 2, 52, 0),
+                Cursor = System.Windows.Input.Cursors.Hand,
+            };
+            try
+            {
+                button.Style = (Style)window.FindResource(
+                    "ChipButton");
+            }
+            catch { /* unstyled fallback */ }
+            button.Click += (_, _) => Toggle(window);
+            entry.Button = button;
+            RefreshButton(entry, window.Topmost);
+
+            // overlay into the root grid (Border > Grid in
+            // every deck window); span all rows/cols so it
+            // floats in the chrome corner
+            Grid? grid = null;
+            if (window.Content is Border border &&
+                border.Child is Grid g)
+                grid = g;
+            else if (window.Content is Grid gg)
+                grid = gg;
+            if (grid == null) return;
+            Grid.SetRowSpan(button,
+                Math.Max(1, grid.RowDefinitions.Count));
+            Grid.SetColumnSpan(button,
+                Math.Max(1, grid.ColumnDefinitions.Count));
+            Panel.SetZIndex(button, 999);
+            grid.Children.Add(button);
+        }
+    }
+}

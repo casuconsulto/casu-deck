@@ -55,6 +55,14 @@ namespace LaplayaWpf.Hub
             // with no caret (oz dec 16 2026)
             Loaded += (_, _) => FocusPrompt();
             Activated += (_, _) => FocusPrompt();
+            // transient surface (oz dec 16): clicking
+            // outside dismisses; deactivation is the signal,
+            // the dismissing click itself is not eaten.
+            // child owned windows keep it alive.
+            Deactivated += (_, _) =>
+            {
+                if (OwnedWindows.Count == 0) Close();
+            };
         }
 
         public void FocusPrompt() => _view?.FocusFirstField();

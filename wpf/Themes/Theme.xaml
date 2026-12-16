@@ -237,9 +237,13 @@
         <Setter Property="CaretBrush" Value="{DynamicResource Accent}" />
         <Setter Property="SelectionBrush" Value="{DynamicResource Accent}" />
         <!-- single-line fields center; multiline renderers set
-             VerticalContentAlignment=Top and the template must
-             honor it (oz dec 16: prompt text was center-aligned
-             in a giant box because this was hardcoded Center) -->
+             VerticalContentAlignment=Top. the content host
+             stretches (default wpf template shape) and the
+             text editor honors VerticalContentAlignment
+             internally; binding the host's own
+             VerticalAlignment instead put the caret half a
+             line below the placeholder baseline in the
+             2-line prompt (oz dec 16 screenshot) -->
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
             <Setter.Value>
@@ -249,8 +253,7 @@
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="4">
                         <ScrollViewer x:Name="PART_ContentHost"
-                                      Margin="{TemplateBinding Padding}"
-                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                                      Margin="{TemplateBinding Padding}" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">

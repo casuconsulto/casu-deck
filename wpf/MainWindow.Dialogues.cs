@@ -211,6 +211,8 @@ namespace LaplayaWpf
                     dialogue.DisplayTitle + " (" + id + ")");
                 ShowNextCard();
             };
+            Windows.WindowPin.Attach(card,
+                _services.Ini, "dialogue");
             _dialogueCard = card;
             card.Show();
             card.Activate();
@@ -266,6 +268,8 @@ namespace LaplayaWpf
                             otherKind, text, via: "wpf"),
                     SetApprovalPaused,
                     OpenDialogueCard);
+                Windows.WindowPin.Attach(_approvalsWindow,
+                    _services.Ini, "approvals");
                 _approvalsWindow.Closed += (_, _) =>
                     _approvalsWindow = null;
             }
@@ -417,6 +421,8 @@ namespace LaplayaWpf
             {
                 _auditWindow = new AuditWindow(_services,
                     OpenDialogueCard, OpenViewPanelById);
+                Windows.WindowPin.Attach(_auditWindow,
+                    _services.Ini, "audit");
                 _auditWindow.Closed += (_, _) => _auditWindow = null;
             }
             _auditWindow.Update(_pending, _views, _auditTail,
@@ -511,6 +517,8 @@ namespace LaplayaWpf
                     _viewIniSection, view.ViewId);
                 layout.Pinned = _pinnedViews.Contains(view.ViewId);
                 window = new ViewWindow(view, layout, _services);
+                Windows.WindowPin.Attach(window,
+                    _services.Ini, "view");
                 window.PinChanged += OnViewPinChanged;
                 window.LayoutChanged += OnViewLayoutChanged;
                 window.Dismissed += id =>

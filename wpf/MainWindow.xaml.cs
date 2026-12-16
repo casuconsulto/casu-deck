@@ -104,6 +104,9 @@ namespace LaplayaWpf
             // InitializeComponent and handlers may reach for it
             _services = services;
             InitializeComponent();
+            Windows.WindowPin.Attach(this, _services.Ini,
+                "bar",
+                defaultPinned: _services.Config.AlwaysOnTop);
             _suppressVolumeEvents = false;
             MouseEnter += (_, _) => Opacity = 1.0;
             MouseLeave += (_, _) => ApplyIdleOpacity();
@@ -527,6 +530,10 @@ namespace LaplayaWpf
                 case "approvals": ToggleApprovalsQueue(); break;
                 case "irc": ToggleIrc(); break;
                 case "bar": ToggleBar(); break;
+                case "pin-toggle":
+                    if (!Windows.WindowPin.ToggleActive())
+                        Windows.WindowPin.Toggle(this);
+                    break;
                 case "cheatsheet": ToggleCheatSheet(); break;
                 case "daemon": await DaemonStatusAsync(); break;
                 case "kill": await KillPlayerAsync(); break;
@@ -1094,7 +1101,8 @@ namespace LaplayaWpf
         public void RefreshFromConfig()
         {
             var cfg = _services.Config;
-            Topmost = cfg.AlwaysOnTop;
+            Windows.WindowPin.SetPinned(this,
+                cfg.AlwaysOnTop, persist: true);
             if (!IsMouseOver) ApplyIdleOpacity();
             else Opacity = 1.0;
         }
@@ -1144,7 +1152,8 @@ namespace LaplayaWpf
         public void ShowBar()
         {
             Show();
-            Topmost = _services.Config.AlwaysOnTop;
+            // pin toggle wins once attached; config
+            // AlwaysOnTop is only the default (dec 16)
             PositionAtAnchor(_anchor);
         }
 
@@ -1159,6 +1168,7 @@ namespace LaplayaWpf
             if (_search == null)
             {
                 _search = new SearchWindow(_services, this);
+                Windows.WindowPin.Attach(_search, _services.Ini, "search");
                 _search.Closed += (_, _) => _search = null;
             }
             _search.Show();
@@ -1188,6 +1198,7 @@ namespace LaplayaWpf
             if (_libraryWindow == null)
             {
                 _libraryWindow = new LibraryWindow(_services, this);
+                Windows.WindowPin.Attach(_libraryWindow, _services.Ini, "library");
                 _libraryWindow.Closed += (_, _) => _libraryWindow = null;
             }
             _libraryWindow.SetTab(playlists);
@@ -1206,6 +1217,7 @@ namespace LaplayaWpf
             if (_pondWindow == null)
             {
                 _pondWindow = new PondWindow(_services, this);
+                Windows.WindowPin.Attach(_pondWindow, _services.Ini, "pond");
                 _pondWindow.Closed += (_, _) => _pondWindow = null;
             }
             _pondWindow.Show();
@@ -1223,6 +1235,7 @@ namespace LaplayaWpf
             if (_eqWindow == null)
             {
                 _eqWindow = new EqWindow(_services, this);
+                Windows.WindowPin.Attach(_eqWindow, _services.Ini, "eq");
                 _eqWindow.Closed += (_, _) => _eqWindow = null;
             }
             _eqWindow.Show();
@@ -1248,6 +1261,7 @@ namespace LaplayaWpf
                 return;
             }
             var window = new VisualizerWindow(_services, mode);
+            Windows.WindowPin.Attach(window, _services.Ini, "visualizer");
             _vizWindows[mode] = window;
             window.Closed += (_, _) => _vizWindows.Remove(mode);
             window.Show();
@@ -1263,6 +1277,7 @@ namespace LaplayaWpf
                 return;
             }
             _cheat = new CheatSheetWindow(_binds);
+            Windows.WindowPin.Attach(_cheat, _services.Ini, "cheatsheet");
             _cheat.Closed += (_, _) => _cheat = null;
             _cheat.Show();
             _cheat.Activate();
@@ -1282,6 +1297,8 @@ namespace LaplayaWpf
                 Registry, _binds,
                 action => _ = Guard(
                     () => DispatchActionAsync(action)));
+            Windows.WindowPin.Attach(_palette,
+                _services.Ini, "palette");
             _palette.Closed += (_, _) => _palette = null;
             _palette.Show();
             _palette.Activate();
@@ -1332,6 +1349,8 @@ namespace LaplayaWpf
                 }
             }, action => _ = Guard(
                 () => DispatchActionAsync(action)));
+            Windows.WindowPin.Attach(_prompt,
+                _services.Ini, "prompt");
             _prompt.Closed += (_, _) => _prompt = null;
             _prompt.Show();
             _prompt.Activate();
@@ -1343,7 +1362,12 @@ namespace LaplayaWpf
         // survive toggling
         public void ToggleIrc()
         {
-            _ircWindow ??= new IrcWindow(_services);
+            if (_ircWindow == null)
+            {
+                _ircWindow = new IrcWindow(_services);
+                Windows.WindowPin.Attach(_ircWindow,
+                    _services.Ini, "irc");
+            }
             _ircWindow.TogglePanel();
         }
 
@@ -1362,6 +1386,7 @@ namespace LaplayaWpf
             if (_options == null)
             {
                 _options = new OptionsWindow(_services, this, focusAuth);
+                Windows.WindowPin.Attach(_options, _services.Ini, "options");
                 _options.Closed += (_, _) => _options = null;
             }
             _options.Show();
@@ -1379,6 +1404,7 @@ namespace LaplayaWpf
             if (_logsWindow == null)
             {
                 _logsWindow = new LogsWindow(_services);
+                Windows.WindowPin.Attach(_logsWindow, _services.Ini, "logs");
                 _logsWindow.Closed += (_, _) => _logsWindow = null;
             }
             _logsWindow.Show();
