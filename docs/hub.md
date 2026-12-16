@@ -86,6 +86,36 @@ hub channel -- so chats' muscle memory does not break
 at once. discussion/spec first: no rename implementation
 until oz rules go. detail in "dec 16 rulings" below.
 
+amended, oz dec 16 2026 ~15:16-15:19 cst (spec only, no
+rename execution yet): the repo `laplaya-remote` renames
+to `casu-deck`. compiled-in `la.*` modules (la.playa,
+la.irc, la.toys, ...) are modules/lanes within the
+casu-deck monorepo, NOT subrepos or submodules -- they
+share shell, theme, command registry, and core; cross-
+module changes land atomically; one ci, one edge release,
+one update channel. carve-out: independent-lifecycle
+services stay their own repos and integrate by contract
+(bownser, local-agent, hardchats already do); attachable
+modules, when module-attach lands, live in their own
+repos and install by manifest+hash approval. the modules
+approach is ruled yes; execution timing is oz's call.
+migration shape, in order:
+
+1. github repo rename first (`ozmos343/laplaya-remote` ->
+   `ozmos343/casu-deck`; github redirects old urls).
+   same pass: updater edge-release url, local checkout
+   dir, discord git-feed registry entry, projects-hub
+   card, docs/memory references. verify an edge update
+   still lands after the rename before proceeding --
+   the updater is the strand-risk surface.
+2. binary / install-dir / config paths / service name /
+   mcp endpoint names / hub channel rename as ONE
+   aliased migration after that (old names keep working
+   through the transition, per dec 16 rulings).
+3. alias retirement is explicit and sequenced: each
+   alias gets a named retirement step, none silently
+   dropped, none kept forever by default.
+
 ## module boundaries
 
 ### hub shell (wpf)
@@ -664,7 +694,17 @@ at every step:
    migrate with old-name aliases
    (ini keys read old, write new; shortcut replaced;
    self-update handles the rename swap and rollback).
-   repo rename last, once.
+   repo rename sequencing superseded dec 16 ~15:16 cst:
+   github repo rename FIRST (redirects; updater
+   edge-release url, checkout dir, discord git-feed
+   registry, hub card, docs refs in the same pass;
+   verify edge update lands), then binary/install-dir/
+   config/service/mcp-endpoint/hub-channel as one
+   aliased migration, alias retirement explicit.
+   compiled-in la.* modules are monorepo lanes, not
+   subrepos/submodules; independent services and
+   future attachable modules keep own repos (contract /
+   manifest+hash). see "naming" amendment.
 5. **second module**: the proof. smallest real one wins
    (pond progress view is nearly free; tasks sign-off is
    the most valuable). if module two needs hub changes
@@ -1294,11 +1334,12 @@ built same night. full contract: docs/mcp-dialogues.md
    window as proof surface. next surface migration
    (cheatsheet vs options vs a dashboard tile) is oz's
    call.
-5. identity migration go/no-go (dec 16): rename daemon/
-   service/binary/config/endpoints to casu-deck with
-   transition aliases, per "dec 16 rulings". ruled in
-   intent, implementation waits on oz's go; sequencing
-   detail (which alias retires when) is part of that call.
+5. identity migration go/no-go (dec 16): partially
+   answered dec 16 ~15:16-15:19 cst -- modules approach
+   yes (monorepo lanes, repo renames to casu-deck,
+   sequencing in "naming"), execution timing remains
+   oz's call; implementation waits on his go, alias
+   retirement detail is part of that call.
 6. module attach shape ratification (dec 16): manifest+
    hash approval, supervised launch, hot attach/detach,
    local-agent as gated module. tacitus's defended shape,
