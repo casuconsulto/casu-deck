@@ -194,9 +194,24 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void RegistrationCombosCoverPressOrder()
         {
+            // router-prompt is double-alt since oz dec 16
+            // 2026 ~00:47 cst: no RegisterHotKey combos, the
+            // passive hook lane owns it
             var prompt = Keybinds.Defaults.Single(
                 b => b.Slug == "router-prompt");
-            var combos = Keybinds.RegistrationCombos(prompt);
+            Assert.Equal("double-alt", prompt.Display);
+            Assert.True(prompt.DoubleTap);
+            Assert.Empty(Keybinds.RegistrationCombos(prompt));
+            // win+alt as an override still expands press order
+            Assert.True(Keybinds.TryParse("win+alt",
+                out var waMods, out var waVk, out var waDisp));
+            var combos = Keybinds.RegistrationCombos(
+                new KeybindDef
+                {
+                    Slug = "x", Action = "prompt",
+                    Display = waDisp, Modifiers = waMods,
+                    VirtualKey = waVk,
+                });
             // win-then-alt, alt-then-left-win, alt-then-right-win
             Assert.Equal(3, combos.Count);
             Assert.Contains((HotkeyModifiers.Win, 0x12), combos);

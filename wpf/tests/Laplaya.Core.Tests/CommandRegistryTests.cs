@@ -156,7 +156,8 @@ namespace Laplaya.Core.Tests
             // oz dec 15 2026 ~19:27 cst: win+space does not
             // work on his machine (shell wins input-language
             // switching); palette/router default is
-            // ctrl+alt+win+/, win+alt prompt unchanged, no hook
+            // ctrl+alt+win+/; prompt became double-alt oz
+            // dec 16 2026 ~00:47 cst (win+alt was awkward)
             var router = Keybinds.Defaults.Single(
                 b => b.Slug == "router-palette");
             Assert.Equal("ctrl+alt+win+/", router.Display);
@@ -171,7 +172,8 @@ namespace Laplaya.Core.Tests
                 b => b.Display == "win+space");
             var prompt = Keybinds.Defaults.Single(
                 b => b.Slug == "router-prompt");
-            Assert.Equal("win+alt", prompt.Display);
+            Assert.Equal("double-alt", prompt.Display);
+            Assert.True(prompt.DoubleTap);
             Assert.Equal("prompt", prompt.Action);
             Assert.Equal("palette", router.Action);
             // fallback stays registered beside the router chord
@@ -183,7 +185,7 @@ namespace Laplaya.Core.Tests
             var rows = CommandRegistry.Default().BindableDefs();
             Assert.Equal("ctrl+alt+win+/", rows.Single(
                 r => r.Slug == "router-palette").Display);
-            Assert.Equal("win+alt", rows.Single(
+            Assert.Equal("double-alt", rows.Single(
                 r => r.Slug == "router-prompt").Display);
             // win+space remains a parseable override; its
             // known-combo note names the conflict + new defaults
@@ -194,9 +196,11 @@ namespace Laplaya.Core.Tests
                 Keybinds.KnownWindowsCombo(wsMods, wsVk));
             Assert.Contains("ctrl+alt+win+/",
                 Keybinds.KnownWindowsCombo(wsMods, wsVk));
+            // win+alt override still carries its note
+            Assert.True(Keybinds.TryParse("win+alt",
+                out var waMods, out var waVk, out _));
             Assert.Contains("modifier-only",
-                Keybinds.KnownWindowsCombo(
-                    prompt.Modifiers, prompt.VirtualKey));
+                Keybinds.KnownWindowsCombo(waMods, waVk));
             // win+p is no longer a default, but remains a
             // parseable override with its known-combo note
             Assert.DoesNotContain(Keybinds.Defaults,
@@ -209,7 +213,7 @@ namespace Laplaya.Core.Tests
             Assert.Null(Keybinds.KnownWindowsCombo(
                 HotkeyModifiers.Ctrl | HotkeyModifiers.Win, 0x50));
             // palette surface shows router chord + fallback;
-            // prompt surface shows win+alt
+            // prompt surface shows double-alt
             var entries = CommandRegistry.Default().Search("",
                 Keybinds.Resolve(null).Binds);
             var palette = entries.Single(
@@ -220,7 +224,7 @@ namespace Laplaya.Core.Tests
                 palette.KeybindDisplay);
             // hub.prompt is manifest-generated at runtime; its
             // bind joins by action "prompt" the same way
-            Assert.Equal("win+alt", Keybinds.Resolve(null).Binds
+            Assert.Equal("double-alt", Keybinds.Resolve(null).Binds
                 .Single(b => b.Action == "prompt").Display);
         }
 
