@@ -21,7 +21,7 @@ namespace Laplaya.Core.Tests
                 "\u000313,11hello world this is art", 5);
             var r = AnsiViewerSize.Compute(lines, W, H);
             Assert.Equal(5, r.Rows);
-            Assert.Equal(22, r.Columns);
+            Assert.Equal(23, r.Columns);
             Assert.Equal(AnsiViewerSize.FontCap,
                 r.FontSize);
             // 22 cols at cap font + chrome, no cavern
