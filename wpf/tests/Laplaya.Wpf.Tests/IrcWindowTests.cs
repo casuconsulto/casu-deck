@@ -360,7 +360,7 @@ namespace Laplaya.Wpf.Tests
                         composer.Text = "hello world";
                         composer.CaretIndex = 1;
                         window.UpdateLayout();
-                        void Key(Key k)
+                        void Press(Key k)
                         {
                             var e = new KeyEventArgs(
                                 Keyboard.PrimaryDevice,
@@ -393,31 +393,31 @@ namespace Laplaya.Wpf.Tests
                             composer.RaiseEvent(e);
                             Assert.True(e.Handled);
                         }
-                        Key(Key.Escape); // insert -> normal
+                        Press(Key.Escape); // insert -> normal
                         Assert.Equal("-- NORMAL --",
                             modeText.Text);
-                        Key(Key.I); Type("i");
+                        Press(Key.I); Type("i");
                         Assert.Equal("-- INSERT --",
                             modeText.Text);
                         Assert.Equal("hello world",
                             composer.Text);
-                        Key(Key.Escape);
+                        Press(Key.Escape);
                         Assert.Equal("-- NORMAL --",
                             modeText.Text);
                         // ciw: change inner word -> insert,
                         // word gone
-                        Key(Key.C); Type("c");
-                        Key(Key.I); Type("i");
-                        Key(Key.W); Type("w");
+                        Press(Key.C); Type("c");
+                        Press(Key.I); Type("i");
+                        Press(Key.W); Type("w");
                         Assert.Equal("-- INSERT --",
                             modeText.Text);
                         Assert.Equal(" world",
                             composer.Text);
-                        Key(Key.Escape);
+                        Press(Key.Escape);
                         // colon opens command line
-                        Key(Key.OemSemicolon); Type(":");
+                        Press(Key.OemSemicolon); Type(":");
                         Assert.Contains(":", modeText.Text);
-                        Key(Key.Escape);
+                        Press(Key.Escape);
                         Assert.Equal("-- NORMAL --",
                             modeText.Text);
                     }
