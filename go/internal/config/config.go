@@ -105,6 +105,22 @@ type Config struct {
 	// snapshot writes, no restore, clean start every boot.
 	RestoreState    bool
 	RestoreStateSet bool
+	// Holder (docs/hot-swap.md tier 3, sequencing slice 2):
+	// [hub] holder_enabled, env LAPLAYA_HOLDER_ENABLED wins.
+	// default OFF: the daemon runs exactly as before, one
+	// process owning listener/lock/cards/audit inline. on =
+	// the same binary takes both holder and brain roles
+	// through the internal/holder seams (holder owns the
+	// listening socket, single-writer lock, pending-card
+	// store, audit sink, supervisor/handoff coordinator);
+	// hub_reload/hub_update paths are unchanged either way
+	// until a later slice trusts handoff. invalid value =
+	// off + warning (fail back to the proven path, never
+	// into a half-holder). handshake/drain timeouts bound
+	// the handoff protocol; zero = defaults (5s/10s).
+	HolderEnabled              bool
+	HolderHandshakeTimeoutSecs int
+	HolderDrainTimeoutSecs     int
 	// Warnings: invalid values that fell back to defaults;
 	// daemon logs them at startup (honest, never silent).
 	Warnings []string
@@ -182,6 +198,27 @@ func (c *Config) RestoreStateEffective() bool {
 		return c.RestoreState
 	}
 	return true
+}
+
+// HolderEnabledEffective: default off; only an explicit
+// [hub] holder_enabled=true (ini/env) turns the holder/brain
+// seams on. zero-value Config runs the pre-holder daemon.
+func (c *Config) HolderEnabledEffective() bool {
+	return c.HolderEnabled
+}
+
+func (c *Config) HolderHandshakeTimeoutEffective() int {
+	if c.HolderHandshakeTimeoutSecs > 0 {
+		return c.HolderHandshakeTimeoutSecs
+	}
+	return 5
+}
+
+func (c *Config) HolderDrainTimeoutEffective() int {
+	if c.HolderDrainTimeoutSecs > 0 {
+		return c.HolderDrainTimeoutSecs
+	}
+	return 10
 }
 
 // ApprovalModeEffective: "auto" only when explicitly set;
@@ -483,6 +520,8 @@ func Load() *Config {
 		"crossfade_secs", DefaultCrossfadeSecs, 0, 12)
 	restoreState, restoreStateSet := knobBool(
 		"LAPLAYA_RESTORE_STATE", "hub", "restore_state", true)
+	holderEnabled, _ := knobBool(
+		"LAPLAYA_HOLDER_ENABLED", "hub", "holder_enabled", false)
 	presentationDefault := strings.ToLower(strings.TrimSpace(
 		getSec("LAPLAYA_APPROVAL_PRESENTATION_DEFAULT",
 			"approval", "presentation_default", "toast")))
@@ -546,6 +585,13 @@ func Load() *Config {
 		CrossfadeSecsSet: xfadeSet,
 		RestoreState:     restoreState,
 		RestoreStateSet:  restoreStateSet,
+		HolderEnabled:    holderEnabled,
+		HolderHandshakeTimeoutSecs: knobInt(
+			"LAPLAYA_HOLDER_HANDSHAKE_TIMEOUT_SECS", "hub",
+			"holder_handshake_timeout_secs", 5, 1, 120),
+		HolderDrainTimeoutSecs: knobInt(
+			"LAPLAYA_HOLDER_DRAIN_TIMEOUT_SECS", "hub",
+			"holder_drain_timeout_secs", 10, 1, 600),
 		Warnings:         warnings,
 		ini:              ini,
 	}

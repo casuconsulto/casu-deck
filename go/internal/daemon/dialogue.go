@@ -813,6 +813,7 @@ func (rt *runtime) pauseDialogue(a map[string]any) map[string]any {
 			p.paused, p.Paused = false, false
 			p.RemainingSecs = 0
 		}
+		rt.holderPauseResume(p, paused)
 		writeStatus(rt.cfg, rt.st)
 		return map[string]any{"ok": true, "id": id,
 			"paused": p.Paused, "remaining_secs": p.RemainingSecs}
@@ -1187,6 +1188,15 @@ func (rt *runtime) audit(event, id, origin, kind, cmd, title string, extra map[s
 		entry[k] = v
 	}
 	st := rt.st
+	if rt.holder != nil {
+		// holder-owned audit append (holder.go): same
+		// jsonl, same tail cap, through the sink seam.
+		if err := rt.holder.audit.Append(entry); err != nil {
+			Log(rt.cfg, "mcp audit write failed: "+err.Error())
+		}
+		st.auditTail = rt.holder.audit.Tail(500)
+		return
+	}
 	st.auditTail = append(st.auditTail, entry)
 	if len(st.auditTail) > 500 {
 		st.auditTail = st.auditTail[len(st.auditTail)-500:]
@@ -1208,6 +1218,11 @@ func (rt *runtime) audit(event, id, origin, kind, cmd, title string, extra map[s
 // loadAuditTail seeds the in-memory tail from the jsonl at
 // boot so the audit window shows history across restarts.
 func (rt *runtime) loadAuditTail() {
+	if rt.holder != nil {
+		_ = rt.holder.audit.LoadTail(100)
+		rt.st.auditTail = rt.holder.audit.Tail(500)
+		return
+	}
 	b, err := os.ReadFile(filepath.Join(rt.cfg.CacheDir, "laplaya-mcp-audit.jsonl"))
 	if err != nil {
 		return

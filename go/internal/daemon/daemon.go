@@ -37,6 +37,7 @@ import (
 	"laplaya/internal/audio"
 	"laplaya/internal/config"
 	"laplaya/internal/eq"
+	"laplaya/internal/holder"
 	"laplaya/internal/player"
 )
 
@@ -274,6 +275,10 @@ type state struct {
 	auditTail        []map[string]any
 	dialogueSeq      int  // generated card ids when api id absent
 	busConnected     bool // card bus surface registered (bus.go)
+	// holder/brain seam readout (holder.go), set only when
+	// [hub] holder_enabled; zero = pre-holder daemon.
+	holderGeneration int64
+	holderConfigHash string
 }
 
 func (st *state) current() *player.Track {
@@ -404,6 +409,13 @@ func statusSnapshot(cfg *config.Config, st *state) map[string]any {
 		"views":       viewsSnapshot(st),
 		"audit_tail":  auditSnapshot(st, 20),
 		"updated_at":  time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+	}
+	if st.holderConfigHash != "" {
+		// holder/brain readout (holder.go), present only
+		// when the seam actually built this boot -- absent
+		// by default, and honest if holder_enabled is
+		// toggled by reload-config before a restart.
+		status["holder"] = holderStatus(cfg, st)
 	}
 	return status
 }
@@ -598,6 +610,9 @@ type runtime struct {
 	restorePos    float64
 	restoreAt     time.Time
 	restoreErrLog time.Time
+	// holder: holder/brain seam (holder.go), nil unless
+	// [hub] holder_enabled. nil = pre-holder behavior.
+	holder *holderSeam
 }
 
 func (rt *runtime) publishSnap() {
@@ -802,16 +817,53 @@ func Run(cfg *config.Config) (code int) {
 
 	// 1. protocol listens first, status written before any
 	// network: clients see a responsive daemon immediately.
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", cfg.ControlPort))
-	if err != nil {
-		recordDuplicateSpawn(cfg, st.bootID, cfg.ControlPort, err)
-		return 1
+	// holder_enabled (default off): the holder owns the
+	// listening socket + lock through the internal/holder
+	// seams, same binary both roles (holder.go); off = the
+	// inline path below, unchanged.
+	var ln net.Listener
+	if cfg.HolderEnabledEffective() {
+		seam, serr := newHolderSeam(rt)
+		if serr != nil {
+			Log(cfg, "holder seam init failed, refusing to start half-holder: "+serr.Error())
+			return 1
+		}
+		owner, lerr := holder.ListenTCP(
+			fmt.Sprintf("127.0.0.1:%d", cfg.ControlPort))
+		if lerr != nil {
+			recordDuplicateSpawn(cfg, st.bootID, cfg.ControlPort, lerr)
+			return 1
+		}
+		seam.listener = owner
+		rt.holder = seam
+		st.holderGeneration = seam.coord.Generation()
+		st.holderConfigHash = seam.configHash
+		ln = owner.Listener()
+		Log(cfg, fmt.Sprintf("holder: enabled, both roles in-process, generation %d protocol %d state_schema %d config_hash %s",
+			st.holderGeneration, holder.ProtocolVersion,
+			holder.StateSchemaVersion, seam.configHash))
+	} else {
+		var err error
+		ln, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", cfg.ControlPort))
+		if err != nil {
+			recordDuplicateSpawn(cfg, st.bootID, cfg.ControlPort, err)
+			return 1
+		}
 	}
 	defer ln.Close()
 	rt.recordBoot()
 	rt.loadAuditTail() // mcp audit window survives restarts
-	writeDaemonLock(cfg, st)
-	defer removeDaemonLock(cfg, st)
+	if rt.holder != nil {
+		rt.holder.lock = &holder.FileLock{
+			Path: daemonLockPath(cfg), Info: holderLockInfo(st)}
+		if err := rt.holder.lock.Write(); err != nil {
+			Log(cfg, "daemon lock write failed: "+err.Error())
+		}
+		defer func() { _ = rt.holder.lock.RemoveIfOwned() }()
+	} else {
+		writeDaemonLock(cfg, st)
+		defer removeDaemonLock(cfg, st)
+	}
 	rt.guard("local-protocol", func() { ServeLocal(ln, rt.cmds) })
 	// ctrl+c / SIGTERM: clean marked exit, not a vanish.
 	sigCh := make(chan os.Signal, 1)

@@ -89,6 +89,7 @@ func cardHash(p *pendingDialogue) string {
 // right after the card parks.
 func (rt *runtime) parkPhoneCard(p *pendingDialogue) {
 	p.phoneHash = cardHash(p)
+	rt.holderPark(p) // holder mirror at pin time (holder.go)
 	rt.postPhone("/cards/"+url.PathEscape(p.ID)+"/live",
 		map[string]any{
 			"kind":           p.Kind,
@@ -110,6 +111,7 @@ func (rt *runtime) parkPhoneCard(p *pendingDialogue) {
 // timeout), so the phone list can show answered-elsewhere
 // honestly. first resolved post wins relay-side.
 func (rt *runtime) postPhoneResolved(id, via, decision string) {
+	rt.holderSettle(id) // holder mirror follows resolution
 	rt.postPhone("/cards/"+url.PathEscape(id)+"/resolved",
 		map[string]any{"via": via, "decision": decision})
 }
