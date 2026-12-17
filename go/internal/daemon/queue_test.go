@@ -69,7 +69,27 @@ func TestSystemPlaylists(t *testing.T) {
 		"sys:all": 8, "sys:suno": 2, "sys:suno-legacy": 1,
 		"sys:suno-published": 1, "sys:yung-innanet": 1, "sys:stems": 1,
 		"sys:sc:0xdade": 2, "sys:sc:morbid": 1,
-		"sys:artist:vap0r": 1, "sys:artist:ozmos": 2,
+		"sys:sc-others": 3,
+		"sys:artist:vap0r": 1,
+	}
+	// dedupe (oz dec 16): identical track sets list once --
+	// artist:0xdade/morbid == sc:*, artist:ozmos == sys:suno,
+	// artist:yung innanet == sys:yung-innanet, stems artist ==
+	// sys:stems. suppressed ids still resolve as aliases.
+	for _, id := range []string{
+		"sys:artist:0xdade", "sys:artist:morbid",
+		"sys:artist:ozmos", "sys:artist:yung innanet",
+		"sys:artist:yung innanet instrumental stems",
+	} {
+		if _, listed := byID[id]; listed {
+			t.Fatalf("%s listed despite identical track set", id)
+		}
+		if findSystemPlaylist(lib, id) == nil {
+			t.Fatalf("%s alias does not resolve", id)
+		}
+	}
+	if got := findSystemPlaylist(lib, "sys:artist:0xdade"); len(got.Tracks) != 2 {
+		t.Fatalf("alias tracks lost: %d", len(got.Tracks))
 	}
 	for id, n := range want {
 		if byID[id] != n {

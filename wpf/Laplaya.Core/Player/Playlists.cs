@@ -45,44 +45,74 @@ namespace Laplaya.Core
             return outList;
         }
 
+        // oz's own soundcloud accounts (oz dec 16, 2026): nov 27
+        // sweep 27 + err0r500 + its-yung-toast. mirrors go/api.
+        private static readonly HashSet<string> ScMine =
+            new HashSet<string>((
+                "an-kal-x-bad beware-the-microcosm di-sin-terr0r " +
+                "dj-ongakuma doxcat dustemane err0r500 fleye-skeye " +
+                "frumdust its-yung-toast killa-vanilla kybalious " +
+                "legion-pb lofi-blowfly m-avrelivs m0ct " +
+                "magick-johnson noko-sageru oof-x-uwu " +
+                "our-lady-of-beats ozmos-dg ozshaman oztex ozzmotik " +
+                "re-percent-sign syzygy-antithesis trxsmxgistus " +
+                "user-419089251 wachteck").Split(' '));
+
         // pregenerated system playlists from library groupings
         // (oz dec 13 2026): suno, suno legacy (v45-originals),
         // suno published, each soundcloud account slug, yung
         // innanet, yung innanet stems, each downloaded artist,
         // all. ids sys:... resolve in the daemon locally; the
         // api mirrors the same ids. mirrors go systemPlaylists.
+        // dedupe (oz dec 16 2026): byArtist takes every source
+        // and a soundcloud artist IS its account slug, so
+        // "eraser_pp4l" and "soundcloud · eraser_pp4l" listed
+        // the same tracks twice. one listing per identical track
+        // set (source groupings first); suppressed ids still
+        // resolve daemon/api-side as aliases.
         public static List<PlaylistInfo> SystemFromLibrary(
             IReadOnlyList<Track> tracks)
         {
             var outList = new List<PlaylistInfo>();
-            void Add(string id, string name, int count)
+            var seenSets = new HashSet<string>();
+            void Add(string id, string name, IEnumerable<Track> members)
             {
-                if (count > 0)
-                    outList.Add(new PlaylistInfo
-                    {
-                        Id = id, Name = name, TrackCount = count, System = true,
-                    });
+                var ids = members.Select(t => t.Id)
+                    .OrderBy(x => x, StringComparer.Ordinal).ToList();
+                if (ids.Count == 0) return;
+                if (!seenSets.Add(string.Join("\0", ids))) return;
+                outList.Add(new PlaylistInfo
+                {
+                    Id = id, Name = name,
+                    TrackCount = ids.Count, System = true,
+                });
             }
-            Add("sys:all", "all tracks", tracks.Count);
-            Add("sys:suno", "suno", tracks.Count(t => t.Source == "suno"));
+            Add("sys:all", "all tracks", tracks);
+            Add("sys:suno", "suno", tracks.Where(t => t.Source == "suno"));
             Add("sys:suno-legacy", "suno legacy",
-                tracks.Count(t => t.SunoGroup == "v45-originals"));
+                tracks.Where(t => t.SunoGroup == "v45-originals"));
             Add("sys:suno-published", "suno published",
-                tracks.Count(t => t.SunoGroup == "published"));
+                tracks.Where(t => t.SunoGroup == "published"));
             Add("sys:yung-innanet", "yung innanet",
-                tracks.Count(t => t.Source == "yung-innanet"));
+                tracks.Where(t => t.Source == "yung-innanet"));
             Add("sys:stems", "yung innanet instrumental stems",
-                tracks.Count(t => t.Source == "stems"));
+                tracks.Where(t => t.Source == "stems"));
+            Add("sys:sc-mine", "soundcloud · mine",
+                tracks.Where(t => t.Source == "soundcloud" &&
+                    ScMine.Contains(t.Artist)));
+            Add("sys:sc-others", "soundcloud · other folks",
+                tracks.Where(t => t.Source == "soundcloud" &&
+                    !ScMine.Contains(t.Artist)));
             foreach (var g in tracks
                 .Where(t => t.Source == "soundcloud" && t.Artist != "")
                 .GroupBy(t => t.Artist)
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
-                Add("sys:sc:" + g.Key, "soundcloud · " + g.Key, g.Count());
+                Add("sys:sc:" + g.Key, "soundcloud · " + g.Key, g);
             foreach (var g in tracks
                 .Where(t => t.Artist != "")
                 .GroupBy(t => t.Artist)
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
-                Add("sys:artist:" + g.Key, g.Key, g.Count());
+                Add("sys:artist:" + g.Key, g.Key, g);
             return outList;
         }
 

@@ -32,7 +32,16 @@ namespace Laplaya.Core.Tests
             Assert.Equal(1, lists["sys:stems"]);
             Assert.Equal(2, lists["sys:sc:0xdade"]);
             Assert.Equal(1, lists["sys:sc:morbid"]);
+            Assert.Equal(3, lists["sys:sc-others"]);
+            Assert.False(lists.ContainsKey("sys:sc-mine"));
             Assert.Equal(1, lists["sys:artist:vap0r"]);
+            // dedupe (oz dec 16): identical track sets list once.
+            Assert.False(lists.ContainsKey("sys:artist:0xdade"));
+            Assert.False(lists.ContainsKey("sys:artist:morbid"));
+            Assert.False(lists.ContainsKey("sys:artist:ozmos"));
+            Assert.False(lists.ContainsKey("sys:artist:yung innanet"));
+            Assert.False(lists.ContainsKey(
+                "sys:artist:yung innanet instrumental stems"));
         }
 
         [Fact]
