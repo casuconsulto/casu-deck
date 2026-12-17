@@ -101,7 +101,7 @@ namespace Laplaya.Wpf.Tests
                 try
                 {
                     var blocks =
-                        TextSelection.BlocksUnder(panel);
+                        LaplayaWpf.Windows.TextSelection.BlocksUnder(panel);
                     Assert.Single(blocks);
                     Assert.Equal("row text", blocks[0].Text);
                 }
