@@ -39,7 +39,7 @@ namespace Laplaya.Core.Tests
                 l => Assert.True(l.Length <= 7));
             Assert.Equal("red plain",
                 ShareImageCard.StripCodes(
-                    "\x0304red\x03 plain"));
+                    "\u000304red\u0003 plain"));
             var longWord = ShareImageCard.Wrap(
                 new string('x', 100), 44);
             Assert.Equal(3, longWord.Count);
