@@ -14,6 +14,54 @@ namespace Laplaya.Wpf.Tests
     // caret at the end of existing text.
     public sealed class TransientFocusTests
     {
+        // reopen bug (oz dec 16 20:51 cst): IsActive and
+        // box keyboard focus both true while actual
+        // foreground was another app -- that is NOT
+        // acquired, and must keep retrying/borrowing.
+        [Fact]
+        public void AcquiredRequiresRealForeground()
+        {
+            Assert.False(TransientFocus.IsAcquired(
+                isActive: true, foregroundIsWindow: false,
+                boxFocused: true));
+            Assert.False(TransientFocus.IsAcquired(
+                isActive: true, foregroundIsWindow: true,
+                boxFocused: false));
+            Assert.False(TransientFocus.IsAcquired(
+                isActive: false, foregroundIsWindow: true,
+                boxFocused: true));
+            Assert.True(TransientFocus.IsAcquired(
+                isActive: true, foregroundIsWindow: true,
+                boxFocused: true));
+        }
+
+        // draft caret survives dismiss/reopen: preserve
+        // mode must not slam caret to end
+        [Fact]
+        public void PreserveCaretKeepsSelection()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var box = new TextBox { Text = "hello world" };
+                var window = new Window
+                {
+                    Content = box, Width = 300, Height = 120,
+                    ShowInTaskbar = false, Topmost = true,
+                };
+                try
+                {
+                    window.Show();
+                    box.SelectionStart = 5;
+                    box.SelectionLength = 2;
+                    TransientFocus.Ensure(window, box,
+                        what: "test", preserveCaret: true);
+                    Assert.Equal(5, box.SelectionStart);
+                    Assert.Equal(2, box.SelectionLength);
+                }
+                finally { window.Close(); }
+            });
+        }
+
         [Fact]
         public void EnsureFocusesBoxWithCaretAtEnd()
         {

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Runtime.CompilerServices;
 using System.Windows.Threading;
 
 namespace LaplayaWpf.Services
@@ -32,6 +33,29 @@ namespace LaplayaWpf.Services
     // logged, never silently assumed focused.
     public static class TransientFocus
     {
+        // one retry ladder per window: Loaded +
+        // ContentRendered + Activated + toggle all call
+        // Ensure for the same open; parallel ladders raced
+        // each other and logged contradictory verdicts
+        // (oz dec 16 20:49 cst).
+        private sealed class Ladder { public bool Active; }
+        private static readonly
+            ConditionalWeakTable<Window, Ladder> Ladders =
+            new ConditionalWeakTable<Window, Ladder>();
+
+        // real focus = wpf-active AND actual win32
+        // foreground window is ours AND box keyboard-
+        // focused. IsActive alone lied on reopen: true
+        // while GetForegroundWindow was another app, so
+        // the foreground-borrow was skipped and typing
+        // went elsewhere (oz dec 16 20:51 cst, build 93:
+        // first open autofocused, later opens did not;
+        // log active=True boxFocused=True yet not
+        // acquired). pure so the verdict is testable.
+        public static bool IsAcquired(bool isActive,
+            bool foregroundIsWindow, bool boxFocused) =>
+            isActive && foregroundIsWindow && boxFocused;
+
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")]
@@ -49,11 +73,14 @@ namespace LaplayaWpf.Services
         private static extern bool BringWindowToTop(
             IntPtr hWnd);
 
-        // returns true when the window is active and the box
-        // has real keyboard focus at return time; retries
-        // continue async otherwise.
+        // returns true only when focus is real at return
+        // time (IsAcquired); retries continue async
+        // otherwise. preserveCaret keeps the box selection
+        // exactly (prompt draft across dismiss/reopen, oz
+        // dec 16 20:51 cst); default caret-at-end.
         public static bool Ensure(Window window, TextBox? box,
-            Action<string>? log = null, string what = "transient")
+            Action<string>? log = null, string what = "transient",
+            bool preserveCaret = false)
         {
             try
             {
@@ -66,82 +93,107 @@ namespace LaplayaWpf.Services
                 // recreates fresh
                 return false;
             }
-            bool ok = Attempt(window, box);
-            if (ok)
+            if (Attempt(window, box, preserveCaret))
             {
-                log?.Invoke(what + ": focus acquired " +
-                    "(active=" + window.IsActive +
-                    ", boxFocused=" +
-                    (box?.IsKeyboardFocused.ToString()
-                        ?? "n/a") + ")");
+                log?.Invoke(what + ": focus acquired (" +
+                    State(window, box) + ")");
                 return true;
             }
-            int[] delaysMs = { 0, 50, 150, 400, 900, 1600 };
-            foreach (var delay in delaysMs)
+            var ladder = Ladders.GetOrCreateValue(window);
+            if (ladder.Active) return false;
+            ladder.Active = true;
+            int[] delaysMs =
+                { 0, 50, 150, 400, 900, 1600, 2500 };
+            int step = 0;
+            var timer = new DispatcherTimer();
+            timer.Tick += (_, _) =>
             {
-                var timer = new DispatcherTimer
+                timer.Stop();
+                if (!window.IsVisible)
                 {
-                    Interval = TimeSpan.FromMilliseconds(delay),
-                };
-                timer.Tick += (_, _) =>
+                    ladder.Active = false;
+                    return;
+                }
+                if (Attempt(window, box, preserveCaret))
                 {
-                    timer.Stop();
-                    if (!window.IsVisible) return;
-                    if (Attempt(window, box))
-                    {
-                        log?.Invoke(what +
-                            ": focus acquired on retry " +
-                            delay + "ms (active=" +
-                            window.IsActive +
-                            ", boxFocused=" +
-                            (box?.IsKeyboardFocused
-                                .ToString() ?? "n/a") + ")");
-                        return;
-                    }
-                    if (delay == delaysMs[delaysMs.Length - 1])
-                        log?.Invoke(what + ": foreground focus " +
-                            "still not acquired (active=" +
-                            window.IsActive + ", boxFocused=" +
-                            (box?.IsKeyboardFocused.ToString()
-                                ?? "n/a") + ")");
-                };
+                    ladder.Active = false;
+                    log?.Invoke(what +
+                        ": focus acquired on retry " +
+                        delaysMs[step] + "ms (" +
+                        State(window, box) + ")");
+                    return;
+                }
+                step++;
+                if (step >= delaysMs.Length)
+                {
+                    ladder.Active = false;
+                    log?.Invoke(what + ": foreground focus " +
+                        "still not acquired (" +
+                        State(window, box) + ")");
+                    return;
+                }
+                timer.Interval = TimeSpan.FromMilliseconds(
+                    delaysMs[step] - delaysMs[step - 1]);
                 timer.Start();
-            }
+            };
+            timer.Interval = TimeSpan.FromMilliseconds(1);
+            timer.Start();
             return false;
         }
 
-        private static bool Attempt(Window window, TextBox? box)
+        private static string State(Window window, TextBox? box) =>
+            "active=" + window.IsActive +
+            ", foreground=" + IsForeground(window) +
+            ", boxFocused=" +
+            (box?.IsKeyboardFocused.ToString() ?? "n/a");
+
+        private static bool IsForeground(Window window)
+        {
+            var hwnd = new WindowInteropHelper(window).Handle;
+            return hwnd != IntPtr.Zero &&
+                GetForegroundWindow() == hwnd;
+        }
+
+        private static bool Attempt(Window window, TextBox? box,
+            bool preserveCaret)
         {
             try
             {
                 if (window.WindowState == WindowState.Minimized)
                     window.WindowState = WindowState.Normal;
+                // borrow whenever actual foreground is not
+                // us, even if Activate()/IsActive claim
+                // success -- that claim was the reopen bug.
                 bool activated = window.Activate();
-                if (!activated || !window.IsActive)
+                if (!activated || !window.IsActive ||
+                    !IsForeground(window))
                     ForceForeground(window);
                 if (box != null)
                 {
-                    // box must be loaded+visible in the
-                    // tree: focusing an unloaded box (second
-                    // open, manifest re-render race -- oz
-                    // dec 16 16:40 boxFocused=False with
-                    // active=True) silently no-ops; the
-                    // retry ladder waits it out instead.
                     if (!box.IsLoaded || !box.IsVisible ||
                         !box.IsEnabled)
                         return false;
-                    // keyboard focus on the element itself,
-                    // logical focus in its own focus scope;
-                    // window-active alone is not focus.
+                    int selStart = box.SelectionStart;
+                    int selLength = box.SelectionLength;
                     Keyboard.Focus(box);
                     box.Focus();
                     FocusManager.SetFocusedElement(
                         FocusManager.GetFocusScope(box), box);
-                    if (box.IsKeyboardFocused)
+                    if (preserveCaret)
+                    {
+                        box.SelectionStart = Math.Min(
+                            selStart, box.Text.Length);
+                        box.SelectionLength = Math.Min(
+                            selLength,
+                            box.Text.Length -
+                            box.SelectionStart);
+                    }
+                    else if (box.IsKeyboardFocused)
                         box.CaretIndex = box.Text.Length;
                 }
-                return window.IsActive &&
-                    (box == null || box.IsKeyboardFocused);
+                return IsAcquired(window.IsActive,
+                    IsForeground(window),
+                    box == null || box.IsKeyboardFocused);
             }
             catch
             {

@@ -73,6 +73,17 @@ namespace LaplayaWpf.Hub
             }
         }
 
+        public void ClearField(string objectId)
+        {
+            if (_controls.TryGetValue(objectId, out var el) &&
+                el is TextBox box)
+            {
+                box.Text = "";
+                box.SelectionStart = 0;
+                box.SelectionLength = 0;
+            }
+        }
+
         public void FocusFirstField()
         {
             var box = FirstFieldBox;
@@ -148,9 +159,10 @@ namespace LaplayaWpf.Hub
                 }
                 if (s.Focused) focus = el;
             }
-            if (focus != null)
-                focus.Dispatcher.BeginInvoke(
-                    new Action(() => focus.Focus()));
+            // focus is owned by TransientFocus on open;
+            // a deferred focus.Focus() here raced it and
+            // could move the restored caret/selection
+            _ = focus;
         }
 
         public void RefreshBindings()

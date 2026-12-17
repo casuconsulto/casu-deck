@@ -126,6 +126,12 @@ namespace LaplayaWpf.Hub
         public bool TryClose()
         {
             if (!_lifecycle.TryBeginClose()) return false;
+            // draft survives dismiss (esc/toggle/click-
+            // outside): capture text+selection into the
+            // manifest state store before close, fresh
+            // instance restores it on reopen (oz dec 16
+            // 20:51 cst accidental-dismiss case)
+            _view?.CaptureState();
             Close();
             return true;
         }
@@ -139,7 +145,7 @@ namespace LaplayaWpf.Hub
             var log = _focusLogged ? null : LogSink;
             _focusLogged = true;
             TransientFocus.Ensure(this, _view?.FirstFieldBox,
-                log, "prompt");
+                log, "prompt", preserveCaret: true);
         }
 
         private void OnManifestChanged(ManifestLoadResult result)
@@ -319,6 +325,7 @@ namespace LaplayaWpf.Hub
             switch (outcome.Status)
             {
                 case "answered":
+                    ClearDraft();
                     _lastPrompt = outcome.Prompt;
                     _lastReply = outcome.Reply;
                     ReplyTitle.Text = outcome.Title;
@@ -327,10 +334,11 @@ namespace LaplayaWpf.Hub
                     ReplyText.Text = outcome.Reply;
                     ReplyPanel.Visibility = Visibility.Visible;
                     StatusText.Text = "answered in " + secs +
-                        " · prompt retained, edit + " +
-                        "ctrl+enter to re-dispatch";
+                        " · draft cleared, " +
+                        "ctrl+enter to dispatch again";
                     break;
                 case "outbox_only":
+                    ClearDraft();
                     StatusText.Text =
                         "queued to prompt outbox " +
                         "(dispatch disabled)";
@@ -352,6 +360,15 @@ namespace LaplayaWpf.Hub
                             ? " · queued to outbox" : "");
                     break;
             }
+        }
+
+        // dispatch clears the draft (answered/queued);
+        // failed/cancelled keep it for retry. carry-
+        // context keeps _lastPrompt/_lastReply separately.
+        private void ClearDraft()
+        {
+            _view?.ClearField("prompt-text");
+            _view?.CaptureState();
         }
 
         private void CancelButton_Click(object sender,
