@@ -16,7 +16,11 @@ namespace LaplayaWpf.Services
     //   check  -> GET rolling `edge` release version.json
     //   apply  -> download zip, verify sha256, extract to temp
     //             staging, stop daemon gracefully, launch the
-    //             STAGED laplaya-wpf.exe --apply-update, quit.
+    //             STAGED casu-deck.exe --apply-update, quit.
+    //             (pre-rename updaters launch the identical
+    //             laplaya-wpf.exe alias shipped in the zip;
+    //             this code runs either way and relaunches
+    //             casu-deck.exe.)
     //   staged -> waits for old ui pid to exit, backs up the
     //             current exes (.bak), copies new wpf+daemon
     //             (+docs/readme/example; ini/logs untouched),
@@ -53,7 +57,7 @@ namespace LaplayaWpf.Services
         private static HttpClient CreateHttp()
         {
             var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("laplaya-wpf-updater");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("casu-deck-updater");
             return http;
         }
 
@@ -111,11 +115,11 @@ namespace LaplayaWpf.Services
             try
             {
                 var staging = Path.Combine(Path.GetTempPath(),
-                    "laplaya-update-" + info.Build);
+                    "casu-deck-update-" + info.Build);
                 if (Directory.Exists(staging))
                     Directory.Delete(staging, recursive: true);
                 Directory.CreateDirectory(staging);
-                var zipPath = Path.Combine(staging, "laplaya-wpf.zip");
+                var zipPath = Path.Combine(staging, "casu-deck.zip");
 
                 progress("downloading " + info.Describe() + "…");
                 using (var resp = await Http.GetAsync(info.ZipUrl,
@@ -162,9 +166,15 @@ namespace LaplayaWpf.Services
                 progress("extracting…");
                 var extractDir = Path.Combine(staging, "app");
                 ZipFile.ExtractToDirectory(zipPath, extractDir);
-                var stagedExe = Path.Combine(extractDir, "laplaya-wpf.exe");
+                var stagedName = AppIdentity.PickExe(
+                    File.Exists(Path.Combine(extractDir,
+                        AppIdentity.ExeName)),
+                    File.Exists(Path.Combine(extractDir,
+                        AppIdentity.LegacyExeName)));
+                var stagedExe = stagedName == null ? ""
+                    : Path.Combine(extractDir, stagedName);
                 var stagedDaemon = Path.Combine(extractDir, "laplaya.exe");
-                if (!File.Exists(stagedExe) || !File.Exists(stagedDaemon))
+                if (stagedExe == "" || !File.Exists(stagedDaemon))
                     return "update package missing exe/daemon; " +
                            "nothing changed";
 
@@ -238,7 +248,11 @@ namespace LaplayaWpf.Services
                 LogLine("apply-update start target=" + target +
                     " staging=" + staging + " wait-pid=" + waitPid);
                 if (target == "" || staging == "" ||
-                    !File.Exists(Path.Combine(staging, "laplaya-wpf.exe")))
+                    AppIdentity.PickExe(
+                        File.Exists(Path.Combine(staging,
+                            AppIdentity.ExeName)),
+                        File.Exists(Path.Combine(staging,
+                            AppIdentity.LegacyExeName))) == null)
                 {
                     LogLine("bad args/staging; aborting, old build kept");
                     return 2;
@@ -372,7 +386,13 @@ namespace LaplayaWpf.Services
 
         private static Process? Relaunch(string target, Action<string> log)
         {
-            var exe = Path.Combine(target, "laplaya-wpf.exe");
+            var name = AppIdentity.PickExe(
+                File.Exists(Path.Combine(target,
+                    AppIdentity.ExeName)),
+                File.Exists(Path.Combine(target,
+                    AppIdentity.LegacyExeName)))
+                ?? AppIdentity.LegacyExeName;
+            var exe = Path.Combine(target, name);
             log("relaunching " + exe);
             return Process.Start(new ProcessStartInfo
             {
@@ -393,6 +413,8 @@ namespace LaplayaWpf.Services
             var name = Path.GetFileNameWithoutExtension(exePath);
             if (name == "" ||
                 string.Equals(name, "laplaya-wpf",
+                    StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "casu-deck",
                     StringComparison.OrdinalIgnoreCase))
                 return; // never kill a ui (incl. ourselves)
             try

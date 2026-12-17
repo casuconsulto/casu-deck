@@ -66,7 +66,13 @@ jobs:
             -p:Version=0.1.0 -p:InformationalVersion=$infoVer `
             -o dist-wpf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe laplaya-wpf.exe }
+          if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe casu-deck.exe }
+          # rename transition (oz dec 16 22:38 cst): ship an
+          # identical laplaya-wpf.exe alias -- pre-rename
+          # updaters hardcode that staged-exe name, and old
+          # shortcuts keep working (alias forwards to
+          # casu-deck.exe on launch). retire explicitly later.
+          Copy-Item dist-wpf/casu-deck.exe dist-wpf/laplaya-wpf.exe
           Get-ChildItem dist-wpf
       - name: bundle go daemon beside wpf client
         shell: pwsh
@@ -83,12 +89,13 @@ jobs:
           Get-ChildItem dist-wpf
       - uses: actions/upload-artifact@v4
         with:
-          name: laplaya-wpf
+          name: casu-deck
           path: dist-wpf/
           if-no-files-found: error
       # stable source for the in-app one-click updater: a
       # rolling prerelease tagged `edge`, replaced every main
-      # build. assets: laplaya-wpf.zip + version.json (build,
+      # build. assets: casu-deck.zip (+ laplaya-wpf.zip
+      # alias, identical) + version.json (build,
       # sha, zip url, zip sha256 the updater verifies).
       - name: publish rolling edge release (self-update source)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -98,20 +105,32 @@ jobs:
         run: |
           $sha7 = $env:GITHUB_SHA.Substring(0, 7)
           $build = [int]$env:GITHUB_RUN_NUMBER
-          Compress-Archive -Path dist-wpf/* -DestinationPath laplaya-wpf.zip -Force
-          $hash = (Get-FileHash laplaya-wpf.zip -Algorithm SHA256).Hash.ToLower()
+          # packaging test: upgrade path from a laplaya-wpf
+          # install -- old updater needs laplaya-wpf.exe in
+          # the zip, new identity casu-deck.exe beside it,
+          # alias identical, daemon + ini example present.
+          foreach ($f in 'casu-deck.exe','laplaya-wpf.exe','laplaya.exe','laplaya-remote.ini.example') {
+            if (-not (Test-Path "dist-wpf/$f")) { throw "package missing $f" }
+          }
+          $hNew = (Get-FileHash dist-wpf/casu-deck.exe).Hash
+          $hOld = (Get-FileHash dist-wpf/laplaya-wpf.exe).Hash
+          if ($hNew -ne $hOld) { throw "alias exe differs from casu-deck.exe" }
+          Write-Host "packaging ok: casu-deck.exe + identical laplaya-wpf.exe alias"
+          Compress-Archive -Path dist-wpf/* -DestinationPath casu-deck.zip -Force
+          Copy-Item casu-deck.zip laplaya-wpf.zip
+          $hash = (Get-FileHash casu-deck.zip -Algorithm SHA256).Hash.ToLower()
           $version = [ordered]@{
             build = $build
             version = "0.1.0+build.$build.$sha7"
             sha = $sha7
-            zip_url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/edge/laplaya-wpf.zip"
+            zip_url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/edge/casu-deck.zip"
             zip_sha256 = $hash
             published_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
           }
           $version | ConvertTo-Json | Set-Content version.json -Encoding utf8
           Get-Content version.json
           gh release delete edge --yes --cleanup-tag 2>$null
-          gh release create edge laplaya-wpf.zip version.json `
+          gh release create edge casu-deck.zip laplaya-wpf.zip version.json `
             --prerelease `
-            --title "la.playa edge build $build ($sha7)" `
-            --notes "rolling build for the in-app one-click updater (options > updates, or tray > check for updates). manual install: unzip, run laplaya-wpf.exe beside laplaya.exe; keep your laplaya-remote.ini."
+            --title "casu-deck edge build $build ($sha7)" `
+            --notes "rolling build for the in-app one-click updater (options > updates, or tray > check for updates). manual install: unzip, run casu-deck.exe beside laplaya.exe (laplaya-wpf.exe alias included for the rename transition); keep your laplaya-remote.ini."

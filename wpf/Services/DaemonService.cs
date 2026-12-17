@@ -8,7 +8,7 @@ using Laplaya.Core;
 namespace LaplayaWpf.Services
 {
     // owns the daemon lifecycle from the ui side: laplaya.exe
-    // beside laplaya-wpf.exe (or [config] daemon_path), spawned
+    // beside casu-deck.exe (or [config] daemon_path), spawned
     // hidden as `laplaya.exe daemon`, stopped via the protocol
     // shutdown verb (driver stop-daemon, then kill, as fallbacks).
     public sealed class DaemonService
@@ -327,7 +327,7 @@ namespace LaplayaWpf.Services
                 return true;
             }
             // last resort: kill by exe name/path. never ourselves:
-            // this process is laplaya-wpf.exe, the daemon laplaya.exe.
+            // this process is casu-deck.exe, the daemon laplaya.exe.
             bool killed = KillDaemonProcesses();
             if (killed) await WaitDownAsync().ConfigureAwait(false);
             return killed || !await _protocol.ProbeAsync().ConfigureAwait(false);
@@ -359,7 +359,8 @@ namespace LaplayaWpf.Services
             var exe = ResolveDaemonPath();
             var name = Path.GetFileNameWithoutExtension(exe);
             if (string.IsNullOrEmpty(name) ||
-                string.Equals(name, "laplaya-wpf", StringComparison.OrdinalIgnoreCase))
+                string.Equals(name, "laplaya-wpf", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "casu-deck", StringComparison.OrdinalIgnoreCase))
                 return any;
             try
             {

@@ -37,7 +37,7 @@ namespace LaplayaWpf.Services
         private static HttpClient CreateHttp()
         {
             var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("laplaya-wpf");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("casu-deck");
             return http;
         }
 

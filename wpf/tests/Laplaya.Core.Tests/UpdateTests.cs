@@ -60,6 +60,24 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void IdentityRenameTransition()
+        {
+            // new name wins; legacy package still applies;
+            // neither = package rejected
+            Assert.Equal("casu-deck.exe",
+                AppIdentity.PickExe(true, true));
+            Assert.Equal("casu-deck.exe",
+                AppIdentity.PickExe(true, false));
+            Assert.Equal("laplaya-wpf.exe",
+                AppIdentity.PickExe(false, true));
+            Assert.Null(AppIdentity.PickExe(false, false));
+            Assert.True(AppIdentity.IsLegacyExeName(
+                "Laplaya-Wpf.EXE"));
+            Assert.False(AppIdentity.IsLegacyExeName(
+                "casu-deck.exe"));
+        }
+
+        [Fact]
         public void UpdaterNeverTouchesIniLogsBackups()
         {
             Assert.False(UpdateMath.ShouldCopy("laplaya-remote.ini"));
@@ -67,6 +85,8 @@ namespace Laplaya.Core.Tests
             Assert.False(UpdateMath.ShouldCopy("laplaya.exe.bak"));
             Assert.False(UpdateMath.ShouldCopy("version.json"));
             Assert.True(UpdateMath.ShouldCopy("laplaya-wpf.exe"));
+            Assert.True(UpdateMath.ShouldCopy("casu-deck.exe"));
+            Assert.False(UpdateMath.ShouldCopy("casu-deck.log"));
             Assert.True(UpdateMath.ShouldCopy("laplaya.exe"));
             Assert.True(UpdateMath.ShouldCopy(
                 "laplaya-remote.ini.example"));

@@ -5,11 +5,37 @@ namespace Laplaya.Core
 {
     // self-update (oz dec 14 2026: redownload/extract/kill/copy/
     // relaunch every build is pain). ci publishes a rolling
-    // `edge` github release: laplaya-wpf.zip + version.json +
+    // `edge` github release: casu-deck.zip + version.json +
     // sha256. version identity is the ci run number ("build"),
     // embedded in the wpf assembly informational version as
     // 0.1.0+build.<n>.<sha>. pure logic here, io in
     // Services/UpdateService.cs.
+    // app identity (oz dec 16 22:38 cst): the wpf shell is
+    // casu-deck; laplaya-wpf is the legacy exe name kept as
+    // a transition alias (identical binary in the zip, old
+    // updater hardcodes it; launched alias forwards to
+    // casu-deck.exe). la.playa remains the player module.
+    public static class AppIdentity
+    {
+        public const string Name = "casu-deck";
+        public const string ExeName = "casu-deck.exe";
+        public const string LegacyExeName = "laplaya-wpf.exe";
+        public const string AppUserModelId =
+            "casuconsulto.casu-deck";
+        public const string IconResource = "casu-deck.ico";
+        public const string LegacyIconResource = "laplaya.ico";
+        public const string LogName = "casu-deck.log";
+
+        // staged/install exe pick: new name wins, legacy
+        // accepted so pre-rename packages still apply.
+        public static string? PickExe(bool hasNew, bool hasLegacy) =>
+            hasNew ? ExeName : hasLegacy ? LegacyExeName : null;
+
+        public static bool IsLegacyExeName(string? fileName) =>
+            string.Equals(fileName, LegacyExeName,
+                StringComparison.OrdinalIgnoreCase);
+    }
+
     public sealed class UpdateInfo
     {
         public int Build { get; set; }

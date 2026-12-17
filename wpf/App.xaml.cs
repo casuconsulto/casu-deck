@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,11 +13,15 @@ using LaplayaWpf.Services;
 namespace LaplayaWpf
 {
     // single instance: a second launch (ahk driver runs
-    // laplaya-wpf.exe --search / --cheatsheet / --options)
+    // casu-deck.exe --search (laplaya-wpf.exe alias forwards) / --cheatsheet / --options)
     // forwards its intent over a named pipe to the running bar
     // and exits, instead of spawning a duplicate.
     public partial class App : Application
     {
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        private static extern int
+            SetCurrentProcessExplicitAppUserModelID(string appId);
+
         private Mutex? _mutex;
         private AppServices? _services;
         private MainWindow? _main;
@@ -27,6 +33,9 @@ namespace LaplayaWpf
             get
             {
                 var user = Environment.UserName ?? "user";
+                // pipe/mutex keep legacy internal names through the
+                // transition so old+new builds can never both run;
+                // user-visible identity is casu-deck.
                 var sb = new StringBuilder("laplaya-wpf-");
                 foreach (var c in user)
                     sb.Append(char.IsLetterOrDigit(c) ? c : '_');
@@ -61,6 +70,47 @@ namespace LaplayaWpf
         protected override async void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            // taskbar/notification identity: casu-deck, stable
+            // across the laplaya-wpf alias transition.
+            try
+            {
+                SetCurrentProcessExplicitAppUserModelID(
+                    Laplaya.Core.AppIdentity.AppUserModelId);
+            }
+            catch { }
+            // legacy alias: launched as laplaya-wpf.exe (old
+            // shortcut / old updater relaunch) with casu-deck.exe
+            // beside it -> forward and exit, so the running
+            // identity is always casu-deck. --apply-update is
+            // exempt: the staged alias must do the swap itself.
+            try
+            {
+                var self = Environment.ProcessPath ?? "";
+                var dir = Path.GetDirectoryName(self) ?? "";
+                var deck = Path.Combine(dir,
+                    Laplaya.Core.AppIdentity.ExeName);
+                bool applyUpdate = false;
+                foreach (var a in e.Args)
+                    if (a == "--apply-update") applyUpdate = true;
+                if (!applyUpdate &&
+                    Laplaya.Core.AppIdentity.IsLegacyExeName(
+                        Path.GetFileName(self)) &&
+                    File.Exists(deck))
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = deck,
+                        Arguments = string.Join(" ",
+                            Array.ConvertAll(e.Args,
+                                a => "\"" + a.Replace("\"", "") + "\"")),
+                        WorkingDirectory = dir,
+                        UseShellExecute = false,
+                    });
+                    Shutdown(0);
+                    return;
+                }
+            }
+            catch { /* fall through: run as ourselves */ }
             // staged self-update: the NEW exe launched from temp
             // swaps files + relaunches the install. must run
             // before the single-instance mutex (old ui may still
@@ -105,9 +155,9 @@ namespace LaplayaWpf
             catch (Exception ex)
             {
                 try { _services?.Log.Error("startup", ex); } catch { }
-                MessageBox.Show("laplaya-wpf failed to start:\n" + ex.Message +
-                    "\n\nlog: laplaya-wpf.log beside the exe",
-                    "la.playa", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("casu-deck failed to start:\n" + ex.Message +
+                    "\n\nlog: casu-deck.log beside the exe",
+                    "casu-deck", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown(1);
             }
         }
@@ -192,7 +242,7 @@ namespace LaplayaWpf
         protected override void OnExit(ExitEventArgs e)
         {
             try { _pipeCts.Cancel(); } catch { }
-            try { _services?.Log.Write("laplaya-wpf exiting"); } catch { }
+            try { _services?.Log.Write("casu-deck exiting"); } catch { }
             try { _services?.Log.Dispose(); } catch { }
             try { _mutex?.ReleaseMutex(); } catch { }
             try { _mutex?.Dispose(); } catch { }

@@ -50,6 +50,7 @@ namespace Laplaya.Core
             "daemon killed", "daemon stopped", "daemon restarted",
             "kill player", "respawn", "backing off respawn",
             "laplaya-wpf starting", "laplaya-wpf exiting",
+            "casu-deck starting", "casu-deck exiting",
             "retired daemon", "status transition:", "auth:",
         };
 

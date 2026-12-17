@@ -7,8 +7,8 @@ namespace LaplayaWpf.Services
 {
     // tray icon via winforms NotifyIcon (no external nuget).
     // created on the ui thread; menu callbacks fire there too.
-    // icon is the la.playa touch icon embedded as a resource
-    // (laplaya.ico, oz dec 14 2026); the drawn glyph remains
+    // icon is the casu-deck circular glitch-pet embedded
+    // as a resource (casu-deck.ico, oz dec 16 22:38 cst); the drawn glyph remains
     // only as a fallback if the resource goes missing.
     public sealed class TrayService : IDisposable
     {
@@ -166,7 +166,7 @@ namespace LaplayaWpf.Services
             _icon = new NotifyIcon
             {
                 Icon = _baseIcon,
-                Text = "la.playa",
+                Text = "casu-deck",
                 ContextMenuStrip = _menu,
                 Visible = true,
             };
@@ -203,10 +203,10 @@ namespace LaplayaWpf.Services
                     old?.Dispose();
                 }
                 _icon.Text = count > 0
-                    ? "la.playa · " + count +
+                    ? "casu-deck · " + count +
                       (count == 1 ? " approval" : " approvals") +
                       " pending"
-                    : "la.playa";
+                    : "casu-deck";
                 if (_approvalsItem != null)
                     _approvalsItem.Text = count > 0
                         ? "approvals queue (" + count + " pending)"
@@ -292,14 +292,17 @@ namespace LaplayaWpf.Services
             {
                 var assembly = typeof(TrayService).Assembly;
                 using var stream = assembly
-                    .GetManifestResourceStream("laplaya.ico");
+                    .GetManifestResourceStream(
+                        Laplaya.Core.AppIdentity.IconResource)
+                    ?? assembly.GetManifestResourceStream(
+                        Laplaya.Core.AppIdentity.LegacyIconResource);
                 if (stream != null)
                 {
                     // 32px entry: crisp at tray size on hidpi,
                     // windows scales down for 16px trays
                     return new Icon(stream, 32, 32);
                 }
-                log.Write("tray icon resource laplaya.ico missing; " +
+                log.Write("tray icon resource casu-deck.ico missing; " +
                     "using drawn fallback");
             }
             catch (Exception ex)

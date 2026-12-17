@@ -7,11 +7,11 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Themes/Theme.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <!-- every window wears the la.playa icon (bar,
+            <!-- every window wears the casu-deck icon (bar,
                  popups, cards, view panels, ghost) -->
             <Style TargetType="Window">
                 <Setter Property="Icon"
-                        Value="pack://application:,,,/laplaya-wpf;component/laplaya.ico" />
+                        Value="pack://application:,,,/casu-deck;component/casu-deck.ico" />
             </Style>
         </ResourceDictionary>
     </Application.Resources>

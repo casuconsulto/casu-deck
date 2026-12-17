@@ -1,4 +1,4 @@
-# laplaya-wpf — la.playa desktop bar (C# WPF)
+# casu-deck — desktop hub shell (la.playa module) (C# WPF)
 
 sleek anchored bar for the la.playa daemon. the daemon
 (`laplaya.exe`, go) stays headless; this is a pure client:
@@ -37,7 +37,7 @@ gui froze; this one is built so it can't.
 
 ```
 LaplayaWpf.csproj     net8.0-windows wpf+winforms, single-file
-                      self-contained publish, exe laplaya-wpf.exe
+                      self-contained publish, exe casu-deck.exe
 App.xaml(.cs)         single-instance (mutex + named pipe);
                       second launch forwards --search /
                       --cheatsheet / --options / --eq / --toggle
@@ -67,11 +67,11 @@ Themes/Theme.xaml     dark + halftone dots + neon #7cfc9a, mono
 ```powershell
 dotnet test tests\Laplaya.Core.Tests\Laplaya.Core.Tests.csproj
 dotnet publish LaplayaWpf.csproj -c Release
-# -> bin\Release\net8.0-windows\win-x64\publish\laplaya-wpf.exe
+# -> bin\Release\net8.0-windows\win-x64\publish\casu-deck.exe
 ```
 
-drop `laplaya-wpf.exe` beside `laplaya.exe` +
-`laplaya-remote.ini` and run it. log: `laplaya-wpf.log` beside
+drop `casu-deck.exe` beside `laplaya.exe` +
+`laplaya-remote.ini` and run it. log: `casu-deck.log` beside
 the exe. ci: `dotnet test` works on a windows runner (core has
 no wpf deps, so linux runners work too).
 

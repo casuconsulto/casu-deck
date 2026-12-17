@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace LaplayaWpf.Services
 {
-    // laplaya-wpf.log beside the exe. writes go through a queue +
+    // casu-deck.log beside the exe (was laplaya-wpf.log). writes go through a queue +
     // background task so logging never blocks the ui thread, and
     // logging itself never throws.
     public sealed class Log : IDisposable
@@ -20,7 +20,7 @@ namespace LaplayaWpf.Services
 
         public Log(string exeDir)
         {
-            FilePath = Path.Combine(exeDir, "laplaya-wpf.log");
+            FilePath = Path.Combine(exeDir, Laplaya.Core.AppIdentity.LogName);
             _writer = Task.Run(WriteLoopAsync);
         }
 
@@ -91,7 +91,7 @@ namespace LaplayaWpf.Services
                             // exe dir unwritable: fall back to temp once
                             try
                             {
-                                var fallback = Path.Combine(Path.GetTempPath(), "laplaya-wpf.log");
+                                var fallback = Path.Combine(Path.GetTempPath(), Laplaya.Core.AppIdentity.LogName);
                                 await File.AppendAllTextAsync(fallback, line + "\n")
                                     .ConfigureAwait(false);
                             }

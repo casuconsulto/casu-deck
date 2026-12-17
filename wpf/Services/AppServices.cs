@@ -89,7 +89,7 @@ namespace LaplayaWpf.Services
         {
             var cfg = await Ini.LoadAsync().ConfigureAwait(false);
             Eq = EqState.Parse(cfg.EqJson);
-            Log.Write("laplaya-wpf starting; ini=" + Ini.IniPath +
+            Log.Write("casu-deck starting; ini=" + Ini.IniPath +
                 " api=" + cfg.Api + " port=" + cfg.ControlPort +
                 " anchor=" + cfg.Anchor +
                 " token=" + (cfg.Token == "" ? "missing" : "present"));

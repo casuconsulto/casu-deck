@@ -4,7 +4,7 @@ same local protocol/status/eqV2/crossfade, bubbletea tui, driver
 cli. artifact `laplaya-go` from github actions build-go
 (windows+linux). **go is daemon only** (oz dec 13 2026): the go
 win32 gui bar froze repeatedly, archived old/go-gui/; interface
-is the **c# wpf client in `wpf/`** (artifact `laplaya-wpf`,
+is the **c# wpf client in `wpf/`** (artifact `casu-deck`,
 sleek anchored bar, search/eq/cheat popups, tray, options
 dialogue with re-auth/reset). ahk driver + tui remain protocol
 clients; rust egui bar retired in rust/. migration:
@@ -24,7 +24,7 @@ and present-but-empty `update_url=` disables updates entirely
 build; publish your own edge release in the same shape or
 disable it).
 
-**double-click `laplaya-wpf.exe`** for the bar (it starts the
+**double-click `casu-deck.exe`** for the bar (it starts the
 daemon). `laplaya.exe` alone = headless daemon; `laplaya.exe tui`
 terminal client; `laplaya.exe reset-auth|config-path|status`
 for auth/config/status; `laplaya.exe help` lists driver verbs.
@@ -57,7 +57,9 @@ clients: c# wpf bar, bubbletea tui, driver cli, ahk keybind router
   json-lines protocol on 127.0.0.1:`control_port` (default
   47831, [docs/local-protocol.md](docs/local-protocol.md)) --
   not a named pipe.
-- `laplaya-wpf.exe` (c# wpf, `wpf/`) -- casu-deck shell:
+- `casu-deck.exe` (c# wpf, `wpf/`) -- casu-deck shell
+  (`laplaya-wpf.exe` ships as an identical transition
+  alias; launched, it forwards to casu-deck.exe):
   anchored bar, command palette, prompt, approvals queue,
   la.irc slide-out, visualizers (incl. the [viz343] embed),
   options/keybind capture, tray, self-update. starts and
@@ -74,8 +76,8 @@ spec: [docs/hub.md](docs/hub.md) (casu-deck),
 ## install
 
 1. unzip the edge release anywhere (or build: ci artifacts
-   `laplaya-go` + `laplaya-wpf`).
-2. double-click `laplaya-wpf.exe`. it starts the daemon,
+   `laplaya-go` + `casu-deck`).
+2. double-click `casu-deck.exe`. it starts the daemon,
    shows the anchored bar, and options > connection/auth
    takes your api base + passcode once. plainly: **the
    passcode is never saved, the token is** (ini `[auth]`,

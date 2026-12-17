@@ -8,6 +8,10 @@ cd /d "%~dp0"
 rem wpf ui + go daemon are the player now (oz dec 13-14). the
 rem ps1 ui/daemon below are retired: the ps1 daemon running
 rem beside the go daemon caused status flicker + 401 spam.
+if exist "%~dp0casu-deck.exe" (
+  start "" "%~dp0casu-deck.exe"
+  exit /b 0
+)
 if exist "%~dp0laplaya-wpf.exe" (
   start "" "%~dp0laplaya-wpf.exe"
   exit /b 0
