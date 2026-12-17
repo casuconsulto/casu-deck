@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -138,6 +139,141 @@ namespace Laplaya.Wpf.Tests
                 }
                 finally { window.Hide(); }
             });
+        }
+
+        // oz dec 16 23:31 cst screenshot (build 124,
+        // pre-reserve): pin label hovering over "pop out"
+        // in the irc header row. the reserve fix must
+        // cover the whole header -- ansi inline, notify,
+        // search, pop out, close -- not just a lone close
+        // button: pin sits in its reserved strip right of
+        // close, intersecting nothing, at default and
+        // minimum widths, pinned and unpinned.
+        [Fact]
+        public void PinReserveClearsWholeIrcHeaderRow()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var dir = Directory.CreateDirectory(Path.Combine(
+                    Path.GetTempPath(),
+                    "laplaya-wpf-tests-" +
+                    Guid.NewGuid().ToString("N")));
+                Environment.SetEnvironmentVariable(
+                    "LAPLAYA_DIR", dir.FullName);
+                var window = new IrcWindow(new AppServices());
+                // same attach EnsureIrc uses: reserveSpace
+                // default true, ini null (no persistence)
+                WindowPin.Attach(window, null, "irc");
+                var notify = (Button)window
+                    .FindName("NotifyBtn");
+                notify.Content = "notify: all";
+                window.Show();
+                try
+                {
+                    var root = (Border)window
+                        .FindName("RootBorder");
+                    var buttons = new List<Button>();
+                    CollectButtons(window, buttons);
+                    var pin = buttons.Single(b =>
+                        b.Content as string == "pin" ||
+                        b.Content as string == "pinned");
+                    // other x buttons live in collapsed
+                    // panels; the header close is the one
+                    // inside the Header grid
+                    var headerButtons = new List<Button>();
+                    CollectButtons((Grid)window
+                        .FindName("Header"), headerButtons);
+                    var close = headerButtons.Single(b =>
+                        b.Content as string == "×");
+                    var header = new (string Name,
+                        FrameworkElement El)[]
+                    {
+                        ("ansi inline", (CheckBox)window
+                            .FindName("AnsiInlineCheck")),
+                        ("notify", notify),
+                        ("search", (Button)window
+                            .FindName("SearchBtn")),
+                        ("pop out", (Button)window
+                            .FindName("PopBtn")),
+                        ("close", close),
+                    };
+                    foreach (var width in new[]
+                        { 980.0, window.MinWidth })
+                    foreach (var pinned in new[]
+                        { true, false })
+                    {
+                        window.Width = width;
+                        WindowPin.SetPinned(window, pinned,
+                            persist: false);
+                        window.UpdateLayout();
+                        var pinBounds = BoundsIn(pin, root);
+                        Assert.True(
+                            pinBounds.Right <=
+                                root.ActualWidth,
+                            $"w={width} pinned={pinned}: " +
+                            $"pin {pinBounds} escapes root " +
+                            $"width {root.ActualWidth}");
+                        foreach (var (name, el) in header)
+                        {
+                            var b = BoundsIn(el, root);
+                            Assert.False(
+                                pinBounds.IntersectsWith(b),
+                                $"w={width} " +
+                                $"pinned={pinned}: pin " +
+                                $"{pinBounds} overlaps " +
+                                $"{name} {b}");
+                        }
+                        // pin lives right of close, in the
+                        // reserved strip -- not merely
+                        // non-overlapping somewhere else
+                        var closeBounds =
+                            BoundsIn(close, root);
+                        Assert.True(
+                            pinBounds.Left >=
+                                closeBounds.Right,
+                            $"w={width} pinned={pinned}: " +
+                            $"pin {pinBounds} not right " +
+                            $"of close {closeBounds}");
+                        // header controls don't overlap
+                        // each other either (button
+                        // overflow is no bueno)
+                        for (int i = 0;
+                            i < header.Length; i++)
+                        for (int j = i + 1;
+                            j < header.Length; j++)
+                        {
+                            var a = BoundsIn(
+                                header[i].El, root);
+                            var b = BoundsIn(
+                                header[j].El, root);
+                            Assert.False(
+                                a.IntersectsWith(b),
+                                $"w={width}: " +
+                                $"{header[i].Name} {a} " +
+                                $"overlaps " +
+                                $"{header[j].Name} {b}");
+                        }
+                    }
+                }
+                finally { window.Hide(); }
+            });
+        }
+
+        private static Rect BoundsIn(FrameworkElement el,
+            System.Windows.Media.Visual ancestor) =>
+            el.TransformToAncestor(ancestor)
+                .TransformBounds(new Rect(el.RenderSize));
+
+        private static void CollectButtons(
+            DependencyObject root, List<Button> into)
+        {
+            if (root is Button b) into.Add(b);
+            int n = System.Windows.Media.VisualTreeHelper
+                .GetChildrenCount(root);
+            for (int i = 0; i < n; i++)
+                CollectButtons(
+                    System.Windows.Media.VisualTreeHelper
+                        .GetChild(root, i), into);
         }
 
         private static ScrollViewer? FindScrollViewer(
