@@ -76,6 +76,11 @@ namespace Laplaya.Core
         // goes stale (crash/hang, no tray). daemon reads
         // the same keys; mirrored here so options/ini
         // parity sees them. defaults on / 75s.
+        // [hub] start_on_login (oz dec 17 2026): HKCU Run
+        // key reconciled on shell start + options toggle.
+        // default true -- oz asked for it; replicators who
+        // do not want it set false / toggle in options.
+        public bool StartOnLogin { get; set; } = true;
         public bool ShellWatchdog { get; set; } = true;
         public int ShellWatchdogStaleSecs { get; set; } = 75;
         // [viz343] origin / LAPLAYA_VIZ343_ORIGIN
@@ -643,6 +648,9 @@ namespace Laplaya.Core
             cfg.UpdateStagingKeep = IntKnob(
                 "LAPLAYA_UPDATE_STAGING_KEEP", "hub",
                 "update_staging_keep", 0, 0, 5);
+            cfg.StartOnLogin = BoolKnob(
+                "LAPLAYA_START_ON_LOGIN", "hub",
+                "start_on_login", true);
             cfg.ShellWatchdog = BoolKnob(
                 "LAPLAYA_SHELL_WATCHDOG", "hub",
                 "shell_watchdog", true);

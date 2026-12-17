@@ -145,6 +145,12 @@ namespace LaplayaWpf
                 CrashHook.Install(_services.Log.FilePath,
                     _services.ExeDir);
                 await _services.InitializeAsync().ConfigureAwait(true);
+                // start on login (oz dec 17 2026): reconcile
+                // the HKCU Run key from config; staged
+                // updater copies never register (core guard)
+                _services.Log.Write(StartOnLoginService
+                    .Reconcile(_services.Config.StartOnLogin,
+                        Environment.ProcessPath ?? ""));
                 _ = Task.Run(() =>
                 {
                     try { _services.Update.SweepStaging(); }

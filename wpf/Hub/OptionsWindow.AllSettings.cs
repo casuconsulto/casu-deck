@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Laplaya.Core.Hub;
+using LaplayaWpf.Services;
 
 namespace LaplayaWpf.Windows
 {
@@ -352,6 +353,16 @@ namespace LaplayaWpf.Windows
             await _services.Ini.SetAsync(
                 def.Section, def.Key, normalized);
             _host.RefreshFromConfig();
+            if (def.Section == "hub" &&
+                def.Key == "start_on_login")
+            {
+                // live: write/remove the Run key now, not
+                // at next start
+                _services.Log.Write(StartOnLoginService
+                    .Reconcile(
+                        _services.Config.StartOnLogin,
+                        Environment.ProcessPath ?? ""));
+            }
             if (def.Section == "ui" && def.Key == "accent" &&
                 normalized != null && normalized != "")
             {

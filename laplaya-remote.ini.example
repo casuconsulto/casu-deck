@@ -272,6 +272,11 @@
 ;   (rollback is the install dir .bak set); 1 keeps the
 ;   newest package for manual rollback/debug.
 ;   env LAPLAYA_UPDATE_STAGING_KEEP
+; start_on_login=true     ; start casu-deck at windows
+;   login (HKCU Run key "casu-deck", reconciled on shell
+;   start + options toggle, preserved across updates;
+;   legacy laplaya-remote.lnk startup shortcut removed).
+;   env LAPLAYA_START_ON_LOGIN
 ; shell_watchdog=true     ; daemon relaunches the shell
 ;   when its heartbeat goes stale (crash/hang, no tray);
 ;   clean quit/update exit is never resurrected.

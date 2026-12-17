@@ -460,6 +460,12 @@ namespace Laplaya.Core.Hub
                 "(rollback is the install dir .bak set), " +
                 "1 keeps newest package. env " +
                 "LAPLAYA_UPDATE_STAGING_KEEP", 0, 10),
+            B("hub", "start_on_login", "start on login",
+                "hub", true, Live,
+                "start casu-deck when you log in to " +
+                "windows (HKCU Run key, reconciled on " +
+                "start and on toggle; updates preserve " +
+                "it). env LAPLAYA_START_ON_LOGIN"),
             B("hub", "shell_watchdog", "shell watchdog",
                 "hub", true, DR,
                 "daemon relaunches the shell when its " +

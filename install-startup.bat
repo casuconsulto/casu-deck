@@ -1,12 +1,14 @@
 @echo off
-rem laplaya-remote: start with windows, one click.
-rem shortcut in shell:startup runs run-laplaya.bat hidden (the
-rem same double-click launcher, no console) which starts the
-rem wpf ui, which starts the daemon. delete the shortcut to
-rem undo, or use the tray toggle instead.
-set "LAUNCHER=%~dp0run-laplaya.bat"
-set "LNK=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\laplaya-remote.lnk"
-powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK); $s.TargetPath=$env:LAUNCHER; $s.Arguments='hidden'; $s.WorkingDirectory=Split-Path $env:LAUNCHER; $s.WindowStyle=7; $s.Save()"
-echo laplaya-remote will now start with windows.
-echo shortcut: %LNK%
+rem casu-deck: start with windows, one click.
+rem sets the HKCU Run key the shell itself reconciles from
+rem [hub] start_on_login (default true) -- normally you do
+rem not need this; options > all settings > start on login
+rem is the toggle. this is for a fresh unzip before first
+rem launch. undo: set start_on_login=false in options, or
+rem delete the "casu-deck" value under
+rem HKCU\Software\Microsoft\Windows\CurrentVersion\Run
+set "EXE=%~dp0casu-deck.exe"
+if not exist "%EXE%" set "EXE=%LOCALAPPDATA%\Programs\laplaya\casu-deck.exe"
+reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v casu-deck /t REG_SZ /d "\"%EXE%\"" /f
+echo casu-deck will now start with windows: %EXE%
 pause

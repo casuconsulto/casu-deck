@@ -1657,6 +1657,16 @@ oz: shell died, no tray icon, daemon alive (build 143
 heartbeat froze, wpf log just stopped, crash dump in
 temp); update staging dirs 120-143 all kept.
 
+- start on login (oz 2026-12-17 13:35 cst, `[hub]
+  start_on_login`, env `LAPLAYA_START_ON_LOGIN`, default
+  true): HKCU `...\CurrentVersion\Run` value `casu-deck`
+  = quoted installed exe path, reconciled on every shell
+  start and live on the options toggle. updates swap files
+  in the same install dir and relaunch, so reconcile both
+  preserves the entry across updates and repairs a moved
+  install; staged updater copies never register. legacy
+  `laplaya-remote.lnk` startup shortcut removed on
+  reconcile (no double launch). off removes the value.
 - shell heartbeat `casu-deck-shell.json` every ~15s with
   `state=running|exiting` + `exe_path`. clean exit (tray
   quit, update handoff, kill verb) writes `exiting`
