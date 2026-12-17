@@ -63,6 +63,7 @@ jobs:
           $proj = Get-ChildItem wpf -Filter *.csproj | Select-Object -First 1
           dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=none -p:DebugSymbols=false `
             -p:Version=0.1.0 -p:InformationalVersion=$infoVer `
             -o dist-wpf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -88,10 +89,13 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Push-Location go
           $env:CGO_ENABLED = "0"; $env:GOOS = "windows"; $env:GOARCH = "amd64"
-          go build -trimpath -o ../dist-wpf/laplaya.exe .
+          go build -trimpath -ldflags "-s -w" -o ../dist-wpf/laplaya.exe .
           $goExit = $LASTEXITCODE
           Pop-Location
           if ($goExit -ne 0) { exit $goExit }
+          # zip trim: xml doc files + pdbs are dead weight
+          # in the update zip (~1mb compressed)
+          Remove-Item dist-wpf/*.xml, dist-wpf/*.pdb -ErrorAction SilentlyContinue
           Copy-Item laplaya-remote.ini.example, README.md dist-wpf/
           Copy-Item -Recurse docs dist-wpf/docs
           Get-ChildItem dist-wpf
@@ -132,7 +136,18 @@ jobs:
             build = $build
             version = "0.1.0+build.$build.$sha7"
             sha = $sha7
-            zip_url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/edge/casu-deck.zip"
+            # box mirror primary: oz's machine dies
+            # mid-download from github assets (builds
+            # 114/115/117); box syncs from this release
+            # every minute (build-specific filename, so a
+            # not-yet-synced build 404s honestly instead
+            # of serving the wrong zip). old updaters read
+            # zip_url only -- it must be the box.
+            zip_url = "https://up.casuconsulto.click/deck/casu-deck-$build.zip"
+            zip_urls = @(
+              "https://up.casuconsulto.click/deck/casu-deck-$build.zip",
+              "https://github.com/$env:GITHUB_REPOSITORY/releases/download/edge/casu-deck.zip"
+            )
             zip_sha256 = $hash
             zip_size = (Get-Item casu-deck.zip).Length
             published_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")

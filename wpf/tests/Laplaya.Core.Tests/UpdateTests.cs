@@ -43,6 +43,25 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void ParsesZipMirrorUrlsBoxPrimary()
+        {
+            var info = UpdateInfo.Parse(
+                "{\"build\":120,\"zip_url\":\"https://up.example/deck/casu-deck-120.zip\"," +
+                "\"zip_urls\":[\"https://up.example/deck/casu-deck-120.zip\"," +
+                "\"https://github.example/casu-deck.zip\"]}");
+            Assert.Equal(2, info!.ZipUrls.Count);
+            Assert.Equal(info.ZipUrl, info.ZipUrls[0]);
+            // zip_urls only: first becomes zip_url
+            var only = UpdateInfo.Parse(
+                "{\"build\":120,\"zip_urls\":[\"https://a/z.zip\"]}");
+            Assert.Equal("https://a/z.zip", only!.ZipUrl);
+            // legacy: zip_url alone seeds the list
+            var legacy = UpdateInfo.Parse(
+                "{\"build\":120,\"zip_url\":\"https://a/z.zip\"}");
+            Assert.Single(legacy!.ZipUrls);
+        }
+
+        [Fact]
         public void RejectsGarbageVersionJson()
         {
             Assert.Null(UpdateInfo.Parse("nope"));

@@ -87,10 +87,27 @@ namespace LaplayaWpf.Services
                 _log.Write("update check: " + DisabledReason);
                 return null;
             }
-            // cache-bust: the edge asset is replaced in place
-            var url = VersionJsonUrl + "?t=" +
-                DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            var json = await Http.GetStringAsync(url).ConfigureAwait(false);
+            // cache-bust: the edge asset is replaced in place.
+            // box mirror primary; if the default feed is
+            // unreachable fall back to github version.json
+            // (its zip_url points back at the box anyway).
+            string json;
+            try
+            {
+                json = await Http.GetStringAsync(VersionJsonUrl +
+                    "?t=" + DateTimeOffset.UtcNow
+                        .ToUnixTimeSeconds()).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (
+                VersionJsonUrl == ConfigResolver.DefaultUpdateUrl)
+            {
+                _log.Write("update check: mirror feed failed (" +
+                    ex.Message + "); github fallback");
+                json = await Http.GetStringAsync(
+                    ConfigResolver.FallbackUpdateUrl + "?t=" +
+                    DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                    .ConfigureAwait(false);
+            }
             var info = UpdateInfo.Parse(json);
             _log.Write("update check: current=" + CurrentDescribe +
                 " latest=" + (info?.Describe() ?? "unparseable"));
@@ -135,10 +152,18 @@ namespace LaplayaWpf.Services
                 for (int attempt = 1;
                      attempt <= UpdateMath.DownloadAttempts; attempt++)
                 {
+                    // rotate mirrors per attempt: primary
+                    // (box) first, fallback (github) after;
+                    // partial bytes carry across mirrors --
+                    // same zip, sha256 gates the result.
+                    var zipUrl = info.ZipUrls.Count > 0
+                        ? info.ZipUrls[attempt <= 4 ? 0
+                            : info.ZipUrls.Count - 1]
+                        : info.ZipUrl;
                     try
                     {
                         using var req = new HttpRequestMessage(
-                            HttpMethod.Get, info.ZipUrl);
+                            HttpMethod.Get, zipUrl);
                         if (done > 0)
                             req.Headers.Range =
                                 new System.Net.Http.Headers

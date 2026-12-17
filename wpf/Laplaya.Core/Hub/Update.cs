@@ -42,6 +42,13 @@ namespace Laplaya.Core
         public string Version { get; set; } = "";
         public string Sha { get; set; } = "";
         public string ZipUrl { get; set; } = "";
+        // mirror list, primary first (dec 16 2026: oz
+        // machine dies mid-download from github assets
+        // ~10-21mb in, builds 114/115/117; box mirror
+        // primary, github fallback). old updaters read
+        // zip_url only, so zip_url IS the primary.
+        public System.Collections.Generic.List<string> ZipUrls
+            { get; set; } = new();
         public string ZipSha256 { get; set; } = "";
         // expected zip bytes (0 = unknown, older version.json);
         // lets the downloader resume/verify size honestly
@@ -82,6 +89,18 @@ namespace Laplaya.Core
                     ZipSize = zipSize > 0 ? zipSize : 0,
                     PublishedAt = S("published_at"),
                 };
+                if (node["zip_urls"] is JsonArray arr)
+                    foreach (var u in arr)
+                    {
+                        var s = u?.GetValue<string>() ?? "";
+                        if (s != "" && !info.ZipUrls.Contains(s))
+                            info.ZipUrls.Add(s);
+                    }
+                if (info.ZipUrl != "" &&
+                    !info.ZipUrls.Contains(info.ZipUrl))
+                    info.ZipUrls.Insert(0, info.ZipUrl);
+                if (info.ZipUrl == "" && info.ZipUrls.Count > 0)
+                    info.ZipUrl = info.ZipUrls[0];
                 if (info.Build <= 0 || info.ZipUrl == "") return null;
                 return info;
             }
