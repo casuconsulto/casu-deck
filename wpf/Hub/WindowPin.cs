@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
+using Laplaya.Core.Hub;
 using LaplayaWpf.Services;
 
 namespace LaplayaWpf.Windows
@@ -19,6 +21,17 @@ namespace LaplayaWpf.Windows
     // hit-test-invisible plumbing, always topmost, no
     // toggle. visualizer fullscreen keeps its pin state
     // (default pinned like everything else now).
+    //
+    // geometry (hot-swap slice 1, dec 16 2026): singleton
+    // surfaces (core WindowGeometry.ShouldPersist) also
+    // persist [windows] size.<key>/pos.<key> here, applied
+    // synchronously at Attach (before Show, clamped to the
+    // work area) and saved debounced on move/resize +
+    // on Closing. the ui snapshot still overrides for
+    // windows open at capture -- it is the exact-session
+    // record; ini geometry is the durable default under it
+    // for first-open-after-restart. excluded keys and why:
+    // core WindowGeometry header.
     public static class WindowPin
     {
         private sealed class Entry
@@ -28,6 +41,9 @@ namespace LaplayaWpf.Windows
             public Button? Button;
             public bool ReserveSpace;
             public bool ShowButton = true;
+            public bool Geometry;
+            public DispatcherTimer? SaveTimer;
+            public string LastSavedGeometry = "";
         }
 
         private static readonly Dictionary<Window, Entry>
