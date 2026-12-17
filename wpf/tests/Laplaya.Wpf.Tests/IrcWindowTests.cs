@@ -552,11 +552,10 @@ namespace Laplaya.Wpf.Tests
             void Walk(DependencyObject node)
             {
                 if (node is TextBlock tb) list.Add(tb);
-                int n = System.Windows.Media.VisualTreeHelper
-                    .GetChildrenCount(node);
-                for (int i = 0; i < n; i++)
-                    Walk(System.Windows.Media.VisualTreeHelper
-                        .GetChild(node, i));
+                foreach (var child in
+                         LogicalTreeHelper.GetChildren(node))
+                    if (child is DependencyObject dep)
+                        Walk(dep);
             }
             Walk(root);
             return list;
