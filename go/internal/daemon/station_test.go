@@ -417,3 +417,51 @@ func TestStreamQueueSync(t *testing.T) {
 		t.Fatalf("direct mode synced: index=%d", rt.st.index)
 	}
 }
+
+// station queue tail mirror (oz dec 17): tail after synced
+// index = station queue; unknown queue truncates nothing.
+func TestStationQueueTailMirror(t *testing.T) {
+	rt := stationRuntime(t) // [A B] index 0
+	rt.st.mode = "stream"
+	rt.st.library["suno:c"] = player.Track{ID: "suno:c",
+		Title: "C Song", Artist: "oz", AudioURL: "https://x/c.mp3"}
+	ev := func(m map[string]any) {
+		rt.handleStationEvent(event{kind: "station", status: 200,
+			station: m})
+	}
+	tr := func(id, title string) map[string]any {
+		return map[string]any{"track_id": id, "title": title,
+			"artist": "oz", "is_playing": true}
+	}
+	// current C absent: inserted, station queue [A] is tail,
+	// history [A] preserved, library file resolved
+	ev(map[string]any{"phase": "playing", "current": tr("suno:c", "C Song"),
+		"queue": []any{tr("suno:a", "A Song")}})
+	ids := []string{}
+	for _, t2 := range rt.st.queue {
+		ids = append(ids, t2.ID)
+	}
+	if strings.Join(ids, ",") != "suno:a,suno:c,suno:a" ||
+		rt.st.index != 1 || rt.st.queue[1].AudioURL != "https://x/c.mp3" {
+		t.Fatalf("tail mirror: %v index=%d", ids, rt.st.index)
+	}
+	// same current, queue grows: tail follows without index move
+	ev(map[string]any{"phase": "playing", "current": tr("suno:c", "C Song"),
+		"queue": []any{tr("suno:a", "A Song"), tr("suno:b", "B Song")}})
+	if len(rt.st.queue) != 4 || rt.st.queue[3].ID != "suno:b" ||
+		rt.st.index != 1 {
+		t.Fatalf("tail growth: len=%d index=%d", len(rt.st.queue), rt.st.index)
+	}
+	// empty station queue + advertised next = tail [next]
+	ev(map[string]any{"phase": "playing", "current": tr("suno:a", "A Song"),
+		"next": tr("suno:b", "B Song"), "queue": []any{}})
+	if rt.st.index != 2 || len(rt.st.queue) != 4 ||
+		rt.st.queue[3].ID != "suno:b" {
+		t.Fatalf("next tail: index=%d len=%d", rt.st.index, len(rt.st.queue))
+	}
+	// no queue[]: tail untouched
+	ev(map[string]any{"phase": "playing", "current": tr("suno:c", "C Song")})
+	if len(rt.st.queue) != 4 {
+		t.Fatalf("unknown queue truncated: len=%d", len(rt.st.queue))
+	}
+}

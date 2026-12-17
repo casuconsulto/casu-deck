@@ -47,6 +47,8 @@ type stationState struct {
 	Phase         string // off-air|idle|playing|paused|announcing|crossfading|unknown-ish verbatim
 	Current       *stationTrack
 	Next          *stationTrack
+	Queue         []*stationTrack // station queue after current
+	QueueKnown    bool            // radio.json carried queue[] (vs /now fallback)
 	PendingAction string
 	PendingIntent string
 	SwitchID      string // normalized; "" = server didn't send one
@@ -122,6 +124,14 @@ func parseStationState(d map[string]any) *stationState {
 	s.Next = parseStationTrack(d["next"])
 	if s.Next == nil {
 		s.Next = parseStationTrack(d["next_track"])
+	}
+	if rawQ, ok := d["queue"].([]any); ok {
+		s.QueueKnown = true
+		for _, raw := range rawQ {
+			if t := parseStationTrack(raw); t != nil && t.ID != "" {
+				s.Queue = append(s.Queue, t)
+			}
+		}
 	}
 	if p, ok := d["pending"].(map[string]any); ok {
 		s.PendingAction = stationStr(p, "action")
@@ -255,10 +265,15 @@ func stationSnapshot(st *state) any {
 	if s == nil {
 		return nil
 	}
+	q := []any{}
+	for _, t := range s.Queue {
+		q = append(q, stationTrackSnapshot(t))
+	}
 	return map[string]any{
 		"phase": s.Phase, "label": stationLabel(s),
 		"current":        stationTrackSnapshot(s.Current),
 		"next":           stationTrackSnapshot(s.Next),
+		"queue":          q,
 		"pending_action": s.PendingAction,
 		"switch_id":      s.SwitchID,
 		"error":          s.Error,
@@ -455,6 +470,7 @@ func (rt *runtime) syncStationQueue(next *stationState) {
 		if cur.Duration > 0 {
 			st.duration = cur.Duration
 		}
+		rt.applyStationTail(next)
 		return
 	}
 	// find in queue: nearest match at/after the current index
@@ -505,6 +521,43 @@ func (rt *runtime) syncStationQueue(next *stationState) {
 	st.listened = 0
 	st.counted = false
 	st.startedAt = cur.StartedAt
+	rt.applyStationTail(next)
+}
+
+// resolveStationTrack: full local file/track when the library
+// has it, else synthesized from station metadata.
+func (rt *runtime) resolveStationTrack(t *stationTrack) player.Track {
+	if lib, ok := rt.st.library[t.ID]; ok {
+		return lib
+	}
+	out := player.Track{ID: t.ID, Title: t.Title, Artist: t.Artist,
+		Source: "station"}
+	if t.Duration > 0 {
+		ms := t.Duration * 1000
+		out.DurationMS = &ms
+	}
+	return out
+}
+
+// applyStationTail: station queue mirror (oz dec 17) -- the
+// tail after the synced index is the station's queue, so
+// next-target resolution and the queue display match direct
+// mode state. history before index is preserved. no queue[]
+// in the payload (/now fallback) truncates nothing. empty
+// station queue + advertised next (heartbeat next) is the tail.
+func (rt *runtime) applyStationTail(next *stationState) {
+	st := rt.st
+	if !next.QueueKnown || st.index < 0 || st.index >= len(st.queue) {
+		return
+	}
+	tail := make([]player.Track, 0, len(next.Queue)+1)
+	for _, t := range next.Queue {
+		tail = append(tail, rt.resolveStationTrack(t))
+	}
+	if len(tail) == 0 && next.Next != nil && next.Next.ID != "" {
+		tail = append(tail, rt.resolveStationTrack(next.Next))
+	}
+	st.queue = append(st.queue[:st.index+1], tail...)
 }
 
 // sendStationIntent POSTs the queue intent async. target, when
