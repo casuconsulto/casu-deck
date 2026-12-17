@@ -2926,13 +2926,17 @@ namespace LaplayaWpf.Windows
             bool handled = true;
             if (ctrl && key == Key.Tab)
                 NavStep(shift ? -1 : 1);
-            // grouping ruling (oz dec 16 21:02 cst):
-            // alt+up/down = back/forward visited stack;
-            // prev/next flattened stays ctrl+tab above
+            // oz dec 16 22:15 cst: alt+up/down walks the
+            // full displayed list (pinned/groups/buckets
+            // incl. dms), same flattened source as
+            // ctrl+tab above -- not the visited stack
+            // (that stays palette irc-back/forward).
+            // collapsed-group members are skipped: they
+            // are not displayed.
             else if (alt && !ctrl && key == Key.Down)
-                NavForward();
+                NavStep(1);
             else if (alt && !ctrl && key == Key.Up)
-                NavBack();
+                NavStep(-1);
             else if (alt && !ctrl && key == Key.U)
                 NavUnread();
             else if (alt && !ctrl && key >= Key.D1 &&

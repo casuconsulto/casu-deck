@@ -1166,8 +1166,10 @@ namespace LaplayaWpf.Windows
             action(name);
         }
 
-        // ---- navigation (alt+up/down = back/forward
-        // visited stack; ctrl+tab = prev/next flattened) --
+        // ---- navigation (alt+up/down + ctrl+tab =
+        // prev/next flattened displayed order, one source:
+        // StepVisible over _layoutRender; palette
+        // irc-back/forward = visited stack) --
 
         private List<string> NavIds() => _layoutRender.NavIds;
 

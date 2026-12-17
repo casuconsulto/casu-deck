@@ -440,6 +440,56 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void AltNavWalksDisplayedOrderInclDms()
+        {
+            // oz dec 16 22:15 cst build111: alt+up/down
+            // bounced casuconsulto<->tcpdirect, never dms
+            // (visited stack). it now walks the flattened
+            // displayed list -- pinned, bucket, group, dm
+            // bucket -- same StepVisible source as
+            // ctrl+tab. collapsed members skipped.
+            var doc = IrcLayoutDoc.Default();
+            doc.CreateGroup("rooms", "projects", Casu,
+                gid: "g-proj");
+            Assert.True(doc.PinEntry(Tcp));
+            var convs = Convs(Sniff, Tcp, Casu, Alpha, Sq);
+            var render = IrcLayoutDoc.Render(doc, convs);
+            Assert.Equal(
+                new[] { Tcp, Alpha, Casu, Sniff, Sq },
+                render.NavIds);
+            string Walk(string from, int dir, int steps)
+            {
+                var at = from; var seen = new List<string>();
+                for (int i = 0; i < steps; i++)
+                {
+                    at = IrcNav.StepVisible(render.AllIds,
+                        render.NavIds, at, dir);
+                    seen.Add(at);
+                }
+                return string.Join(",", seen);
+            }
+            // down from pinned walks everything incl. dms,
+            // wraps to pinned
+            Assert.Equal(
+                string.Join(",", Alpha, Casu, Sniff, Sq, Tcp),
+                Walk(Tcp, 1, 5));
+            // up is the exact reverse, wraps the other way
+            Assert.Equal(
+                string.Join(",", Sq, Sniff, Casu, Alpha, Tcp),
+                Walk(Tcp, -1, 5));
+            // collapsed group: member not displayed, skipped
+            // both directions; current inside it steps out
+            var collapsed = IrcLayoutDoc.Render(doc, convs,
+                new HashSet<string> { "g-proj" });
+            Assert.Equal(Sniff, IrcNav.StepVisible(
+                collapsed.AllIds, collapsed.NavIds, Alpha, 1));
+            Assert.Equal(Alpha, IrcNav.StepVisible(
+                collapsed.AllIds, collapsed.NavIds, Sniff, -1));
+            Assert.Equal(Sniff, IrcNav.StepVisible(
+                collapsed.AllIds, collapsed.NavIds, Casu, 1));
+        }
+
+        [Fact]
         public void InlineAnsiWheelBubblesToMessageList()
         {
             // oz dec 16 21:49 cst: plain wheel over the

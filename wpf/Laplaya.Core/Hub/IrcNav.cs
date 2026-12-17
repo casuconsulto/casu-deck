@@ -6,10 +6,13 @@ namespace Laplaya.Core.Hub
     // la.irc panel-local navigation logic (oz dec 16 2026
     // 15:33 cst: keybinds for navigating channels, parting,
     // etc). pure index/priority math; the window owns keys.
-    // grouping ruling (oz dec 16 21:02 cst): alt+up/down is
-    // back/forward through the visited stack (IrcNavHistory
-    // below); prev/next in flattened render order stays on
-    // ctrl+tab / ctrl+shift+tab + palette irc-next/prev.
+    // oz dec 16 22:15 cst: alt+down/up and ctrl+tab /
+    // ctrl+shift+tab all walk prev/next in flattened
+    // displayed render order (pinned/groups/buckets incl.
+    // dms; collapsed-group members skipped, not displayed)
+    // via StepVisible over the layout render. the visited
+    // stack (IrcNavHistory below) is palette
+    // irc-back/forward only.
     // these binds are panel-local (window focused only) --
     // the global registry would steal ctrl+tab/alt+1..9 from
     // every other app, so they are cheatsheet context keys
@@ -122,8 +125,8 @@ namespace Laplaya.Core.Hub
             !(shiftHeld && scrollableWidth > 0);
     }
 
-    // visited-conversation stack for alt+up (back) /
-    // alt+down (forward). every ordinary selection visits;
+    // visited-conversation stack for palette irc-back /
+    // irc-forward. every ordinary selection visits;
     // back/forward move the pointer without recording; a
     // fresh visit truncates the forward stack. entries
     // that stop being valid (parted, filtered) are skipped
