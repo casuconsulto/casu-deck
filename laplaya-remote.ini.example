@@ -171,6 +171,24 @@
 ; surface_policy.default=ask
 ; bus_idle_secs=300       ; desktop presence idle threshold.
 ;                         ; env LAPLAYA_APPROVAL_BUS_IDLE_SECS
+; presentation tiers (docs/card-bus.md, oz dec 16 22:37):
+; proposer metadata queue|toast|card within daemon class
+; floors (lifecycle/exec/grant-adjacent >= toast,
+; destructive/send-as-oz = card). queue = queue + badge,
+; toast = + windows system toast (click opens queue on
+; the card), card = + modal card pop.
+; presentation_default=toast ; tier when proposer sets
+;                         ; none. env
+;                         ; LAPLAYA_APPROVAL_PRESENTATION_DEFAULT
+; card_respect_fullscreen=true ; defer card pop while a
+;                         ; fullscreen app owns the screen
+;                         ; (toast+badge carry it). env
+;                         ; LAPLAYA_APPROVAL_CARD_RESPECT_FULLSCREEN
+; escalation=true         ; re-toast at half-life and
+;                         ; final minute. env
+;                         ; LAPLAYA_APPROVAL_ESCALATION
+; escalation_final_secs=60 ; env
+;                         ; LAPLAYA_APPROVAL_ESCALATION_FINAL_SECS
 
 [hub]
 ; manifest_dir=    ; interface-manifest override directory

@@ -438,3 +438,49 @@ implementation shape, as built:
   fallback when the bus is unreachable; presence heartbeat;
   settings for phone standing answers + global allow +
   min-objection behind the passcode session.
+
+## presentation tiers (amendment, dec 16 2026 22:37 cst)
+
+provenance: oz reported he never sees approval cards pop
+up, the queue gets forgotten, and the notification is not
+notable where it appears (bar now-playing line); oz
+suggested a system-level notification and cards carrying
+metadata for display-card vs queue. the tier model, floors,
+badge, and escalation schedule below are tacitus framing
+built on that report, not oz-ratified clause by clause.
+
+- every parked card carries `presentation` metadata:
+  `queue` (approvals queue + persistent bar/tray badge
+  only), `toast` (+ windows system toast; click opens the
+  queue with that card selected), `card` (+ modal card
+  window pops; toast click opens the card). badge count
+  persists on deck bar and tray icon until the queue
+  empties.
+- the proposer sets the tier (`args.presentation` on a
+  gated command, `presentation` on `__dialogue`/`__hub`
+  args). the daemon assigns a floor by class from the held
+  command alone: `hub.lifecycle`, exec, and grant-adjacent
+  classes at least `toast`; destructive and send-as-oz
+  classes `card`. the proposer may raise the tier, never
+  lower it below the floor. invalid proposer values are
+  ignored (default stands), never honored downward.
+- no proposer value: `[approval] presentation_default`
+  (default `toast`) for approvals, `card` for dialogues
+  (they always popped). resolved tier + source
+  (`proposer|default|dialogue-default|floor:<tier>`) ride
+  the pending entry, audit, log, and bus activation
+  payload; the bus carries the field, surfaces render it.
+- expiry escalation: toast/card tiers re-toast at
+  half-life and again in the final minute
+  (`[approval] escalation`, `escalation_final_secs=60`);
+  short windows skip half-life when it would land inside
+  the final minute; paused timers never escalate; final
+  minute re-pops a snoozed card-tier card.
+- card pop respects `[approval]
+  card_respect_fullscreen=true`: while a fullscreen app
+  owns the screen the pop defers (toast + badge carry it,
+  logged once) and lands when the screen clears.
+- unchanged: visible-only approve/veto/other keybinds
+  (a toast is not a visible approval; clicking through to
+  queue/card is what makes it visible), phone push and
+  answering, policy resolution and audit honesty.

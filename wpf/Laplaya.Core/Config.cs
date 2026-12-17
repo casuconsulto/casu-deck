@@ -78,6 +78,18 @@ namespace Laplaya.Core
         public string BouncerUser { get; set; } = "";
         // ---- behavior knobs (defaults = historic values) ----
         public int ApprovalDefaultVetoSecs { get; set; } = 120;
+        // [approval] presentation (oz dec 16 22:37 cst):
+        // card tier pops a modal card; respect_fullscreen
+        // defers the pop (toast+badge instead) while a
+        // fullscreen app owns the screen, popping when it
+        // clears. escalation re-toasts at half-life and
+        // the final minute. daemon owns tier resolution
+        // ([approval] presentation_default there).
+        public bool ApprovalCardRespectFullscreen
+            { get; set; } = true;
+        public bool ApprovalEscalation { get; set; } = true;
+        public int ApprovalEscalationFinalSecs
+            { get; set; } = 60;
         public double BouncerNotifyCoalesceSecs { get; set; } = 10;
         // [bouncer] notify.tacitus / env
         // LAPLAYA_BOUNCER_NOTIFY_TACITUS: opt-in toasts
@@ -414,6 +426,16 @@ namespace Laplaya.Core
             cfg.ApprovalDefaultVetoSecs = IntKnob(
                 "LAPLAYA_APPROVAL_DEFAULT_VETO_SECS", "approval",
                 "default_veto_secs", 120, 1, 3600);
+            cfg.ApprovalCardRespectFullscreen = BoolKnob(
+                "LAPLAYA_APPROVAL_CARD_RESPECT_FULLSCREEN",
+                "approval", "card_respect_fullscreen", true);
+            cfg.ApprovalEscalation = BoolKnob(
+                "LAPLAYA_APPROVAL_ESCALATION", "approval",
+                "escalation", true);
+            cfg.ApprovalEscalationFinalSecs = IntKnob(
+                "LAPLAYA_APPROVAL_ESCALATION_FINAL_SECS",
+                "approval", "escalation_final_secs",
+                60, 5, 3600);
             cfg.BouncerNotifyCoalesceSecs = DoubleKnob("",
                 "bouncer", "notify_coalesce_secs", 10, 0, 3600);
             cfg.BouncerNotifyTacitus = BoolKnob(

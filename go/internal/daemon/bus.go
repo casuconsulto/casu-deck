@@ -465,6 +465,7 @@ func (rt *runtime) busPark(p *pendingDialogue) {
 	rt.busPostAsync("/cards/"+p.ID+"/activate", map[string]any{
 		"title": p.Title, "body": p.Body, "class": class,
 		"expires_at": p.ExpiresAt,
+		"presentation": p.Presentation,
 	}, "activate")
 	if card := rt.busCachedCard(p.ID); card != nil {
 		rt.syncBusCard(p, card)

@@ -66,6 +66,10 @@ type pendingDialogue struct {
 	// the frozen remainder while paused.
 	Class         string `json:"approval_class,omitempty"`
 	Policy        string `json:"policy,omitempty"`
+	// Presentation tier queue|toast|card (presentation.go):
+	// proposer-set within daemon class floors; the desktop
+	// surface renders toast/card, queue+badge always.
+	Presentation string `json:"presentation,omitempty"`
 	Paused        bool   `json:"paused,omitempty"`
 	RemainingSecs int    `json:"remaining_secs,omitempty"`
 	// card bus (bus.go): when Bus, policy/answers live on the
@@ -92,6 +96,9 @@ type dialogueRequest struct {
 	Body        string          `json:"body"`
 	Fields      []dialogueField `json:"fields"`
 	TimeoutSecs int             `json:"timeout_secs"`
+	// Presentation: proposer tier queue|toast|card
+	// (presentation.go); dialogue default is card.
+	Presentation string `json:"presentation,omitempty"`
 }
 
 // playbackCmds gate when origin=mcp. readOnlyCmds execute at
@@ -292,6 +299,7 @@ func (rt *runtime) holdApproval(c Cmd, pol approvalPolicy) map[string]any {
 		timeout = cfg.ApprovalTimeoutEffective()
 	}
 	now := time.Now()
+	tier, tierSource := rt.resolvePresentation(c, "approval")
 	p := &pendingDialogue{
 		ID: id, Kind: "approval",
 		Title: "mcp request: " + c.Cmd,
@@ -302,17 +310,19 @@ func (rt *runtime) holdApproval(c Cmd, pol approvalPolicy) map[string]any {
 		RequestedAt: now.UTC().Format("2006-01-02T15:04:05.000Z"),
 		ExpiresAt:   now.Add(time.Duration(timeout) * time.Second).UTC().Format("2006-01-02T15:04:05.000Z"),
 		TimeoutSecs: timeout,
-		Class:       pol.Class, Policy: pol.String(),
-		held: c, expires: now.Add(time.Duration(timeout) * time.Second),
+		Class:        pol.Class, Policy: pol.String(),
+		Presentation: tier,
+		held:         c, expires: now.Add(time.Duration(timeout) * time.Second),
 		policyKind: pol.Kind,
 	}
 	p.legacyPolicy = pol
 	st.pendingDialogues = append(st.pendingDialogues, p)
 	rt.audit("requested", id, c.Origin, "approval", c.Cmd, p.Title,
 		map[string]any{"class": pol.Class, "policy": pol.String(),
-			"source": pol.Source, "bus": rt.busActive()})
-	Log(cfg, fmt.Sprintf("mcp approval pending: %s (%s) -- policy %s, %ds",
-		c.Cmd, id, pol.String(), timeout))
+			"source": pol.Source, "bus": rt.busActive(),
+			"presentation": tier, "presentation_source": tierSource})
+	Log(cfg, fmt.Sprintf("mcp approval pending: %s (%s) -- policy %s, %ds, presentation %s (%s)",
+		c.Cmd, id, pol.String(), timeout, tier, tierSource))
 	if rt.busActive() {
 		rt.busPark(p)
 	} else {
@@ -324,7 +334,7 @@ func (rt *runtime) holdApproval(c Cmd, pol approvalPolicy) map[string]any {
 	writeStatus(cfg, st)
 	return map[string]any{"ok": true, "pending": true, "id": id,
 		"kind": "approval", "policy": pol.String(),
-		"approval_class": pol.Class}
+		"approval_class": pol.Class, "presentation": tier}
 }
 
 func (rt *runtime) approvalBody(c Cmd, pol approvalPolicy) string {
@@ -513,8 +523,10 @@ func (rt *runtime) requestDialogue(c Cmd) map[string]any {
 		timeout = 3600
 	}
 	now := time.Now()
+	tier, tierSource := rt.resolvePresentation(c, "dialogue")
 	p := &pendingDialogue{
 		ID: id, Kind: "dialogue", Title: req.Title, Body: req.Body,
+		Presentation: tier,
 		Fields: req.Fields, Origin: c.Origin,
 		RequestedAt: now.UTC().Format("2006-01-02T15:04:05.000Z"),
 		ExpiresAt:   now.Add(time.Duration(timeout) * time.Second).UTC().Format("2006-01-02T15:04:05.000Z"),
@@ -524,9 +536,11 @@ func (rt *runtime) requestDialogue(c Cmd) map[string]any {
 	p.legacyPolicy = approvalPolicy{Kind: policyAsk, Secs: timeout,
 		Class: "dialogue", Source: "dialogue"}
 	st.pendingDialogues = append(st.pendingDialogues, p)
-	rt.audit("requested", id, c.Origin, "dialogue", "__dialogue", req.Title, nil)
-	Log(cfg, fmt.Sprintf("mcp dialogue pending: %q (%s, %d fields) -- card up, expires in %ds",
-		req.Title, id, len(req.Fields), timeout))
+	rt.audit("requested", id, c.Origin, "dialogue", "__dialogue", req.Title,
+		map[string]any{"presentation": tier,
+			"presentation_source": tierSource})
+	Log(cfg, fmt.Sprintf("mcp dialogue pending: %q (%s, %d fields) -- presentation %s, expires in %ds",
+		req.Title, id, len(req.Fields), tier, timeout))
 	if rt.busActive() {
 		rt.busPark(p)
 	} else {
@@ -536,7 +550,8 @@ func (rt *runtime) requestDialogue(c Cmd) map[string]any {
 		rt.parkPhoneCard(p)
 	}
 	writeStatus(cfg, st)
-	return map[string]any{"ok": true, "pending": true, "id": id, "kind": "dialogue"}
+	return map[string]any{"ok": true, "pending": true, "id": id,
+		"kind": "dialogue", "presentation": tier}
 }
 
 func (rt *runtime) refuseDialogue(c Cmd, id, title, problem string) map[string]any {

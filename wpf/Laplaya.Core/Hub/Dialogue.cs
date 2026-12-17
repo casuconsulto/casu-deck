@@ -74,6 +74,10 @@ namespace Laplaya.Core
         public string Policy { get; set; } = "";
         public bool Paused { get; set; }
         public int RemainingSecs { get; set; }
+        // presentation tier queue|toast|card (oz dec 16
+        // 22:37 cst), daemon-resolved; "" from older
+        // daemons (ApprovalPresentation.TierOf defaults)
+        public string Presentation { get; set; } = "";
 
         public bool IsApproval => Kind == KindApproval;
         public bool IsVeto => Policy.StartsWith("veto",
@@ -267,6 +271,8 @@ namespace Laplaya.Core
                 ApprovalClass = StatusSnapshot.GetString(
                     item, "approval_class"),
                 Policy = StatusSnapshot.GetString(item, "policy"),
+                Presentation = StatusSnapshot.GetString(
+                    item, "presentation"),
                 Paused = StatusSnapshot.GetBool(item, "paused"),
                 RemainingSecs = StatusSnapshot.GetInt(
                     item, "remaining_secs"),

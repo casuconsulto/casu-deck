@@ -12,9 +12,13 @@ namespace LaplayaWpf
     // (oz dec 14 + dec 16 2026, docs/mcp-dialogues.md). the
     // status poll is the only feed. approvals land in the
     // approvals queue (canonical surface, ctrl+alt+win+s)
-    // and surface via toast + tray count without stealing
-    // focus; dialogues still pop cards (oldest first, close
-    // = ~30s snooze). views update panels in place
+    // and present by daemon-resolved tier (oz dec 16 22:37
+    // cst, docs/card-bus.md): queue = queue + persistent
+    // bar/tray badge, toast = + windows system toast (click
+    // opens queue on that card), card = + modal card pop
+    // (fullscreen-respecting config). expiry escalation
+    // re-toasts at half-life + final minute. dialogues
+    // default card tier. views update panels in place
     // (present:true pops, pinned panels persist with ini
     // layout), audit_tail feeds the readout window.
     // keybinds ctrl+alt+win+y/n/u act ONLY on an approval
@@ -43,6 +47,12 @@ namespace LaplayaWpf
         // answered locally, not yet confirmed gone by a poll:
         // keeps the queue advancing without re-popping it
         private readonly HashSet<string> _justAnswered =
+            new HashSet<string>();
+        // presentation escalation stage already fired per
+        // card id (core ApprovalPresentation schedule)
+        private readonly Dictionary<string, int>
+            _escalationFired = new Dictionary<string, int>();
+        private readonly HashSet<string> _cardDeferredLogged =
             new HashSet<string>();
 
         private readonly Dictionary<string, ViewWindow> _viewWindows =
@@ -124,6 +134,11 @@ namespace LaplayaWpf
                 if (!pendingIds.Contains(id))
                     _dialogueDrafts.Remove(id);
             _snooze.Prune(pendingIds);
+            foreach (var id in _escalationFired.Keys.ToList())
+                if (!pendingIds.Contains(id))
+                    _escalationFired.Remove(id);
+            _cardDeferredLogged.RemoveWhere(
+                id => !pendingIds.Contains(id));
 
             foreach (var d in pending)
             {
@@ -140,11 +155,24 @@ namespace LaplayaWpf
                           " (" + BindDisplay("approvals") +
                           " for the queue)"
                         : "mcp dialogue: " + d.DisplayTitle);
+                    if (ApprovalPresentation.Toasts(d))
+                    {
+                        ToastApproval(d, escalated: false);
+                        // first sight late in its window:
+                        // arrival toast covers this stage,
+                        // don't double-toast via escalation
+                        _escalationFired[d.Id] =
+                            ApprovalPresentation
+                                .EscalationStage(d,
+                                    DateTimeOffset.Now,
+                                    _services.Config
+                                        .ApprovalEscalationFinalSecs);
+                    }
                 }
             }
 
-            _tray?.SetApprovalsCount(ApprovalsQueue
-                .ApprovalsOnly(EffectivePending()).Count);
+            UpdateApprovalsBadge();
+            EscalateApprovals();
             if (_approvalsWindow != null &&
                 _approvalsWindow.IsVisible)
                 _approvalsWindow.Update(EffectivePending());
@@ -175,14 +203,30 @@ namespace LaplayaWpf
         {
             if (_dialogueCard != null) return;
             var effective = EffectivePending();
-            // approvals live in the queue and never auto-pop
-            // (focus theft); only dialogues pop cards. an
-            // approval card opens manually (queue/audit).
-            var dialogues = effective
-                .Where(d => !d.IsApproval).ToList();
-            var next = _snooze.NextToShow(dialogues,
+            // card tier pops (dialogues default card;
+            // approvals only when tier says so -- queue/toast
+            // approvals never steal focus). fullscreen
+            // config defers the pop, toast+badge carry it,
+            // poll re-checks when the screen clears.
+            var poppable = effective
+                .Where(ApprovalPresentation.PopsCard).ToList();
+            var next = _snooze.NextToShow(poppable,
                 DateTimeOffset.Now);
-            if (next != null) ShowCard(next, effective.Count);
+            if (next == null) return;
+            if (_services.Config
+                    .ApprovalCardRespectFullscreen &&
+                ForegroundIsFullscreen())
+            {
+                if (_cardDeferredLogged.Add(next.Id))
+                    _services.Log.Write(
+                        "approval card pop deferred " +
+                        "(fullscreen foreground): " +
+                        next.DisplayTitle + " (" + next.Id +
+                        ") -- toast + badge carry it");
+                return;
+            }
+            _cardDeferredLogged.Remove(next.Id);
+            ShowCard(next, effective.Count);
         }
 
         private void ShowCard(PendingDialogue dialogue, int queueCount)
@@ -252,6 +296,150 @@ namespace LaplayaWpf
             ShowCard(dialogue, EffectivePending().Count);
         }
 
+        // ---- approval presentation (oz dec 16 22:37) ----
+
+        private void UpdateApprovalsBadge()
+        {
+            var count = ApprovalsQueue
+                .ApprovalsOnly(EffectivePending()).Count;
+            _tray?.SetApprovalsCount(count);
+            ApprovalsBadgeBtn.Content =
+                ApprovalPresentation.BadgeText(count);
+            ApprovalsBadgeBtn.Visibility = count > 0
+                ? System.Windows.Visibility.Visible
+                : System.Windows.Visibility.Collapsed;
+            ApprovalsBadgeBtn.ToolTip = count > 0
+                ? ApprovalsQueue.CountLabel(count) +
+                  " -- open queue (" +
+                  BindDisplay("approvals") + ")"
+                : "approvals pending -- open queue";
+        }
+
+        private void ApprovalsBadgeBtn_Click(object sender,
+            System.Windows.RoutedEventArgs e) =>
+            OpenApprovalsQueue();
+
+        // windows system toast (tray balloon = toast on
+        // win10/11): click opens the queue focused on this
+        // card, or the card itself at card tier.
+        private void ToastApproval(PendingDialogue d,
+            bool escalated)
+        {
+            var now = DateTimeOffset.Now;
+            var title = (escalated ? "still pending: " : "") +
+                ApprovalPresentation.ToastTitle(d);
+            var body = ApprovalPresentation.ToastBody(d, now);
+            var id = d.Id;
+            var card = ApprovalPresentation.PopsCard(d);
+            if (_tray != null)
+                _tray.ShowClickableBalloon(title, body, () =>
+                {
+                    if (card) OpenDialogueCard(id);
+                    else OpenApprovalsQueue(id);
+                });
+            else
+                ShowInfo(title + " · " + body);
+            _services.Log.Write("approval toast" +
+                (escalated ? " (escalation)" : "") + ": " +
+                d.DisplayTitle + " (" + id + ", tier " +
+                ApprovalPresentation.TierOf(d) + ")");
+        }
+
+        // half-life + final-minute re-toast (core schedule);
+        // final minute also re-pops a snoozed card-tier card
+        private void EscalateApprovals()
+        {
+            if (!_services.Config.ApprovalEscalation) return;
+            var now = DateTimeOffset.Now;
+            foreach (var d in EffectivePending())
+            {
+                if (!ApprovalPresentation.Toasts(d)) continue;
+                var stage = ApprovalPresentation
+                    .EscalationStage(d, now,
+                        _services.Config
+                            .ApprovalEscalationFinalSecs);
+                _escalationFired.TryGetValue(d.Id,
+                    out var fired);
+                if (stage <= fired) continue;
+                _escalationFired[d.Id] = stage;
+                ToastApproval(d, escalated: true);
+                if (stage == ApprovalPresentation
+                        .StageFinalMinute &&
+                    ApprovalPresentation.PopsCard(d))
+                    _snooze.Clear(d.Id);
+            }
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd,
+            out NativeRect rect);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(
+            IntPtr hWnd, uint flags);
+        [System.Runtime.InteropServices.DllImport("user32.dll",
+            CharSet = System.Runtime.InteropServices
+                .CharSet.Auto)]
+        private static extern bool GetMonitorInfo(IntPtr hMon,
+            ref NativeMonitorInfo info);
+
+        [System.Runtime.InteropServices.StructLayout(
+            System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct NativeRect
+        {
+            public int Left, Top, Right, Bottom;
+        }
+
+        [System.Runtime.InteropServices.StructLayout(
+            System.Runtime.InteropServices.LayoutKind.Sequential,
+            CharSet = System.Runtime.InteropServices
+                .CharSet.Auto)]
+        private struct NativeMonitorInfo
+        {
+            public int Size;
+            public NativeRect Monitor;
+            public NativeRect Work;
+            public uint Flags;
+        }
+
+        // foreground window covering its whole monitor
+        // (game/video fullscreen). our own windows never
+        // count; any probe failure = not fullscreen (pop
+        // rather than silently swallow the card).
+        private bool ForegroundIsFullscreen()
+        {
+            try
+            {
+                var fg = GetForegroundWindow();
+                if (fg == IntPtr.Zero) return false;
+                foreach (var w in System.Windows.Application
+                             .Current.Windows)
+                {
+                    var helper = new System.Windows.Interop
+                        .WindowInteropHelper(
+                            (System.Windows.Window)w);
+                    if (helper.Handle == fg) return false;
+                }
+                if (!GetWindowRect(fg, out var rect))
+                    return false;
+                var mon = MonitorFromWindow(fg, 2);
+                var info = new NativeMonitorInfo
+                {
+                    Size = System.Runtime.InteropServices
+                        .Marshal.SizeOf<NativeMonitorInfo>(),
+                };
+                if (mon == IntPtr.Zero ||
+                    !GetMonitorInfo(mon, ref info))
+                    return false;
+                return rect.Left <= info.Monitor.Left &&
+                    rect.Top <= info.Monitor.Top &&
+                    rect.Right >= info.Monitor.Right &&
+                    rect.Bottom >= info.Monitor.Bottom;
+            }
+            catch { return false; }
+        }
+
         // ---- approvals queue (oz dec 16 2026) ----
 
         public void ToggleApprovalsQueue()
@@ -262,6 +450,13 @@ namespace LaplayaWpf
                 _approvalsWindow.Close();
                 return;
             }
+            OpenApprovalsQueue();
+        }
+
+        // open (never toggle-close) the queue, optionally
+        // focused on one card -- toast/badge click target
+        public void OpenApprovalsQueue(string selectId = "")
+        {
             if (_approvalsWindow == null)
             {
                 _approvalsWindow = new ApprovalsWindow(
@@ -277,6 +472,7 @@ namespace LaplayaWpf
                     _approvalsWindow = null;
             }
             _approvalsWindow.Update(EffectivePending());
+            if (selectId != "") _approvalsWindow.Select(selectId);
             Services.TransientFocus.BringToFront(
                 _approvalsWindow,
                 m => _services.Log.Write(m), "approvalsWindow");
@@ -354,8 +550,7 @@ namespace LaplayaWpf
                 card.CloseResolved();
             }
             _approvalsWindow?.Update(EffectivePending());
-            _tray?.SetApprovalsCount(ApprovalsQueue
-                .ApprovalsOnly(EffectivePending()).Count);
+            UpdateApprovalsBadge();
             ShowNextCard();
         }
 

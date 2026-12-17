@@ -19,6 +19,9 @@ namespace LaplayaWpf.Services
         private readonly NotifyIcon _icon;
         private readonly ContextMenuStrip _menu;
         private ToolStripMenuItem? _approvalsItem;
+        private readonly Icon _baseIcon;
+        private Icon? _badgeIcon;
+        private int _badgeCount = -1;
         private DateTime _lastBalloon = DateTime.MinValue;
 
         public sealed class Callbacks
@@ -159,9 +162,10 @@ namespace LaplayaWpf.Services
             Add("quit (ui only)", cb.Quit);
             Add("kill player", cb.Kill);
 
+            _baseIcon = LoadIcon(log);
             _icon = new NotifyIcon
             {
-                Icon = LoadIcon(log),
+                Icon = _baseIcon,
                 Text = "la.playa",
                 ContextMenuStrip = _menu,
                 Visible = true,
@@ -181,12 +185,23 @@ namespace LaplayaWpf.Services
             };
         }
 
-        // glanceable pending-approvals count (oz dec 16 2026):
-        // tray tooltip + menu label, no badge art needed
+        // persistent pending-approvals badge (oz dec 16
+        // 22:37 cst): count drawn on the tray icon itself
+        // until the queue empties, plus tooltip + menu.
         public void SetApprovalsCount(int count)
         {
             try
             {
+                if (count != _badgeCount)
+                {
+                    _badgeCount = count;
+                    var old = _badgeIcon;
+                    _badgeIcon = count > 0
+                        ? DrawBadgeIcon(_baseIcon, count)
+                        : null;
+                    _icon.Icon = _badgeIcon ?? _baseIcon;
+                    old?.Dispose();
+                }
                 _icon.Text = count > 0
                     ? "la.playa · " + count +
                       (count == 1 ? " approval" : " approvals") +
@@ -239,6 +254,36 @@ namespace LaplayaWpf.Services
                     _config().BalloonSecs * 1000);
             }
             catch { }
+        }
+
+        private static Icon DrawBadgeIcon(Icon baseIcon,
+            int count)
+        {
+            using var bmp = new Bitmap(32, 32);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D
+                    .SmoothingMode.AntiAlias;
+                g.DrawIcon(baseIcon, new Rectangle(0, 0, 32, 32));
+                using var bg = new SolidBrush(
+                    Color.FromArgb(255, 46, 196));
+                g.FillEllipse(bg, 15, 15, 17, 17);
+                var text = count > 9 ? "9+" : count.ToString();
+                using var font = new Font("Consolas",
+                    text.Length > 1 ? 9f : 11f, FontStyle.Bold);
+                using var fg = new SolidBrush(Color.White);
+                var size = g.MeasureString(text, font);
+                g.DrawString(text, font, fg,
+                    23.5f - size.Width / 2,
+                    23.5f - size.Height / 2);
+            }
+            var handle = bmp.GetHicon();
+            try
+            {
+                using var fromHandle = Icon.FromHandle(handle);
+                return (Icon)fromHandle.Clone();
+            }
+            finally { DestroyIcon(handle); }
         }
 
         private static Icon LoadIcon(Log log)
@@ -299,6 +344,8 @@ namespace LaplayaWpf.Services
             {
                 _icon.Visible = false;
                 _icon.Dispose();
+                _badgeIcon?.Dispose();
+                _baseIcon.Dispose();
                 _menu.Dispose();
             }
             catch { }

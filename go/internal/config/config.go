@@ -83,6 +83,13 @@ type Config struct {
 	// behavior knobs (config-ification dec 16 2026;
 	// defaults = historic values, zero = default)
 	ApprovalDefaultVetoSecs int
+	// ApprovalPresentationDefault: [approval]
+	// presentation_default=queue|toast|card, the tier a
+	// parked approval gets when the proposer sets none
+	// (oz dec 16 22:37 cst; default toast). daemon floors
+	// by class still apply above it. invalid = toast +
+	// warning. env LAPLAYA_APPROVAL_PRESENTATION_DEFAULT.
+	ApprovalPresentationDefault string
 	APITimeoutSecs          int
 	StreamTimeoutSecs       int
 	Volume                  float64
@@ -119,6 +126,18 @@ const (
 	DefaultPhoneRelayURL   = "https://mcp.casuconsulto.click/deck-cards/v1"
 	DefaultPhoneApproveURL = "https://approve.casuconsulto.click"
 )
+
+// ApprovalPresentationDefaultEffective: queue|toast|card,
+// default toast; anything else (incl. zero value) = toast.
+func (c *Config) ApprovalPresentationDefaultEffective() string {
+	switch strings.ToLower(strings.TrimSpace(
+		c.ApprovalPresentationDefault)) {
+	case "queue", "toast", "card":
+		return strings.ToLower(strings.TrimSpace(
+			c.ApprovalPresentationDefault))
+	}
+	return "toast"
+}
 
 func (c *Config) ApprovalDefaultVetoEffective() int {
 	if c.ApprovalDefaultVetoSecs > 0 {
@@ -464,6 +483,17 @@ func Load() *Config {
 		"crossfade_secs", DefaultCrossfadeSecs, 0, 12)
 	restoreState, restoreStateSet := knobBool(
 		"LAPLAYA_RESTORE_STATE", "hub", "restore_state", true)
+	presentationDefault := strings.ToLower(strings.TrimSpace(
+		getSec("LAPLAYA_APPROVAL_PRESENTATION_DEFAULT",
+			"approval", "presentation_default", "toast")))
+	switch presentationDefault {
+	case "queue", "toast", "card":
+	default:
+		warnings = append(warnings, fmt.Sprintf(
+			"config: invalid [approval] presentation_default %q, using toast",
+			presentationDefault))
+		presentationDefault = "toast"
+	}
 	return &Config{
 		Dir: dir, Base: base, API: api, Token: token, CacheDir: cacheDir,
 		SessionID:    get("LAPLAYA_SESSION_ID", "session_id", "desktop-daemon"),
@@ -499,6 +529,7 @@ func Load() *Config {
 			"bus_idle_secs", 300, 10, 86400),
 		ApprovalSurfacePolicies: ParseSurfacePolicies(ini,
 			os.Getenv("LAPLAYA_APPROVAL_SURFACE_POLICY")),
+		ApprovalPresentationDefault: presentationDefault,
 		ApprovalDefaultVetoSecs: knobInt(
 			"LAPLAYA_APPROVAL_DEFAULT_VETO_SECS", "approval",
 			"default_veto_secs", DefaultVetoSecs, 1, 3600),

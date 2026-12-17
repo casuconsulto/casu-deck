@@ -96,6 +96,7 @@ namespace Laplaya.Core.Hub
             var parts = new List<string> { d.DisplayTitle };
             if (d.ApprovalClass != "") parts.Add(d.ApprovalClass);
             if (d.Policy != "") parts.Add(d.Policy);
+            parts.Add(ApprovalPresentation.TierOf(d));
             var countdown = Dialogue.FormatApprovalCountdown(d, now);
             if (countdown != "") parts.Add(countdown);
             return string.Join(" · ", parts);
@@ -112,6 +113,8 @@ namespace Laplaya.Core.Hub
             if (d.ApprovalClass != "")
                 parts.Add("class " + d.ApprovalClass);
             if (d.Policy != "") parts.Add("policy " + d.Policy);
+            parts.Add("presentation " +
+                ApprovalPresentation.TierOf(d));
             if (d.Origin != "") parts.Add("from " + d.Origin);
             if (d.CreatedAt.HasValue)
                 parts.Add("requested " + d.CreatedAt.Value

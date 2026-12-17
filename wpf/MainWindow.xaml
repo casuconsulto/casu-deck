@@ -129,6 +129,14 @@
 
             <StackPanel x:Name="ActionPanel" Grid.Column="5" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="6,0,10,0">
+                <!-- persistent approvals badge (oz dec 16
+                     22:37 cst): visible until queue empties,
+                     click opens approvals queue -->
+                <Button x:Name="ApprovalsBadgeBtn" Content=""
+                        Margin="0,0,5,0" Visibility="Collapsed"
+                        ToolTip="approvals pending -- open queue"
+                        Style="{StaticResource ChipButton}"
+                        Click="ApprovalsBadgeBtn_Click" />
                 <Button x:Name="FindBtn" Content="find" Margin="0,0,5,0"
                         ToolTip="search tracks"
                         Style="{StaticResource ChipButton}" Click="FindBtn_Click" />
