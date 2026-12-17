@@ -719,19 +719,32 @@
                         <Rectangle Grid.Column="1" Grid.Row="1"
                                    Fill="{StaticResource Panel}" />
                     </Grid>
+                    <!-- DataTrigger bindings, not Trigger
+                         Property: Computed*ScrollBarVisibility
+                         DPs are internal, so a Trigger on them
+                         resolves Setter.Property to null at
+                         BAML load in app xaml (ci 49971538427,
+                         IrcWindow construction). the public
+                         getters bind fine. -->
                     <ControlTemplate.Triggers>
-                        <Trigger Property="ComputedHorizontalScrollBarVisibility"
-                                 Value="Visible">
+                        <DataTrigger Binding="{Binding
+                                ComputedHorizontalScrollBarVisibility,
+                                RelativeSource={RelativeSource
+                                TemplatedParent}}"
+                                     Value="Visible">
                             <Setter TargetName="PART_ScrollContentPresenter"
                                     Property="CanHorizontallyScroll"
                                     Value="True" />
-                        </Trigger>
-                        <Trigger Property="ComputedVerticalScrollBarVisibility"
-                                 Value="Visible">
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding
+                                ComputedVerticalScrollBarVisibility,
+                                RelativeSource={RelativeSource
+                                TemplatedParent}}"
+                                     Value="Visible">
                             <Setter TargetName="PART_ScrollContentPresenter"
                                     Property="CanVerticallyScroll"
                                     Value="True" />
-                        </Trigger>
+                        </DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
