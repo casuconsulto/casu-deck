@@ -272,7 +272,8 @@ type state struct {
 	hubActions       []*hubAction // approved lifecycle actions awaiting wpf
 	views            []*agentView // agent-presented panels, first-presented order
 	auditTail        []map[string]any
-	dialogueSeq      int // generated card ids when api id absent
+	dialogueSeq      int  // generated card ids when api id absent
+	busConnected     bool // card bus surface registered (bus.go)
 }
 
 func (st *state) current() *player.Track {
@@ -394,10 +395,15 @@ func statusSnapshot(cfg *config.Config, st *state) map[string]any {
 		// cards full-schema oldest-first for wpf to render,
 		// last 20 audit entries for the live log window.
 		"pending_dialogues": pendingSnapshot(st),
-		"hub_actions":       hubActionsSnapshot(st),
-		"views":             viewsSnapshot(st),
-		"audit_tail":        auditSnapshot(st, 20),
-		"updated_at":        time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+		"card_bus": map[string]any{
+			"enabled":   cfg.ApprovalBusURLEffective() != "",
+			"connected": st.busConnected,
+			"url":       cfg.ApprovalBusURLEffective(),
+		},
+		"hub_actions": hubActionsSnapshot(st),
+		"views":       viewsSnapshot(st),
+		"audit_tail":  auditSnapshot(st, 20),
+		"updated_at":  time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
 	}
 	return status
 }
@@ -553,7 +559,8 @@ type event struct {
 	wasPlaying bool
 	mixer      *audio.Mixer
 	title      string
-	ids        []string // playlist track ids
+	ids        []string       // playlist track ids
+	bus        map[string]any // card bus event (bus.go)
 	shuffle    bool
 	play       bool
 	append     bool // playlist-load: queue instead of replace
@@ -579,6 +586,11 @@ type runtime struct {
 	// shared testRuntime installs a no-op so no test ever
 	// rings the real relay).
 	phonePoster func(path string, body map[string]any)
+	// bus: card bus surface+executor client (bus.go), nil
+	// when [approval] bus_url empty (build-91).
+	bus *busClient
+	// busPoster, when set, replaces async bus posts (tests).
+	busPoster func(path string, body map[string]any)
 }
 
 func (rt *runtime) publishSnap() {
@@ -848,6 +860,10 @@ func Run(cfg *config.Config) (code int) {
 	// 5. command poll goroutine (backoff inside).
 	rt.guard("poll", rt.pollLoop)
 
+	// 6. card bus surface+executor when bus_url set (bus.go);
+	// empty = build-91, no goroutine, no behavior change.
+	rt.startBus()
+
 	st.phase = "running"
 	st.startupMS = time.Since(t0).Milliseconds()
 	writeStatus(cfg, st)
@@ -953,6 +969,14 @@ func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *ti
 func (rt *runtime) handleEvent(ev event) {
 	cfg, st := rt.cfg, rt.st
 	switch ev.kind {
+	case "bus":
+		rt.handleBusEvent(ev.bus)
+	case "bus-state":
+		connected, _ := ev.bus["connected"].(bool)
+		st.busConnected = connected
+		writeStatus(cfg, st)
+	case "bus-activate-missing":
+		rt.handleBusActivateMissing(ev.bus)
 	case "auth":
 		if ev.status == 401 {
 			if st.authState != "expired" {

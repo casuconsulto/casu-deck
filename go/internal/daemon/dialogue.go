@@ -68,14 +68,23 @@ type pendingDialogue struct {
 	Policy        string `json:"policy,omitempty"`
 	Paused        bool   `json:"paused,omitempty"`
 	RemainingSecs int    `json:"remaining_secs,omitempty"`
+	// card bus (bus.go): when Bus, policy/answers live on the
+	// bus and the queue renders bus state — hash, scheduled
+	// standing answer, present surfaces.
+	Bus             bool     `json:"bus,omitempty"`
+	BusHash         string   `json:"card_hash,omitempty"`
+	BusScheduledAt  string   `json:"bus_scheduled_at,omitempty"`
+	BusScheduledVia string   `json:"bus_scheduled_via,omitempty"`
+	BusPresent      []string `json:"bus_present_surfaces,omitempty"`
 
 	held    Cmd       // approval: command to execute on yes
 	expires time.Time // deadline; tick expires past it
 
-	policyKind      string        // ask | veto (approval)
-	paused          bool          // timer held by interaction
-	pausedRemaining time.Duration // frozen remainder while paused
-	phoneHash       string        // card_hash pinned at park (phone.go)
+	policyKind      string         // ask | veto (approval)
+	paused          bool           // timer held by interaction
+	pausedRemaining time.Duration  // frozen remainder while paused
+	phoneHash       string         // card_hash pinned at park (phone.go)
+	legacyPolicy    approvalPolicy // build-91 fallback policy
 }
 
 type dialogueRequest struct {
@@ -124,6 +133,10 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 		return false, rt.applyDialogueVerb(c)
 	case "__dialogue":
 		return false, rt.requestDialogue(c)
+	case "__bus_enroll":
+		// card bus enrollment (bus.go): device token delivered
+		// over the command channel, origin mcp only.
+		return false, rt.applyBusEnroll(c)
 	case "__phone_answer", "__phone_pause":
 		// phone approvals (docs/phone-approvals.md): the
 		// answer/pause returns from casu-mcp server-side,
@@ -187,6 +200,12 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 func (rt *runtime) gateApproval(c Cmd) (bool, map[string]any) {
 	pol := rt.resolvePolicy(c.Cmd)
 	rt.logInvalidPolicy(pol)
+	if rt.busActive() {
+		// card bus governs: even a legacy always parks, the
+		// bus global-allow/standing resolution decides, and
+		// every surface sees the card (bus.go).
+		return false, rt.holdApproval(c, pol)
+	}
 	if pol.Kind != policyAlways {
 		return false, rt.holdApproval(c, pol)
 	}
@@ -287,13 +306,21 @@ func (rt *runtime) holdApproval(c Cmd, pol approvalPolicy) map[string]any {
 		held: c, expires: now.Add(time.Duration(timeout) * time.Second),
 		policyKind: pol.Kind,
 	}
+	p.legacyPolicy = pol
 	st.pendingDialogues = append(st.pendingDialogues, p)
 	rt.audit("requested", id, c.Origin, "approval", c.Cmd, p.Title,
 		map[string]any{"class": pol.Class, "policy": pol.String(),
-			"source": pol.Source})
+			"source": pol.Source, "bus": rt.busActive()})
 	Log(cfg, fmt.Sprintf("mcp approval pending: %s (%s) -- policy %s, %ds",
 		c.Cmd, id, pol.String(), timeout))
-	rt.parkPhoneCard(p)
+	if rt.busActive() {
+		rt.busPark(p)
+	} else {
+		if rt.busEnabled() {
+			Log(cfg, "card bus unreachable; build-91 fallback for "+id)
+		}
+		rt.parkPhoneCard(p)
+	}
 	writeStatus(cfg, st)
 	return map[string]any{"ok": true, "pending": true, "id": id,
 		"kind": "approval", "policy": pol.String(),
@@ -494,11 +521,20 @@ func (rt *runtime) requestDialogue(c Cmd) map[string]any {
 		TimeoutSecs: timeout,
 		expires:     now.Add(time.Duration(timeout) * time.Second),
 	}
+	p.legacyPolicy = approvalPolicy{Kind: policyAsk, Secs: timeout,
+		Class: "dialogue", Source: "dialogue"}
 	st.pendingDialogues = append(st.pendingDialogues, p)
 	rt.audit("requested", id, c.Origin, "dialogue", "__dialogue", req.Title, nil)
 	Log(cfg, fmt.Sprintf("mcp dialogue pending: %q (%s, %d fields) -- card up, expires in %ds",
 		req.Title, id, len(req.Fields), timeout))
-	rt.parkPhoneCard(p)
+	if rt.busActive() {
+		rt.busPark(p)
+	} else {
+		if rt.busEnabled() {
+			Log(cfg, "card bus unreachable; build-91 fallback for "+id)
+		}
+		rt.parkPhoneCard(p)
+	}
 	writeStatus(cfg, st)
 	return map[string]any{"ok": true, "pending": true, "id": id, "kind": "dialogue"}
 }
@@ -635,6 +671,12 @@ func (rt *runtime) answerDialogueVia(a map[string]any,
 		return map[string]any{"ok": false, "error": "no such pending dialogue: " + id}
 	}
 	p := st.pendingDialogues[idx]
+	if p.Bus && a["_bus_resolution"] != true {
+		// desktop answer on a bus card posts to the bus; the
+		// resolution event (whoever answered first) executes
+		// through this same core with _bus_resolution set.
+		return rt.busAnswer(p, a, via)
+	}
 	if decision == "" && p.Kind == "dialogue" {
 		decision = "yes" // submitted form; answers carry the content
 	}
@@ -672,7 +714,11 @@ func (rt *runtime) answerDialogueVia(a map[string]any,
 				// wpf reports hub-action-done (or it
 				// expires unclaimed). no result yet --
 				// executed is not true until it happens.
-				rt.queueHubAction(held, p.Origin, decision, otherKind, text, via)
+				hubDecision := decision
+				if rd, _ := a["_result_decision"].(string); rd != "" {
+					hubDecision = rd
+				}
+				rt.queueHubAction(held, p.Origin, hubDecision, otherKind, text, via)
 				queued = true
 			} else {
 				rt.apply(held)
@@ -691,12 +737,19 @@ func (rt *runtime) answerDialogueVia(a map[string]any,
 				"text": text, "via": via, "answers": answers})
 	}
 	if !queued {
+		resultDecision := decision
+		if rd, _ := a["_result_decision"].(string); rd != "" {
+			resultDecision = rd // bus auto/global: auto-approved
+		}
 		rt.postResult(p.ID, p.Origin,
-			answerResult(p.ID, p.Kind, decision, otherKind, text, answers, executed, via))
+			answerResult(p.ID, p.Kind, resultDecision, otherKind, text, answers, executed, via))
 	}
 	// card resolved either way (hub queued = answered, the
 	// action executes after): phone list shows the surface.
-	rt.postPhoneResolved(p.ID, via, decision)
+	// bus cards fan out on the bus instead of the relay.
+	if !p.Bus {
+		rt.postPhoneResolved(p.ID, via, decision)
+	}
 	Log(cfg, fmt.Sprintf("mcp %s %s: decision=%s other_kind=%s executed=%v queued=%v via=%s",
 		p.Kind, p.ID, decision, otherKind, executed, queued, via))
 	writeStatus(cfg, st)
@@ -720,6 +773,15 @@ func (rt *runtime) pauseDialogue(a map[string]any) map[string]any {
 		if p.Kind != "approval" {
 			return map[string]any{"ok": false,
 				"error": "only approvals pause: " + id}
+		}
+		if p.Bus {
+			// bus owns schedule+expiry; local mirror updates
+			// optimistically, bus event syncs the truth.
+			action := "resume"
+			if paused {
+				action = "pause"
+			}
+			rt.busObject(p, action)
 		}
 		now := time.Now()
 		if paused && !p.paused {
@@ -758,6 +820,20 @@ func (rt *runtime) expireDialogues(now time.Time) {
 	kept := st.pendingDialogues[:0]
 	expired := []*pendingDialogue{}
 	for _, p := range st.pendingDialogues {
+		if p.Bus && (rt.busActive() ||
+			now.Before(p.expires.Add(60*time.Second))) {
+			// bus owns expiry/schedule; only a dead bus past
+			// expiry+grace resolves locally (fail closed,
+			// never execute late, never hang).
+			kept = append(kept, p)
+			continue
+		}
+		if p.Bus {
+			Log(cfg, "card bus unreachable past expiry+grace for "+
+				p.ID+"; resolving timeout locally")
+			p.Bus = false
+			p.policyKind = policyAsk // timeout, never local lapse
+		}
 		if !p.paused && now.After(p.expires) {
 			expired = append(expired, p)
 		} else {

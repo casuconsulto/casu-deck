@@ -154,6 +154,23 @@
 ; phone_approve_url=https://approve.casuconsulto.click
 ;                         ; push deep-link origin.
 ;                         ; env LAPLAYA_APPROVAL_PHONE_APPROVE_URL
+; card bus (docs/card-bus.md phases 1-2): bus_url empty =
+; build-91 phone relay above. set = daemon is desktop
+; surface + executor on the bus (api routes, surfaces
+; answer; delayed standing auto-answers + presence).
+; bus down = build-91 fallback per card. the desktop device
+; token enrolls itself over the command channel; nothing
+; to copy. env LAPLAYA_APPROVAL_BUS_URL
+; bus_url=https://mcp.casuconsulto.click/cards/v1
+; surface_policy.<class>=ask|auto-yes:<secs>|auto-no:<secs>|ignore
+;   desktop standing answers on the bus. absent = legacy
+;   policy.* translated over hub.lifecycle auto-yes:120 +
+;   default ask. env LAPLAYA_APPROVAL_SURFACE_POLICY
+; surface_policy.hub.lifecycle=auto-yes:120
+; surface_policy.player.playback=ask
+; surface_policy.default=ask
+; bus_idle_secs=300       ; desktop presence idle threshold.
+;                         ; env LAPLAYA_APPROVAL_BUS_IDLE_SECS
 
 [hub]
 ; manifest_dir=    ; interface-manifest override directory

@@ -324,3 +324,117 @@ deletes the relay routes.
   default field values too?
 - multi-executor cards (one card, two laptops): out of
   scope until a second executor exists?
+
+## implementation amendment — phases 1-2 built (dec 16 2026)
+
+oz go dec 16 2026 18:17 cst. phases 1 (bus service) and 2
+(daemon as surface) built together; phase 3 policy move is
+the ini translation below; phases 4 (signing) and 5 (grants
+converge) remain future work with the v1 gap named here.
+
+resolved defaults (were open questions):
+
+- **signed answers**: signing classes are `hub.lifecycle`
+  (+ `hub.update`/`hub.reload`), `module-install*`, and
+  grant-adjacent classes. playback/dialogue are session-auth
+  in v1. every resolution carries a hash-bound signed-answer
+  structure `{card_id, card_hash, decision, other_kind,
+  text, answers, surface, auth_method, signature}` and the
+  executor re-verifies structure + `card_hash` recompute +
+  class/held-command consistency + expiry + replay before
+  executing. **named gap**: `signature` is null in v1 —
+  passkey/device-key signing is not faked. the approve
+  passkey registry is agent-side (local-agent) so the bus
+  cannot verify it, and the daemon has no device key yet.
+  session/device-token auth is the floor until phase 4.
+  grant classes stay excluded from global allow and standing
+  auto-answers by construction, so no bus answer mints a
+  grant.
+- **timer-zero clamp**: minimum objection window **10s**
+  (supersedes the 30s proposal default) when another present
+  surface asks; `auto-yes:0` is otherwise honored, and
+  global allow already resolved at step 1.
+- **presence**: stale after **180s** without heartbeat.
+  desktop idle threshold config `[approval] bus_idle_secs`,
+  default **300s** (windows `GetLastInputInfo`; heartbeat
+  every ~25s with the long-poll). phone present =
+  pwa foreground (heartbeat 30s while open + visibility
+  changes); a closed/backgrounded phone goes absent and
+  neither auto-answers nor blocks.
+- **transport**: long-poll v1 (`GET /cards/v1/stream?
+  since=<seq>&wait=25`), replay from seq; list replays
+  unexpired pending cards on reconnect.
+- **global-allow administration**: admin config file
+  (`state/card-bus.json`, mode 600, beside the relay in
+  casu-mcp) + phone pwa settings behind the dashboard
+  passcode session (the session is the admin credential;
+  optional `CARD_BUS_ADMIN_KEY` bearer beside it).
+- **dialogue standing answers**: only with explicit
+  declared field defaults (`default` per field at publish);
+  no defaults, no standing auto-yes for dialogues.
+- **executor**: single executor v1 (desktop daemon).
+
+implementation shape, as built:
+
+- the bus lives in casu-mcp at `/cards/v1` (beside the
+  relay, not a new service): publish/list/get/answer/object/
+  activate/executor-outcome, surfaces register/presence/
+  policy, policy/global, stream long-poll. policy resolution
+  in the exact order above, re-evaluated on presence/policy
+  change; standing schedules keep their fire time across
+  heartbeats. audit append-only (`state/card-bus-audit.jsonl`
+  + per-card record); `answered_via` honest (`global-allow`,
+  `auto:<surface>`, `veto:<surface>`, surface id, `timeout`;
+  executor-offline is an executor state beside the honest
+  `answered_via`, never overwriting it). push doorbell reuses
+  relay subscriptions: summary + `?deck=<phone_id>` deep link
+  only, no body/fields/answers/hash; resolution does not
+  buzz; global-allow is notification via stream/list, no
+  push.
+- **activation** (migration hybrid): casu-mcp publishes the
+  card when it posts the command (origin-assigned class from
+  the command it posted; agent controls none of it), but the
+  card is `expected` — invisible, no push, no standing
+  schedule — until the daemon activates it by parking the
+  held command with its rendered title/body. global-allow
+  alone evaluates at publish. an expected card nobody
+  activates (policy-always fallback, refused, asleep) sweeps
+  silently. `card_hash` pins at activation over
+  `{id, kind, class, title, body, fields, origin, executor}`;
+  expiry/policy live outside the hash so pause moves expiry
+  freely.
+- **auth, fail closed, existing seams**: phone surface +
+  admin = build-91 passcode session. desktop surface/
+  executor = enrolled device token delivered over the
+  existing command channel (`__bus_enroll`, origin mcp only,
+  token never in the enroll response; pending token
+  activates on first use and revokes the previous; daemon
+  stores it `cache_dir/laplaya-bus-token` 0600) — no new
+  credential for oz to copy. http origin publish needs
+  `CARD_BUS_ORIGIN_KEY` (unset = 503; casu-mcp's player
+  module publishes in-process). unauthenticated everything
+  is 401.
+- **daemon**: `[approval] bus_url` empty = build-91 exactly.
+  set + bus reachable = desktop surface + executor: register
+  with standing policy, presence heartbeat idle-aware,
+  long-poll stream, queue renders bus state (scheduled
+  answer, present surfaces, pause), desktop answer/pause
+  post to the bus, resolution event executes after
+  re-verification, executor outcome reported. bus set but
+  unreachable = build-91 fallback per card, logged; a bus
+  card whose bus dies resolves timeout locally after
+  expiry+60s grace, never executes late. `__phone_answer`
+  and the relay stay live for fallback cards until the bus
+  is proven.
+- **policy move**: explicit `[approval]
+  surface_policy.<class>=ask|auto-yes:<secs>|auto-no:<secs>|
+  ignore` wins; absent that, legacy `policy.*` translates
+  (always -> auto-yes:0, veto:<s> -> auto-yes:<s>) over the
+  migration default desktop `hub.lifecycle auto-yes:120` +
+  phone `ask`, so `bus_url` alone preserves veto:120.
+  global allows start empty.
+- **phone pwa**: reads/answers the bus first (veto/escalate
+  when a standing answer is scheduled), build-91 relay
+  fallback when the bus is unreachable; presence heartbeat;
+  settings for phone standing answers + global allow +
+  min-objection behind the passcode session.

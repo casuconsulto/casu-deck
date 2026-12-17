@@ -60,6 +60,22 @@ type Config struct {
 	ApprovalPhonePushSet    bool
 	ApprovalPhoneRelayURL   string
 	ApprovalPhoneApproveURL string
+	// card bus (docs/card-bus.md phases 1-2, dec 16 2026):
+	// [approval] bus_url empty = build-91 behavior (daemon
+	// parks + phone relay). set (e.g.
+	// https://mcp.casuconsulto.click/cards/v1) = daemon is
+	// desktop surface + executor on the bus: long-poll
+	// stream, presence heartbeat, bus policy resolution.
+	// surface_policy.<class>=ask|auto-yes:<secs>|
+	// auto-no:<secs>|ignore is the desktop standing answer
+	// registered with the bus; absent = translated from
+	// legacy policy.* / defaults (hub.lifecycle
+	// auto-yes:<default_veto_secs>, default ask).
+	// bus_idle_secs: desktop presence idle threshold
+	// (default 300; presence stale 180s bus-side).
+	ApprovalBusURL          string
+	ApprovalBusIdleSecs     int
+	ApprovalSurfacePolicies map[string]string
 	// ApprovalPolicies: raw policy.<name> values, name and
 	// value lowercased. parsing/resolution (incl. fail-closed
 	// on invalid values) lives in daemon policy.go.
@@ -183,6 +199,19 @@ func (c *Config) ApprovalPhoneRelayURLEffective() string {
 	return DefaultPhoneRelayURL
 }
 
+// ApprovalBusURLEffective: "" = build-91 fallback. No
+// default: the bus is opt-in until proven (migration).
+func (c *Config) ApprovalBusURLEffective() string {
+	return strings.TrimRight(strings.TrimSpace(c.ApprovalBusURL), "/")
+}
+
+func (c *Config) ApprovalBusIdleSecsEffective() int {
+	if c.ApprovalBusIdleSecs > 0 {
+		return c.ApprovalBusIdleSecs
+	}
+	return 300
+}
+
 func (c *Config) ApprovalPhoneApproveURLEffective() string {
 	if u := strings.TrimRight(strings.TrimSpace(
 		c.ApprovalPhoneApproveURL), "/"); u != "" {
@@ -213,6 +242,38 @@ func ParseApprovalPolicies(ini map[[2]string]string, env string) map[string]stri
 			continue
 		}
 		name, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(k[1])), "policy.")
+		if !ok || name == "" {
+			continue
+		}
+		out[name] = strings.ToLower(strings.TrimSpace(v))
+	}
+	for _, part := range strings.Split(env, ";") {
+		name, value, ok := strings.Cut(part, "=")
+		name = strings.ToLower(strings.TrimSpace(name))
+		if !ok || name == "" {
+			continue
+		}
+		out[name] = strings.ToLower(strings.TrimSpace(value))
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// ParseSurfacePolicies collects [approval]
+// surface_policy.<name>=<standing> entries (name/value
+// lowercased). env form LAPLAYA_APPROVAL_SURFACE_POLICY=
+// "name=value;name=value" overlays ini when non-empty.
+func ParseSurfacePolicies(ini map[[2]string]string, env string) map[string]string {
+	out := map[string]string{}
+	for k, v := range ini {
+		if k[0] != "approval" {
+			continue
+		}
+		name, ok := strings.CutPrefix(
+			strings.ToLower(strings.TrimSpace(k[1])),
+			"surface_policy.")
 		if !ok || name == "" {
 			continue
 		}
@@ -411,6 +472,13 @@ func Load() *Config {
 		ApprovalPhoneApproveURL: getSec(
 			"LAPLAYA_APPROVAL_PHONE_APPROVE_URL", "approval",
 			"phone_approve_url", DefaultPhoneApproveURL),
+		ApprovalBusURL: getSec("LAPLAYA_APPROVAL_BUS_URL",
+			"approval", "bus_url", ""),
+		ApprovalBusIdleSecs: knobInt(
+			"LAPLAYA_APPROVAL_BUS_IDLE_SECS", "approval",
+			"bus_idle_secs", 300, 10, 86400),
+		ApprovalSurfacePolicies: ParseSurfacePolicies(ini,
+			os.Getenv("LAPLAYA_APPROVAL_SURFACE_POLICY")),
 		ApprovalDefaultVetoSecs: knobInt(
 			"LAPLAYA_APPROVAL_DEFAULT_VETO_SECS", "approval",
 			"default_veto_secs", DefaultVetoSecs, 1, 3600),
