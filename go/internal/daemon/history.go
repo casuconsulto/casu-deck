@@ -198,6 +198,8 @@ func (rt *runtime) appendHistoryEntries(
 	entries []historyEntry) int {
 	h := &rt.history
 	h.mu.Lock()
+	h.loaded = true // in-memory is authoritative now;
+	// loadHistoryCache must not re-read what we wrote
 	defer h.mu.Unlock()
 	seen := map[int64]bool{}
 	for _, e := range h.entries {
