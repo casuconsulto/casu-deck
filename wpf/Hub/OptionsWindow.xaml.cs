@@ -151,6 +151,7 @@ namespace LaplayaWpf.Windows
                 ShowDebugCheck.IsChecked =
                     cfg.ShowDebug || _focusDebug;
                 ApplyDebugVisibility();
+                BuildAllSettings();
             }
             finally { _loading = false; }
 

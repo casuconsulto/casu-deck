@@ -195,6 +195,10 @@ namespace Laplaya.Core.Hub
                 "start the daemon with the bar"),
 
             // ---- appearance / editor / fonts ([ui]) ----
+            B("ui", "show_debug", "show debug section",
+                "appearance", false, Live,
+                "daemon/debug section in options, hidden " +
+                "unless requested. env LAPLAYA_SHOW_DEBUG"),
             T("ui", "accent", "accent color", "appearance",
                 "#7cfc9a", Live, "ui accent color"),
             E("ui", "anchor", "bar anchor", "appearance",

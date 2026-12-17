@@ -150,6 +150,17 @@
                                    VerticalAlignment="Center" />
                     </WrapPanel>
 
+                    <TextBlock Text="all settings" Style="{StaticResource HeadingText}"
+                               Margin="0,18,0,2" />
+                    <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                               Text="every ini option, grouped. changes save to ini immediately; each row says live, daemon reload, or restart. secrets are write-only." />
+                    <TextBox x:Name="AllSettingsSearchBox"
+                             Style="{StaticResource DarkTextBox}"
+                             Margin="0,8,0,4"
+                             ToolTip="search settings (editor, caret, policy, screenshots…)"
+                             TextChanged="AllSettingsSearch_TextChanged" />
+                    <StackPanel x:Name="AllSettingsPanel" />
+
                     <TextBlock Text="audio" Style="{StaticResource HeadingText}"
                                Margin="0,18,0,6" />
                     <CheckBox x:Name="CrossfadeCheck" Content="crossfade"
