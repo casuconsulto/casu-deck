@@ -42,6 +42,9 @@ namespace Laplaya.Core.Tests
             Assert.False(lists.ContainsKey("sys:artist:yung innanet"));
             Assert.False(lists.ContainsKey(
                 "sys:artist:yung innanet instrumental stems"));
+            // plain account name (oz dec 17 hgc/morbid)
+            Assert.Contains(Playlists.SystemFromLibrary(Library()),
+                p => p.Id == "sys:sc:morbid" && p.Name == "morbid");
         }
 
         [Fact]

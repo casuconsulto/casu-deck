@@ -132,8 +132,10 @@ func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 	rt := stationRuntime(t)
 	var got []string
 	rt.stationPoster = func(body map[string]any) (int, map[string]any, error) {
+		nextID, _ := body["next_track_id"].(string)
+		nextTitle, _ := body["next_title"].(string)
 		got = append(got, body["action"].(string)+"|"+
-			body["next_track_id"].(string)+"|"+body["next_title"].(string))
+			nextID+"|"+nextTitle)
 		return 202, map[string]any{"ok": true}, nil
 	}
 	rt.stationFetcher = func() (int, map[string]any, error) {
@@ -154,9 +156,9 @@ func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 	if len(got) != 1 || got[0] != "next|suno:b|B Song" {
 		t.Fatalf("intent: %v", got)
 	}
-	if rt.st.index != 0 || rt.st.playing {
-		t.Fatalf("local skip happened: index=%d playing=%v",
-			rt.st.index, rt.st.playing)
+	if rt.st.index != 0 || !rt.st.stationAudio {
+		t.Fatalf("local skip / no radio deck: index=%d audio=%v",
+			rt.st.index, rt.st.stationAudio)
 	}
 	snap := statusSnapshot(rt.cfg, rt.st)
 	if snap["mode"] != "stream" || snap["title"] != "A Song" {
@@ -216,15 +218,35 @@ func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 		t.Fatal("local index moved in stream mode")
 	}
 
-	// transport refusals are honest, nothing plays locally
-	for _, verb := range []string{"play", "pause", "toggle", "seek", "stop"} {
-		rt.applyCmd(Cmd{Cmd: verb})
-		if rt.st.playing {
-			t.Fatalf("%s started local playback in stream mode", verb)
-		}
-		if !strings.Contains(rt.st.message, "stream mode") {
-			t.Fatalf("%s message: %q", verb, rt.st.message)
-		}
+	// transport = local listening control (oz dec 17 no-sound:
+	// stream mode plays radio.mp3; pause is local only)
+	rt.applyCmd(Cmd{Cmd: "pause"})
+	if rt.st.playing {
+		t.Fatal("pause must pause local stream deck")
+	}
+	rt.applyCmd(Cmd{Cmd: "play"})
+	if !rt.st.playing || !rt.st.stationAudio {
+		t.Fatal("play must resume station audio")
+	}
+	rt.applyCmd(Cmd{Cmd: "seek"})
+	if !strings.Contains(rt.st.message, "no seek") {
+		t.Fatalf("seek message: %q", rt.st.message)
+	}
+	// queue add + play artist become station intents (dec 17)
+	rt.applyCmd(Cmd{Cmd: "queue",
+		Args: json.RawMessage(`{"track_id":"suno:b"}`)})
+	applyNextEvent(t, rt)
+	if !strings.Contains(rt.st.message, "queued on the station") {
+		t.Fatalf("queue-add ack: %q", rt.st.message)
+	}
+	rt.st.library["sc:h1"] = player.Track{ID: "sc:h1",
+		Title: "H1", Artist: "888hgc", Source: "soundcloud"}
+	rt.applyCmd(Cmd{Cmd: "playlist-load",
+		Args: json.RawMessage(
+			`{"playlist_id":"sys:artist:888hgc","play":true}`)})
+	applyNextEvent(t, rt)
+	if !strings.Contains(rt.st.message, "playlist sent") {
+		t.Fatalf("play-artist ack: %q", rt.st.message)
 	}
 	// heartbeat suppressed: station owns /now
 	rt.requestHeartbeat()
@@ -242,7 +264,7 @@ func TestStreamModeIntentFailureNoLocalFallback(t *testing.T) {
 		}
 		rt.applyCmd(Cmd{Cmd: "next"})
 		applyNextEvent(t, rt)
-		if rt.st.index != 0 || rt.st.playing {
+		if rt.st.index != 0 {
 			t.Fatalf("http %d: local fallback skip happened", status)
 		}
 		if !strings.Contains(rt.st.message, "station") {
@@ -309,14 +331,19 @@ func TestPlayPlaylistDaemonSide(t *testing.T) {
 	if resp["ok"] != false {
 		t.Fatalf("missing playlist_id must fail: %v", resp)
 	}
-	// stream mode: refused, no local load
+	// stream mode: playlist intent to station (oz dec 17)
 	rt.st.mode = "stream"
-	rt.st.playing = false
-	before := len(rt.st.queue)
+	var actions []string
+	rt.stationPoster = func(body map[string]any) (int, map[string]any, error) {
+		actions = append(actions, body["action"].(string))
+		return 202, map[string]any{"ok": true}, nil
+	}
 	rt.applyCmd(Cmd{Cmd: "play-playlist",
 		Args: json.RawMessage(`{"playlist_id":"sys:all"}`)})
-	if rt.st.playing || len(rt.st.queue) != before ||
-		!strings.Contains(rt.st.message, "stream mode") {
-		t.Fatalf("stream play-playlist must refuse: %q", rt.st.message)
+	applyNextEvent(t, rt)
+	if len(actions) != 1 || actions[0] != "playlist" ||
+		!strings.Contains(rt.st.message, "playlist sent") {
+		t.Fatalf("stream play-playlist intent: %v %q",
+			actions, rt.st.message)
 	}
 }

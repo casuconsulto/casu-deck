@@ -97,22 +97,32 @@ namespace Laplaya.Core
                 tracks.Where(t => t.Source == "yung-innanet"));
             Add("sys:stems", "yung innanet instrumental stems",
                 tracks.Where(t => t.Source == "stems"));
+            // individual accounts first, plain name (oz dec 17:
+            // dedupe buried hgc/morbid under "soundcloud ·").
+            foreach (var g in tracks
+                .Where(t => t.Source == "soundcloud" && t.Artist != "")
+                .GroupBy(t => t.Artist)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                var artistIds = tracks.Where(t => t.Artist == g.Key)
+                    .Select(t => t.Id).OrderBy(x => x).ToList();
+                var scIds = g.Select(t => t.Id)
+                    .OrderBy(x => x).ToList();
+                var divergent = !artistIds.SequenceEqual(scIds);
+                Add("sys:sc:" + g.Key,
+                    divergent ? "soundcloud · " + g.Key : g.Key, g);
+            }
+            foreach (var g in tracks
+                .Where(t => t.Artist != "")
+                .GroupBy(t => t.Artist)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+                Add("sys:artist:" + g.Key, g.Key, g);
             Add("sys:sc-mine", "soundcloud · mine",
                 tracks.Where(t => t.Source == "soundcloud" &&
                     ScMine.Contains(t.Artist)));
             Add("sys:sc-others", "soundcloud · other folks",
                 tracks.Where(t => t.Source == "soundcloud" &&
                     !ScMine.Contains(t.Artist)));
-            foreach (var g in tracks
-                .Where(t => t.Source == "soundcloud" && t.Artist != "")
-                .GroupBy(t => t.Artist)
-                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
-                Add("sys:sc:" + g.Key, "soundcloud · " + g.Key, g);
-            foreach (var g in tracks
-                .Where(t => t.Artist != "")
-                .GroupBy(t => t.Artist)
-                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
-                Add("sys:artist:" + g.Key, g.Key, g);
             return outList;
         }
 

@@ -91,6 +91,12 @@ func TestSystemPlaylists(t *testing.T) {
 	if got := findSystemPlaylist(lib, "sys:artist:0xdade"); len(got.Tracks) != 2 {
 		t.Fatalf("alias tracks lost: %d", len(got.Tracks))
 	}
+	// plain account names (oz dec 17 hgc/morbid)
+	for _, sp := range lists {
+		if sp.ID == "sys:sc:morbid" && sp.Name != "morbid" {
+			t.Fatalf("morbid playlist name buried: %q", sp.Name)
+		}
+	}
 	for id, n := range want {
 		if byID[id] != n {
 			t.Fatalf("%s = %d, want %d (all: %v)", id, byID[id], n, byID)

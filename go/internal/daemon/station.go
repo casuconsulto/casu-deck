@@ -4,8 +4,9 @@ package daemon
 // 00:51 cst; spec: player docs/radio-stream.md "station
 // announcer contract", mirrored in assets/station.js).
 //
-// stream mode: this daemon is a controller + display for the
-// server-side station, never a second realtime source.
+// stream mode: this daemon plays radio.mp3 locally (oz dec 17:
+// controller-only was no-sound) and is controller + display for
+// the server-side station, never a second realtime source.
 // next/prev/play-track (and queue-play) POST a queue intent to
 // /player/radio/queue and do NOT skip locally -- not even when
 // the POST fails. the server crossfades+announces+switches,
@@ -277,6 +278,9 @@ func (rt *runtime) setStationMode(mode string) {
 	if st.mode == mode {
 		if mode == "stream" {
 			rt.requestStation()
+			if !st.stationAudio {
+				rt.startStationAudio()
+			}
 		}
 		return
 	}
@@ -288,16 +292,75 @@ func (rt *runtime) setStationMode(mode string) {
 		st.hasPendingSeek = false
 		rt.mixer.StopDeck(0)
 		rt.mixer.StopDeck(1)
-		st.playing = false
-		st.stopped = true
-		rt.mixer.SetPlaying(false)
-		rt.setMessage("stream mode -- following the station; " +
+		rt.setMessage("stream mode -- playing the station; " +
 			"skip sends a queue intent (announce + crossfade), never instant")
 		rt.requestStation()
+		rt.startStationAudio()
 	} else {
+		st.loadGen++
+		st.stationAudio = false
+		st.loading, st.buffering, st.fading = false, false, false
+		st.playing, st.stopped = false, true
+		rt.mixer.StopDeck(0)
+		rt.mixer.StopDeck(1)
+		rt.mixer.SetPlaying(false)
 		rt.setMessage("direct mode -- local queue, instant skip")
 	}
 	Log(cfg, "player mode: "+mode)
+}
+
+// startStationAudio: radio.mp3 into deck 0 through the normal
+// streaming path (eq/volume/analysis all apply). reconnects
+// from tick when the deck ends/errors.
+func (rt *runtime) startStationAudio() {
+	cfg, st := rt.cfg, rt.st
+	st.stationAudio = true
+	st.playing, st.stopped = true, false
+	st.loading, st.buffering = true, true
+	st.fading = false
+	st.activeDeck = 0
+	st.streamKind = "radio"
+	st.stationRetryAt = time.Now().Add(5 * time.Second)
+	st.loadGen++
+	gen := st.loadGen
+	snap := rt.snap.Load()
+	url := cfg.API + "/radio.mp3"
+	rt.guard("media", func() {
+		start := time.Now()
+		stream, dur, kind, err := openTrackStream(snap, player.Track{
+			ID: "station:radio", Title: "la.playa radio",
+			AudioURL: url,
+		})
+		rt.events <- event{kind: "media", gen: gen, index: st.index,
+			deck: 0, stream: stream, durSecs: dur, streamKind: kind,
+			err: err, dur: time.Since(start)}
+	})
+	Log(cfg, "station audio: opening "+url)
+}
+
+func stationTrackBody(t player.Track) map[string]any {
+	body := map[string]any{
+		"track_id": t.ID, "title": t.Title, "artist": t.Artist,
+	}
+	if t.DurationMS != nil {
+		body["duration_s"] = *t.DurationMS / 1000
+	}
+	return body
+}
+
+// sendStationTracks: queue-add / queue-next / playlist intents.
+func (rt *runtime) sendStationTracks(action string,
+	tracks []player.Track, label string) {
+	if len(tracks) == 0 {
+		rt.setMessage("station " + action + ": nothing to queue")
+		return
+	}
+	list := make([]any, 0, len(tracks))
+	for _, t := range tracks {
+		list = append(list, stationTrackBody(t))
+	}
+	rt.sendStationIntentBody(action, map[string]any{"tracks": list},
+		label)
 }
 
 // requestStation polls radio.json async, single-flight. a
@@ -364,8 +427,25 @@ func (rt *runtime) handleStationEvent(ev event) {
 // next/prev from heartbeat/history. the ack (200/202) means
 // queued, not switched; phase/display come from radio.json.
 func (rt *runtime) sendStationIntent(action string, target *player.Track) {
+	extra := map[string]any{}
+	if target != nil {
+		extra["track_id"] = target.ID
+		extra["next_track_id"] = target.ID
+		extra["title"] = target.Title
+		extra["next_title"] = target.Title
+		extra["next_artist"] = target.Artist
+		if target.DurationMS != nil {
+			extra["next_duration_s"] = *target.DurationMS / 1000
+		}
+	}
+	rt.sendStationIntentBody(action, extra, "")
+}
+
+func (rt *runtime) sendStationIntentBody(action string,
+	extra map[string]any, label string) {
 	st := rt.st
-	if st.station.switching() {
+	if st.station.switching() &&
+		action != "queue-add" && action != "queue-next" {
 		rt.setMessage("station is " + st.station.Phase +
 			" -- skip already in flight, wait for the switch")
 		return
@@ -379,12 +459,8 @@ func (rt *runtime) sendStationIntent(action string, target *player.Track) {
 	snap := rt.snap.Load()
 	poster := rt.stationPoster
 	body := map[string]any{"action": action, "origin": "desktop"}
-	if target != nil {
-		body["track_id"] = target.ID
-		body["next_track_id"] = target.ID
-		body["title"] = target.Title
-		body["next_title"] = target.Title
-		body["next_artist"] = target.Artist
+	for k, v := range extra {
+		body[k] = v
 	}
 	if cur := st.current(); cur != nil {
 		body["current_track_id"] = cur.ID
@@ -428,7 +504,16 @@ func (rt *runtime) handleStationIntentEvent(ev event) {
 			ev.title, ev.status))
 		return
 	}
-	rt.setMessage("skip queued -- station will announce + crossfade")
+	switch ev.title {
+	case "queue-add":
+		rt.setMessage("queued on the station")
+	case "queue-next":
+		rt.setMessage("queued next on the station")
+	case "playlist":
+		rt.setMessage("playlist sent -- station will announce + crossfade")
+	default:
+		rt.setMessage("skip queued -- station will announce + crossfade")
+	}
 	rt.requestStation()
 }
 
@@ -493,14 +578,90 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 		t := st.queue[i]
 		rt.sendStationIntent("play-track", &t)
 		return ok()
-	case "queue", "playlist-load", "play-playlist", "playlist",
-		"queue-build", "m3u-load":
-		rt.setMessage("stream mode -- the queue is the station's; " +
-			"play-track asks the station, or flip to direct to load locally")
+	case "queue", "queue-add":
+		// oz dec 17: queue add in stream mode queues on the
+		// station, it does not fail/refuse.
+		id, _ := a["track_id"].(string)
+		t, found := st.library[id]
+		if !found {
+			return map[string]any{"ok": false,
+				"error": "queue: unknown track_id " + id}, true
+		}
+		next, _ := a["next"].(bool)
+		action := "queue-add"
+		if next {
+			action = "queue-next"
+		}
+		// keep local queue mirror for next-target resolution
+		st.queue = append(st.queue, t)
+		rt.sendStationTracks(action, []player.Track{t}, t.Title)
 		return ok()
-	case "play", "pause", "toggle", "seek", "stop":
-		rt.setMessage("stream mode -- the station controls playback; " +
-			"next/prev send a queue intent, direct mode for local control")
+	case "playlist-load", "play-playlist", "playlist":
+		// play artist / play playlist (oz dec 17): resolve
+		// locally, send playlist intent; station switches to
+		// first track with announce, rest queue server-side.
+		id, _ := a["playlist_id"].(string)
+		if id == "" {
+			id, _ = a["id"].(string)
+		}
+		shuffle, _ := a["shuffle"].(bool)
+		appendQ, _ := a["append"].(bool)
+		nextQ, _ := a["next"].(bool)
+		if sp := findSystemPlaylist(st.library, id); sp != nil {
+			tracks := append([]player.Track{}, sp.Tracks...)
+			if shuffle {
+				rand.Shuffle(len(tracks), func(i, j int) {
+					tracks[i], tracks[j] = tracks[j], tracks[i]
+				})
+			}
+			st.queue, st.queueName, st.index = tracks, sp.Name, 0
+			switch {
+			case appendQ && nextQ:
+				rt.sendStationTracks("queue-next", tracks, sp.Name)
+			case appendQ:
+				rt.sendStationTracks("queue-add", tracks, sp.Name)
+			default:
+				rt.sendStationTracks("playlist", tracks, sp.Name)
+			}
+			return ok()
+		}
+		rt.setMessage("stream mode -- playlist " + id +
+			" is not a system playlist; flip to direct to load it")
+		return map[string]any{"ok": false, "error": st.message}, true
+	case "queue-build", "m3u-load":
+		rt.setMessage("stream mode -- queue-build/m3u are direct-mode; " +
+			"play artist/playlist or queue a track instead")
+		return ok()
+	case "play", "pause", "toggle", "stop":
+		// local stream listening control; station keeps playing
+		// for everyone else.
+		switch c.Cmd {
+		case "play":
+			if !st.stationAudio {
+				rt.startStationAudio()
+			} else {
+				st.playing, st.stopped = true, false
+				rt.mixer.SetPlaying(true)
+			}
+			rt.setMessage("stream mode -- listening to the station")
+		case "pause", "stop":
+			st.playing = false
+			rt.mixer.SetPlaying(false)
+			rt.setMessage("stream mode -- paused locally (station keeps playing)")
+		case "toggle":
+			if st.playing {
+				st.playing = false
+				rt.mixer.SetPlaying(false)
+			} else if !st.stationAudio {
+				rt.startStationAudio()
+			} else {
+				st.playing, st.stopped = true, false
+				rt.mixer.SetPlaying(true)
+			}
+		}
+		return ok()
+	case "seek":
+		rt.setMessage("stream mode -- radio has no seek; skip sends a queue intent")
 		return ok()
 	}
 	return nil, false

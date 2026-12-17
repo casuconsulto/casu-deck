@@ -296,6 +296,8 @@ type state struct {
 	stationPolling  bool
 	stationSending  bool
 	stationPolledAt time.Time
+	stationAudio    bool // radio.mp3 deck is the local sound
+	stationRetryAt  time.Time
 }
 
 func (st *state) current() *player.Track {
@@ -1065,14 +1067,9 @@ func Run(cfg *config.Config) (code int) {
 	// race it. playing music resumes where it left off.
 	rt.restorePlayback()
 	if rt.streamMode() {
-		st.loadGen++
-		st.loading, st.buffering, st.fading = false, false, false
-		st.playing, st.stopped = false, true
-		rt.mixer.StopDeck(0)
-		rt.mixer.StopDeck(1)
-		rt.mixer.SetPlaying(false)
-		Log(cfg, "stream mode at boot: station controller, local decks stopped")
+		Log(cfg, "stream mode at boot: playing radio.mp3, station controller")
 		rt.requestStation()
+		rt.startStationAudio()
 	}
 
 	// 5. command poll goroutine (backoff inside).
@@ -1135,6 +1132,12 @@ func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *ti
 	if rt.streamMode() &&
 		now.Sub(st.stationPolledAt) >= time.Second {
 		rt.requestStation() // radio.json advertisement, ~1s
+	}
+	if rt.streamMode() && st.stationAudio &&
+		!st.loading && rt.mixer.DeckEnded(st.activeDeck) &&
+		now.After(st.stationRetryAt) {
+		Log(cfg, "station stream ended; reconnecting radio.mp3")
+		rt.startStationAudio()
 	}
 	st.buffering = rt.mixer.Buffering(st.activeDeck)
 	st.bufferedSecs = rt.mixer.BufferedSecs(st.activeDeck)

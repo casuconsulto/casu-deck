@@ -544,14 +544,15 @@ func (rt *runtime) applyQueue(c Cmd, a map[string]any) (map[string]any, bool) {
 // 27 + err0r500 + its-yung-toast (seed strays). pond-added
 // soundcloud is other folks. mirrors _system-playlists.js.
 var scMine = map[string]bool{}
+
 func init() {
 	for _, name := range strings.Fields(
 		"an-kal-x-bad beware-the-microcosm di-sin-terr0r dj-ongakuma " +
-		"doxcat dustemane err0r500 fleye-skeye frumdust its-yung-toast " +
-		"killa-vanilla kybalious legion-pb lofi-blowfly m-avrelivs m0ct " +
-		"magick-johnson noko-sageru oof-x-uwu our-lady-of-beats ozmos-dg " +
-		"ozshaman oztex ozzmotik re-percent-sign syzygy-antithesis " +
-		"trxsmxgistus user-419089251 wachteck") {
+			"doxcat dustemane err0r500 fleye-skeye frumdust its-yung-toast " +
+			"killa-vanilla kybalious legion-pb lofi-blowfly m-avrelivs m0ct " +
+			"magick-johnson noko-sageru oof-x-uwu our-lady-of-beats ozmos-dg " +
+			"ozshaman oztex ozzmotik re-percent-sign syzygy-antithesis " +
+			"trxsmxgistus user-419089251 wachteck") {
 		scMine[name] = true
 	}
 }
@@ -620,15 +621,22 @@ func allSystemPlaylists(library map[string]player.Track) []systemPlaylist {
 	add("sys:suno-published", "suno published", published)
 	add("sys:yung-innanet", "yung innanet", yin)
 	add("sys:stems", "yung innanet instrumental stems", stems)
-	add("sys:sc-mine", "soundcloud · mine", scMineTracks)
-	add("sys:sc-others", "soundcloud · other folks", scOtherTracks)
+	// individual accounts before aggregates, plain name (oz
+	// dec 17: dedupe buried hgc/morbid under "soundcloud ·";
+	// one listing per exact duplicate pair, prefix only when a
+	// divergent artist playlist of same name also lists).
 	scNames := make([]string, 0, len(bySC))
 	for name := range bySC {
 		scNames = append(scNames, name)
 	}
 	sort.Strings(scNames)
 	for _, name := range scNames {
-		add("sys:sc:"+name, "soundcloud · "+name, bySC[name])
+		label := name
+		if artist, ok := byArtist[name]; ok &&
+			!sameTrackIDs(artist, bySC[name]) {
+			label = "soundcloud · " + name
+		}
+		add("sys:sc:"+name, label, bySC[name])
 	}
 	artistNames := make([]string, 0, len(byArtist))
 	for name := range byArtist {
@@ -638,7 +646,25 @@ func allSystemPlaylists(library map[string]player.Track) []systemPlaylist {
 	for _, name := range artistNames {
 		add("sys:artist:"+name, name, byArtist[name])
 	}
+	add("sys:sc-mine", "soundcloud · mine", scMineTracks)
+	add("sys:sc-others", "soundcloud · other folks", scOtherTracks)
 	return out
+}
+
+func sameTrackIDs(a, b []player.Track) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	ids := map[string]bool{}
+	for _, t := range a {
+		ids[t.ID] = true
+	}
+	for _, t := range b {
+		if !ids[t.ID] {
+			return false
+		}
+	}
+	return true
 }
 
 // listing view: one playlist per identical track set.
