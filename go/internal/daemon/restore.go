@@ -51,6 +51,8 @@ type playbackSnapshot struct {
 	XfadeSecs float64        `json:"xfade_secs"`
 	Listened  float64        `json:"listened"`
 	Counted   bool           `json:"counted"`
+	Mode      string         `json:"mode,omitempty"` // stream|direct
+	StationID string         `json:"station_id,omitempty"`
 }
 
 func playbackSnapshotPath(cfg *config.Config) string {
@@ -61,6 +63,16 @@ func snapshotFromState(st *state, now time.Time) playbackSnapshot {
 	queue := st.queue
 	if queue == nil {
 		queue = []player.Track{}
+	}
+	mode := st.mode
+	if mode != "stream" {
+		mode = "direct"
+	}
+	stationID := ""
+	if st.station != nil && st.station.Current != nil {
+		stationID = st.station.Current.ID
+	} else if c := st.current(); c != nil {
+		stationID = c.ID
 	}
 	return playbackSnapshot{
 		Schema:    playbackSnapshotSchema,
@@ -80,6 +92,8 @@ func snapshotFromState(st *state, now time.Time) playbackSnapshot {
 		XfadeSecs: st.xfadeSecs,
 		Listened:  st.listened,
 		Counted:   st.counted,
+		Mode:      mode,
+		StationID: stationID,
 	}
 }
 
@@ -214,9 +228,9 @@ func playbackSignature(st *state) string {
 		sb.WriteString(tr.ID)
 		sb.WriteByte(0)
 	}
-	fmt.Fprintf(&sb, "|%d|%v|%v|%v|%v|%v|%s|%s",
+	fmt.Fprintf(&sb, "|%d|%v|%v|%v|%v|%v|%s|%s|%s",
 		st.index, st.playing, st.stopped, st.volume,
-		st.muted, st.shuffle, st.repeat, st.queueName)
+		st.muted, st.shuffle, st.repeat, st.queueName, st.mode)
 	return sb.String()
 }
 
@@ -271,6 +285,9 @@ func (rt *runtime) restorePlayback() {
 		}
 		return
 	}
+	if snap.Mode == "stream" || snap.Mode == "direct" {
+		st.mode = snap.Mode // exact mode, snapshot newer than ini
+	}
 	st.queue = snap.Queue
 	st.index = snap.clampedIndex()
 	st.queueName = snap.QueueName
@@ -303,6 +320,22 @@ func (rt *runtime) restorePlayback() {
 		st.playing, st.stopped = false, snap.Stopped
 		st.position, st.duration = 0, 0
 		mode = "settings only, queue empty"
+	case rt.streamMode():
+		// stream continuity (oz dec 17 14:04): exact queue/
+		// index/position restored, NO local playIndexAt (that
+		// reopened the track direct-style and raced radio.mp3)
+		// and no station intent -- client restart never
+		// advances the station. boot code starts radio.mp3;
+		// first advertisement is display/drift only
+		// (restoreBootSync in syncStationQueue), never a
+		// queue rebuild from station/playlist.
+		st.playing, st.stopped = snap.Playing, snap.Stopped
+		st.position, st.duration = position, duration
+		st.restoreBootSync = true
+		mode = "stream"
+		if snap.Playing {
+			mode = "stream playing"
+		}
 	case snap.Stopped:
 		// queue/index/position restored, no stream opened;
 		// play resumes from here.

@@ -314,3 +314,77 @@ func TestRestoreStateConfigKnob(t *testing.T) {
 			cfg.RestoreStateEffective(), cfg.Warnings)
 	}
 }
+
+// oz dec 17 14:04 cst: update restart changed song +
+// completely rebuilt queue. stream restore = exact queue
+// order/index/position/mode, no local reopen, first station
+// advertisement never rebuilds (same track drift only,
+// different current display-only), later switches sync.
+func TestRestoreStreamExactQueueNoRebuild(t *testing.T) {
+	cfg := restoreTestCfg(t.TempDir())
+	tracks := append(restoreTestTracks(),
+		player.Track{ID: "c", Title: "third", Artist: "z"})
+	snap := playbackSnapshot{
+		Schema: 1, SavedAt: time.Now().UTC().Format(time.RFC3339),
+		Queue: tracks, Index: 1, QueueName: "hgc",
+		Playing: true, Position: 42, Duration: 200,
+		Volume: 0.5, Mode: "stream", StationID: "b",
+	}
+	if err := writePlaybackSnapshot(cfg, snap); err != nil {
+		t.Fatal(err)
+	}
+	rt := testRuntime(cfg)
+	rt.st.mode = "direct" // snapshot mode wins exact
+	rt.restorePlayback()
+	st := rt.st
+	if st.mode != "stream" || !st.playing || st.loading ||
+		st.index != 1 || st.position != 42 ||
+		len(st.queue) != 3 || st.queue[0].ID != "a" ||
+		st.queue[1].ID != "b" || st.queue[2].ID != "c" ||
+		!st.restoreBootSync {
+		t.Fatalf("stream restore not exact: %+v", st)
+	}
+	poll := func(id string, pos float64, queue []any) {
+		rt.handleStationEvent(event{kind: "station", status: 200,
+			station: map[string]any{"phase": "playing",
+				"current": map[string]any{"track_id": id,
+					"title": id, "position": pos,
+					"duration": 200.0, "is_playing": true},
+				"queue": queue}})
+	}
+	// first advertisement, same track + station tail that
+	// would rebuild: drift only, exact order/index kept.
+	poll("b", 47, []any{map[string]any{"track_id": "zz",
+		"title": "zz"}})
+	if st.index != 1 || st.position != 47 || len(st.queue) != 3 ||
+		st.queue[2].ID != "c" || st.restoreBootSync {
+		t.Fatalf("boot advertisement rebuilt queue: %+v", st.queue)
+	}
+	// genuine later switch syncs normally (index follows).
+	poll("c", 3, []any{})
+	if st.index != 2 || st.position != 3 {
+		t.Fatalf("later switch did not sync: index=%d pos=%v",
+			st.index, st.position)
+	}
+	// different station current on boot: display only.
+	rt2 := testRuntime(cfg)
+	rt2.restorePlayback()
+	rt2.handleStationEvent(event{kind: "station", status: 200,
+		station: map[string]any{"phase": "playing",
+			"current": map[string]any{"track_id": "other",
+				"title": "other", "position": 9.0,
+				"duration": 100.0, "is_playing": true},
+			"queue": []any{map[string]any{"track_id": "zz",
+				"title": "zz"}}}})
+	if rt2.st.index != 1 || len(rt2.st.queue) != 3 ||
+		rt2.st.queue[1].ID != "b" || rt2.st.position != 42 {
+		t.Fatalf("boot differing current rebuilt: index=%d queue=%+v pos=%v",
+			rt2.st.index, rt2.st.queue, rt2.st.position)
+	}
+	// snapshot roundtrip carries mode/station.
+	st.mode = "stream"
+	got := snapshotFromState(st, time.Now())
+	if got.Mode != "stream" || got.StationID == "" {
+		t.Fatalf("snapshot mode/station: %+v", got)
+	}
+}

@@ -464,6 +464,28 @@ func (rt *runtime) syncStationQueue(next *stationState) {
 		return
 	}
 	cur := next.Current
+	if st.restoreBootSync {
+		// first advertisement after snapshot restore: exact
+		// restored queue order/index stand (oz dec 17 14:04
+		// restart completely rebuilt queue). same track =
+		// position/duration drift only, no tail merge; a
+		// different station current is display state only --
+		// never insert/reorder/rebuild, never send an intent
+		// to pull the station back. later genuine switches
+		// sync normally.
+		st.restoreBootSync = false
+		if c := st.current(); c != nil && c.ID == cur.ID {
+			st.position = cur.Position
+			if cur.Duration > 0 {
+				st.duration = cur.Duration
+			}
+		} else {
+			Log(rt.cfg, "stream restore: station current "+
+				cur.ID+" differs from restored queue; "+
+				"exact queue/index kept, no rebuild")
+		}
+		return
+	}
 	if c := st.current(); c != nil && c.ID == cur.ID {
 		// already synced: track position/duration drift only
 		st.position = cur.Position
@@ -813,8 +835,12 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 			switch {
 			case appendQ && nextQ:
 				at := st.index + 1
-				if at < 0 { at = 0 }
-				if at > len(st.queue) { at = len(st.queue) }
+				if at < 0 {
+					at = 0
+				}
+				if at > len(st.queue) {
+					at = len(st.queue)
+				}
 				st.queue = append(st.queue[:at],
 					append(append([]player.Track{}, tracks...),
 						st.queue[at:]...)...)

@@ -297,6 +297,11 @@ type state struct {
 	stationSending  bool
 	stationPolledAt time.Time
 	stationAudio    bool // radio.mp3 deck is the local sound
+	// restoreBootSync: first station advertisement after a
+	// snapshot restore must not rebuild the exact restored
+	// queue/index (oz dec 17 14:04 restart rebuilt queue +
+	// changed song). consumed by syncStationQueue.
+	restoreBootSync bool
 	stationRetryAt  time.Time
 }
 
