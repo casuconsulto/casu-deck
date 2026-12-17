@@ -15,6 +15,13 @@
 
     <FontFamily x:Key="FontMono">Consolas, Cascadia Mono, Segoe UI Symbol, monospace</FontFamily>
 
+    <!-- opt-out of the implicit themed ScrollViewer
+         template below: text editor hosts keep the stock
+         template (custom presenter broke caret origin,
+         ci 49972650275); their bars still theme via the
+         implicit ScrollBar style. -->
+    <Style x:Key="StockScrollViewer" TargetType="ScrollViewer" />
+
     <!-- halftone dot tile -->
     <DrawingBrush x:Key="HalftoneBrush" TileMode="Tile"
                   Viewport="0,0,7,7" ViewportUnits="Absolute">
@@ -256,7 +263,8 @@
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="4">
-                        <ScrollViewer x:Name="PART_ContentHost" />
+                        <ScrollViewer x:Name="PART_ContentHost"
+                                      Style="{StaticResource StockScrollViewer}" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
@@ -289,7 +297,8 @@
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="4">
-                        <ScrollViewer x:Name="PART_ContentHost" />
+                        <ScrollViewer x:Name="PART_ContentHost"
+                                      Style="{StaticResource StockScrollViewer}" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
