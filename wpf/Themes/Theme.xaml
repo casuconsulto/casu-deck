@@ -439,6 +439,106 @@
         </Setter>
     </Style>
 
+    <!-- dark expander (oz dec 17 14:00 cst: all-settings
+         group headers / chevrons were stock-template black
+         on near-black, section looked like just the search
+         box). header + chevron inherit Ink, accent on
+         hover/expanded, content on Panel. -->
+    <Style x:Key="DarkExpander" TargetType="Expander">
+        <Setter Property="FontFamily" Value="{DynamicResource FontMono}" />
+        <Setter Property="Foreground" Value="{StaticResource Ink}" />
+        <Setter Property="Background" Value="{StaticResource Panel}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Expander">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="4"
+                            Padding="{TemplateBinding Padding}">
+                        <DockPanel>
+                            <ToggleButton DockPanel.Dock="Top"
+                                          Focusable="False"
+                                          Cursor="Hand"
+                                          IsChecked="{Binding IsExpanded,
+                                              RelativeSource={RelativeSource
+                                              TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="Transparent"
+                                                Padding="0,2">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path x:Name="Chevron"
+                                                      Data="M 0 0 L 5 4 L 0 8 Z"
+                                                      Fill="{StaticResource Muted}"
+                                                      VerticalAlignment="Center"
+                                                      Margin="0,0,8,0" />
+                                                <ContentPresenter
+                                                    Content="{Binding Header,
+                                                        RelativeSource={RelativeSource
+                                                        AncestorType=Expander}}"
+                                                    TextElement.Foreground="{StaticResource Ink}"
+                                                    TextElement.FontFamily="{DynamicResource FontEmphasis}"
+                                                    TextElement.FontSize="12"
+                                                    VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Chevron"
+                                                        Property="Data"
+                                                        Value="M 0 0 L 8 0 L 4 5 Z" />
+                                                <Setter TargetName="Chevron"
+                                                        Property="Fill"
+                                                        Value="{DynamicResource Accent}" />
+                                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Chevron"
+                                                        Property="Fill"
+                                                        Value="{DynamicResource Accent}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter x:Name="ContentSite"
+                                              Content="{TemplateBinding Content}"
+                                              Margin="16,4,0,2"
+                                              Visibility="Collapsed" />
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsExpanded" Value="True">
+                            <Setter TargetName="ContentSite"
+                                    Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- debug status tree: stock TreeViewItem foreground
+         is system black on the dark panel -->
+    <Style TargetType="TreeView">
+        <Setter Property="FontFamily" Value="{DynamicResource FontMono}" />
+        <Setter Property="Foreground" Value="{StaticResource Ink}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style TargetType="TreeViewItem">
+        <Setter Property="FontFamily" Value="{DynamicResource FontMono}" />
+        <Setter Property="Foreground" Value="{StaticResource Ink}" />
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style TargetType="Label">
+        <Setter Property="FontFamily" Value="{DynamicResource FontMono}" />
+        <Setter Property="Foreground" Value="{StaticResource Ink}" />
+    </Style>
+
     <!-- horizontal slider: volume / crossfade secs -->
     <Style x:Key="DarkSlider" TargetType="Slider">
         <Setter Property="Foreground" Value="{DynamicResource Accent}" />

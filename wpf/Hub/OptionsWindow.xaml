@@ -136,10 +136,10 @@
                                   SelectionChanged="FontCombo_SelectionChanged" />
                     </WrapPanel>
                     <TextBlock x:Name="FontPreviewBody" Margin="0,10,0,0"
-                               FontFamily="{DynamicResource FontMono}" FontSize="13" TextWrapping="Wrap"
+                               FontFamily="{DynamicResource FontMono}" FontSize="13" Foreground="{StaticResource Ink}" TextWrapping="Wrap"
                                Text="shuretechmono body 0123 ilMW █▀▄ ❯ the quick brown fox" />
                     <TextBlock x:Name="FontPreviewEmphasis" Margin="0,2,0,0"
-                               FontFamily="{DynamicResource FontEmphasis}" FontSize="13" TextWrapping="Wrap"
+                               FontFamily="{DynamicResource FontEmphasis}" FontSize="13" Foreground="{StaticResource Ink}" TextWrapping="Wrap"
                                Text="bigblueterm emphasis 0123 ilMW █▀▄ nick: heading" />
                     <WrapPanel Margin="0,8,0,0">
                         <Button Content="reset font defaults"
@@ -154,9 +154,12 @@
                                Margin="0,18,0,2" />
                     <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
                                Text="every ini option, grouped. changes save to ini immediately; each row says live, daemon reload, or restart. secrets are write-only." />
+                    <TextBlock Text="search all settings"
+                               Style="{StaticResource MutedText}"
+                               Margin="0,8,0,0" />
                     <TextBox x:Name="AllSettingsSearchBox"
                              Style="{StaticResource DarkTextBox}"
-                             Margin="0,8,0,4"
+                             Margin="0,4,0,4"
                              ToolTip="search settings (editor, caret, policy, screenshots…)"
                              TextChanged="AllSettingsSearch_TextChanged" />
                     <StackPanel x:Name="AllSettingsPanel" />

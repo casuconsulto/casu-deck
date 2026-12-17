@@ -10,6 +10,14 @@
             <!-- every window wears the casu-deck icon (bar,
                  popups, cards, view panels, ghost) -->
             <Style TargetType="Window">
+                <!-- default ink: unstyled code-built text
+                     (drag grips, previews) inherits this
+                     instead of stock black on near-black
+                     (oz dec 17 14:00 cst) -->
+                <Setter Property="Foreground"
+                        Value="{StaticResource Ink}" />
+                <Setter Property="FontFamily"
+                        Value="{DynamicResource FontMono}" />
                 <Setter Property="Icon"
                         Value="pack://application:,,,/casu-deck;component/casu-deck.ico" />
             </Style>

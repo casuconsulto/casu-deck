@@ -57,6 +57,8 @@ namespace LaplayaWpf.Windows
                 var grip = new TextBlock
                 {
                     Text = "⠿",
+                    Style = (Style)FindResource("MutedText"),
+                    FontSize = 14,
                     Margin = new Thickness(0, 0, 6, 0),
                     VerticalAlignment = VerticalAlignment.Center,
                     Cursor = Cursors.SizeAll,

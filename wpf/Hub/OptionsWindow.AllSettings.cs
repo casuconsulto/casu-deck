@@ -36,8 +36,8 @@ namespace LaplayaWpf.Windows
                     IsExpanded = group == "editor" ||
                                  group == "appearance",
                     Margin = new Thickness(0, 4, 0, 0),
-                    Foreground = (System.Windows.Media.Brush)
-                        FindResource("Ink"),
+                    Style = (Style)FindResource(
+                        "DarkExpander"),
                     Content = panel,
                 };
                 foreach (var def in OptionsRegistry.All)

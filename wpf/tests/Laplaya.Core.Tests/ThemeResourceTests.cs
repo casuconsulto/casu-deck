@@ -92,5 +92,63 @@ namespace Laplaya.Core.Tests
                 "definition: " +
                 string.Join(", ", missing));
         }
+
+        [Fact]
+        public void DarkThemeTextContrastAndExpander()
+        {
+            // oz dec 17 14:00 cst black-on-black settings:
+            // ink/muted must contrast the grounds they sit
+            // on, and all-settings must use the dark
+            // expander (stock header is black).
+            var root = WpfRoot();
+            var theme = File.ReadAllText(Path.Combine(
+                root, "Themes", "Theme.xaml"));
+            (int, int, int) ColorOf(string key)
+            {
+                var m = Regex.Match(theme,
+                    "x:Key=\"" + key +
+                    "\" Color=\"#([0-9A-Fa-f]{6})\"");
+                Assert.True(m.Success, key);
+                var h = m.Groups[1].Value;
+                return (Convert.ToInt32(h[..2], 16),
+                        Convert.ToInt32(h[2..4], 16),
+                        Convert.ToInt32(h[4..], 16));
+            }
+            double Contrast(
+                (int R, int G, int B) a,
+                (int R, int G, int B) b)
+            {
+                double Lum((int R, int G, int B) c)
+                {
+                    double F(int v)
+                    {
+                        var x = v / 255.0;
+                        return x <= 0.03928 ? x / 12.92
+                            : Math.Pow((x + 0.055) / 1.055, 2.4);
+                    }
+                    return 0.2126 * F(c.R) +
+                           0.7152 * F(c.G) +
+                           0.0722 * F(c.B);
+                }
+                var hi = Math.Max(Lum(a), Lum(b));
+                var lo = Math.Min(Lum(a), Lum(b));
+                return (hi + 0.05) / (lo + 0.05);
+            }
+            Assert.True(Contrast(ColorOf("Ink"),
+                ColorOf("Bg")) > 7);
+            Assert.True(Contrast(ColorOf("Ink"),
+                ColorOf("Panel")) > 7);
+            Assert.True(Contrast(ColorOf("Muted"),
+                ColorOf("Bg")) > 4.5);
+            Assert.True(Contrast(ColorOf("AccentInk"),
+                ColorOf("Accent")) > 4.5);
+            Assert.Contains("x:Key=\"DarkExpander\"", theme);
+            var all = File.ReadAllText(Path.Combine(root,
+                "Hub", "OptionsWindow.AllSettings.cs"));
+            Assert.Contains("\"DarkExpander\"", all);
+            var bar = File.ReadAllText(Path.Combine(root,
+                "Hub", "OptionsWindow.BarButtons.cs"));
+            Assert.Contains("\"MutedText\"", bar);
+        }
     }
 }
