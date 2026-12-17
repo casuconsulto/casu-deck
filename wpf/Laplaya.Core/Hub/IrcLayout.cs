@@ -1156,6 +1156,17 @@ namespace Laplaya.Core.Hub
             PendingDoc ?? ServerDoc;
         public bool ReadOnly =>
             ServerDoc?.ReadOnly == true;
+        // doc of the PUT currently in flight: its ws echo
+        // (rev = base+1) can land before the PUT response,
+        // and must not read as a conflict that drops a
+        // newer pending edit made during the flight
+        private string? _putInFlightJson;
+
+        public void NotePutInFlight(IrcLayoutDoc doc) =>
+            _putInFlightJson = doc.ToJson();
+
+        public void ClearPutInFlight() =>
+            _putInFlightJson = null;
 
         public string CacheJson()
         {
@@ -1207,6 +1218,10 @@ namespace Laplaya.Core.Hub
             string? docJson, bool authoritative = false)
         {
             var doc = IrcLayoutDoc.Parse(docJson);
+            if (_putInFlightJson != null &&
+                rev == Rev + 1 && doc != null &&
+                doc.ToJson() == _putInFlightJson)
+                return IrcLayoutServerApply.Ignored;
             if (HasPending)
             {
                 if (rev == Rev && !authoritative)
@@ -1254,6 +1269,7 @@ namespace Laplaya.Core.Hub
         public void PutSucceeded(long newRev,
             IrcLayoutDoc putDoc)
         {
+            _putInFlightJson = null;
             Rev = newRev;
             ServerDoc = putDoc.Clone();
             if (PendingDoc != null &&

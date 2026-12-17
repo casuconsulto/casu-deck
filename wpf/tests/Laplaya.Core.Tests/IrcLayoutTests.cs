@@ -325,6 +325,28 @@ namespace Laplaya.Core.Tests
             Assert.True(second.JsonEquals(sync.CurrentDoc));
         }
 
+        [Fact]
+        public void OwnPutEchoDuringFlightIsNotConflict()
+        {
+            var sync = new IrcLayoutSync();
+            sync.ApplyServer(1, null);
+            var first = IrcLayoutDoc.Default();
+            first.PinEntry(Tcp);
+            sync.ApplyLocal(first);
+            sync.NotePutInFlight(first);
+            // user edits again during the flight
+            var second = first.Clone();
+            second.PinEntry(Casu);
+            sync.ApplyLocal(second);
+            // ws echo of the in-flight put lands first
+            Assert.Equal(IrcLayoutServerApply.Ignored,
+                sync.ApplyServer(2, first.ToJson()));
+            Assert.True(sync.HasPending);
+            sync.PutSucceeded(2, first);
+            Assert.True(sync.HasPending);
+            Assert.Equal(2, sync.Rev);
+        }
+
         // ---- envelope + nav ----
 
         [Fact]

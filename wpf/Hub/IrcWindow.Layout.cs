@@ -317,9 +317,12 @@ namespace LaplayaWpf.Windows
                 {
                     var putDoc = _layout.PendingDoc!.Clone();
                     var baseRev = _layout.Rev;
+                    _layout.NotePutInFlight(putDoc);
                     var (status, rev, docJson, error) =
                         await _client.LayoutPutAsync(baseRev,
                             putDoc.ToJson());
+                    if (status != 200)
+                        _layout.ClearPutInFlight();
                     switch (status)
                     {
                         case 200:
