@@ -1141,6 +1141,68 @@ namespace LaplayaWpf.Services
             return ms.ToArray();
         }
 
+        // share-image upload (oz dec 17 14:31 cst): same
+        // indexer endpoint/token as screenshots; returns
+        // public url, "" when no token or upload fails
+        // (caller keeps clipboard/save path regardless)
+        public async Task<string> UploadShareAsync(
+            byte[] png, string fileName, string title)
+        {
+            if (_indexerToken == "" || png.Length == 0)
+                return "";
+            try
+            {
+                var scfg = SCfg;
+                using var form =
+                    new MultipartFormDataContent();
+                var file = new ByteArrayContent(png);
+                file.Headers.ContentType =
+                    new MediaTypeHeaderValue("image/png");
+                form.Add(file, "file", fileName);
+                form.Add(new StringContent(
+                    DateTimeOffset.Now.ToString("o")),
+                    "captured_at");
+                form.Add(new StringContent("irc-share"),
+                    "source");
+                form.Add(new StringContent("casu-deck"),
+                    "app");
+                if (title != "")
+                    form.Add(new StringContent(title),
+                        "title");
+                form.Add(new StringContent(scfg.Privacy),
+                    "privacy");
+                form.Add(new StringContent(
+                    ScreenshotWire.Sha256Hex(png)),
+                    "sha256");
+                using var req = new HttpRequestMessage(
+                    HttpMethod.Post,
+                    scfg.BaseUrl + "/img");
+                req.Headers.Authorization =
+                    new AuthenticationHeaderValue(
+                        "Bearer", _indexerToken);
+                req.Content = form;
+                using var timeout =
+                    new CancellationTokenSource(
+                        TimeSpan.FromMinutes(2));
+                using var resp = await Http.SendAsync(
+                    req, timeout.Token)
+                    .ConfigureAwait(false);
+                var body = await resp.Content
+                    .ReadAsStringAsync()
+                    .ConfigureAwait(false);
+                var result = resp.IsSuccessStatusCode
+                    ? ScreenshotWire.ParseUploadResult(
+                        body)
+                    : null;
+                return result?.Url ?? "";
+            }
+            catch (Exception ex)
+            {
+                _log.Error("share upload", ex);
+                return "";
+            }
+        }
+
         // ---- search (box first, mirror fallback) ----
 
         public sealed class SearchOutcome

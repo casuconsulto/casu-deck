@@ -15,6 +15,7 @@ using System.Windows.Media.Animation;
 using Microsoft.Win32;
 using Laplaya.Core.Hub;
 using LaplayaWpf.Services;
+using LaplayaWpf.Hub;
 
 namespace LaplayaWpf.Windows
 {
@@ -1413,6 +1414,13 @@ namespace LaplayaWpf.Windows
                     CopyToClipboard(m.CopyText));
                 Add("copy message", () =>
                     CopyToClipboard(m.CopyLine));
+                menu.Items.Add(new Separator());
+                Add("share image (copy png)", () =>
+                    ShareImage(m, "copy"));
+                Add("share image (save png)", () =>
+                    ShareImage(m, "save"));
+                Add("share image (upload, copy url)",
+                    () => ShareImage(m, "upload"));
                 if (m.Nick != "")
                 {
                     menu.Items.Add(new Separator());
@@ -1429,6 +1437,87 @@ namespace LaplayaWpf.Windows
                 }
             };
             return menu;
+        }
+
+        // shareable image from a post (oz dec 17 14:31
+        // cst): themed png card -> clipboard / save dialog
+        // / indexer upload with url on clipboard
+        private void ShareImage(IrcMessage m, string mode)
+        {
+            try
+            {
+                var card = ShareImageCard.From(m,
+                    _state.Selected?.DisplayName ?? "");
+                var bmp = ShareImageRenderer.Render(card);
+                if (mode == "copy")
+                {
+                    Clipboard.SetImage(bmp);
+                    ToastSink?.Invoke("share image",
+                        "png copied -- paste into facebook",
+                        () => { });
+                    return;
+                }
+                var png = ShareImageRenderer
+                    .PngBytes(bmp);
+                if (mode == "save")
+                {
+                    var dlg = new SaveFileDialog
+                    {
+                        FileName = card.FileName,
+                        Filter = "png image|*.png",
+                        InitialDirectory = Environment
+                            .GetFolderPath(Environment
+                                .SpecialFolder.MyPictures),
+                    };
+                    if (dlg.ShowDialog(this) == true)
+                    {
+                        File.WriteAllBytes(
+                            dlg.FileName, png);
+                        ToastSink?.Invoke("share image",
+                            "saved " + dlg.FileName,
+                            () => { });
+                    }
+                    return;
+                }
+                // upload: clipboard image first so facebook
+                // paste works even if upload is unprovisioned
+                Clipboard.SetImage(bmp);
+                var upload = _services.ShareUpload;
+                if (upload == null)
+                {
+                    ToastSink?.Invoke("share image",
+                        "png copied (upload not wired)",
+                        () => { });
+                    return;
+                }
+                _ = Task.Run(async () =>
+                {
+                    var url = await upload(png,
+                        card.FileName, card.AltText);
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        if (url != "")
+                        {
+                            CopyToClipboard(url);
+                            ToastSink?.Invoke(
+                                "share image", url,
+                                () => CopyToClipboard(url));
+                        }
+                        else
+                            ToastSink?.Invoke(
+                                "share image",
+                                "upload unavailable -- " +
+                                "png is on clipboard",
+                                () => { });
+                    });
+                });
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error("share image", ex);
+                ToastSink?.Invoke("share image",
+                    "failed: " + ex.Message, () => { });
+            }
         }
 
         private static void CopyToClipboard(string text)

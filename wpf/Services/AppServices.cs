@@ -65,6 +65,12 @@ namespace LaplayaWpf.Services
         // the eq popup / options, sent to the daemon on change
         public EqState Eq { get; set; } = new EqState();
 
+        // share-image upload (oz dec 17 14:31 cst): shell
+        // wires this to the screenshot indexer; returns
+        // public url or "" when unprovisioned/failed
+        public Func<byte[], string, string,
+            Task<string>>? ShareUpload;
+
         public AppConfig Config => Ini.Current;
 
         // resolved registry binds, set by the shell on every

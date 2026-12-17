@@ -1767,3 +1767,16 @@ restart the daemon once (result phase `applying`, verify
 after); daemon-reload keys reload-config; live keys refresh
 shell config. first use: `[hub] holder_enabled=true` +
 `holder_process_split=true`.
+
+## la.irc share image (oz dec 17 14:31 cst)
+
+right-click any irc message: share image (copy png) /
+(save png) / (upload, copy url). themed 1200px-wide png
+card: nick in palette color (emphasis font), channel +
+timestamp, wrapped body (irc codes stripped), la.irc
+footer; deck panel/ink/accent + mono font from app
+resources. upload reuses the screenshot indexer endpoint
++ token (source `irc-share`); unprovisioned/failed upload
+still leaves the png on the clipboard for facebook paste.
+core model `ShareImageCard`, renderer
+`ShareImageRenderer`. hardchats web parity relayed.

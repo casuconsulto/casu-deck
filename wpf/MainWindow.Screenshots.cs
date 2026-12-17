@@ -26,6 +26,10 @@ namespace LaplayaWpf
                 _screenshots.Uploaded +=
                     OnScreenshotUploaded;
                 _screenshots.Start();
+                _services.ShareUpload =
+                    (png, name, title) =>
+                        _screenshots.UploadShareAsync(
+                            png, name, title);
             }
             catch (Exception ex)
             {
