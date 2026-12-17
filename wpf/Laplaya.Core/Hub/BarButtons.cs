@@ -107,6 +107,23 @@ namespace Laplaya.Core.Hub
             return suffix;
         }
 
+        // drag reorder (oz dec 16 23:08 cst): move id to
+        // target index in a copy; unknown id / same index
+        // = unchanged copy. index clamped.
+        public static List<string> Move(
+            IReadOnlyList<string> ids, string id, int toIndex)
+        {
+            var list = new List<string>(ids);
+            var from = list.FindIndex(x => string.Equals(
+                x, id, StringComparison.OrdinalIgnoreCase));
+            if (from < 0) return list;
+            var item = list[from];
+            list.RemoveAt(from);
+            var to = Math.Max(0, Math.Min(toIndex, list.Count));
+            list.Insert(to, item);
+            return list;
+        }
+
         public static string ToCsv(IEnumerable<string> ids) =>
             string.Join(",", ids);
     }

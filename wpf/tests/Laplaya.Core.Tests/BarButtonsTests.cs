@@ -62,5 +62,19 @@ namespace Laplaya.Core.Tests
             Assert.Equal("spectrum", BarButtons.Label(
                 new CommandDef { Id = "player.viz-spectrum" }));
         }
+        [Fact]
+        public void MoveReordersAndClamps()
+        {
+            var ids = new[] { "a", "b", "c", "d" };
+            Assert.Equal(new[] { "b", "c", "a", "d" },
+                BarButtons.Move(ids, "a", 2));
+            Assert.Equal(new[] { "d", "a", "b", "c" },
+                BarButtons.Move(ids, "d", 0));
+            Assert.Equal(new[] { "b", "c", "d", "a" },
+                BarButtons.Move(ids, "a", 99));
+            Assert.Equal(ids, BarButtons.Move(ids, "nope", 1));
+            Assert.Equal(ids, BarButtons.Move(ids, "b", 1));
+        }
+
     }
 }

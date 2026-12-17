@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Laplaya.Core;
 using Laplaya.Core.Hub;
 
@@ -10,8 +11,8 @@ namespace LaplayaWpf.Windows
 {
     // bar buttons checklist (oz dec 16 22:53 cst): which
     // registry commands sit on the main bar, in what
-    // order. writes [bar] buttons csv; drag-reorder later,
-    // up/down for now.
+    // order. writes [bar] buttons csv; drag the grip to
+    // reorder live (oz dec 16 23:08 cst), arrows remain.
     public partial class OptionsWindow
     {
         private readonly List<(string Id, CheckBox Box)>
@@ -20,6 +21,9 @@ namespace LaplayaWpf.Windows
         private void BuildBarButtonRows(AppConfig cfg)
         {
             BarButtonsPanel.Children.Clear();
+            BarButtonsPanel.AllowDrop = true;
+            BarButtonsPanel.DragOver -= BarPanelDragOver;
+            BarButtonsPanel.DragOver += BarPanelDragOver;
             _barRows.Clear();
             var selected = cfg.BarButtonIds;
             var commands = _host.Registry.Commands;
@@ -66,6 +70,29 @@ namespace LaplayaWpf.Windows
                 };
                 up.Click += (_, _) => MoveBarRow(row, -1);
                 down.Click += (_, _) => MoveBarRow(row, 1);
+                var grip = new TextBlock
+                {
+                    Text = "⠿",
+                    Margin = new Thickness(0, 0, 6, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Cursor = Cursors.SizeAll,
+                    ToolTip = "drag to reorder",
+                };
+                Point gripStart = default;
+                grip.PreviewMouseLeftButtonDown += (_, e) =>
+                    gripStart = e.GetPosition(null);
+                grip.PreviewMouseMove += (_, e) =>
+                {
+                    if (e.LeftButton != MouseButtonState.Pressed)
+                        return;
+                    var pos = e.GetPosition(null);
+                    if (Math.Abs(pos.X - gripStart.X) < 4 &&
+                        Math.Abs(pos.Y - gripStart.Y) < 4) return;
+                    DragDrop.DoDragDrop(row,
+                        new DataObject("bar-row", row),
+                        DragDropEffects.Move);
+                };
+                row.Children.Add(grip);
                 row.Children.Add(box);
                 row.Children.Add(up);
                 row.Children.Add(down);
@@ -73,6 +100,33 @@ namespace LaplayaWpf.Windows
                 BarButtonsPanel.Children.Add(row);
                 _barRows.Add((cmd.Id, box));
             }
+        }
+
+        private void BarPanelDragOver(
+            object sender, DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent("bar-row")) return;
+            var row = (StackPanel)e.Data.GetData("bar-row");
+            var y = e.GetPosition(BarButtonsPanel).Y;
+            var target = BarButtonsPanel.Children.Count - 1;
+            for (var i = 0;
+                i < BarButtonsPanel.Children.Count; i++)
+            {
+                var child = (FrameworkElement)
+                    BarButtonsPanel.Children[i];
+                var top = child.TranslatePoint(
+                    new Point(0, 0), BarButtonsPanel).Y;
+                if (y < top + child.ActualHeight / 2)
+                { target = i; break; }
+            }
+            var from = BarButtonsPanel.Children.IndexOf(row);
+            if (from >= 0 && from != target)
+            {
+                BarButtonsPanel.Children.RemoveAt(from);
+                BarButtonsPanel.Children.Insert(target, row);
+            }
+            e.Effects = DragDropEffects.Move;
+            e.Handled = true;
         }
 
         private void MoveBarRow(StackPanel row, int delta)
