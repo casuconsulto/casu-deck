@@ -34,3 +34,41 @@ audits resolved. unknown id clears nothing, ok.
 
 qr: approve link copy/open in queue detail; phone push remains
 primary signing surface.
+
+## native deck yes/no (oz 2026-12-17 01:30 cst)
+
+supersedes deep-link-only above. oz verbatim: "it sent it
+to my laptop but the thing was just a link to the approve
+entry. i was thinking i should be able to approve it
+directly from the deck"; clarification: native approval
+card yes/no in deck like any other, passkey auth triggered
+inside deck, select passkey, feed back, no separate
+browser.
+
+- card yes/no are native deck controls. yes is never a
+  plain unauthenticated answer.
+- deck fetches the same relay payload the approve page
+  reads (`GET relay/page/proposals/<id>`), cross-checks
+  canonical hash + challenge + kind exactly like the
+  page, renders from canonical bytes (what oz sees is
+  what he signs; relay summary never rendered for
+  signing). any mismatch = refuse, nothing signed.
+- yes: native webauthn (windows api, webauthn.dll)
+  assertion, rp `approve.casuconsulto.click`, user
+  verification required, challenge =
+  sha256(canonical || nonce || node_id) — identical
+  formula/verification as phone page. passkey picker /
+  windows hello is the platform's, inside deck flow.
+- no: signed denial, denial canonical bytes, same
+  assertion path. no unsigned denial.
+- answer posts to existing relay page response route;
+  agent verifies against enrolled credential, burns
+  nonce, resolution clears deck entry via existing
+  `__local_proposal_clear`. no api/agent change needed.
+- credential: must be enrolled for approve rp and
+  reachable from laptop (hello passkey enrolled via
+  approve page on this machine, or phone hybrid).
+  assertion failure surfaces honestly; approve link
+  remains fallback, demoted.
+- config `[approval] relay_url`, empty = default casu
+  relay, env `LAPLAYA_APPROVAL_RELAY_URL`.

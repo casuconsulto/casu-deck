@@ -751,7 +751,7 @@ namespace Laplaya.Core
             int secs = (int)Math.Ceiling(left.TotalSeconds);
             if (d.IsProposal)
                 return "expires in " + FormatSpan(secs) +
-                    " · sign on phone";
+                    " · sign with passkey";
             return d.IsVeto
                 ? "auto-approves in " + FormatSpan(secs) +
                   " unless vetoed"

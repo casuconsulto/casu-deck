@@ -112,7 +112,9 @@
                         <ContentControl x:Name="ArgsHost" Margin="0,8,0,0" />
 
                         <WrapPanel x:Name="ProposalPanel" Margin="0,14,0,0" Visibility="Collapsed">
-                            <Button x:Name="OpenApproveBtn" Content="open approve link (sign on phone)" Margin="0,0,8,8" Style="{StaticResource PrimaryButton}" Click="OpenApproveBtn_Click" />
+                            <Button x:Name="ProposalYesBtn" Content="yes — sign with passkey" Margin="0,0,8,8" MinWidth="160" Style="{StaticResource PrimaryButton}" Click="ProposalYesBtn_Click" />
+                            <Button x:Name="ProposalNoBtn" Content="no — sign denial" Margin="0,0,8,8" MinWidth="140" Style="{StaticResource ChipButton}" Click="ProposalNoBtn_Click" />
+                            <Button x:Name="OpenApproveBtn" Content="open approve link instead" Margin="0,0,8,8" Style="{StaticResource ChipButton}" Click="OpenApproveBtn_Click" />
                             <Button x:Name="CopyApproveBtn" Content="copy approve link" Margin="0,0,8,8" Style="{StaticResource ChipButton}" Click="CopyApproveBtn_Click" />
                         </WrapPanel>
                         <WrapPanel x:Name="AnswerPanel" Margin="0,14,0,0">

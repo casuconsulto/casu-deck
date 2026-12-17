@@ -384,6 +384,13 @@ namespace Laplaya.Core.Hub
                 "empty disables sync, local audit " +
                 "history still shows. " +
                 "env LAPLAYA_APPROVAL_HISTORY_URL"),
+            T("approval", "relay_url",
+                "local-agent proposal relay url", "approvals",
+                "https://mcp.casuconsulto.click/" +
+                "local-agent/relay/v1", DR,
+                "native deck yes/no passkey signing relay; " +
+                "empty = default. " +
+                "env LAPLAYA_APPROVAL_RELAY_URL"),
             I("approval", "bus_idle_secs",
                 "bus idle threshold (secs)", "approvals",
                 "300", DR,

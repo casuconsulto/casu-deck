@@ -151,7 +151,7 @@ namespace LaplayaWpf
                         " (" + d.Id + ")");
                     ShowInfo(d.IsProposal
                         ? "local-agent proposal: " + d.DisplayTitle +
-                          " · sign on phone (" +
+                          " · sign with passkey (" +
                           BindDisplay("approvals") + " for queue)"
                         : d.IsApproval
                         ? "mcp approval queued: " + d.DisplayTitle +

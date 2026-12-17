@@ -104,6 +104,10 @@ namespace Laplaya.Core
         public bool ApprovalEscalation { get; set; } = true;
         public int ApprovalEscalationFinalSecs
             { get; set; } = 60;
+        // [approval] relay_url: local-agent proposal relay
+        // for native deck yes/no passkey signing (oz dec 17
+        // 01:30 cst). empty = default casu relay.
+        public string ApprovalRelayUrl { get; set; } = "";
         public double BouncerNotifyCoalesceSecs { get; set; } = 10;
         // [bouncer] notify.tacitus / env
         // LAPLAYA_BOUNCER_NOTIFY_TACITUS: opt-in toasts
@@ -523,6 +527,9 @@ namespace Laplaya.Core
                 "LAPLAYA_APPROVAL_ESCALATION_FINAL_SECS",
                 "approval", "escalation_final_secs",
                 60, 5, 3600);
+            cfg.ApprovalRelayUrl = Raw(
+                "LAPLAYA_APPROVAL_RELAY_URL", "approval",
+                "relay_url");
             cfg.BouncerNotifyCoalesceSecs = DoubleKnob("",
                 "bouncer", "notify_coalesce_secs", 10, 0, 3600);
             cfg.BouncerNotifyTacitus = BoolKnob(

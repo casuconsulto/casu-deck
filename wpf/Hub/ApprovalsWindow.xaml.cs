@@ -256,8 +256,10 @@ namespace LaplayaWpf.Windows
                 ? Visibility.Collapsed : Visibility.Visible;
             if (proposal)
                 ArgsHost.Content = FieldControls.MakeReadOnlyText(
-                    "signing happens on your phone passkey " +
-                    "approve page. deck is notification-only.\n" +
+                    "yes/no here triggers passkey auth " +
+                    "(windows hello / passkey picker) and " +
+                    "signs the canonical proposal bytes. " +
+                    "no plain yes.\n" +
                     d.ApproveUrl, muted: true, fontSize: 11);
             RefreshOtherKind();
         }
@@ -284,6 +286,54 @@ namespace LaplayaWpf.Windows
             QueueList.SelectedItem = row;
             QueueList.ScrollIntoView(row);
             RefreshVisibleIds();
+        }
+
+        private async void ProposalYesBtn_Click(object sender,
+            RoutedEventArgs e) => await SignProposalAsync(true);
+
+        private async void ProposalNoBtn_Click(object sender,
+            RoutedEventArgs e) => await SignProposalAsync(false);
+
+        private async Task SignProposalAsync(bool approve)
+        {
+            var d = Selected;
+            if (d?.IsProposal != true || _sending) return;
+            _sending = true;
+            RefreshDetail();
+            try
+            {
+                var signer = new ProposalSigner(
+                    _services.Config.ApprovalRelayUrl);
+                StatusText.Text = "fetching proposal…";
+                var payload = await signer.FetchAsync(
+                    d.Id, d.ProposalKind);
+                if (!payload.Ok)
+                {
+                    StatusText.Text = "refusing to sign: " +
+                        string.Join("; ", payload.Problems);
+                    return;
+                }
+                // what oz signs is the canonical bytes; show
+                // them before the passkey picker opens
+                ArgsHost.Content = FieldControls.MakeReadOnlyText(
+                    payload.RenderCanonical(), fontSize: 11);
+                StatusText.Text = "passkey auth…";
+                var hwnd = new System.Windows.Interop
+                    .WindowInteropHelper(this).Handle;
+                StatusText.Text = await signer.AnswerAsync(
+                    payload, approve, hwnd);
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "signing failed: " +
+                    ex.Message + " — approve link still works";
+                _services.Log.Error("proposal signing", ex);
+            }
+            finally
+            {
+                _sending = false;
+                RefreshDetail();
+            }
         }
 
         private void OpenApproveBtn_Click(object sender,

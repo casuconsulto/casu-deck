@@ -215,6 +215,10 @@
 ; api append-only ledger -> local cache + history tab.
 ; empty disables sync. env LAPLAYA_APPROVAL_HISTORY_URL
 ; history_url=https://mcp.casuconsulto.click/approvals/v1/history
+; relay_url: local-agent proposal relay for native deck
+; yes/no passkey signing. empty = default casu relay.
+; env LAPLAYA_APPROVAL_RELAY_URL
+; relay_url=https://mcp.casuconsulto.click/local-agent/relay/v1
 ; surface_policy.<class>=ask|auto-yes:<secs>|auto-no:<secs>|ignore
 ;   desktop standing answers on the bus. absent = legacy
 ;   policy.* translated over hub.lifecycle auto-yes:120 +
