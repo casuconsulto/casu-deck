@@ -62,6 +62,37 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void ResumeReResolvesFreshUrlVerdicts()
+        {
+            // build 121: expired signed url, resume 404s
+            var cur = UpdateInfo.Parse(
+                "{\"build\":121,\"zip_url\":\"https://box/z.zip\"," +
+                "\"zip_sha256\":\"aa\"}")!;
+            var same = UpdateInfo.Parse(
+                "{\"build\":121,\"zip_url\":\"https://box/z.zip?t=2\"," +
+                "\"zip_sha256\":\"aa\"}");
+            Assert.Equal(UpdateMath.FreshVerdict.RefreshUrls,
+                UpdateMath.JudgeFresh(cur, same));
+            var newer = UpdateInfo.Parse(
+                "{\"build\":122,\"zip_url\":\"https://box/z2.zip\"," +
+                "\"zip_sha256\":\"bb\"}");
+            Assert.Equal(UpdateMath.FreshVerdict.AdoptReset,
+                UpdateMath.JudgeFresh(cur, newer));
+            Assert.Equal(UpdateMath.FreshVerdict.Keep,
+                UpdateMath.JudgeFresh(cur, null));
+            var urls = new[] { "https://box/z.zip",
+                "https://github/z.zip" };
+            Assert.Equal(urls[0],
+                UpdateMath.PickZipUrl(urls, 1));
+            Assert.Equal(urls[0], UpdateMath.PickZipUrl(urls,
+                UpdateMath.DownloadAttempts / 2));
+            Assert.Equal(urls[1], UpdateMath.PickZipUrl(urls,
+                UpdateMath.DownloadAttempts));
+            Assert.Equal("", UpdateMath.PickZipUrl(
+                System.Array.Empty<string>(), 1));
+        }
+
+        [Fact]
         public void RejectsGarbageVersionJson()
         {
             Assert.Null(UpdateInfo.Parse("nope"));

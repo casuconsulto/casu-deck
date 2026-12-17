@@ -155,6 +155,39 @@ namespace Laplaya.Core
             attempt < DownloadAttempts &&
             !DownloadComplete(done, expected);
 
+        // mirror pick per attempt: primary (box) for the
+        // first half, fallback (github) after. partial
+        // bytes carry across mirrors (same zip).
+        public static string PickZipUrl(
+            System.Collections.Generic.IReadOnlyList<string> urls,
+            int attempt)
+        {
+            if (urls.Count == 0) return "";
+            return urls[attempt <= DownloadAttempts / 2
+                ? 0 : urls.Count - 1];
+        }
+
+        // re-resolve verdict (build 121, oz dec 16 23:00
+        // cst: resume died 404 "blob does not exist" --
+        // the signed github url behind the redirect had
+        // expired and every resume reused the dead path).
+        // each attempt re-fetches version.json for a fresh
+        // url: same build+sha keeps partial bytes, a newer
+        // build resets (different zip), anything else
+        // keeps the old info.
+        public enum FreshVerdict { Keep, RefreshUrls, AdoptReset }
+        public static FreshVerdict JudgeFresh(UpdateInfo current,
+            UpdateInfo? fresh)
+        {
+            if (fresh == null) return FreshVerdict.Keep;
+            if (fresh.Build == current.Build &&
+                fresh.ZipSha256 == current.ZipSha256)
+                return FreshVerdict.RefreshUrls;
+            if (fresh.Build > current.Build)
+                return FreshVerdict.AdoptReset;
+            return FreshVerdict.Keep;
+        }
+
         public static bool Sha256Matches(string expectedHex, string actualHex) =>
             expectedHex != "" &&
             string.Equals(expectedHex.Trim(), actualHex.Trim(),

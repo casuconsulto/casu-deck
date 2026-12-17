@@ -152,14 +152,48 @@ namespace LaplayaWpf.Services
                 for (int attempt = 1;
                      attempt <= UpdateMath.DownloadAttempts; attempt++)
                 {
-                    // rotate mirrors per attempt: primary
-                    // (box) first, fallback (github) after;
-                    // partial bytes carry across mirrors --
-                    // same zip, sha256 gates the result.
-                    var zipUrl = info.ZipUrls.Count > 0
-                        ? info.ZipUrls[attempt <= 4 ? 0
-                            : info.ZipUrls.Count - 1]
-                        : info.ZipUrl;
+                    // re-resolve a FRESH download url per
+                    // attempt (build 121: resume reused an
+                    // expired signed github url, 404 blob
+                    // does not exist, 8 attempts dead at
+                    // 20mb). re-fetch version.json; same
+                    // build+sha refreshes urls keeping
+                    // partial bytes, newer build resets.
+                    if (attempt > 1)
+                    {
+                        try
+                        {
+                            var fresh = await CheckAsync()
+                                .ConfigureAwait(false);
+                            switch (UpdateMath.JudgeFresh(
+                                info, fresh))
+                            {
+                                case UpdateMath.FreshVerdict
+                                    .RefreshUrls:
+                                    info = fresh!;
+                                    break;
+                                case UpdateMath.FreshVerdict
+                                    .AdoptReset:
+                                    _log.Write("update: build " +
+                                        fresh!.Build +
+                                        " published mid-download; " +
+                                        "restarting download");
+                                    info = fresh;
+                                    done = 0;
+                                    expected = info.ZipSize;
+                                    break;
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            _log.Write("update: url re-resolve " +
+                                "failed (" + ex.Message +
+                                "); keeping previous urls");
+                        }
+                    }
+                    var zipUrl = UpdateMath.PickZipUrl(
+                        info.ZipUrls, attempt);
+                    if (zipUrl == "") zipUrl = info.ZipUrl;
                     try
                     {
                         using var req = new HttpRequestMessage(
