@@ -95,6 +95,29 @@ namespace Laplaya.Wpf.Tests
                 window.UpdateLayout();
                 Assert.Equal(50, vbar.Value);
                 window.Close();
+
+                // disabled axis stays disabled under the
+                // themed template (presenter Can*Scroll
+                // attributes are true; ScrollViewer gates)
+                var trimmed = new ScrollViewer
+                {
+                    Content = new Border
+                    { Width = 800, Height = 800 },
+                    HorizontalScrollBarVisibility =
+                        ScrollBarVisibility.Disabled,
+                    VerticalScrollBarVisibility =
+                        ScrollBarVisibility.Auto,
+                };
+                var window2 = new Window
+                {
+                    Width = 200, Height = 200, Content = trimmed,
+                    ShowInTaskbar = false,
+                };
+                window2.Show();
+                trimmed.ScrollToHorizontalOffset(50);
+                window2.UpdateLayout();
+                Assert.Equal(0, trimmed.HorizontalOffset);
+                window2.Close();
             });
         }
 

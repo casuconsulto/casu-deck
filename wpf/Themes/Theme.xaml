@@ -670,7 +670,13 @@
     <!-- stock ScrollViewer template with the corner themed
          (default corner rectangle is a light system color)
          and bars bound exactly as stock: computed
-         visibility, offsets, scrollable extents. -->
+         visibility, offsets, scrollable extents. no
+         template triggers: Computed*Visibility and
+         presenter Can*Scroll are not app-xaml-settable
+         DPs (Setter.Property resolved null at BAML load,
+         ci 49971538427/49971969565); presenter Can*Scroll
+         attributes true, ScrollViewer code gates axes by
+         visibility. -->
     <Style TargetType="ScrollViewer">
         <Setter Property="Template">
             <Setter.Value>
@@ -688,8 +694,8 @@
                             x:Name="PART_ScrollContentPresenter"
                             CanContentScroll="{TemplateBinding
                                 CanContentScroll}"
-                            CanHorizontallyScroll="False"
-                            CanVerticallyScroll="False" />
+                            CanHorizontallyScroll="True"
+                            CanVerticallyScroll="True" />
                         <ScrollBar x:Name="PART_VerticalScrollBar"
                                    Grid.Column="1" Orientation="Vertical"
                                    Value="{Binding VerticalOffset,
@@ -719,33 +725,6 @@
                         <Rectangle Grid.Column="1" Grid.Row="1"
                                    Fill="{StaticResource Panel}" />
                     </Grid>
-                    <!-- DataTrigger bindings, not Trigger
-                         Property: Computed*ScrollBarVisibility
-                         DPs are internal, so a Trigger on them
-                         resolves Setter.Property to null at
-                         BAML load in app xaml (ci 49971538427,
-                         IrcWindow construction). the public
-                         getters bind fine. -->
-                    <ControlTemplate.Triggers>
-                        <DataTrigger Binding="{Binding
-                                ComputedHorizontalScrollBarVisibility,
-                                RelativeSource={RelativeSource
-                                TemplatedParent}}"
-                                     Value="Visible">
-                            <Setter TargetName="PART_ScrollContentPresenter"
-                                    Property="CanHorizontallyScroll"
-                                    Value="True" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding
-                                ComputedVerticalScrollBarVisibility,
-                                RelativeSource={RelativeSource
-                                TemplatedParent}}"
-                                     Value="Visible">
-                            <Setter TargetName="PART_ScrollContentPresenter"
-                                    Property="CanVerticallyScroll"
-                                    Value="True" />
-                        </DataTrigger>
-                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
