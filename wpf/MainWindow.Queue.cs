@@ -43,6 +43,7 @@ namespace LaplayaWpf
         private string _queueRowsSignature = "";
         private List<QueueRow> _queueRows = new List<QueueRow>();
         private string _queueLastMessage = "";
+        private StatusSnapshot? _queueStatus;
 
         public sealed class QueueRow : INotifyPropertyChanged
         {
@@ -79,7 +80,35 @@ namespace LaplayaWpf
         public void ShowQueue()
         {
             if (!IsVisible) ShowBar();
-            ToggleQueuePanel(!_queueOpen);
+            bool opening = !_queueOpen;
+            ToggleQueuePanel(opening);
+            if (opening)
+            {
+                // layering (oz dec 16 21:24 cst): queue is a
+                // panel inside this bar window, and opening
+                // it never raised/activated the bar -- with
+                // the la.irc slide-out up (topmost, last
+                // activated) the queue opened hidden behind
+                // it. opening brings the bar to the front of
+                // its band and focuses the filter box.
+                Services.TransientFocus.Ensure(this,
+                    QueueFilterBox,
+                    m => _services.Log.Write(m), "queue",
+                    preserveCaret: true);
+            }
+        }
+
+        // esc with a non-empty filter clears the filter
+        // first; esc again (or empty filter) closes. called
+        // from the window PreviewKeyDown, which tunnels
+        // before the textbox sees the key.
+        public bool QueueEscapeClearsFilter()
+        {
+            if (!_queueOpen ||
+                !QueueFilter.IsFiltering(QueueFilterBox.Text))
+                return false;
+            QueueFilterBox.Clear();
+            return true;
         }
 
         public void ToggleQueuePanel(bool open)
@@ -346,11 +375,10 @@ namespace LaplayaWpf
         private void UpdateQueuePanel(StatusSnapshot status)
         {
             if (!_queueOpen) return;
+            _queueStatus = status;
             QueueTitleText.Text = status.QueueName == ""
                 ? "queue" : "queue · " + status.QueueName;
-            QueueCountText.Text = status.QueueTotal == 0
-                ? "empty"
-                : (status.Index + 1) + " / " + status.QueueTotal;
+            UpdateQueueCountText(status);
             if (status.Message != "" &&
                 status.Message != _queueLastMessage)
             {
@@ -362,6 +390,7 @@ namespace LaplayaWpf
                 _queueRows.Count == status.Queue.Count)
             {
                 UpdateQueueMarkers(status);
+                UpdateQueueCountText(status);
                 return;
             }
             _queueRowsSignature = sig;
@@ -383,11 +412,8 @@ namespace LaplayaWpf
             }
             _queueRows = rows;
             UpdateQueueMarkers(status);
-            QueueList.ItemsSource = rows;
-            if (selected >= 0 && selected < rows.Count)
-                QueueList.SelectedIndex = selected;
-            else if (status.Index >= 0 && status.Index < rows.Count)
-                QueueList.SelectedIndex = status.Index;
+            ApplyQueueFilter(selected >= 0
+                ? selected : status.Index);
             if (scroller != null && offset > 0)
             {
                 _ = Dispatcher.BeginInvoke(new Action(() =>
@@ -446,6 +472,75 @@ namespace LaplayaWpf
                 _services.Log.Error("queue panel", ex);
                 QueueStatusText.Text = ex.Message;
             }
+        }
+
+        private void UpdateQueueCountText(
+            StatusSnapshot status)
+        {
+            if (QueueFilter.IsFiltering(QueueFilterBox.Text))
+            {
+                int shown = QueueFilter.MatchingIndices(
+                    _queueRows.ConvertAll(r =>
+                        (r.Title, r.Artist)),
+                    QueueFilterBox.Text).Count;
+                QueueCountText.Text = shown + " of " +
+                    _queueRows.Count + " shown";
+            }
+            else
+                QueueCountText.Text = status.QueueTotal == 0
+                    ? "empty"
+                    : (status.Index + 1) + " / " +
+                      status.QueueTotal;
+        }
+
+        // filter is a view: subset of the same row objects
+        // (real Index preserved for play/remove/move), queue
+        // order/playback untouched (oz dec 16 21:24 cst).
+        private void ApplyQueueFilter(int selectIndex = -2)
+        {
+            if (selectIndex == -2)
+                selectIndex = SelectedQueueRow?.Index ?? -1;
+            var query = QueueFilterBox.Text;
+            bool filtering = QueueFilter.IsFiltering(query);
+            QueueFilterHint.Visibility = query == ""
+                ? Visibility.Visible : Visibility.Collapsed;
+            QueueFilterClearBtn.Visibility = filtering
+                ? Visibility.Visible : Visibility.Collapsed;
+            var visible = filtering
+                ? _queueRows.FindAll(r => QueueFilter.Matches(
+                    r.Title, r.Artist, query))
+                : _queueRows;
+            QueueList.ItemsSource = visible;
+            var sel = visible.Find(r => r.Index == selectIndex);
+            QueueList.SelectedItem = sel;
+            if (_queueStatus != null)
+                UpdateQueueCountText(_queueStatus);
+            if (filtering && visible.Count == 0)
+                QueueStatusText.Text =
+                    "no queue rows match \u201c" + query.Trim() +
+                    "\u201d -- clear the filter";
+            else if (filtering)
+                QueueStatusText.Text = visible.Count +
+                    " matching -- queue itself unchanged";
+            else if (QueueStatusText.Text.Contains("matching") ||
+                     QueueStatusText.Text.StartsWith(
+                         "no queue rows match"))
+                QueueStatusText.Text = _queueLastMessage;
+        }
+
+        private void QueueFilterBox_TextChanged(object sender,
+            TextChangedEventArgs e)
+        {
+            // xaml events can fire before services exist
+            if (_services == null) return;
+            ApplyQueueFilter();
+        }
+
+        private void QueueFilterClearBtn_Click(object sender,
+            RoutedEventArgs e)
+        {
+            QueueFilterBox.Clear();
+            QueueFilterBox.Focus();
         }
 
         private void QueueCloseBtn_Click(object sender,

@@ -72,6 +72,40 @@ namespace LaplayaWpf.Services
         [DllImport("user32.dll")]
         private static extern bool BringWindowToTop(
             IntPtr hWnd);
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd,
+            IntPtr hWndInsertAfter, int x, int y, int cx,
+            int cy, uint flags);
+        private static readonly IntPtr HwndTop = IntPtr.Zero;
+        private static readonly IntPtr HwndTopmost =
+            new IntPtr(-1);
+        private const uint SwpNoMove = 0x0002;
+        private const uint SwpNoSize = 0x0001;
+        private const uint SwpNoActivate = 0x0010;
+
+        // layering (oz dec 16 21:24 cst): every deck window
+        // defaults topmost, so z-order among them is just
+        // last-raised -- opening a window with Show()/
+        // Activate() alone could leave it hidden behind an
+        // already-up slide-out (queue panel behind la.irc),
+        // especially when the foreground lock denied
+        // Activate(). opening any window raises it to the
+        // front of its own band (topmost if pinned, normal
+        // if not -- pin setting itself never changes) and
+        // borrows foreground like the transient path.
+        public static bool BringToFront(Window window,
+            Action<string>? log = null, string what = "window")
+            => Ensure(window, null, log, what);
+
+        private static void RaiseZOrder(Window window)
+        {
+            var hwnd = new WindowInteropHelper(window).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            SetWindowPos(hwnd,
+                window.Topmost ? HwndTopmost : HwndTop,
+                0, 0, 0, 0,
+                SwpNoMove | SwpNoSize | SwpNoActivate);
+        }
 
         // returns true only when focus is real at return
         // time (IsAcquired); retries continue async
@@ -161,6 +195,7 @@ namespace LaplayaWpf.Services
             {
                 if (window.WindowState == WindowState.Minimized)
                     window.WindowState = WindowState.Normal;
+                RaiseZOrder(window);
                 // borrow whenever actual foreground is not
                 // us, even if Activate()/IsActive claim
                 // success -- that claim was the reopen bug.

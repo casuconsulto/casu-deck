@@ -126,7 +126,10 @@ namespace LaplayaWpf
                 if (e.Key == System.Windows.Input.Key.Escape &&
                     _queueOpen)
                 {
-                    ToggleQueuePanel(false);
+                    // esc clears a non-empty queue filter
+                    // first, closes on the next esc
+                    if (!QueueEscapeClearsFilter())
+                        ToggleQueuePanel(false);
                     e.Handled = true;
                 }
             };
@@ -1166,6 +1169,8 @@ namespace LaplayaWpf
         public void ShowBar()
         {
             Show();
+            Services.TransientFocus.BringToFront(this,
+                m => _services.Log.Write(m), "bar");
             // pin toggle wins once attached; config
             // AlwaysOnTop is only the default (dec 16)
             PositionAtAnchor(_anchor);
@@ -1185,8 +1190,9 @@ namespace LaplayaWpf
                 Windows.WindowPin.Attach(_search, _services.Ini, "search");
                 _search.Closed += (_, _) => _search = null;
             }
-            _search.Show();
-            _search.Activate();
+            Services.TransientFocus.BringToFront(
+                _search,
+                m => _services.Log.Write(m), "search");
         }
 
         public void ShowLibrary() => ToggleLibrary(playlists: false);
@@ -1206,7 +1212,9 @@ namespace LaplayaWpf
                     return;
                 }
                 _libraryWindow.SetTab(playlists);
-                _libraryWindow.Activate();
+                Services.TransientFocus.BringToFront(
+                    _libraryWindow,
+                    m => _services.Log.Write(m), "library");
                 return;
             }
             if (_libraryWindow == null)
@@ -1216,8 +1224,9 @@ namespace LaplayaWpf
                 _libraryWindow.Closed += (_, _) => _libraryWindow = null;
             }
             _libraryWindow.SetTab(playlists);
-            _libraryWindow.Show();
-            _libraryWindow.Activate();
+            Services.TransientFocus.BringToFront(
+                _libraryWindow,
+                m => _services.Log.Write(m), "libraryWindow");
         }
 
         // toggle: repeating the keybind/button closes it
@@ -1234,8 +1243,9 @@ namespace LaplayaWpf
                 Windows.WindowPin.Attach(_pondWindow, _services.Ini, "pond");
                 _pondWindow.Closed += (_, _) => _pondWindow = null;
             }
-            _pondWindow.Show();
-            _pondWindow.Activate();
+            Services.TransientFocus.BringToFront(
+                _pondWindow,
+                m => _services.Log.Write(m), "pondWindow");
         }
 
         // toggle: repeating the keybind/button closes it
@@ -1252,8 +1262,9 @@ namespace LaplayaWpf
                 Windows.WindowPin.Attach(_eqWindow, _services.Ini, "eq");
                 _eqWindow.Closed += (_, _) => _eqWindow = null;
             }
-            _eqWindow.Show();
-            _eqWindow.Activate();
+            Services.TransientFocus.BringToFront(
+                _eqWindow,
+                m => _services.Log.Write(m), "eqWindow");
         }
 
         // visualizers (oz dec 15 2026): each mode its own
@@ -1270,16 +1281,18 @@ namespace LaplayaWpf
                     return;
                 }
                 existing.SetMode(mode);
-                existing.Show();
-                existing.Activate();
+                Services.TransientFocus.BringToFront(
+                    existing,
+                    m => _services.Log.Write(m), "existing");
                 return;
             }
             var window = new VisualizerWindow(_services, mode);
             Windows.WindowPin.Attach(window, _services.Ini, "visualizer");
             _vizWindows[mode] = window;
             window.Closed += (_, _) => _vizWindows.Remove(mode);
-            window.Show();
-            window.Activate();
+            Services.TransientFocus.BringToFront(
+                window,
+                m => _services.Log.Write(m), "window");
         }
 
         public void ToggleCheatSheet()
@@ -1293,8 +1306,9 @@ namespace LaplayaWpf
             _cheat = new CheatSheetWindow(_binds);
             Windows.WindowPin.Attach(_cheat, _services.Ini, "cheatsheet");
             _cheat.Closed += (_, _) => _cheat = null;
-            _cheat.Show();
-            _cheat.Activate();
+            Services.TransientFocus.BringToFront(
+                _cheat,
+                m => _services.Log.Write(m), "cheat");
         }
 
         // hub command palette: registry view, dispatch goes
@@ -1378,13 +1392,23 @@ namespace LaplayaWpf
             return _ircWindow;
         }
 
-        public void ToggleIrc() => EnsureIrc().TogglePanel();
+        public void ToggleIrc()
+        {
+            var w = EnsureIrc();
+            bool opening = !w.IsVisible;
+            w.TogglePanel();
+            if (opening)
+                Services.TransientFocus.BringToFront(w,
+                    m => _services.Log.Write(m), "irc");
+        }
 
         // palette irc-* commands: open panel, then act
         private void IrcAction(Action<IrcWindow> action)
         {
             var w = EnsureIrc();
             w.ShowPanel();
+            Services.TransientFocus.BringToFront(w,
+                m => _services.Log.Write(m), "irc");
             action(w);
         }
 
@@ -1406,8 +1430,9 @@ namespace LaplayaWpf
                 Windows.WindowPin.Attach(_options, _services.Ini, "options");
                 _options.Closed += (_, _) => _options = null;
             }
-            _options.Show();
-            _options.Activate();
+            Services.TransientFocus.BringToFront(
+                _options,
+                m => _services.Log.Write(m), "options");
         }
 
         // toggle: repeating the keybind/button closes it
@@ -1424,8 +1449,9 @@ namespace LaplayaWpf
                 Windows.WindowPin.Attach(_logsWindow, _services.Ini, "logs");
                 _logsWindow.Closed += (_, _) => _logsWindow = null;
             }
-            _logsWindow.Show();
-            _logsWindow.Activate();
+            Services.TransientFocus.BringToFront(
+                _logsWindow,
+                m => _services.Log.Write(m), "logsWindow");
         }
 
         // hover: label left, registry shortcut right-aligned

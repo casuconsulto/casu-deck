@@ -214,8 +214,9 @@ namespace LaplayaWpf
             Windows.WindowPin.Attach(card,
                 _services.Ini, "dialogue");
             _dialogueCard = card;
-            card.Show();
-            card.Activate();
+            Services.TransientFocus.BringToFront(
+                card,
+                m => _services.Log.Write(m), "card");
         }
 
         // audit window double-click / other-focus keybind:
@@ -233,7 +234,9 @@ namespace LaplayaWpf
             if (_dialogueCard != null &&
                 _dialogueCard.DialogueId == id)
             {
-                _dialogueCard.Activate();
+                Services.TransientFocus.BringToFront(
+                    _dialogueCard,
+                    m => _services.Log.Write(m), "dialogue");
                 return;
             }
             if (_dialogueCard != null)
@@ -274,8 +277,9 @@ namespace LaplayaWpf
                     _approvalsWindow = null;
             }
             _approvalsWindow.Update(EffectivePending());
-            _approvalsWindow.Show();
-            _approvalsWindow.Activate();
+            Services.TransientFocus.BringToFront(
+                _approvalsWindow,
+                m => _services.Log.Write(m), "approvalsWindow");
         }
 
         // what is honestly on screen right now, for the
@@ -427,8 +431,9 @@ namespace LaplayaWpf
             }
             _auditWindow.Update(_pending, _views, _auditTail,
                 _pinnedViews);
-            _auditWindow.Show();
-            _auditWindow.Activate();
+            Services.TransientFocus.BringToFront(
+                _auditWindow,
+                m => _services.Log.Write(m), "auditWindow");
         }
 
         // ---- agent views ----
@@ -534,8 +539,10 @@ namespace LaplayaWpf
             {
                 window.Update(view);
             }
-            if (!window.IsVisible) window.Show();
-            if (activate) window.Activate();
+            if (activate)
+                Services.TransientFocus.BringToFront(window,
+                    m => _services.Log.Write(m), "view");
+            else if (!window.IsVisible) window.Show();
         }
 
         private void OnViewPinChanged(string viewId, bool pinned)

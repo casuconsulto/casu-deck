@@ -156,6 +156,7 @@
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -184,7 +185,30 @@
                             Style="{StaticResource ChipButton}"
                             Click="QueueCloseBtn_Click" />
                 </Grid>
-                <ListBox x:Name="QueueList" Grid.Row="1" Margin="0,8,0,0"
+                <!-- filter (oz dec 16 21:24 cst): live view over
+                     rows, never mutates queue order/playback;
+                     esc clears a non-empty filter first -->
+                <Grid Grid.Row="1" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="QueueFilterBox" Grid.Column="0"
+                             Style="{StaticResource DarkTextBox}"
+                             ToolTip="filter queue by title / artist (esc clears)"
+                             TextChanged="QueueFilterBox_TextChanged" />
+                    <TextBlock x:Name="QueueFilterHint" Grid.Column="0"
+                               Text="filter queue…"
+                               Margin="9,0,0,0" VerticalAlignment="Center"
+                               IsHitTestVisible="False"
+                               Style="{StaticResource MutedText}" />
+                    <Button x:Name="QueueFilterClearBtn" Content="clear"
+                            Grid.Column="1" Margin="6,0,0,0"
+                            Visibility="Collapsed"
+                            Style="{StaticResource ChipButton}"
+                            Click="QueueFilterClearBtn_Click" />
+                </Grid>
+                <ListBox x:Name="QueueList" Grid.Row="2" Margin="0,8,0,0"
                          Style="{StaticResource DarkListBox}"
                          VirtualizingPanel.IsVirtualizing="True"
                          VirtualizingPanel.VirtualizationMode="Recycling"
@@ -231,7 +255,7 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
-                <WrapPanel Grid.Row="2" Margin="0,8,0,0">
+                <WrapPanel Grid.Row="3" Margin="0,8,0,0">
                     <Button Content="play selected" Margin="0,0,6,6"
                             Style="{StaticResource PrimaryButton}" Click="QueuePlayBtn_Click" />
                     <Button Content="remove" Margin="0,0,6,6"
@@ -246,7 +270,7 @@
                             ToolTip="playlists live in the library viewer"
                             Style="{StaticResource ChipButton}" Click="QueuePlaylistsBtn_Click" />
                 </WrapPanel>
-                <TextBlock x:Name="QueueStatusText" Grid.Row="3"
+                <TextBlock x:Name="QueueStatusText" Grid.Row="4"
                            Style="{StaticResource MutedText}"
                            TextTrimming="CharacterEllipsis" />
             </Grid>
