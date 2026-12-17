@@ -35,7 +35,6 @@ namespace Laplaya.Core.Tests
                 "viz-343",
                 "screenshots", "screenshots-pause",
                 "screenshots-status", "screenshots-retry",
-                "station-mode",
             };
 
         [Fact]
