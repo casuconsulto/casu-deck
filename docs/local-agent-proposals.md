@@ -72,3 +72,13 @@ browser.
   remains fallback, demoted.
 - config `[approval] relay_url`, empty = default casu
   relay, env `LAPLAYA_APPROVAL_RELAY_URL`.
+
+## keybind signing (oz dec 17 2026 14:17 cst)
+
+exec approvals by keybind too: ctrl+alt+win+y on a
+visible proposal (queue selected, card, or toast on
+screen -- visible-only guard unchanged) opens the queue
+on it, renders canonical bytes, then triggers the
+passkey signing flow; n = signed denial same path;
+u = open its card. hidden proposal = no-op, never
+fall-through. y/n never becomes a plain answer.

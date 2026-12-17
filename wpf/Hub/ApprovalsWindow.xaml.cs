@@ -294,6 +294,13 @@ namespace LaplayaWpf.Windows
         private async void ProposalNoBtn_Click(object sender,
             RoutedEventArgs e) => await SignProposalAsync(false);
 
+        // keybind entry (ctrl+alt+win+y/n on a visible
+        // proposal toast/card): same flow as the buttons --
+        // canonical bytes render in the detail pane before
+        // the passkey picker opens
+        public Task SignSelectedProposalAsync(bool approve) =>
+            SignProposalAsync(approve);
+
         private async Task SignProposalAsync(bool approve)
         {
             var d = Selected;

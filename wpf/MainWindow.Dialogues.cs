@@ -598,8 +598,31 @@ namespace LaplayaWpf
         // through to a hidden queue head.
         private async Task AnswerTopCardAsync(string decision)
         {
-            var target = ApprovalsQueue.VisibleApprovalTarget(
-                EffectivePending(), CurrentVisibility());
+            var (target, action) =
+                ApprovalsQueue.VisibleKeybindTarget(
+                    EffectivePending(), CurrentVisibility());
+            if (action ==
+                    ApprovalsQueue.KeybindAction.SignProposal &&
+                target != null)
+            {
+                // exec/grant/update proposal: y/n triggers
+                // passkey signing, never a plain answer.
+                // open the queue on it first so canonical
+                // bytes are on screen before the picker.
+                OpenApprovalsQueue(target.Id);
+                _services.Log.Write(
+                    "proposal keybind " +
+                    (decision == Dialogue.DecisionYes
+                        ? "approve" : "deny") +
+                    " -> passkey signing: " +
+                    target.DisplayTitle +
+                    " (" + target.Id + ")");
+                if (_approvalsWindow != null)
+                    await _approvalsWindow
+                        .SignSelectedProposalAsync(
+                            decision == Dialogue.DecisionYes);
+                return;
+            }
             if (target == null)
             {
                 var pending = ApprovalsQueue.ApprovalsOnly(
@@ -632,6 +655,13 @@ namespace LaplayaWpf
                 ShowInfo("no approval visible -- " +
                     BindDisplay("approvals") +
                     " opens the queue");
+                return;
+            }
+            if (target.IsProposal)
+            {
+                // u on a proposal: open its card (queue
+                // detail with sign buttons), no other-text
+                OpenApprovalsQueue(target.Id);
                 return;
             }
             if (_approvalsWindow != null &&

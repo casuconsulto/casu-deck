@@ -224,7 +224,7 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
-        public void ProposalInQueueNeverKeybindTarget()
+        public void ProposalKeybindRoutesToSigningNeverPlainAnswer()
         {
             var now = DateTimeOffset.Now;
             var d = new PendingDialogue
@@ -237,16 +237,71 @@ namespace Laplaya.Core.Tests
             var pending = new List<PendingDialogue> { d };
             Assert.Single(ApprovalsQueue.QueueEntries(pending));
             Assert.Empty(ApprovalsQueue.ApprovalsOnly(pending));
+            // never a plain-answer target...
             Assert.Null(ApprovalsQueue.VisibleApprovalTarget(
                 pending, new ApprovalVisibility
                 {
                     QueueVisible = true, QueueSelectedId = "p1",
                     QueueVisibleIds = new HashSet<string> { "p1" },
                 }));
+            // ...but y/n routes to passkey signing when
+            // visible (queue, card, or toast; oz dec 17
+            // 14:17 cst exec approvals by keybind)
+            foreach (var vis in new[]
+            {
+                new ApprovalVisibility
+                {
+                    QueueVisible = true, QueueSelectedId = "p1",
+                    QueueVisibleIds = new HashSet<string> { "p1" },
+                },
+                new ApprovalVisibility
+                    { CardVisibleId = "p1" },
+                new ApprovalVisibility
+                {
+                    ToastVisibleIds =
+                        new List<string> { "p1" },
+                },
+            })
+            {
+                var (target, action) =
+                    ApprovalsQueue.VisibleKeybindTarget(
+                        pending, vis);
+                Assert.Equal("p1", target?.Id);
+                Assert.Equal(
+                    ApprovalsQueue.KeybindAction.SignProposal,
+                    action);
+            }
+            // hidden proposal: no-op, never fall-through
+            var (none, noneAction) =
+                ApprovalsQueue.VisibleKeybindTarget(
+                    pending, new ApprovalVisibility());
+            Assert.Null(none);
+            Assert.Equal(
+                ApprovalsQueue.KeybindAction.None, noneAction);
             Assert.Contains("sign with passkey",
                 Dialogue.FormatApprovalCountdown(d, now));
             Assert.Equal("toast",
                 ApprovalPresentation.TierOf(d));
+        }
+
+        [Fact]
+        public void KeybindRoutingApprovalAnswersDialogueNever()
+        {
+            var pending = new List<PendingDialogue>
+                { Approval("a1"), DialogueEntry("d1") };
+            var (t, a) = ApprovalsQueue.VisibleKeybindTarget(
+                pending, new ApprovalVisibility
+                    { ToastVisibleIds =
+                        new List<string> { "a1" } });
+            Assert.Equal("a1", t?.Id);
+            Assert.Equal(
+                ApprovalsQueue.KeybindAction.Answer, a);
+            var (t2, a2) = ApprovalsQueue.VisibleKeybindTarget(
+                pending, new ApprovalVisibility
+                    { CardVisibleId = "d1" });
+            Assert.Null(t2);
+            Assert.Equal(
+                ApprovalsQueue.KeybindAction.None, a2);
         }
 
         [Fact]

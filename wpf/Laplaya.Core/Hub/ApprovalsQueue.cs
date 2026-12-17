@@ -96,6 +96,29 @@ namespace Laplaya.Core.Hub
             // still blocks blind-answering a toast behind it
         }
 
+        // y/n keybind routing (oz dec 17 14:17 cst: exec
+        // approvals too): visible approval -> plain answer,
+        // visible local-agent proposal -> passkey signing
+        // flow (never a plain yes), visible dialogue ->
+        // never blind-answered. precedence unchanged:
+        // queue > card > most recent toast.
+        public enum KeybindAction { None, Answer, SignProposal }
+
+        public static (PendingDialogue? Target, KeybindAction Action)
+            VisibleKeybindTarget(
+                IReadOnlyList<PendingDialogue> pending,
+                ApprovalVisibility visibility)
+        {
+            var target = VisibleTarget(pending, visibility);
+            if (target == null)
+                return (null, KeybindAction.None);
+            if (target.IsProposal)
+                return (target, KeybindAction.SignProposal);
+            if (target.IsApproval)
+                return (target, KeybindAction.Answer);
+            return (null, KeybindAction.None);
+        }
+
         public static List<PendingDialogue> ApprovalsOnly(
             IReadOnlyList<PendingDialogue> pending) =>
             pending.Where(d => d.IsApproval).ToList();
