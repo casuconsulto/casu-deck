@@ -3172,7 +3172,24 @@ namespace LaplayaWpf.Windows
 
             if (key == Key.Escape)
             {
-                if (_slashOpen) return; // composer dismisses
+                if (_slashOpen || _sigVisible)
+                    return; // composer dismisses popup
+                // vim owns esc while the composer has
+                // focus (oz dec 17 14:33 cst): this
+                // tunnel handler runs before the
+                // composer's own keydown, so without
+                // this insert-mode esc hid the panel
+                // instead of dropping to normal.
+                // insert/visual/command esc -> normal
+                // (or cancel pending), clean normal
+                // esc -> Close action hides panel:
+                // that sequence IS double-esc close.
+                if (Composer.IsKeyboardFocusWithin &&
+                    TryVimKey(key, mods))
+                {
+                    e.Handled = true;
+                    return;
+                }
                 if (GroupEditPanel.Visibility ==
                         Visibility.Visible)
                 {

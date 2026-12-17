@@ -74,13 +74,17 @@ namespace LaplayaWpf.Hub
             {
                 if (e.Key == Key.Escape)
                 {
-                    // vim: esc insert->normal->visual->
-                    // normal, only normal esc closes
+                    // vim owns esc (oz dec 17 14:33
+                    // cst): insert/visual/command ->
+                    // normal, pending -> cancel, clean
+                    // normal -> Close action. no focus
+                    // check: focus can sit on the
+                    // window while the caret shows in
+                    // the box, and that esc closed the
+                    // window out of insert mode.
                     if (!_sending &&
                         EditorModeNow() == EditorMode.Vim &&
-                        _vim.Mode != VimMode.Normal &&
-                        _wiredBox != null &&
-                        _wiredBox.IsKeyboardFocused)
+                        _wiredBox != null)
                     {
                         e.Handled = true;
                         ApplyVim(_vim.Feed("esc",

@@ -259,6 +259,74 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
+
+        // oz dec 17 14:33 cst build 182: esc in vim
+        // insert closed the window instead of dropping
+        // to normal -- the panel tunnel handler hid the
+        // panel before the composer saw the key. esc
+        // routing: insert -> normal (window stays),
+        // clean normal -> hide (double-esc close).
+        [Fact]
+        public void VimInsertEscGoesNormalNotClose()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var dir = Directory.CreateDirectory(Path.Combine(
+                    Path.GetTempPath(),
+                    "laplaya-wpf-tests-" +
+                    Guid.NewGuid().ToString("N")));
+                Environment.SetEnvironmentVariable(
+                    "LAPLAYA_DIR", dir.FullName);
+                Environment.SetEnvironmentVariable(
+                    "LAPLAYA_EDITOR_MODE", "vim");
+                try
+                {
+                    var window = new IrcWindow(
+                        new AppServices());
+                    var composer = (TextBox)window
+                        .FindName("Composer");
+                    var modeText = (TextBlock)window
+                        .FindName("VimModeText");
+                    window.Show();
+                    try
+                    {
+                        composer.Focus();
+                        window.UpdateLayout();
+                        Assert.True(
+                            composer.IsKeyboardFocusWithin);
+                        KeyEventArgs Esc() =>
+                            new KeyEventArgs(
+                                Keyboard.PrimaryDevice,
+                                PresentationSource
+                                    .FromVisual(window),
+                                0, Key.Escape)
+                            {
+                                RoutedEvent = UIElement
+                                    .PreviewKeyDownEvent,
+                            };
+                        var first = Esc();
+                        composer.RaiseEvent(first);
+                        Assert.True(first.Handled);
+                        Assert.True(window.IsVisible,
+                            "insert esc must not close");
+                        Assert.Equal("-- NORMAL --",
+                            modeText.Text);
+                        var second = Esc();
+                        composer.RaiseEvent(second);
+                        Assert.True(second.Handled);
+                        Assert.False(window.IsVisible,
+                            "normal esc closes (double-esc)");
+                    }
+                    finally { window.Hide(); }
+                }
+                finally
+                {
+                    Environment.SetEnvironmentVariable(
+                        "LAPLAYA_EDITOR_MODE", null);
+                }
+            });
+        }
+
         private static Rect BoundsIn(FrameworkElement el,
             System.Windows.Media.Visual ancestor) =>
             el.TransformToAncestor(ancestor)
