@@ -233,8 +233,8 @@ func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 	if len(got) != 3 || got[2] != "play-track|suno:c|C Song" {
 		t.Fatalf("non-current queue-play intent: %v", got)
 	}
-	if rt.st.index != 1 {
-		t.Fatal("queue-play moved local index off station current")
+	if rt.st.index != 0 {
+		t.Fatal("queue-play moved local index in stream mode")
 	}
 
 	// transport = local listening control (oz dec 17 no-sound:
