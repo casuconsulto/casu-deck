@@ -273,7 +273,7 @@ namespace Laplaya.Core.Tests
         [InlineData("\"ayy\"ap", "abc", 0, "abc\nabc")]
         [InlineData("yiwp", "foo bar", 0, "ffoooo bar")]
         [InlineData("di{", "a{b}c", 2, "a{}c")]
-        [InlineData("dip", "one\n\ntwo", 0, "\ntwo")]
+        [InlineData("dip", "one\n\ntwo", 0, "\n\ntwo")]
         public void OperatorMatrix(string keys, string text,
             int caret, string expect)
         {

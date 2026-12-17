@@ -90,6 +90,7 @@ namespace Laplaya.Core.Hub
         private int _count;           // 0 = none typed
         private int _visualAnchor;
         private int _visualCaret;
+        private int _visualFrom; private int _visualTo;
         private string _insertEntryText = "";
         private int _insertEntryCaret;
         private readonly Dictionary<char,(string,bool)> _regs = new();
@@ -274,6 +275,9 @@ namespace Laplaya.Core.Hub
                 char io = _pendingTextObj; _pendingTextObj = (char)0;
                 var span = TextObject(s, io, token[0]);
                 if (span == null) return new VimResult(s,true);
+                if (_pendingGOpObj != "")
+                { string g=_pendingGOpObj; _pendingGOpObj="";
+                  return CaseSpan(s,g,span.Value.from,span.Value.to); }
                 if (_pendingOp != 0)
                 { char op=_pendingOp; _pendingOp=(char)0;
                   return ApplyOp(s,op,span.Value.from,span.Value.to); }
@@ -711,6 +715,9 @@ namespace Laplaya.Core.Hub
 
         private EditState VisualState(EditState s, int caret)
         {
+            _visualFrom = Math.Min(_visualAnchor, caret);
+            _visualTo = Math.Min(s.Text.Length,
+                Math.Max(_visualAnchor, caret) + 1);
             // selection spans anchor..caret inclusive
             int anchor = _visualAnchor;
             int selEnd = caret >= anchor
@@ -886,12 +893,13 @@ namespace Laplaya.Core.Hub
             int from = Math.Min(a, a2);
             int to = Math.Max(b, b2);
             if (to < s.Text.Length) to++;
+            _visualFrom = from; _visualTo = to;
             return new EditState(s.Text, to, from);
         }
         private VimResult VisualIndent(EditState s, int dir)
         {
             Mode = VimMode.Normal;
-            return IndentSpan(s, dir, s.SelStart, s.SelEnd);
+            return IndentSpan(s, dir, _visualFrom, _visualTo);
         }
         private VimResult IndentSpan(EditState s, int dir, int from, int to)
         {
@@ -912,7 +920,7 @@ namespace Laplaya.Core.Hub
         private VimResult VisualCase(EditState s, string gop)
         {
             Mode = VimMode.Normal;
-            return CaseSpan(s, gop, s.SelStart, s.SelEnd);
+            return CaseSpan(s, gop, _visualFrom, _visualTo);
         }
         private VimResult LineCase(EditState s, string gop, int count)
         {
