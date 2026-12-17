@@ -36,6 +36,12 @@ namespace LaplayaWpf.Services
             public Action Audit { get; set; } = () => { };
             public Action Approvals { get; set; } = () => { };
             public Action Irc { get; set; } = () => { };
+            public Action Screenshots { get; set; } =
+                () => { };
+            public Action ScreenshotsPause { get; set; } =
+                () => { };
+            public Func<bool> IsScreenshotsPaused
+                { get; set; } = () => false;
             public Action DaemonStart { get; set; } = () => { };
             public Action DaemonStop { get; set; } = () => { };
             public Action DaemonStatus { get; set; } = () => { };
@@ -97,6 +103,36 @@ namespace LaplayaWpf.Services
             _menu.Items.Add(_approvalsItem);
             Add("mcp audit + views", cb.Audit);
             Add("irc (la.irc)", cb.Irc);
+            Add("screenshots search", cb.Screenshots);
+            var screenshotsPauseItem =
+                new ToolStripMenuItem(
+                    "pause screenshots")
+                {
+                    BackColor =
+                        Color.FromArgb(18, 18, 22),
+                    ForeColor =
+                        Color.FromArgb(232, 232, 232),
+                    CheckOnClick = false,
+                };
+            screenshotsPauseItem.Click += (_, _) =>
+            {
+                try { cb.ScreenshotsPause(); }
+                catch (Exception ex)
+                {
+                    log.Error("tray screenshots pause",
+                        ex);
+                }
+            };
+            _menu.Items.Add(screenshotsPauseItem);
+            _menu.Opening += (_, _) =>
+            {
+                try
+                {
+                    screenshotsPauseItem.Checked =
+                        cb.IsScreenshotsPaused();
+                }
+                catch { }
+            };
             var appbarItem = new ToolStripMenuItem(
                 "appbar strip (reserve space)")
             {
