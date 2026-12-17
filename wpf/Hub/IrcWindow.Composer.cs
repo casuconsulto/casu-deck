@@ -244,10 +244,13 @@ namespace LaplayaWpf.Windows
             if (_revSearch != null) return;
             var glyph = _services.Config.ComposerPrompt;
             RefreshEditorModeLight();
-            ComposerPrompt.Text =
+            ComposerPrompt.Text = glyph;
+            VimModeText.Visibility =
                 _editorMode == EditorMode.Vim
-                    ? _vim.Indicator + " " + glyph
-                    : glyph;
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            VimModeText.Text = _editorMode == EditorMode.Vim
+                ? _vim.Indicator : "";
         }
 
         // vim routing (oz dec 16 23:10 cst). insert

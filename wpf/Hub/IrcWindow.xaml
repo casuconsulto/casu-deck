@@ -215,6 +215,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <Grid Grid.Row="0">
                         <TextBlock x:Name="TopicText" Cursor="IBeam"
@@ -508,6 +509,15 @@
                                 Style="{StaticResource PrimaryButton}"
                                 Margin="8,0,0,0" Click="SendBtn_Click" />
                     </Grid>
+                    <!-- vim mode readout under the
+                         textarea, bottom statusline
+                         style (oz dec 17), not inside
+                         taking composer space -->
+                    <TextBlock x:Name="VimModeText" Grid.Row="7"
+                               Style="{StaticResource MutedText}"
+                               FontFamily="{DynamicResource FontMono}"
+                               Margin="2,4,0,0"
+                               Visibility="Collapsed" />
                 </Grid>
 
                 <!-- users -->

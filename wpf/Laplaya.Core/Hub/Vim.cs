@@ -212,9 +212,9 @@ namespace Laplaya.Core.Hub
                     _pendingRegister != 0 || _pendingZ;
                 Mode = VimMode.Normal;
                 _pendingOp = (char)0; _pendingG = false;
-                _count = 0; _pendingChar = 0;
-                _pendingRegister = 0; _pendingZ = false;
-                _pendingTextObj = 0; _pendingMark = 0;
+                _count = 0; _pendingChar = (char)0;
+                _pendingRegister = (char)0; _pendingZ = false;
+                _pendingTextObj = (char)0; _pendingMark = (char)0;
                 _pendingGOp = "";
                 var st = new EditState(s.Text,
                     ClampNormal(s.Text, s.Caret));
@@ -228,7 +228,7 @@ namespace Laplaya.Core.Hub
             // pending single-char arguments
             if (_pendingChar != 0 && token.Length == 1)
             {
-                char kind = _pendingChar; _pendingChar = 0;
+                char kind = _pendingChar; _pendingChar = (char)0;
                 int cnt = _count == 0 ? 1 : _count; _count = 0;
                 if (kind == 'r')
                 {
@@ -241,7 +241,7 @@ namespace Laplaya.Core.Hub
                 int? ft = FindChar(s, kind, token[0], cnt);
                 if (_pendingOp != 0)
                 {
-                    char op = _pendingOp; _pendingOp = 0;
+                    char op = _pendingOp; _pendingOp = (char)0;
                     if (ft == null) return new VimResult(s,true);
                     int from=Math.Min(s.Caret,ft.Value), to=Math.Max(s.Caret,ft.Value);
                     if (kind=='f'||kind=='t') to=Math.Min(s.Text.Length,to+1);
@@ -251,27 +251,27 @@ namespace Laplaya.Core.Hub
                     : Motion(s,ft.Value,visual,1);
             }
             if (_pendingRegister != 0 && token.Length == 1)
-            { _activeRegister = token[0]; _pendingRegister = 0;
+            { _activeRegister = token[0]; _pendingRegister = (char)0;
               return new VimResult(s,true); }
             if (_pendingMark != 0 && token.Length == 1)
             {
-                char mk = _pendingMark; _pendingMark = 0;
+                char mk = _pendingMark; _pendingMark = (char)0;
                 if (mk == 'm') { _marks[token[0]] = s.Caret; return new VimResult(s,true); }
                 if (!_marks.TryGetValue(token[0], out int at))
                     return new VimResult(s,true,message:"mark not set: "+token);
                 if (mk == '\'') at = FirstNonBlank(s.Text,at);
                 if (_pendingOp != 0)
-                { char op=_pendingOp; _pendingOp=0;
+                { char op=_pendingOp; _pendingOp=(char)0;
                   return ApplyOp(s,op,Math.Min(s.Caret,at),Math.Max(s.Caret,at)); }
                 return Motion(s,at,visual,1);
             }
             if (_pendingTextObj != 0 && token.Length == 1)
             {
-                char io = _pendingTextObj; _pendingTextObj = 0;
+                char io = _pendingTextObj; _pendingTextObj = (char)0;
                 var span = TextObject(s, io, token[0]);
                 if (span == null) return new VimResult(s,true);
                 if (_pendingOp != 0)
-                { char op=_pendingOp; _pendingOp=0;
+                { char op=_pendingOp; _pendingOp=(char)0;
                   return ApplyOp(s,op,span.Value.from,span.Value.to); }
                 _visualAnchor = span.Value.from;
                 Mode = VimMode.Visual;
@@ -293,7 +293,7 @@ namespace Laplaya.Core.Hub
                 return new VimResult(s,true);
             }
             if (token == "\"")
-            { _pendingRegister = 1; return new VimResult(s,true); }
+            { _pendingRegister = '\"'; return new VimResult(s,true); }
             if (token == "m" && _pendingOp == 0)
             { _pendingMark = 'm'; return new VimResult(s,true); }
             if ((token == "'" || token == "`"))
@@ -361,7 +361,7 @@ namespace Laplaya.Core.Hub
                 _pendingG = false;
                 if (_pendingOp != 0)
                 {
-                    char op=_pendingOp; _pendingOp=0;
+                    char op=_pendingOp; _pendingOp=(char)0;
                     if (token=="g") return ApplyOp(s,op,0,LineEnd(s.Text,s.Caret));
                     if (token=="e") { int at=WordEndPrev(s.Text,s.Caret);
                         return ApplyOp(s,op,at,s.Caret); }
@@ -405,8 +405,8 @@ namespace Laplaya.Core.Hub
                 }
                 if (token=="w" && op=='c')
                 {
-                    int to = WordEndNext(s.Text,s.Caret)+1;
-                    var cr = ApplyOp(s,'c',s.Caret,Math.Min(s.Text.Length,to));
+                    int cwTo = WordEndNext(s.Text,s.Caret)+1;
+                    var cr = ApplyOp(s,'c',s.Caret,Math.Min(s.Text.Length,cwTo));
                     return cr;
                 }
                 if (token == "g")
@@ -778,7 +778,7 @@ namespace Laplaya.Core.Hub
             { if(_regs.TryGetValue(char.ToLowerInvariant(_activeRegister),out var rv))
                 { reg=rv.Item1; regLine=rv.Item2; }
               else reg="";
-              _activeRegister=0; }
+              _activeRegister=(char)0; }
             if (reg == "")
                 return new VimResult(s, true);
             PushUndo(s.Text, s.Caret);
@@ -835,7 +835,7 @@ namespace Laplaya.Core.Hub
 
         private void WriteRegister(string text,bool linewise)
         {
-            char r=_activeRegister; _activeRegister=0;
+            char r=_activeRegister; _activeRegister=(char)0;
             if(r=='_') return;
             if(r!=0)
             {
