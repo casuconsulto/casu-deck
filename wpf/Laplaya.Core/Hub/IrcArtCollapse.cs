@@ -22,8 +22,6 @@ namespace Laplaya.Core.Hub
 
         private static readonly Regex ColorRe = new Regex(
             "\u0003(?:[0-9]{1,2}(?:,[0-9]{1,2})?)?");
-        private static readonly Regex BgColorRe = new Regex(
-            "\u0003[0-9]{1,2},[0-9]{1,2}");
 
         public sealed class Segment
         {
@@ -34,36 +32,80 @@ namespace Laplaya.Core.Hub
             public bool Collapsed => Sources.Count > 1;
         }
 
+        // oz dec 17 15:24 cst false positive: long plain
+        // prose lines (Mariam Abdulrab story, bold names)
+        // collapsed as ansi art. prose never collapses:
+        // sentence-shaped text is vetoed before any color
+        // rule, and color/bg rules now measure density
+        // against line length instead of raw code counts --
+        // four highlights in a 110-char sentence is prose
+        // with emphasis, not art.
         public static bool IsArtLine(IrcMessage m)
         {
             if (!m.IsChat || m.Type == "action" || m.IsArt)
                 return false;
             string text = m.Text ?? "";
             if (text == "") return false;
-            string plain = IrcFormat.PlainText(text);
-            int blocks = plain.Count(r =>
+            var segments = IrcFormat.Parse(text);
+            string plain = string.Concat(
+                segments.Select(s => s.Text));
+            string clean = plain.Trim();
+            if (clean == "")
+            {
+                // colored spaces are ink only when the bg
+                // actually covers the line, not a stray
+                // highlighted blank in chat
+                int bgSpaces = segments
+                    .Where(s => s.EffectiveBg != null)
+                    .Sum(s => s.Text.Count(c => c == ' '));
+                return bgSpaces >= 4 &&
+                    (double)bgSpaces / plain.Length >= 0.4;
+            }
+            int alpha = clean.Count(char.IsLetterOrDigit);
+            double alphaRatio = (double)alpha / clean.Length;
+            int words = clean.Split(
+                new[] { ' ', '\t' },
+                StringSplitOptions.RemoveEmptyEntries)
+                .Count(w => w.Any(char.IsLetter));
+            // prose veto: long, wordy, mostly letters.
+            // no amount of fg/bg highlighting overrides it.
+            if (clean.Length >= 40 && words >= 6 &&
+                alphaRatio >= 0.55)
+                return false;
+            int nonSpace = clean.Count(c => c != ' ');
+            int blocks = clean.Count(r =>
                 (r >= 0x2500 && r <= 0x259f) ||
                 (r >= 0x25a0 && r <= 0x25ff));
-            if (blocks >= 3) return true;
+            // block glyphs must be a real share of the ink,
+            // not a few decorations in a sentence
+            if (blocks >= 6 && nonSpace > 0 &&
+                (double)blocks / nonSpace >= 0.25)
+                return true;
+            // bg-colored spaces are ink when they cover a
+            // solid share of the whole line
+            int bgSpaceChars = segments
+                .Where(s => s.EffectiveBg != null)
+                .Sum(s => s.Text.Count(c => c == ' '));
+            if (bgSpaceChars >= 8 &&
+                (double)bgSpaceChars / plain.Length >= 0.4)
+                return true;
+            // bg wash over low-alpha glyphs (shaded art
+            // with symbols): bg must cover most of the line
+            int bgChars = segments
+                .Where(s => s.EffectiveBg != null)
+                .Sum(s => s.Text.Length);
+            if (bgChars >= 8 && alphaRatio < 0.35 &&
+                (double)bgChars / plain.Length >= 0.6)
+                return true;
+            // fg color churn counts only dense relative to
+            // length and on non-prose: a color change every
+            // few glyphs, not highlights in a sentence
             int colors = ColorRe.Matches(text).Count;
-            if (colors >= 4) return true;
-            // colored spaces are ink: bg code + a plain
-            // body that is spaces / block-ish / low-alpha
-            if (BgColorRe.IsMatch(text))
-            {
-                string trimmed = plain.Trim();
-                if (trimmed == "") return plain.Length >= 2;
-                int alpha = trimmed.Count(char.IsLetterOrDigit);
-                if ((double)alpha / trimmed.Length < 0.35)
-                    return true;
-            }
-            string clean = plain.Trim();
-            if (clean.Length >= 10)
-            {
-                int alpha = clean.Count(char.IsLetterOrDigit);
-                if ((double)alpha / clean.Length < 0.20)
-                    return true;
-            }
+            if (colors >= 6 && alphaRatio < 0.55 &&
+                colors * 12 >= clean.Length)
+                return true;
+            if (clean.Length >= 10 && alphaRatio < 0.20)
+                return true;
             return false;
         }
 
