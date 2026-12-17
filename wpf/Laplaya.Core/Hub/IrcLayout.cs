@@ -1161,6 +1161,11 @@ namespace Laplaya.Core.Hub
         // and must not read as a conflict that drops a
         // newer pending edit made during the flight
         private string? _putInFlightJson;
+        // first server contact adopts even rev 0 / no doc:
+        // a fresh sync also sits at rev 0 / null, and
+        // "ignored" there would leave the caller unsure
+        // the server state was ever seen
+        private bool _seenServer;
 
         public void NotePutInFlight(IrcLayoutDoc doc) =>
             _putInFlightJson = doc.ToJson();
@@ -1191,6 +1196,7 @@ namespace Laplaya.Core.Hub
             {
                 if (JsonNode.Parse(json) is not JsonObject obj)
                     return sync;
+                sync._seenServer = true;
                 if (obj["rev"] is JsonValue rev &&
                     rev.TryGetValue<long>(out var r) && r >= 0)
                     sync.Rev = r;
@@ -1218,6 +1224,8 @@ namespace Laplaya.Core.Hub
             string? docJson, bool authoritative = false)
         {
             var doc = IrcLayoutDoc.Parse(docJson);
+            var firstContact = !_seenServer;
+            _seenServer = true;
             if (_putInFlightJson != null &&
                 rev == Rev + 1 && doc != null &&
                 doc.ToJson() == _putInFlightJson)
@@ -1246,7 +1254,7 @@ namespace Laplaya.Core.Hub
             if (rev < Rev && !authoritative)
                 return IrcLayoutServerApply.Ignored;
             if (rev == Rev && SameDoc(doc, ServerDoc) &&
-                !authoritative)
+                !authoritative && !firstContact)
                 return IrcLayoutServerApply.Ignored;
             Rev = rev;
             ServerDoc = doc;
@@ -1270,6 +1278,7 @@ namespace Laplaya.Core.Hub
             IrcLayoutDoc putDoc)
         {
             _putInFlightJson = null;
+            _seenServer = true;
             Rev = newRev;
             ServerDoc = putDoc.Clone();
             if (PendingDoc != null &&
@@ -1281,6 +1290,7 @@ namespace Laplaya.Core.Hub
         // pending. caller refetches to confirm + notes it.
         public void PutConflict(long rev, string? docJson)
         {
+            _seenServer = true;
             Rev = rev;
             ServerDoc = IrcLayoutDoc.Parse(docJson);
             PendingDoc = null;
@@ -1292,6 +1302,7 @@ namespace Laplaya.Core.Hub
         public void DropPendingAdopt(long rev,
             string? docJson)
         {
+            _seenServer = true;
             Rev = rev;
             ServerDoc = IrcLayoutDoc.Parse(docJson);
             PendingDoc = null;

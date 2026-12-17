@@ -700,6 +700,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <ScrollContentPresenter
+                            Margin="{TemplateBinding Padding}"
                             x:Name="PART_ScrollContentPresenter"
                             CanContentScroll="{TemplateBinding
                                 CanContentScroll}"
