@@ -12,7 +12,10 @@ package daemon
 // the POST fails. the server crossfades+announces+switches,
 // then advertises the completed switch in GET /player/radio.json
 // (current/next/phase/switch_id), which we poll ~1s; only that
-// advertisement updates the now-playing display. entering stream
+// advertisement updates the now-playing display and syncs the
+// local queue/index to the station current (oz dec 17 13:44:
+// absent track inserted, local state maintained like direct).
+// entering stream
 // mode stops the local decks and suppresses heartbeat/play-count
 // (the station owns /now; a stale local heartbeat would fight
 // it). direct mode is the existing player, untouched.
@@ -414,11 +417,94 @@ func (rt *runtime) handleStationEvent(ev event) {
 	}
 	prev := st.station
 	st.station = next
+	rt.syncStationQueue(next)
 	if stationSwitchComplete(prev, next) && next.Current != nil {
 		// the advertised switch landed: display flips now
 		rt.setMessage("station switched -- " +
 			stationTrackLabel(next.Current))
 	}
+}
+
+// syncStationQueue (oz dec 17 13:44 cst): in stream mode the
+// local queue mirrors what the station is playing, with the
+// same local state direct mode maintains -- index on the
+// current track, position/duration tracking the advertisement,
+// listened/counted reset on track change. a station track
+// absent from the queue is inserted right after the current
+// position (library-resolved when known, else built from the
+// advertisement) so the upcoming queue survives intact after
+// it. ideally the stream only plays what this player queued,
+// making this a no-op index move; when another session drives
+// the station, local state still follows. queue_version and
+// the continuous restore snapshot pick the change up from
+// state, no extra plumbing. local listening pause (st.playing)
+// is untouched -- that controls the radio.mp3 deck, not the
+// station. announcing/crossfading sync to Current (still
+// playing); the switch-complete poll moves index to the new
+// track. off-air / no current: queue left exactly as-is.
+func (rt *runtime) syncStationQueue(next *stationState) {
+	st := rt.st
+	if !rt.streamMode() || next == nil || next.Current == nil ||
+		next.Current.ID == "" || next.Phase == "off-air" {
+		return
+	}
+	cur := next.Current
+	if c := st.current(); c != nil && c.ID == cur.ID {
+		// already synced: track position/duration drift only
+		st.position = cur.Position
+		if cur.Duration > 0 {
+			st.duration = cur.Duration
+		}
+		return
+	}
+	// find in queue: nearest match at/after the current index
+	// (duplicates resolve forward, like direct advance), else
+	// the first match overall.
+	found := -1
+	for i := st.index; i < len(st.queue); i++ {
+		if i >= 0 && st.queue[i].ID == cur.ID {
+			found = i
+			break
+		}
+	}
+	if found < 0 {
+		for i, t := range st.queue {
+			if t.ID == cur.ID {
+				found = i
+				break
+			}
+		}
+	}
+	if found < 0 {
+		t, ok := st.library[cur.ID]
+		if !ok {
+			t = player.Track{ID: cur.ID, Title: cur.Title,
+				Artist: cur.Artist, Source: "station"}
+			if cur.Duration > 0 {
+				ms := cur.Duration * 1000
+				t.DurationMS = &ms
+			}
+		}
+		at := st.index + 1
+		if at < 0 {
+			at = 0
+		}
+		if at > len(st.queue) {
+			at = len(st.queue)
+		}
+		st.queue = append(st.queue, player.Track{})
+		copy(st.queue[at+1:], st.queue[at:])
+		st.queue[at] = t
+		found = at
+		Log(rt.cfg, "stream queue sync: added "+cur.ID+
+			" ("+stationTrackLabel(cur)+") at "+fmt.Sprint(at))
+	}
+	st.index = found
+	st.position = cur.Position
+	st.duration = cur.Duration
+	st.listened = 0
+	st.counted = false
+	st.startedAt = cur.StartedAt
 }
 
 // sendStationIntent POSTs the queue intent async. target, when

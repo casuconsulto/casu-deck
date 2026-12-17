@@ -347,3 +347,73 @@ func TestPlayPlaylistDaemonSide(t *testing.T) {
 			actions, rt.st.message)
 	}
 }
+
+// stream queue sync (oz dec 17 13:44 cst): local queue/index
+// follow the station current like direct mode; absent track
+// inserted after current position, upcoming queue intact.
+func TestStreamQueueSync(t *testing.T) {
+	rt := stationRuntime(t)
+	rt.st.mode = "stream"
+	rt.st.listened, rt.st.counted = 42, true
+	poll := func(id, title string, pos float64) {
+		rt.handleStationEvent(event{kind: "station", status: 200,
+			station: map[string]any{"phase": "playing",
+				"current": map[string]any{"track_id": id,
+					"title": title, "artist": "oz",
+					"position": pos, "duration": 200.0,
+					"is_playing": true}}})
+	}
+	// station on B (in queue at 1): index moves, state resets
+	poll("suno:b", "B Song", 30)
+	if rt.st.index != 1 || rt.st.position != 30 ||
+		rt.st.duration != 200 || rt.st.listened != 0 ||
+		rt.st.counted {
+		t.Fatalf("sync to queued track: index=%d pos=%v dur=%v listened=%v counted=%v",
+			rt.st.index, rt.st.position, rt.st.duration,
+			rt.st.listened, rt.st.counted)
+	}
+	// same track again: position drift only, no queue growth
+	poll("suno:b", "B Song", 55)
+	if rt.st.index != 1 || rt.st.position != 55 ||
+		len(rt.st.queue) != 2 {
+		t.Fatalf("drift sync: index=%d pos=%v qlen=%d",
+			rt.st.index, rt.st.position, len(rt.st.queue))
+	}
+	// absent track (not in library): inserted after current,
+	// built from advertisement, index on it
+	poll("suno:z", "Z Song", 5)
+	if len(rt.st.queue) != 3 || rt.st.index != 2 ||
+		rt.st.queue[2].ID != "suno:z" ||
+		rt.st.queue[2].Title != "Z Song" ||
+		rt.st.queue[2].DurationMS == nil ||
+		*rt.st.queue[2].DurationMS != 200000 {
+		t.Fatalf("absent insert: index=%d queue=%+v",
+			rt.st.index, rt.st.queue)
+	}
+	// absent but in library: full library track inserted
+	rt.st.library["suno:c"] = player.Track{ID: "suno:c",
+		Title: "C Song", Artist: "oz", AudioURL: "https://x/c.mp3"}
+	poll("suno:c", "C Song", 0)
+	if rt.st.index != 3 || rt.st.queue[3].AudioURL == "" {
+		t.Fatalf("library insert: index=%d queue=%+v",
+			rt.st.index, rt.st.queue)
+	}
+	// back to A (earlier in queue): index wraps to it
+	poll("suno:a", "A Song", 10)
+	if rt.st.index != 0 {
+		t.Fatalf("wrap to earlier track: index=%d", rt.st.index)
+	}
+	// off-air: queue/index untouched
+	rt.handleStationEvent(event{kind: "station", status: 200,
+		station: map[string]any{"phase": "off-air"}})
+	if rt.st.index != 0 || len(rt.st.queue) != 4 {
+		t.Fatalf("off-air touched queue: index=%d qlen=%d",
+			rt.st.index, len(rt.st.queue))
+	}
+	// direct mode: no sync even if a station event arrives
+	rt.st.mode = "direct"
+	poll("suno:b", "B Song", 99)
+	if rt.st.index != 0 {
+		t.Fatalf("direct mode synced: index=%d", rt.st.index)
+	}
+}
