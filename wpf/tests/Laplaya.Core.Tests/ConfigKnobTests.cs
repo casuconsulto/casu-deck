@@ -108,7 +108,7 @@ namespace Laplaya.Core.Tests
             var opts = new Embed343Options
                 { Origin = cfg.Viz343Origin };
             Assert.StartsWith(
-                "https://viz.example:9443/embed/?embed=1",
+                "https://viz.example:9443/embed.html?embed=1",
                 opts.Url());
             Assert.True(Embed343Feed.IsEmbedUrl(
                 "https://viz.example:9443/embed/",

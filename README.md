@@ -197,7 +197,8 @@ la.irc needs a bownser-compatible bouncer api at
 repo's API.md); uploads additionally need the upload-token
 relay at the derived (or configured) mint endpoint. the
 343 visualizer needs an embed host at `[viz343] origin`
-serving `/embed/`; without one, that one mode falls back
+serving `/embed.html` (the file, not the droppable
+`/embed/` rewrite -- oz dec 17 2026); without one, that one mode falls back
 to the browser and everything else works.
 
 ## tests

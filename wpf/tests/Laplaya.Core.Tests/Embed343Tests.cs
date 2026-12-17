@@ -21,7 +21,8 @@ namespace Laplaya.Core.Tests
                 Mouse = "smear",
             }.Url();
             Assert.StartsWith(
-                "https://343.casuconsulto.click/embed/?embed=1", url);
+                "https://343.casuconsulto.click/embed.html?embed=1", url);
+            Assert.DoesNotContain("/embed/?", url);
             Assert.Contains("autovj=0", url);
             Assert.Contains("mouse=smear", url);
             Assert.Contains("reactivity=beat", url);
@@ -162,7 +163,7 @@ namespace Laplaya.Core.Tests
         public void EmbedUrlGate()
         {
             Assert.True(Embed343Feed.IsEmbedUrl(
-                "https://343.casuconsulto.click/embed/?embed=1"));
+                "https://343.casuconsulto.click/embed.html?embed=1"));
             Assert.False(Embed343Feed.IsEmbedUrl(
                 "https://evil.example/embed/"));
             Assert.False(Embed343Feed.IsEmbedUrl(

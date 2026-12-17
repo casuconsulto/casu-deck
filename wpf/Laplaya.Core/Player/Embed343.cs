@@ -78,10 +78,16 @@ namespace Laplaya.Core.Player
         // before any postMessage can arrive (web player rule);
         // later changes go over `set`, never a reload -- the
         // embed's image library is not free to refetch.
+        // embed.html directly, not /embed/ (oz dec 17 2026, same
+        // change as the web player): the pretty path is a
+        // vercel.json rewrite a deploy-set omission dropped --
+        // /embed/ 404s live while embed.html stays 200, and
+        // vercel deploys are fair-use blocked so the rewrite
+        // cannot be restored from here. the file is the contract.
         public string Url()
         {
             var o = Normalized();
-            return o.Origin + "/embed/?embed=1" +
+            return o.Origin + "/embed.html?embed=1" +
                 "&autovj=" + (o.AutoVj ? "1" : "0") +
                 "&mouse=" + Uri.EscapeDataString(o.Mouse) +
                 "&reactivity=" + Uri.EscapeDataString(o.Reactivity) +

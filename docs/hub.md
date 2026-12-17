@@ -263,7 +263,11 @@ built:
 343 embed, built (oz dec 15 2026, "how is hosting the
 blocker? 343.casuconsulto.click? whatever makes sense"):
 hosting was never the blocker -- the embed serves fine
-chrome-less from `343.casuconsulto.click/embed/`; wpf
+chrome-less from `343.casuconsulto.click/embed.html`
+(the file directly since oz dec 17 2026: `/embed/` was a
+vercel.json rewrite a deploy-set omission dropped, 404 live
+while embed.html stayed 200; same change as the web player);
+wpf
 simply had no webview to put it in. the visualizer's 343
 mode now hosts it in-window via webview2 (the one nuget
 package in the build; native loader rides the single-file
