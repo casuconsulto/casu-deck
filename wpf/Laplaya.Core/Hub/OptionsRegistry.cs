@@ -438,6 +438,27 @@ namespace Laplaya.Core.Hub
                 "draft and prompt draft across restarts/" +
                 "updates; off = nothing written or " +
                 "restored. env LAPLAYA_RESTORE_STATE"),
+            I("hub", "update_staging_keep",
+                "update staging keep", "hub", "0", RS,
+                "%TEMP% casu-deck-update-<build> staging " +
+                "dirs the startup sweep retains; 0 = none " +
+                "(rollback is the install dir .bak set), " +
+                "1 keeps newest package. env " +
+                "LAPLAYA_UPDATE_STAGING_KEEP", 0, 10),
+            B("hub", "shell_watchdog", "shell watchdog",
+                "hub", true, DR,
+                "daemon relaunches the shell when its " +
+                "heartbeat goes stale (crash/hang, no " +
+                "tray); clean quit/update exit is never " +
+                "resurrected. env LAPLAYA_SHELL_WATCHDOG"),
+            I("hub", "shell_watchdog_stale_secs",
+                "shell watchdog stale (secs)", "hub",
+                "75", DR,
+                "heartbeat age that reads dead/hung " +
+                "(shell writes ~15s); crash-loop cap 3 " +
+                "relaunches per 10min. env " +
+                "LAPLAYA_SHELL_WATCHDOG_STALE_SECS",
+                15, 3600),
             I("hub", "balloon_secs", "balloon (secs)", "hub",
                 "4", Live, "tray balloon duration", 1, 120),
             I("hub", "balloon_clickable_secs",
