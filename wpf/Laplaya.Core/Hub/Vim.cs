@@ -522,7 +522,7 @@ namespace Laplaya.Core.Hub
                 case "V":
                     if (vline) { Mode=VimMode.Normal;
                         return new VimResult(new EditState(s.Text,ClampNormal(s.Text,s.Caret)),true); }
-                    Mode=VimMode.VisualLine; _visualAnchor=s.Caret;
+                    Mode=VimMode.VisualLine; _visualAnchor=s.Caret; _visualCaret=s.Caret;
                     return new VimResult(VisualLineState(s,s.Caret),true);
                 case "X":
                     { int from=Math.Max(LineStart(s.Text,s.Caret),s.Caret-count);
@@ -733,8 +733,23 @@ namespace Laplaya.Core.Hub
 
         private VimResult VisualOp(EditState s, char op)
         {
-            int from = s.SelStart, to = s.SelEnd;
+            int from = _visualFrom, to = _visualTo;
+            bool wasLine = Mode == VimMode.VisualLine;
             Mode = VimMode.Normal;
+            if (wasLine && (op=='d'||op=='y'||op=='c'))
+            {
+                WriteRegister(s.Text.Substring(from,
+                    Math.Min(to,s.Text.Length)-from), true);
+                if (op=='y') return new VimResult(new EditState(
+                    s.Text, ClampNormal(s.Text,from)), true);
+                PushUndo(s.Text,s.Caret); FinishChange();
+                string text = s.Text.Remove(from,
+                    Math.Min(to,s.Text.Length)-from);
+                var r = new VimResult(new EditState(text,
+                    ClampNormal(text,from)), true);
+                return op=='c' ? EnterInsert(r.State,
+                    LineStart(r.State.Text,r.State.Caret)) : r;
+            }
             return ApplyOp(s, op, from, to);
         }
 
