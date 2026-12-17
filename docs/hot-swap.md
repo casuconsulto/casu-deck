@@ -1,6 +1,8 @@
 # casu-deck update-in-place / hot-swap roadmap
 
-status: spec only, no build go beyond slice 1 trivialities.
+status: slice 1 (state externalization audit + cheap
+gaps) built dec 16 2026, see appendix; tiers 2-4 spec
+only, no build go beyond slice 1 trivialities.
 oz, dec 16 2026 22:41 cst: update-in-place / hot-swap roadmap
 wanted very soon. the tier shape below is tacitus framing
 for that direction, unratified in detail; oz rulings are
@@ -70,9 +72,16 @@ exists; the work is coverage, not mechanism.
   device.
 - theme/token reload joins this tier: palette + font ini edits
   re-render live, no restart (config-ification set 5).
+  slice 1: ini watcher + `[ui] accent`/`font`/
+  `font_emphasis` re-apply live, last-good on invalid
+  accent (appendix). compiled Theme.xaml brushes other
+  than Accent/FontMono/FontEmphasis are not ini tokens
+  yet -- named gap, appendix.
 - window geometry persistence (`[windows] size.<key>`) is
   state-externalization groundwork for every higher tier:
   geometry must live outside the thing being swapped.
+  slice 1: `size.<key>` + `pos.<key>` for singleton
+  surfaces, clamped restore (appendix).
 - acceptance: edit a manifest/theme/geometry value on the
   lenovo, surface changes with focus/scroll/draft intact;
   break it, last good + banner; no process restarts in log.
@@ -227,6 +236,12 @@ restart-shaped update path -- that stays the fallback forever.
    theme reload, tier 1 coverage of one more surface).
    acceptance: inventory in this doc's appendix, checked
    against diagnostics on device.
+   status dec 16 2026: inventory in appendix; geometry +
+   theme/token reload built; tier 1 one-more-surface NOT
+   clean this slice (single-slot prompt manifest service,
+   host wiring in MainWindow) -- named in appendix, next
+   candidate cheatsheet. device check against diagnostics
+   still owed.
 2. **holder extraction:** split daemon holder/brain with the
    current binary as both; handoff protocol + health gate +
    drain, exercised by `hub_reload` before `hub_update`
@@ -261,3 +276,153 @@ restart-shaped update path -- that stays the fallback forever.
   continuously under veto is the current rule; hot-swap makes
   that nearly invisible -- does the veto window still earn
   its 120s, or does it shrink for tier 1/2-only changes?
+
+## appendix: state externalization audit (slice 1, dec 16 2026)
+
+inventory of state that dies on restart today, grounded
+in code at audit time. class = where it must live for a
+swap oz can't feel:
+
+- **snapshot**: serialize + restore is enough (drafts,
+  geometry, selections). loss window = capture cadence.
+- **holder**: must live in the layer that doesn't restart
+  (pending cards, timers, audit append, supervision).
+  snapshot/restore would change semantics (expiry,
+  answerability, exactly-once).
+- **socket**: a live connection/listener; either the
+  holder owns it or the peer must resume/reconnect
+  invisibly.
+- **registration**: an OS registration re-claimed by the
+  new generation; gap measured, order matters.
+
+"today" = what actually happens on shell/daemon restart
+now. durable-already rows are included where a swap tier
+must not regress them.
+
+### shell (wpf process)
+
+| state | class | today | code |
+|---|---|---|---|
+| single-instance mutex + intent pipe | registration | dies; second launch forwards intent then exits; gap = intents dropped while no listener | `wpf/App.xaml.cs` OnStartup/PipeServerLoopAsync |
+| global hotkeys (RegisterHotKey ids) | registration | dies; re-registered at startup, failures surfaced | `wpf/Services/Hub/HotkeyManager.cs`, shell-state hotkey counts `wpf/Laplaya.Core/Hub/ShellState.cs` |
+| double-alt LL keyboard hook + detector state (last alt ts) | registration + snapshot | hook dies; detector state resets, a straddling double-tap is lost | `HotkeyManager.cs`, `wpf/Laplaya.Core/Hub/DoubleTap.cs` |
+| tray icon + pending-approvals badge/tooltip | registration | icon dies/recreated; badge recomputed from daemon status poll | `wpf/Services/Hub/TrayService.cs` |
+| appbar reservation | registration | released on hide/exit, re-claimed on show; desktop reflows in the gap | `wpf/Services/Hub/AppBarService.cs` |
+| bar anchor/visibility, queue open + filter | snapshot | ui snapshot (bar_visible, queue_open/filter), restored at launch | `wpf/Laplaya.Core/Hub/UiSnapshot.cs`, `wpf/MainWindow.Restore.cs` |
+| open-window set + geometry (search/library/pond/eq/viz/cheatsheet/options/logs/approvals/audit/prompt/irc) | snapshot | ui snapshot, clamped restore; only windows open at capture | `MainWindow.Restore.cs` CaptureUiSnapshot/ApplyGeometry |
+| singleton window geometry when closed / first open | snapshot | **slice 1: ini `[windows] size.<key>`+`pos.<key>`** (search/library/pond/eq/cheatsheet/options/logs/approvals/audit), clamped; snapshot overrides when both exist | `wpf/Laplaya.Core/Hub/WindowGeometry.cs`, `wpf/Hub/WindowPin.cs` |
+| per-window pin/topmost | snapshot | ini `[windows] topmost.<key>`, durable | `WindowPin.cs` |
+| z-order / focus / active window | snapshot | not captured; restore order is fixed code order, focus goes to bar/intent | `MainWindow.Restore.cs` (absence) |
+| prompt draft + selection + open | snapshot | ui snapshot + manifest state store seed | `UiSnapshot.cs` PromptSnapshot, `MainWindow.Restore.cs` SeedPromptDraft |
+| manifest slot: current manifest, generation, last error, per-object state (text/selection/scroll/focus by id) | snapshot | in-memory slot; restart reloads from file/embedded, object state lost except prompt draft via snapshot | `wpf/Services/Hub/ManifestService.cs`, `wpf/Laplaya.Core/Hub/Manifest.cs` ManifestSlot/ManifestStateStore |
+| manifest file watcher | registration | dies; re-created at startup, edits during gap picked up by initial load | `ManifestService.cs` StartWatching |
+| command registry (code + manifest-generated) | snapshot | rebuilt from code + manifest at startup; deterministic | `wpf/Laplaya.Core/Hub/CommandRegistry.cs` |
+| resolved keybinds | snapshot | rebuilt from ini `[keybinds]` at startup | `wpf/Laplaya.Core/Keybinds.cs` |
+| ini config (Current) + accent/font tokens | snapshot | **slice 1: ini watched, external edit reloads Current + re-applies `[ui] accent`/`font`/`font_emphasis` live, last-good on invalid accent**; startup-cached values (anchor, appbar, poll ms, hotkey binds) still restart-only | `wpf/Services/IniStore.cs`, `wpf/App.xaml.cs`, core `ThemeTokens` |
+| eq state | snapshot | ini `[audio] eq_json`, durable; daemon copy via protocol | `wpf/Services/AppServices.cs` Eq, `wpf/Player/EqWindow.xaml.cs` |
+| volume/shuffle/repeat/mute/playing local-override gates, flash text, status snapshot | snapshot | in-memory gates die; daemon status re-poll is truth, brief stale paint possible | `wpf/MainWindow.xaml.cs` fields, `wpf/Laplaya.Core/Player/StatusGate.cs`/`VolumeGate.cs` |
+| daemon child process handle + respawn backoff + expect-exit | holder | shell respawns daemon; backoff resets on shell restart (crash-loop protection weakens across shell swaps) | `wpf/Services/DaemonService.cs`, `wpf/Laplaya.Core/Hub/RespawnBackoff.cs` |
+| update staging + busy flag + veto/approval in flight | holder | staged files in temp survive; in-flight check/apply state dies, rollback = old build kept | `wpf/Services/Hub/UpdateService.cs` |
+| screenshot watchers + queue + paused flag + backfill plan | registration + snapshot | watchers die/re-created; queue/mirror/token files durable, paused flag + backfill plan in-memory (pause lost on restart) | `wpf/Services/Hub/ScreenshotService.cs` |
+| library cache (shell copy) | snapshot | in-memory; reload from daemon/api, data-cache.json on daemon side | `wpf/Services/Player/LibraryService.cs` |
+| analysis poller (viz/eq spectrum) | socket | polling loop dies; frames are ephemeral, restart resumes | `wpf/Services/Player/AnalysisPoller.cs` |
+| shell-state file (pid/build/hotkeys) | snapshot | durable file, rewritten startup + ~60s; stale between death and next boot, diagnostics must age-check it | `ShellState.cs`, `MainWindow.xaml.cs` WriteShellState |
+| dialogue cards / approvals queue / audit / agent views (shell rendering) | holder (daemon-owned) | shell windows die; daemon re-presents pending from status, shell re-renders. card-local state (typed other-text, pause interaction) is shell-only and dies | `wpf/MainWindow.Dialogues.cs`, `wpf/Hub/DialogueWindow.xaml.cs`, `ApprovalsWindow.xaml.cs`, `ViewWindow.xaml.cs` |
+| toasts (click routing, expiry) | snapshot | transient by design; pending approvals re-surface via queue/badge, toast click target dies with shell | `wpf/Laplaya.Core/Hub/ToastRouter.cs`, `wpf/Services/Hub/ToastWindow.cs` |
+| palette query/selection | snapshot | transient, deliberately not restored | `wpf/Hub/PaletteWindow.xaml.cs`, `MainWindow.Restore.cs` header |
+
+### daemon (go process)
+
+| state | class | today | code |
+|---|---|---|---|
+| local protocol listener (127.0.0.1:control_port) | socket | dies; shell/casu-mcp get refused connections until new daemon binds; single-writer is port+lock file, not held across swap | `go/internal/daemon/daemon.go` Run/ServeLocal, daemonLockPath |
+| playback state: queue/index/playing/stopped/volume/muted/shuffle/repeat/position/duration/listened/counted/queue name | snapshot | playback snapshot file, debounced + flush on shutdown; position continuous only to last write | `go/internal/daemon/restore.go`, `daemon.go` state |
+| audio decks/mixer: two deck streams, crossfade in flight (activeDeck/fadeOut/fading), eq chain, pending seek, buffering | holder (or snapshot-degraded) | dies; restart reopens track at snapshot position, crossfade/buffer lost, music gaps. no-gap requires holder-owned audio (open question) | `go/internal/audio/audio.go` Mixer/Stream, `daemon.go` state |
+| track stream http/cache reader in flight | socket | dies; cache file partial, reopen resumes from cache/network | `go/internal/daemon/stream.go` |
+| pending dialogues/approvals: held cmd+args, policy, expiry deadline, paused remainder, phone hash, bus hash/scheduled answer | holder | **in-memory only: daemon restart drops pending cards**; audit jsonl records they existed, answerability does not survive. tier 3 holder's core job | `go/internal/daemon/dialogue.go` pendingDialogue/holdApproval/expireDialogues |
+| hub actions awaiting wpf (approved lifecycle actions) | holder | in-memory; restart drops queued actions | `dialogue.go` hubAction/queueHubAction/expireHubActions |
+| agent views (presented panels, blocks, expiry) | holder | in-memory; restart drops views, agent must re-present | `dialogue.go` agentView/presentView/expireViews |
+| audit tail (in-memory) + audit jsonl | holder | jsonl durable append; tail reloaded at boot. append must stay single-writer across brain swap | `dialogue.go` audit/loadAuditTail |
+| card bus client: surface registration, token, cached cards, poll loop | socket + registration | token file durable; registration/poll die, re-register on boot; bus-side card state survives server-side | `go/internal/daemon/bus.go` |
+| phone relay cards (parked hash, resolved posts) | holder | hash pinned in pendingDialogue memory; restart orphans phone card | `go/internal/daemon/phone.go` |
+| approval policy evaluation state | snapshot | derived from ini `[approval]` + cmd class each time; no durable state to lose | `go/internal/daemon/policy.go`, `presentation.go` |
+| library map + data-cache.json | snapshot | cache file durable; in-memory map rebuilt | `daemon.go` LoadLibrary/libraryCachePath |
+| status file + statusSeq/queueVersion/bootID epochs | snapshot | status json durable-ish (rewritten ~1/s); seq/version reset per boot, boot_id names the epoch so clients can tell | `daemon.go` writeStatus/statusSnapshot |
+| boot record + history + verdict | snapshot | durable files; previous-boot verdict computed at startup | `go/internal/daemon/lifecycle.go` |
+| config snapshot (atomic config pointer) + ini | snapshot | ini durable; reload-config re-reads; in-flight cmds use the snapshot they started with | `daemon.go` runtime.snap/publishSnap, `go/internal/config/config.go` |
+| event/cmd channels, poll loops (health/library/heartbeat/playcount), in-flight api calls | socket | die; in-flight result posts can be lost (logged, never block card/playback today) | `daemon.go` runtime/pollLoop, `dialogue.go` postResult |
+| idle detection, log throttle state | snapshot | resets; cosmetic | `go/internal/daemon/idle_windows.go`, `logthrottle.go` |
+
+### modules (la.playa / la.irc / la.toys surfaces in shell)
+
+| state | class | today | code |
+|---|---|---|---|
+| la.irc ws connection + session token + last seq | socket | dies with shell; reconnect + hello/resync, token re-minted/stored per ini; messages during gap come from backlog prefetch | `wpf/Services/Hub/BouncerClient.cs` |
+| la.irc conversations/messages/users/unread/markers/pending sends | snapshot | in-memory IrcState; rebuilt from bouncer hello/backlog, unread recomputed; pending (unacked) sends die | `wpf/Laplaya.Core/Hub/Irc.cs` IrcState |
+| la.irc selection + composer draft + pop-out + open | snapshot | ui snapshot (selection/draft/popout/open) | `UiSnapshot.cs` IrcSnapshot, `MainWindow.Restore.cs` |
+| la.irc composer history (sent lines), kill ring, reverse-search state | snapshot | in-memory readline state; **history dies on restart** (draft survives, history doesn't) -- cheap-gap candidate, not slice 1 | `wpf/Laplaya.Core/Hub/Readline.cs`, `wpf/Hub/IrcWindow.Composer.cs` |
+| la.irc layout doc + collapse set | snapshot | layout doc server-owned (daemon /state/layout) + ini `layout.json` cache + `layout_collapsed.json`; durable | `wpf/Hub/IrcWindow.Layout.cs`, `wpf/Laplaya.Core/Hub/IrcLayout.cs` |
+| la.irc prefs (notify, ansi inline, describe images, staged uploads, search state, scroll stick) | snapshot | prefs in ini `[bouncer]` durable; staged/search/scroll in-memory, die | `wpf/Hub/IrcWindow.xaml.cs` fields |
+| la.irc notify coalescer + hello watermark | snapshot | resets; possible re-toast or missed coalesce across restart | `wpf/Laplaya.Core/Hub/IrcNotify.cs`, `IrcWindow.xaml.cs` |
+| la.playa queue panel/search query/library tab | snapshot | ui snapshot (queue filter, search query, library playlists tab) | `UiSnapshot.cs` |
+| la.playa viz windows per mode + viz343 options + spectrum mode | snapshot | viz open set+geometry in snapshot (`viz:<mode>`); options/spectrum ini durable; per-mode geometry not ini-persisted (shared `visualizer` pin key, fullscreen resize would poison it) | `MainWindow.Restore.cs`, `wpf/Player/VisualizerWindow.xaml.cs` |
+| la.playa pond/eq/search/library window-local state beyond snapshot fields (scroll, selection, slider drag) | snapshot | dies; windows reopen at snapshot geometry with fresh content | `wpf/Player/*.xaml.cs` |
+| prompt dispatch in flight + outbox | holder | outbox file durable, never auto-resend; in-flight dispatch result dies with shell | `wpf/Services/Hub/PromptDispatchService.cs` |
+| screenshots window selection/scroll | snapshot | dies; service queue durable (above) | `wpf/Hub/ScreenshotsWindow.cs` |
+
+### slice 1 cheap gaps: closed
+
+- **window geometry**: ini `[windows] size.<key>` +
+  `pos.<key>` for search/library/pond/eq/cheatsheet/
+  options/logs/approvals/audit. applied synchronously at
+  WindowPin.Attach (before Show, no center-then-jump),
+  clamped to work area + window min/max (core
+  `WindowGeometry.Clamp`), saved debounced 750ms on
+  move/resize + on Closing, maximized/minimized save
+  RestoreBounds. ui snapshot still wins for windows open
+  at capture. excluded by name: bar (anchor/appbar),
+  palette/prompt (transient; prompt rides snapshot),
+  dialogue/view/ansi (multi-instance, one key would stack
+  them), irc (slide-out placement + snapshot pop-out),
+  visualizer (shared key across modes + fullscreen),
+  screenshots (no WindowPin attach site yet).
+- **theme/token ini reload**: IniStore watches the ini
+  (400ms debounce, quiet reload, own writes no-op);
+  App re-applies `[ui] accent` (core `ThemeTokens`:
+  valid+changed only, invalid/removed keeps last good)
+  and `[ui] font`/`font_emphasis` live. other ini values
+  adopt into Ini.Current for dynamic readers.
+
+### slice 1 cheap gaps: named, not closed
+
+- **tier 1 one more manifest surface**: not clean this
+  slice. ManifestService is single-slot and prompt-shaped
+  (bundled `hub-prompt.manifest.json`, identity-pinned
+  slot, registry generated from that one manifest) and
+  the host wiring lives in MainWindow; a second surface
+  needs multi-slot service + host work, not a manifest
+  file drop. next candidate: cheatsheet (static-ish,
+  changes often, compiled fallback trivial) -- then
+  palette/approvals/options/logs per tier 1 order.
+- **compiled theme brushes as ini tokens**: Theme.xaml
+  Bg/Panel/Ink/Muted/Pink/Line etc. are compiled
+  resources; only Accent + FontMono/FontEmphasis are
+  runtime-swapped. tokenizing the rest is themes.md
+  territory, not a slice-1 triviality.
+- **startup-cached ini values** (anchor/appbar/strip,
+  ui_poll_ms, keybinds, manifest_dir): adopted into
+  Current on watcher reload but not re-applied live;
+  each needs its own re-apply path (rebind exists for
+  keybinds via options; anchor/appbar via ApplyAnchor/
+  ApplyAppbar) -- wire on demand, not blanket.
+- **irc composer history persistence**: snapshot-class,
+  cheap, but history file format + privacy call (sent
+  lines on disk) is oz's; not smuggled into slice 1.
+- **screenshots window pin/geometry**: no WindowPin
+  attach site; adding one is a one-liner in
+  MainWindow.Screenshots.cs when that file is not
+  mid-edit by another slice.
+- **device check owed**: inventory checked against
+  diagnostics on the lenovo (geometry first-open landing,
+  accent/font ini edit live, no restart in log) -- ci +
+  core tests are the proof until then.

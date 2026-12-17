@@ -142,6 +142,65 @@ namespace LaplayaWpf
                 _main = new MainWindow(_services);
                 await _main.InitializeAsync().ConfigureAwait(true);
                 _main.Show();
+                // theme/token live reload (hot-swap slice
+                // 1): an external ini edit re-applies the
+                // [ui] accent + font tokens without a
+                // restart; invalid/removed accent keeps
+                // last good (core ThemeTokens decides,
+                // MainWindow owns the DynamicResource
+                // brush/font swaps)
+                var lastAccent = _services.Config.Accent;
+                var lastFont = _services.Config.UiFont;
+                var lastFontEmphasis =
+                    _services.Config.UiFontEmphasis;
+                _services.Ini.ConfigExternallyReloaded +=
+                    cfg =>
+                    {
+                        var accent = Laplaya.Core.Hub
+                            .ThemeTokens.AccentToApply(
+                                lastAccent, cfg.Accent);
+                        bool fontsChanged =
+                            cfg.UiFont != lastFont ||
+                            cfg.UiFontEmphasis !=
+                                lastFontEmphasis;
+                        if (accent == null && !fontsChanged)
+                            return;
+                        Dispatcher.BeginInvoke(new Action(
+                            () =>
+                            {
+                                try
+                                {
+                                    if (accent != null)
+                                    {
+                                        _main?.ApplyAccent(
+                                            accent);
+                                        lastAccent = accent;
+                                        _services?.Log.Write(
+                                            "accent live-" +
+                                            "reloaded from " +
+                                            "ini: " + accent);
+                                    }
+                                    if (fontsChanged)
+                                    {
+                                        _main?.ApplyFonts(
+                                            cfg.UiFont,
+                                            cfg.UiFontEmphasis);
+                                        lastFont = cfg.UiFont;
+                                        lastFontEmphasis =
+                                            cfg.UiFontEmphasis;
+                                        _services?.Log.Write(
+                                            "fonts live-" +
+                                            "reloaded from ini");
+                                    }
+                                }
+                                catch (Exception ex)
+                                {
+                                    _services?.Log.Error(
+                                        "theme token live " +
+                                        "reload", ex);
+                                }
+                            }));
+                    };
                 _main.HandleIntent(intent);
                 // ui state restore (oz dec 16 2026 21:32
                 // cst): reopen what was open before the

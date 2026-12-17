@@ -63,15 +63,154 @@ namespace LaplayaWpf.Windows
             };
             Entries[window] = entry;
             window.Topmost = defaultPinned;
+            entry.Geometry = ini != null && showButton &&
+                WindowGeometry.ShouldPersist(key);
+            if (entry.Geometry)
+            {
+                // apply before Show so first open lands in
+                // place, not center-then-jump; cached ini
+                // section, no io on the ui thread
+                ApplySavedGeometry(window, entry);
+                window.SizeChanged += (_, _) =>
+                    ScheduleGeometrySave(window, entry);
+                window.LocationChanged += (_, _) =>
+                    ScheduleGeometrySave(window, entry);
+                window.Closing += (_, _) =>
+                    SaveGeometry(window, entry);
+            }
             if (showButton)
                 window.Loaded += (_, _) => InjectButton(window,
                     entry);
             window.Closed += (_, _) =>
+            {
+                entry.SaveTimer?.Stop();
                 Entries.Remove(window);
+            };
             if (ini != null && showButton)
             {
                 _ = LoadAsync(window, entry, defaultPinned);
             }
+        }
+
+        private static void ApplySavedGeometry(
+            Window window, Entry entry)
+        {
+            try
+            {
+                var values = entry.Ini!
+                    .SectionValuesCached("windows");
+                values.TryGetValue("size." + entry.Key,
+                    out var sizeRaw);
+                values.TryGetValue("pos." + entry.Key,
+                    out var posRaw);
+                var geom = WindowGeometry.Parse(
+                    sizeRaw, posRaw);
+                if (geom.IsEmpty) return;
+                var work = SystemParameters.WorkArea;
+                var clamped = WindowGeometry.Clamp(geom,
+                    work.Left, work.Top,
+                    work.Width, work.Height,
+                    window.MinWidth, window.MinHeight,
+                    window.MaxWidth, window.MaxHeight,
+                    window.Width, window.Height);
+                if (clamped.HasSize)
+                {
+                    window.Width = clamped.Width!.Value;
+                    window.Height = clamped.Height!.Value;
+                }
+                if (clamped.HasPos)
+                {
+                    window.WindowStartupLocation =
+                        WindowStartupLocation.Manual;
+                    window.Left = clamped.Left!.Value;
+                    window.Top = clamped.Top!.Value;
+                }
+                entry.LastSavedGeometry =
+                    GeometrySignature(window);
+            }
+            catch { /* xaml geometry stands */ }
+        }
+
+        private static string GeometrySignature(
+            Window window)
+        {
+            var (left, top, width, height) =
+                NormalBounds(window);
+            if (width <= 0 || height <= 0) return "";
+            return WindowGeometry.FormatSize(width, height) +
+                "@" + WindowGeometry.FormatPos(left, top);
+        }
+
+        // windowed bounds: maximized/minimized geometry is
+        // the screen/taskbar slot, not where oz left the
+        // window; RestoreBounds is the windowed truth
+        private static (double Left, double Top,
+            double Width, double Height) NormalBounds(
+            Window window)
+        {
+            if (window.WindowState != WindowState.Normal)
+            {
+                var b = window.RestoreBounds;
+                return (b.Left, b.Top, b.Width, b.Height);
+            }
+            return (window.Left, window.Top,
+                window.Width, window.Height);
+        }
+
+        private static void ScheduleGeometrySave(
+            Window window, Entry entry)
+        {
+            // drag/resize fires continuously; write once
+            // the geometry settles
+            entry.SaveTimer ??= new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(750),
+            };
+            entry.SaveTimer.Stop();
+            entry.SaveTimer.Tick -= OnSaveTimerTick;
+            entry.SaveTimer.Tick += OnSaveTimerTick;
+            entry.SaveTimer.Tag = (window, entry);
+            entry.SaveTimer.Start();
+        }
+
+        private static void OnSaveTimerTick(
+            object? sender, EventArgs e)
+        {
+            if (sender is DispatcherTimer timer &&
+                timer.Tag is ValueTuple<Window, Entry> pair)
+            {
+                timer.Stop();
+                SaveGeometry(pair.Item1, pair.Item2);
+            }
+        }
+
+        private static void SaveGeometry(Window window,
+            Entry entry)
+        {
+            if (entry.Ini == null) return;
+            var (left, top, width, height) =
+                NormalBounds(window);
+            if (double.IsNaN(left) || double.IsNaN(top) ||
+                double.IsNaN(width) ||
+                double.IsNaN(height) ||
+                width <= 0 || height <= 0)
+                return;
+            var signature = WindowGeometry.FormatSize(
+                    width, height) + "@" +
+                WindowGeometry.FormatPos(left, top);
+            if (signature == entry.LastSavedGeometry)
+                return;
+            entry.LastSavedGeometry = signature;
+            _ = entry.Ini.SetManyAsync(
+                new (string, string, string?)[]
+                {
+                    ("windows", "size." + entry.Key,
+                        WindowGeometry.FormatSize(
+                            width, height)),
+                    ("windows", "pos." + entry.Key,
+                        WindowGeometry.FormatPos(
+                            left, top)),
+                });
         }
 
         private static async System.Threading.Tasks.Task
