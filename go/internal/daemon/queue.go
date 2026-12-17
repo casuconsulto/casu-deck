@@ -532,6 +532,29 @@ func (rt *runtime) applyQueue(c Cmd, a map[string]any) (map[string]any, bool) {
 // each downloaded artist (youtube/soundcloud/suno artists),
 // plus all. ids are sys:... and resolve locally, no api round
 // trip; api mirrors them in _system-playlists.js.
+//
+// dedupe (oz dec 16, 2026): byArtist takes every source and a
+// soundcloud artist IS its account slug, so "eraser_pp4l" and
+// "soundcloud · eraser_pp4l" listed the same tracks twice
+// (34 pairs, plus sys:suno == sys:artist:ozmos). listing keeps
+// the first playlist per identical track set; suppressed ids
+// still resolve in findSystemPlaylist.
+
+// oz's own soundcloud accounts (oz dec 16, 2026): nov 27 sweep
+// 27 + err0r500 + its-yung-toast (seed strays). pond-added
+// soundcloud is other folks. mirrors _system-playlists.js.
+var scMine = map[string]bool{}
+func init() {
+	for _, name := range strings.Fields(
+		"an-kal-x-bad beware-the-microcosm di-sin-terr0r dj-ongakuma " +
+		"doxcat dustemane err0r500 fleye-skeye frumdust its-yung-toast " +
+		"killa-vanilla kybalious legion-pb lofi-blowfly m-avrelivs m0ct " +
+		"magick-johnson noko-sageru oof-x-uwu our-lady-of-beats ozmos-dg " +
+		"ozshaman oztex ozzmotik re-percent-sign syzygy-antithesis " +
+		"trxsmxgistus user-419089251 wachteck") {
+		scMine[name] = true
+	}
+}
 
 type systemPlaylist struct {
 	ID     string
@@ -539,10 +562,11 @@ type systemPlaylist struct {
 	Tracks []player.Track
 }
 
-func systemPlaylists(library map[string]player.Track) []systemPlaylist {
+func allSystemPlaylists(library map[string]player.Track) []systemPlaylist {
 	byArtist := map[string][]player.Track{}
 	bySC := map[string][]player.Track{}
 	var all, suno, legacy, published, yin, stems []player.Track
+	var scMineTracks, scOtherTracks []player.Track
 	for _, t := range library {
 		all = append(all, t)
 		if t.Artist != "" {
@@ -558,6 +582,11 @@ func systemPlaylists(library map[string]player.Track) []systemPlaylist {
 			}
 		case "soundcloud":
 			bySC[t.Artist] = append(bySC[t.Artist], t)
+			if scMine[t.Artist] {
+				scMineTracks = append(scMineTracks, t)
+			} else {
+				scOtherTracks = append(scOtherTracks, t)
+			}
 		case "yung-innanet":
 			yin = append(yin, t)
 		case "stems":
@@ -591,6 +620,8 @@ func systemPlaylists(library map[string]player.Track) []systemPlaylist {
 	add("sys:suno-published", "suno published", published)
 	add("sys:yung-innanet", "yung innanet", yin)
 	add("sys:stems", "yung innanet instrumental stems", stems)
+	add("sys:sc-mine", "soundcloud · mine", scMineTracks)
+	add("sys:sc-others", "soundcloud · other folks", scOtherTracks)
 	scNames := make([]string, 0, len(bySC))
 	for name := range bySC {
 		scNames = append(scNames, name)
@@ -610,8 +641,29 @@ func systemPlaylists(library map[string]player.Track) []systemPlaylist {
 	return out
 }
 
+// listing view: one playlist per identical track set.
+func systemPlaylists(library map[string]player.Track) []systemPlaylist {
+	seen := map[string]bool{}
+	out := []systemPlaylist{}
+	for _, sp := range allSystemPlaylists(library) {
+		ids := make([]string, len(sp.Tracks))
+		for i, t := range sp.Tracks {
+			ids[i] = t.ID
+		}
+		sort.Strings(ids)
+		key := strings.Join(ids, "\x00")
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, sp)
+	}
+	return out
+}
+
 func findSystemPlaylist(library map[string]player.Track, id string) *systemPlaylist {
-	for _, sp := range systemPlaylists(library) {
+	// aliases included: a deduped-away id still resolves.
+	for _, sp := range allSystemPlaylists(library) {
 		if sp.ID == id {
 			found := sp
 			return &found

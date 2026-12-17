@@ -31,7 +31,7 @@ request: `{"cmd": "<verb>", "args": { ... }}`
 | queue-move | `{"from": n, "to": n}` | index stays glued to playing track |
 | queue-play / play-index | `{"index": n}` | |
 | queue-build | `{"source":"all\|artist\|search","query":s,"shuffle":bool,"limit":n,"play":bool}` | build queue from library |
-| system-playlists / playlist-list | | pregenerated: sys:all, sys:suno, sys:suno-legacy, sys:suno-published, sys:sc:<slug>, sys:yung-innanet, sys:stems, sys:artist:<name> |
+| system-playlists / playlist-list | | pregenerated: sys:all, sys:suno, sys:suno-legacy, sys:suno-published, sys:sc-mine, sys:sc-others, sys:sc:<slug>, sys:yung-innanet, sys:stems, sys:artist:<name>; identical track sets list once (source grouping wins, e.g. sys:sc:eraser_pp4l over sys:artist:eraser_pp4l) but suppressed ids still resolve in playlist-load |
 | playlist-load | `{"playlist_id": id, "shuffle": bool, "play": bool, "append": bool, "next": bool}` | api playlist, or sys:... resolved locally; append queues instead of replacing (next = right after current) |
 | playlist-save | `{"name": s}` | save current queue as api playlist (async) |
 | m3u-load | `{"path": s, "shuffle": bool, "play": bool}` | local .m3u/.m3u8, urls or local files |
