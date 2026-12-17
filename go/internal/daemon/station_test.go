@@ -131,11 +131,13 @@ func TestStationSwitchComplete(t *testing.T) {
 func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 	rt := stationRuntime(t)
 	var got []string
+	var bodies []map[string]any
 	rt.stationPoster = func(body map[string]any) (int, map[string]any, error) {
 		nextID, _ := body["next_track_id"].(string)
 		nextTitle, _ := body["next_title"].(string)
 		got = append(got, body["action"].(string)+"|"+
 			nextID+"|"+nextTitle)
+		bodies = append(bodies, body)
 		return 202, map[string]any{"ok": true}, nil
 	}
 	rt.stationFetcher = func() (int, map[string]any, error) {
@@ -143,18 +145,28 @@ func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 			"current": map[string]any{"track_id": "suno:a",
 				"title": "A Song", "artist": "oz", "is_playing": true}}, nil
 	}
-	rt.setStationMode("stream") // polls radio.json via the stub
+	rt.setStationMode("stream") // queue-sync + polls radio.json
 	applyNextEvent(t, rt)
 	if rt.st.station == nil || rt.st.station.Current == nil {
 		t.Fatal("station state not applied")
+	}
+	// entering stream: server adopts local queue first
+	if len(got) != 1 || got[0] != "queue-sync||" ||
+		queueBodyIDs(t, bodies[0]) != "suno:a,suno:b" ||
+		bodies[0]["queue_index"] != 0 {
+		t.Fatalf("entering queue-sync: %v %v", got, bodies)
 	}
 
 	// next: intent out, local index/queue untouched, display
 	// still on A until radio.json advertises the switch
 	rt.applyCmd(Cmd{Cmd: "next"})
 	applyNextEvent(t, rt) // intent ack
-	if len(got) != 1 || got[0] != "next|suno:b|B Song" {
+	if len(got) != 2 || got[1] != "next|suno:b|B Song" {
 		t.Fatalf("intent: %v", got)
+	}
+	if queueBodyIDs(t, bodies[1]) != "suno:a,suno:b" ||
+		bodies[1]["queue_index"] != 1 {
+		t.Fatalf("next queue state: %v", bodies[1])
 	}
 	if rt.st.index != 0 || !rt.st.stationAudio {
 		t.Fatalf("local skip / no radio deck: index=%d audio=%v",
@@ -185,7 +197,7 @@ func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 			snap["title"], stMap)
 	}
 	rt.applyCmd(Cmd{Cmd: "next"})
-	if len(got) != 1 {
+	if len(got) != 2 {
 		t.Fatalf("skip during announce must not send: %v", got)
 	}
 
@@ -218,7 +230,7 @@ func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 	rt.st.playing = false // paused locally
 	rt.applyCmd(Cmd{Cmd: "queue-play",
 		Args: json.RawMessage(`{"index":1}`)})
-	if len(got) != 2 || got[1] != "play-track|suno:a|A Song" {
+	if len(got) != 3 || got[2] != "play-track|suno:a|A Song" {
 		t.Fatalf("current queue-play must not intent: %v", got)
 	}
 	if !rt.st.playing {
@@ -230,8 +242,12 @@ func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 	rt.applyCmd(Cmd{Cmd: "queue-play",
 		Args: json.RawMessage(`{"index":2}`)})
 	applyNextEvent(t, rt)
-	if len(got) != 3 || got[2] != "play-track|suno:c|C Song" {
+	if len(got) != 4 || got[3] != "play-track|suno:c|C Song" {
 		t.Fatalf("non-current queue-play intent: %v", got)
+	}
+	if bodies[2]["queue_index"] != 0 || bodies[3]["queue_index"] != 2 {
+		t.Fatalf("play-track queue_index: %v %v",
+			bodies[2]["queue_index"], bodies[3]["queue_index"])
 	}
 	if rt.st.index != 0 {
 		t.Fatal("queue-play moved local index in stream mode")
@@ -494,5 +510,180 @@ func TestStationQueueTailMirror(t *testing.T) {
 		"current": tr("suno:h2", "h2")})
 	if len(rt.st.queue) != 7 {
 		t.Fatalf("unknown queue truncated: %s", ids())
+	}
+}
+
+// queueBodyIDs: queue_tracks track_ids joined, for body-shape
+// assertions. fails the test when the field is absent/not a
+// list (explicitly-empty must still be present).
+func queueBodyIDs(t *testing.T, body map[string]any) string {
+	t.Helper()
+	raw, ok := body["queue_tracks"].([]any)
+	if !ok {
+		t.Fatalf("queue_tracks missing/not a list: %v", body)
+	}
+	ids := []string{}
+	for _, v := range raw {
+		m, _ := v.(map[string]any)
+		id, _ := m["track_id"].(string)
+		if _, has := m["duration_s"]; !has {
+			t.Fatalf("queue_tracks entry lacks duration_s: %v", m)
+		}
+		ids = append(ids, id)
+	}
+	return strings.Join(ids, ",")
+}
+
+// queue preservation regressions (oz dec 17): local
+// [A B C D] index 0, station current A with empty queue +
+// advertised next B keeps the whole queue; station queue [X]
+// builds up to [A X B C D] and repeated polls are idempotent.
+func TestStationQueuePreserveRegressions(t *testing.T) {
+	rt := stationRuntime(t) // [A B] index 0
+	rt.st.mode = "stream"
+	for _, id := range []string{"suno:c", "suno:d"} {
+		rt.st.queue = append(rt.st.queue,
+			player.Track{ID: id, Title: id, Artist: "oz"})
+	}
+	ids := func() string {
+		out := []string{}
+		for _, tr := range rt.st.queue {
+			out = append(out, tr.ID)
+		}
+		return strings.Join(out, ",")
+	}
+	tr := func(id string) map[string]any {
+		return map[string]any{"track_id": id, "title": id,
+			"artist": "oz", "is_playing": true}
+	}
+	ev := func(m map[string]any) {
+		rt.handleStationEvent(event{kind: "station", status: 200,
+			station: m})
+	}
+	ev(map[string]any{"phase": "playing", "current": tr("suno:a"),
+		"next": tr("suno:b"), "queue": []any{}})
+	if ids() != "suno:a,suno:b,suno:c,suno:d" || rt.st.index != 0 {
+		t.Fatalf("empty queue + next B cleared queue: %s index=%d",
+			ids(), rt.st.index)
+	}
+	ev(map[string]any{"phase": "playing", "current": tr("suno:a"),
+		"queue": []any{tr("suno:x")}})
+	if ids() != "suno:a,suno:x,suno:b,suno:c,suno:d" {
+		t.Fatalf("station queue [X] merge: %s", ids())
+	}
+	ev(map[string]any{"phase": "playing", "current": tr("suno:a"),
+		"queue": []any{tr("suno:x")}})
+	if ids() != "suno:a,suno:x,suno:b,suno:c,suno:d" {
+		t.Fatalf("repeated poll not idempotent: %s", ids())
+	}
+}
+
+// intent body shapes (oz dec 17): every transport/edit intent
+// carries flat queue_tracks (full local queue after the
+// edit/jump) + queue_index (target/current position).
+func TestStationIntentQueueBodies(t *testing.T) {
+	rt := stationRuntime(t) // [A B] index 0
+	rt.st.queue = append(rt.st.queue,
+		player.Track{ID: "suno:c", Title: "C Song", Artist: "oz"})
+	rt.st.library["suno:c"] = rt.st.queue[2]
+	rt.st.index = 1
+	rt.st.mode = "stream"
+	var bodies []map[string]any
+	rt.stationPoster = func(body map[string]any) (int, map[string]any, error) {
+		bodies = append(bodies, body)
+		return 202, map[string]any{"ok": true}, nil
+	}
+	rt.stationFetcher = func() (int, map[string]any, error) {
+		return 200, map[string]any{"phase": "off-air"}, nil
+	}
+	send := func(cmd, args string) map[string]any {
+		t.Helper()
+		before := len(bodies)
+		c := Cmd{Cmd: cmd}
+		if args != "" {
+			c.Args = json.RawMessage(args)
+		}
+		rt.applyCmd(c)
+		applyNextEvent(t, rt)
+		if len(bodies) != before+1 {
+			t.Fatalf("%s: %d intents sent", cmd, len(bodies)-before)
+		}
+		return bodies[len(bodies)-1]
+	}
+	check := func(what string, body map[string]any,
+		action, ids string, index int) {
+		t.Helper()
+		if body["action"] != action ||
+			queueBodyIDs(t, body) != ids ||
+			body["queue_index"] != index {
+			t.Fatalf("%s: action=%v tracks=%s index=%v, want %s %s %d",
+				what, body["action"], queueBodyIDs(t, body),
+				body["queue_index"], action, ids, index)
+		}
+	}
+	// next from index 1 targets C at 2; local index unmoved
+	check("next", send("next", ""), "next",
+		"suno:a,suno:b,suno:c", 2)
+	// prev targets A at 0
+	check("prev", send("prev", ""), "prev",
+		"suno:a,suno:b,suno:c", 0)
+	// play-track absent D: inserted after current (index 1),
+	// queue preserved, queue_index = its position
+	rt.st.library["suno:d"] = player.Track{ID: "suno:d",
+		Title: "D Song", Artist: "oz"}
+	check("play-track", send("play-track", `{"track_id":"suno:d"}`),
+		"play-track", "suno:a,suno:b,suno:d,suno:c", 2)
+	// queue-play row 3 = C
+	check("queue-play", send("queue-play", `{"index":3}`),
+		"play-track", "suno:a,suno:b,suno:d,suno:c", 3)
+	// queue-add appends, index stays current
+	rt.st.library["suno:e"] = player.Track{ID: "suno:e",
+		Title: "E Song", Artist: "oz"}
+	check("queue-add", send("queue-add", `{"track_id":"suno:e"}`),
+		"queue-add", "suno:a,suno:b,suno:d,suno:c,suno:e", 1)
+	// queue-next inserts after current, never appends
+	rt.st.library["suno:f"] = player.Track{ID: "suno:f",
+		Title: "F Song", Artist: "oz"}
+	check("queue-next",
+		send("queue-add", `{"track_id":"suno:f","next":true}`),
+		"queue-next", "suno:a,suno:b,suno:f,suno:d,suno:c,suno:e", 1)
+	// playlist replaces queue, index 0 (sys:all sorted by title)
+	check("playlist",
+		send("playlist-load", `{"playlist_id":"sys:all"}`),
+		"playlist",
+		"suno:a,suno:b,suno:c,suno:d,suno:e,suno:f", 0)
+	// edits sync: remove row 0, move last to 1, clear empty
+	check("queue-remove", send("queue-remove", `{"index":0}`),
+		"queue-sync", "suno:b,suno:c,suno:d,suno:e,suno:f", 0)
+	check("queue-move", send("queue-move", `{"from":4,"to":1}`),
+		"queue-sync", "suno:b,suno:f,suno:c,suno:d,suno:e", 0)
+	body := send("queue-clear", `{"keep_current":false}`)
+	check("queue-clear", body, "queue-sync", "", -1)
+	if len(rt.st.queue) != 0 || rt.st.index != -1 {
+		t.Fatalf("clear local state: qlen=%d index=%d",
+			len(rt.st.queue), rt.st.index)
+	}
+}
+
+// double-click current queue row resumes (oz dec 17): stream
+// mode resumes local listening with no intent/queue mutation.
+func TestStreamQueuePlayCurrentResumes(t *testing.T) {
+	rt := stationRuntime(t)
+	rt.st.mode = "stream"
+	rt.st.stationAudio = true
+	rt.st.playing = false
+	sent := false
+	rt.stationPoster = func(map[string]any) (int, map[string]any, error) {
+		sent = true
+		return 202, nil, nil
+	}
+	rt.applyCmd(Cmd{Cmd: "queue-play",
+		Args: json.RawMessage(`{"index":0}`)})
+	if sent {
+		t.Fatal("queue-play current sent a station intent")
+	}
+	if !rt.st.playing || rt.st.index != 0 || len(rt.st.queue) != 2 {
+		t.Fatalf("resume: playing=%v index=%d qlen=%d",
+			rt.st.playing, rt.st.index, len(rt.st.queue))
 	}
 }

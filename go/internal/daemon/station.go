@@ -295,6 +295,9 @@ func (rt *runtime) setStationMode(mode string) {
 	}
 	if st.mode == mode {
 		if mode == "stream" {
+			if len(st.queue) > 0 {
+				rt.sendStationQueueSync()
+			}
 			rt.requestStation()
 			if !st.stationAudio {
 				rt.startStationAudio()
@@ -312,6 +315,13 @@ func (rt *runtime) setStationMode(mode string) {
 		rt.mixer.StopDeck(1)
 		rt.setMessage("stream mode -- playing the station; " +
 			"skip sends a queue intent (announce + crossfade), never instant")
+		// server adopts the local queue before the mirror
+		// starts merging station state into it (oz dec 17).
+		// empty local queue sends nothing: the station may be
+		// playing someone else's queue, don't clear it.
+		if len(st.queue) > 0 {
+			rt.sendStationQueueSync()
+		}
 		rt.requestStation()
 		rt.startStationAudio()
 	} else {
@@ -359,6 +369,7 @@ func (rt *runtime) startStationAudio() {
 func stationTrackBody(t player.Track) map[string]any {
 	body := map[string]any{
 		"track_id": t.ID, "title": t.Title, "artist": t.Artist,
+		"duration_s": 0.0,
 	}
 	if t.DurationMS != nil {
 		body["duration_s"] = *t.DurationMS / 1000
@@ -366,9 +377,32 @@ func stationTrackBody(t player.Track) map[string]any {
 	return body
 }
 
+// attachQueueState: flat queue_tracks + queue_index ride
+// every intent (oz dec 17): queue_tracks is the FULL local
+// queue after the edit/jump, queue_index the current/target
+// position in it, so the server adopts local queue state
+// instead of guessing from heartbeat/history. force sends an
+// explicitly empty queue_tracks (queue-clear); otherwise an
+// empty local queue omits the fields (bare next/prev with no
+// local queue must not clear the station's).
+func (rt *runtime) attachQueueState(extra map[string]any,
+	index int, force bool) {
+	if len(rt.st.queue) == 0 && !force {
+		return
+	}
+	list := make([]any, 0, len(rt.st.queue))
+	for _, t := range rt.st.queue {
+		list = append(list, stationTrackBody(t))
+	}
+	extra["queue_tracks"] = list
+	extra["queue_index"] = index
+}
+
 // sendStationTracks: queue-add / queue-next / playlist intents.
+// index is the queue_index the server should land on (current
+// index for adds, 0 for a fresh playlist).
 func (rt *runtime) sendStationTracks(action string,
-	tracks []player.Track, label string) {
+	tracks []player.Track, label string, index int) {
 	if len(tracks) == 0 {
 		rt.setMessage("station " + action + ": nothing to queue")
 		return
@@ -377,8 +411,18 @@ func (rt *runtime) sendStationTracks(action string,
 	for _, t := range tracks {
 		list = append(list, stationTrackBody(t))
 	}
-	rt.sendStationIntentBody(action, map[string]any{"tracks": list},
-		label)
+	extra := map[string]any{"tracks": list}
+	rt.attachQueueState(extra, index, false)
+	rt.sendStationIntentBody(action, extra, label)
+}
+
+// sendStationQueueSync: queue edit (remove/clear/move) or
+// entering stream mode -- server adopts the local queue as-is,
+// explicitly empty after a full clear.
+func (rt *runtime) sendStationQueueSync() {
+	extra := map[string]any{}
+	rt.attachQueueState(extra, rt.st.index, true)
+	rt.sendStationIntentBody("queue-sync", extra, "")
 }
 
 // requestStation polls radio.json async, single-flight. a
@@ -605,19 +649,13 @@ func (rt *runtime) applyStationTail(next *stationState) {
 // next_track_id -- it wins over the server resolving action
 // next/prev from heartbeat/history. the ack (200/202) means
 // queued, not switched; phase/display come from radio.json.
-func (rt *runtime) sendStationIntent(action string, target *player.Track) {
+func (rt *runtime) sendStationIntent(action string,
+	target *player.Track, index int) {
 	extra := map[string]any{}
-	// server matches local queue state (oz dec 17 13:55):
-	// full local queue + index ride every transport intent;
-	// jumps tell the server where in the queue we landed.
-	if len(rt.st.queue) > 0 {
-		list := make([]any, 0, len(rt.st.queue))
-		for _, t := range rt.st.queue {
-			list = append(list, stationTrackBody(t))
-		}
-		extra["queue_tracks"] = list
-		extra["queue_index"] = rt.st.index
-	}
+	// server matches local queue state (oz dec 17): full local
+	// queue + target index ride every transport intent; jumps
+	// tell the server where in the queue we landed.
+	rt.attachQueueState(extra, index, false)
 	if target != nil {
 		extra["track_id"] = target.ID
 		extra["next_track_id"] = target.ID
@@ -635,12 +673,21 @@ func (rt *runtime) sendStationIntentBody(action string,
 	extra map[string]any, label string) {
 	st := rt.st
 	if st.station.switching() &&
-		action != "queue-add" && action != "queue-next" {
+		action != "queue-add" && action != "queue-next" &&
+		action != "queue-sync" {
 		rt.setMessage("station is " + st.station.Phase +
 			" -- skip already in flight, wait for the switch")
 		return
 	}
 	if st.stationSending {
+		if action == "queue-sync" {
+			// local edit already applied; the in-flight intent
+			// (and every later one) carries the full queue, so
+			// the server still converges. don't clobber the
+			// edit's message with a skip warning.
+			Log(rt.cfg, "queue-sync coalesced into in-flight intent")
+			return
+		}
 		rt.setMessage("skip already sending to the station…")
 		return
 	}
@@ -699,6 +746,8 @@ func (rt *runtime) handleStationIntentEvent(ev event) {
 		rt.setMessage("queued on the station")
 	case "queue-next":
 		rt.setMessage("queued next on the station")
+	case "queue-sync":
+		rt.setMessage("station queue synced to local queue")
 	case "playlist":
 		rt.setMessage("playlist sent -- station will announce + crossfade")
 	default:
@@ -726,6 +775,7 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 		// bare action (server resolves heartbeat next) when
 		// the queue is empty / source is another session.
 		var target *player.Track
+		targetIndex := st.index
 		if len(st.queue) > 0 {
 			n := player.ResolveNext(len(st.queue), st.index,
 				st.repeat, st.shuffle, rand.Float64())
@@ -735,15 +785,18 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 				return ok()
 			}
 			target = &st.queue[n]
+			targetIndex = n
 		}
-		rt.sendStationIntent("next", target)
+		rt.sendStationIntent("next", target, targetIndex)
 		return ok()
 	case "prev":
 		var target *player.Track
+		targetIndex := st.index
 		if st.index > 0 && st.index < len(st.queue) {
 			target = &st.queue[st.index-1]
+			targetIndex = st.index - 1
 		}
-		rt.sendStationIntent("prev", target)
+		rt.sendStationIntent("prev", target, targetIndex)
 		return ok()
 	case "play-track":
 		id, _ := a["track_id"].(string)
@@ -752,11 +805,46 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 				"error": "play-track: track_id required"}, true
 		}
 		title, _ := a["title"].(string)
-		target := &player.Track{ID: id, Title: title}
+		target := player.Track{ID: id, Title: title}
 		if t, found := st.library[id]; found {
-			target = &t
+			target = t
 		}
-		rt.sendStationIntent("play-track", target)
+		// queue preservation (oz dec 17): the track joins the
+		// local queue (inserted after current when absent,
+		// like the station-sync insert) instead of replacing
+		// it the way direct-mode play-track does; queue_index
+		// tells the server where it landed.
+		pos := -1
+		for i := st.index; i < len(st.queue); i++ {
+			if i >= 0 && st.queue[i].ID == id {
+				pos = i
+				break
+			}
+		}
+		if pos < 0 {
+			for i, t := range st.queue {
+				if t.ID == id {
+					pos = i
+					break
+				}
+			}
+		}
+		if pos < 0 {
+			at := st.index + 1
+			if at < 0 {
+				at = 0
+			}
+			if at > len(st.queue) {
+				at = len(st.queue)
+			}
+			st.queue = append(st.queue, player.Track{})
+			copy(st.queue[at+1:], st.queue[at:])
+			st.queue[at] = target
+			pos = at
+		} else {
+			target = st.queue[pos]
+		}
+		rt.sendStationIntent("play-track", &target, pos)
 		return ok()
 	case "queue-play", "play-index":
 		f, isNum := a["index"].(float64)
@@ -785,7 +873,7 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 			}
 			return ok()
 		}
-		rt.sendStationIntent("play-track", &t)
+		rt.sendStationIntent("play-track", &t, i)
 		return ok()
 	case "queue", "queue-add":
 		// oz dec 17: queue add in stream mode queues on the
@@ -812,8 +900,75 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 		} else {
 			st.queue = append(st.queue, t)
 		}
-		rt.sendStationTracks(action, []player.Track{t}, t.Title)
+		rt.sendStationTracks(action, []player.Track{t}, t.Title,
+			st.index)
 		return ok()
+	case "queue-remove", "queue-clear", "queue-move":
+		// queue edits apply locally exactly like direct mode
+		// (minus local playback), then a queue-sync intent
+		// makes the server adopt the edited queue (oz dec 17:
+		// edits/clear/remove/reorder all sync; a full clear
+		// sends queue_tracks explicitly empty).
+		integer := func(k string) (int, bool) {
+			v, ok := a[k].(float64)
+			return int(v), ok
+		}
+		switch c.Cmd {
+		case "queue-remove":
+			i, isNum := integer("index")
+			if !isNum || i < 0 || i >= len(st.queue) {
+				return map[string]any{"ok": false,
+					"error": "queue-remove: index out of range"}, true
+			}
+			removed := st.queue[i]
+			st.queue = append(st.queue[:i], st.queue[i+1:]...)
+			switch {
+			case len(st.queue) == 0:
+				st.index = -1
+			case i < st.index:
+				st.index--
+			case i == st.index && st.index >= len(st.queue):
+				st.index = len(st.queue) - 1
+			}
+			rt.setMessage("removed from queue: " + removed.Title)
+		case "queue-clear":
+			keepCurrent, hasKeep := a["keep_current"].(bool)
+			if (!hasKeep || keepCurrent) && st.current() != nil {
+				cur := *st.current()
+				st.queue = []player.Track{cur}
+				st.index = 0
+				rt.setMessage("queue cleared (kept current track)")
+			} else {
+				st.queue = nil
+				st.index = -1
+				rt.setMessage("queue cleared")
+			}
+			st.queueName = ""
+		case "queue-move":
+			from, ok1 := integer("from")
+			to, ok2 := integer("to")
+			if !ok1 || !ok2 || from < 0 || from >= len(st.queue) ||
+				to < 0 || to >= len(st.queue) {
+				return map[string]any{"ok": false,
+					"error": "queue-move: from/to out of range"}, true
+			}
+			t := st.queue[from]
+			st.queue = append(st.queue[:from], st.queue[from+1:]...)
+			st.queue = append(st.queue, player.Track{})
+			copy(st.queue[to+1:], st.queue[to:])
+			st.queue[to] = t
+			switch { // keep index glued to the playing track
+			case from == st.index:
+				st.index = to
+			case from < st.index && to >= st.index:
+				st.index--
+			case from > st.index && to <= st.index:
+				st.index++
+			}
+			rt.setMessage("moved in queue: " + t.Title)
+		}
+		rt.sendStationQueueSync()
+		return rt.queueSnapshot(), true
 	case "playlist-load", "play-playlist", "playlist":
 		// play artist / play playlist (oz dec 17): resolve
 		// locally, send playlist intent; station switches to
@@ -844,13 +999,15 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 				st.queue = append(st.queue[:at],
 					append(append([]player.Track{}, tracks...),
 						st.queue[at:]...)...)
-				rt.sendStationTracks("queue-next", tracks, sp.Name)
+				rt.sendStationTracks("queue-next", tracks, sp.Name,
+					st.index)
 			case appendQ:
 				st.queue = append(st.queue, tracks...)
-				rt.sendStationTracks("queue-add", tracks, sp.Name)
+				rt.sendStationTracks("queue-add", tracks, sp.Name,
+					st.index)
 			default:
 				st.queue, st.queueName, st.index = tracks, sp.Name, 0
-				rt.sendStationTracks("playlist", tracks, sp.Name)
+				rt.sendStationTracks("playlist", tracks, sp.Name, 0)
 			}
 			return ok()
 		}
