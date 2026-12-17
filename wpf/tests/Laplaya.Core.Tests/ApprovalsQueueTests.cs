@@ -190,7 +190,7 @@ namespace Laplaya.Core.Tests
                     QueueVisible = true, QueueSelectedId = "p1",
                     QueueVisibleIds = new HashSet<string> { "p1" },
                 }));
-            Assert.Contains("sign on phone",
+            Assert.Contains("sign with passkey",
                 Dialogue.FormatApprovalCountdown(d, now));
             Assert.Equal("toast",
                 ApprovalPresentation.TierOf(d));

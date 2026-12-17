@@ -51,7 +51,7 @@ namespace Laplaya.Core.Tests
         {
             var json = Payload(
                 "{\"action\":\"exec\",\"id\":\"req-1\"}")
-                .Replace("req-1\\\"}", "req-2\\\"}");
+                .Replace("\"canonical_hash\":\"", "\"canonical_hash\":\"0");
             var p = ProposalSigning.Parse(json, "exec");
             Assert.False(p.Ok);
         }
