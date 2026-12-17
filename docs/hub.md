@@ -1722,7 +1722,20 @@ temp); update staging dirs 120-143 all kept.
   counts as its approval being visible for y/n/u (oz dec 17
   14:08 cst, most recent toast, hidden queue still
   no-op). plain info/error nudges are toast windows
-  of their kind too, click dismisses.
+  of their kind too, click dismisses. dwelling split
+  (oz dec 17 14:36 cst): approval/proposal cards dwell
+  individually and never inherit a generic `toast_secs`
+  expiry (only an explicit per-kind duration expires
+  one); irc message toasts aggregate into ONE dwelling
+  toast -- latest message + notification count, click
+  opens the latest conversation, expiry restarts per
+  message when `toast_irc_secs` > 0. share-image toasts
+  stay individual. irc passcode session preservation
+  (same ruling): a 401 parks the session in memory and
+  logs its reason but never deletes the ini
+  `[bouncer] session`; hub reload / panel reopen
+  retries the stored session before asking for the
+  passcode again. only clock expiry clears it.
 
 - basic sort options (oz dec 17 14:01 cst): one spec
   vocabulary for library / queue / playlist --

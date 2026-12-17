@@ -108,5 +108,25 @@ namespace Laplaya.Core.Tests
             Assert.True(IniValues.Bool("", true));
             Assert.False(IniValues.Bool("garbage", false));
         }
+        [Fact]
+        public void BouncerSessionSurvivesUnrelatedWrites()
+        {
+            // oz dec 17 14:36 cst: hub reload / config
+            // writes must never reset the irc passcode
+            // session stored in ini.
+            var doc = IniDocument.Parse(
+                "[bouncer]\nsession=tok123\n" +
+                "session_exp=9999999999999\n" +
+                "[hub]\ntoast_secs=0\n");
+            doc.Set("hub", "holder_enabled", "true");
+            doc.Set("ui", "editor_mode", "vim");
+            doc.Remove("hub", "toast_secs");
+            var round = IniDocument.Parse(doc.ToString());
+            Assert.Equal("tok123",
+                round.Get("bouncer", "session"));
+            Assert.Equal("9999999999999",
+                round.Get("bouncer", "session_exp"));
+        }
+
     }
 }

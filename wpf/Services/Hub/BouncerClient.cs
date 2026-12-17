@@ -64,7 +64,13 @@ namespace LaplayaWpf.Services
         // idempotent; safe to call on every slide-out open.
         public async Task StartAsync()
         {
-            if (_started) return;
+            if (_started)
+            {
+                // reopening the panel retries a parked
+                // ini session before asking passcode
+                await RefreshAsync().ConfigureAwait(false);
+                return;
+            }
             _started = true;
             await ReloadConfigAsync().ConfigureAwait(false);
             _loop = Task.Run(() => ConnectLoopAsync(_cts.Token));
@@ -101,6 +107,9 @@ namespace LaplayaWpf.Services
                 {
                     _token = "";
                     _tokenIsSession = false;
+                    _log.Write("irc: stored session " +
+                        "expired (session_exp passed); " +
+                        "clearing");
                     await _ini.SetManyAsync(new[]
                     {
                         ("bouncer", "session", (string?)null),
@@ -194,7 +203,7 @@ namespace LaplayaWpf.Services
                     if (await ProbeUnauthorizedAsync(ct)
                             .ConfigureAwait(false))
                     {
-                        await DropSessionAsync()
+                        await DropSessionAsync("ws 401 probe")
                             .ConfigureAwait(false);
                         continue;
                     }
@@ -295,39 +304,43 @@ namespace LaplayaWpf.Services
             catch { return false; }
         }
 
-        private async Task DropSessionAsync()
+        // a 401 parks the session in memory ONLY (oz dec
+        // 17 14:36 cst: hub reload appeared to reset the
+        // irc passcode). the ini session is never deleted
+        // here: a transient 401 (brain/api restart, secret
+        // rotation mid-flight, proxy hiccup) must not
+        // destroy a credential that may verify again on
+        // the next reload/refresh. genuinely expired
+        // sessions are dropped by expiry in
+        // ReloadConfigAsync; a fresh login overwrites.
+        // every park logs its reason -- the old silent
+        // delete made this undiagnosable.
+        private async Task DropSessionAsync(string reason)
         {
-            // only session tokens get dropped; an ini bearer
-            // override failing auth is oz's config to fix,
-            // surfaced as login-needed without deleting it
-            if (_tokenIsSession)
-            {
-                _token = "";
-                _tokenIsSession = false;
-                try
-                {
-                    await _ini.SetManyAsync(new[]
-                    {
-                        ("bouncer", "session", (string?)null),
-                        ("bouncer", "session_exp",
-                            (string?)null),
-                    }).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    _log.Error("irc clearing session", ex);
-                }
-            }
-            else
-            {
-                // stop hammering with a bad override token:
-                // park until restart / config change
-                _log.Write("irc: ini [bouncer] token rejected " +
-                    "(401); not retrying");
-                _token = "";
-            }
+            _log.Write("irc: session parked (" + reason +
+                "); ini session preserved, login offered");
+            _token = "";
+            _tokenIsSession = false;
+            Connected = false;
             ConnectionChanged?.Invoke("login needed");
             NeedsLogin?.Invoke();
+            await Task.CompletedTask.ConfigureAwait(false);
+        }
+
+        // re-read ini credentials (hub reload / external
+        // config edit): if we are parked or tokenless and
+        // the ini still holds a session, retry it instead
+        // of demanding the passcode again.
+        public async Task RefreshAsync()
+        {
+            if (_token != "") return;
+            await ReloadConfigAsync().ConfigureAwait(false);
+            if (_token != "")
+            {
+                _log.Write("irc: session restored from " +
+                    "ini on refresh");
+                ConnectionChanged?.Invoke("connecting");
+            }
         }
 
         // ---- outbound ----
@@ -354,7 +367,8 @@ namespace LaplayaWpf.Services
                 if (resp.StatusCode ==
                     HttpStatusCode.Unauthorized)
                 {
-                    await DropSessionAsync().ConfigureAwait(false);
+                    await DropSessionAsync("rest 401")
+                        .ConfigureAwait(false);
                     return "login needed";
                 }
                 if (!resp.IsSuccessStatusCode)
@@ -390,7 +404,8 @@ namespace LaplayaWpf.Services
                 if (resp.StatusCode ==
                     HttpStatusCode.Unauthorized)
                 {
-                    await DropSessionAsync().ConfigureAwait(false);
+                    await DropSessionAsync("rest 401")
+                        .ConfigureAwait(false);
                     return "login needed";
                 }
                 return resp.IsSuccessStatusCode ? ""
@@ -657,7 +672,7 @@ namespace LaplayaWpf.Services
                 if (resp.StatusCode ==
                     HttpStatusCode.Unauthorized)
                 {
-                    await DropSessionAsync()
+                    await DropSessionAsync("layout 401")
                         .ConfigureAwait(false);
                     return (401, 0, null, "login needed");
                 }
@@ -686,7 +701,7 @@ namespace LaplayaWpf.Services
                 if (resp.StatusCode ==
                     HttpStatusCode.Unauthorized)
                 {
-                    await DropSessionAsync()
+                    await DropSessionAsync("layout 401")
                         .ConfigureAwait(false);
                     return (401, 0, null, "login needed");
                 }
@@ -712,7 +727,8 @@ namespace LaplayaWpf.Services
                 if (resp.StatusCode ==
                     HttpStatusCode.Unauthorized)
                 {
-                    await DropSessionAsync().ConfigureAwait(false);
+                    await DropSessionAsync("rest 401")
+                        .ConfigureAwait(false);
                     return (null, "login needed");
                 }
                 if (!resp.IsSuccessStatusCode)

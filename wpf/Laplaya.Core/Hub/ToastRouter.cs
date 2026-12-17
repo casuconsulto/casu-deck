@@ -33,6 +33,8 @@ namespace Laplaya.Core.Hub
             public string Route = "";
             public string Kind = "";
             public bool Protected;
+            public string AggregateKey = "";
+            public int Count = 1;
             public Action Handler = () => { };
         }
 
@@ -93,6 +95,41 @@ namespace Laplaya.Core.Hub
             }
             return (id, evicted.ToArray());
         }
+
+        // aggregate register (oz dec 17 14:36 cst: irc
+        // messages stack as ONE dwelling toast, approval
+        // cards dwell individually). same aggregate key
+        // updates the existing entry in place -- handler
+        // becomes the latest, count grows -- instead of
+        // stacking another persistent window.
+        public (long Id, long[] Evicted, bool Updated,
+            int Count) RegisterAggregate(string route,
+            Action handler, string kind,
+            string aggregateKey)
+        {
+            if (!string.IsNullOrEmpty(aggregateKey))
+                foreach (var kv in _entries)
+                    if (kv.Value.AggregateKey ==
+                        aggregateKey)
+                    {
+                        kv.Value.Handler =
+                            handler ?? (() => { });
+                        kv.Value.Route = route ?? "";
+                        kv.Value.Count++;
+                        return (kv.Key,
+                            Array.Empty<long>(), true,
+                            kv.Value.Count);
+                    }
+            var (id, evicted) = Register(route, handler,
+                kind);
+            if (_entries.TryGetValue(id, out var e))
+                e.AggregateKey = aggregateKey ?? "";
+            return (id, evicted, false, 1);
+        }
+
+        public int CountOf(long id) =>
+            _entries.TryGetValue(id, out var e)
+                ? e.Count : 0;
 
         public string KindOf(long id) =>
             _entries.TryGetValue(id, out var e)

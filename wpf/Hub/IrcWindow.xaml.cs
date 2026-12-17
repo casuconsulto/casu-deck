@@ -436,6 +436,12 @@ namespace LaplayaWpf.Windows
 
         // ---- show / hide / slide ----
 
+        // hub reload: retry the ini session instead of
+        // demanding the passcode again (oz dec 17)
+        public System.Threading.Tasks.Task
+            RefreshSessionAsync() =>
+            _client.RefreshAsync();
+
         public void TogglePanel()
         {
             if (IsVisible) HidePanel();

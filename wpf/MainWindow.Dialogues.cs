@@ -1106,6 +1106,8 @@ namespace LaplayaWpf
             await _services.Ini.LoadAsync();
             RefreshFromConfig();
             parts.Add("config reloaded");
+            if (_ircWindow != null)
+                await _ircWindow.RefreshSessionAsync();
             var binds = await RebindHotkeysAsync();
             parts.Add("keybinds: " +
                 binds.Replace("\n", "; "));

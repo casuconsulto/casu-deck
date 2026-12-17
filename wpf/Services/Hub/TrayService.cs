@@ -248,8 +248,56 @@ namespace LaplayaWpf.Services
                     .ToastDurations.NormalizeKind(kind, route);
                 var secs = Laplaya.Core.Hub.ToastDurations
                     .Resolve(cfg, toastKind, route);
+                // irc messages stack as one dwelling
+                // toast (oz dec 17 14:36 cst); approval
+                // cards dwell individually. share-image
+                // toasts (title "share image", same sink)
+                // stay individual.
+                if (toastKind ==
+                        Laplaya.Core.Hub.ToastDurations.Irc
+                    && route == "irc"
+                    && title.StartsWith("la.irc ",
+                        StringComparison.Ordinal))
+                {
+                    var agg = _toastRouter
+                        .RegisterAggregate(route, onClick,
+                            toastKind, "irc");
+                    if (agg.Updated &&
+                        _toasts.TryGetValue(agg.Id,
+                            out var existing))
+                    {
+                        existing.UpdateContent(
+                            title + " · " + agg.Count +
+                                " notifications",
+                            text, secs);
+                        RestackToasts();
+                        _log.Write("toast aggregated: id=" +
+                            agg.Id + " count=" + agg.Count);
+                        return;
+                    }
+                    ShowToastWindow(agg.Id, agg.Evicted,
+                        title, text, secs, route,
+                        toastKind);
+                    return;
+                }
                 var (id, evicted) = _toastRouter.Register(
                     route, onClick, toastKind);
+                ShowToastWindow(id, evicted, title, text,
+                    secs, route, toastKind);
+            }
+            catch (Exception ex)
+            {
+                _log.Error("showing clickable toast route=" +
+                    route, ex);
+            }
+        }
+
+        private void ShowToastWindow(long id,
+            long[] evicted, string title, string text,
+            int secs, string route, string toastKind)
+        {
+            try
+            {
                 foreach (var evictId in evicted)
                 {
                     if (_toasts.TryGetValue(evictId,

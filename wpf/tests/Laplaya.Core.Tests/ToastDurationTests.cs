@@ -59,5 +59,46 @@ namespace Laplaya.Core.Tests
             Assert.Empty(none);
             Assert.Equal(2, small.Count);
         }
+
+        [Fact]
+        public void IrcAggregatesOneDwellingApprovalsIndividual()
+        {
+            // oz dec 17 14:36 cst
+            var router = new ToastRouter(cap: 8);
+            var clicks = 0;
+            var a = router.RegisterAggregate("irc",
+                () => clicks += 1, "irc", "irc");
+            var b = router.RegisterAggregate("irc",
+                () => clicks += 10, "irc", "irc");
+            var c = router.RegisterAggregate("irc",
+                () => clicks += 100, "irc", "irc");
+            Assert.False(a.Updated);
+            Assert.True(b.Updated);
+            Assert.True(c.Updated);
+            Assert.Equal(a.Id, b.Id);
+            Assert.Equal(3, c.Count);
+            Assert.Equal(1, router.Count);
+            Assert.True(router.Click(a.Id));
+            Assert.Equal(100, clicks); // latest handler
+
+            // approvals never aggregate, dwell even when
+            // generic duration set
+            var cfg = new AppConfig { ToastSecs = 20 };
+            Assert.Equal(0, ToastDurations.Resolve(
+                cfg, "approval"));
+            Assert.Equal(0, ToastDurations.Resolve(
+                cfg, "proposal"));
+            Assert.Equal(20, ToastDurations.Resolve(
+                cfg, "irc"));
+            cfg.ToastApprovalSecs = 30;
+            Assert.Equal(30, ToastDurations.Resolve(
+                cfg, "approval"));
+            var r2 = new ToastRouter(cap: 8);
+            r2.Register("approval:1:queue", () => { },
+                "approval");
+            r2.Register("approval:2:queue", () => { },
+                "approval");
+            Assert.Equal(2, r2.Count);
+        }
     }
 }

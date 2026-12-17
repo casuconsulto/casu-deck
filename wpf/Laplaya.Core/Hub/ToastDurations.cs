@@ -53,8 +53,16 @@ namespace Laplaya.Core.Hub
                 Error => cfg.ToastErrorSecs,
                 _ => cfg.ToastInfoSecs,
             };
+            // approval/proposal cards dwell by default
+            // (oz dec 17 14:36 cst): they never inherit a
+            // generic expiry -- only an explicit per-kind
+            // duration makes one expire. irc aggregates
+            // into one dwelling toast (ToastRouter).
+            var kind2 = NormalizeKind(kind, route);
             int secs = specific >= 0
-                ? specific : cfg.ToastSecs;
+                ? specific
+                : (kind2 == Approval || kind2 == Proposal
+                    ? 0 : cfg.ToastSecs);
             return Math.Clamp(secs, 0, 3600);
         }
 

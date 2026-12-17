@@ -34,6 +34,9 @@ namespace LaplayaWpf.Services
         private Point _dragStart;
         private bool _dragging;
         private bool _dragged;
+        private TextBlock? _titleBlock;
+        private TextBlock? _bodyBlock;
+        private StackPanel? _stack;
 
         public bool IsPersistent => _remaining <=
             TimeSpan.Zero && !_expire.IsEnabled &&
@@ -106,8 +109,11 @@ namespace LaplayaWpf.Services
                 Settle("dismissed");
             };
 
+            _titleBlock = titleBlock;
+            _bodyBlock = bodyBlock;
             var grid = new Grid();
             var stack = new StackPanel();
+            _stack = stack;
             stack.Children.Add(titleBlock);
             if (!string.IsNullOrEmpty(text))
                 stack.Children.Add(bodyBlock);
@@ -185,6 +191,31 @@ namespace LaplayaWpf.Services
                     StartTimer();
             };
             Closed += (_, _) => _expire.Stop();
+        }
+
+        // aggregate update (irc stack-as-one): latest
+        // content wins, expiry restarts from the new
+        // duration (0 = keeps dwelling).
+        public void UpdateContent(string title,
+            string text, int durationSecs)
+        {
+            if (_settled) return;
+            if (_titleBlock != null)
+                _titleBlock.Text = title;
+            if (_bodyBlock != null && _stack != null)
+            {
+                _bodyBlock.Text = text;
+                if (!string.IsNullOrEmpty(text) &&
+                    !_stack.Children.Contains(_bodyBlock))
+                    _stack.Children.Add(_bodyBlock);
+            }
+            _expire.Stop();
+            _remaining = TimeSpan.FromSeconds(
+                Math.Max(0, durationSecs));
+            if (_remaining > TimeSpan.Zero &&
+                !_hoverPaused && IsLoaded)
+                StartTimer();
+            UpdateLayout();
         }
 
         private void StartTimer()
