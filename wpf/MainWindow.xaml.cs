@@ -165,6 +165,7 @@ namespace LaplayaWpf
             _manifests.Changed += result =>
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
+                    RebuildBarButtons();
                     if (!result.Ok)
                         ShowError("manifest reload rejected, " +
                             "last good stays up (see prompt/logs)");
@@ -988,13 +989,13 @@ namespace LaplayaWpf
                 ? new Thickness(6, 4, 6, 10) : new Thickness(6, 0, 10, 0);
             ActionPanel.HorizontalAlignment = vertical
                 ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
-            FindBtn.Margin = vertical
-                ? new Thickness(0, 0, 0, 5) : new Thickness(0, 0, 5, 0);
-            LibBtn.Margin = FindBtn.Margin;
-            ListBtn.Margin = FindBtn.Margin;
-            EqBtn.Margin = FindBtn.Margin;
-            OptionsBtn.Margin = FindBtn.Margin;
-            HideBtn.Margin = new Thickness(0);
+            _barVertical = vertical;
+            foreach (System.Windows.UIElement child in
+                ActionPanel.Children)
+                if (child is FrameworkElement fe)
+                    fe.Margin = vertical
+                        ? new Thickness(0, 0, 0, 5)
+                        : new Thickness(0, 0, 5, 0);
         }
 
         // shell -> appbar messages: ABN_POSCHANGED (taskbar /
@@ -1143,6 +1144,7 @@ namespace LaplayaWpf
             var cfg = _services.Config;
             Windows.WindowPin.SetPinned(this,
                 cfg.AlwaysOnTop, persist: true);
+            RebuildBarButtons();
             if (!IsMouseOver) ApplyIdleOpacity();
             else Opacity = 1.0;
         }
@@ -1490,13 +1492,11 @@ namespace LaplayaWpf
             T(ShuffleToggle, "shuffle", "shuffle");
             T(RepeatToggle, "repeat", "repeat");
             T(MuteToggle, "mute", "mute");
-            T(FindBtn, "search tracks", "search");
-            T(LibBtn, "library browser", "library");
-            T(ListBtn, "queue slideout; playlists live in lib",
-                "queue");
-            T(EqBtn, "equalizer", "eq");
-            T(OptionsBtn, "options", "options");
-            T(HideBtn, "hide bar", "bar");
+            foreach (System.Windows.UIElement child in
+                ActionPanel.Children)
+                if (child is Button b &&
+                    b.Tag is Laplaya.Core.Hub.CommandDef cmd)
+                    T(b, cmd.Title, cmd.Action);
             ShortcutTooltip.ApplyActions(VolumeSlider, "volume",
                 _binds, "volume-up", "volume-down");
         }
@@ -1751,12 +1751,6 @@ namespace LaplayaWpf
 
         // ---- menu / buttons ----
 
-        private void FindBtn_Click(object sender, RoutedEventArgs e) => ShowSearch();
-        private void LibBtn_Click(object sender, RoutedEventArgs e) => ShowLibrary();
-        private void ListBtn_Click(object sender, RoutedEventArgs e) => ShowQueue();
-        private void EqBtn_Click(object sender, RoutedEventArgs e) => ShowEq();
-        private void OptionsBtn_Click(object sender, RoutedEventArgs e) => ShowOptions();
-        private void HideBtn_Click(object sender, RoutedEventArgs e) => HideBar();
         private void MenuSearch_Click(object sender, RoutedEventArgs e) => ShowSearch();
         private void MenuQueue_Click(object sender, RoutedEventArgs e) => ShowQueue();
         private void MenuPlaylists_Click(object sender, RoutedEventArgs e) => ShowPlaylists();

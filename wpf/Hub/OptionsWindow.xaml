@@ -102,6 +102,19 @@
                               Content="fade when not hovered (idle opacity from ini)"
                               Margin="0,6,0,0" Style="{StaticResource DarkCheckBox}"
                               Checked="UiCheck_Changed" Unchecked="UiCheck_Changed" />
+                    <TextBlock Text="bar buttons" Style="{StaticResource HeadingText}"
+                               Margin="0,14,0,2" />
+                    <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                               Text="which commands sit on the main bar, in order ([bar] buttons). check + reorder, then save." />
+                    <StackPanel x:Name="BarButtonsPanel" Margin="0,6,0,0" />
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button Content="save bar buttons"
+                                Style="{StaticResource ChipButton}"
+                                Click="SaveBarButtonsBtn_Click" />
+                        <Button Content="reset defaults" Margin="8,0,0,0"
+                                Style="{StaticResource ChipButton}"
+                                Click="ResetBarButtonsBtn_Click" />
+                    </WrapPanel>
 
                     <TextBlock Text="audio" Style="{StaticResource HeadingText}"
                                Margin="0,18,0,6" />

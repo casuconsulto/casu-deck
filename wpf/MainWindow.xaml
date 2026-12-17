@@ -129,29 +129,10 @@
 
             <StackPanel x:Name="ActionPanel" Grid.Column="5" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="6,0,10,0">
-                <!-- persistent approvals badge (oz dec 16
-                     22:37 cst): visible until queue empties,
-                     click opens approvals queue -->
-                <Button x:Name="ApprovalsBadgeBtn" Content=""
-                        Margin="0,0,5,0" Visibility="Collapsed"
-                        ToolTip="approvals pending -- open queue"
-                        Style="{StaticResource ChipButton}"
-                        Click="ApprovalsBadgeBtn_Click" />
-                <Button x:Name="FindBtn" Content="find" Margin="0,0,5,0"
-                        ToolTip="search tracks"
-                        Style="{StaticResource ChipButton}" Click="FindBtn_Click" />
-                <Button x:Name="LibBtn" Content="lib" Margin="0,0,5,0"
-                        ToolTip="library browser"
-                        Style="{StaticResource ChipButton}" Click="LibBtn_Click" />
-                <Button x:Name="ListBtn" Content="list" Margin="0,0,5,0"
-                        ToolTip="queue slideout; playlists live in lib"
-                        Style="{StaticResource ChipButton}" Click="ListBtn_Click" />
-                <Button x:Name="EqBtn" Content="eq" Margin="0,0,5,0" ToolTip="equalizer"
-                        Style="{StaticResource ChipButton}" Click="EqBtn_Click" />
-                <Button x:Name="OptionsBtn" Content="⚙" Margin="0,0,5,0" ToolTip="options"
-                        Style="{StaticResource ChipButton}" Click="OptionsBtn_Click" />
-                <Button x:Name="HideBtn" Content="–" ToolTip="hide bar (tray or its keybind brings it back)"
-                        Style="{StaticResource ChipButton}" Click="HideBtn_Click" />
+                <!-- buttons render from [bar] buttons csv of
+                     registry command ids (oz dec 16 22:53
+                     cst), MainWindow.Bar.cs; defaults include
+                     approvals always-visible -->
             </StackPanel>
         </Grid>
         <!-- queue slideout (oz dec 14: queue viewer is part of

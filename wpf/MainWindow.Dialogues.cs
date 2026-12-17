@@ -303,21 +303,22 @@ namespace LaplayaWpf
             var count = ApprovalsQueue
                 .ApprovalsOnly(EffectivePending()).Count;
             _tray?.SetApprovalsCount(count);
-            ApprovalsBadgeBtn.Content =
-                ApprovalPresentation.BadgeText(count);
-            ApprovalsBadgeBtn.Visibility = count > 0
-                ? System.Windows.Visibility.Visible
-                : System.Windows.Visibility.Collapsed;
-            ApprovalsBadgeBtn.ToolTip = count > 0
-                ? ApprovalsQueue.CountLabel(count) +
-                  " -- open queue (" +
-                  BindDisplay("approvals") + ")"
-                : "approvals pending -- open queue";
+            // approvals button always on the bar when in
+            // [bar] buttons (oz dec 16 22:53 cst); pending
+            // count overlays the label, button never hides
+            if (_approvalsBarBtn != null)
+            {
+                _approvalsBarBtn.Content = count > 0
+                    ? ApprovalPresentation.BadgeText(count)
+                    : "approvals";
+                _approvalsBarBtn.ToolTip = count > 0
+                    ? ApprovalsQueue.CountLabel(count) +
+                      " -- open queue (" +
+                      BindDisplay("approvals") + ")"
+                    : "approvals queue (" +
+                      BindDisplay("approvals") + ")";
+            }
         }
-
-        private void ApprovalsBadgeBtn_Click(object sender,
-            System.Windows.RoutedEventArgs e) =>
-            OpenApprovalsQueue();
 
         // windows system toast (tray balloon = toast on
         // win10/11): click opens the queue focused on this

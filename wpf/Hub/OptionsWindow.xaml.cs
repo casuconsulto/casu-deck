@@ -138,6 +138,7 @@ namespace LaplayaWpf.Windows
                 ConfigPathText.Text = "config: " + _services.Ini.IniPath;
                 UpdateAuthStatus(cfg);
                 RefreshHotkeyRows(cfg);
+                BuildBarButtonRows(cfg);
             }
             finally { _loading = false; }
 
@@ -819,6 +820,7 @@ namespace LaplayaWpf.Windows
                 changes.Add(("keybinds", "double_tap_ms", null));
                 var cfg = await _services.Ini.SetManyAsync(changes);
                 RefreshHotkeyRows(cfg);
+                BuildBarButtonRows(cfg);
                 var result = await _host.RebindHotkeysAsync();
                 SetStatus("hotkeys reset to defaults. " + result);
             });

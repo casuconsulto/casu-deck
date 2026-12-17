@@ -79,6 +79,15 @@
 ; (layout= and x=/y= are dead: ps1-era / written-never-read,
 ;  removed dec 16 2026. anchor is placement truth.)
 
+[bar]
+; buttons=hub.approvals,player.search,player.library,player.queue,player.eq,hub.options,hub.bar
+;                       action-cluster buttons as csv of
+;                       registry command ids, in order; any
+;                       command eligible, unknown ids ignored
+;                       + logged. empty/none = no buttons.
+;                       options > bar buttons edits this.
+;                       env LAPLAYA_BAR_BUTTONS
+
 [player]
 ; autolaunch=1        ; start the daemon with the bar
 

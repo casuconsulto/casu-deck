@@ -132,6 +132,11 @@ namespace Laplaya.Core
         // (oz dec 16 2026 21:32 cst). false = no snapshot
         // written, none restored.
         public bool RestoreState { get; set; } = true;
+        // [bar] buttons: csv of registry command ids for
+        // the bar action cluster (oz dec 16 22:53 cst).
+        // resolved ids only; unknown ids warned + dropped.
+        public List<string> BarButtonIds { get; set; } =
+            new List<string>(Hub.BarButtons.Defaults);
         // [state] volume: initial volume before/without a
         // daemon snapshot (daemon reads the same key).
         public double Volume { get; set; } = 0.8;
@@ -310,6 +315,23 @@ namespace Laplaya.Core
                 Hub.ScreenshotConfigResolver.Resolve(
                     ini, env);
             cfg.Warnings.AddRange(cfg.Screenshots.Warnings);
+            // [bar] buttons csv (env wins). sentinel tells
+            // absent (defaults) from explicitly empty (none).
+            var barRaw = env("LAPLAYA_BAR_BUTTONS");
+            if (barRaw == null)
+            {
+                var v = ini.Get("bar", "buttons", "\0absent");
+                barRaw = v == "\0absent" ? null : v;
+            }
+            var knownIds = new List<string>();
+            foreach (var c in Hub.HubCommands.All)
+                knownIds.Add(c.Id);
+            foreach (var c in Player.PlayerCommands.All)
+                knownIds.Add(c.Id);
+            knownIds.Add("hub.prompt"); // manifest-generated
+            var bar = Hub.BarButtons.Parse(barRaw, knownIds);
+            cfg.BarButtonIds = bar.Ids;
+            cfg.Warnings.AddRange(bar.Warnings);
             return cfg;
         }
 

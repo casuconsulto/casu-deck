@@ -1622,3 +1622,27 @@ setup." built same day (sets 1-3 + prompt autofocus fix).
   unfocused. click-outside deactivation only dismisses a
   window that actually held foreground. dispatch behavior
   unchanged.
+
+## customizable bar buttons (oz dec 16 2026 22:53 cst)
+
+oz: approvals queue button on the main bar; which buttons
+are present customizable now; entire interface customizable
+eventually.
+
+- built: `[bar] buttons` csv of registry command ids
+  (env `LAPLAYA_BAR_BUTTONS`), rendered in order with
+  registry labels/tooltips, click dispatches the command.
+  every registry command eligible; unknown ids ignored +
+  logged; absent = defaults (approvals, find, lib, list,
+  eq, options, hide); `none`/empty = no buttons. options
+  window has a checklist + up/down reorder (drag later).
+- approvals button is always visible when in the set;
+  pending count overlays its label (`⚠ N`), replacing the
+  badge-only-when-pending shape.
+- direction (eventual, not built): full interface
+  customization via manifest-described surfaces -- layout,
+  panels, and controls as data over the command registry,
+  hot-reloaded validate-then-swap like the prompt surface.
+  bar buttons are the first surface whose contents became
+  data; transport/info/volume clusters and window chrome
+  follow the same pattern, never a second registry.

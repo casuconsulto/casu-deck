@@ -1,0 +1,66 @@
+using System;
+using Laplaya.Core;
+using Laplaya.Core.Hub;
+using Xunit;
+
+namespace Laplaya.Core.Tests
+{
+    // customizable bar buttons (oz dec 16 22:53 cst)
+    public class BarButtonsTests
+    {
+        private static AppConfig Resolve(string ini,
+            Func<string, string?>? env = null) =>
+            ConfigResolver.Resolve(IniDocument.Parse(ini),
+                "/base", env ?? (_ => null));
+
+        [Fact]
+        public void DefaultsIncludeApprovalsAlways()
+        {
+            var cfg = Resolve("");
+            Assert.Equal(BarButtons.Defaults, cfg.BarButtonIds);
+            Assert.Contains("hub.approvals", cfg.BarButtonIds);
+        }
+
+        [Fact]
+        public void CsvOrderPreservedDedupedUnknownWarned()
+        {
+            var cfg = Resolve(
+                "[bar]\nbuttons=hub.irc, hub.approvals," +
+                "hub.irc,nope.bogus,player.eq\n");
+            Assert.Equal(
+                new[] { "hub.irc", "hub.approvals", "player.eq" },
+                cfg.BarButtonIds);
+            Assert.Contains(cfg.Warnings,
+                w => w.Contains("nope.bogus"));
+        }
+
+        [Fact]
+        public void ExplicitNoneMeansNoButtons()
+        {
+            Assert.Empty(Resolve("[bar]\nbuttons=none\n")
+                .BarButtonIds);
+            Assert.Empty(Resolve("[bar]\nbuttons=\n")
+                .BarButtonIds);
+        }
+
+        [Fact]
+        public void EnvWinsOverIni()
+        {
+            var cfg = Resolve("[bar]\nbuttons=hub.irc\n",
+                name => name == "LAPLAYA_BAR_BUTTONS"
+                    ? "hub.logs" : null);
+            Assert.Equal(new[] { "hub.logs" }, cfg.BarButtonIds);
+        }
+
+        [Fact]
+        public void LabelsShortForDefaultsDerivedOtherwise()
+        {
+            Assert.Equal("approvals", BarButtons.Label(
+                new CommandDef { Id = "hub.approvals" }));
+            Assert.Equal("find", BarButtons.Label(
+                new CommandDef { Id = "player.search" }));
+            Assert.Equal("spectrum", BarButtons.Label(
+                new CommandDef { Id = "player.viz-spectrum" }));
+        }
+    }
+}
