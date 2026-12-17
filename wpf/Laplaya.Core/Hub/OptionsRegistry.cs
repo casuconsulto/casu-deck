@@ -376,6 +376,14 @@ namespace Laplaya.Core.Hub
                 "is desktop surface + executor on the " +
                 "bus, bus down = relay fallback per card. " +
                 "env LAPLAYA_APPROVAL_BUS_URL"),
+            T("approval", "history_url",
+                "approval history ledger url", "approvals",
+                "https://mcp.casuconsulto.click/" +
+                "approvals/v1/history", DR,
+                "api append-only approval ledger sync; " +
+                "empty disables sync, local audit " +
+                "history still shows. " +
+                "env LAPLAYA_APPROVAL_HISTORY_URL"),
             I("approval", "bus_idle_secs",
                 "bus idle threshold (secs)", "approvals",
                 "300", DR,

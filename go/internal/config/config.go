@@ -74,6 +74,10 @@ type Config struct {
 	// bus_idle_secs: desktop presence idle threshold
 	// (default 300; presence stale 180s bus-side).
 	ApprovalBusURL          string
+	// approval history (docs/approval-history.md): api
+	// ledger sync url; empty disables sync, local audit
+	// history still shows.
+	ApprovalHistoryURL string
 	ApprovalBusIdleSecs     int
 	ApprovalSurfacePolicies map[string]string
 	// ApprovalPolicies: raw policy.<name> values, name and
@@ -167,6 +171,7 @@ const (
 	// and the approve pwa origin the push deep link opens.
 	DefaultPhoneRelayURL   = "https://mcp.casuconsulto.click/deck-cards/v1"
 	DefaultPhoneApproveURL = "https://approve.casuconsulto.click"
+	DefaultHistoryURL      = "https://mcp.casuconsulto.click/approvals/v1/history"
 )
 
 // ApprovalPresentationDefaultEffective: queue|toast|card,
@@ -335,6 +340,14 @@ func (c *Config) ApprovalPhoneRelayURLEffective() string {
 // default: the bus is opt-in until proven (migration).
 func (c *Config) ApprovalBusURLEffective() string {
 	return strings.TrimRight(strings.TrimSpace(c.ApprovalBusURL), "/")
+}
+
+// ApprovalHistoryURLEffective: "" only when explicitly
+// blanked in ini/env (getSec present-but-empty); absent
+// key gets the default at load.
+func (c *Config) ApprovalHistoryURLEffective() string {
+	return strings.TrimRight(strings.TrimSpace(
+		c.ApprovalHistoryURL), "/")
 }
 
 func (c *Config) ApprovalBusIdleSecsEffective() int {
@@ -626,6 +639,9 @@ func Load() *Config {
 			"phone_approve_url", DefaultPhoneApproveURL),
 		ApprovalBusURL: getSec("LAPLAYA_APPROVAL_BUS_URL",
 			"approval", "bus_url", ""),
+		ApprovalHistoryURL: getSec(
+			"LAPLAYA_APPROVAL_HISTORY_URL", "approval",
+			"history_url", DefaultHistoryURL),
 		ApprovalBusIdleSecs: knobInt(
 			"LAPLAYA_APPROVAL_BUS_IDLE_SECS", "approval",
 			"bus_idle_secs", 300, 10, 86400),
