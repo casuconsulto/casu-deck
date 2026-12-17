@@ -98,6 +98,20 @@ namespace Laplaya.Core
         // tacitus view is not switchable (oz dec 16
         // 21:54 cst).
         public bool BouncerNotifyTacitus { get; set; }
+        // la.irc terminal composer (oz dec 16 22:51 cst):
+        // prompt glyph, font fallback chain (bundled
+        // Share Tech Mono first in the shell, OFL),
+        // history depth; caret style/blink are [ui]
+        // because the prompt window will share them.
+        public string ComposerPrompt { get; set; } = "❯ ";
+        public string ComposerFont { get; set; } =
+            "Share Tech Mono, Cascadia Mono, Consolas, " +
+            "monospace";
+        public int ComposerHistoryMax { get; set; } = 500;
+        public string CaretStyle { get; set; } = "halfblock";
+        // 0 = system caret blink (and no blink when the
+        // system says so / reduce-motion); >0 overrides
+        public int CaretBlinkMs { get; set; }
         public int BouncerMaxMessages { get; set; } = 1000;
         public double UploadImageCapMb { get; set; } = 10;
         public double UploadMediaCapMb { get; set; } = 50;
@@ -441,6 +455,32 @@ namespace Laplaya.Core
             cfg.BouncerNotifyTacitus = BoolKnob(
                 "LAPLAYA_BOUNCER_NOTIFY_TACITUS", "bouncer",
                 "notify.tacitus", false);
+            var promptRaw = Raw(
+                "LAPLAYA_BOUNCER_COMPOSER_PROMPT", "bouncer",
+                "composer_prompt");
+            if (promptRaw != "") cfg.ComposerPrompt = promptRaw;
+            var fontRaw = Raw(
+                "LAPLAYA_BOUNCER_COMPOSER_FONT", "bouncer",
+                "composer_font");
+            if (fontRaw != "") cfg.ComposerFont = fontRaw;
+            cfg.ComposerHistoryMax = IntKnob("",
+                "bouncer", "composer_history_max", 500,
+                1, 100000);
+            var caretRaw = Raw("LAPLAYA_CARET_STYLE",
+                "ui", "caret_style");
+            if (caretRaw != "")
+            {
+                cfg.CaretStyle =
+                    Hub.ReadlineEditor.NormalizeCaretStyle(
+                        caretRaw);
+                if (cfg.CaretStyle !=
+                    caretRaw.Trim().ToLowerInvariant())
+                    Warn("[ui] caret_style", caretRaw,
+                        "halfblock");
+            }
+            cfg.CaretBlinkMs = IntKnob(
+                "LAPLAYA_CARET_BLINK_MS", "ui",
+                "caret_blink_ms", 0, 0, 10000);
             cfg.BouncerMaxMessages = IntKnob("", "bouncer",
                 "max_messages", 1000, 10, 100000);
             cfg.UploadImageCapMb = DoubleKnob("", "bouncer",

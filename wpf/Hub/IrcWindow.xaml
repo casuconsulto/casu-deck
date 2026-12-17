@@ -414,15 +414,56 @@
                                 Margin="0,0,8,0"
                                 Click="AttachBtn_Click" />
                         <Grid Grid.Column="1">
-                        <TextBox x:Name="Composer"
-                                 Style="{StaticResource DarkTextBox}"
-                                 AcceptsReturn="True" TextWrapping="Wrap"
-                                 MinHeight="34" MaxHeight="110"
-                                 VerticalContentAlignment="Top"
-                                 VerticalScrollBarVisibility="Auto"
-                                 ToolTip="enter sends · shift+enter newline · tab completes slash args / nicks"
-                                 PreviewKeyDown="Composer_PreviewKeyDown"
-                                 TextChanged="Composer_TextChanged" />
+                        <!-- terminal composer (oz dec 16
+                             22:51 cst): prompt glyph +
+                             monospace + custom caret
+                             overlay; border/focus ring on
+                             the wrapper, textbox borderless -->
+                        <Border x:Name="ComposerBorder"
+                                Background="{StaticResource Panel2}"
+                                BorderBrush="{StaticResource Line}"
+                                BorderThickness="1"
+                                CornerRadius="4">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="ComposerPrompt"
+                                           Grid.Column="0"
+                                           VerticalAlignment="Top"
+                                           Margin="8,7,0,0"
+                                           Foreground="{DynamicResource Accent}"
+                                           FontSize="13"
+                                           IsHitTestVisible="False" />
+                                <Grid Grid.Column="1">
+                                    <TextBox x:Name="Composer"
+                                             Style="{StaticResource DarkTextBox}"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             Padding="2,6,7,5"
+                                             FontSize="13"
+                                             AcceptsReturn="True" TextWrapping="Wrap"
+                                             MinHeight="34" MaxHeight="110"
+                                             VerticalContentAlignment="Top"
+                                             VerticalScrollBarVisibility="Auto"
+                                             ToolTip="enter sends · shift+enter newline · tab completes · ctrl+a/e/k/u/w readline · ctrl+r search history · up/down history"
+                                             PreviewKeyDown="Composer_PreviewKeyDown"
+                                             PreviewTextInput="Composer_PreviewTextInput"
+                                             TextChanged="Composer_TextChanged"
+                                             SelectionChanged="Composer_SelectionChanged"
+                                             GotKeyboardFocus="Composer_FocusChanged"
+                                             LostKeyboardFocus="Composer_FocusChanged" />
+                                    <Canvas x:Name="CaretLayer"
+                                            IsHitTestVisible="False"
+                                            ClipToBounds="True">
+                                        <Border x:Name="CaretBlock"
+                                                Background="{DynamicResource Accent}"
+                                                Visibility="Collapsed" />
+                                    </Canvas>
+                                </Grid>
+                            </Grid>
+                        </Border>
                         <!-- slash suggestions (oz dec 16 15:34
                              cst bug: in-flow popup grew the
                              composer row and hid the input).

@@ -190,6 +190,7 @@ namespace LaplayaWpf.Windows
             _client = new BouncerClient(services.Ini,
                 services.Log);
             ApplyConfigKnobs();
+            ApplyTerminalComposer();
             _client.Envelope += env =>
                 Dispatcher.BeginInvoke(
                     new Action(() => OnEnvelope(env)));
@@ -1612,6 +1613,9 @@ namespace LaplayaWpf.Windows
         private void Composer_TextChanged(object sender,
             TextChangedEventArgs e)
         {
+            if (!_applyingEdit)
+                _readline.NoteExternalEdit();
+            UpdateCaret();
             if (_mentionNick != null &&
                 !Composer.Text.StartsWith(
                     _mentionNick + ": "))
@@ -1892,6 +1896,18 @@ namespace LaplayaWpf.Windows
                 e.Handled = true;
                 return;
             }
+            // readline + reverse search (oz dec 16 22:51
+            // cst), after slash popup, before tab/enter;
+            // alt nav chords are the panel's, untouched
+            var rkey = e.Key == Key.System ? e.SystemKey
+                : e.Key;
+            if (TryReverseSearchKey(rkey,
+                    Keyboard.Modifiers) ||
+                TryReadlineKey(rkey, Keyboard.Modifiers))
+            {
+                e.Handled = true;
+                return;
+            }
             // tab: bash completion (single completes,
             // multiple extend to lcp, zero nothing);
             // never focus-traverses out of the composer
@@ -1932,6 +1948,8 @@ namespace LaplayaWpf.Windows
                 return;
             }
             if (raw == "" && _staged.Count == 0) return;
+            _readline.RecordHistory(raw);
+            EndReverseSearch(accept: true);
             Composer.Text = "";
             _slashOpen = false;
             _sigVisible = false;

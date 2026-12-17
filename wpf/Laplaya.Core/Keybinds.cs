@@ -169,6 +169,14 @@ namespace Laplaya.Core
             ("alt+m", "mark irc conversation read (in la.irc)"),
             ("alt+end", "scroll irc to latest (in la.irc)"),
             ("pgup / pgdn", "scroll irc history (in la.irc composer)"),
+            // readline composer (oz dec 16 22:51 cst)
+            ("ctrl+a / ctrl+e", "line start / end (in irc composer)"),
+            ("ctrl+k / ctrl+u", "kill to line end / start (in irc composer)"),
+            ("ctrl+w / alt+d", "kill word back / forward (in irc composer)"),
+            ("alt+b / alt+f", "word back / forward (in irc composer)"),
+            ("ctrl+y / alt+y", "yank kill ring / yank-pop (in irc composer)"),
+            ("up / down", "sent history, single-line or multiline edge (in irc composer)"),
+            ("ctrl+r", "reverse-search sent history (in irc composer)"),
             ("alt-drag", "move bar (snaps to anchor) / any popup window"),
         };
 
