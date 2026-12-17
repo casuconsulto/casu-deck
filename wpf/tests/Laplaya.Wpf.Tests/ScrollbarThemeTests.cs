@@ -6,7 +6,7 @@ using System.Windows.Media;
 using LaplayaWpf.Windows;
 using Xunit;
 
-namespace LaplayaWpf.Tests
+namespace Laplaya.Wpf.Tests
 {
     // oz dec 16 2026: stock scrollbars replaced deck-wide
     // by implicit themed styles in Theme.xaml; pin button
