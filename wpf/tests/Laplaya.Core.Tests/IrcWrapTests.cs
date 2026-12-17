@@ -14,8 +14,8 @@ namespace Laplaya.Core.Tests
         {
             var s = IrcWrap.SoftBreaks(
                 "notifications are dwelling tonight");
-            Assert.DoesNotContain(
-                IrcWrap.ZeroWidthSpace.ToString(), s);
+            Assert.True(s.IndexOf(
+                IrcWrap.ZeroWidthSpace) < 0);
             // every intra-word gap is word-joined
             foreach (var word in s.Split(' '))
                 Assert.Equal(word.Length,
@@ -32,12 +32,12 @@ namespace Laplaya.Core.Tests
                 "https://example.com/some/very/long/" +
                 "path-name_here?query=value&other=thing";
             var s = IrcWrap.SoftBreaks("see " + url);
-            Assert.Contains(
-                "/" + IrcWrap.ZeroWidthSpace, s);
-            Assert.Contains(
-                "?" + IrcWrap.ZeroWidthSpace, s);
-            Assert.Contains(
-                "&" + IrcWrap.ZeroWidthSpace, s);
+            Assert.True(s.IndexOf("/" + IrcWrap.ZeroWidthSpace,
+                System.StringComparison.Ordinal) >= 0);
+            Assert.True(s.IndexOf("?" + IrcWrap.ZeroWidthSpace,
+                System.StringComparison.Ordinal) >= 0);
+            Assert.True(s.IndexOf("&" + IrcWrap.ZeroWidthSpace,
+                System.StringComparison.Ordinal) >= 0);
             // no chunk between breaks is huge
             foreach (var chunk in s.Split(
                          IrcWrap.ZeroWidthSpace))

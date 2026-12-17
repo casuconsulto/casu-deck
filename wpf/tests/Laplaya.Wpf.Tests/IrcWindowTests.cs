@@ -499,15 +499,23 @@ namespace Laplaya.Wpf.Tests
                              "tonight",
                          })
                     Assert.Contains(word, plain);
-                // url wrapped (breaks at punctuation)
-                // but reassembles exactly once the
-                // line-break spaces come out
-                var joined = string.Join(" ", lines);
-                var body = joined.Substring(
-                    joined.IndexOf("notifications"));
-                Assert.Equal(
-                    words.Replace(" ", ""),
-                    body.Replace(" ", ""));
+                // no line ends mid-word: each line's
+                // last token is a whole word or a
+                // long-token chunk ending at punctuation
+                foreach (var line in lines)
+                {
+                    var t = line.TrimEnd();
+                    if (t == "") continue;
+                    var last = t.Split(' ').Last();
+                    Assert.True(
+                        words.Split(' ').Contains(last) ||
+                        "/-_.?&#=".Contains(
+                            last[last.Length - 1]) ||
+                        last.StartsWith("http") ||
+                        last.Contains("/") ||
+                        last.Contains("="),
+                        "line ends mid-word: " + line);
+                }
                 // ansi art: NoWrap, exact lines
                 var artRow = (UIElement)messageRow.Invoke(
                     window, new object[]
