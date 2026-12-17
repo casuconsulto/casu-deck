@@ -12,12 +12,12 @@ namespace Laplaya.Core
     // like this"). pure parse/tree/filter/pretty here; the
     // window renders expanders. large arrays/objects start
     // collapsed with counts, never a wall by default.
-    public sealed class JsonNode
+    public sealed class JsonViewNode
     {
         public string Key { get; set; } = "";
         public string Kind { get; set; } = ""; // object|array|string|number|bool|null|text
         public string Value { get; set; } = "";
-        public List<JsonNode> Children { get; set; } = new List<JsonNode>();
+        public List<JsonViewNode> Children { get; set; } = new List<JsonViewNode>();
         public bool StartExpanded { get; set; }
 
         public string Summary => Kind switch
@@ -41,9 +41,9 @@ namespace Laplaya.Core
         // json object -> named sections per top-level key
         // (config/status/player/audit_tail/library...), so
         // audit and library are collapsed counts, not walls.
-        public static List<JsonNode> Sections(string text)
+        public static List<JsonViewNode> Sections(string text)
         {
-            var sections = new List<JsonNode>();
+            var sections = new List<JsonViewNode>();
             foreach (var raw in (text ?? "").Split('\n'))
             {
                 var line = raw.Trim();
@@ -51,7 +51,7 @@ namespace Laplaya.Core
                 var node = TryParse(line);
                 if (node == null)
                 {
-                    sections.Add(new JsonNode
+                    sections.Add(new JsonViewNode
                     { Key = line, Kind = "text", Value = "" });
                     continue;
                 }
@@ -71,7 +71,7 @@ namespace Laplaya.Core
             return sections;
         }
 
-        public static JsonNode? TryParse(string text)
+        public static JsonViewNode? TryParse(string text)
         {
             var t = (text ?? "").Trim();
             if (!t.StartsWith("{") && !t.StartsWith("[")) return null;
@@ -83,10 +83,10 @@ namespace Laplaya.Core
             catch { return null; }
         }
 
-        private static JsonNode FromElement(
+        private static JsonViewNode FromElement(
             string key, JsonElement el, int depth)
         {
-            var node = new JsonNode { Key = key };
+            var node = new JsonViewNode { Key = key };
             switch (el.ValueKind)
             {
                 case JsonValueKind.Object:
@@ -127,12 +127,12 @@ namespace Laplaya.Core
 
         // filter: keep nodes matching query in key/value, or
         // with a matching descendant (ancestors stay, expanded).
-        public static List<JsonNode> Filter(
-            IEnumerable<JsonNode> nodes, string query)
+        public static List<JsonViewNode> Filter(
+            IEnumerable<JsonViewNode> nodes, string query)
         {
             var q = (query ?? "").Trim();
             if (q == "") return nodes.ToList();
-            var kept = new List<JsonNode>();
+            var kept = new List<JsonViewNode>();
             foreach (var n in nodes)
             {
                 var hit = FilterNode(n, q);
@@ -141,20 +141,20 @@ namespace Laplaya.Core
             return kept;
         }
 
-        private static JsonNode? FilterNode(JsonNode n, string q)
+        private static JsonViewNode? FilterNode(JsonViewNode n, string q)
         {
             bool self = n.Key.IndexOf(q,
                     StringComparison.OrdinalIgnoreCase) >= 0 ||
                 n.Value.IndexOf(q,
                     StringComparison.OrdinalIgnoreCase) >= 0;
-            var kids = new List<JsonNode>();
+            var kids = new List<JsonViewNode>();
             foreach (var c in n.Children)
             {
                 var hit = FilterNode(c, q);
                 if (hit != null) kids.Add(hit);
             }
             if (!self && kids.Count == 0) return null;
-            return new JsonNode
+            return new JsonViewNode
             {
                 Key = n.Key, Kind = n.Kind, Value = n.Value,
                 Children = self ? n.Children : kids,
