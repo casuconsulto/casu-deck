@@ -77,7 +77,7 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void ArtistRenameHgc()
         {
-            var tracks = Library.ParseTracks(
+            var tracks = Laplaya.Core.Library.ParseTracks(
                 "[{\"id\":\"sc:h1\",\"title\":\"H1\"," +
                 "\"artist\":\"888hgc\",\"source\":\"soundcloud\"}," +
                 "{\"id\":\"sc:h2\",\"title\":\"H2\"," +
@@ -96,8 +96,8 @@ namespace Laplaya.Core.Tests
             Assert.Equal("hgc",
                 LibraryBrowser.Artists(tracks)[0].Artist);
             tracks[0].Artist = "hgc";
-            Assert.Equal(2, Library.Filter(tracks, "hgc").Count);
-            Assert.Equal(2, Library.Filter(tracks, "888hgc").Count);
+            Assert.Equal(2, Laplaya.Core.Library.Filter(tracks, "hgc").Count);
+            Assert.Equal(2, Laplaya.Core.Library.Filter(tracks, "888hgc").Count);
             var hits = UnifiedSearch.Filter(tracks, lists, "888hgc");
             Assert.Contains(hits,
                 h => h.IsPlaylist && h.Playlist!.Name == "hgc");
