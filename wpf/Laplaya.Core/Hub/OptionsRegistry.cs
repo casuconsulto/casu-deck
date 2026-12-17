@@ -1,0 +1,920 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace Laplaya.Core.Hub
+{
+    // declarative options registry (oz dec 16 2026): every
+    // user-facing key in laplaya-remote.ini.example, as data,
+    // so the options surface renders from one list instead of
+    // hand-built rows per knob. parity with the ini example
+    // is pinned by OptionsRegistryTests: a key added to the
+    // example must land in All or Excluded (written/state
+    // keys the app persists itself) or the test fails.
+    //
+    // pattern defs: a Key containing '*' matches keys with
+    // that shape (approval policy.<name>, surface_policy.*
+    // ); exact defs always win over pattern defs in Find.
+    // bool defaults are canonical "true"/"false" even where
+    // the ini example spells them 1/0 -- same value, one
+    // spelling for the editor ui. TryValidate accepts both.
+    public enum OptionKind
+    {
+        Bool, Int, Double, Enum, Text, Secret,
+    }
+
+    // how a change takes effect: Live = shell applies it
+    // immediately, DaemonReload = daemon/surface re-reads
+    // config, Restart = deck (or daemon) must restart.
+    public enum OptionApply
+    {
+        Live, DaemonReload, Restart,
+    }
+
+    public sealed class OptionDef
+    {
+        public string Section { get; init; } = "";
+        public string Key { get; init; } = "";
+        public string Label { get; init; } = "";
+        public string Group { get; init; } = "";
+        public OptionKind Kind { get; init; }
+        public string[] Choices { get; init; } =
+            Array.Empty<string>();
+        public string Default { get; init; } = "";
+        public OptionApply Apply { get; init; }
+        public string Help { get; init; } = "";
+        public double? Min { get; init; }
+        public double? Max { get; init; }
+
+        public bool IsPattern => Key.Contains("*");
+    }
+
+    public static class OptionsRegistry
+    {
+        private const OptionApply Live = OptionApply.Live;
+        private const OptionApply DR =
+            OptionApply.DaemonReload;
+        private const OptionApply RS = OptionApply.Restart;
+
+        private static OptionDef D(string section, string key,
+            string label, string group, OptionKind kind,
+            string def, OptionApply apply, string help,
+            double? min = null, double? max = null,
+            string[]? choices = null) => new OptionDef
+            {
+                Section = section, Key = key, Label = label,
+                Group = group, Kind = kind, Default = def,
+                Apply = apply, Help = help, Min = min,
+                Max = max,
+                Choices = choices ?? Array.Empty<string>(),
+            };
+
+        private static OptionDef B(string s, string k,
+            string label, string g, bool def,
+            OptionApply a, string help) =>
+            D(s, k, label, g, OptionKind.Bool,
+                def ? "true" : "false", a, help);
+
+        private static OptionDef I(string s, string k,
+            string label, string g, string def,
+            OptionApply a, string help,
+            double? min = null, double? max = null) =>
+            D(s, k, label, g, OptionKind.Int, def, a, help,
+                min, max);
+
+        private static OptionDef F(string s, string k,
+            string label, string g, string def,
+            OptionApply a, string help,
+            double? min = null, double? max = null) =>
+            D(s, k, label, g, OptionKind.Double, def, a,
+                help, min, max);
+
+        private static OptionDef T(string s, string k,
+            string label, string g, string def,
+            OptionApply a, string help) =>
+            D(s, k, label, g, OptionKind.Text, def, a, help);
+
+        private static OptionDef S(string s, string k,
+            string label, string g, OptionApply a,
+            string help) =>
+            D(s, k, label, g, OptionKind.Secret, "", a,
+                help);
+
+        private static OptionDef E(string s, string k,
+            string label, string g, string def,
+            OptionApply a, string help,
+            params string[] choices) =>
+            D(s, k, label, g, OptionKind.Enum, def, a, help,
+                choices: choices);
+
+        private const string FontChain =
+            "ShureTechMono Nerd Font Mono, Cascadia Mono, " +
+            "Consolas, monospace";
+        private const string EmphasisChain =
+            "BigBlueTerm437 Nerd Font Mono, " +
+            "ShureTechMono Nerd Font Mono, Consolas, " +
+            "monospace";
+
+        public static readonly IReadOnlyList<OptionDef> All =
+            new List<OptionDef>
+        {
+            // ---- connection / daemon ([config], [auth],
+            // [player]) ----
+            T("config", "api_base_url", "player api base url",
+                "connection",
+                "https://api.casuconsulto.click/player", DR,
+                "base serving the la.playa api; origin, " +
+                "origin/api, origin/api/player or api-host " +
+                "root all accepted. env LAPLAYA_API_BASE"),
+            T("config", "player_base_url",
+                "player web base url", "connection",
+                "https://tunes.casuconsulto.click", DR,
+                "web installation url; api derived as " +
+                "<web>/api/player. set both when api and " +
+                "web live on different hosts. " +
+                "env LAPLAYA_BASE"),
+            T("config", "session_id", "session id",
+                "connection", "desktop-daemon", RS,
+                "env LAPLAYA_SESSION_ID"),
+            T("config", "session_label", "session label",
+                "connection", "desktop-daemon", RS,
+                "env LAPLAYA_SESSION_LABEL"),
+            T("config", "session_class", "session class",
+                "connection", "desktop", RS,
+                "env LAPLAYA_SESSION_CLASS"),
+            I("config", "control_port", "control port",
+                "daemon", "47831", RS,
+                "local tcp control protocol (127.0.0.1). " +
+                "env LAPLAYA_CONTROL_PORT", 1, 65535),
+            T("config", "daemon_path", "daemon path",
+                "daemon", "", RS,
+                "laplaya.exe location; empty = beside " +
+                "the shell"),
+            T("config", "cache_dir", "cache dir", "daemon",
+                "", RS,
+                "empty = beside the exe. " +
+                "env LAPLAYA_CACHE_DIR"),
+            I("config", "poll_ms", "daemon poll (ms)",
+                "daemon", "2000", DR,
+                "daemon api command poll. " +
+                "env LAPLAYA_POLL_MS", 50, 3600000),
+            I("config", "heartbeat_ms", "heartbeat (ms)",
+                "daemon", "5000", DR,
+                "daemon now-playing heartbeat. " +
+                "env LAPLAYA_HEARTBEAT_MS", 50, 3600000),
+            I("config", "cache_hours", "library cache (hours)",
+                "daemon", "24", DR,
+                "library cache refresh age. " +
+                "env LAPLAYA_CACHE_HOURS", 0, 8760),
+            I("config", "api_timeout_secs",
+                "api timeout (secs)", "daemon", "15", DR,
+                "daemon api http timeout. " +
+                "env LAPLAYA_API_TIMEOUT_SECS", 1, 600),
+            I("config", "stream_timeout_secs",
+                "stream timeout (secs)", "daemon", "10", DR,
+                "stream header-wait bound (body has no " +
+                "total timeout). " +
+                "env LAPLAYA_STREAM_TIMEOUT_SECS", 1, 600),
+            I("config", "ui_poll_ms", "bar refresh (ms)",
+                "daemon", "1000", Live,
+                "bar now-playing refresh (also read from " +
+                "[ui])", 50, 3600000),
+            T("config", "pipe_name", "pipe name (legacy)",
+                "daemon", "laplaya-daemon", RS,
+                "ps1-era only: retired powershell daemon " +
+                "named pipe. go daemon uses control_port. " +
+                "env LAPLAYA_PIPE"),
+            S("auth", "token", "session token", "connection",
+                DR,
+                "session token from login (~30-day), " +
+                "written by login; set manually only to " +
+                "pre-seed. env LAPLAYA_TOKEN"),
+            B("player", "autolaunch", "autolaunch daemon",
+                "daemon", true, DR,
+                "start the daemon with the bar"),
+
+            // ---- appearance / editor / fonts ([ui]) ----
+            T("ui", "accent", "accent color", "appearance",
+                "#7cfc9a", Live, "ui accent color"),
+            E("ui", "anchor", "bar anchor", "appearance",
+                "bottom-right", Live,
+                "corners + edge-centers, flush to the " +
+                "work-area edges; alt-drag snaps. " +
+                "left/right-center = vertical bar",
+                "bottom-right", "bottom-center",
+                "bottom-left", "top-right", "top-center",
+                "top-left", "right-center", "left-center"),
+            B("ui", "appbar", "appbar strip", "appearance",
+                false, Live,
+                "full-height side strip reserving screen " +
+                "space (windows appbar). env LAPLAYA_APPBAR"),
+            E("ui", "spectrum_mode", "spectrum mode",
+                "appearance", "silhouette", Live,
+                "silhouette, or heat (FL-style full-height " +
+                "color columns). env LAPLAYA_SPECTRUM_MODE",
+                "silhouette", "heat"),
+            I("ui", "strip_width", "strip width",
+                "appearance", "88", Live,
+                "vertical strip width", 64, 240),
+            B("ui", "always_on_top", "bar always on top",
+                "appearance", true, Live,
+                "bar default pin (per-window pins are " +
+                "written state in [windows])"),
+            B("ui", "fade", "fade until hovered",
+                "appearance", true, Live,
+                "semi-transparent until hovered"),
+            I("ui", "idle_opacity", "idle opacity",
+                "appearance", "205", Live,
+                "0-255, lower is ghostlier", 0, 255),
+            I("ui", "ui_poll_ms", "bar refresh (ms)",
+                "appearance", "1000", Live,
+                "bar refresh (see [config])", 50, 3600000),
+            E("ui", "caret_style", "caret style", "editor",
+                "halfblock", Live, "terminal caret shape",
+                "halfblock", "underscore", "block", "bar"),
+            E("ui", "editor_mode", "editor mode", "editor",
+                "readline", Live,
+                "composer + prompt editing. plain keeps " +
+                "native ctrl+a select-all; readline/vim: " +
+                "ctrl+a = line start, double ctrl+a = " +
+                "select all; vim: esc normal, i/a/A/I/o " +
+                "insert, v visual, hjkl wbe 0$ gg G, " +
+                "x dd yy p u ctrl+r redo",
+                "plain", "readline", "vim"),
+            B("ui", "vim_normal_enter_send",
+                "vim normal enter sends", "editor", true,
+                Live,
+                "vim normal-mode enter sends/dispatches; " +
+                "off = enter does nothing in normal mode"),
+            B("ui", "select_all_double_ctrl_a",
+                "double ctrl+a selects all", "editor", true,
+                Live,
+                "double ctrl+a select-all in readline/vim"),
+            I("ui", "caret_blink_ms", "caret blink (ms)",
+                "editor", "0", Live,
+                "0 = system blink (solid when system/" +
+                "reduce-motion says so); >0 overrides " +
+                "the rate", 0, 10000),
+            F("ui", "caret_gap_px", "caret gap (px)",
+                "editor", "2", Live,
+                "gap between last glyph and the caret " +
+                "block", 0, 24),
+            T("ui", "font", "body font", "fonts", FontChain,
+                Live,
+                "body font fallback chain, whole deck + " +
+                "la.irc (bundled, OFL). env LAPLAYA_FONT"),
+            T("ui", "font_emphasis", "emphasis font",
+                "fonts", EmphasisChain, Live,
+                "headings/nicks/bold chain (bundled, " +
+                "CC BY-SA 4.0). env LAPLAYA_FONT_EMPHASIS"),
+
+            // ---- bar / keybinds / audio ----
+            T("bar", "buttons", "bar buttons", "bar",
+                "hub.approvals,player.search," +
+                "player.library,player.queue,player.eq," +
+                "hub.options,hub.bar", Live,
+                "action-cluster buttons as csv of registry " +
+                "command ids, in order; any command " +
+                "eligible, unknown ids ignored + logged. " +
+                "empty/none = no buttons. " +
+                "env LAPLAYA_BAR_BUTTONS"),
+            I("keybinds", "double_tap_ms",
+                "double-tap window (ms)", "keybinds", "350",
+                Live,
+                "release->second-press window for " +
+                "double-tap binds. slug binds themselves " +
+                "are captured in options > keybinds. " +
+                "env LAPLAYA_DOUBLE_TAP_MS", 150, 1000),
+            F("state", "volume", "initial volume", "audio",
+                "0.8", Live,
+                "initial volume 0-1 (daemon + bar before " +
+                "first snapshot). env LAPLAYA_VOLUME",
+                0, 1),
+            B("audio", "stream_cache", "stream cache",
+                "audio", false, DR,
+                "tee streamed tracks to stream-cache/ in " +
+                "background; off = pure http streaming. " +
+                "env LAPLAYA_STREAM_CACHE"),
+            B("audio", "crossfade_on", "crossfade", "audio",
+                false, DR, "crossfade between tracks"),
+            F("audio", "crossfade_secs", "crossfade (secs)",
+                "audio", "4", DR, "crossfade duration",
+                0, 60),
+
+            // ---- approvals ([approval]) ----
+            T("approval", "policy.*", "approval policy rule",
+                "approvals", "", DR,
+                "policy.<name>=ask[:secs]|veto:<secs>|" +
+                "always; <name> is an exact command or a " +
+                "daemon class (hub.update, hub.reload, " +
+                "hub.lifecycle, hub, player.transport, " +
+                "player.playback, player.queue, " +
+                "player.playlist, player.library, " +
+                "player.audio, player.read, player). " +
+                "exact beats class beats legacy; invalid " +
+                "fails closed to ask. " +
+                "env LAPLAYA_APPROVAL_POLICY"),
+            T("approval", "surface_policy.*",
+                "surface policy rule", "approvals", "", DR,
+                "surface_policy.<class>=ask|auto-yes:<secs>" +
+                "|auto-no:<secs>|ignore; desktop standing " +
+                "answers on the card bus. absent = legacy " +
+                "policy.* translated. " +
+                "env LAPLAYA_APPROVAL_SURFACE_POLICY"),
+            I("approval", "default_veto_secs",
+                "default veto window (secs)", "approvals",
+                "120", DR,
+                "lifecycle veto window default. " +
+                "env LAPLAYA_APPROVAL_DEFAULT_VETO_SECS",
+                1, 3600),
+            E("approval", "mode", "approval mode",
+                "approvals", "ask", DR,
+                "auto executes mcp playback immediately " +
+                "(still audited); never ungates lifecycle. " +
+                "env LAPLAYA_APPROVAL_MODE", "ask", "auto"),
+            T("approval", "auto_approve", "auto-approve list",
+                "approvals", "pause,volume", DR,
+                "legacy csv = always for those commands. " +
+                "env LAPLAYA_APPROVAL_AUTO_APPROVE"),
+            I("approval", "timeout_secs",
+                "ask timeout (secs)", "approvals", "180", DR,
+                "ask expiry = denial. " +
+                "env LAPLAYA_APPROVAL_TIMEOUT_SECS",
+                1, 86400),
+            I("approval", "dialogue_timeout_secs",
+                "dialogue timeout (secs)", "approvals",
+                "300", DR,
+                "arbitrary dialogue expiry. env " +
+                "LAPLAYA_APPROVAL_DIALOGUE_TIMEOUT_SECS",
+                1, 86400),
+            B("approval", "phone_push", "phone push",
+                "approvals", true, DR,
+                "parked cards also post to the deck-cards " +
+                "relay for the approve pwa; off = no " +
+                "posts, phone answers refused. " +
+                "env LAPLAYA_APPROVAL_PHONE_PUSH"),
+            T("approval", "phone_relay_url",
+                "phone relay url", "approvals",
+                "https://mcp.casuconsulto.click/" +
+                "deck-cards/v1", DR,
+                "env LAPLAYA_APPROVAL_PHONE_RELAY_URL"),
+            T("approval", "phone_approve_url",
+                "phone approve url", "approvals",
+                "https://approve.casuconsulto.click", DR,
+                "push deep-link origin. " +
+                "env LAPLAYA_APPROVAL_PHONE_APPROVE_URL"),
+            T("approval", "bus_url", "card bus url",
+                "approvals",
+                "https://mcp.casuconsulto.click/cards/v1",
+                DR,
+                "empty = phone relay only; set = daemon " +
+                "is desktop surface + executor on the " +
+                "bus, bus down = relay fallback per card. " +
+                "env LAPLAYA_APPROVAL_BUS_URL"),
+            I("approval", "bus_idle_secs",
+                "bus idle threshold (secs)", "approvals",
+                "300", DR,
+                "desktop presence idle threshold. " +
+                "env LAPLAYA_APPROVAL_BUS_IDLE_SECS",
+                0, 86400),
+            E("approval", "presentation_default",
+                "presentation default", "approvals", "toast",
+                DR,
+                "tier when proposer sets none: queue = " +
+                "queue + badge, toast = + deck toast, " +
+                "card = + modal pop. env " +
+                "LAPLAYA_APPROVAL_PRESENTATION_DEFAULT",
+                "queue", "toast", "card"),
+            B("approval", "card_respect_fullscreen",
+                "defer cards in fullscreen", "approvals",
+                true, DR,
+                "defer card pop while a fullscreen app " +
+                "owns the screen (toast+badge carry it). " +
+                "env LAPLAYA_APPROVAL_CARD_RESPECT_" +
+                "FULLSCREEN"),
+            B("approval", "escalation", "escalation",
+                "approvals", true, DR,
+                "re-toast at half-life and final minute. " +
+                "env LAPLAYA_APPROVAL_ESCALATION"),
+            I("approval", "escalation_final_secs",
+                "escalation final window (secs)",
+                "approvals", "60", DR,
+                "env LAPLAYA_APPROVAL_ESCALATION_FINAL_" +
+                "SECS", 0, 3600),
+
+            // ---- hub ([hub]) ----
+            T("hub", "manifest_dir", "manifest dir", "hub",
+                "", RS,
+                "interface-manifest override directory; " +
+                "empty = manifests/ beside the exe. " +
+                "env LAPLAYA_MANIFEST_DIR"),
+            T("hub", "update_url", "update url", "hub",
+                "https://github.com/ozmos343/" +
+                "laplaya-remote/releases/download/edge/" +
+                "version.json", RS,
+                "self-update version.json; present-but-" +
+                "empty disables updates entirely. " +
+                "env LAPLAYA_UPDATE_URL"),
+            I("hub", "respawn_base_secs",
+                "respawn base (secs)", "hub", "15", Live,
+                "daemon respawn backoff ladder base " +
+                "(base -> x2 -> cap)", 1, 3600),
+            I("hub", "respawn_max_secs", "respawn cap (secs)",
+                "hub", "300", Live,
+                "daemon respawn backoff cap", 1, 86400),
+            I("hub", "respawn_stable_secs",
+                "respawn stable (secs)", "hub", "60", Live,
+                "uptime that resets the respawn ladder",
+                0, 86400),
+            B("hub", "restore_state", "restore state", "hub",
+                true, Live,
+                "remember open windows, geometry, queue " +
+                "filter, search query, irc selection/" +
+                "draft and prompt draft across restarts/" +
+                "updates; off = nothing written or " +
+                "restored. env LAPLAYA_RESTORE_STATE"),
+            I("hub", "balloon_secs", "balloon (secs)", "hub",
+                "4", Live, "tray balloon duration", 1, 120),
+            I("hub", "balloon_clickable_secs",
+                "clickable balloon (secs)", "hub", "6", Live,
+                "clickable toast window secs (approvals/" +
+                "irc/screenshots)", 1, 120),
+            I("hub", "balloon_throttle_secs",
+                "balloon throttle (secs)", "hub", "20", Live,
+                "min gap between plain balloons", 0, 3600),
+
+            // ---- irc / bouncer ([bouncer]) ----
+            T("bouncer", "base_url", "bouncer base url",
+                "irc", "https://api.casuconsulto.click/" +
+                "bownser", DR,
+                "point at your own bouncer and the rest " +
+                "derives. env LAPLAYA_BOUNCER_BASE"),
+            T("bouncer", "upload_token_url",
+                "upload token url", "irc", "", DR,
+                "upload-token mint endpoint; empty derives " +
+                "from base_url host. env " +
+                "LAPLAYA_BOUNCER_UPLOAD_TOKEN_URL"),
+            T("bouncer", "user", "bouncer user", "irc", "",
+                DR,
+                "your bouncer user/nick fallback for " +
+                "mention matching + dm/join before hello " +
+                "lands; empty = no fallback. " +
+                "env LAPLAYA_BOUNCER_USER"),
+            S("bouncer", "token", "bouncer token", "irc", DR,
+                "dedicated bearer override (instead of " +
+                "passcode session)"),
+            B("bouncer", "notify.tacitus",
+                "notify for tacitus conversations", "irc",
+                false, Live,
+                "opt-in: toast for tacitus-instance " +
+                "conversations too"),
+            F("bouncer", "notify_coalesce_secs",
+                "notify coalesce (secs)", "irc", "10", Live,
+                "max 1 toast per conversation per window",
+                0, 3600),
+            I("bouncer", "max_messages",
+                "history cap per conversation", "irc",
+                "1000", DR, "per-conversation history cap",
+                10, 100000),
+            F("bouncer", "upload_image_cap_mb",
+                "image upload cap (mb)", "irc", "10", DR,
+                "staging cap; raise only if your " +
+                "up-service allows", 0.01, 10000),
+            F("bouncer", "upload_media_cap_mb",
+                "media upload cap (mb)", "irc", "50", DR,
+                "staging cap; raise only if your " +
+                "up-service allows", 0.01, 10000),
+            F("bouncer", "upload_text_cap_mb",
+                "text upload cap (mb)", "irc", "5", DR,
+                "staging cap; raise only if your " +
+                "up-service allows", 0.01, 10000),
+            I("bouncer", "reconnect_max_secs",
+                "reconnect backoff cap (secs)", "irc", "30",
+                DR, "ws reconnect backoff cap", 1, 3600),
+            F("bouncer", "ansi_font_cap", "ansi font cap",
+                "irc", "20", Live, "ansi viewer font cap",
+                4, 200),
+            F("bouncer", "ansi_font_floor", "ansi font floor",
+                "irc", "8", Live,
+                "ansi viewer font floor (then sideways " +
+                "scroll)", 2, 200),
+            T("bouncer", "composer_prompt", "composer prompt",
+                "irc", "❯", Live, "terminal prompt glyph"),
+            T("bouncer", "composer_font", "composer font",
+                "irc", FontChain, Live,
+                "fallback chain; blank/unset follows " +
+                "[ui] font"),
+            I("bouncer", "composer_history_max",
+                "composer history depth", "irc", "500", Live,
+                "readline history depth (session only, " +
+                "not persisted)", 1, 100000),
+            B("bouncer", "show_send_button",
+                "show send button", "irc", false, Live,
+                "enter sends, shift+enter newline; " +
+                "button is opt-in"),
+
+            // ---- visualizer ([viz343]) ----
+            T("viz343", "origin", "visualizer origin",
+                "visualizer", "https://343.casuconsulto." +
+                "click", DR,
+                "343 embed host; webview navigation " +
+                "allowlist derives from this host. " +
+                "env LAPLAYA_VIZ343_ORIGIN"),
+
+            // ---- prompt ([prompt]) ----
+            T("prompt", "endpoint", "prompt endpoint",
+                "prompt",
+                "https://api.casuconsulto.click/harness/" +
+                "v1/chat/completions", DR,
+                "dispatch target; present-but-empty " +
+                "disables dispatch (outbox-only). " +
+                "env LAPLAYA_PROMPT_ENDPOINT"),
+            S("prompt", "token", "prompt token", "prompt",
+                DR,
+                "dedicated bearer; empty = reuse the " +
+                "[bouncer] passcode session. " +
+                "env LAPLAYA_PROMPT_TOKEN"),
+            T("prompt", "model", "prompt model", "prompt",
+                "", DR,
+                "empty = harness picks from its pool; " +
+                "set = pin model id. " +
+                "env LAPLAYA_PROMPT_MODEL"),
+            E("prompt", "pack", "onboarding pack", "prompt",
+                "medium", DR,
+                "onboarding pack tier. " +
+                "env LAPLAYA_PROMPT_PACK",
+                "small", "medium", "large"),
+            T("prompt", "bootstrap_base", "bootstrap base",
+                "prompt", "https://agent.casuconsulto." +
+                "click", DR,
+                "onboarding front door (WELCOME.md, " +
+                "packs/<pack>.md, state/current.md). " +
+                "env LAPLAYA_PROMPT_BOOTSTRAP_BASE"),
+            S("prompt", "onboarding_token",
+                "onboarding token", "prompt", DR,
+                "operator-tier token; empty = public " +
+                "tier only. " +
+                "env LAPLAYA_PROMPT_ONBOARDING_TOKEN"),
+            I("prompt", "timeout_secs",
+                "prompt timeout (secs)", "prompt", "300",
+                DR,
+                "deck-side dispatch timeout, sized for " +
+                "local cold load + long generation. " +
+                "env LAPLAYA_PROMPT_TIMEOUT_SECS",
+                1, 86400),
+            I("prompt", "max_tokens", "max reply tokens",
+                "prompt", "2048", DR,
+                "reply token cap requested (route may " +
+                "cap lower). env LAPLAYA_PROMPT_MAX_TOKENS",
+                1, 1000000),
+            T("prompt", "log_path", "prompt log path",
+                "prompt", "", DR,
+                "dispatch/evaluation jsonl; empty = " +
+                "casu-deck-prompt-log.jsonl beside the " +
+                "ini; relative = beside the ini. " +
+                "env LAPLAYA_PROMPT_LOG_PATH"),
+            B("prompt", "outbox_fallback", "outbox fallback",
+                "prompt", true, DR,
+                "on dispatch failure also append to the " +
+                "outbox jsonl (manual retry, never " +
+                "auto-resend). " +
+                "env LAPLAYA_PROMPT_OUTBOX_FALLBACK"),
+            B("prompt", "carry_context_default",
+                "carry context by default", "prompt",
+                false, DR,
+                "carry-context toggle initial state; off " +
+                "= stateless. env LAPLAYA_PROMPT_CARRY_" +
+                "CONTEXT_DEFAULT"),
+            E("prompt", "routing_class", "routing class",
+                "prompt", "decision", DR,
+                "sent as X-Prompt-Routing-Class. " +
+                "env LAPLAYA_PROMPT_ROUTING_CLASS",
+                "decision", "chat", "tool"),
+            B("prompt", "local_first", "local first",
+                "prompt", true, DR,
+                "prefer local pool entries, sent as " +
+                "X-Prompt-Local-First. " +
+                "env LAPLAYA_PROMPT_LOCAL_FIRST"),
+
+            // ---- screenshots ([screenshots]) ----
+            B("screenshots", "enabled", "screenshots enabled",
+                "screenshots", true, DR, "master switch"),
+            T("screenshots", "base_url", "indexer base url",
+                "screenshots", "https://up.casuconsulto." +
+                "click", DR, "screenshot indexer base"),
+            S("screenshots", "token", "indexer token",
+                "screenshots", RS,
+                "provisioning, one-time: paste once and " +
+                "restart; dpapi-encrypted into the state " +
+                "dir and scrubbed from the ini. rotate = " +
+                "paste new token, restart"),
+            T("screenshots", "token_file", "indexer token file",
+                "screenshots", "", RS,
+                "path to a plaintext token file; same " +
+                "dpapi+scrub (file deleted after " +
+                "provisioning)"),
+            T("screenshots", "watch_dirs", "watch dirs",
+                "screenshots", "", DR,
+                "';'-separated, replaces defaults; empty " +
+                "= Pictures\\Screenshots plus " +
+                "Videos\\Captures when watch_captures"),
+            B("screenshots", "watch_captures",
+                "watch captures folder", "screenshots",
+                true, DR,
+                "also watch Videos\\Captures by default"),
+            B("screenshots", "clipboard", "clipboard source",
+                "screenshots", false, DR,
+                "clipboard source (later slice; true " +
+                "today logs not-implemented)"),
+            T("screenshots", "denylist_processes",
+                "denylist processes", "screenshots",
+                "1Password*;Bitwarden*;KeePass*;" +
+                "LastPass*;Dashlane*;NordPass*", DR,
+                "';'-separated wildcards (* ?) on " +
+                "foreground process; no-wildcard = " +
+                "substring. present-but-empty clears " +
+                "the seed"),
+            T("screenshots", "denylist_titles",
+                "denylist titles", "screenshots", "", DR,
+                "same as denylist_processes, on window " +
+                "titles"),
+            T("screenshots", "privacy", "upload privacy",
+                "screenshots", "url", DR,
+                "upload privacy class"),
+            B("screenshots", "ocr", "deck ocr",
+                "screenshots", true, DR,
+                "deck ocr if an engine exists (box " +
+                "transcribes regardless)"),
+            I("screenshots", "search_limit", "search limit",
+                "screenshots", "50", DR,
+                "screenshot search result cap", 1, 10000),
+            I("screenshots", "backfill_recent_days",
+                "backfill recent (days)", "screenshots",
+                "0", DR,
+                "0 = report existing unindexed pile in " +
+                "status only; >0 enqueues last-N-days " +
+                "unindexed on startup", 0, 3650),
+            B("screenshots", "copy_url", "copy url on upload",
+                "screenshots", true, DR,
+                "copy url on upload unless you copied " +
+                "other text since the shot; toast click " +
+                "always copies"),
+            T("screenshots", "state_dir", "state dir",
+                "screenshots", "", RS,
+                "queue.json + mirror.json + indexer-" +
+                "token.dpapi; empty = <cache_dir>/" +
+                "casu-deck-screenshots"),
+            I("screenshots", "max_attempts",
+                "upload attempts", "screenshots", "5", DR,
+                "upload retries (backoff) before parking",
+                0, 100),
+            I("screenshots", "retry_base_secs",
+                "retry base (secs)", "screenshots", "30",
+                DR, "upload retry backoff base", 0, 86400),
+            I("screenshots", "retry_max_secs",
+                "retry cap (secs)", "screenshots", "1800",
+                DR, "upload retry backoff cap", 0, 86400),
+            I("screenshots", "debounce_ms",
+                "file-stable debounce (ms)", "screenshots",
+                "800", DR, "file-size-stable window",
+                0, 60000),
+        };
+
+        // written/state/secret-managed keys that are NOT
+        // user options: the app persists them itself, or
+        // another surface owns them. pattern keys ('*')
+        // cover families. parity test: every ini.example
+        // key is in All or here.
+        public static readonly IReadOnlyList<
+            (string Section, string Key, string Reason)>
+            Excluded = new List<(string, string, string)>
+        {
+            ("audio", "eq_json",
+                "written parametric eq state; edited in " +
+                "the eq window"),
+            ("bouncer", "session",
+                "written passcode session"),
+            ("bouncer", "session_exp",
+                "written session expiry"),
+            ("bouncer", "ansi_inline",
+                "written art inline/collapsed view toggle"),
+            ("bouncer", "describe_images",
+                "written upload describe toggle"),
+            ("bouncer", "preserve_filename",
+                "written upload name toggle"),
+            ("bouncer", "notify.json",
+                "written per-conversation notify json"),
+            ("bouncer", "layout.json",
+                "written grouping layout cache"),
+            ("bouncer", "layout_collapsed.json",
+                "written locally-collapsed group keys"),
+            ("viz343", "reactivity",
+                "written visualizer window option"),
+            ("viz343", "sensitivity",
+                "written visualizer window option"),
+            ("viz343", "autovj",
+                "written visualizer window option"),
+            ("viz343", "mouse",
+                "written visualizer window option"),
+            ("screenshots", "paused",
+                "written palette/tray pause toggle"),
+            ("windows", "topmost.*",
+                "written per-window always-on-top pins; " +
+                "toggled from each window"),
+            ("views", "pinned",
+                "written agent-view pinned ids"),
+            ("views", "*.*",
+                "written per-view geometry " +
+                "(<view>.x/y/w/h)"),
+            ("keybinds", "*",
+                "keybind slugs; captured as actual " +
+                "presses in options > keybinds, not " +
+                "free text (double_tap_ms is a def)"),
+        };
+
+        public static IReadOnlyList<string> Groups =>
+            All.Select(d => d.Group).Distinct().ToList();
+
+        // exact def wins; then pattern defs in All order.
+        public static OptionDef? Find(string section,
+            string key)
+        {
+            foreach (var d in All)
+                if (Same(d.Section, section) &&
+                    Same(d.Key, key))
+                    return d;
+            foreach (var d in All)
+                if (d.IsPattern && Same(d.Section, section) &&
+                    MatchesPattern(d.Key, key))
+                    return d;
+            return null;
+        }
+
+        // ini.example parity: covered by a def (exact or
+        // pattern) or an Excluded entry (exact or pattern).
+        public static bool IsCovered(string section,
+            string key)
+        {
+            if (Find(section, key) != null) return true;
+            foreach (var e in Excluded)
+                if (Same(e.Section, section) &&
+                    (Same(e.Key, key) ||
+                     (e.Key.Contains("*") &&
+                      MatchesPattern(e.Key, key))))
+                    return true;
+            return false;
+        }
+
+        // '*' matches a non-empty run; the rest is literal
+        // (case-insensitive). "policy.*" needs a name after
+        // the dot, "*.*" needs both sides, "*" any key.
+        public static bool MatchesPattern(string pattern,
+            string key)
+        {
+            var parts = pattern.Split('*');
+            if (parts.Length == 1)
+                return Same(pattern, key);
+            if (key.Length <= pattern.Length - 1)
+                return false;
+            var pos = 0;
+            for (var i = 0; i < parts.Length; i++)
+            {
+                var part = parts[i];
+                if (part.Length == 0) continue;
+                if (i == 0)
+                {
+                    if (!key.StartsWith(part,
+                            StringComparison
+                                .OrdinalIgnoreCase))
+                        return false;
+                    pos = part.Length;
+                }
+                else if (i == parts.Length - 1)
+                {
+                    if (!key.EndsWith(part,
+                            StringComparison
+                                .OrdinalIgnoreCase))
+                        return false;
+                    if (key.Length - part.Length <= pos)
+                        return false;
+                }
+                else
+                {
+                    var at = key.IndexOf(part, pos,
+                        StringComparison.OrdinalIgnoreCase);
+                    if (at <= pos) return false;
+                    pos = at + part.Length;
+                }
+            }
+            return true;
+        }
+
+        private static bool Same(string a, string b) =>
+            string.Equals(a, b,
+                StringComparison.OrdinalIgnoreCase);
+
+        // validate + normalize one raw editor value.
+        // bool accepts 1/0/true/false; int/double honor
+        // Min/Max; enum matches a choice case-insensitively
+        // and normalizes to its canonical spelling; text
+        // and secret accept anything (trimmed, empty ok --
+        // several keys use present-but-empty as a signal).
+        public static bool TryValidate(OptionDef def,
+            string raw, out string normalized,
+            out string error)
+        {
+            normalized = "";
+            error = "";
+            if (def == null)
+            {
+                error = "no option definition";
+                return false;
+            }
+            var value = (raw ?? "").Trim();
+            switch (def.Kind)
+            {
+                case OptionKind.Bool:
+                    switch (value.ToLowerInvariant())
+                    {
+                        case "1":
+                        case "true":
+                            normalized = "true";
+                            return true;
+                        case "0":
+                        case "false":
+                            normalized = "false";
+                            return true;
+                        default:
+                            error = "expected true/false " +
+                                "(or 1/0)";
+                            return false;
+                    }
+                case OptionKind.Int:
+                    if (!long.TryParse(value,
+                            NumberStyles.Integer,
+                            CultureInfo.InvariantCulture,
+                            out var n))
+                    {
+                        error = "expected a whole number";
+                        return false;
+                    }
+                    if (!InRange(def, n, out error))
+                        return false;
+                    normalized = n.ToString(
+                        CultureInfo.InvariantCulture);
+                    return true;
+                case OptionKind.Double:
+                    if (!double.TryParse(value,
+                            NumberStyles.Float,
+                            CultureInfo.InvariantCulture,
+                            out var x) ||
+                        double.IsNaN(x) ||
+                        double.IsInfinity(x))
+                    {
+                        error = "expected a number";
+                        return false;
+                    }
+                    if (!InRange(def, x, out error))
+                        return false;
+                    normalized = x.ToString(
+                        CultureInfo.InvariantCulture);
+                    return true;
+                case OptionKind.Enum:
+                    foreach (var choice in def.Choices)
+                        if (Same(choice, value))
+                        {
+                            normalized = choice;
+                            return true;
+                        }
+                    error = "expected one of: " +
+                        string.Join(", ", def.Choices);
+                    return false;
+                default: // Text, Secret
+                    normalized = value;
+                    return true;
+            }
+        }
+
+        private static bool InRange(OptionDef def, double x,
+            out string error)
+        {
+            error = "";
+            if (def.Min.HasValue && x < def.Min.Value)
+            {
+                error = "must be at least " +
+                    def.Min.Value.ToString(
+                        CultureInfo.InvariantCulture);
+                return false;
+            }
+            if (def.Max.HasValue && x > def.Max.Value)
+            {
+                error = "must be at most " +
+                    def.Max.Value.ToString(
+                        CultureInfo.InvariantCulture);
+                return false;
+            }
+            return true;
+        }
+    }
+}
