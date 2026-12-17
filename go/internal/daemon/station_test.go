@@ -209,6 +209,12 @@ func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 	rt.applyCmd(Cmd{Cmd: "play-track",
 		Args: json.RawMessage(`{"track_id":"suno:a"}`)})
 	applyNextEvent(t, rt)
+	// ack poll stub re-advertises A; station is really on B
+	rt.handleStationEvent(event{kind: "station", status: 200,
+		station: map[string]any{"phase": "playing",
+			"current": map[string]any{"track_id": "suno:b",
+				"title": "B Song", "artist": "oz",
+				"is_playing": true}}})
 	rt.st.playing = false // paused locally
 	rt.applyCmd(Cmd{Cmd: "queue-play",
 		Args: json.RawMessage(`{"index":1}`)})
@@ -227,8 +233,8 @@ func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 	if len(got) != 3 || got[2] != "play-track|suno:c|C Song" {
 		t.Fatalf("non-current queue-play intent: %v", got)
 	}
-	if rt.st.index != 0 {
-		t.Fatal("local index moved in stream mode")
+	if rt.st.index != 1 {
+		t.Fatal("queue-play moved local index off station current")
 	}
 
 	// transport = local listening control (oz dec 17 no-sound:
