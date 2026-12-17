@@ -89,6 +89,7 @@ namespace Laplaya.Core.Hub
         private bool _pendingG;
         private int _count;           // 0 = none typed
         private int _visualAnchor;
+        private int _visualCaret;
         private string _insertEntryText = "";
         private int _insertEntryCaret;
         private readonly Dictionary<char,(string,bool)> _regs = new();
@@ -98,6 +99,7 @@ namespace Laplaya.Core.Hub
         private char _pendingTextObj; // i a after operator/visual
         private char _pendingMark; // m ' `
         private string _pendingGOp = ""; // gu gU g~
+        private string _pendingGOpObj = "";
         private bool _pendingZ;
         private int _opCount;
         private char _lastFindKind; private char _lastFindChar;
@@ -203,6 +205,8 @@ namespace Laplaya.Core.Hub
         {
             bool visual = Mode == VimMode.Visual || Mode == VimMode.VisualLine;
             bool vline = Mode == VimMode.VisualLine;
+            if (visual && s.HasSelection)
+                s = new EditState(s.Text, _visualCaret, s.Anchor);
             if (token == "esc" || token == "ctrl+[" ||
                 token == "ctrl+c")
             {
@@ -347,7 +351,11 @@ namespace Laplaya.Core.Hub
             // pending g: gg
             if (_pendingGOp != "")
             {
-                string gop = _pendingGOp; _pendingGOp = "";
+                string gop = _pendingGOp;
+                if (token=="i"||token=="a")
+                { _pendingTextObj=token[0]; _pendingGOpObj=gop;
+                  _pendingGOp=""; return new VimResult(s,true); }
+                _pendingGOp = "";
                 if (token == gop.Substring(1))
                     return LineCase(s, gop, count);
                 int? gt = MotionTarget(token,s,count);
@@ -399,6 +407,10 @@ namespace Laplaya.Core.Hub
                 count *= Math.Max(1,_opCount); _opCount = 0;
                 if (token.Length == 1 && token[0] == op)
                 {
+                    if (op=='>'||op=='<')
+                        return IndentSpan(s, op=='>'?1:-1,
+                            LineStart(s.Text,s.Caret),
+                            LineEnd(s.Text,s.Caret));
                     var lr = LineOp(s, op, count);
                     return op=='c' ? EnterInsert(lr.State,
                         LineStart(lr.State.Text,lr.State.Caret)) : lr;
@@ -422,7 +434,7 @@ namespace Laplaya.Core.Hub
                 int to = Math.Max(s.Caret, target.Value);
                 // inclusive motions (e, $) include the
                 // char landed on
-                if (token == "e" || token == "$")
+                if (token == "e" || token == "$" || token == "%")
                     to = Math.Min(s.Text.Length, to + 1);
                 return ApplyOp(s, op, from, to);
             }
@@ -453,7 +465,7 @@ namespace Laplaya.Core.Hub
                                 s.Caret)), true);
                     }
                     Mode = VimMode.Visual;
-                    _visualAnchor = s.Caret;
+                    _visualAnchor = s.Caret; _visualCaret = s.Caret;
                     return new VimResult(VisualState(s,
                         s.Caret), true);
                 case "x":
@@ -687,6 +699,7 @@ namespace Laplaya.Core.Hub
             bool visual, int count, bool linewise = false)
         {
             to = ClampNormal(s.Text, to);
+            _visualCaret = to;
             if (Mode == VimMode.VisualLine)
                 return new VimResult(VisualLineState(s,to),true);
             if (visual)
@@ -721,6 +734,15 @@ namespace Laplaya.Core.Hub
         private VimResult LineOp(EditState s, char op,
             int count)
         {
+            if (op == 'c')
+            {
+                int cf = LineStart(s.Text, s.Caret);
+                int ct = LineEnd(s.Text, s.Caret);
+                PushUndo(s.Text, s.Caret);
+                WriteRegister(s.Text.Substring(cf, ct-cf), true);
+                string ctext = s.Text.Remove(cf, ct-cf);
+                return new VimResult(new EditState(ctext, cf), true);
+            }
             int from = LineStart(s.Text, s.Caret);
             int to = from;
             for (int i = 0; i < count; i++)
@@ -735,7 +757,7 @@ namespace Laplaya.Core.Hub
                 return new VimResult(new EditState(s.Text,
                     ClampNormal(s.Text, s.Caret)), true);
             }
-            PushUndo(s.Text, s.Caret);
+            PushUndo(s.Text, s.Caret); FinishChange();
             WriteRegister(s.Text.Substring(from,to-from),true);
             string text = s.Text.Remove(from, to - from);
             return new VimResult(new EditState(text,
@@ -754,7 +776,7 @@ namespace Laplaya.Core.Hub
             if (op == 'y')
                 return new VimResult(new EditState(s.Text,
                     ClampNormal(s.Text, from)), true);
-            PushUndo(s.Text, s.Caret);
+            PushUndo(s.Text, s.Caret); FinishChange();
             string text = s.Text.Remove(from, to - from);
             return new VimResult(new EditState(text,
                 ClampNormal(text, from)), true);
@@ -1277,11 +1299,14 @@ namespace Laplaya.Core.Hub
           while(i+1<t.Length&&!char.IsWhiteSpace(t[i+1]))i++;
           return Math.Min(i,Math.Max(0,t.Length-1)); }
         public static int WordEndPrev(string t,int c)
-        { int i=Math.Clamp(c,0,t.Length); if(i==0)return 0; i--;
-          while(i>0&&char.IsWhiteSpace(t[i]))i--;
-          var cls=ClassOf(t[i]);
+        { int i=Math.Clamp(c,0,t.Length); if(i==0)return 0;
+          if(char.IsWhiteSpace(t[i-1]))
+          { i--; while(i>0&&char.IsWhiteSpace(t[i]))i--; return i; }
+          i--; var cls=ClassOf(t[i]);
           while(i>0&&ClassOf(t[i-1])==cls)i--;
-          return Math.Max(0,i-1); }
+          if(i==0)return 0;
+          i--; while(i>0&&char.IsWhiteSpace(t[i]))i--;
+          return i; }
         public static int WordEndPrevBig(string t,int c)
         { int i=Math.Clamp(c,0,t.Length); if(i==0)return 0; i--;
           while(i>0&&char.IsWhiteSpace(t[i]))i--;
@@ -1303,7 +1328,6 @@ namespace Laplaya.Core.Hub
         public static int Paragraph(string t,int c,int dir)
         { string[] lines=t.Split('\n'); int cur=LineIndex(t,c);
           int i=cur+dir;
-          while(i>=0&&i<lines.Length&&lines[i].Trim()=="")i+=dir;
           while(i>=0&&i<lines.Length&&lines[i].Trim()!="")i+=dir;
           i=Math.Clamp(i,0,lines.Length-1);
           return LineStartOfLine(t,i); }
