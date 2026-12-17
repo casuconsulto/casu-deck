@@ -1,0 +1,352 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using Laplaya.Core.Hub;
+
+namespace LaplayaWpf.Windows
+{
+    // click-drag text selection over read-only TextBlocks
+    // (oz dec 16 2026 21:15 cst): message bodies, topic,
+    // header, users, conversations. wpf TextBlock has no
+    // selection, so this hit-tests TextPointers, draws the
+    // highlight as an adorner, and owns ctrl+c copy via
+    // CurrentText. a plain click is untouched -- mention,
+    // links, ansi, list selection all keep their handlers;
+    // only a drag past the threshold captures the mouse
+    // and suppresses the click on release. selection can
+    // span rows inside one scope (drag across messages).
+    // one live selection at a time across all scopes.
+    public sealed class TextSelection
+    {
+        private static TextSelection? _current;
+        public static string CurrentText =>
+            _current?._text ?? "";
+
+        public static void ClearCurrent() =>
+            _current?.Clear();
+
+        private readonly FrameworkElement _scope;
+        private readonly Func<List<TextBlock>> _blocks;
+        // conversations list: a drag must not switch
+        // conversation, so down is intercepted and the
+        // click is replayed on release if it stayed a
+        // click. token = whatever the window wants back.
+        private readonly Func<MouseButtonEventArgs, object?>?
+            _interceptDown;
+        private readonly Action<object>? _clickFallback;
+
+        private Point _downPoint;
+        private TextBlock? _startBlock;
+        private TextPointer? _start;
+        private object? _pendingClick;
+        private bool _down;
+        private bool _dragging;
+        private string _text = "";
+        private readonly Dictionary<TextBlock,
+            SelectionAdorner> _adorners =
+            new Dictionary<TextBlock, SelectionAdorner>();
+
+        public TextSelection(FrameworkElement scope,
+            Func<List<TextBlock>> blocks,
+            Func<MouseButtonEventArgs, object?>?
+                interceptDown = null,
+            Action<object>? clickFallback = null)
+        {
+            _scope = scope;
+            _blocks = blocks;
+            _interceptDown = interceptDown;
+            _clickFallback = clickFallback;
+            scope.PreviewMouseLeftButtonDown += OnDown;
+            scope.PreviewMouseMove += OnMove;
+            scope.PreviewMouseLeftButtonUp += OnUp;
+        }
+
+        // every TextBlock under root, in tree order,
+        // skipping button chrome (button labels are not
+        // readable text surfaces)
+        public static List<TextBlock> BlocksUnder(
+            DependencyObject root)
+        {
+            var list = new List<TextBlock>();
+            void Walk(DependencyObject node)
+            {
+                if (node is Button) return;
+                if (node is TextBlock tb) list.Add(tb);
+                int n = VisualTreeHelper
+                    .GetChildrenCount(node);
+                for (int i = 0; i < n; i++)
+                    Walk(VisualTreeHelper.GetChild(node, i));
+            }
+            Walk(root);
+            return list;
+        }
+
+        private TextBlock? BlockAt(Point scopePoint,
+            object originalSource)
+        {
+            // exact hit first: ancestor TextBlock of the
+            // element actually pressed
+            var node = originalSource as DependencyObject;
+            while (node != null && node != _scope)
+            {
+                if (node is TextBlock tb &&
+                    !(node is Button))
+                    return tb;
+                node = VisualTreeHelper.GetParent(node);
+            }
+            // gap between rows: nearest block by vertical
+            // distance so cross-row drags stay smooth
+            TextBlock? best = null;
+            double bestDist = double.MaxValue;
+            foreach (var tb in _blocks())
+            {
+                if (!tb.IsVisible) continue;
+                Rect r;
+                try
+                {
+                    r = tb.TransformToAncestor(_scope)
+                        .TransformBounds(new Rect(
+                            tb.RenderSize));
+                }
+                catch (InvalidOperationException)
+                {
+                    continue;
+                }
+                double dist = scopePoint.Y < r.Top
+                    ? r.Top - scopePoint.Y
+                    : scopePoint.Y > r.Bottom
+                        ? scopePoint.Y - r.Bottom : 0;
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    best = tb;
+                }
+            }
+            return best;
+        }
+
+        private static TextPointer? PointerAt(
+            TextBlock tb, Point scopePoint,
+            FrameworkElement scope)
+        {
+            Point local;
+            try
+            {
+                local = scope.TransformToDescendant(tb)
+                    .Transform(scopePoint);
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+            return tb.GetPositionFromPoint(local, true);
+        }
+
+        private void OnDown(object sender,
+            MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left)
+                return;
+            var point = e.GetPosition(_scope);
+            var block = BlockAt(point, e.OriginalSource);
+            if (block == null) return;
+            var pointer = PointerAt(block, point, _scope);
+            if (pointer == null) return;
+            if (_current != null && _current != this)
+                _current.Clear();
+            Clear();
+            _down = true;
+            _dragging = false;
+            _downPoint = point;
+            _startBlock = block;
+            _start = pointer;
+            _pendingClick = _interceptDown?.Invoke(e);
+            if (_pendingClick != null) e.Handled = true;
+        }
+
+        private void OnMove(object sender, MouseEventArgs e)
+        {
+            if (!_down ||
+                e.LeftButton != MouseButtonState.Pressed ||
+                _startBlock == null || _start == null)
+                return;
+            var point = e.GetPosition(_scope);
+            if (!_dragging)
+            {
+                if (!IrcTextSelection.IsDrag(
+                        point.X - _downPoint.X,
+                        point.Y - _downPoint.Y))
+                    return;
+                _dragging = true;
+                _current = this;
+                _scope.CaptureMouse();
+            }
+            var endBlock = BlockAt(point, e.OriginalSource)
+                ?? _startBlock;
+            var end = PointerAt(endBlock, point, _scope);
+            if (end != null)
+                UpdateSelection(endBlock, end);
+            e.Handled = true;
+        }
+
+        private void OnUp(object sender,
+            MouseButtonEventArgs e)
+        {
+            if (!_down) return;
+            _down = false;
+            if (_dragging)
+            {
+                _dragging = false;
+                _scope.ReleaseMouseCapture();
+                // the drag was selection, not a click:
+                // mention/link/ansi/list handlers never see
+                // this release
+                e.Handled = true;
+                if (_text == "") Clear();
+            }
+            else if (_pendingClick != null)
+            {
+                var token = _pendingClick;
+                _pendingClick = null;
+                e.Handled = true;
+                _clickFallback?.Invoke(token);
+            }
+            _pendingClick = null;
+        }
+
+        private void UpdateSelection(TextBlock endBlock,
+            TextPointer end)
+        {
+            var blocks = _blocks();
+            int startIdx = blocks.IndexOf(_startBlock!);
+            int endIdx = blocks.IndexOf(endBlock);
+            if (startIdx < 0 || endIdx < 0)
+            {
+                // start row was rebuilt away mid-drag
+                Clear();
+                return;
+            }
+            bool forward = startIdx < endIdx ||
+                (startIdx == endIdx &&
+                 _start!.CompareTo(end) <= 0);
+            int lo = Math.Min(startIdx, endIdx);
+            int hi = Math.Max(startIdx, endIdx);
+            var parts = new List<string>();
+            var wanted = new Dictionary<TextBlock,
+                List<Rect>>();
+            for (int i = lo; i <= hi; i++)
+            {
+                var tb = blocks[i];
+                var from = i == (forward ? startIdx : endIdx)
+                    ? (forward ? _start! : end)
+                    : tb.ContentStart;
+                var to = i == (forward ? endIdx : startIdx)
+                    ? (forward ? end : _start!)
+                    : tb.ContentEnd;
+                if (from.CompareTo(to) > 0)
+                    (from, to) = (to, from);
+                parts.Add(new TextRange(from, to).Text);
+                wanted[tb] = LineRects(from, to);
+            }
+            _text = IrcTextSelection.JoinRows(parts);
+            // adorners: drop stale, refresh live
+            foreach (var tb in _adorners.Keys
+                         .Where(b => !wanted.ContainsKey(b))
+                         .ToList())
+                RemoveAdorner(tb);
+            foreach (var kv in wanted)
+            {
+                if (!_adorners.TryGetValue(kv.Key,
+                        out var adorner))
+                {
+                    var layer = AdornerLayer
+                        .GetAdornerLayer(kv.Key);
+                    if (layer == null) continue;
+                    adorner = new SelectionAdorner(kv.Key);
+                    layer.Add(adorner);
+                    _adorners[kv.Key] = adorner;
+                }
+                adorner.Rects = kv.Value;
+                adorner.InvalidateVisual();
+            }
+        }
+
+        // highlight rects in the block's own coordinates,
+        // unioned per line
+        private static List<Rect> LineRects(
+            TextPointer from, TextPointer to)
+        {
+            var lines = new Dictionary<double, Rect>();
+            var pos = from;
+            for (int guard = 0; guard < 20000; guard++)
+            {
+                if (pos.CompareTo(to) >= 0) break;
+                var rect = pos.GetCharacterRect(
+                    LogicalDirection.Forward);
+                if (!rect.IsEmpty && rect.Width > 0)
+                {
+                    double key = Math.Round(rect.Y);
+                    lines[key] = lines.TryGetValue(key,
+                        out var union)
+                        ? Rect.Union(union, rect) : rect;
+                }
+                var next = pos.GetNextInsertionPosition(
+                    LogicalDirection.Forward);
+                if (next == null ||
+                    next.CompareTo(pos) <= 0)
+                    break;
+                pos = next;
+            }
+            return lines.Values.ToList();
+        }
+
+        private void RemoveAdorner(TextBlock tb)
+        {
+            if (!_adorners.TryGetValue(tb, out var adorner))
+                return;
+            AdornerLayer.GetAdornerLayer(tb)?.Remove(adorner);
+            _adorners.Remove(tb);
+        }
+
+        public void Clear()
+        {
+            foreach (var tb in _adorners.Keys.ToList())
+                RemoveAdorner(tb);
+            _text = "";
+            if (_current == this) _current = null;
+        }
+
+        private sealed class SelectionAdorner : Adorner
+        {
+            private static readonly Brush Fill = MakeFill();
+            public List<Rect> Rects { get; set; } =
+                new List<Rect>();
+
+            public SelectionAdorner(UIElement adorned)
+                : base(adorned)
+            {
+                IsHitTestVisible = false;
+            }
+
+            private static Brush MakeFill()
+            {
+                var b = new SolidColorBrush(Color.FromArgb(
+                    0x66, 0x4D, 0xD8, 0xFF));
+                b.Freeze();
+                return b;
+            }
+
+            protected override void OnRender(
+                DrawingContext dc)
+            {
+                foreach (var rect in Rects)
+                    dc.DrawRectangle(Fill, null, rect);
+            }
+        }
+    }
+}

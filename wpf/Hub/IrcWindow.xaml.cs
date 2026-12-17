@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -33,15 +34,19 @@ namespace LaplayaWpf.Windows
             new ObservableCollection<ConvRow>();
         private readonly ObservableCollection<string> _userRows =
             new ObservableCollection<string>();
-        private readonly HashSet<string> _recentLoaded =
-            new HashSet<string>();
+        // backlog prefetch gate (history-on-open): recent
+        // for every conversation on open/connect, bounded
+        // concurrency; cache/planner/divider live in core
+        // IrcState, this only runs the fetches
+        private readonly SemaphoreSlim _prefetchGate =
+            new SemaphoreSlim(
+                IrcState.BacklogPrefetchConcurrency);
         private readonly HashSet<string> _renderedIds =
             new HashSet<string>();
         private bool _popOut;
         private bool _stickToBottom = true;
         private bool _suppressConvSelection;
         private bool _loginBusy;
-        private string _dividerBeforeId = "";
         private string _connectionText = "not connected";
         // parity state (dec 16): archive pager, ansi mode,
         // staged uploads, slash popup, search, local rows
@@ -179,6 +184,9 @@ namespace LaplayaWpf.Windows
             Header.MouseLeftButtonDown += (_, e) =>
             {
                 if (!_popOut) return;
+                // drag on header text selects it; window
+                // drag-move owns the non-text header area
+                if (e.OriginalSource is TextBlock) return;
                 if (e.ButtonState == MouseButtonState.Pressed)
                 {
                     try { DragMove(); }
@@ -203,6 +211,17 @@ namespace LaplayaWpf.Windows
                 }
             };
             NotifyBtn.ContextMenu = BuildNotifyMenu();
+            AttachTextSelection();
+            // wheel-up at the top = older intent the
+            // scroll offset cannot express
+            MsgScroll.PreviewMouseWheel += (_, e) =>
+            {
+                if (e.Delta > 0 &&
+                    _pager.OnWheelUp(
+                        MsgScroll.VerticalOffset) &&
+                    _state.SelectedId != "")
+                    _ = LoadOlderAsync(0);
+            };
             _coalesceTimer =
                 new System.Windows.Threading.DispatcherTimer
                 {
@@ -224,6 +243,57 @@ namespace LaplayaWpf.Windows
             };
             _ = LoadPrefsAsync();
             RefreshStatus();
+        }
+
+        // click-drag selection everywhere text reads
+        // (oz dec 16 21:15 cst); scopes only -- rules in
+        // core IrcTextSelection, mechanics in
+        // SelectableText. topic/header get selection but
+        // never a message context menu.
+        private void AttachTextSelection()
+        {
+            _ = new TextSelection(MsgScroll, () =>
+                TextSelection.BlocksUnder(MsgPanel)
+                    .Concat(TextSelection
+                        .BlocksUnder(PendingPanel))
+                    .ToList());
+            _ = new TextSelection(TopicText,
+                () => new List<TextBlock> { TopicText });
+            _ = new TextSelection(Header, () =>
+                TextSelection.BlocksUnder(Header));
+            _ = new TextSelection(UsersGrid, () =>
+                TextSelection.BlocksUnder(UsersGrid));
+            _ = new TextSelection(BannerText,
+                () => new List<TextBlock> { BannerText });
+            _ = new TextSelection(SendStatusText,
+                () => new List<TextBlock>
+                    { SendStatusText });
+            _ = new TextSelection(SearchResults, () =>
+                TextSelection.BlocksUnder(SearchResults));
+            // conversations: intercept down so a drag
+            // selects text instead of switching; a click
+            // replays as the conversation switch
+            _ = new TextSelection(ConvList,
+                () => TextSelection.BlocksUnder(ConvList),
+                interceptDown: e =>
+                {
+                    var item = ItemsControl
+                        .ContainerFromElement(ConvList,
+                            e.OriginalSource
+                                as DependencyObject)
+                        as ListBoxItem;
+                    return item?.DataContext is ConvRow row
+                        ? row : null;
+                },
+                clickFallback: token =>
+                {
+                    if (token is ConvRow row &&
+                        row.Id != _state.SelectedId)
+                        SelectConversation(row.Id,
+                            focusComposer: true);
+                    else
+                        FocusInput();
+                });
         }
 
         // [bouncer] user= fallback (else "": no mention
@@ -313,7 +383,37 @@ namespace LaplayaWpf.Windows
             }
             RefreshConversations();
             RefreshStatus();
+            // sync on open (oz dec 16 21:15 cst): latest
+            // history + users for the open conversation,
+            // topic/membership via the conversation list,
+            // backlog for the rest, unread from markers
+            _ = SyncPanelAsync();
             FocusInput();
+        }
+
+        private async Task SyncPanelAsync()
+        {
+            PrefetchBacklog();
+            if (!_client.HasToken) return;
+            var (convs, error) =
+                await _client.ConversationsAsync();
+            if (convs != null)
+            {
+                _state.SetConversations(convs);
+                RefreshConversations();
+                PrefetchBacklog();
+            }
+            else if (error != "login needed")
+            {
+                _services.Log.Write(
+                    "irc sync conversations: " + error);
+            }
+            if (_state.SelectedId != "")
+            {
+                _ = LoadRecentAsync(_state.SelectedId,
+                    force: true);
+                _ = LoadUsersAsync(_state.SelectedId);
+            }
         }
 
         private void HidePanel()
@@ -470,14 +570,22 @@ namespace LaplayaWpf.Windows
                             SelectConversation(first.Id,
                                 focusComposer: false);
                     }
-                    else
+                    else if (_state.SelectedId != "")
                     {
-                        _ = LoadRecentAsync(_state.SelectedId);
+                        _ = LoadRecentAsync(
+                            _state.SelectedId, force: true);
                         _ = LoadUsersAsync(_state.SelectedId);
                     }
+                    // history-on-open: backlog for every
+                    // conversation, selected first
+                    PrefetchBacklog();
                     break;
                 case "conversations":
                     RefreshConversations();
+                    // a conversation appearing (fresh dm
+                    // now listed) gets its backlog; cached
+                    // ones are skipped by the planner
+                    PrefetchBacklog();
                     break;
                 case "event":
                     MaybeNotify(env);
@@ -512,7 +620,7 @@ namespace LaplayaWpf.Windows
                             "send failed: " + env.Error;
                     break;
                 case "resync":
-                    _recentLoaded.Clear();
+                    _state.InvalidateHistory();
                     _ = ResyncAsync();
                     break;
             }
@@ -534,11 +642,9 @@ namespace LaplayaWpf.Windows
                 _services.Log.Write(
                     "irc resync conversations: " + error);
             }
+            PrefetchBacklog();
             if (_state.SelectedId != "")
-            {
-                await LoadRecentAsync(_state.SelectedId);
                 await LoadUsersAsync(_state.SelectedId);
-            }
         }
 
         // ---- conversations ----
@@ -609,18 +715,9 @@ namespace LaplayaWpf.Windows
         private void SelectConversation(string id,
             bool focusComposer)
         {
-            // unread divider: first unread chat line before
-            // selecting clears the count
-            _dividerBeforeId = "";
-            var unread = _state.UnreadFor(id);
-            if (unread > 0)
-            {
-                var chat = _state.MessagesFor(id)
-                    .Where(m => m.IsChat && !m.Echo).ToList();
-                if (chat.Count >= unread && unread > 0)
-                    _dividerBeforeId =
-                        chat[chat.Count - unread].Id;
-            }
+            // unread divider snapshot: core latches it in
+            // Select (before the marker advances) and
+            // resolves it when the backlog lands
             _pager.Reset();
             _contextMessages = null;
             _localRows.Clear();
@@ -633,7 +730,9 @@ namespace LaplayaWpf.Windows
             RefreshConversations();
             RebuildMessages();
             RefreshUsers();
-            _ = LoadRecentAsync(id);
+            // sync on conversation open: latest history
+            // (force; in-flight prefetch dedupes) + users
+            _ = LoadRecentAsync(id, force: true);
             _ = LoadUsersAsync(id);
             if (focusComposer) FocusInput();
         }
@@ -641,17 +740,49 @@ namespace LaplayaWpf.Windows
         private void ShowAll_Changed(object sender,
             RoutedEventArgs e) => RefreshConversations();
 
-        private async Task LoadRecentAsync(string conversation)
+        private static double NowUnix() =>
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        // history-on-open (oz dec 16): fetch recent
+        // backlog for every conversation the planner
+        // says needs it, bounded concurrency. triggered
+        // on panel open, hello (connect/reconnect), and
+        // conversations updates (fresh dm listed).
+        private void PrefetchBacklog() =>
+            _ = PrefetchBacklogAsync();
+
+        private async Task PrefetchBacklogAsync()
         {
-            if (conversation == "" ||
-                _recentLoaded.Contains(conversation))
+            try
+            {
+                var ids = _state.PlanBacklogPrefetch(
+                    NowUnix());
+                if (ids.Count == 0) return;
+                await Task.WhenAll(ids.Select(async id =>
+                {
+                    await _prefetchGate.WaitAsync();
+                    try { await LoadRecentAsync(id); }
+                    finally { _prefetchGate.Release(); }
+                }));
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error("irc prefetch", ex);
+            }
+        }
+
+        private async Task LoadRecentAsync(
+            string conversation, bool force = false)
+        {
+            if (!_state.TryBeginHistoryFetch(conversation,
+                    NowUnix(), force))
                 return;
-            _recentLoaded.Add(conversation);
             var (msgs, _, error) =
                 await _client.RecentAsync(conversation);
+            _state.CompleteHistoryFetch(conversation,
+                msgs != null, msgs?.Count ?? 0, NowUnix());
             if (msgs == null)
             {
-                _recentLoaded.Remove(conversation);
                 if (error != "login needed")
                     _services.Log.Write(
                         "irc recent " + conversation + ": " +
@@ -660,12 +791,20 @@ namespace LaplayaWpf.Windows
             }
             _state.LoadMessages(conversation, msgs);
             if (conversation == _state.SelectedId)
-                foreach (var m in msgs) _pager.NoteRendered(m.Ts);
-            if (conversation == _state.SelectedId)
             {
+                foreach (var m in msgs)
+                    _pager.NoteRendered(m.Ts);
                 RebuildMessages();
-                RefreshConversations();
+                // backlog landed under the visible panel:
+                // marker advances over it (divider stays
+                // latched in core)
+                var marker =
+                    _state.MarkSelectedReadIfVisible();
+                if (marker != "")
+                    _client.MarkRead(conversation, marker);
             }
+            // unread badges derive from loaded backlog
+            RefreshConversations();
         }
 
         private async Task LoadUsersAsync(string conversation)
@@ -730,7 +869,9 @@ namespace LaplayaWpf.Windows
                 _state.MessagesFor(id).FirstOrDefault()?.Ts;
             if (before == null)
             {
-                _pager.LoadFailed(unavailable: false);
+                // nothing to page from yet: not a failure,
+                // never an opening "couldn't load older"
+                _pager.LoadAborted();
                 RefreshArchiveBar();
                 return;
             }
@@ -786,9 +927,9 @@ namespace LaplayaWpf.Windows
             // web backToLive: full recent reload
             _pager.Context = false;
             _contextMessages = null;
-            _recentLoaded.Remove(_state.SelectedId);
             RebuildMessages();
-            _ = LoadRecentAsync(_state.SelectedId);
+            _ = LoadRecentAsync(_state.SelectedId,
+                force: true);
             RefreshArchiveBar();
         }
 
@@ -833,7 +974,9 @@ namespace LaplayaWpf.Windows
                 if (!m.IsDisplayable) continue;
                 if (m.Id != "" && _renderedIds.Contains(m.Id))
                     continue;
-                if (m.Id != "" && m.Id == _dividerBeforeId)
+                if (m.Id != "" && m.Id ==
+                    _state.DividerBeforeId(
+                        _state.SelectedId))
                     MsgPanel.Children.Add(DividerRow());
                 MsgPanel.Children.Add(MessageRow(m));
                 if (m.Id != "") _renderedIds.Add(m.Id);
@@ -1029,8 +1172,15 @@ namespace LaplayaWpf.Windows
                 });
                 row = panel;
             }
-            // mention on click (web tap-to-mention), msg
-            // context menu; links keep their own clicks
+            // right-click anywhere on the row body: copy
+            // text/message + nick actions, every row kind
+            // (chat, system, own echo, ansi panel)
+            if (row is FrameworkElement rowEl)
+                rowEl.ContextMenu = BuildMsgMenu(m);
+            tb.Cursor = Cursors.IBeam;
+            // mention on click (web tap-to-mention); links
+            // keep their own clicks, drags select text and
+            // never reach this handler
             if (m.IsChat && !m.Echo && m.Nick != "" &&
                 m.Nick != (_state.Status?.Nick ?? ""))
             {
@@ -1042,8 +1192,6 @@ namespace LaplayaWpf.Windows
                         return;
                     SetMention(nick);
                 };
-                tb.ContextMenu = BuildMsgMenu(m);
-                tb.Cursor = Cursors.Hand;
             }
             return row;
         }
@@ -1073,27 +1221,46 @@ namespace LaplayaWpf.Windows
         private ContextMenu BuildMsgMenu(IrcMessage m)
         {
             var menu = new ContextMenu();
-            var mention = new MenuItem
-            { Header = "mention " + m.Nick };
-            mention.Click += (_, _) => SetMention(m.Nick);
-            var dm = new MenuItem
-            { Header = "message " + m.Nick };
-            dm.Click += (_, _) => OpenDm(m.Nick);
-            var copy = new MenuItem
-            { Header = "copy text" };
-            copy.Click += (_, _) =>
+            menu.Opened += (_, _) =>
             {
-                try
+                menu.Items.Clear();
+                void Add(string header, Action act)
                 {
-                    Clipboard.SetText(
-                        IrcFormat.PlainText(m.Text));
+                    var item = new MenuItem
+                        { Header = header };
+                    item.Click += (_, _) => act();
+                    menu.Items.Add(item);
                 }
-                catch { }
+                var selection = TextSelection.CurrentText;
+                if (selection != "")
+                    Add("copy selection", () =>
+                        CopyToClipboard(selection));
+                Add("copy text", () =>
+                    CopyToClipboard(m.CopyText));
+                Add("copy message", () =>
+                    CopyToClipboard(m.CopyLine));
+                if (m.Nick != "")
+                {
+                    menu.Items.Add(new Separator());
+                    if (m.HasNickActions(
+                            _state.Status?.Nick ?? ""))
+                    {
+                        Add("mention " + m.Nick,
+                            () => SetMention(m.Nick));
+                        Add("message " + m.Nick,
+                            () => OpenDm(m.Nick));
+                    }
+                    Add("copy nick", () =>
+                        CopyToClipboard(m.Nick));
+                }
             };
-            menu.Items.Add(mention);
-            menu.Items.Add(dm);
-            menu.Items.Add(copy);
             return menu;
+        }
+
+        private static void CopyToClipboard(string text)
+        {
+            try { Clipboard.SetText(text); }
+            catch { /* clipboard busy: honest no-op */ }
         }
 
         private ContextMenu BuildConvMenu()
@@ -1298,7 +1465,8 @@ namespace LaplayaWpf.Windows
                 MsgScroll.ScrollableHeight - 40;
             if (_stickToBottom)
                 NewMsgBtn.Visibility = Visibility.Collapsed;
-            if (_pager.OnScroll(MsgScroll.VerticalOffset) &&
+            if (_pager.OnScroll(MsgScroll.VerticalOffset,
+                    MsgScroll.ScrollableHeight) &&
                 _state.SelectedId != "")
                 _ = LoadOlderAsync(0);
         }
@@ -2659,6 +2827,18 @@ namespace LaplayaWpf.Windows
                 (key == Key.Up || key == Key.Down ||
                  key == Key.Enter || key == Key.Tab))
                 return;
+
+            if (ctrl && !shift && !alt && key == Key.C &&
+                TextSelection.CurrentText != "" &&
+                !(Keyboard.FocusedElement is TextBox box &&
+                  !box.IsReadOnly) &&
+                !(Keyboard.FocusedElement is PasswordBox))
+            {
+                CopyToClipboard(
+                    TextSelection.CurrentText);
+                e.Handled = true;
+                return;
+            }
 
             bool handled = true;
             if (ctrl && key == Key.Tab)

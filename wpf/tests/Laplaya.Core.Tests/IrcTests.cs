@@ -261,6 +261,230 @@ namespace Laplaya.Core.Tests
             Assert.Equal(3, s.VisibleConversations(true).Count);
         }
 
+        // ---- history-on-open (oz dec 16 2026) ----
+
+        private static IrcConversation ConvOf(string id,
+            string channel, bool dm = false, bool ui = false) =>
+            new IrcConversation
+            {
+                Id = id, Channel = channel, User = "oz",
+                Dm = dm, Ui = ui,
+            };
+
+        [Fact]
+        public void PrefetchPlansEveryConversation()
+        {
+            var s = new IrcState();
+            s.ApplyEnvelope(new IrcEnvelope
+            {
+                Type = "hello", Seq = 1, User = "oz",
+                Status = new IrcStatus
+                    { Nick = "oz", User = "oz" },
+                Conversations = new List<IrcConversation>
+                {
+                    ConvOf(Conv, "#tcpdirect", ui: true),
+                    ConvOf("irc:oz:ircd.chat:#other", "#other"),
+                    ConvOf("irc:oz:ircd.chat:alice", "alice",
+                        dm: true),
+                },
+            });
+            // nothing loaded yet: every conversation is
+            // planned, dm ahead of plain channel
+            var plan = s.PlanBacklogPrefetch(nowUnix: 1000);
+            Assert.Equal(3, plan.Count);
+            Assert.Equal("irc:oz:ircd.chat:alice", plan[0]);
+            // selected goes first even if it is plain
+            s.Select("irc:oz:ircd.chat:#other");
+            plan = s.PlanBacklogPrefetch(nowUnix: 1000);
+            Assert.Equal("irc:oz:ircd.chat:#other", plan[0]);
+            // in-flight + loaded drop out of the plan
+            Assert.True(s.TryBeginHistoryFetch(Conv, 1000));
+            Assert.False(s.TryBeginHistoryFetch(Conv, 1000));
+            s.CompleteHistoryFetch(Conv, ok: true,
+                messageCount: 5, nowUnix: 1000);
+            Assert.True(s.HistoryLoaded(Conv));
+            Assert.DoesNotContain(Conv,
+                s.PlanBacklogPrefetch(nowUnix: 1000));
+            // cache: a plain re-begin is refused, force
+            // (back-to-live) is allowed once
+            Assert.False(s.TryBeginHistoryFetch(Conv, 1000));
+            Assert.True(s.TryBeginHistoryFetch(Conv, 1000,
+                force: true));
+            Assert.False(s.TryBeginHistoryFetch(Conv, 1000,
+                force: true));
+        }
+
+        [Fact]
+        public void FreshDmEmptyIsNotCached()
+        {
+            var s = new IrcState();
+            const string dm = "irc:oz:ircd.chat:alice";
+            s.SetPanelVisible(true);
+            s.Select(dm); // opened before daemon lists it
+            // plan includes the unlisted selected dm
+            Assert.Contains(dm,
+                s.PlanBacklogPrefetch(nowUnix: 1000));
+            Assert.True(s.TryBeginHistoryFetch(dm, 1000));
+            // empty ok while unlisted: not cached, so it
+            // retries instead of staying empty all session
+            s.CompleteHistoryFetch(dm, ok: true,
+                messageCount: 0, nowUnix: 1000);
+            Assert.False(s.HistoryLoaded(dm));
+            Assert.Contains(dm,
+                s.PlanBacklogPrefetch(nowUnix: 1000));
+            // daemon lists it; prior backlog now lands
+            s.SetConversations(new[]
+                { ConvOf(dm, "alice", dm: true) });
+            Assert.True(s.TryBeginHistoryFetch(dm, 1001));
+            s.LoadMessages(dm, new[]
+                { Msg("e1", 1), Msg("e2", 2) });
+            s.CompleteHistoryFetch(dm, ok: true,
+                messageCount: 2, nowUnix: 1001);
+            Assert.True(s.HistoryLoaded(dm));
+            Assert.Equal(2, s.MessagesFor(dm).Count);
+            // fresh dm: prior is read history, no divider,
+            // no invented unread while visible
+            Assert.Equal("", s.DividerBeforeId(dm));
+            Assert.Equal(0, s.UnreadFor(dm));
+            // empty but listed caches fine (quiet channel)
+            const string quiet = "irc:oz:ircd.chat:#quiet";
+            s.SetConversations(new[]
+            {
+                ConvOf(dm, "alice", dm: true),
+                ConvOf(quiet, "#quiet"),
+            });
+            Assert.True(s.TryBeginHistoryFetch(quiet, 1002));
+            s.CompleteHistoryFetch(quiet, ok: true,
+                messageCount: 0, nowUnix: 1002);
+            Assert.True(s.HistoryLoaded(quiet));
+        }
+
+        [Fact]
+        public void HistoryFailureCoolsDownExceptSelected()
+        {
+            var s = new IrcState();
+            s.SetConversations(new[]
+            {
+                ConvOf(Conv, "#tcpdirect", ui: true),
+                ConvOf("irc:oz:ircd.chat:#other", "#other"),
+            });
+            Assert.True(s.TryBeginHistoryFetch(Conv, 1000));
+            s.CompleteHistoryFetch(Conv, ok: false,
+                messageCount: 0, nowUnix: 1000);
+            // cooling down: not replanned, not re-begun
+            Assert.DoesNotContain(Conv,
+                s.PlanBacklogPrefetch(nowUnix: 1010));
+            Assert.False(s.TryBeginHistoryFetch(Conv, 1010));
+            // after cooldown it retries
+            Assert.Contains(Conv, s.PlanBacklogPrefetch(
+                nowUnix: 1000 +
+                    IrcState.HistoryRetryCooldownSecs));
+            // selected bypasses cooldown (opening tries)
+            s.Select(Conv);
+            Assert.Contains(Conv,
+                s.PlanBacklogPrefetch(nowUnix: 1010));
+            Assert.True(s.TryBeginHistoryFetch(Conv, 1010));
+            // resync invalidation drops cache + cooldown
+            s.CompleteHistoryFetch(Conv, ok: true,
+                messageCount: 3, nowUnix: 1010);
+            Assert.True(s.HistoryLoaded(Conv));
+            s.InvalidateHistory();
+            Assert.False(s.HistoryLoaded(Conv));
+            Assert.Contains(Conv,
+                s.PlanBacklogPrefetch(nowUnix: 1010));
+        }
+
+        [Fact]
+        public void DividerSurvivesBacklogLandingAfterSelect()
+        {
+            var s = new IrcState();
+            // hello carries the marker; no backlog loaded
+            // yet, unread not yet computable
+            s.ApplyEnvelope(new IrcEnvelope
+            {
+                Type = "hello", Seq = 1, User = "oz",
+                Status = new IrcStatus
+                    { Nick = "oz", User = "oz" },
+                Conversations = new List<IrcConversation>
+                    { ConvOf(Conv, "#tcpdirect", ui: true) },
+                MarkRead = new Dictionary<string, string>
+                    { [Conv] = "e2" },
+            });
+            Assert.Equal(0, s.UnreadFor(Conv));
+            s.SetPanelVisible(true);
+            s.Select(Conv);
+            Assert.Equal("", s.DividerBeforeId(Conv));
+            // prefetch lands after select: divider resolves
+            // to the first chat line after the marker
+            s.LoadMessages(Conv, new[]
+            {
+                Msg("e1", 1), Msg("e2", 2), Msg("e3", 3),
+                Msg("e4", 4),
+            });
+            Assert.Equal("e3", s.DividerBeforeId(Conv));
+            Assert.Equal(0, s.UnreadFor(Conv));
+            // marker advances over the landed backlog
+            Assert.Equal("e4", s.MarkSelectedReadIfVisible());
+            // older paging never moves the latched divider
+            s.LoadMessages(Conv, new[] { Msg("e0", 0) });
+            Assert.Equal("e3", s.DividerBeforeId(Conv));
+            // mark-read re-select does not wipe it
+            s.Select(Conv);
+            Assert.Equal("e3", s.DividerBeforeId(Conv));
+        }
+
+        [Fact]
+        public void DividerFromLiveUnreadBeforeBacklog()
+        {
+            var s = new IrcState();
+            s.ApplyEnvelope(new IrcEnvelope
+            {
+                Type = "hello", Seq = 1, User = "oz",
+                Status = new IrcStatus
+                    { Nick = "oz", User = "oz" },
+                Conversations = new List<IrcConversation>
+                    { ConvOf(Conv, "#tcpdirect", ui: true) },
+            });
+            // live events while panel hidden, no marker,
+            // backlog never fetched
+            s.ApplyEnvelope(Event(2, Msg("e5", 5)));
+            s.ApplyEnvelope(Event(3, Msg("e6", 6)));
+            Assert.Equal(2, s.UnreadFor(Conv));
+            s.SetPanelVisible(true);
+            s.Select(Conv);
+            Assert.Equal("e5", s.DividerBeforeId(Conv));
+            // backlog with earlier read history lands:
+            // divider refines to first unread, stays put
+            s.LoadMessages(Conv, new[]
+            {
+                Msg("e3", 3), Msg("e4", 4),
+                Msg("e5", 5), Msg("e6", 6),
+            });
+            Assert.Equal("e5", s.DividerBeforeId(Conv));
+        }
+
+        [Fact]
+        public void MessageCopyShapes()
+        {
+            var chat = Msg("e1", 1765900000, nick: "alice",
+                text: "hi there");
+            Assert.Equal("hi there", chat.CopyText);
+            Assert.Equal(
+                chat.TimeText + " alice: hi there",
+                chat.CopyLine);
+            Assert.True(chat.HasNickActions("oz"));
+            Assert.False(chat.HasNickActions("alice"));
+            var join = Msg("e2", 1765900000, nick: "bob",
+                text: "", type: "join");
+            Assert.Equal("bob joined", join.CopyText);
+            Assert.Equal(join.TimeText + " bob joined",
+                join.CopyLine);
+            Assert.True(join.HasNickActions("oz"));
+            var anon = Msg("e3", 1765900000, nick: "",
+                text: "server notice", type: "notice");
+            Assert.False(anon.HasNickActions("oz"));
+        }
+
         [Fact]
         public void HistoryPrependKeepsOrder()
         {

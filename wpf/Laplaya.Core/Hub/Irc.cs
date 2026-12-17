@@ -99,6 +99,23 @@ namespace Laplaya.Core.Hub
             }
         }
 
+        // copy shapes for the message context menu
+        // (oz dec 16 2026 21:15 cst): body only, or the
+        // full line as read. irc codes stripped either
+        // way; system rows copy their composed line.
+        public string CopyText => IsChat
+            ? IrcFormat.PlainText(Text)
+            : IrcFormat.PlainText(DisplayText());
+
+        public string CopyLine => IsChat
+            ? TimeText + " " + Nick + ": " + CopyText
+            : TimeText + " " + CopyText;
+
+        // nick actions (mention/dm) make sense for anyone
+        // but yourself; copy items exist for every row
+        public bool HasNickActions(string ownNick) =>
+            Nick != "" && Nick != ownNick;
+
         // stable nick -> palette slot (window maps slot to a
         // theme-consistent brush; core stays color-free)
         public int NickColorSlot
@@ -539,6 +556,44 @@ namespace Laplaya.Core.Hub
         private readonly List<IrcPendingSend> _pending =
             new List<IrcPendingSend>();
 
+        // history-on-open (oz dec 16 2026): recent backlog
+        // is prefetched for every conversation on panel
+        // open/connect, not just the selected one -- before
+        // this only select/hello-selected/resync fetched
+        // /recent, so a fresh dm (or any never-selected
+        // conversation) opened empty and unread/divider
+        // state was computed over nothing. this cache is
+        // the planner: loaded = /recent landed ok this
+        // session (live ws events keep it current after),
+        // in-flight dedupes select vs prefetch, failures
+        // cool down instead of hammering on every
+        // conversations envelope. an empty ok for a
+        // conversation the daemon does not list yet (fresh
+        // dm opened before it exists server-side) is NOT
+        // cached: it retries when the conversation appears
+        // / the panel reopens, instead of staying empty
+        // for the session.
+        public const int BacklogPrefetchConcurrency = 4;
+        public const double HistoryRetryCooldownSecs = 30;
+        private readonly HashSet<string> _historyLoaded =
+            new HashSet<string>();
+        private readonly HashSet<string> _historyInFlight =
+            new HashSet<string>();
+        private readonly Dictionary<string, double>
+            _historyFailedAt = new Dictionary<string, double>();
+
+        // unread divider, latched at select time from the
+        // pre-select marker/unread snapshot. when the
+        // backlog has not landed yet the snapshot stays
+        // pending and resolves in LoadMessages, so
+        // prefetch landing after select neither loses the
+        // divider nor moves it (older paging included).
+        private readonly Dictionary<string, string>
+            _dividerBefore = new Dictionary<string, string>();
+        private readonly Dictionary<string,
+            (string Marker, int Unread)> _dividerPending =
+            new Dictionary<string, (string, int)>();
+
         public string OwnUser { get; private set; } = "";
         public IrcStatus? Status { get; private set; }
         public string SelectedId { get; private set; } = "";
@@ -621,16 +676,211 @@ namespace Laplaya.Core.Hub
                         countUnread: false))
                     added++;
             RecomputeUnread(conversation);
+            ResolvePendingDivider(conversation);
             return added;
         }
 
+        // ---- backlog prefetch planning ----
+
+        public bool HistoryLoaded(string id) =>
+            _historyLoaded.Contains(id);
+
+        public bool HistoryInFlight(string id) =>
+            _historyInFlight.Contains(id);
+
+        // every own conversation still needing its recent
+        // backlog, selected first (fresh dm included even
+        // before the daemon lists it), then unread, dms,
+        // ui-flagged. cached/in-flight/cooldown entries
+        // are excluded; the caller fetches with bounded
+        // concurrency (BacklogPrefetchConcurrency).
+        public List<string> PlanBacklogPrefetch(
+            double nowUnix)
+        {
+            var convs = VisibleConversations(showAll: true);
+            var ids = convs.Select(c => c.Id).ToList();
+            if (SelectedId != "" && !ids.Contains(SelectedId))
+                ids.Insert(0, SelectedId);
+            var byId = convs.ToDictionary(c => c.Id);
+            return ids
+                .Where(id => NeedsHistory(id, nowUnix))
+                .OrderByDescending(id => id == SelectedId)
+                .ThenByDescending(id => UnreadFor(id))
+                .ThenByDescending(id =>
+                    byId.TryGetValue(id, out var c) && c.Dm)
+                .ThenByDescending(id =>
+                    byId.TryGetValue(id, out var c) && c.Ui)
+                .ThenBy(id => byId.TryGetValue(id, out var c)
+                    ? c.DisplayName : id,
+                    StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        private bool NeedsHistory(string id, double nowUnix)
+        {
+            if (id == "" || _historyLoaded.Contains(id) ||
+                _historyInFlight.Contains(id))
+                return false;
+            // selected bypasses cooldown: opening a
+            // conversation always tries its backlog
+            if (id != SelectedId &&
+                _historyFailedAt.TryGetValue(id, out var at) &&
+                nowUnix - at < HistoryRetryCooldownSecs)
+                return false;
+            return true;
+        }
+
+        // claim a /recent fetch. false = already loaded /
+        // in flight / cooling down (force = explicit
+        // reload, e.g. back-to-live; still deduped
+        // against an in-flight fetch).
+        public bool TryBeginHistoryFetch(string id,
+            double nowUnix, bool force = false)
+        {
+            if (id == "" || _historyInFlight.Contains(id))
+                return false;
+            if (!force && !NeedsHistory(id, nowUnix))
+                return false;
+            _historyInFlight.Add(id);
+            return true;
+        }
+
+        public void CompleteHistoryFetch(string id, bool ok,
+            int messageCount, double nowUnix)
+        {
+            _historyInFlight.Remove(id);
+            if (!ok)
+            {
+                _historyLoaded.Remove(id);
+                _historyFailedAt[id] = nowUnix;
+                return;
+            }
+            _historyFailedAt.Remove(id);
+            // empty + unlisted = fresh dm the daemon has
+            // not created/listed yet: do not cache, the
+            // prior backlog must show once it exists
+            if (messageCount > 0 ||
+                _conversations.ContainsKey(id))
+                _historyLoaded.Add(id);
+            else
+                _historyLoaded.Remove(id);
+        }
+
+        // drop the cache (resync: seq gap means cached
+        // windows may be stale; one id = explicit reload)
+        public void InvalidateHistory(string? id = null)
+        {
+            if (id == null)
+            {
+                _historyLoaded.Clear();
+                _historyFailedAt.Clear();
+            }
+            else
+            {
+                _historyLoaded.Remove(id);
+                _historyFailedAt.Remove(id);
+            }
+        }
+
+        // ---- unread divider ----
+
+        // event id the divider renders before ("" = none)
+        public string DividerBeforeId(string id) =>
+            _dividerBefore.TryGetValue(id, out var d)
+                ? d : "";
+
+        private void CaptureDivider(string id)
+        {
+            _dividerBefore.Remove(id);
+            _dividerPending.Remove(id);
+            var marker = _markers.TryGetValue(id, out var mk)
+                ? mk : "";
+            var unread = UnreadFor(id);
+            if (MessagesFor(id).Count > 0 && unread > 0)
+            {
+                // some messages in hand: resolve now so
+                // the divider shows even if the backlog
+                // fetch then fails
+                var d = ResolveDivider(id, marker, unread,
+                    markerImpliesUnread: false);
+                if (d != "") _dividerBefore[id] = d;
+            }
+            if (!_historyLoaded.Contains(id) &&
+                (marker != "" || unread > 0))
+            {
+                // backlog not landed: unread is not yet
+                // fully computable from the marker, so
+                // latch the snapshot and refine on
+                // LoadMessages (first page only; after
+                // that the divider is latched for good).
+                // no marker + no unread (fresh dm) = prior
+                // history is read history, no divider.
+                _dividerPending[id] = (marker, unread);
+            }
+        }
+
+        private void ResolvePendingDivider(string id)
+        {
+            if (!_dividerPending.TryGetValue(id, out var p))
+                return;
+            _dividerPending.Remove(id);
+            var d = ResolveDivider(id, p.Marker, p.Unread,
+                markerImpliesUnread: p.Marker != "");
+            if (d != "") _dividerBefore[id] = d;
+        }
+
+        private string ResolveDivider(string id,
+            string marker, int unread,
+            bool markerImpliesUnread)
+        {
+            var msgs = MessagesFor(id);
+            var chat = msgs
+                .Where(m => m.IsChat && !m.Echo).ToList();
+            if (chat.Count == 0) return "";
+            if (marker != "")
+            {
+                int idx = -1;
+                for (int i = 0; i < msgs.Count; i++)
+                    if (msgs[i].Id == marker)
+                    { idx = i; break; }
+                if (idx >= 0)
+                {
+                    var first = msgs.Skip(idx + 1)
+                        .FirstOrDefault(
+                            m => m.IsChat && !m.Echo);
+                    return first?.Id ?? "";
+                }
+                // marker older than the loaded window:
+                // everything loaded is unread (same upper
+                // bound RecomputeUnread uses)
+                return unread > 0 || markerImpliesUnread
+                    ? chat[0].Id : "";
+            }
+            if (unread > 0)
+                return chat[Math.Max(0,
+                    chat.Count - unread)].Id;
+            return "";
+        }
+
         // select + mark read: returns the event id the
-        // caller should send as mark_read ("" = nothing)
+        // caller should send as mark_read ("" = nothing).
+        // the divider snapshot is taken before the marker
+        // advances; re-selecting the visible conversation
+        // (mark-read) does not recapture/wipe it.
         public string Select(string conversation)
         {
+            bool sameVisible = conversation == SelectedId &&
+                PanelVisible;
             SelectedId = conversation;
+            if (!sameVisible) CaptureDivider(conversation);
             return MarkSelectedRead();
         }
+
+        // after backlog lands for the visible selected
+        // conversation, advance the marker over it:
+        // returns the event id to send as mark_read
+        public string MarkSelectedReadIfVisible() =>
+            MarkSelectedRead();
 
         public string SetPanelVisible(bool visible)
         {

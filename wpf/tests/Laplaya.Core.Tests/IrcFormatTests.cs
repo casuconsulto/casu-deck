@@ -221,10 +221,26 @@ namespace Laplaya.Core.Tests
         public void ArchivePagerLazyRules()
         {
             var p = new ArchivePager();
-            Assert.True(p.OnScroll(50)); // near top fires
-            Assert.False(p.OnScroll(50)); // disarmed
-            Assert.False(p.OnScroll(300)); // re-arms
-            Assert.True(p.OnScroll(100));
+            // opening state is never the error bar
+            Assert.Equal("↑ load older messages", p.BarText);
+            Assert.False(p.Error);
+            // layout scroll at offset 0 on open: no intent,
+            // no auto-load (oz dec 16 21:15 cst)
+            Assert.False(p.OnScroll(0, 2000));
+            Assert.False(p.OnScroll(0, 2000));
+            // short conversation, nothing scrollable: the
+            // reader sitting at the top is not asking
+            Assert.False(p.OnScroll(0, 0));
+            // genuine scroll-up near the top fires once
+            Assert.False(p.OnScroll(800, 2000));
+            Assert.True(p.OnScroll(50, 2000));
+            Assert.False(p.OnScroll(50, 2000)); // disarmed
+            Assert.False(p.OnScroll(300, 2000)); // re-arms
+            Assert.True(p.OnScroll(100, 2000));
+            // wheel-up at the top is explicit intent;
+            // mid-scroll it is just scrolling
+            Assert.True(p.OnWheelUp(0));
+            Assert.False(p.OnWheelUp(500));
             Assert.True(p.TryBeginLoad());
             Assert.False(p.TryBeginLoad()); // in flight
             Assert.Equal("loading older…", p.BarText);
@@ -241,6 +257,43 @@ namespace Laplaya.Core.Tests
             Assert.True(p.TryBeginLoad());
             p.LoadFailed(unavailable: true);
             Assert.Equal("archive unavailable", p.BarText);
+        }
+
+        [Fact]
+        public void ArchivePagerAbortIsNotError()
+        {
+            var p = new ArchivePager();
+            Assert.True(p.TryBeginLoad());
+            p.LoadAborted(); // nothing to page from yet
+            Assert.False(p.Loading);
+            Assert.False(p.Error);
+            Assert.Equal("↑ load older messages", p.BarText);
+            // genuine failure: honest inline retry state
+            Assert.True(p.TryBeginLoad());
+            p.LoadFailed(unavailable: false);
+            Assert.True(p.Error);
+            Assert.Equal("couldn't load older — tap to retry",
+                p.BarText);
+            Assert.True(p.BarIsButton);
+            // reset (conversation switch) clears it: the
+            // error is never the next opening state
+            p.Reset();
+            Assert.False(p.Error);
+            Assert.Equal("↑ load older messages", p.BarText);
+        }
+
+        [Fact]
+        public void TextSelectionDragRules()
+        {
+            Assert.False(IrcTextSelection.IsDrag(0, 0));
+            Assert.False(IrcTextSelection.IsDrag(4, -4));
+            Assert.True(IrcTextSelection.IsDrag(5, 0));
+            Assert.True(IrcTextSelection.IsDrag(0, -20));
+            Assert.Equal("a\nb",
+                IrcTextSelection.JoinRows(
+                    new[] { "", "a", "b", "  " }));
+            Assert.Equal("",
+                IrcTextSelection.JoinRows(new[] { "", " " }));
         }
 
         [Fact]

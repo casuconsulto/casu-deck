@@ -662,6 +662,7 @@ namespace Laplaya.Core.Hub
         public bool Context { get; set; }
         public double? CursorTs { get; private set; }
         public bool AutoArmed { get; private set; } = true;
+        private double? _lastScrollTop;
 
         public string BarText =>
             Loading ? "loading older…"
@@ -685,6 +686,7 @@ namespace Laplaya.Core.Hub
                 Context = false;
             CursorTs = null;
             AutoArmed = true;
+            _lastScrollTop = null;
         }
 
         // true = caller should fetch a page now
@@ -718,16 +720,71 @@ namespace Laplaya.Core.Hub
             else Error = true;
         }
 
-        // scroll handler: true = auto-load older now
-        public bool OnScroll(double scrollTop)
+        // load never started (nothing to page from): not
+        // an error, the bar must not open on "couldn't
+        // load older" for a conversation that simply has
+        // no older page fetched yet
+        public void LoadAborted() => Loading = false;
+
+        // scroll handler: true = auto-load older now.
+        // only on genuine scroll-up intent (oz dec 16
+        // 21:15 cst): opening a conversation fires
+        // ScrollChanged at offset 0 during layout, and a
+        // short conversation sits at offset 0 forever --
+        // neither is the reader asking for older, and
+        // auto-firing there made "couldn't load older"
+        // an opening state when that fetch failed.
+        // requires: content actually scrollable, offset
+        // moving up, near the top, armed.
+        public bool OnScroll(double scrollTop,
+            double scrollableHeight)
         {
+            bool movingUp = _lastScrollTop != null &&
+                scrollTop < _lastScrollTop.Value;
+            _lastScrollTop = scrollTop;
             if (scrollTop > 240) AutoArmed = true;
-            if (scrollTop < 120 && AutoArmed)
+            if (scrollTop < 120 && AutoArmed && movingUp &&
+                scrollableHeight > 0)
             {
                 AutoArmed = false;
                 return true;
             }
             return false;
+        }
+
+        // wheel-up while already at the top: offset can't
+        // move, so OnScroll never sees intent -- this is
+        // the reader asking for older explicitly
+        public bool OnWheelUp(double scrollTop) =>
+            scrollTop < 120 && !Beginning && !Unavailable;
+    }
+
+    // click-drag text selection rules (oz dec 16 2026
+    // 21:15 cst), pure so the window's hit-testing stays
+    // dumb: under the threshold it is a click (mention /
+    // link / ansi / list selection), past it a drag
+    // selects and the click is suppressed.
+    public static class IrcTextSelection
+    {
+        public const double DragThresholdPx = 4;
+
+        public static bool IsDrag(double dx, double dy) =>
+            Math.Abs(dx) > DragThresholdPx ||
+            Math.Abs(dy) > DragThresholdPx;
+
+        // selected rows copy as lines; blank rows at the
+        // edges (drag started/ended in a gap) drop out
+        public static string JoinRows(
+            IEnumerable<string> rows)
+        {
+            var list = rows.ToList();
+            while (list.Count > 0 &&
+                   list[0].Trim() == "")
+                list.RemoveAt(0);
+            while (list.Count > 0 &&
+                   list[list.Count - 1].Trim() == "")
+                list.RemoveAt(list.Count - 1);
+            return string.Join("\n", list);
         }
     }
 }
