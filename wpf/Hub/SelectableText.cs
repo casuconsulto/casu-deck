@@ -335,7 +335,10 @@ namespace LaplayaWpf.Windows
                 parts.Add(new TextRange(from, to).Text);
                 wanted[tb] = LineRects(from, to);
             }
-            _text = IrcTextSelection.JoinRows(parts);
+            // soft-wrap break control is display-only;
+            // copied text is the original message
+            _text = IrcWrap.Strip(
+                IrcTextSelection.JoinRows(parts));
             // adorners: drop stale, refresh live
             foreach (var tb in _adorners.Keys
                          .Where(b => !wanted.ContainsKey(b))

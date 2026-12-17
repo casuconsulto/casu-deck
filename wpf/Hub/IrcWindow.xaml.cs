@@ -1175,7 +1175,7 @@ namespace LaplayaWpf.Windows
                     p.State == "failed"
                         ? (Brush)FindResource("Pink")
                         : (Brush)FindResource("Muted"),
-                    BgBrush());
+                    BgBrush(), softWrap: true);
                 PendingPanel.Children.Add(tb);
             }
             if (_stickToBottom) ScrollToBottomSoon();
@@ -1226,7 +1226,8 @@ namespace LaplayaWpf.Windows
                         "* " + m.Prefix + m.Nick + " ")
                     { Foreground = InkBrush() });
                 IrcTextRenderer.AppendFormatted(tb, m.Text,
-                    linkify: true, InkBrush(), BgBrush());
+                    linkify: true, InkBrush(), BgBrush(),
+                    softWrap: true);
             }
             else if (m.IsChat)
             {
@@ -1250,7 +1251,8 @@ namespace LaplayaWpf.Windows
                     };
                     IrcTextRenderer.AppendFormatted(inner,
                         m.Text, linkify: false,
-                        InkBrush(), BgBrush());
+                        InkBrush(), BgBrush(),
+                        softWrap: true);
                     foreach (var inline in inner.Inlines
                                  .ToList())
                     {
@@ -1275,7 +1277,8 @@ namespace LaplayaWpf.Windows
                 {
                     IrcTextRenderer.AppendFormatted(tb,
                         m.Text, linkify: !isArt,
-                        InkBrush(), BgBrush());
+                        InkBrush(), BgBrush(),
+                        softWrap: true);
                 }
             }
             else
@@ -1292,7 +1295,7 @@ namespace LaplayaWpf.Windows
                 };
                 IrcTextRenderer.AppendFormatted(holder,
                     composed, linkify: false, muted,
-                    BgBrush());
+                    BgBrush(), softWrap: true);
                 foreach (var inline in holder.Inlines
                              .ToList())
                 {
@@ -1673,7 +1676,8 @@ namespace LaplayaWpf.Windows
             IrcTextRenderer.AppendFormatted(tb, text,
                 linkify: false,
                 dimmed ? (Brush)FindResource("Muted")
-                    : InkBrush(), BgBrush());
+                    : InkBrush(), BgBrush(),
+                softWrap: true);
             _localRows.Add(tb);
             MsgPanel.Children.Add(tb);
             if (_stickToBottom) ScrollToBottomSoon();
@@ -2698,7 +2702,7 @@ namespace LaplayaWpf.Windows
                     new IrcFormat.LinkPiece
                     { Text = piece.Segment.Text },
                     InkBrush(), BgBrush(),
-                    marked: piece.Marked);
+                    marked: piece.Marked, softWrap: true);
             panel.Children.Add(body);
             btn.Content = panel;
             btn.Click += (_, _) => _ = JumpToResultAsync(r);

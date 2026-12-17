@@ -431,6 +431,129 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
+        // oz dec 17 15:48 cst: word wrap split words
+        // mid-word. narrow message row: every rendered
+        // line ends at a word boundary (or a long-token
+        // punctuation break), long urls still wrap, and
+        // inline ansi art stays NoWrap monospace.
+        [Fact]
+        public void MessageWrapBreaksAtWordBoundaries()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var dir = Directory.CreateDirectory(Path.Combine(
+                    Path.GetTempPath(),
+                    "laplaya-wpf-tests-" +
+                    Guid.NewGuid().ToString("N")));
+                Environment.SetEnvironmentVariable(
+                    "LAPLAYA_DIR", dir.FullName);
+                var window = new IrcWindow(new AppServices());
+                var flags = BindingFlags.NonPublic |
+                    BindingFlags.Instance;
+                typeof(IrcWindow).GetField("_ansiInline",
+                    flags)!.SetValue(window, true);
+                var messageRow = typeof(IrcWindow).GetMethod(
+                    "MessageRow", flags)!;
+                var words = "notifications dwelling " +
+                    "approvals aggregating tonight " +
+                    "https://example.com/some/very/" +
+                    "long/path-name_here?query=value" +
+                    "&other=thing";
+                var row = (TextBlock)messageRow.Invoke(
+                    window, new object[]
+                    {
+                        new IrcMessage
+                        {
+                            Id = "wrap", Type = "privmsg",
+                            Nick = "alice", Text = words,
+                            Channel = "#tcpdirect",
+                        },
+                    })!;
+                row.Width = 220;
+                row.Measure(new Size(220, 10000));
+                row.Arrange(new Rect(0, 0, 220,
+                    row.DesiredSize.Height));
+                var lines = new List<string>();
+                var start = row.ContentStart;
+                while (start != null)
+                {
+                    var next = start.GetLineStartPosition(1);
+                    var end = next ?? row.ContentEnd;
+                    lines.Add(IrcWrap.Strip(
+                        new System.Windows.Documents
+                            .TextRange(start, end).Text));
+                    if (next == null) break;
+                    start = next;
+                }
+                Assert.True(lines.Count > 3,
+                    string.Join(" | ", lines));
+                var plain = string.Join(" ", lines)
+                    .Split(new[] { ' ' },
+                        StringSplitOptions
+                            .RemoveEmptyEntries);
+                // whole words survive intact, in order
+                foreach (var word in new[]
+                         {
+                             "notifications", "dwelling",
+                             "approvals", "aggregating",
+                             "tonight",
+                         })
+                    Assert.Contains(word, plain);
+                // url wrapped (breaks at punctuation)
+                // but reassembles exactly once the
+                // line-break spaces come out
+                var joined = string.Join(" ", lines);
+                var body = joined.Substring(
+                    joined.IndexOf("notifications"));
+                Assert.Equal(
+                    words.Replace(" ", ""),
+                    body.Replace(" ", ""));
+                // ansi art: NoWrap, exact lines
+                var artRow = (UIElement)messageRow.Invoke(
+                    window, new object[]
+                    {
+                        new IrcMessage
+                        {
+                            Id = "art2", Type = "privmsg",
+                            Nick = "alice", Text = "art",
+                            Channel = "#tcpdirect",
+                            IsArt = true,
+                            ArtLines = new List<string>
+                            {
+                                "##### ##### #####",
+                                "#   # #   # #   #",
+                            },
+                        },
+                    })!;
+                var artBlock = FindTextBlocks(artRow)
+                    .Single(t => t.TextWrapping ==
+                        TextWrapping.NoWrap);
+                Assert.DoesNotContain(
+                    IrcWrap.WordJoiner.ToString(),
+                    new System.Windows.Documents.TextRange(
+                        artBlock.ContentStart,
+                        artBlock.ContentEnd).Text);
+                window.Hide();
+            });
+        }
+
+        private static List<TextBlock> FindTextBlocks(
+            DependencyObject root)
+        {
+            var list = new List<TextBlock>();
+            void Walk(DependencyObject node)
+            {
+                if (node is TextBlock tb) list.Add(tb);
+                int n = System.Windows.Media.VisualTreeHelper
+                    .GetChildrenCount(node);
+                for (int i = 0; i < n; i++)
+                    Walk(System.Windows.Media.VisualTreeHelper
+                        .GetChild(node, i));
+            }
+            Walk(root);
+            return list;
+        }
+
         private static Rect BoundsIn(FrameworkElement el,
             System.Windows.Media.Visual ancestor) =>
             el.TransformToAncestor(ancestor)

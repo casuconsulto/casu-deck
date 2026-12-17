@@ -231,33 +231,61 @@ namespace LaplayaWpf.Windows
             return brush;
         }
 
+        // softWrap (oz dec 17 15:48 cst): message
+        // surfaces wrap at word boundaries via core
+        // IrcWrap break control; ansi art callers leave
+        // it off so art lines stay byte-exact NoWrap.
         public static void AppendFormatted(TextBlock tb,
             string text, bool linkify, Brush defaultFg,
-            Brush defaultBg)
+            Brush defaultBg, bool softWrap = false)
         {
+            var pieces = new List<(
+                IrcSegment Seg, IrcFormat.LinkPiece Piece)>();
             foreach (var seg in IrcFormat.Parse(text))
             {
                 if (linkify)
                 {
                     foreach (var piece in
                              IrcFormat.Linkify(seg.Text))
-                        AddPiece(tb, seg, piece, defaultFg,
-                            defaultBg);
+                        pieces.Add((seg, piece));
                 }
                 else
                 {
-                    AddPiece(tb, seg, new IrcFormat.LinkPiece
-                    { Text = seg.Text }, defaultFg, defaultBg);
+                    pieces.Add((seg,
+                        new IrcFormat.LinkPiece
+                        { Text = seg.Text }));
                 }
+            }
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                // a color/link boundary inside a word is
+                // not a break opportunity either
+                bool joinNext = softWrap &&
+                    i + 1 < pieces.Count &&
+                    pieces[i].Piece.Text.Length > 0 &&
+                    pieces[i + 1].Piece.Text.Length > 0 &&
+                    !char.IsWhiteSpace(pieces[i].Piece
+                        .Text[pieces[i].Piece.Text.Length - 1]) &&
+                    !char.IsWhiteSpace(
+                        pieces[i + 1].Piece.Text[0]);
+                AddPiece(tb, pieces[i].Seg, pieces[i].Piece,
+                    defaultFg, defaultBg,
+                    softWrap: softWrap, joinNext: joinNext);
             }
         }
 
         public static void AddPiece(TextBlock tb,
             IrcSegment seg, IrcFormat.LinkPiece piece,
             Brush defaultFg, Brush defaultBg,
-            bool marked = false)
+            bool marked = false, bool softWrap = false,
+            bool joinNext = false)
         {
             if (piece.Text == "") return;
+            var display = softWrap
+                ? IrcWrap.SoftBreaks(piece.Text) +
+                  (joinNext
+                      ? IrcWrap.WordJoiner.ToString() : "")
+                : piece.Text;
             var fg = seg.EffectiveFg != null
                 ? BrushOf(IrcFormat.Palette[seg.EffectiveFg.Value])
                 : seg.FgIsSwappedDefault
@@ -271,7 +299,7 @@ namespace LaplayaWpf.Windows
             Inline inline;
             if (piece.Href != "")
             {
-                var link = new Hyperlink(new Run(piece.Text))
+                var link = new Hyperlink(new Run(display))
                 {
                     NavigateUri = new Uri(piece.Href),
                     Foreground = seg.EffectiveFg != null
@@ -294,7 +322,7 @@ namespace LaplayaWpf.Windows
             }
             else
             {
-                inline = new Run(piece.Text)
+                inline = new Run(display)
                 { Foreground = fg };
             }
             if (bg != null) inline.Background = bg;
