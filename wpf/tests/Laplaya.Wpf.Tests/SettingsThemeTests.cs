@@ -4,7 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using Xunit;
 
-namespace LaplayaWpf.Tests
+namespace Laplaya.Wpf.Tests
 {
     // oz dec 17 14:00 cst: drag handle + black text in
     // settings invisible, all-settings looked like just a
