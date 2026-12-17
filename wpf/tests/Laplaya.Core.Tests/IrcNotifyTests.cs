@@ -270,7 +270,7 @@ namespace Laplaya.Core.Tests
             Assert.False(back.PatternsIncludeMentions);
             Assert.Equal(IrcNotifyMode.All,
                 back.ResolveMode(Chan, dm: false));
-            Assert.Equal(new[] { "re:^bob:" },
+            Assert.Equal(new[] { "/^bob:/" },
                 back.GlobalPatterns);
             Assert.Equal(new[] { "a=b #c" },
                 back.Patterns[Chan]);
@@ -280,6 +280,72 @@ namespace Laplaya.Core.Tests
             Assert.Equal(IrcNotifyMode.Mentions,
                 IrcNotifySettings.Parse(null)
                     .ResolveMode(Chan, dm: false));
+        }
+
+        [Fact]
+        public void SlashWrappedRegexNoModeFlag()
+        {
+            var re = IrcNotifyPattern.Parse("/^alice build \\d+/");
+            Assert.True(re.Valid);
+            Assert.True(re.IsRegex);
+            Assert.True(re.Matches("alice build 71"));
+            Assert.False(re.Matches("alice build x"));
+            // plain text stays substring, slashes inside ok
+            var plain = IrcNotifyPattern.Parse("a/b");
+            Assert.False(plain.IsRegex);
+            Assert.True(plain.Matches("x A/B y"));
+            // legacy re: parses + canonicalizes
+            var legacy = IrcNotifyPattern.Parse("re:^bob:");
+            Assert.True(legacy.IsRegex);
+            Assert.Equal("/^bob:/", legacy.Raw);
+            Assert.True(legacy.Matches("bob: hi"));
+            // validation: unterminated / empty regex
+            Assert.False(IrcNotifyPattern.Parse("/oops").Valid);
+            Assert.False(IrcNotifyPattern.Parse("//").Valid);
+            Assert.False(IrcNotifyPattern.Parse("  ").Valid);
+            Assert.False(IrcNotifyPattern.Parse("/([/").Valid);
+        }
+
+        [Fact]
+        public void PatternMigrationMultilineAndLegacy()
+        {
+            // old multiline entry + re: prefix + dupes
+            var json = "{\"global_patterns\":[" +
+                "\"deploy\\nre:^bob:\\ndeploy\"," +
+                "\"casu-deck\"]," +
+                "\"patterns\":{\"" + Chan +
+                "\":[\"one\\ntwo\"]}}";
+            var back = IrcNotifySettings.Parse(json);
+            Assert.Equal(
+                new[] { "deploy", "/^bob:/", "casu-deck" },
+                back.GlobalPatterns);
+            Assert.Equal(new[] { "one", "two" },
+                back.Patterns[Chan]);
+        }
+
+        [Fact]
+        public void PatternListAddRemoveValidation()
+        {
+            var list = new List<string>();
+            Assert.Equal("", IrcNotifyPatternList.TryAdd(
+                list, " deploy "));
+            Assert.Equal("", IrcNotifyPatternList.TryAdd(
+                list, "/^bob:/"));
+            // duplicate (incl legacy spelling) is a no-op
+            Assert.Equal("", IrcNotifyPatternList.TryAdd(
+                list, "re:^bob:"));
+            Assert.Equal(new[] { "deploy", "/^bob:/" }, list);
+            // invalid rejected with reason, list untouched
+            Assert.NotEqual("", IrcNotifyPatternList.TryAdd(
+                list, "/([/"));
+            Assert.NotEqual("", IrcNotifyPatternList.TryAdd(
+                list, ""));
+            Assert.Equal(2, list.Count);
+            Assert.True(IrcNotifyPatternList.Remove(
+                list, "deploy"));
+            Assert.False(IrcNotifyPatternList.Remove(
+                list, "deploy"));
+            Assert.Equal(new[] { "/^bob:/" }, list);
         }
 
         [Fact]

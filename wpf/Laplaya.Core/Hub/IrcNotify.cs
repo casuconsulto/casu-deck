@@ -159,23 +159,38 @@ namespace Laplaya.Core.Hub
             return s;
         }
 
+        // stored lists migrate on load (oz dec 16 23:57
+        // cst): a multiline entry (old one-per-line editor
+        // / hand-edited json) splits into one pattern per
+        // line, legacy "re:x" becomes "/x/", duplicates
+        // collapse keeping first-seen order. invalid
+        // entries survive migration (matcher ignores them,
+        // editor shows them removable) -- migration never
+        // silently drops a user's pattern.
         private static List<string> StringList(JsonElement el)
         {
             var list = new List<string>();
             if (el.ValueKind != JsonValueKind.Array) return list;
             foreach (var item in el.EnumerateArray())
                 if (item.ValueKind == JsonValueKind.String)
-                {
-                    var v = (item.GetString() ?? "").Trim();
-                    if (v != "") list.Add(v);
-                }
+                    foreach (var line in (item.GetString() ?? "")
+                        .Split('\n'))
+                    {
+                        var v = IrcNotifyPattern
+                            .Canonicalize(line);
+                        if (v != "" && !list.Contains(v))
+                            list.Add(v);
+                    }
             return list;
         }
     }
 
-    // one user pattern: plain substring, case-insensitive;
-    // "re:" prefix opts into regex (timeout-guarded, an
-    // invalid regex is reported, never thrown at the matcher)
+    // one user pattern (oz dec 16 23:57 cst): plain text
+    // = substring, case-insensitive; wrapped in slashes
+    // "/.../" = regex, no mode flag/prefix to remember.
+    // legacy "re:..." still parses (migration canonicalizes
+    // it to "/.../"). regex is timeout-guarded; an invalid
+    // pattern is reported, never thrown at the matcher.
     public sealed class IrcNotifyPattern
     {
         public string Raw { get; private set; } = "";
@@ -184,15 +199,44 @@ namespace Laplaya.Core.Hub
         public string Error { get; private set; } = "";
         private Regex? _regex;
 
+        // canonical stored form: trim; legacy re:x -> /x/;
+        // /x/i -> /x/ (matching is always case-insensitive)
+        public static string Canonicalize(string? raw)
+        {
+            var v = (raw ?? "").Trim();
+            if (v.StartsWith("re:",
+                    StringComparison.OrdinalIgnoreCase))
+                return "/" + v.Substring(3).Trim() + "/";
+            if (v.Length > 2 && v[0] == '/' &&
+                (v.EndsWith("/i",
+                    StringComparison.OrdinalIgnoreCase)))
+                return v.Substring(0, v.Length - 1);
+            return v;
+        }
+
         public static IrcNotifyPattern Parse(string raw)
         {
-            var p = new IrcNotifyPattern { Raw = (raw ?? "").Trim() };
+            var p = new IrcNotifyPattern
+                { Raw = Canonicalize(raw) };
             var body = p.Raw;
-            if (body.StartsWith("re:",
-                    StringComparison.OrdinalIgnoreCase))
+            if (body == "")
+            {
+                p.Valid = false;
+                p.Error = "empty pattern";
+                return p;
+            }
+            if (body[0] == '/')
             {
                 p.IsRegex = true;
-                body = body.Substring(3);
+                if (body.Length < 2 ||
+                    body[body.Length - 1] != '/')
+                {
+                    p.Valid = false;
+                    p.Error =
+                        "regex needs a closing / — /like this/";
+                    return p;
+                }
+                body = body.Substring(1, body.Length - 2);
                 if (body == "")
                 {
                     p.Valid = false;
@@ -212,11 +256,6 @@ namespace Laplaya.Core.Hub
                     p.Error = ex.Message;
                 }
             }
-            else if (body == "")
-            {
-                p.Valid = false;
-                p.Error = "empty pattern";
-            }
             return p;
         }
 
@@ -229,6 +268,29 @@ namespace Laplaya.Core.Hub
             try { return _regex!.IsMatch(haystack); }
             catch (RegexMatchTimeoutException) { return false; }
         }
+    }
+
+    // chip-list editing (oz dec 16 23:57 cst: one pattern
+    // at a time, type + enter adds, remove per pattern).
+    // pure so the window only renders; validation and
+    // dedupe live here, not in click handlers.
+    public static class IrcNotifyPatternList
+    {
+        // returns error text, "" when added (or already
+        // present -- re-adding is a no-op, not an error)
+        public static string TryAdd(List<string> list,
+            string raw)
+        {
+            var pattern = IrcNotifyPattern.Parse(raw);
+            if (!pattern.Valid) return pattern.Error;
+            if (!list.Contains(pattern.Raw))
+                list.Add(pattern.Raw);
+            return "";
+        }
+
+        public static bool Remove(List<string> list,
+            string raw) =>
+            list.Remove(IrcNotifyPattern.Canonicalize(raw));
     }
 
     public sealed class IrcNotifyDecision

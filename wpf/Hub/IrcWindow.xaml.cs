@@ -81,6 +81,13 @@ namespace LaplayaWpf.Windows
         // injected by MainWindow (click opens conversation)
         private IrcNotifySettings _notify =
             new IrcNotifySettings();
+        // pattern editor chip lists (oz dec 16 23:57 cst:
+        // one at a time, enter adds, x removes); staged
+        // here, committed on save like the old text boxes
+        private readonly List<string> _notifyOwnEdit =
+            new List<string>();
+        private readonly List<string> _notifyGlobalEdit =
+            new List<string>();
         private readonly IrcNotifyCoalescer _coalescer =
             new IrcNotifyCoalescer();
         private readonly Dictionary<string, int>
@@ -2802,7 +2809,10 @@ namespace LaplayaWpf.Windows
             }
         }
 
-        // pattern editor
+        // pattern editor: chip lists, one pattern at a
+        // time (oz dec 16 23:57 cst). plain = substring,
+        // /.../ = regex, no mode flag. staged in
+        // _notifyOwnEdit/_notifyGlobalEdit, save commits.
         public void OpenNotifyEditor()
         {
             var sel = _state.Selected;
@@ -2812,32 +2822,143 @@ namespace LaplayaWpf.Windows
                 sel.DisplayName + " (mode: " +
                 IrcNotifySettings.ModeName(
                     _notify.ResolveMode(sel.Id, sel.Dm)) + ")";
-            NotifyPatternsBox.Text = string.Join("\n",
-                _notify.Patterns.TryGetValue(sel.Id,
-                    out var own)
-                    ? own : new List<string>());
-            NotifyGlobalBox.Text = string.Join("\n",
-                _notify.GlobalPatterns);
+            _notifyOwnEdit.Clear();
+            if (_notify.Patterns.TryGetValue(sel.Id,
+                    out var own))
+                _notifyOwnEdit.AddRange(own);
+            _notifyGlobalEdit.Clear();
+            _notifyGlobalEdit.AddRange(_notify.GlobalPatterns);
+            NotifyPatternInput.Text = "";
+            NotifyGlobalInput.Text = "";
             NotifyMentionsCheck.IsChecked =
                 _notify.PatternsIncludeMentions;
             NotifyStatus.Text = "";
+            RenderNotifyChips();
             NotifyPanel.Visibility = Visibility.Visible;
-            NotifyPatternsBox.Focus();
+            NotifyPatternInput.Focus();
             UpdateNotifyTest();
         }
 
-        private static List<string> LinesOf(string text) =>
-            text.Split('\n')
-                .Select(l => l.Trim())
-                .Where(l => l != "").ToList();
+        private void RenderNotifyChips()
+        {
+            FillChips(NotifyPatternChips, _notifyOwnEdit);
+            FillChips(NotifyGlobalChips, _notifyGlobalEdit);
+        }
+
+        private void FillChips(WrapPanel panel,
+            List<string> patterns)
+        {
+            panel.Children.Clear();
+            panel.Visibility = patterns.Count > 0
+                ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var raw in patterns)
+            {
+                var valid = IrcNotifyPattern.Parse(raw).Valid;
+                var chip = new Border
+                {
+                    Background = (Brush)FindResource("Bg"),
+                    BorderBrush = (Brush)FindResource(
+                        valid ? "Line" : "Pink"),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(9),
+                    Padding = new Thickness(8, 2, 2, 2),
+                    Margin = new Thickness(0, 0, 6, 6),
+                    ToolTip = valid
+                        ? (IrcNotifyPattern.Parse(raw).IsRegex
+                            ? "regex" : "substring")
+                        : "invalid: " +
+                          IrcNotifyPattern.Parse(raw).Error,
+                };
+                var row = new StackPanel
+                    { Orientation = Orientation.Horizontal };
+                row.Children.Add(new TextBlock
+                {
+                    Text = raw,
+                    Style = (Style)FindResource("BaseText"),
+                    VerticalAlignment =
+                        VerticalAlignment.Center,
+                });
+                var remove = new Button
+                {
+                    Content = "×",
+                    Style = (Style)FindResource("ChipButton"),
+                    Margin = new Thickness(6, 0, 0, 0),
+                    Padding = new Thickness(5, 0, 5, 0),
+                    ToolTip = "remove pattern",
+                };
+                var captured = raw;
+                remove.Click += (_, _) =>
+                {
+                    IrcNotifyPatternList.Remove(
+                        patterns, captured);
+                    RenderNotifyChips();
+                    UpdateNotifyTest();
+                };
+                row.Children.Add(remove);
+                chip.Child = row;
+                panel.Children.Add(chip);
+            }
+        }
+
+        private void NotifyPatternInput_KeyDown(
+            object sender, KeyEventArgs e) =>
+            PatternInputKey(e, NotifyPatternInput,
+                _notifyOwnEdit);
+
+        private void NotifyGlobalInput_KeyDown(
+            object sender, KeyEventArgs e) =>
+            PatternInputKey(e, NotifyGlobalInput,
+                _notifyGlobalEdit);
+
+        private void PatternInputKey(KeyEventArgs e,
+            TextBox input, List<string> patterns)
+        {
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            if (input.Text.Trim() == "") return;
+            var error = IrcNotifyPatternList.TryAdd(
+                patterns, input.Text);
+            if (error != "")
+            {
+                // validation at add time: keep the text so
+                // it can be fixed, say why, add nothing
+                NotifyStatus.Text = "not added: " + error;
+                return;
+            }
+            NotifyStatus.Text = "";
+            input.Text = "";
+            RenderNotifyChips();
+            UpdateNotifyTest();
+        }
 
         private void NotifySave_Click(object sender,
             RoutedEventArgs e)
         {
             var sel = _state.Selected;
             if (sel == null) return;
-            var own = LinesOf(NotifyPatternsBox.Text);
-            var global = LinesOf(NotifyGlobalBox.Text);
+            // un-added input text counts as a pattern the
+            // user meant to add: fold it in (validated),
+            // never silently drop typed text on save
+            foreach (var (input, list) in new[]
+                {
+                    (NotifyPatternInput, _notifyOwnEdit),
+                    (NotifyGlobalInput, _notifyGlobalEdit),
+                })
+            {
+                if (input.Text.Trim() == "") continue;
+                var error = IrcNotifyPatternList.TryAdd(
+                    list, input.Text);
+                if (error != "")
+                {
+                    NotifyStatus.Text =
+                        "not saved: " + error;
+                    input.Focus();
+                    return;
+                }
+                input.Text = "";
+            }
+            var own = new List<string>(_notifyOwnEdit);
+            var global = new List<string>(_notifyGlobalEdit);
             var invalid = own.Concat(global)
                 .Select(IrcNotifyPattern.Parse)
                 .Where(p => !p.Valid).ToList();
@@ -2869,6 +2990,7 @@ namespace LaplayaWpf.Windows
                     Visibility.Collapsed;
                 FocusInput();
             }
+            else RenderNotifyChips();
         }
 
         private void NotifyClose_Click(object sender,
@@ -2890,8 +3012,8 @@ namespace LaplayaWpf.Windows
                 NotifyTestResult.Text = "";
                 return;
             }
-            var patterns = LinesOf(NotifyGlobalBox.Text)
-                .Concat(LinesOf(NotifyPatternsBox.Text))
+            var patterns = _notifyGlobalEdit
+                .Concat(_notifyOwnEdit)
                 .Select(IrcNotifyPattern.Parse).ToList();
             var bad = patterns.FirstOrDefault(p => !p.Valid);
             var hit = patterns.FirstOrDefault(

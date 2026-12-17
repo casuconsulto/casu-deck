@@ -318,25 +318,25 @@
                             <TextBlock x:Name="NotifyPanelTitle"
                                        Style="{StaticResource BaseText}"
                                        TextWrapping="Wrap" />
-                            <TextBlock Text="patterns for this conversation, one per line. plain text = substring, case-insensitive. prefix re: for regex. matches nick + message."
+                            <TextBlock Text="patterns for this conversation — type one, enter adds it. plain text = substring, case-insensitive; /wrapped in slashes/ = regex. matches nick + message."
                                        Style="{StaticResource MutedText}"
                                        TextWrapping="Wrap" Margin="0,4,0,0" />
-                            <TextBox x:Name="NotifyPatternsBox"
+                            <WrapPanel x:Name="NotifyPatternChips"
+                                       Margin="0,6,0,0" />
+                            <TextBox x:Name="NotifyPatternInput"
                                      Style="{StaticResource DarkTextBox}"
-                                     AcceptsReturn="True" TextWrapping="Wrap"
-                                     MinHeight="52" MaxHeight="110"
-                                     VerticalContentAlignment="Top"
-                                     VerticalScrollBarVisibility="Auto"
+                                     ToolTip="one pattern, enter to add — /regex/ for regex"
+                                     KeyDown="NotifyPatternInput_KeyDown"
                                      Margin="0,6,0,0" />
-                            <TextBlock Text="global patterns (every conversation set to patterns mode), one per line"
+                            <TextBlock Text="global patterns (every conversation set to patterns mode)"
                                        Style="{StaticResource MutedText}"
                                        TextWrapping="Wrap" Margin="0,8,0,0" />
-                            <TextBox x:Name="NotifyGlobalBox"
+                            <WrapPanel x:Name="NotifyGlobalChips"
+                                       Margin="0,6,0,0" />
+                            <TextBox x:Name="NotifyGlobalInput"
                                      Style="{StaticResource DarkTextBox}"
-                                     AcceptsReturn="True" TextWrapping="Wrap"
-                                     MinHeight="40" MaxHeight="90"
-                                     VerticalContentAlignment="Top"
-                                     VerticalScrollBarVisibility="Auto"
+                                     ToolTip="one global pattern, enter to add — /regex/ for regex"
+                                     KeyDown="NotifyGlobalInput_KeyDown"
                                      Margin="0,6,0,0" />
                             <CheckBox x:Name="NotifyMentionsCheck"
                                       Content="patterns mode also notifies on mentions / dms"
