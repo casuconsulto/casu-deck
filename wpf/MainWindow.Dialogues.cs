@@ -320,9 +320,11 @@ namespace LaplayaWpf
             }
         }
 
-        // windows system toast (tray balloon = toast on
-        // win10/11): click opens the queue focused on this
-        // card, or the card itself at card tier.
+        // deck-owned toast window (winforms balloon tips
+        // become shell toasts whose click event never
+        // arrived -- oz dec 16 23:04 cst): click opens the
+        // queue focused on this card, or the card itself
+        // at card tier. route label logs the click path.
         private void ToastApproval(PendingDialogue d,
             bool escalated)
         {
@@ -335,9 +337,14 @@ namespace LaplayaWpf
             if (_tray != null)
                 _tray.ShowClickableBalloon(title, body, () =>
                 {
+                    _services.Log.Write(
+                        "approval toast routing: " +
+                        (card ? "open card " : "open queue ") +
+                        id);
                     if (card) OpenDialogueCard(id);
                     else OpenApprovalsQueue(id);
-                });
+                }, route: "approval:" + id + ":" +
+                    (card ? "card" : "queue"));
             else
                 ShowInfo(title + " · " + body);
             _services.Log.Write("approval toast" +

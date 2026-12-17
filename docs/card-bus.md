@@ -451,9 +451,16 @@ built on that report, not oz-ratified clause by clause.
 
 - every parked card carries `presentation` metadata:
   `queue` (approvals queue + persistent bar/tray badge
-  only), `toast` (+ windows system toast; click opens the
+  only), `toast` (+ deck-owned toast window; click opens the
   queue with that card selected), `card` (+ modal card
-  window pops; toast click opens the card). badge count
+  window pops; toast click opens the card). clickable
+  toasts are deck windows routed per toast id, not
+  winforms balloon tips: shell-rendered balloon toasts
+  don't reliably raise the click event (oz dec 16 23:04
+  cst, update-approval toast click did nothing), and
+  each toast keeps its own handler so a newer toast
+  can't steal an older one's target. shown/clicked/
+  dismissed/expired all log with the route label. badge count
   persists on deck bar and tray icon until the queue
   empties.
 - the proposer sets the tier (`args.presentation` on a

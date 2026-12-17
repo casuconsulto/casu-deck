@@ -1408,11 +1408,11 @@ namespace LaplayaWpf
                 _ircWindow = new IrcWindow(_services);
                 Windows.WindowPin.Attach(_ircWindow,
                     _services.Ini, "irc");
-                // irc notification toasts ride the tray
-                // balloon; click opens the conversation
+                // irc notification toasts are deck-owned
+                // toast windows; click opens the conversation
                 _ircWindow.ToastSink = (title, text, click) =>
                     _tray?.ShowClickableBalloon(title, text,
-                        click);
+                        click, route: "irc");
             }
             return _ircWindow;
         }

@@ -189,7 +189,7 @@
 ; proposer metadata queue|toast|card within daemon class
 ; floors (lifecycle/exec/grant-adjacent >= toast,
 ; destructive/send-as-oz = card). queue = queue + badge,
-; toast = + windows system toast (click opens queue on
+; toast = + deck toast window (click opens queue on
 ; the card), card = + modal card pop.
 ; presentation_default=toast ; tier when proposer sets
 ;                         ; none. env
@@ -225,7 +225,8 @@
 ;   than 7d ignored). false = nothing written or
 ;   restored. env LAPLAYA_RESTORE_STATE
 ; balloon_secs=4          ; tray balloon duration
-; balloon_clickable_secs=6 ; clickable (irc) balloon
+; balloon_clickable_secs=6 ; clickable toast window secs
+;                         ; (approvals/irc/screenshots)
 ; balloon_throttle_secs=20 ; min gap between plain balloons
 
 [bouncer]

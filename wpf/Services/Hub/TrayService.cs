@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Runtime.InteropServices;
+using System.Collections.Generic;
 using System.Windows.Forms;
 
 namespace LaplayaWpf.Services
@@ -23,6 +24,18 @@ namespace LaplayaWpf.Services
         private Icon? _badgeIcon;
         private int _badgeCount = -1;
         private DateTime _lastBalloon = DateTime.MinValue;
+        private readonly Log _log;
+        // clickable toasts are deck-owned windows routed
+        // by id (core ToastRouter), never the winforms
+        // balloon: shell-rendered balloon toasts don't
+        // reliably raise BalloonTipClicked (oz dec 16
+        // 23:04 cst, update approval click did nothing),
+        // and the old single click slot let a newer toast
+        // steal an older toast's target.
+        private readonly Laplaya.Core.Hub.ToastRouter
+            _toastRouter = new Laplaya.Core.Hub.ToastRouter();
+        private readonly Dictionary<long, ToastWindow>
+            _toasts = new Dictionary<long, ToastWindow>();
 
         public sealed class Callbacks
         {
@@ -59,6 +72,7 @@ namespace LaplayaWpf.Services
         {
             _config = config ??
                 (() => new Laplaya.Core.AppConfig());
+            _log = log;
             _menu = new ContextMenuStrip
             {
                 BackColor = Color.FromArgb(18, 18, 22),
@@ -175,14 +189,10 @@ namespace LaplayaWpf.Services
                 try { cb.ToggleBar(); }
                 catch (Exception ex) { log.Error("tray double-click", ex); }
             };
-            _icon.BalloonTipClicked += (_, _) =>
-            {
-                var click = _balloonClick;
-                _balloonClick = null;
-                try { click?.Invoke(); }
-                catch (Exception ex)
-                { log.Error("tray balloon click", ex); }
-            };
+            // no BalloonTipClicked handler: clickable
+            // notifications are ToastWindows (below); plain
+            // ShowBalloon nudges carry no click target, so a
+            // stale handler can never fire for them.
         }
 
         // persistent pending-approvals badge (oz dec 16
@@ -215,26 +225,97 @@ namespace LaplayaWpf.Services
             catch { }
         }
 
-        private Action? _balloonClick;
-
-        // clickable toast (la.irc notifications, oz dec 16
-        // 2026): no 20s error-balloon throttle here -- the
-        // irc coalescer already rate-limits per conversation.
-        // click opens the conversation; a newer toast
-        // replaces the click target.
+        // clickable toast (approvals / la.irc / screenshot
+        // url): deck-owned window, own id + handler, click
+        // routes to exactly this toast. route labels the
+        // click path in the log (approval:<id>:queue etc).
+        // no error-balloon throttle here -- callers already
+        // coalesce (irc per conversation, approvals by
+        // escalation stage).
         public void ShowClickableBalloon(string title,
-            string text, Action onClick)
+            string text, Action onClick, string route = "")
         {
             try
             {
-                _balloonClick = onClick;
-                _icon.BalloonTipTitle = title;
-                _icon.BalloonTipText = text;
-                _icon.BalloonTipIcon = ToolTipIcon.Info;
-                _icon.ShowBalloonTip(
-                    _config().BalloonClickableSecs * 1000);
+                var (id, evicted) = _toastRouter.Register(
+                    route, onClick);
+                foreach (var evictId in evicted)
+                {
+                    if (_toasts.TryGetValue(evictId,
+                            out var old))
+                    {
+                        _toasts.Remove(evictId);
+                        old.Settle("evicted");
+                    }
+                }
+                var toast = new ToastWindow(title, text,
+                    _config().BalloonClickableSecs)
+                {
+                    ToastId = id,
+                };
+                toast.Clicked += w =>
+                {
+                    _toasts.Remove(w.ToastId);
+                    _log.Write("toast clicked: id=" +
+                        w.ToastId + " route=" +
+                        _toastRouter.RouteOf(w.ToastId));
+                    try { _toastRouter.Click(w.ToastId); }
+                    catch (Exception ex)
+                    {
+                        _log.Error("toast click handler " +
+                            "route=" + route, ex);
+                    }
+                    RestackToasts();
+                };
+                toast.Settled += (w, how) =>
+                {
+                    _toasts.Remove(w.ToastId);
+                    _toastRouter.Remove(w.ToastId);
+                    _log.Write("toast " + how + ": id=" +
+                        w.ToastId + " route=" + route);
+                    RestackToasts();
+                };
+                _toasts[id] = toast;
+                toast.Show();
+                RestackToasts();
+                _log.Write("toast shown: id=" + id +
+                    " route=" + route + " title=" + title);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                _log.Error("showing clickable toast route=" +
+                    route, ex);
+            }
+        }
+
+        // stack upward from the work-area bottom-right:
+        // work area excludes taskbar and the appbar strip,
+        // so toasts never hide under either; topmost band
+        // keeps them above slide-outs without focus steal.
+        private void RestackToasts()
+        {
+            try
+            {
+                var work = System.Windows.SystemParameters
+                    .WorkArea;
+                double bottom = work.Bottom - 12;
+                var ids = new List<long>(_toasts.Keys);
+                ids.Sort();
+                foreach (var id in ids)
+                {
+                    var toast = _toasts[id];
+                    toast.UpdateLayout();
+                    double height = toast.ActualHeight > 0
+                        ? toast.ActualHeight : 84;
+                    toast.Left = work.Right - toast.Width - 12;
+                    toast.Top = bottom - height;
+                    bottom -= height + 8;
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.Error("restacking toasts", ex);
+            }
         }
 
         public void ShowBalloon(string title, string text, bool error = false)
@@ -345,6 +426,11 @@ namespace LaplayaWpf.Services
         {
             try
             {
+                foreach (var toast in
+                         new List<ToastWindow>(_toasts.Values))
+                    toast.Settle("disposed");
+                _toasts.Clear();
+                _toastRouter.Clear();
                 _icon.Visible = false;
                 _icon.Dispose();
                 _badgeIcon?.Dispose();
