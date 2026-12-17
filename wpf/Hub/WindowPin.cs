@@ -33,11 +33,15 @@ namespace LaplayaWpf.Windows
         private static readonly Dictionary<Window, Entry>
             Entries = new Dictionary<Window, Entry>();
 
-        // reserveSpace: transient chrome (prompt/palette)
-        // whose header close label sits top-right -- the
-        // pin gets its own layout column instead of
-        // overlaying the label (oz dec 16 2026: pin glyph
-        // rendered over "close (esc)").
+        // reserveSpace (default): every deck window's
+        // header close sits top-right, so the pin gets
+        // its own measured layout column instead of
+        // overlaying header controls (oz dec 16 2026:
+        // pin over "close (esc)" in prompt, ansi viewer,
+        // options -- button overflow is no bueno; audit
+        // found every attach site has a top-right close).
+        // reserveSpace=false only for a window proven to
+        // have no top-right header controls.
         // showButton=false: pinned-by-nature windows (the
         // la.playa bar, appbar/tab-strip mode -- oz dec 16
         // 2026: pin button doesn't need to be there). no
@@ -48,7 +52,7 @@ namespace LaplayaWpf.Windows
         // bar's authority.
         public static void Attach(Window window, IniStore? ini,
             string key, bool defaultPinned = true,
-            bool reserveSpace = false, bool showButton = true)
+            bool reserveSpace = true, bool showButton = true)
         {
             if (Entries.ContainsKey(window)) return;
             var entry = new Entry
@@ -190,9 +194,15 @@ namespace LaplayaWpf.Windows
                 // overlapped close at narrow widths; fixed
                 // 62 was a guess). content shrinks left of
                 // pin+close, no overlap any width.
+                // measure the wider "pinned" label even
+                // when currently unpinned, or toggling pin
+                // on grows the button into the close
+                var content = button.Content;
+                button.Content = "pinned";
                 button.Measure(new Size(
                     double.PositiveInfinity,
                     double.PositiveInfinity));
+                button.Content = content;
                 double reserve = Math.Max(62,
                     button.DesiredSize.Width + 12);
                 var m = grid.Margin;

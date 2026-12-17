@@ -190,5 +190,66 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
+        [Fact]
+        public void DefaultPinReservesSpaceNoHeaderOverlap()
+        {
+            // oz dec 16 23:10 cst: audit all windows --
+            // pin floated over close in options too.
+            // reserve is the default now; simulate each
+            // header shape (wide "close (esc)" label,
+            // narrow x) at narrow widths and assert the
+            // pin and close bounds never intersect, in
+            // both pinned and unpinned states.
+            WpfTestHost.Run(() =>
+            {
+                foreach (var closeLabel in new[]
+                    { "close (esc)", "×" })
+                foreach (var width in new[] { 280.0, 420.0 })
+                foreach (var pinned in new[] { true, false })
+                {
+                    var close = new Button
+                    {
+                        Content = closeLabel,
+                        HorizontalAlignment =
+                            HorizontalAlignment.Right,
+                        VerticalAlignment =
+                            VerticalAlignment.Top,
+                    };
+                    var grid = new Grid();
+                    grid.Children.Add(close);
+                    var window = new Window
+                    {
+                        Width = width, Height = 180,
+                        Content = new Border
+                            { Child = grid },
+                        ShowInTaskbar = false,
+                    };
+                    WindowPin.Attach(window, null,
+                        "audit-test",
+                        defaultPinned: pinned);
+                    window.Show();
+                    window.UpdateLayout();
+                    var pin = grid.Children
+                        .Cast<UIElement>().OfType<Button>()
+                        .Single(b => b != close);
+                    var pinBounds = pin.TransformToAncestor(
+                        grid).TransformBounds(new Rect(
+                            pin.RenderSize));
+                    var closeBounds = close
+                        .TransformToAncestor(grid)
+                        .TransformBounds(new Rect(
+                            close.RenderSize));
+                    Assert.False(
+                        pinBounds.IntersectsWith(
+                            closeBounds),
+                        $"{closeLabel} w={width} " +
+                        $"pinned={pinned}: pin " +
+                        $"{pinBounds} overlaps close " +
+                        $"{closeBounds}");
+                    window.Close();
+                }
+            });
+        }
+
     }
 }

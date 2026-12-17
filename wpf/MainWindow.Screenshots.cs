@@ -136,6 +136,8 @@ namespace LaplayaWpf
                 _screenshotsWindow =
                     new ScreenshotsWindow(_screenshots,
                         url => CopyScreenshotUrl(url));
+                Windows.WindowPin.Attach(_screenshotsWindow,
+                    _services.Ini, "screenshots");
                 _screenshotsWindow.Closed += (_, _) =>
                     _screenshotsWindow = null;
             }
