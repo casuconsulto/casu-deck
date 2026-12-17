@@ -81,8 +81,11 @@ namespace Laplaya.Core.Tests
                 "[{\"id\":\"sc:h1\",\"title\":\"H1\"," +
                 "\"artist\":\"888hgc\",\"source\":\"soundcloud\"}," +
                 "{\"id\":\"sc:h2\",\"title\":\"H2\"," +
-                "\"artist\":\"888hgc\",\"source\":\"soundcloud\"}]");
-            Assert.All(tracks, t => Assert.Equal("hgc", t.Artist));
+                "\"artist\":\"888hgc\",\"source\":\"soundcloud\"}," +
+                "{\"id\":\"suno:a\",\"title\":\"A\"," +
+                "\"artist\":\"oz\",\"source\":\"suno\"}]");
+            Assert.Equal("hgc", tracks[0].Artist);
+            Assert.Equal("hgc", tracks[1].Artist);
             var lists = Playlists.SystemFromLibrary(tracks);
             Assert.Contains(lists,
                 p => p.Id == "sys:sc:hgc" && p.Name == "hgc");
