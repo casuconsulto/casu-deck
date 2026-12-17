@@ -1635,7 +1635,11 @@ eventually.
   every registry command eligible; unknown ids ignored +
   logged; absent = defaults (approvals, find, lib, list,
   eq, options, hide); `none`/empty = no buttons. options
-  window has a checklist + up/down reorder (drag later).
+  window checklist: enabled bubble to top in bar order,
+  drag grip reorders (no arrows; oz dec 16 23:36 cst),
+  disabled faded + alphabetical below, toggle moves a row
+  between sections (enable appends to bar order). ctrl+drag
+  on the bar itself also reorders.
 - approvals button is always visible when in the set;
   pending count overlays its label (`⚠ N`), replacing the
   badge-only-when-pending shape.

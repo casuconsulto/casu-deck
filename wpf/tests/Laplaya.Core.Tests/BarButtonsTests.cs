@@ -76,5 +76,36 @@ namespace Laplaya.Core.Tests
             Assert.Equal(ids, BarButtons.Move(ids, "b", 1));
         }
 
+        [Fact]
+        public void OptionsOrderEnabledBubbleTopDisabledAlpha()
+        {
+            var all = new[] { "hub.logs", "hub.irc",
+                "hub.approvals", "player.eq", "hub.audit" };
+            Assert.Equal(
+                new[] { "player.eq", "hub.approvals",
+                    "hub.audit", "hub.irc", "hub.logs" },
+                BarButtons.OptionsOrder(all,
+                    new[] { "player.eq", "hub.approvals",
+                        "player.eq", "nope.bogus" }));
+            Assert.Equal(
+                new[] { "hub.approvals", "hub.audit",
+                    "hub.irc", "hub.logs", "player.eq" },
+                BarButtons.OptionsOrder(all,
+                    System.Array.Empty<string>()));
+        }
+
+        [Fact]
+        public void SetEnabledAppendsAndRemoves()
+        {
+            var on = new[] { "a", "b" };
+            Assert.Equal(new[] { "a", "b", "c" },
+                BarButtons.SetEnabled(on, "c", true));
+            Assert.Equal(new[] { "b", "a" },
+                BarButtons.SetEnabled(on, "a", true));
+            Assert.Equal(new[] { "b" },
+                BarButtons.SetEnabled(on, "a", false));
+            Assert.Equal(on,
+                BarButtons.SetEnabled(on, "nope", false));
+        }
     }
 }

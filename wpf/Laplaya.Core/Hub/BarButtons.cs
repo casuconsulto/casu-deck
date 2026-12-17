@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Laplaya.Core.Hub
 {
@@ -121,6 +122,44 @@ namespace Laplaya.Core.Hub
             list.RemoveAt(from);
             var to = Math.Max(0, Math.Min(toIndex, list.Count));
             list.Insert(to, item);
+            return list;
+        }
+
+        // options list order (oz dec 16 23:36 cst): enabled
+        // bubble to top in bar order; disabled below,
+        // alphabetical by id so they're findable. unknown
+        // enabled ids dropped, dupes collapsed.
+        public static List<string> OptionsOrder(
+            IReadOnlyList<string> allIds,
+            IReadOnlyList<string> enabledIds)
+        {
+            var known = new Dictionary<string, string>(
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var id in allIds)
+                if (!known.ContainsKey(id)) known[id] = id;
+            var enabled = new List<string>();
+            var seen = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var id in enabledIds)
+                if (known.TryGetValue(id, out var canon) &&
+                    seen.Add(canon)) enabled.Add(canon);
+            var disabled = known.Values
+                .Where(id => !seen.Contains(id))
+                .OrderBy(id => id,
+                    StringComparer.OrdinalIgnoreCase);
+            return enabled.Concat(disabled).ToList();
+        }
+
+        // toggle: enabling appends to end of enabled (bar)
+        // order; disabling removes. copy, input untouched.
+        public static List<string> SetEnabled(
+            IReadOnlyList<string> enabledIds, string id,
+            bool enable)
+        {
+            var list = enabledIds.Where(x => !string.Equals(
+                x, id, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (enable) list.Add(id);
             return list;
         }
 

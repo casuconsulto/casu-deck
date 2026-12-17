@@ -105,7 +105,7 @@
                     <TextBlock Text="bar buttons" Style="{StaticResource HeadingText}"
                                Margin="0,14,0,2" />
                     <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
-                               Text="which commands sit on the main bar, in order ([bar] buttons). check + reorder, then save." />
+                               Text="enabled commands sit on the main bar, top of list in bar order — drag grip to reorder, uncheck to disable (faded, below). then save." />
                     <StackPanel x:Name="BarButtonsPanel" Margin="0,6,0,0" />
                     <WrapPanel Margin="0,8,0,0">
                         <Button Content="save bar buttons"
