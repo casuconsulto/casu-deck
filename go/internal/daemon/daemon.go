@@ -645,6 +645,8 @@ type runtime struct {
 	// bus: card bus surface+executor client (bus.go), nil
 	// when [approval] bus_url empty (build-91).
 	bus *busClient
+	// approval history ledger cache/sync (history.go)
+	history historyStore
 	// busPoster, when set, replaces async bus posts (tests).
 	busPoster func(path string, body map[string]any)
 	// playback snapshot debounce (restore.go): signature,
@@ -979,6 +981,8 @@ func Run(cfg *config.Config) (code int) {
 	defer ln.Close()
 	rt.recordBoot()
 	rt.loadAuditTail() // mcp audit window survives restarts
+	rt.loadHistoryCache()
+	go rt.syncHistory() // ledger lookback cache warm
 	if brainChild() {
 		// holder owns the single-writer lock; a brain
 		// writing/removing it would fight the holder and

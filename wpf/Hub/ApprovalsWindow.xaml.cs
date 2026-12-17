@@ -38,6 +38,12 @@ namespace LaplayaWpf.Windows
             new List<PendingDialogue>();
         private string _otherKind = Dialogue.OtherNoInstead;
         private bool _sending;
+        private readonly ObservableCollection<Row> _historyRows =
+            new ObservableCollection<Row>();
+        private List<ApprovalHistoryEntry> _history =
+            new List<ApprovalHistoryEntry>();
+        private string _historyNext = "";
+        private bool _historyLoaded;
         private readonly DispatcherTimer _tick;
 
         private sealed class Row : INotifyPropertyChanged
@@ -108,6 +114,17 @@ namespace LaplayaWpf.Windows
             HintText.Text =
                 "y / n answer the selected entry · o other · " +
                 "esc closes (timers keep running)";
+            HistoryList.ItemsSource = _historyRows;
+            foreach (var k in new[] { "all kinds", "approval",
+                "proposal", "grant", "update", "exec",
+                "dialogue" })
+                HistoryKindBox.Items.Add(k);
+            HistoryKindBox.SelectedIndex = 0;
+            foreach (var r in new[] { "all resolutions",
+                "approved", "denied", "auto-approved",
+                "expired", "refused", "timeout", "other" })
+                HistoryResolutionBox.Items.Add(r);
+            HistoryResolutionBox.SelectedIndex = 0;
             RefreshDetail();
         }
 
@@ -390,6 +407,110 @@ namespace LaplayaWpf.Windows
                     e.Handled = true;
                     break;
             }
+        }
+
+
+        // ---- history tab (docs/approval-history.md) ----
+        private void PendingTabBtn_Click(object sender,
+            RoutedEventArgs e) => ShowHistory(false);
+
+        private void HistoryTabBtn_Click(object sender,
+            RoutedEventArgs e) => ShowHistory(true);
+
+        private void ShowHistory(bool history)
+        {
+            PendingPanel.Visibility = history
+                ? Visibility.Collapsed : Visibility.Visible;
+            HistoryPanel.Visibility = history
+                ? Visibility.Visible : Visibility.Collapsed;
+            if (history && !_historyLoaded)
+                _ = LoadHistoryAsync(refresh: true, append: false);
+        }
+
+        private string HistoryFilter(ComboBox box) =>
+            box.SelectedItem is string v &&
+            !v.StartsWith("all ") ? v : "";
+
+        private void HistoryFilter_Changed(object sender,
+            SelectionChangedEventArgs e)
+        {
+            if (_historyLoaded)
+                _ = LoadHistoryAsync(refresh: false,
+                    append: false);
+        }
+
+        private void HistoryRefreshBtn_Click(object sender,
+            RoutedEventArgs e) =>
+            _ = LoadHistoryAsync(refresh: true, append: false);
+
+        private void HistoryMoreBtn_Click(object sender,
+            RoutedEventArgs e) =>
+            _ = LoadHistoryAsync(refresh: false, append: true);
+
+        private async Task LoadHistoryAsync(bool refresh,
+            bool append)
+        {
+            try
+            {
+                var resp = await _services.Protocol.SendAsync(
+                    ApprovalHistory.Verb,
+                    ApprovalHistory.Args(50,
+                        append ? _historyNext : "",
+                        HistoryFilter(HistoryKindBox),
+                        HistoryFilter(HistoryResolutionBox),
+                        refresh),
+                    quiet: true);
+                if (!resp.Ok)
+                {
+                    HistorySyncText.Text =
+                        "history unavailable (older daemon?)";
+                    return;
+                }
+                var page = ApprovalHistory.Parse(resp.Raw);
+                if (!append)
+                {
+                    _history.Clear();
+                    _historyRows.Clear();
+                }
+                foreach (var entry in page.Entries)
+                {
+                    _history.Add(entry);
+                    _historyRows.Add(new Row
+                    {
+                        Id = entry.Id,
+                        Text = entry.RowText(),
+                    });
+                }
+                _historyNext = page.NextBefore;
+                HistoryMoreBtn.IsEnabled = _historyNext != "";
+                HistorySyncText.Text = page.SyncStatus +
+                    " · " + _history.Count + " shown";
+                _historyLoaded = true;
+                if (refresh)
+                {
+                    // sync runs async daemon-side; re-read
+                    // once so fresh ledger entries land
+                    await Task.Delay(1200);
+                    await LoadHistoryAsync(refresh: false,
+                        append: false);
+                }
+            }
+            catch (Exception ex)
+            {
+                HistorySyncText.Text =
+                    "history failed: " + ex.Message;
+            }
+        }
+
+        private void HistoryList_SelectionChanged(object sender,
+            SelectionChangedEventArgs e)
+        {
+            var idx = HistoryList.SelectedIndex;
+            HistoryDetail.Text = idx >= 0 &&
+                idx < _history.Count
+                ? _history[idx].Title + "\n\n" +
+                  _history[idx].DetailText()
+                : "select a history entry";
         }
 
         private void CloseBtn_Click(object sender, RoutedEventArgs e) =>

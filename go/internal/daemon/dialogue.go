@@ -137,7 +137,8 @@ func isoNow() string {
 func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 	switch c.Cmd {
 	case "dialogue-list", "dialogue-answer", "dialogue-pause",
-		"audit-list", "view-action", "hub-action-done":
+		"audit-list", "approval-history", "view-action",
+		"hub-action-done":
 		if c.Origin == "mcp" {
 			return false, rt.refuseMCP(c, "dialogue verbs are local-only")
 		}
@@ -643,6 +644,8 @@ func (rt *runtime) applyDialogueVerb(c Cmd) map[string]any {
 			limit = 500
 		}
 		return map[string]any{"ok": true, "audit": auditSnapshot(rt.st, limit)}
+	case "approval-history":
+		return rt.approvalHistoryVerb(a)
 	case "dialogue-answer":
 		return rt.answerDialogue(a)
 	case "dialogue-pause":

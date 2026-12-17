@@ -16,6 +16,7 @@
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
@@ -33,7 +34,45 @@
                         Click="CloseBtn_Click" />
             </Grid>
 
-            <Grid Grid.Row="1" Margin="0,12,0,0">
+            <WrapPanel Grid.Row="1" Margin="0,10,0,0">
+                <Button x:Name="PendingTabBtn" Content="pending" Margin="0,0,8,0" Style="{StaticResource PrimaryButton}" Click="PendingTabBtn_Click" />
+                <Button x:Name="HistoryTabBtn" Content="history" Style="{StaticResource ChipButton}" Click="HistoryTabBtn_Click" />
+            </WrapPanel>
+
+            <Grid Grid.Row="2" x:Name="HistoryPanel" Margin="0,12,0,0" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <WrapPanel Grid.Row="0">
+                    <ComboBox x:Name="HistoryKindBox" MinWidth="150" Margin="0,0,8,8" SelectionChanged="HistoryFilter_Changed" />
+                    <ComboBox x:Name="HistoryResolutionBox" MinWidth="170" Margin="0,0,8,8" SelectionChanged="HistoryFilter_Changed" />
+                    <Button x:Name="HistoryRefreshBtn" Content="refresh / sync" Margin="0,0,8,8" Style="{StaticResource ChipButton}" Click="HistoryRefreshBtn_Click" />
+                    <Button x:Name="HistoryMoreBtn" Content="load older" Margin="0,0,8,8" Style="{StaticResource ChipButton}" Click="HistoryMoreBtn_Click" />
+                </WrapPanel>
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MinWidth="320" />
+                        <ColumnDefinition Width="300" MinWidth="240" />
+                    </Grid.ColumnDefinitions>
+                    <ListBox x:Name="HistoryList" Style="{StaticResource DarkListBox}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="HistoryList_SelectionChanged">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Text}" FontFamily="{DynamicResource FontMono}" FontSize="11.5" TextWrapping="Wrap" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <ScrollViewer Grid.Column="1" Margin="14,0,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <TextBlock x:Name="HistoryDetail" Style="{StaticResource MutedText}" TextWrapping="Wrap" Text="select a history entry — read-only audit lookback" />
+                    </ScrollViewer>
+                </Grid>
+                <TextBlock Grid.Row="2" x:Name="HistorySyncText" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,8,0,0" />
+            </Grid>
+
+            <Grid Grid.Row="2" x:Name="PendingPanel" Margin="0,12,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="320" MinWidth="260" />
                     <ColumnDefinition Width="*" MinWidth="360" />
@@ -131,7 +170,7 @@
                 </ScrollViewer>
             </Grid>
 
-            <TextBlock Grid.Row="2" x:Name="StatusText"
+            <TextBlock Grid.Row="3" x:Name="StatusText"
                        Style="{StaticResource MutedText}"
                        TextWrapping="Wrap" Margin="0,10,0,0" />
         </Grid>
