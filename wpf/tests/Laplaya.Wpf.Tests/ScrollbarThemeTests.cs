@@ -163,5 +163,32 @@ namespace Laplaya.Wpf.Tests
                 window2.Close();
             });
         }
+        [Fact]
+        public void ReserveSpacePinDoesNotOverlapContent()
+        {
+            // oz dec 16 22:50 cst: ansi viewer pinned label
+            // overlapped close. reserveSpace must shrink
+            // content left of the measured pin column.
+            WpfTestHost.Run(() =>
+            {
+                var grid = new Grid();
+                var window = new Window
+                {
+                    Width = 280, Height = 180,
+                    Content = new Border { Child = grid },
+                    ShowInTaskbar = false,
+                };
+                WindowPin.Attach(window, null, "ansi-test",
+                    reserveSpace: true);
+                window.Show();
+                window.UpdateLayout();
+                var pin = grid.Children.Cast<UIElement>()
+                    .OfType<Button>().Single();
+                Assert.True(grid.Margin.Right >=
+                    pin.DesiredSize.Width);
+                window.Close();
+            });
+        }
+
     }
 }

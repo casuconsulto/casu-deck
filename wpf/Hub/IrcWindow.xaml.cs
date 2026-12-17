@@ -1049,16 +1049,14 @@ namespace LaplayaWpf.Windows
             _renderedIds.Clear();
             if (_contextMessages != null)
             {
-                foreach (var m in _contextMessages)
-                {
-                    if (!m.IsDisplayable) continue;
-                    MsgPanel.Children.Add(MessageRow(m));
-                    if (m.Id != "") _renderedIds.Add(m.Id);
-                }
+                RenderSegments(_contextMessages, null);
             }
             else
             {
-                AppendNewMessages();
+                RenderSegments(
+                    _state.MessagesFor(_state.SelectedId),
+                    _state.DividerBeforeId(
+                        _state.SelectedId));
             }
             foreach (var row in _localRows)
                 MsgPanel.Children.Add(row);
@@ -1071,25 +1069,64 @@ namespace LaplayaWpf.Windows
             }
         }
 
+        // collapsed ansi segments (oz dec 16 22:50 cst):
+        // consecutive raw art lines render as one summary
+        // row; divider lands before the segment holding
+        // the divider message.
+        private void RenderSegments(
+            IEnumerable<IrcMessage> messages,
+            string? dividerBeforeId)
+        {
+            var displayable = messages
+                .Where(m => m.IsDisplayable).ToList();
+            foreach (var seg in
+                     IrcArtCollapse.Group(displayable))
+            {
+                if (dividerBeforeId != null &&
+                    seg.Sources.Any(m =>
+                        m.Id == dividerBeforeId))
+                    MsgPanel.Children.Add(DividerRow());
+                MsgPanel.Children.Add(
+                    MessageRow(seg.Message));
+                foreach (var m in seg.Sources)
+                    if (m.Id != "") _renderedIds.Add(m.Id);
+            }
+        }
+
         private void AppendNewMessages()
         {
             if (_contextMessages != null) return;
             var msgs = _state.MessagesFor(_state.SelectedId);
-            bool appended = false;
-            foreach (var m in msgs)
+            var fresh = msgs.Where(m => m.IsDisplayable &&
+                (m.Id == "" ||
+                 !_renderedIds.Contains(m.Id))).ToList();
+            if (fresh.Count == 0) return;
+            // an art line can extend/collapse a run already
+            // on screen: rebuild grouped, keep stick state
+            if (fresh.Any(IrcArtCollapse.IsArtLine))
             {
-                if (!m.IsDisplayable) continue;
-                if (m.Id != "" && _renderedIds.Contains(m.Id))
-                    continue;
+                bool stick = _stickToBottom;
+                MsgPanel.Children.Clear();
+                _renderedIds.Clear();
+                RenderSegments(msgs,
+                    _state.DividerBeforeId(
+                        _state.SelectedId));
+                foreach (var row in _localRows)
+                    MsgPanel.Children.Add(row);
+                if (stick) ScrollToBottomSoon();
+                else NewMsgBtn.Visibility =
+                    Visibility.Visible;
+                return;
+            }
+            foreach (var m in fresh)
+            {
                 if (m.Id != "" && m.Id ==
                     _state.DividerBeforeId(
                         _state.SelectedId))
                     MsgPanel.Children.Add(DividerRow());
                 MsgPanel.Children.Add(MessageRow(m));
                 if (m.Id != "") _renderedIds.Add(m.Id);
-                appended = true;
             }
-            if (!appended) return;
             if (_stickToBottom) ScrollToBottomSoon();
             else NewMsgBtn.Visibility = Visibility.Visible;
         }
@@ -1209,7 +1246,8 @@ namespace LaplayaWpf.Windows
                             _services.Config.AnsiFontCap,
                             _services.Config.AnsiFontFloor);
                         WindowPin.Attach(viewer,
-                            _services.Ini, "ansi");
+                            _services.Ini, "ansi",
+                            reserveSpace: true);
                         viewer.Show();
                     };
                     tb.Inlines.Add(link);

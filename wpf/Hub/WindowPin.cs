@@ -185,9 +185,19 @@ namespace LaplayaWpf.Windows
             if (grid == null) return;
             if (entry.ReserveSpace)
             {
+                // reserve the pin's own measured column
+                // (oz dec 16 22:50 cst: ansi viewer pin
+                // overlapped close at narrow widths; fixed
+                // 62 was a guess). content shrinks left of
+                // pin+close, no overlap any width.
+                button.Measure(new Size(
+                    double.PositiveInfinity,
+                    double.PositiveInfinity));
+                double reserve = Math.Max(62,
+                    button.DesiredSize.Width + 12);
                 var m = grid.Margin;
                 grid.Margin = new Thickness(m.Left, m.Top,
-                    m.Right + 62, m.Bottom);
+                    m.Right + reserve, m.Bottom);
             }
             Grid.SetRowSpan(button,
                 Math.Max(1, grid.RowDefinitions.Count));
