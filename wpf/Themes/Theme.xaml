@@ -550,7 +550,7 @@
     <!-- scrollbars (oz dec 16 2026: stock bars are crappy,
          theme them deck-wide). implicit styles, so every
          ScrollViewer/ListBox/TextBox/combo popup in every
-         window cascades -- la.irc included, no per-window
+         window cascades, la.irc included, no per-window
          opt-in. thin dark track, panel thumb with line
          border, accent on hover, accent fill while
          dragging. no arrow buttons; page-click repeat
