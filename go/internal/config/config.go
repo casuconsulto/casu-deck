@@ -90,13 +90,13 @@ type Config struct {
 	// by class still apply above it. invalid = toast +
 	// warning. env LAPLAYA_APPROVAL_PRESENTATION_DEFAULT.
 	ApprovalPresentationDefault string
-	APITimeoutSecs          int
-	StreamTimeoutSecs       int
-	Volume                  float64
-	VolumeSet               bool
-	CrossfadeOn             bool
-	CrossfadeSecs           float64
-	CrossfadeSecsSet        bool
+	APITimeoutSecs              int
+	StreamTimeoutSecs           int
+	Volume                      float64
+	VolumeSet                   bool
+	CrossfadeOn                 bool
+	CrossfadeSecs               float64
+	CrossfadeSecsSet            bool
 	// RestoreState (oz dec 16 2026): [hub] restore_state,
 	// env LAPLAYA_RESTORE_STATE wins. default true (zero
 	// value = default, hence the Set flag): daemon snapshots
@@ -121,6 +121,18 @@ type Config struct {
 	HolderEnabled              bool
 	HolderHandshakeTimeoutSecs int
 	HolderDrainTimeoutSecs     int
+	// ShellWatchdog (oz dec 16 23:40 cst: shell died, no
+	// tray, daemon alive): daemon relaunches the wpf
+	// shell when its heartbeat (casu-deck-shell.json,
+	// ~15s) goes stale past ShellWatchdogStaleSecs,
+	// unless the shell wrote state=exiting (deliberate
+	// quit / update handoff). [hub] shell_watchdog /
+	// shell_watchdog_stale_secs, env LAPLAYA_SHELL_*
+	// wins. default on / 75s (zero value = default,
+	// hence the Set flag).
+	ShellWatchdog          bool
+	ShellWatchdogSet       bool
+	ShellWatchdogStaleSecs int
 	// Warnings: invalid values that fell back to defaults;
 	// daemon logs them at startup (honest, never silent).
 	Warnings []string
@@ -219,6 +231,24 @@ func (c *Config) HolderDrainTimeoutEffective() int {
 		return c.HolderDrainTimeoutSecs
 	}
 	return 10
+}
+
+// ShellWatchdogEffective: default on; only an explicit
+// [hub] shell_watchdog=false (ini/env) turns shell
+// supervision off. zero-value Config supervises like
+// production.
+func (c *Config) ShellWatchdogEffective() bool {
+	if c.ShellWatchdogSet {
+		return c.ShellWatchdog
+	}
+	return true
+}
+
+func (c *Config) ShellWatchdogStaleEffective() int {
+	if c.ShellWatchdogStaleSecs >= 30 {
+		return c.ShellWatchdogStaleSecs
+	}
+	return 75
 }
 
 // ApprovalModeEffective: "auto" only when explicitly set;
@@ -522,6 +552,8 @@ func Load() *Config {
 		"LAPLAYA_RESTORE_STATE", "hub", "restore_state", true)
 	holderEnabled, _ := knobBool(
 		"LAPLAYA_HOLDER_ENABLED", "hub", "holder_enabled", false)
+	shellWatchdog, shellWatchdogSet := knobBool(
+		"LAPLAYA_SHELL_WATCHDOG", "hub", "shell_watchdog", true)
 	presentationDefault := strings.ToLower(strings.TrimSpace(
 		getSec("LAPLAYA_APPROVAL_PRESENTATION_DEFAULT",
 			"approval", "presentation_default", "toast")))
@@ -592,8 +624,13 @@ func Load() *Config {
 		HolderDrainTimeoutSecs: knobInt(
 			"LAPLAYA_HOLDER_DRAIN_TIMEOUT_SECS", "hub",
 			"holder_drain_timeout_secs", 10, 1, 600),
-		Warnings:         warnings,
-		ini:              ini,
+		ShellWatchdog:    shellWatchdog,
+		ShellWatchdogSet: shellWatchdogSet,
+		ShellWatchdogStaleSecs: knobInt(
+			"LAPLAYA_SHELL_WATCHDOG_STALE_SECS", "hub",
+			"shell_watchdog_stale_secs", 75, 30, 3600),
+		Warnings: warnings,
+		ini:      ini,
 	}
 }
 

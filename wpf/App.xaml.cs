@@ -137,7 +137,19 @@ namespace LaplayaWpf
 
                 _services = new AppServices();
                 HookGlobalExceptions(_services);
+                // native crash evidence + staging sweep
+                // (oz dec 16 23:40/23:43 cst): fault log
+                // line + minidump if we die natively, and
+                // old %TEMP% update staging dirs / crash
+                // dumps do not pile up build over build.
+                CrashHook.Install(_services.Log.FilePath,
+                    _services.ExeDir);
                 await _services.InitializeAsync().ConfigureAwait(true);
+                _ = Task.Run(() =>
+                {
+                    try { _services.Update.SweepStaging(); }
+                    catch { /* housekeeping */ }
+                });
 
                 _main = new MainWindow(_services);
                 await _main.InitializeAsync().ConfigureAwait(true);
@@ -300,6 +312,12 @@ namespace LaplayaWpf
 
         protected override void OnExit(ExitEventArgs e)
         {
+            // clean-exit marker first: daemon shell
+            // watchdog must not resurrect a deliberate
+            // quit / update handoff. second-instance and
+            // staged-updater exits have no _main and never
+            // touch the running shell's marker.
+            try { _main?.MarkShellExiting(); } catch { }
             try { _pipeCts.Cancel(); } catch { }
             try { _services?.Log.Write("casu-deck exiting"); } catch { }
             try { _services?.Log.Dispose(); } catch { }

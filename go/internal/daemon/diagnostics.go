@@ -14,10 +14,11 @@ package daemon
 // payload trimmed to <=80KB (truncated:true when trimmed).
 //
 // the wpf shell writes cache_dir/casu-deck-shell.json on
-// startup, hotkey rebind, and ~60s (throttled status poll);
+// startup, hotkey rebind, and ~15s (throttled status poll);
 // the daemon reads it for shell version/build/hotkeys and
 // the wpf/update log paths. missing/stale shell is data
-// (present:false / stale:true), never an error.
+// (present:false / stale:true), never an error. the same
+// heartbeat arms the shell watchdog (watchdog.go).
 
 import (
 	"encoding/json"
@@ -35,7 +36,7 @@ const (
 	diagnosticsSchema    = "casu-deck-diagnostics/v1"
 	diagnosticsBudget    = 79000 // <=80KB with result envelope room
 	shellStateFileName   = "casu-deck-shell.json"
-	shellStaleAfterSecs  = 180 // shell writes ~60s; 3 missed = stale
+	shellStaleAfterSecs  = 60 // shell writes ~15s; 4 missed = stale
 	logTailWindowBytes   = 256 << 10
 	logLineCapRunes      = 2000
 	recentErrorsCap      = 50
@@ -155,8 +156,29 @@ type shellStateFile struct {
 	HotkeysTotal      int      `json:"hotkeys_total"`
 	HotkeyFailures    []string `json:"hotkey_failures"`
 	UpdatesEnabled    *bool    `json:"updates_enabled"`
-	WpfLogPath        string   `json:"wpf_log_path"`
-	UpdateLogPath     string   `json:"update_log_path"`
+	// State: running|exiting (clean-exit marker; watchdog
+	// never resurrects exiting). ExePath is the watchdog
+	// relaunch target, never echoed (user name in path).
+	State         string `json:"state"`
+	ExePath       string `json:"exe_path"`
+	WpfLogPath    string `json:"wpf_log_path"`
+	UpdateLogPath string `json:"update_log_path"`
+}
+
+// readShellStateFile: raw shell heartbeat for diagnostics
+// and the shell watchdog. present=false + err=nil =
+// missing; present=false + err = unparseable.
+func (rt *runtime) readShellStateFile() (shellStateFile, bool, error) {
+	var sf shellStateFile
+	b, err := os.ReadFile(filepath.Join(rt.cfg.CacheDir,
+		shellStateFileName))
+	if err != nil {
+		return sf, false, nil
+	}
+	if err := json.Unmarshal(b, &sf); err != nil {
+		return sf, false, err
+	}
+	return sf, true, nil
 }
 
 // readShellState: payload shell section + the log paths.
@@ -170,18 +192,20 @@ func (rt *runtime) readShellState(now time.Time) (
 		"hotkeys_registered": 0, "hotkeys_total": 0,
 		"hotkey_failures": []string{},
 		"updates_enabled": true,
+		"state":           "",
+		"watchdog":        rt.shellWatchdogStatus(),
+		"crash_dumps":     []string{},
 	}
-	b, err := os.ReadFile(filepath.Join(rt.cfg.CacheDir,
-		shellStateFileName))
-	if err != nil {
-		shell["note"] = "shell state file missing (" +
-			shellStateFileName + "); shell not running or pre-diagnostics build"
-		return shell, "", ""
-	}
-	var sf shellStateFile
-	if err := json.Unmarshal(b, &sf); err != nil {
-		shell["stale"] = true
-		shell["note"] = "shell state file unparseable: " + err.Error()
+	sf, ok, parseErr := rt.readShellStateFile()
+	if !ok {
+		if parseErr != nil {
+			shell["stale"] = true
+			shell["note"] = "shell state file unparseable: " +
+				parseErr.Error()
+		} else {
+			shell["note"] = "shell state file missing (" +
+				shellStateFileName + "); shell not running or pre-diagnostics build"
+		}
 		return shell, "", ""
 	}
 	failures := sf.HotkeyFailures
@@ -200,6 +224,15 @@ func (rt *runtime) readShellState(now time.Time) (
 	if sf.UpdatesEnabled != nil {
 		shell["updates_enabled"] = *sf.UpdatesEnabled
 	}
+	shell["state"] = sf.State
+	if shell["state"] == "" {
+		shell["state"] = "running" // pre-watchdog build
+	}
+	// crash dump names only (never paths): newest first,
+	// beside the wpf log + WER's CrashDumps folder. a
+	// native crash leaves one of these and no log line
+	// beyond the CrashHook fault line.
+	shell["crash_dumps"] = crashDumpNames(sf.WpfLogPath)
 	if updated, err := time.Parse(time.RFC3339, sf.UpdatedAt); err == nil {
 		age := int64(now.Sub(updated).Seconds())
 		if age < 0 {

@@ -80,6 +80,79 @@ namespace LaplayaWpf.Services
                 ? "build " + CurrentBuild + " (" + CurrentVersion + ")"
                 : "dev / pre-updater build (" + CurrentVersion + ")";
 
+        // sweep %TEMP%\casu-deck-update-<build> staging
+        // dirs (oz dec 16 23:43 cst: builds 120-143 all
+        // kept). the staged updater runs from inside its
+        // staging dir and cannot delete it; the relaunched
+        // shell sweeps on startup instead, which also
+        // clears dirs from failed/abandoned updates.
+        // keep = [hub] update_staging_keep (0 default;
+        // rollback is the install .bak set). crash dumps
+        // beside the exe keep the newest 3. best-effort:
+        // a locked dir is logged and retried next startup,
+        // never a startup failure. returns dirs removed.
+        public int SweepStaging(int protectBuild = -1)
+        {
+            int removed = 0;
+            try
+            {
+                var temp = Path.GetTempPath();
+                var names = new List<string>();
+                foreach (var dir in Directory.EnumerateDirectories(
+                             temp, Laplaya.Core.Hub.UpdateStaging
+                                 .Prefix + "*"))
+                    names.Add(Path.GetFileName(dir));
+                foreach (var name in Laplaya.Core.Hub.UpdateStaging
+                             .SelectSweep(names,
+                                 _config().UpdateStagingKeep,
+                                 protectBuild))
+                {
+                    try
+                    {
+                        Directory.Delete(Path.Combine(temp, name),
+                            recursive: true);
+                        removed++;
+                    }
+                    catch (Exception ex)
+                    {
+                        _log.Write("update staging sweep: " +
+                            name + " kept (" + ex.Message + ")");
+                    }
+                }
+                if (removed > 0)
+                    _log.Write("update staging sweep: removed " +
+                        removed + " old staging dir(s), keep=" +
+                        _config().UpdateStagingKeep);
+            }
+            catch (Exception ex)
+            {
+                _log.Write("update staging sweep failed: " +
+                    ex.Message);
+            }
+            SweepCrashDumps();
+            return removed;
+        }
+
+        private void SweepCrashDumps()
+        {
+            try
+            {
+                var dumps = new List<FileInfo>();
+                foreach (var f in Directory.EnumerateFiles(
+                             _exeDir, "*.dmp"))
+                    if (Laplaya.Core.Hub.UpdateStaging
+                            .IsOurCrashDump(Path.GetFileName(f)))
+                        dumps.Add(new FileInfo(f));
+                dumps.Sort((a, b) =>
+                    b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
+                for (int i = 3; i < dumps.Count; i++)
+                {
+                    try { dumps[i].Delete(); } catch { }
+                }
+            }
+            catch { /* sweep is housekeeping, never fatal */ }
+        }
+
         public async Task<UpdateInfo?> CheckAsync()
         {
             if (!Enabled)
@@ -129,9 +202,11 @@ namespace LaplayaWpf.Services
             if (!Enabled) return DisabledReason;
             if (_busy) return "update already in progress";
             _busy = true;
+            bool handedOff = false;
+            string staging = "";
             try
             {
-                var staging = Path.Combine(Path.GetTempPath(),
+                staging = Path.Combine(Path.GetTempPath(),
                     "casu-deck-update-" + info.Build);
                 if (Directory.Exists(staging))
                     Directory.Delete(staging, recursive: true);
@@ -322,6 +397,7 @@ namespace LaplayaWpf.Services
                     WorkingDirectory = extractDir,
                     UseShellExecute = false,
                 });
+                handedOff = true;
                 return "";
             }
             catch (Exception ex)
@@ -330,7 +406,26 @@ namespace LaplayaWpf.Services
                 return "update failed: " + ex.Message +
                        " (nothing changed)";
             }
-            finally { _busy = false; }
+            finally
+            {
+                _busy = false;
+                // failed/abandoned staging does not pile up
+                // (next attempt re-downloads from scratch
+                // anyway); handed-off staging belongs to the
+                // staged updater and is swept by the
+                // relaunched shell on startup.
+                if (!handedOff && staging != "" &&
+                    _config().UpdateStagingKeep == 0)
+                {
+                    try
+                    {
+                        if (Directory.Exists(staging))
+                            Directory.Delete(staging,
+                                recursive: true);
+                    }
+                    catch { /* startup sweep retries */ }
+                }
+            }
         }
 
         private static string Quote(string s) =>
