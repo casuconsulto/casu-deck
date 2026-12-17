@@ -33,11 +33,15 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="1" x:Name="ModeText"
+                               Style="{StaticResource MutedText}"
+                               Margin="8,0,8,0" />
                     <TextBlock Grid.Column="0" x:Name="StatusText"
                                TextWrapping="Wrap"
                                Style="{StaticResource MutedText}" />
-                    <Button Grid.Column="1" x:Name="CancelButton"
+                    <Button Grid.Column="2" x:Name="CancelButton"
                             Content="cancel" Visibility="Collapsed"
                             Style="{StaticResource ChipButton}"
                             Click="CancelButton_Click" />

@@ -4,6 +4,8 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
+using System.Windows.Controls;
+using Laplaya.Core;
 using Laplaya.Core.Hub;
 using LaplayaWpf.Services;
 
@@ -28,6 +30,13 @@ namespace LaplayaWpf.Hub
         private readonly ManifestService _manifests;
         private readonly PromptDispatchService _dispatch;
         private readonly Action<string> _dispatchAction;
+        private readonly Func<AppConfig>? _config;
+        private readonly VimEditor _vim = new VimEditor();
+        private readonly ReadlineEditor _readline =
+            new ReadlineEditor();
+        private readonly DoubleTap _ctrlATap =
+            new DoubleTap();
+        private TextBox? _wiredBox;
         private ManifestView? _view;
         private bool _sized;
         // lifecycle guard (oz dec 16 2026 16:39 cst):
@@ -47,12 +56,14 @@ namespace LaplayaWpf.Hub
 
         public PromptWindow(ManifestService manifests,
             PromptDispatchService dispatch,
-            Action<string> dispatchAction)
+            Action<string> dispatchAction,
+            Func<AppConfig>? config = null)
         {
             InitializeComponent();
             _manifests = manifests;
             _dispatch = dispatch;
             _dispatchAction = dispatchAction;
+            _config = config;
             _timer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(250),
@@ -63,6 +74,20 @@ namespace LaplayaWpf.Hub
             {
                 if (e.Key == Key.Escape)
                 {
+                    // vim: esc insert->normal->visual->
+                    // normal, only normal esc closes
+                    if (!_sending &&
+                        EditorModeNow() == EditorMode.Vim &&
+                        _vim.Mode != VimMode.Normal &&
+                        _wiredBox != null &&
+                        _wiredBox.IsKeyboardFocused)
+                    {
+                        e.Handled = true;
+                        ApplyVim(_vim.Feed("esc",
+                            BoxState(_wiredBox)),
+                            _wiredBox);
+                        return;
+                    }
                     e.Handled = true;
                     // esc during sending cancels the
                     // dispatch; otherwise it closes
@@ -176,7 +201,169 @@ namespace LaplayaWpf.Hub
             _view = new ManifestView(manifest, _manifests.Slot.State,
                 StateText, StateBool, InvokeFunction);
             SurfaceHost.Content = _view.Root;
+            WireEditorBox();
             ShowError(_manifests.Slot.LastError);
+        }
+
+        // editor modes (oz dec 16 23:10 cst): plain
+        // native (ctrl+a select-all), readline ctrl
+        // keys, vim normal/insert/visual. double
+        // ctrl+a selects all in readline/vim-insert.
+        private EditorMode EditorModeNow() =>
+            _config?.Invoke().EditorMode ??
+            EditorMode.Readline;
+
+        private void WireEditorBox()
+        {
+            var box = _view?.FirstFieldBox;
+            ModeText.Text =
+                EditorModeNow() == EditorMode.Vim
+                    ? _vim.Indicator : "";
+            if (box == null ||
+                ReferenceEquals(box, _wiredBox))
+                return;
+            _wiredBox = box;
+            _vim.NormalEnterSends =
+                _config?.Invoke().VimNormalEnterSends ??
+                true;
+            box.PreviewKeyDown += EditorBoxKeyDown;
+            box.PreviewTextInput += EditorBoxTextInput;
+        }
+
+        private static EditState BoxState(TextBox box) =>
+            new EditState(box.Text, box.CaretIndex,
+                box.SelectionStart == box.CaretIndex
+                    ? box.SelectionStart +
+                      box.SelectionLength
+                    : box.SelectionStart);
+
+        private static void ApplyBox(TextBox box,
+            EditState s)
+        {
+            if (s.Text != box.Text) box.Text = s.Text;
+            box.Focus();
+            if (s.HasSelection)
+                box.Select(s.SelStart,
+                    s.SelEnd - s.SelStart);
+            else
+                box.CaretIndex = s.Caret;
+        }
+
+        private void ApplyVim(VimResult r, TextBox box)
+        {
+            if (r.Consumed) ApplyBox(box, r.State);
+            ModeText.Text = _vim.Indicator;
+            if (r.Action == VimAction.Send) Dispatch();
+        }
+
+        private bool TryCtrlABox(TextBox box)
+        {
+            var cfg = _config?.Invoke();
+            if ((cfg?.SelectAllDoubleCtrlA ?? true) &&
+                _ctrlATap.Tap(Environment.TickCount64))
+            {
+                box.SelectAll();
+                return true;
+            }
+            ApplyBox(box, _readline.Apply(
+                ReadlineOp.LineStart, BoxState(box)));
+            return true;
+        }
+
+        private void EditorBoxKeyDown(object sender,
+            KeyEventArgs e)
+        {
+            if (sender is not TextBox box) return;
+            var mode = EditorModeNow();
+            if (mode == EditorMode.Plain) return;
+            var key = e.Key == Key.System
+                ? e.SystemKey : e.Key;
+            var mods = Keyboard.Modifiers;
+            bool ctrl =
+                (mods & ModifierKeys.Control) != 0;
+            bool alt = (mods & ModifierKeys.Alt) != 0;
+            if (alt) return;
+            if (mode == EditorMode.Vim)
+            {
+                if (ctrl && key == Key.A &&
+                    _vim.Mode == VimMode.Insert)
+                {
+                    e.Handled = TryCtrlABox(box);
+                    return;
+                }
+                string? token = null;
+                if (ctrl && key == Key.R) token = "ctrl+r";
+                else if (!ctrl)
+                    token = key switch
+                    {
+                        Key.Escape => "esc",
+                        Key.Enter => "enter",
+                        Key.Back => "backspace",
+                        Key.Delete => "delete",
+                        Key.Left => "left",
+                        Key.Right => "right",
+                        Key.Up => "up",
+                        Key.Down => "down",
+                        _ => null,
+                    };
+                if (token == null)
+                {
+                    // swallow printables in normal/visual
+                    if (_vim.Mode != VimMode.Insert &&
+                        !ctrl)
+                        e.Handled = true;
+                    return;
+                }
+                if (_vim.Mode == VimMode.Insert &&
+                    token != "esc")
+                    return; // stock insert keys
+                var r = _vim.Feed(token, BoxState(box));
+                e.Handled = r.Consumed;
+                ApplyVim(r, box);
+                return;
+            }
+            // readline
+            if (!ctrl) return;
+            if (key == Key.A)
+            {
+                e.Handled = TryCtrlABox(box);
+                return;
+            }
+            ReadlineOp op = key switch
+            {
+                Key.E => ReadlineOp.LineEnd,
+                Key.B => ReadlineOp.CharBack,
+                Key.K => ReadlineOp.KillToEnd,
+                Key.U => ReadlineOp.KillToStart,
+                Key.W => ReadlineOp.KillWordBackWs,
+                Key.Y => ReadlineOp.Yank,
+                Key.D => ReadlineOp.DeleteChar,
+                Key.Left => ReadlineOp.WordBack,
+                Key.Right => ReadlineOp.WordForward,
+                Key.Back => ReadlineOp.KillWordBack,
+                Key.Delete => ReadlineOp.KillWordForward,
+                _ => ReadlineOp.None,
+            };
+            if (op == ReadlineOp.None) return;
+            ApplyBox(box,
+                _readline.Apply(op, BoxState(box)));
+            e.Handled = true;
+        }
+
+        private void EditorBoxTextInput(object sender,
+            TextCompositionEventArgs e)
+        {
+            if (sender is not TextBox box) return;
+            if (EditorModeNow() != EditorMode.Vim ||
+                _vim.Mode == VimMode.Insert)
+                return;
+            foreach (char c in e.Text)
+            {
+                if (char.IsControl(c)) continue;
+                ApplyVim(_vim.Feed(c.ToString(),
+                    BoxState(box)), box);
+            }
+            e.Handled = true;
         }
 
         private void ShowError(string error)

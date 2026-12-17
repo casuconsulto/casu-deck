@@ -127,6 +127,16 @@ namespace Laplaya.Core
         // 0 = system caret blink (and no blink when the
         // system says so / reduce-motion); >0 overrides
         public int CaretBlinkMs { get; set; }
+        // editor mode (oz dec 16 23:10 cst): plain |
+        // readline | vim, composer + prompt. plain keeps
+        // native ctrl+a select-all; readline/vim ctrl+a
+        // is line-start and double ctrl+a selects all
+        // (select_all_double_ctrl_a, documented in
+        // ini.example + cheatsheet).
+        public Hub.EditorMode EditorMode { get; set; } =
+            Hub.EditorMode.Readline;
+        public bool VimNormalEnterSends { get; set; } = true;
+        public bool SelectAllDoubleCtrlA { get; set; } = true;
         public int BouncerMaxMessages { get; set; } = 1000;
         public double UploadImageCapMb { get; set; } = 10;
         public double UploadMediaCapMb { get; set; } = 50;
@@ -539,6 +549,23 @@ namespace Laplaya.Core
             cfg.CaretGapPx = DoubleKnob(
                 "LAPLAYA_CARET_GAP_PX", "ui",
                 "caret_gap_px", 2, 0, 24);
+            var editorRaw = Raw("LAPLAYA_EDITOR_MODE",
+                "ui", "editor_mode");
+            if (editorRaw != "")
+            {
+                cfg.EditorMode =
+                    Hub.EditorModes.Normalize(editorRaw);
+                if (Hub.EditorModes.Name(cfg.EditorMode) !=
+                    editorRaw.Trim().ToLowerInvariant())
+                    Warn("[ui] editor_mode", editorRaw,
+                        "readline");
+            }
+            cfg.VimNormalEnterSends = BoolKnob(
+                "LAPLAYA_VIM_NORMAL_ENTER_SENDS", "ui",
+                "vim_normal_enter_send", true);
+            cfg.SelectAllDoubleCtrlA = BoolKnob(
+                "LAPLAYA_SELECT_ALL_DOUBLE_CTRL_A", "ui",
+                "select_all_double_ctrl_a", true);
             cfg.BouncerMaxMessages = IntKnob("", "bouncer",
                 "max_messages", 1000, 10, 100000);
             cfg.UploadImageCapMb = DoubleKnob("", "bouncer",

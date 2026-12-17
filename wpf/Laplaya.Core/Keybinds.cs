@@ -177,6 +177,12 @@ namespace Laplaya.Core
             ("ctrl+y / alt+y", "yank kill ring / yank-pop (in irc composer)"),
             ("up / down", "sent history, single-line or multiline edge (in irc composer)"),
             ("ctrl+r", "reverse-search sent history (in irc composer)"),
+            // editor modes (oz dec 16 23:10 cst)
+            ("ctrl+a x2", "select all (readline/vim; plain ctrl+a is select-all)"),
+            ("esc / i a A I o", "vim normal / insert entries (editor_mode=vim)"),
+            ("hjkl w b e 0 $ gg G", "vim motions (editor_mode=vim)"),
+            ("x dd yy p u ctrl+r", "vim delete/yank/paste/undo/redo (editor_mode=vim)"),
+            ("v", "vim visual select, d/y act on it (editor_mode=vim)"),
             ("alt-drag", "move bar (snaps to anchor) / any popup window"),
         };
 

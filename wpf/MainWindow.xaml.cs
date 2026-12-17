@@ -1398,7 +1398,8 @@ namespace LaplayaWpf
             _prompt = new PromptWindow(_manifests,
                 _promptDispatch,
                 action => _ = Guard(
-                    () => DispatchActionAsync(action)));
+                    () => DispatchActionAsync(action)),
+                () => _services.Config);
             Windows.WindowPin.Attach(_prompt,
                 _services.Ini, "prompt",
                 reserveSpace: true);

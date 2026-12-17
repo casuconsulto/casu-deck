@@ -73,6 +73,20 @@
 ; ui_poll_ms=1000     ; bar refresh (see [config])
 ; caret_style=halfblock ; terminal caret: halfblock |
 ;                       underscore | block | bar
+; editor_mode=readline ; plain | readline | vim
+;                       ; (composer + prompt). plain
+;                       ; keeps native ctrl+a
+;                       ; select-all. readline/vim:
+;                       ; ctrl+a = line start, double
+;                       ; ctrl+a = select all. vim:
+;                       ; esc normal, i/a/A/I/o insert,
+;                       ; v visual, hjkl wbe 0$ gg G,
+;                       ; x dd yy p u ctrl+r redo
+; vim_normal_enter_send=true ; vim normal enter
+;                       ; sends/dispatches; false =
+;                       ; enter does nothing in normal
+; select_all_double_ctrl_a=true ; double ctrl+a
+;                       ; select-all in readline/vim
 ; caret_blink_ms=0    ; 0 = system blink (solid when
 ;                       system/reduce-motion says so);
 ;                       >0 overrides the rate

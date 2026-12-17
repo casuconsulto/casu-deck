@@ -1862,7 +1862,9 @@ namespace LaplayaWpf.Windows
                 e.Handled = true;
                 return;
             }
-            if (_slashOpen && _slashItems.Count > 0)
+            if (_slashOpen && _slashItems.Count > 0 &&
+                !(_editorMode == EditorMode.Vim &&
+                  _vim.Mode != VimMode.Insert))
             {
                 if (e.Key == Key.Down || e.Key == Key.Up)
                 {
@@ -1902,14 +1904,27 @@ namespace LaplayaWpf.Windows
                 e.Handled = true;
                 return;
             }
-            // readline + reverse search (oz dec 16 22:51
-            // cst), after slash popup, before tab/enter;
-            // alt nav chords are the panel's, untouched
+            // editor modes (oz dec 16 23:10 cst): plain
+            // keeps native keys incl ctrl+a select-all;
+            // vim normal/visual claims keys before
+            // slash/tab; insert/readline after slash
+            // popup, before tab/enter. alt nav untouched.
             var rkey = e.Key == Key.System ? e.SystemKey
                 : e.Key;
-            if (TryReverseSearchKey(rkey,
+            if (_editorMode == EditorMode.Vim &&
+                _vim.Mode != VimMode.Insert &&
+                TryVimKey(rkey, Keyboard.Modifiers))
+            {
+                e.Handled = true;
+                return;
+            }
+            if (_editorMode != EditorMode.Plain &&
+                (TryVimKey(rkey, Keyboard.Modifiers) ||
+                 TryReverseSearchKey(rkey,
                     Keyboard.Modifiers) ||
-                TryReadlineKey(rkey, Keyboard.Modifiers))
+                 (_editorMode == EditorMode.Readline &&
+                  TryReadlineKey(rkey,
+                    Keyboard.Modifiers))))
             {
                 e.Handled = true;
                 return;

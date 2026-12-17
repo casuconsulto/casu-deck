@@ -23,6 +23,11 @@ namespace LaplayaWpf.Windows
     {
         private readonly ReadlineEditor _readline =
             new ReadlineEditor();
+        private readonly VimEditor _vim = new VimEditor();
+        private readonly DoubleTap _ctrlATap =
+            new DoubleTap();
+        private EditorMode _editorMode =
+            EditorMode.Readline;
         private ReadlineEditor.ReverseSearch? _revSearch;
         private DispatcherTimer? _caretTimer;
         private bool _caretOn = true;
@@ -48,7 +53,10 @@ namespace LaplayaWpf.Windows
                 ? Visibility.Visible
                 : Visibility.Collapsed;
             _caretGapPx = cfg.CaretGapPx;
-            ComposerPrompt.Text = cfg.ComposerPrompt;
+            _editorMode = cfg.EditorMode;
+            _vim.NormalEnterSends =
+                cfg.VimNormalEnterSends;
+            RenderComposerPrompt();
             var font = ComposerFontFamily(cfg.ComposerFont);
             Composer.FontFamily = font;
             ComposerPrompt.FontFamily = font;
@@ -229,6 +237,131 @@ namespace LaplayaWpf.Windows
             }
         }
 
+        // mode indicator rides the terminal prompt:
+        // vim shows -- NORMAL -- etc before the glyph
+        private void RenderComposerPrompt()
+        {
+            if (_revSearch != null) return;
+            var glyph = _services.Config.ComposerPrompt;
+            ComposerPrompt.Text =
+                _editorMode == EditorMode.Vim
+                    ? _vim.Indicator + " " + glyph
+                    : glyph;
+        }
+
+        // vim routing (oz dec 16 23:10 cst). insert
+        // mode only claims esc; normal/visual claim
+        // printables + motions. alt chords never
+        // claimed (panel nav), slash/tab handled by
+        // caller ahead of this in insert mode.
+        private bool TryVimKey(Key key, ModifierKeys mods)
+        {
+            if (_editorMode != EditorMode.Vim)
+                return false;
+            bool ctrl = (mods & ModifierKeys.Control) != 0;
+            bool alt = (mods & ModifierKeys.Alt) != 0;
+            if (alt) return false;
+            string? token = null;
+            if (ctrl && key == Key.R) token = "ctrl+r";
+            else if (ctrl && key == Key.A &&
+                     _vim.Mode == VimMode.Insert)
+            {
+                // ctrl+a line start, double = select all
+                return TryCtrlA();
+            }
+            else if (!ctrl)
+            {
+                token = key switch
+                {
+                    Key.Escape => "esc",
+                    Key.Enter => "enter",
+                    Key.Back => "backspace",
+                    Key.Delete => "delete",
+                    Key.Left => "left",
+                    Key.Right => "right",
+                    Key.Up => "up",
+                    Key.Down => "down",
+                    _ => null,
+                };
+                if (token == null &&
+                    _vim.Mode != VimMode.Insert)
+                {
+                    // printable arrives via text input;
+                    // claim the keydown so nothing else
+                    // (enter/tab paths) double-fires
+                    return KeyToChar(key, mods) != null;
+                }
+            }
+            if (token == null) return false;
+            // insert enter = send (caller), insert
+            // arrows/backspace stay stock
+            if (_vim.Mode == VimMode.Insert &&
+                token != "esc")
+                return false;
+            var r = _vim.Feed(token, ComposerState());
+            if (!r.Consumed) return false;
+            ApplyEditState(r.State);
+            RenderComposerPrompt();
+            if (r.Action == VimAction.Send)
+                _ = SendComposerAsync();
+            return true;
+        }
+
+        private static string? KeyToChar(Key key,
+            ModifierKeys mods)
+        {
+            bool shift =
+                (mods & ModifierKeys.Shift) != 0;
+            if (key >= Key.A && key <= Key.Z)
+            {
+                char c = (char)('a' + (key - Key.A));
+                return (shift
+                    ? char.ToUpperInvariant(c) : c)
+                    .ToString();
+            }
+            if (key >= Key.D0 && key <= Key.D9)
+            {
+                const string shifted = ")!@#$%^&*(";
+                int d = key - Key.D0;
+                return shift
+                    ? shifted[d].ToString()
+                    : d.ToString();
+            }
+            return key switch
+            {
+                Key.OemMinus => shift ? "_" : "-",
+                Key.OemPlus => shift ? "+" : "=",
+                Key.OemPeriod => shift ? ">" : ".",
+                Key.OemComma => shift ? "<" : ",",
+                Key.OemQuestion => shift ? "?" : "/",
+                Key.OemSemicolon => shift ? ":" : ";",
+                Key.OemQuotes => shift ? "\"" : "'",
+                Key.OemOpenBrackets => shift ? "{" : "[",
+                Key.OemCloseBrackets => shift ? "}" : "]",
+                Key.OemPipe => shift ? "|" : "\\",
+                Key.OemTilde => shift ? "~" : "`",
+                Key.Space => " ",
+                _ => null,
+            };
+        }
+
+        // ctrl+a: line start; second tap inside the
+        // window selects all (config-gated). plain
+        // mode never reaches here (native select-all).
+        private bool TryCtrlA()
+        {
+            long now = Environment.TickCount64;
+            if (_services.Config.SelectAllDoubleCtrlA &&
+                _ctrlATap.Tap(now))
+            {
+                Composer.SelectAll();
+                return true;
+            }
+            ApplyEditState(_readline.Apply(
+                ReadlineOp.LineStart, ComposerState()));
+            return true;
+        }
+
         // ---- readline routing ----
 
         private EditState ComposerState() => new EditState(
@@ -264,6 +397,8 @@ namespace LaplayaWpf.Windows
             bool alt = (mods & ModifierKeys.Alt) != 0;
             bool shift = (mods & ModifierKeys.Shift) != 0;
             ReadlineOp op = ReadlineOp.None;
+            if (ctrl && !alt && !shift && key == Key.A)
+                return TryCtrlA();
             if (ctrl && !alt && !shift)
             {
                 switch (key)
@@ -361,8 +496,7 @@ namespace LaplayaWpf.Windows
             if (_revSearch == null) return;
             string original = _revSearch.Original;
             _revSearch = null;
-            ComposerPrompt.Text =
-                _services.Config.ComposerPrompt;
+            RenderComposerPrompt();
             if (!accept)
                 ApplyEditState(new EditState(original,
                     original.Length));
@@ -409,6 +543,23 @@ namespace LaplayaWpf.Windows
         private void Composer_PreviewTextInput(
             object sender, TextCompositionEventArgs e)
         {
+            if (_editorMode == EditorMode.Vim &&
+                _vim.Mode != VimMode.Insert)
+            {
+                foreach (char c in e.Text)
+                {
+                    if (char.IsControl(c)) continue;
+                    var r = _vim.Feed(c.ToString(),
+                        ComposerState());
+                    if (r.Consumed)
+                        ApplyEditState(r.State);
+                    if (r.Action == VimAction.Send)
+                        _ = SendComposerAsync();
+                }
+                RenderComposerPrompt();
+                e.Handled = true;
+                return;
+            }
             if (_revSearch == null) return;
             foreach (char c in e.Text)
                 if (!char.IsControl(c))
