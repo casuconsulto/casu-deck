@@ -243,6 +243,7 @@ namespace LaplayaWpf.Windows
         {
             if (_revSearch != null) return;
             var glyph = _services.Config.ComposerPrompt;
+            RefreshEditorModeLight();
             ComposerPrompt.Text =
                 _editorMode == EditorMode.Vim
                     ? _vim.Indicator + " " + glyph
@@ -254,15 +255,43 @@ namespace LaplayaWpf.Windows
         // printables + motions. alt chords never
         // claimed (panel nav), slash/tab handled by
         // caller ahead of this in insert mode.
+        private void RefreshEditorModeLight()
+        {
+            var cfg = _services.Config;
+            _editorMode = cfg.EditorMode;
+            _vim.NormalEnterSends = cfg.VimNormalEnterSends;
+        }
+
+        private void RefreshEditorMode()
+        {
+            // options live tier: editor_mode picked in
+            // options must apply without window reopen
+            // (oz dec 17 vim not doing anything -- mode
+            // was cached at construction only)
+            var cfg = _services.Config;
+            if (cfg.EditorMode != _editorMode)
+            {
+                _editorMode = cfg.EditorMode;
+                _vim.Reset(VimMode.Insert);
+                RenderComposerPrompt();
+            }
+            _vim.NormalEnterSends = cfg.VimNormalEnterSends;
+        }
+
         private bool TryVimKey(Key key, ModifierKeys mods)
         {
+            RefreshEditorMode();
             if (_editorMode != EditorMode.Vim)
                 return false;
             bool ctrl = (mods & ModifierKeys.Control) != 0;
             bool alt = (mods & ModifierKeys.Alt) != 0;
             if (alt) return false;
             string? token = null;
-            if (ctrl && key == Key.R) token = "ctrl+r";
+            if (ctrl && key >= Key.A && key <= Key.Z)
+                token = "ctrl+" + char.ToLowerInvariant(
+                    (char)('a' + (key - Key.A)));
+            if (ctrl && key == Key.OemOpenBrackets)
+                token = "ctrl+[";
             else if (ctrl && key == Key.A &&
                      _vim.Mode == VimMode.Insert)
             {
@@ -296,15 +325,58 @@ namespace LaplayaWpf.Windows
             // insert enter = send (caller), insert
             // arrows/backspace stay stock
             if (_vim.Mode == VimMode.Insert &&
-                token != "esc")
+                token != "esc" && token != "ctrl+[" &&
+                token != "ctrl+w" && token != "ctrl+u" &&
+                token != "ctrl+h")
                 return false;
             var r = _vim.Feed(token, ComposerState());
             if (!r.Consumed) return false;
+            ApplyVimResult(r);
+            return true;
+        }
+
+        private void ApplyVimResult(VimResult r)
+        {
             ApplyEditState(r.State);
             RenderComposerPrompt();
-            if (r.Action == VimAction.Send)
-                _ = SendComposerAsync();
-            return true;
+            if (r.Message != "" &&
+                r.Action != VimAction.Shell &&
+                r.Action != VimAction.ShellInsert)
+                SendStatusText.Text = r.Message;
+            switch (r.Action)
+            {
+                case VimAction.Send:
+                    _ = SendComposerAsync(); break;
+                case VimAction.Close:
+                    HidePanel(); break;
+                case VimAction.SendAndClose:
+                    _ = SendComposerAsync(); HidePanel(); break;
+                case VimAction.Shell:
+                    _ = RunVimShellAsync(r.Message, insert:false); break;
+                case VimAction.ShellInsert:
+                    _ = RunVimShellAsync(r.Message, insert:true); break;
+            }
+        }
+
+        private async System.Threading.Tasks.Task
+            RunVimShellAsync(string command, bool insert)
+        {
+            SendStatusText.Text = "!" + command + " ...";
+            string output = await LaplayaWpf.Services
+                .VimShell.RunAsync(
+                    _services.Config.VimShell, command);
+            if (insert)
+            {
+                int at = Composer.CaretIndex;
+                string ins = (at > 0 &&
+                    !Composer.Text.EndsWith("\n") ? "\n" : "")
+                    + output;
+                Composer.Text = Composer.Text.Insert(at, ins);
+                Composer.CaretIndex = at + ins.Length;
+                Composer.Focus();
+            }
+            SendStatusText.Text = output.Length > 400
+                ? output.Substring(0,400) + "..." : output;
         }
 
         private static string? KeyToChar(Key key,
@@ -543,6 +615,7 @@ namespace LaplayaWpf.Windows
         private void Composer_PreviewTextInput(
             object sender, TextCompositionEventArgs e)
         {
+            RefreshEditorMode();
             if (_editorMode == EditorMode.Vim &&
                 _vim.Mode != VimMode.Insert)
             {
@@ -551,10 +624,7 @@ namespace LaplayaWpf.Windows
                     if (char.IsControl(c)) continue;
                     var r = _vim.Feed(c.ToString(),
                         ComposerState());
-                    if (r.Consumed)
-                        ApplyEditState(r.State);
-                    if (r.Action == VimAction.Send)
-                        _ = SendComposerAsync();
+                    if (r.Consumed) ApplyVimResult(r);
                 }
                 RenderComposerPrompt();
                 e.Handled = true;

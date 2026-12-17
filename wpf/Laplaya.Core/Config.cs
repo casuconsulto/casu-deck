@@ -163,6 +163,9 @@ namespace Laplaya.Core
         public Hub.EditorMode EditorMode { get; set; } =
             Hub.EditorMode.Readline;
         public bool VimNormalEnterSends { get; set; } = true;
+        // vim :! shell (oz dec 17): default wsl,
+        // values wsl|powershell|cmd|<exe path>
+        public string VimShell { get; set; } = "wsl";
         public bool SelectAllDoubleCtrlA { get; set; } = true;
         // [ui] show_debug (oz dec 16 23:37 cst): daemon/
         // debug info in options is hidden unless
@@ -612,6 +615,10 @@ namespace Laplaya.Core
                     Warn("[ui] editor_mode", editorRaw,
                         "readline");
             }
+            var vimShellRaw = Raw("LAPLAYA_VIM_SHELL",
+                "ui", "vim_shell");
+            if (vimShellRaw != "")
+                cfg.VimShell = vimShellRaw.Trim();
             var sortRaw = Raw("LAPLAYA_SORT_DEFAULT",
                 "player", "sort_default");
             if (sortRaw != "")

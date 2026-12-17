@@ -253,7 +253,39 @@ namespace LaplayaWpf.Hub
         {
             if (r.Consumed) ApplyBox(box, r.State);
             ModeText.Text = _vim.Indicator;
-            if (r.Action == VimAction.Send) Dispatch();
+            if (r.Message != "" &&
+                r.Action != VimAction.Shell &&
+                r.Action != VimAction.ShellInsert)
+                StatusText.Text = r.Message;
+            switch (r.Action)
+            {
+                case VimAction.Send: Dispatch(); break;
+                case VimAction.Close: TryClose(); break;
+                case VimAction.SendAndClose:
+                    Dispatch(); TryClose(); break;
+                case VimAction.Shell:
+                    _ = RunVimShellAsync(r.Message, box, false); break;
+                case VimAction.ShellInsert:
+                    _ = RunVimShellAsync(r.Message, box, true); break;
+            }
+        }
+
+        private async System.Threading.Tasks.Task
+            RunVimShellAsync(string command, TextBox box,
+                bool insert)
+        {
+            StatusText.Text = "!" + command + " ...";
+            string output = await VimShell.RunAsync(
+                _config?.Invoke().VimShell ?? "wsl", command);
+            if (insert)
+            {
+                int at = box.CaretIndex;
+                box.Text = box.Text.Insert(at, output);
+                box.CaretIndex = at + output.Length;
+                box.Focus();
+            }
+            StatusText.Text = output.Length > 400
+                ? output.Substring(0,400) + "..." : output;
         }
 
         private bool TryCtrlABox(TextBox box)
@@ -292,7 +324,11 @@ namespace LaplayaWpf.Hub
                     return;
                 }
                 string? token = null;
-                if (ctrl && key == Key.R) token = "ctrl+r";
+                if (ctrl && key >= Key.A && key <= Key.Z)
+                    token = "ctrl+" + char.ToLowerInvariant(
+                        (char)('a' + (key - Key.A)));
+                if (ctrl && key == Key.OemOpenBrackets)
+                    token = "ctrl+[";
                 else if (!ctrl)
                     token = key switch
                     {
@@ -315,7 +351,9 @@ namespace LaplayaWpf.Hub
                     return;
                 }
                 if (_vim.Mode == VimMode.Insert &&
-                    token != "esc")
+                    token != "esc" && token != "ctrl+[" &&
+                    token != "ctrl+w" && token != "ctrl+u" &&
+                    token != "ctrl+h")
                     return; // stock insert keys
                 var r = _vim.Feed(token, BoxState(box));
                 e.Handled = r.Consumed;

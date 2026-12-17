@@ -257,6 +257,11 @@ namespace Laplaya.Core.Hub
                 Live,
                 "vim normal-mode enter sends/dispatches; " +
                 "off = enter does nothing in normal mode"),
+            T("ui", "vim_shell", "vim shell", "editor",
+                "wsl", Live,
+                "vim :!cmd shell: wsl (default), " +
+                "powershell, cmd, or exe path. local " +
+                "user-typed command only, no approval"),
             B("ui", "select_all_double_ctrl_a",
                 "double ctrl+a selects all", "editor", true,
                 Live,

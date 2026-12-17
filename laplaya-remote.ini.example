@@ -86,6 +86,7 @@
 ;                       ; esc normal, i/a/A/I/o insert,
 ;                       ; v visual, hjkl wbe 0$ gg G,
 ;                       ; x dd yy p u ctrl+r redo
+; vim_shell=wsl ; wsl|powershell|cmd|exe path for vim :!
 ; vim_normal_enter_send=true ; vim normal enter
 ;                       ; sends/dispatches; false =
 ;                       ; enter does nothing in normal
