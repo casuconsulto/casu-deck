@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -130,7 +131,7 @@ namespace LaplayaWpf.Windows
         // steal selection for a new arrival
         public void Update(IReadOnlyList<PendingDialogue> pending)
         {
-            _approvals = ApprovalsQueue.ApprovalsOnly(
+            _approvals = ApprovalsQueue.QueueEntries(
                 pending.ToList());
             var selectedId = SelectedId;
             var now = DateTimeOffset.Now;
@@ -223,6 +224,24 @@ namespace LaplayaWpf.Windows
                 : null;
             PauseBtn.Content = d.Paused
                 ? "resume timer" : "pause timer";
+            var proposal = d.IsProposal;
+            ProposalPanel.Visibility = proposal
+                ? Visibility.Visible : Visibility.Collapsed;
+            AnswerPanel.Visibility = proposal
+                ? Visibility.Collapsed : Visibility.Visible;
+            OtherLabel.Visibility = proposal
+                ? Visibility.Collapsed : Visibility.Visible;
+            OtherKindPanel.Visibility = proposal
+                ? Visibility.Collapsed : Visibility.Visible;
+            OtherBox.Visibility = proposal
+                ? Visibility.Collapsed : Visibility.Visible;
+            OtherSubmitPanel.Visibility = proposal
+                ? Visibility.Collapsed : Visibility.Visible;
+            if (proposal)
+                ArgsHost.Content = FieldControls.MakeReadOnlyText(
+                    "signing happens on your phone passkey " +
+                    "approve page. deck is notification-only.\n" +
+                    d.ApproveUrl, muted: true, fontSize: 11);
             RefreshOtherKind();
         }
 
@@ -250,11 +269,36 @@ namespace LaplayaWpf.Windows
             RefreshVisibleIds();
         }
 
+        private void OpenApproveBtn_Click(object sender,
+            RoutedEventArgs e)
+        {
+            if (Selected?.IsProposal != true ||
+                Selected.ApproveUrl == "") return;
+            try
+            {
+                Process.Start(new ProcessStartInfo(
+                    Selected.ApproveUrl) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "open failed: " + ex.Message;
+            }
+        }
+
+        private void CopyApproveBtn_Click(object sender,
+            RoutedEventArgs e)
+        {
+            if (Selected?.IsProposal != true ||
+                Selected.ApproveUrl == "") return;
+            Clipboard.SetText(Selected.ApproveUrl);
+            StatusText.Text = "approve link copied";
+        }
+
         private async Task AnswerAsync(string decision,
             string? otherKind = null, string? text = null)
         {
             var d = Selected;
-            if (d == null || _sending) return;
+            if (d == null || d.IsProposal || _sending) return;
             _sending = true;
             RefreshDetail();
             try

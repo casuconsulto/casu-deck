@@ -48,7 +48,7 @@ type dialogueField struct {
 // (pending_dialogues, oldest first) for wpf to render.
 type pendingDialogue struct {
 	ID          string          `json:"id"`
-	Kind        string          `json:"kind"` // approval | dialogue
+	Kind        string          `json:"kind"` // approval | dialogue | proposal
 	Title       string          `json:"title"`
 	Body        string          `json:"body"`
 	Fields      []dialogueField `json:"fields"`
@@ -64,12 +64,12 @@ type pendingDialogue struct {
 	// actually happen. paused = veto/ask timer held while oz
 	// is interacting (other-text focus); remaining_secs is
 	// the frozen remainder while paused.
-	Class         string `json:"approval_class,omitempty"`
-	Policy        string `json:"policy,omitempty"`
+	Class  string `json:"approval_class,omitempty"`
+	Policy string `json:"policy,omitempty"`
 	// Presentation tier queue|toast|card (presentation.go):
 	// proposer-set within daemon class floors; the desktop
 	// surface renders toast/card, queue+badge always.
-	Presentation string `json:"presentation,omitempty"`
+	Presentation  string `json:"presentation,omitempty"`
 	Paused        bool   `json:"paused,omitempty"`
 	RemainingSecs int    `json:"remaining_secs,omitempty"`
 	// card bus (bus.go): when Bus, policy/answers live on the
@@ -80,6 +80,10 @@ type pendingDialogue struct {
 	BusScheduledAt  string   `json:"bus_scheduled_at,omitempty"`
 	BusScheduledVia string   `json:"bus_scheduled_via,omitempty"`
 	BusPresent      []string `json:"bus_present_surfaces,omitempty"`
+	// local-agent proposal (proposal.go): notification-only
+	// deep link. deck never signs/answers it.
+	ApproveURL   string `json:"approve_url,omitempty"`
+	ProposalKind string `json:"proposal_kind,omitempty"`
 
 	held    Cmd       // approval: command to execute on yes
 	expires time.Time // deadline; tick expires past it
@@ -140,6 +144,11 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 		return false, rt.applyDialogueVerb(c)
 	case "__dialogue":
 		return false, rt.requestDialogue(c)
+	case "__local_proposal", "__local_proposal_clear":
+		if c.Origin != "mcp" {
+			return false, map[string]any{"ok": false, "error": "local-agent proposals arrive via casu-mcp api fan-out only"}
+		}
+		return false, rt.applyLocalProposal(c)
 	case "__bus_enroll":
 		// card bus enrollment (bus.go): device token delivered
 		// over the command channel, origin mcp only.
@@ -310,7 +319,7 @@ func (rt *runtime) holdApproval(c Cmd, pol approvalPolicy) map[string]any {
 		RequestedAt: now.UTC().Format("2006-01-02T15:04:05.000Z"),
 		ExpiresAt:   now.Add(time.Duration(timeout) * time.Second).UTC().Format("2006-01-02T15:04:05.000Z"),
 		TimeoutSecs: timeout,
-		Class:        pol.Class, Policy: pol.String(),
+		Class:       pol.Class, Policy: pol.String(),
 		Presentation: tier,
 		held:         c, expires: now.Add(time.Duration(timeout) * time.Second),
 		policyKind: pol.Kind,
@@ -527,7 +536,7 @@ func (rt *runtime) requestDialogue(c Cmd) map[string]any {
 	p := &pendingDialogue{
 		ID: id, Kind: "dialogue", Title: req.Title, Body: req.Body,
 		Presentation: tier,
-		Fields: req.Fields, Origin: c.Origin,
+		Fields:       req.Fields, Origin: c.Origin,
 		RequestedAt: now.UTC().Format("2006-01-02T15:04:05.000Z"),
 		ExpiresAt:   now.Add(time.Duration(timeout) * time.Second).UTC().Format("2006-01-02T15:04:05.000Z"),
 		TimeoutSecs: timeout,
@@ -686,6 +695,9 @@ func (rt *runtime) answerDialogueVia(a map[string]any,
 		return map[string]any{"ok": false, "error": "no such pending dialogue: " + id}
 	}
 	p := st.pendingDialogues[idx]
+	if p.Kind == "proposal" {
+		return map[string]any{"ok": false, "error": "local-agent proposals sign on the phone approve origin; deck is notification-only"}
+	}
 	if p.Bus && a["_bus_resolution"] != true {
 		// desktop answer on a bus card posts to the bus; the
 		// resolution event (whoever answered first) executes
@@ -868,6 +880,12 @@ func (rt *runtime) expireDialogues(now time.Time) {
 		cmd := p.Cmd
 		if cmd == "" {
 			cmd = "__dialogue"
+		}
+		if p.Kind == "proposal" {
+			rt.audit("timeout", p.ID, p.Origin, p.Kind, "__local_proposal", p.Title,
+				map[string]any{"decision": "expired", "via": "timeout"})
+			Log(cfg, fmt.Sprintf("local-agent proposal expired: %s (%s) -- cleared", p.Title, p.ID))
+			continue
 		}
 		rt.audit("timeout", p.ID, p.Origin, p.Kind, cmd, p.Title,
 			map[string]any{"decision": "timeout", "via": "timeout",

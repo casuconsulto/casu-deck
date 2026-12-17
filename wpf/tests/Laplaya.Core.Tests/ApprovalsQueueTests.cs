@@ -171,6 +171,32 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void ProposalInQueueNeverKeybindTarget()
+        {
+            var now = DateTimeOffset.Now;
+            var d = new PendingDialogue
+            {
+                Id = "p1", Kind = PendingDialogue.KindProposal,
+                Title = "exec proposal", Presentation = "toast",
+                ApproveUrl = "https://approve.example/p1",
+                ExpiresAt = now.AddSeconds(90),
+            };
+            var pending = new List<PendingDialogue> { d };
+            Assert.Single(ApprovalsQueue.QueueEntries(pending));
+            Assert.Empty(ApprovalsQueue.ApprovalsOnly(pending));
+            Assert.Null(ApprovalsQueue.VisibleApprovalTarget(
+                pending, new ApprovalVisibility
+                {
+                    QueueVisible = true, QueueSelectedId = "p1",
+                    QueueVisibleIds = new HashSet<string> { "p1" },
+                }));
+            Assert.Contains("sign on phone",
+                Dialogue.FormatApprovalCountdown(d, now));
+            Assert.Equal("toast",
+                ApprovalPresentation.TierOf(d));
+        }
+
+        [Fact]
         public void RowAndMetaCarryClassPolicyCountdown()
         {
             var now = DateTimeOffset.Now;

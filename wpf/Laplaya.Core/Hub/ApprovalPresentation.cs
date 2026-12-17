@@ -24,7 +24,8 @@ namespace Laplaya.Core.Hub
                 .ToLowerInvariant();
             if (tier == Queue || tier == Toast || tier == Card)
                 return tier;
-            return d.IsApproval ? Toast : Card;
+            return d.IsProposal ? Toast
+                : d.IsApproval ? Toast : Card;
         }
 
         public static bool Toasts(PendingDialogue d) =>
@@ -78,7 +79,8 @@ namespace Laplaya.Core.Hub
         // toast title/body: what, silence semantics,
         // countdown. click target handled by shell.
         public static string ToastTitle(PendingDialogue d) =>
-            (d.IsApproval ? "approval: " : "dialogue: ") +
+            (d.IsProposal ? "local-agent proposal: "
+                : d.IsApproval ? "approval: " : "dialogue: ") +
             d.DisplayTitle;
 
         public static string ToastBody(PendingDialogue d,
@@ -91,7 +93,9 @@ namespace Laplaya.Core.Hub
             if (d.ApprovalClass != "")
                 parts.Add(d.ApprovalClass);
             if (countdown != "") parts.Add(countdown);
-            parts.Add(TierOf(d) == Card
+            parts.Add(d.IsProposal
+                ? "sign on phone · click for scope + link"
+                : TierOf(d) == Card
                 ? "click to open the card"
                 : "click to open the approvals queue");
             return string.Join(" · ", parts);

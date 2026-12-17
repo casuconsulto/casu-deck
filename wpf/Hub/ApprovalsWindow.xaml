@@ -72,7 +72,11 @@
                         <ContentControl x:Name="BodyHost" Margin="0,10,0,0" />
                         <ContentControl x:Name="ArgsHost" Margin="0,8,0,0" />
 
-                        <WrapPanel Margin="0,14,0,0">
+                        <WrapPanel x:Name="ProposalPanel" Margin="0,14,0,0" Visibility="Collapsed">
+                            <Button x:Name="OpenApproveBtn" Content="open approve link (sign on phone)" Margin="0,0,8,8" Style="{StaticResource PrimaryButton}" Click="OpenApproveBtn_Click" />
+                            <Button x:Name="CopyApproveBtn" Content="copy approve link" Margin="0,0,8,8" Style="{StaticResource ChipButton}" Click="CopyApproveBtn_Click" />
+                        </WrapPanel>
+                        <WrapPanel x:Name="AnswerPanel" Margin="0,14,0,0">
                             <Button x:Name="YesBtn" Content="yes"
                                     Margin="0,0,8,8" MinWidth="96"
                                     Style="{StaticResource PrimaryButton}"
@@ -92,10 +96,10 @@
                                     Click="CardBtn_Click" />
                         </WrapPanel>
 
-                        <TextBlock Text="other — reply with text"
+                        <TextBlock x:Name="OtherLabel" Text="other — reply with text"
                                    Style="{StaticResource MutedText}"
                                    Margin="0,6,0,0" />
-                        <WrapPanel Margin="0,6,0,6">
+                        <WrapPanel x:Name="OtherKindPanel" Margin="0,6,0,6">
                             <Button x:Name="YesAndBtn" Content="yes, and:"
                                     Margin="0,0,8,6"
                                     Style="{StaticResource ChipButton}"
@@ -111,7 +115,7 @@
                                  Height="72"
                                  VerticalContentAlignment="Top"
                                  VerticalScrollBarVisibility="Auto" />
-                        <WrapPanel Margin="0,8,0,0">
+                        <WrapPanel x:Name="OtherSubmitPanel" Margin="0,8,0,0">
                             <Button x:Name="OtherSubmitBtn"
                                     Content="send other"
                                     Margin="0,0,8,8"

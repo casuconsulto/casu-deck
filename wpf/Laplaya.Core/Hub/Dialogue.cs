@@ -49,6 +49,7 @@ namespace Laplaya.Core
     {
         public const string KindApproval = "approval";
         public const string KindDialogue = "dialogue";
+        public const string KindProposal = "proposal";
 
         public string Id { get; set; } = "";
         public string Kind { get; set; } = KindDialogue;
@@ -78,8 +79,11 @@ namespace Laplaya.Core
         // 22:37 cst), daemon-resolved; "" from older
         // daemons (ApprovalPresentation.TierOf defaults)
         public string Presentation { get; set; } = "";
+        public string ApproveUrl { get; set; } = "";
+        public string ProposalKind { get; set; } = "";
 
         public bool IsApproval => Kind == KindApproval;
+        public bool IsProposal => Kind == KindProposal;
         public bool IsVeto => Policy.StartsWith("veto",
             StringComparison.OrdinalIgnoreCase);
 
@@ -273,6 +277,10 @@ namespace Laplaya.Core
                 Policy = StatusSnapshot.GetString(item, "policy"),
                 Presentation = StatusSnapshot.GetString(
                     item, "presentation"),
+                ApproveUrl = StatusSnapshot.GetString(
+                    item, "approve_url"),
+                ProposalKind = StatusSnapshot.GetString(
+                    item, "proposal_kind"),
                 Paused = StatusSnapshot.GetBool(item, "paused"),
                 RemainingSecs = StatusSnapshot.GetInt(
                     item, "remaining_secs"),
@@ -428,7 +436,8 @@ namespace Laplaya.Core
             if (d.Id == "") errors.Add("missing id");
             if (d.Id.Length > MaxIdChars) errors.Add("id too long");
             if (d.Kind != PendingDialogue.KindApproval &&
-                d.Kind != PendingDialogue.KindDialogue)
+                d.Kind != PendingDialogue.KindDialogue &&
+                d.Kind != PendingDialogue.KindProposal)
                 errors.Add("unknown kind \"" + d.Kind + "\"");
             if (d.Title.Length > MaxTitleChars)
                 errors.Add("title over " + MaxTitleChars + " chars");
@@ -740,6 +749,9 @@ namespace Laplaya.Core
             if (left <= TimeSpan.Zero)
                 return d.IsVeto ? "auto-approving…" : "expired";
             int secs = (int)Math.Ceiling(left.TotalSeconds);
+            if (d.IsProposal)
+                return "expires in " + FormatSpan(secs) +
+                    " · sign on phone";
             return d.IsVeto
                 ? "auto-approves in " + FormatSpan(secs) +
                   " unless vetoed"

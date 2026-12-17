@@ -148,7 +148,11 @@ namespace LaplayaWpf
                     _services.Log.Write("mcp " + d.Kind +
                         " pending: " + d.DisplayTitle +
                         " (" + d.Id + ")");
-                    ShowInfo(d.IsApproval
+                    ShowInfo(d.IsProposal
+                        ? "local-agent proposal: " + d.DisplayTitle +
+                          " · sign on phone (" +
+                          BindDisplay("approvals") + " for queue)"
+                        : d.IsApproval
                         ? "mcp approval queued: " + d.DisplayTitle +
                           " · " + Dialogue.FormatApprovalCountdown(
                               d, DateTimeOffset.Now) +
@@ -301,7 +305,7 @@ namespace LaplayaWpf
         private void UpdateApprovalsBadge()
         {
             var count = ApprovalsQueue
-                .ApprovalsOnly(EffectivePending()).Count;
+                .QueueEntries(EffectivePending()).Count;
             _tray?.SetApprovalsCount(count);
             // approvals button always on the bar when in
             // [bar] buttons (oz dec 16 22:53 cst); pending

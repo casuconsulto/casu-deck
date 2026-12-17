@@ -80,6 +80,13 @@ namespace Laplaya.Core.Hub
             IReadOnlyList<PendingDialogue> pending) =>
             pending.Where(d => d.IsApproval).ToList();
 
+        // queue surface: approvals + notification-only
+        // local-agent proposals (never answerable here)
+        public static List<PendingDialogue> QueueEntries(
+            IReadOnlyList<PendingDialogue> pending) =>
+            pending.Where(d => d.IsApproval || d.IsProposal)
+                .ToList();
+
         // glanceable count for tray/bar: "2 approvals pending"
         // / "1 approval pending" / "" when none
         public static string CountLabel(int count) =>
