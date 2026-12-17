@@ -698,26 +698,26 @@
                             CanVerticallyScroll="True" />
                         <ScrollBar x:Name="PART_VerticalScrollBar"
                                    Grid.Column="1" Orientation="Vertical"
-                                   Value="{Binding VerticalOffset,
+                                   Value="{Binding VerticalOffset, Mode=OneWay,
                                        RelativeSource={RelativeSource
                                        TemplatedParent}}"
-                                   Maximum="{Binding ScrollableHeight,
+                                   Maximum="{Binding ScrollableHeight, Mode=OneWay,
                                        RelativeSource={RelativeSource
                                        TemplatedParent}}"
-                                   ViewportSize="{Binding ViewportHeight,
+                                   ViewportSize="{Binding ViewportHeight, Mode=OneWay,
                                        RelativeSource={RelativeSource
                                        TemplatedParent}}"
                                    Visibility="{TemplateBinding
                                        ComputedVerticalScrollBarVisibility}" />
                         <ScrollBar x:Name="PART_HorizontalScrollBar"
                                    Grid.Row="1" Orientation="Horizontal"
-                                   Value="{Binding HorizontalOffset,
+                                   Value="{Binding HorizontalOffset, Mode=OneWay,
                                        RelativeSource={RelativeSource
                                        TemplatedParent}}"
-                                   Maximum="{Binding ScrollableWidth,
+                                   Maximum="{Binding ScrollableWidth, Mode=OneWay,
                                        RelativeSource={RelativeSource
                                        TemplatedParent}}"
-                                   ViewportSize="{Binding ViewportWidth,
+                                   ViewportSize="{Binding ViewportWidth, Mode=OneWay,
                                        RelativeSource={RelativeSource
                                        TemplatedParent}}"
                                    Visibility="{TemplateBinding
