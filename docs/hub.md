@@ -637,10 +637,13 @@ alt+1..9 belong to the focused app elsewhere; palette
 hub.irc-next/prev/unread/part/join/search/notify commands
 open the panel and act, cheatsheet context keys list the
 binds. map: ctrl+tab next / ctrl+shift+tab prev in
-flattened render order (wrap), alt+up back / alt+down
-forward through the visited stack (grouping ruling dec 16
-21:02 cst -- prev/next and back/forward are different
-verbs, reconciled onto different chords), alt+u next
+flattened render order (wrap), alt+up/alt+down prev/next
+in that same displayed order incl. dms (oz dec 16 22:15
+cst correction, build 112 -- the visited-stack model
+bounced between two visited channels and never reached
+unvisited/dms; visited stack survives as palette
+irc-back/irc-forward only; collapsed-group members are
+skipped, not displayed), alt+u next
 unread mentions-first,
 alt+1..9 jump, ctrl+shift+w part channel (rejoin hint) /
 close dm, alt+j join input, ctrl+f search, alt+c / ctrl+l
@@ -705,6 +708,43 @@ search + jump + back-to-live, scroll-up lazy older to
 beginning marker, prompt caret/placeholder alignment +
 click-outside dismiss (prompt + palette), pin toggle
 on irc + one other window surviving restart.
+
+built dec 16 2026 late (builds 111-112, core 405/405
+wpf 15/15 ci log; 111 auto-triggered veto-lapsed, 112
+oz yes; device proof = oz live use):
+
+- state restore (oz dec 16 21:32 cst): two versioned
+  snapshots in cache_dir, daemon owns playback (queue/
+  order/index/position/playing/volume/shuffle/repeat,
+  force-flushed before update restart so "was playing"
+  survives, resumes at position; stream seek limits
+  apply), shell owns ui (open windows + geometry, queue
+  filter, irc conversation + composer draft, prompt
+  draft). `[hub] restore_state` default on, env wins.
+  corrupt/future-schema/>7d-stale snapshot = logged
+  clean start, never a brick.
+- screenshot indexer deck slice (oz dec 16 21:39-21:42
+  cst, box contract cloud-box/screenshot-indexer-
+  contract.md): watch Pictures\Screenshots +
+  Videos\Captures -> debounce -> sha256 dedupe ->
+  durable queue -> POST {base_url}/img bearer -> url
+  toast + clipboard (no clobber), search palette with
+  thumbnails, pause/denylist, backfill count-only
+  (recent-only when configured). box transcodes webp,
+  harness describes/ocr/indexes async. clipboard source
+  toggle-only, unimplemented. token provisioning still
+  open: ini paste-once -> dpapi + scrub is the built
+  path; automate-vs-paste is oz's pending call, no
+  token has been provisioned yet.
+- themed scrollbars deck-wide via implicit styles
+  (thin, accent hover/drag, no arrows, stock behavior;
+  text-editor hosts opt out of the ScrollViewer template,
+  bars still theme). la.playa bar pin button removed
+  (appbar; `[ui] always_on_top` is its authority),
+  transient windows keep pin buttons.
+- tacitus-instance conversations never toast or count
+  unread for oz unless `[bouncer] notify.tacitus=true`
+  (default false; oz dec 16 21:54 cst, the [0] dm leak).
 
 ## casu-mcp relationship
 

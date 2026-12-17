@@ -165,9 +165,32 @@ namespace LaplayaWpf
         // force flush before quit/update: synchronous on
         // purpose -- the process is about to go away and
         // an async write would race the staged updater.
-        // call BEFORE closing any window.
+        // call BEFORE closing any window. capture reads
+        // live wpf objects, so it MUST run on the ui
+        // thread: hub_update's beforeRestart arrives on a
+        // pool thread (build 112 flush died there), so
+        // marshal instead of assuming the caller.
         public void FlushUiSnapshot()
         {
+            if (!Dispatcher.CheckAccess())
+            {
+                try
+                {
+                    if (!Services.UiThread.Run(Dispatcher,
+                            FlushUiSnapshot,
+                            TimeSpan.FromSeconds(5)))
+                        _services.Log.Write(
+                            "ui snapshot flush timed out " +
+                            "waiting for the ui thread");
+                }
+                catch (Exception ex)
+                {
+                    _services.Log.Write(
+                        "ui snapshot flush failed: " +
+                        ex.Message);
+                }
+                return;
+            }
             if (!_services.Config.RestoreState) return;
             try
             {
@@ -185,6 +208,14 @@ namespace LaplayaWpf
                     "ui snapshot flush failed: " + ex.Message);
             }
         }
+
+        // awaitable flush for off-thread callers that can
+        // wait properly (hub_update beforeRestart): the
+        // capture+write completes on the ui thread before
+        // the caller reports applying / stops the daemon.
+        public Task FlushUiSnapshotAsync() =>
+            Services.UiThread.RunAsync(
+                Dispatcher, FlushUiSnapshot);
 
         private void WriteUiSnapshotAsync(UiSnapshot snap)
         {

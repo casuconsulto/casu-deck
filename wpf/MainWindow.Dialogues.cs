@@ -709,8 +709,13 @@ namespace LaplayaWpf
                 beforeRestart: async () =>
                 {
                     // ui state flush while everything is
-                    // still open; the new build restores it
-                    FlushUiSnapshot();
+                    // still open; the new build restores
+                    // it. beforeRestart runs off the ui
+                    // thread (ConfigureAwait(false) in
+                    // DownloadAndApplyAsync) -- await the
+                    // marshaled flush, capture reads live
+                    // windows (build 112 died here)
+                    await FlushUiSnapshotAsync();
                     // staged + verified; daemon still up.
                     // this report is the result casu-mcp
                     // waits on -- after it, daemon stops and
