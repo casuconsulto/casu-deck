@@ -319,9 +319,15 @@ namespace LaplayaWpf.Windows
                     _vim.Mode != VimMode.Insert)
                 {
                     // printable arrives via text input;
-                    // claim the keydown so nothing else
-                    // (enter/tab paths) double-fires
-                    return KeyToChar(key, mods) != null;
+                    // do NOT claim the keydown: handled
+                    // PreviewKeyDown suppresses the
+                    // PreviewTextInput vim feeds from,
+                    // so i/: never arrived and normal
+                    // mode was a trap (oz dec 17 15:43
+                    // cst). PreviewTextInput marks its
+                    // own event handled, so the char
+                    // never inserts.
+                    return false;
                 }
             }
             if (token == null) return false;
@@ -380,44 +386,6 @@ namespace LaplayaWpf.Windows
             }
             SendStatusText.Text = output.Length > 400
                 ? output.Substring(0,400) + "..." : output;
-        }
-
-        private static string? KeyToChar(Key key,
-            ModifierKeys mods)
-        {
-            bool shift =
-                (mods & ModifierKeys.Shift) != 0;
-            if (key >= Key.A && key <= Key.Z)
-            {
-                char c = (char)('a' + (key - Key.A));
-                return (shift
-                    ? char.ToUpperInvariant(c) : c)
-                    .ToString();
-            }
-            if (key >= Key.D0 && key <= Key.D9)
-            {
-                const string shifted = ")!@#$%^&*(";
-                int d = key - Key.D0;
-                return shift
-                    ? shifted[d].ToString()
-                    : d.ToString();
-            }
-            return key switch
-            {
-                Key.OemMinus => shift ? "_" : "-",
-                Key.OemPlus => shift ? "+" : "=",
-                Key.OemPeriod => shift ? ">" : ".",
-                Key.OemComma => shift ? "<" : ",",
-                Key.OemQuestion => shift ? "?" : "/",
-                Key.OemSemicolon => shift ? ":" : ";",
-                Key.OemQuotes => shift ? "\"" : "'",
-                Key.OemOpenBrackets => shift ? "{" : "[",
-                Key.OemCloseBrackets => shift ? "}" : "]",
-                Key.OemPipe => shift ? "|" : "\\",
-                Key.OemTilde => shift ? "~" : "`",
-                Key.Space => " ",
-                _ => null,
-            };
         }
 
         // ctrl+a: line start; second tap inside the

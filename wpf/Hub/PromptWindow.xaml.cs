@@ -348,10 +348,13 @@ namespace LaplayaWpf.Hub
                     };
                 if (token == null)
                 {
-                    // swallow printables in normal/visual
-                    if (_vim.Mode != VimMode.Insert &&
-                        !ctrl)
-                        e.Handled = true;
+                    // printables feed vim via
+                    // PreviewTextInput; claiming this
+                    // keydown suppresses that event
+                    // and traps normal mode (i/:
+                    // dead, oz dec 17 15:43 cst).
+                    // text-input handler marks handled
+                    // so nothing inserts.
                     return;
                 }
                 if (_vim.Mode == VimMode.Insert &&

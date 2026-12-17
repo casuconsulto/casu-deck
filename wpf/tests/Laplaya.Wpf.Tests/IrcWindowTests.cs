@@ -327,6 +327,110 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
+        // oz dec 17 15:43 cst: normal mode was a trap --
+        // printable PreviewKeyDown was marked handled,
+        // which suppresses PreviewTextInput, so i and :
+        // never reached vim. real event sequence: keydown
+        // must stay unhandled, text input feeds vim.
+        [Fact]
+        public void VimNormalIAndColonReachVim()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var dir = Directory.CreateDirectory(Path.Combine(
+                    Path.GetTempPath(),
+                    "laplaya-wpf-tests-" +
+                    Guid.NewGuid().ToString("N")));
+                Environment.SetEnvironmentVariable(
+                    "LAPLAYA_DIR", dir.FullName);
+                Environment.SetEnvironmentVariable(
+                    "LAPLAYA_EDITOR_MODE", "vim");
+                try
+                {
+                    var window = new IrcWindow(
+                        new AppServices());
+                    var composer = (TextBox)window
+                        .FindName("Composer");
+                    var modeText = (TextBlock)window
+                        .FindName("VimModeText");
+                    window.Show();
+                    try
+                    {
+                        composer.Focus();
+                        composer.Text = "hello world";
+                        composer.CaretIndex = 1;
+                        window.UpdateLayout();
+                        void Key(Key k)
+                        {
+                            var e = new KeyEventArgs(
+                                Keyboard.PrimaryDevice,
+                                PresentationSource
+                                    .FromVisual(window),
+                                0, k)
+                            {
+                                RoutedEvent = UIElement
+                                    .PreviewKeyDownEvent,
+                            };
+                            composer.RaiseEvent(e);
+                            if (k != Key.Escape)
+                                Assert.False(e.Handled,
+                                    "printable keydown must " +
+                                    "not suppress text input");
+                        }
+                        void Type(string text)
+                        {
+                            var comp = new TextComposition(
+                                InputManager.Current,
+                                composer, text);
+                            var e = new
+                                TextCompositionEventArgs(
+                                    Keyboard.PrimaryDevice,
+                                    comp)
+                            {
+                                RoutedEvent = UIElement
+                                    .PreviewTextInputEvent,
+                            };
+                            composer.RaiseEvent(e);
+                            Assert.True(e.Handled);
+                        }
+                        Key(Key.Escape); // insert -> normal
+                        Assert.Equal("-- NORMAL --",
+                            modeText.Text);
+                        Key(Key.I); Type("i");
+                        Assert.Equal("-- INSERT --",
+                            modeText.Text);
+                        Assert.Equal("hello world",
+                            composer.Text);
+                        Key(Key.Escape);
+                        Assert.Equal("-- NORMAL --",
+                            modeText.Text);
+                        // ciw: change inner word -> insert,
+                        // word gone
+                        Key(Key.C); Type("c");
+                        Key(Key.I); Type("i");
+                        Key(Key.W); Type("w");
+                        Assert.Equal("-- INSERT --",
+                            modeText.Text);
+                        Assert.Equal(" world",
+                            composer.Text);
+                        Key(Key.Escape);
+                        // colon opens command line
+                        Key(Key.OemSemicolon); Type(":");
+                        Assert.Contains(":", modeText.Text);
+                        Key(Key.Escape);
+                        Assert.Equal("-- NORMAL --",
+                            modeText.Text);
+                    }
+                    finally { window.Hide(); }
+                }
+                finally
+                {
+                    Environment.SetEnvironmentVariable(
+                        "LAPLAYA_EDITOR_MODE", null);
+                }
+            });
+        }
+
         private static Rect BoundsIn(FrameworkElement el,
             System.Windows.Media.Visual ancestor) =>
             el.TransformToAncestor(ancestor)
