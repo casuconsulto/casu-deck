@@ -39,6 +39,13 @@ namespace Laplaya.Wpf.Tests
                 Assert.NotNull(
                     (ListBox)window.FindName("ConvList"));
                 Assert.True(window.MinWidth >= 760);
+                // enter sends; send button opt-in only
+                // (oz dec 16 23:06 cst)
+                var sendBtn = (Button)window
+                    .FindName("SendBtn");
+                Assert.NotNull(sendBtn);
+                Assert.Equal(Visibility.Collapsed,
+                    sendBtn.Visibility);
                 // closing hides (connection survives); force
                 // teardown for the test host via Hide + GC is
                 // enough -- process exits with the suite

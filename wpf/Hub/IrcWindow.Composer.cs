@@ -27,6 +27,7 @@ namespace LaplayaWpf.Windows
         private DispatcherTimer? _caretTimer;
         private bool _caretOn = true;
         private string _caretStyle = "halfblock";
+        private double _caretGapPx = 2;
         private bool _applyingEdit;
 
         [DllImport("user32.dll")]
@@ -41,6 +42,12 @@ namespace LaplayaWpf.Windows
         {
             var cfg = _services.Config;
             _readline.SetHistoryMax(cfg.ComposerHistoryMax);
+            // enter sends; send button opt-in only
+            // (oz dec 16 23:06 cst)
+            SendBtn.Visibility = cfg.ComposerShowSendButton
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            _caretGapPx = cfg.CaretGapPx;
             ComposerPrompt.Text = cfg.ComposerPrompt;
             var font = ComposerFontFamily(cfg.ComposerFont);
             Composer.FontFamily = font;
@@ -199,7 +206,14 @@ namespace LaplayaWpf.Windows
             CaretBlock.Height = blockH;
             CaretBlock.Opacity =
                 _caretStyle == "block" ? 0.55 : 0.9;
-            Canvas.SetLeft(CaretBlock, r.X);
+            // gap off the last glyph (oz dec 16 23:07
+            // cst), clamped inside the composer
+            double caretX = r.X + _caretGapPx;
+            if (Composer.ActualWidth > 0)
+                caretX = Math.Min(caretX,
+                    Math.Max(r.X, Composer.ActualWidth -
+                        CaretBlock.Width));
+            Canvas.SetLeft(CaretBlock, caretX);
             Canvas.SetTop(CaretBlock, top);
             CaretBlock.Visibility = Visibility.Visible;
         }

@@ -1920,7 +1920,9 @@ namespace LaplayaWpf.Windows
                 return;
             }
             if (e.Key == Key.Enter &&
-                Keyboard.Modifiers != ModifierKeys.Shift)
+                ReadlineEditor.EnterSends(
+                    Keyboard.Modifiers ==
+                    ModifierKeys.Shift))
             {
                 _ = SendComposerAsync();
                 e.Handled = true;

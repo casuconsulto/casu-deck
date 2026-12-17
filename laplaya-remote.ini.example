@@ -76,6 +76,8 @@
 ; caret_blink_ms=0    ; 0 = system blink (solid when
 ;                       system/reduce-motion says so);
 ;                       >0 overrides the rate
+; caret_gap_px=2      ; gap between last glyph and
+;                       the caret block (0-24)
 ; (layout= and x=/y= are dead: ps1-era / written-never-read,
 ;  removed dec 16 2026. anchor is placement truth.)
 
@@ -279,6 +281,8 @@
 ;                         ; Mono is bundled (OFL)
 ; composer_history_max=500 ; readline history depth
 ;                         ; (session only, not persisted)
+; show_send_button=false  ; enter sends, shift+enter
+;                         ; newline; button opt-in
 
 [viz343]
 ; 343 embed visualizer. origin is yours to point at your

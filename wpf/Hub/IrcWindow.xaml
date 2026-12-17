@@ -496,8 +496,14 @@
                             </Border>
                         </Popup>
                         </Grid>
+                        <!-- enter sends (oz dec 16 23:06
+                             cst); button opt-in via
+                             [bouncer] show_send_button,
+                             collapsed = composer takes
+                             the full width -->
                         <Button x:Name="SendBtn" Grid.Column="2"
                                 Content="send" MinWidth="72"
+                                Visibility="Collapsed"
                                 VerticalAlignment="Bottom"
                                 Style="{StaticResource PrimaryButton}"
                                 Margin="8,0,0,0" Click="SendBtn_Click" />

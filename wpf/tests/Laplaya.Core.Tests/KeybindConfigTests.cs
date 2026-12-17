@@ -320,6 +320,10 @@ namespace Laplaya.Core.Tests
             Assert.Equal("https://api.casuconsulto.click/player", cfg.Api);
             Assert.True(cfg.AutolaunchDaemon);
             Assert.Equal("/base", cfg.CacheDir);
+            // enter sends, no send button; caret gap
+            // small terminal-like (oz dec 16 23:06 cst)
+            Assert.False(cfg.ComposerShowSendButton);
+            Assert.Equal(2, cfg.CaretGapPx);
         }
     }
 }

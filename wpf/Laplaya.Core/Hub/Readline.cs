@@ -414,6 +414,12 @@ namespace Laplaya.Core.Hub
             EditState s) => new ReverseSearch(this, s.Text);
 
         // caret style names (config [ui] caret_style)
+        // composer enter semantics (oz dec 16 23:06
+        // cst): enter sends, shift+enter is a newline
+        // (falls through to AcceptsReturn)
+        public static bool EnterSends(bool shiftDown) =>
+            !shiftDown;
+
         public static string NormalizeCaretStyle(string raw)
         {
             switch ((raw ?? "").Trim().ToLowerInvariant())

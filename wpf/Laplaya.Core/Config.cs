@@ -108,7 +108,15 @@ namespace Laplaya.Core
             "Share Tech Mono, Cascadia Mono, Consolas, " +
             "monospace";
         public int ComposerHistoryMax { get; set; } = 500;
+        // enter sends, shift+enter newline; the send
+        // button is opt-in (oz dec 16 23:06 cst: tiny
+        // next to the input, never used)
+        public bool ComposerShowSendButton { get; set; }
         public string CaretStyle { get; set; } = "halfblock";
+        // gap between last glyph and the custom caret
+        // block (oz dec 16 23:07 cst: caret too close
+        // to the letters); small terminal-like default
+        public double CaretGapPx { get; set; } = 2;
         // 0 = system caret blink (and no blink when the
         // system says so / reduce-motion); >0 overrides
         public int CaretBlinkMs { get; set; }
@@ -495,6 +503,9 @@ namespace Laplaya.Core
             cfg.ComposerHistoryMax = IntKnob("",
                 "bouncer", "composer_history_max", 500,
                 1, 100000);
+            cfg.ComposerShowSendButton = BoolKnob(
+                "LAPLAYA_BOUNCER_SHOW_SEND_BUTTON",
+                "bouncer", "show_send_button", false);
             var caretRaw = Raw("LAPLAYA_CARET_STYLE",
                 "ui", "caret_style");
             if (caretRaw != "")
@@ -510,6 +521,9 @@ namespace Laplaya.Core
             cfg.CaretBlinkMs = IntKnob(
                 "LAPLAYA_CARET_BLINK_MS", "ui",
                 "caret_blink_ms", 0, 0, 10000);
+            cfg.CaretGapPx = DoubleKnob(
+                "LAPLAYA_CARET_GAP_PX", "ui",
+                "caret_gap_px", 2, 0, 24);
             cfg.BouncerMaxMessages = IntKnob("", "bouncer",
                 "max_messages", 1000, 10, 100000);
             cfg.UploadImageCapMb = DoubleKnob("", "bouncer",
