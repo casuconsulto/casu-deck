@@ -159,12 +159,17 @@ namespace LaplayaWpf.Windows
                     .RunVerbAsync("config-path", 4);
                 if (code == 0 && stdout != "")
                 {
+                    // config-path verb returns json; show the
+                    // path, full object lands in status tree
+                    var cfgNode = JsonView.Sections(stdout)
+                        .Find(n => n.Key == "config");
                     await Dispatcher.InvokeAsync(() =>
-                        ConfigPathText.Text = "config: " + stdout);
+                        ConfigPathText.Text = "config: " +
+                            (cfgNode?.Value ?? stdout));
                 }
                 var status = await _services.Daemon.StatusTextAsync();
                 await Dispatcher.InvokeAsync(() =>
-                    DaemonStatusText.Text = status);
+                    ShowDaemonStatus(status));
             });
         }
 
@@ -402,7 +407,7 @@ namespace LaplayaWpf.Windows
             {
                 SetStatus("starting daemon…");
                 bool up = await _services.Daemon.EnsureRunningAsync(force: true, reason: "wpf-manual-start");
-                DaemonStatusText.Text = await _services.Daemon.StatusTextAsync();
+                ShowDaemonStatus(await _services.Daemon.StatusTextAsync());
                 SetStatus(up ? "daemon up" :
                     "daemon did not come up; check " +
                     _services.Daemon.ResolveDaemonPath() + " + daemon log");
@@ -413,7 +418,7 @@ namespace LaplayaWpf.Windows
             {
                 SetStatus("stopping daemon…");
                 bool stopped = await _services.Daemon.StopAsync();
-                DaemonStatusText.Text = await _services.Daemon.StatusTextAsync();
+                ShowDaemonStatus(await _services.Daemon.StatusTextAsync());
                 SetStatus(stopped ? "daemon stopped" : "daemon stop failed");
             });
 
@@ -422,13 +427,44 @@ namespace LaplayaWpf.Windows
             {
                 SetStatus("restarting daemon…");
                 bool up = await _services.Daemon.RestartAsync();
-                DaemonStatusText.Text = await _services.Daemon.StatusTextAsync();
+                ShowDaemonStatus(await _services.Daemon.StatusTextAsync());
                 SetStatus(up ? "daemon restarted" : "daemon restart failed");
             });
 
+        private string _daemonStatusRaw = "";
+
+        private void ShowDaemonStatus(string status)
+        {
+            _daemonStatusRaw = status;
+            DaemonStatusTree.ItemsSource = JsonView.Filter(
+                JsonView.Sections(status), DaemonSearchBox.Text);
+        }
+
+        private void DaemonSearchBox_TextChanged(
+            object sender, TextChangedEventArgs e)
+        {
+            if (_daemonStatusRaw != "")
+                DaemonStatusTree.ItemsSource = JsonView.Filter(
+                    JsonView.Sections(_daemonStatusRaw),
+                    DaemonSearchBox.Text);
+        }
+
+        private void DaemonCopyBtn_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                Clipboard.SetText(JsonView.Pretty(_daemonStatusRaw));
+                SetStatus("daemon status copied (pretty json)");
+            }
+            catch (Exception ex)
+            {
+                SetStatus("copy failed: " + ex.Message);
+            }
+        }
+
         private async void DaemonStatusBtn_Click(object sender, RoutedEventArgs e) =>
             await Guard(async () =>
-                DaemonStatusText.Text = await _services.Daemon.StatusTextAsync());
+                ShowDaemonStatus(await _services.Daemon.StatusTextAsync()));
 
         private async void DaemonHealthBtn_Click(object sender, RoutedEventArgs e) =>
             await Guard(async () =>

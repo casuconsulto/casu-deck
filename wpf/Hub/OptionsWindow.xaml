@@ -184,8 +184,42 @@
                                TextWrapping="Wrap" />
                     <TextBlock x:Name="ConfigPathText" Style="{StaticResource MutedText}"
                                TextWrapping="Wrap" Margin="0,2,0,0" />
-                    <TextBlock x:Name="DaemonStatusText" Style="{StaticResource MutedText}"
-                               TextWrapping="Wrap" Margin="0,6,0,0" />
+                    <!-- structured status viewer (oz dec 16
+                         23:09 cst): sections + counts +
+                         collapsed arrays, never raw json wall -->
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="DaemonSearchBox"
+                                 Style="{StaticResource DarkTextBox}"
+                                 ToolTip="filter status sections"
+                                 TextChanged="DaemonSearchBox_TextChanged" />
+                        <Button Grid.Column="1" Content="copy"
+                                Margin="6,0,0,0"
+                                Style="{StaticResource ChipButton}"
+                                Click="DaemonCopyBtn_Click" />
+                    </Grid>
+                    <TreeView x:Name="DaemonStatusTree"
+                              Margin="0,6,0,0" MaxHeight="320"
+                              Background="Transparent"
+                              BorderThickness="0">
+                        <TreeView.ItemTemplate>
+                            <HierarchicalDataTemplate
+                                ItemsSource="{Binding Children}">
+                                <TextBlock Text="{Binding Label}"
+                                           Style="{StaticResource MutedText}"
+                                           TextWrapping="Wrap" />
+                            </HierarchicalDataTemplate>
+                        </TreeView.ItemTemplate>
+                        <TreeView.ItemContainerStyle>
+                            <Style TargetType="TreeViewItem">
+                                <Setter Property="IsExpanded"
+                                        Value="{Binding StartExpanded}" />
+                            </Style>
+                        </TreeView.ItemContainerStyle>
+                    </TreeView>
                     <WrapPanel Margin="0,8,0,0">
                         <Button Content="start" Margin="0,0,6,6"
                                 Style="{StaticResource ChipButton}"

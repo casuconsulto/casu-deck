@@ -21,7 +21,15 @@ namespace Laplaya.Core
         public string Level { get; set; } = "info"; // info|warn|error|boot
         public bool IsBootMarker => Level == "boot";
 
+        // long json payloads summarize to shape+counts in
+        // the tail (oz dec 16 23:09 cst raw wall); copy
+        // still carries Raw via CopyText.
         public string Display =>
+            (At?.ToLocalTime().ToString("HH:mm:ss") ?? "--:--:--") +
+            " [" + Source + "] " +
+            (Text.Length > 200 ? JsonView.Summarize(Text) : Text);
+
+        public string CopyText =>
             (At?.ToLocalTime().ToString("HH:mm:ss") ?? "--:--:--") +
             " [" + Source + "] " + Text;
     }

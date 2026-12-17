@@ -240,14 +240,14 @@ namespace LaplayaWpf.Windows
         }
 
         private void CopyVisibleBtn_Click(object sender, RoutedEventArgs e) =>
-            Copy(string.Join("\n", _visible.Select(l => l.Display)),
+            Copy(string.Join("\n", _visible.Select(l => l.CopyText)),
                 _visible.Count + " visible lines copied");
 
         private void CopySelectedBtn_Click(object sender, RoutedEventArgs e)
         {
             var sel = LogList.SelectedItems.Cast<LogLine>()
                 .OrderBy(l => _visible.IndexOf(l)).ToList();
-            Copy(string.Join("\n", sel.Select(l => l.Display)),
+            Copy(string.Join("\n", sel.Select(l => l.CopyText)),
                 sel.Count + " selected lines copied");
         }
 
