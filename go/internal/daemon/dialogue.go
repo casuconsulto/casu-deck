@@ -116,7 +116,8 @@ var playbackCmds = map[string]bool{
 	"next": true, "prev": true, "seek": true, "volume": true,
 	"mute": true, "shuffle": true, "repeat": true,
 	"play-track": true, "queue": true, "queue-add": true,
-	"queue-remove": true, "queue-clear": true, "queue-move": true, "queue-sort": true,
+	"queue-remove": true, "queue-remove-many": true,
+	"queue-clear": true, "queue-move": true, "queue-sort": true,
 	"queue-play": true, "play-index": true, "queue-build": true,
 	"playlist-load": true, "playlist-save": true, "m3u-load": true,
 	"eq": true, "crossfade": true, "library-refresh": true,
@@ -452,6 +453,11 @@ func (rt *runtime) describeCmd(c Cmd, a map[string]any) string {
 			return fmt.Sprintf("remove %q by %s from the queue (index %d)", t.Title, t.Artist, int(i))
 		}
 		return "remove a track from the queue"
+	case "queue-remove-many":
+		if raw, ok := a["indices"].([]any); ok {
+			return fmt.Sprintf("remove %d tracks from the queue", len(raw))
+		}
+		return "remove tracks from the queue"
 	case "queue-clear":
 		return "clear the queue"
 	case "queue-move":

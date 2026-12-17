@@ -69,7 +69,7 @@ func TestSystemPlaylists(t *testing.T) {
 		"sys:all": 8, "sys:suno": 2, "sys:suno-legacy": 1,
 		"sys:suno-published": 1, "sys:yung-innanet": 1, "sys:stems": 1,
 		"sys:sc:0xdade": 2, "sys:sc:morbid": 1,
-		"sys:sc-others": 3,
+		"sys:sc-others":    3,
 		"sys:artist:vap0r": 1,
 	}
 	// dedupe (oz dec 16): identical track sets list once --
@@ -239,5 +239,43 @@ func TestQueueSortPreservesCurrent(t *testing.T) {
 		!st.playing {
 		t.Fatalf("current not preserved: index=%d playing=%v",
 			st.index, st.playing)
+	}
+}
+
+// oz dec 17 2026 14:05 cst: shift/ctrl multi-select,
+// delete removes; current playing track protected.
+func TestRemoveQueueIndices(t *testing.T) {
+	q := []player.Track{{ID: "1"}, {ID: "2"}, {ID: "3"},
+		{ID: "4"}, {ID: "5"}}
+	// sweep over playing current (index 2): kept, index
+	// follows it to its new slot.
+	out, idx, removed, kept := removeQueueIndices(
+		q, 2, true, []int{0, 1, 2, 4, 4, 99})
+	if removed != 3 || !kept || idx != 0 ||
+		len(out) != 2 || out[0].ID != "3" || out[1].ID != "4" {
+		t.Fatalf("playing sweep: out=%v idx=%d removed=%d kept=%v",
+			out, idx, removed, kept)
+	}
+	// paused current removable; index lands on slid-in.
+	out, idx, removed, kept = removeQueueIndices(
+		q, 2, false, []int{2, 3})
+	if removed != 2 || kept || idx != 2 ||
+		len(out) != 3 || out[2].ID != "5" {
+		t.Fatalf("paused current: out=%v idx=%d removed=%d kept=%v",
+			out, idx, removed, kept)
+	}
+	// remove all but current while playing.
+	out, idx, removed, kept = removeQueueIndices(
+		q, 4, true, []int{0, 1, 2, 3, 4})
+	if removed != 4 || !kept || idx != 0 ||
+		len(out) != 1 || out[0].ID != "5" {
+		t.Fatalf("keep only current: out=%v idx=%d removed=%d",
+			out, idx, removed)
+	}
+	// no current: index stays -1.
+	out, idx, removed, _ = removeQueueIndices(
+		q, -1, false, []int{0})
+	if idx != -1 || removed != 1 || len(out) != 4 {
+		t.Fatalf("no current: idx=%d removed=%d", idx, removed)
 	}
 }

@@ -73,6 +73,17 @@ namespace Laplaya.Core
         public static JsonObject QueueIndexArgs(int index) =>
             new JsonObject { ["index"] = index };
 
+        // bulk remove (oz dec 17 2026 14:05 cst multi-select
+        // delete): one atomic verb, daemon protects the
+        // currently playing index server-side too.
+        public static JsonObject QueueRemoveManyArgs(
+            System.Collections.Generic.IEnumerable<int> indices)
+        {
+            var arr = new JsonArray();
+            foreach (var i in indices) arr.Add(i);
+            return new JsonObject { ["indices"] = arr };
+        }
+
         public static JsonObject QueueMoveArgs(int from, int to) =>
             new JsonObject { ["from"] = from, ["to"] = to };
 

@@ -142,7 +142,7 @@ namespace Laplaya.Core
             ("ctrl+enter", "queue selected last (in search)"),
             ("up / down", "pick result (in search)"),
             ("esc", "close search / popup"),
-            ("enter / del", "play / remove selected (in queue)"),
+            ("enter / del", "play / remove selected (in queue; shift/ctrl click multi-select)"),
             ("y / n / o", "yes / no / other (in mcp card, not typing)"),
             ("ctrl+enter", "submit mcp card"),
             ("esc", "snooze mcp card (returns in ~30s if still pending)"),

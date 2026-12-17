@@ -1742,3 +1742,15 @@ temp); update staging dirs 120-143 all kept.
   data.json `created_at` (present on part of the
   library today); `playcount` reads `play_count` when
   the payload carries it (absent = 0, title tiebreak).
+### queue multi-select delete (oz dec 17 2026 14:05 cst)
+
+queue list is extended-selection: shift-click range,
+ctrl-click toggle. delete key, context menu ("remove N
+selected"), and the remove button all issue one atomic
+`queue-remove-many {indices}`. the currently playing
+track is protected deck- and daemon-side (kept, status
+says so); a paused current track is removable and the
+index lands on the slid-in track without autoplaying.
+selection survives filter edits and status rebuilds.
+right-click inside a multi-selection keeps it;
+right-click elsewhere selects just that row.

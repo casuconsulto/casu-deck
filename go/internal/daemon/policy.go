@@ -105,8 +105,9 @@ func approvalClasses(cmd string) []string {
 	case "play", "pause", "toggle", "stop", "next", "prev",
 		"seek", "volume", "mute", "shuffle", "repeat":
 		return []string{"player.transport", "player.playback", "player"}
-	case "queue", "queue-add", "queue-remove", "queue-clear",
-		"queue-move", "queue-play", "play-index", "queue-build", "queue-sort",
+	case "queue", "queue-add", "queue-remove", "queue-remove-many",
+		"queue-clear", "queue-move", "queue-play", "play-index",
+		"queue-build", "queue-sort",
 		"play-track":
 		return []string{"player.queue", "player.playback", "player"}
 	case "playlist-load", "playlist-save", "m3u-load":

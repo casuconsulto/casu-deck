@@ -510,9 +510,25 @@ namespace LaplayaWpf
                 ? _queueRows.FindAll(r => QueueFilter.Matches(
                     r.Title, r.Artist, query))
                 : _queueRows;
+            // multi-selection survives filter + status
+            // rebuilds (rows are new objects, Index is the
+            // identity); fall back to the single requested
+            // row when nothing was selected.
+            var keep = new HashSet<int>();
+            foreach (var item in QueueList.SelectedItems)
+                if (item is QueueRow r) keep.Add(r.Index);
             QueueList.ItemsSource = visible;
-            var sel = visible.Find(r => r.Index == selectIndex);
-            QueueList.SelectedItem = sel;
+            QueueList.SelectedItems.Clear();
+            foreach (var r in visible)
+                if (keep.Contains(r.Index))
+                    QueueList.SelectedItems.Add(r);
+            if (QueueList.SelectedItems.Count == 0)
+            {
+                var sel = visible.Find(
+                    r => r.Index == selectIndex);
+                QueueList.SelectedItem = sel;
+            }
+            UpdateQueueRemoveLabel();
             if (_queueStatus != null)
                 UpdateQueueCountText(_queueStatus);
             if (filtering && visible.Count == 0)
@@ -618,15 +634,75 @@ namespace LaplayaWpf
         private async void QueuePlayBtn_Click(object sender,
             RoutedEventArgs e) =>
             await QueueGuard(QueuePlayRowAsync);
-        private async void QueueRemoveBtn_Click(object sender,
-            RoutedEventArgs e) => await QueueGuard(async () =>
+        // multi-select delete (oz dec 17 2026 14:05 cst):
+        // shift/ctrl selection, delete key, context menu
+        // and the remove button all land here. one atomic
+        // queue-remove-many; current playing track kept.
+        private async Task QueueRemoveSelectedAsync()
+        {
+            var indices = new List<int>();
+            foreach (var item in QueueList.SelectedItems)
+                if (item is QueueRow r) indices.Add(r.Index);
+            if (indices.Count == 0) return;
+            var status = _queueStatus;
+            var plan = QueueSelection.Decide(indices,
+                status?.Index ?? -1,
+                status?.IsPlaying ?? false);
+            if (plan.Remove.Count == 0)
             {
-                var row = SelectedQueueRow;
-                if (row == null) return;
-                await QueueSendAsync("queue-remove",
-                    Protocol.QueueIndexArgs(row.Index),
-                    "removed " + row.Title);
-            });
+                QueueStatusText.Text =
+                    "kept current playing track -- " +
+                    "pause it to remove it";
+                return;
+            }
+            await QueueSendAsync("queue-remove-many",
+                Protocol.QueueRemoveManyArgs(plan.Remove),
+                QueueSelection.RemovedMessage(
+                    plan.Remove.Count,
+                    plan.KeptCurrentPlaying));
+        }
+        private async void QueueRemoveBtn_Click(object sender,
+            RoutedEventArgs e) =>
+            await QueueGuard(QueueRemoveSelectedAsync);
+        private async void QueueList_KeyDown(object sender,
+            KeyEventArgs e)
+        {
+            if (e.Key != Key.Delete) return;
+            e.Handled = true;
+            await QueueGuard(QueueRemoveSelectedAsync);
+        }
+        private void QueueList_SelectionChanged(object sender,
+            SelectionChangedEventArgs e) =>
+            UpdateQueueRemoveLabel();
+        private void UpdateQueueRemoveLabel()
+        {
+            int n = QueueList.SelectedItems.Count;
+            QueueRemoveBtn.Content = n <= 1
+                ? "remove" : "remove " + n;
+        }
+        private void QueueContextMenu_Opened(object sender,
+            RoutedEventArgs e)
+        {
+            QueueMenuRemove.Header =
+                QueueSelection.RemoveLabel(
+                    QueueList.SelectedItems.Count);
+        }
+        // right-click on an unselected row selects just it
+        // (standard list behavior); right-click inside an
+        // existing multi-selection keeps the selection so
+        // "remove N selected" acts on all of it.
+        private void QueueList_PreviewMouseRightButtonDown(
+            object sender, MouseButtonEventArgs e)
+        {
+            var hit = e.OriginalSource as DependencyObject;
+            while (hit != null && !(hit is ListBoxItem))
+                hit = VisualTreeHelper.GetParent(hit);
+            if (hit is ListBoxItem item && !item.IsSelected)
+            {
+                QueueList.SelectedItems.Clear();
+                item.IsSelected = true;
+            }
+        }
         private async void QueueMoveUpBtn_Click(object sender,
             RoutedEventArgs e) => await QueueGuard(() =>
                 QueueMoveAsync(-1));

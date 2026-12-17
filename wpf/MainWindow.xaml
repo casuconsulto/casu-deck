@@ -200,13 +200,30 @@
                             Style="{StaticResource ChipButton}"
                             Click="QueueFilterClearBtn_Click" />
                 </Grid>
+                <!-- extended selection (oz dec 17 2026 14:05
+                     cst): shift range / ctrl toggle, delete
+                     removes selected, right-click menu too -->
                 <ListBox x:Name="QueueList" Grid.Row="2" Margin="0,8,0,0"
                          Style="{StaticResource DarkListBox}"
+                         SelectionMode="Extended"
                          VirtualizingPanel.IsVirtualizing="True"
                          VirtualizingPanel.VirtualizationMode="Recycling"
                          ScrollViewer.CanContentScroll="True"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         KeyDown="QueueList_KeyDown"
+                         PreviewMouseRightButtonDown="QueueList_PreviewMouseRightButtonDown"
+                         SelectionChanged="QueueList_SelectionChanged"
                          MouseDoubleClick="QueueList_MouseDoubleClick">
+                    <ListBox.ContextMenu>
+                        <ContextMenu Opened="QueueContextMenu_Opened">
+                            <MenuItem x:Name="QueueMenuPlay"
+                                      Header="play selected"
+                                      Click="QueuePlayBtn_Click" />
+                            <MenuItem x:Name="QueueMenuRemove"
+                                      Header="remove selected"
+                                      Click="QueueRemoveBtn_Click" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem"
                                BasedOn="{StaticResource DarkListBoxItem}">
@@ -250,7 +267,9 @@
                 <WrapPanel Grid.Row="3" Margin="0,8,0,0">
                     <Button Content="play selected" Margin="0,0,6,6"
                             Style="{StaticResource PrimaryButton}" Click="QueuePlayBtn_Click" />
-                    <Button Content="remove" Margin="0,0,6,6"
+                    <Button x:Name="QueueRemoveBtn" Content="remove"
+                            Margin="0,0,6,6"
+                            ToolTip="remove selected (shift/ctrl click for multiple, del)"
                             Style="{StaticResource ChipButton}" Click="QueueRemoveBtn_Click" />
                     <Button Content="move up" Margin="0,0,6,6"
                             Style="{StaticResource ChipButton}" Click="QueueMoveUpBtn_Click" />

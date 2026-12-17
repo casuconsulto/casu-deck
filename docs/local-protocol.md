@@ -27,6 +27,7 @@ request: `{"cmd": "<verb>", "args": { ... }}`
 | queue / queue-add | `{"track_id": id, "next": bool}` | append or insert-next |
 | queue-list | | response: queue[]/index/total/name/message |
 | queue-remove | `{"index": n}` | removing current plays the track that slides in |
+| queue-remove-many | `{"indices": [n, ...]}` | atomic bulk remove (multi-select delete); current playing index protected (`kept_current`), paused current removable, index lands on slid-in track without autoplaying |
 | queue-clear | `{"keep_current": bool}` (default true) | |
 | queue-move | `{"from": n, "to": n}` | index stays glued to playing track |
 | queue-play / play-index | `{"index": n}` | |

@@ -335,6 +335,63 @@ func (rt *runtime) handlePlaylistEvent(ev event) {
 	}
 }
 
+// removeQueueIndices: bulk remove for multi-select delete
+// (oz dec 17 2026 14:05 cst). the currently playing index
+// is protected -- a selection sweeping over it keeps it
+// (keptCurrent) so playback never dies from a bulk delete;
+// a paused/stopped current is removable and the index
+// lands on the track that slid in, without autoplaying.
+// out-of-range/duplicate indices are ignored, never fatal.
+func removeQueueIndices(queue []player.Track, index int,
+	playing bool, indices []int) (out []player.Track,
+	newIndex, removed int, keptCurrent bool) {
+	drop := map[int]bool{}
+	for _, i := range indices {
+		if i < 0 || i >= len(queue) || drop[i] {
+			continue
+		}
+		if playing && i == index {
+			keptCurrent = true
+			continue
+		}
+		drop[i] = true
+	}
+	out = make([]player.Track, 0, len(queue)-len(drop))
+	newIndex = -1
+	for i, tr := range queue {
+		if drop[i] {
+			removed++
+			continue
+		}
+		if i == index {
+			newIndex = len(out)
+		}
+		out = append(out, tr)
+	}
+	if newIndex < 0 && index >= 0 && len(out) > 0 {
+		// current removed (paused): land where it was,
+		// clamped to the new tail.
+		newIndex = index - removedBefore(drop, index)
+		if newIndex >= len(out) {
+			newIndex = len(out) - 1
+		}
+		if newIndex < 0 {
+			newIndex = 0
+		}
+	}
+	return out, newIndex, removed, keptCurrent
+}
+
+func removedBefore(drop map[int]bool, index int) int {
+	n := 0
+	for i := range drop {
+		if i < index {
+			n++
+		}
+	}
+	return n
+}
+
 // applyQueue handles queue/playlist verbs; returns response
 // payload (nil = plain ok) and whether the verb was handled.
 func (rt *runtime) applyQueue(c Cmd, a map[string]any) (map[string]any, bool) {
@@ -394,6 +451,34 @@ func (rt *runtime) applyQueue(c Cmd, a map[string]any) (map[string]any, bool) {
 		}
 		rt.setMessage("removed from queue: " + removed.Title)
 		return rt.queueSnapshot(), true
+	case "queue-remove-many":
+		raw, _ := a["indices"].([]any)
+		indices := make([]int, 0, len(raw))
+		for _, v := range raw {
+			if f, ok := v.(float64); ok {
+				indices = append(indices, int(f))
+			}
+		}
+		var removed int
+		var keptCurrent bool
+		st.queue, st.index, removed, keptCurrent =
+			removeQueueIndices(st.queue, st.index,
+				st.playing && !st.stopped, indices)
+		if len(st.queue) == 0 {
+			st.index = -1
+			st.playing, st.stopped = false, true
+			rt.mixer.SetPlaying(false)
+		}
+		msg := fmt.Sprintf("removed %d track(s) from queue",
+			removed)
+		if keptCurrent {
+			msg += " (kept current playing track)"
+		}
+		rt.setMessage(msg)
+		snap := rt.queueSnapshot()
+		snap["removed"] = removed
+		snap["kept_current"] = keptCurrent
+		return snap, true
 	case "queue-clear":
 		if boolean("keep_current", true) && st.current() != nil {
 			cur := *st.current()
