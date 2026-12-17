@@ -119,6 +119,12 @@
 
 [player]
 ; autolaunch=1        ; start the daemon with the bar
+; mode=direct         ; (written) direct = local queue, instant
+;                       ; skip. stream = station controller:
+;                       ; skip sends a queue intent to the
+;                       ; server (announce + crossfade), display
+;                       ; follows radio.json. bar stream chip
+;                       ; flips it; default direct.
 
 [keybinds]
 ; key overrides, human format, e.g. next=ctrl+win+kp6.

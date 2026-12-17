@@ -59,6 +59,14 @@ namespace Laplaya.Core
         public static JsonObject PlayTrackArgs(string trackId) =>
             new JsonObject { ["track_id"] = trackId ?? "" };
 
+        // station-mode {mode}: stream = station controller
+        // (skip = queue intent), direct = local instant skip.
+        public static JsonObject StationModeArgs(string mode) =>
+            new JsonObject
+            {
+                ["mode"] = mode == "stream" ? "stream" : "direct",
+            };
+
         public static JsonObject QueueArgs(string trackId, bool next) =>
             new JsonObject { ["track_id"] = trackId ?? "", ["next"] = next };
 

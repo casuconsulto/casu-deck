@@ -60,6 +60,12 @@ namespace Laplaya.Core
         public bool Buffering { get; set; }
         public double BufferedSecs { get; set; }
         public string StreamKind { get; set; } = "";
+        // station announcer contract (dec 17 2026): mode
+        // stream|direct (older daemons: "" = direct); station
+        // is the daemon's radio.json advertisement (phase/
+        // label/current/next), null until first poll.
+        public string Mode { get; set; } = "";
+        public Player.StationSnapshot? Station { get; set; }
         public string Message { get; set; } = "";
         // monotonic daemon counters (dec 14 flicker audit):
         // status_seq per write, queue_version per queue change.
@@ -149,6 +155,7 @@ namespace Laplaya.Core
                     Buffering = GetBool(r, "buffering"),
                     BufferedSecs = GetDouble(r, "buffered_secs"),
                     StreamKind = GetString(r, "stream_kind"),
+                    Mode = GetString(r, "mode"),
                     Message = GetString(r, "message"),
                     StatusSeq = (long)GetDouble(r, "status_seq"),
                     QueueVersion = (long)GetDouble(r, "queue_version"),
@@ -183,6 +190,32 @@ namespace Laplaya.Core
                     foreach (var c in cats.EnumerateArray())
                         if (c.ValueKind == JsonValueKind.String)
                             s.SupportedCatalogs.Add(c.GetString() ?? "");
+                }
+                if (r.TryGetProperty("station", out var stn) &&
+                    stn.ValueKind == JsonValueKind.Object)
+                {
+                    var station = new Player.StationSnapshot
+                    {
+                        Phase = GetString(stn, "phase"),
+                        Label = GetString(stn, "label"),
+                        PendingAction =
+                            GetString(stn, "pending_action"),
+                        Error = GetString(stn, "error"),
+                    };
+                    if (stn.TryGetProperty("current", out var cur) &&
+                        cur.ValueKind == JsonValueKind.Object)
+                    {
+                        station.CurrentTitle = GetString(cur, "title");
+                        station.CurrentArtist =
+                            GetString(cur, "artist");
+                    }
+                    if (stn.TryGetProperty("next", out var nxt) &&
+                        nxt.ValueKind == JsonValueKind.Object)
+                    {
+                        station.NextTitle = GetString(nxt, "title");
+                        station.NextArtist = GetString(nxt, "artist");
+                    }
+                    s.Station = station;
                 }
                 if (s.Repeat != "all" && s.Repeat != "one") s.Repeat = "off";
                 return s;

@@ -288,6 +288,14 @@ type state struct {
 	holderConfigHash   string
 	holderRole         string
 	holderProcessSplit bool
+	// station announcer contract (station.go): mode
+	// stream|direct ("" = direct, pre-station state), last
+	// radio.json advertisement, poll/intent single-flight.
+	mode            string
+	station         *stationState
+	stationPolling  bool
+	stationSending  bool
+	stationPolledAt time.Time
 }
 
 func (st *state) current() *player.Track {
@@ -352,10 +360,32 @@ func statusSnapshot(cfg *config.Config, st *state) map[string]any {
 	if t != nil {
 		title, artist, id = t.Title, t.Artist, t.ID
 	}
+	// stream mode (station.go): now-playing display mirrors the
+	// station's advertised current -- it flips only on the
+	// switch-complete advertisement, never on a local skip.
+	mode := st.mode
+	if mode != "stream" {
+		mode = "direct"
+	}
+	position, duration, isPlaying := st.position, st.duration, st.playing
+	if mode == "stream" && st.station != nil && st.station.Current != nil {
+		cur := st.station.Current
+		title, artist, id = cur.Title, cur.Artist, cur.ID
+		position, duration = cur.Position, cur.Duration
+		isPlaying = cur.IsPlaying ||
+			st.station.Phase == "announcing" ||
+			st.station.Phase == "crossfading"
+	}
 	// explicit playback state so clients can tell a sticky paused
 	// track from stopped/empty instead of guessing from title.
 	playState := "empty"
 	switch {
+	case mode == "stream" && title != "" && isPlaying:
+		playState = "playing"
+	case mode == "stream" && title != "":
+		playState = "paused"
+	case mode == "stream":
+		playState = "empty"
 	case t != nil && st.playing:
 		playState = "playing"
 	case t != nil && st.stopped:
@@ -380,10 +410,14 @@ func statusSnapshot(cfg *config.Config, st *state) map[string]any {
 	status := map[string]any{
 		"ok": true, "daemon": true, "engine": "go",
 		"title": title, "artist": artist, "track_id": id,
-		"is_playing": st.playing, "state": playState, "stale": false,
-		"position": math.Round(st.position*10) / 10,
-		"duration": math.Round(st.duration*10) / 10,
-		"volume":   st.volume, "muted": st.muted,
+		"is_playing": isPlaying, "state": playState, "stale": false,
+		"position": math.Round(position*10) / 10,
+		"duration": math.Round(duration*10) / 10,
+		// station announcer contract (station.go): mode always,
+		// station advertisement when polled (phase/label/current/
+		// next) so wpf renders announcing/crossfading honestly.
+		"mode": mode, "station": stationSnapshot(st),
+		"volume": st.volume, "muted": st.muted,
 		"shuffle": st.shuffle, "repeat": st.repeat,
 		"queue_position": st.index + 1, "queue_total": len(st.queue),
 		"queue": q, "index": st.index,
@@ -582,6 +616,7 @@ type event struct {
 	title      string
 	ids        []string       // playlist track ids
 	bus        map[string]any // card bus event (bus.go)
+	station    map[string]any // radio.json advertisement (station.go)
 	shuffle    bool
 	play       bool
 	append     bool // playlist-load: queue instead of replace
@@ -624,6 +659,11 @@ type runtime struct {
 	holder *holderSeam
 	// shell watchdog supervision state (watchdog.go).
 	watchdog shellWatchdog
+	// stationPoster/stationFetcher, when set, replace the
+	// radio/queue POST + radio.json GET (tests capture intents
+	// without a server; station.go).
+	stationPoster  func(body map[string]any) (int, map[string]any, error)
+	stationFetcher func() (int, map[string]any, error)
 }
 
 func (rt *runtime) publishSnap() {
@@ -659,6 +699,9 @@ func (rt *runtime) requestLibrary() {
 // stall the loop or stack up heartbeats.
 func (rt *runtime) requestHeartbeat() {
 	st, cfg := rt.st, rt.cfg
+	if rt.streamMode() {
+		return // station owns /now in stream mode (station.go)
+	}
 	t := st.current()
 	if t == nil || cfg.Token == "" || st.heartbeatPending ||
 		st.authState == "expired" {
@@ -676,6 +719,24 @@ func (rt *runtime) requestHeartbeat() {
 		"device_class": cfg.SessionClass, "label": cfg.SessionLabel,
 		"queue_position": st.index + 1, "queue_total": len(st.queue),
 		"shuffle": st.shuffle, "repeat": st.repeat,
+	}
+	// next_track_id (dec 17 2026): what a skip/crossfade will
+	// take, so the station can pre-generate the dj announce and
+	// resolve action:"next" intents. repeat-one announces
+	// nothing; shuffle's next is a coin flip, so omit it rather
+	// than advertise a track the crossfade won't take.
+	if st.repeat != "one" && !st.shuffle && st.index >= 0 {
+		n := -1
+		if st.index+1 < len(st.queue) {
+			n = st.index + 1
+		} else if st.repeat == "all" && len(st.queue) > 1 {
+			n = 0
+		}
+		if n >= 0 && st.queue[n].ID != t.ID {
+			body["next_track_id"] = st.queue[n].ID
+			body["next_title"] = st.queue[n].Title
+			body["next_artist"] = st.queue[n].Artist
+		}
 	}
 	rt.guard("heartbeat", func() {
 		status, _, err := apiCall(snap, apiTimeoutFor(snap), "POST", "/api/player/now", body)
@@ -985,10 +1046,30 @@ func Run(cfg *config.Config) (code int) {
 	st.xfadeOn = cfg.CrossfadeOn
 	st.xfadeSecs = cfg.CrossfadeSecsEffective()
 
+	// player mode (station.go): [player] mode persisted by
+	// station-mode verb; stream boots as station controller --
+	// restore still loads the local queue, but nothing resumes
+	// locally and the first radio.json poll goes out at once.
+	if cfg.IniValue("player", "mode") == "stream" {
+		st.mode = "stream"
+	} else {
+		st.mode = "direct"
+	}
+
 	// 4b. restore last playback state (restore.go): after
 	// library cache + mixer exist, before poll commands can
 	// race it. playing music resumes where it left off.
 	rt.restorePlayback()
+	if rt.streamMode() {
+		st.loadGen++
+		st.loading, st.buffering, st.fading = false, false, false
+		st.playing, st.stopped = false, true
+		rt.mixer.StopDeck(0)
+		rt.mixer.StopDeck(1)
+		rt.mixer.SetPlaying(false)
+		Log(cfg, "stream mode at boot: station controller, local decks stopped")
+		rt.requestStation()
+	}
 
 	// 5. command poll goroutine (backoff inside).
 	rt.guard("poll", rt.pollLoop)
@@ -1047,13 +1128,17 @@ func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *ti
 	rt.expireDialogues(now)  // approval/dialogue cards past deadline
 	rt.expireViews(now)      // agent views past ttl
 	rt.expireHubActions(now) // approved hub actions wpf never claimed
+	if rt.streamMode() &&
+		now.Sub(st.stationPolledAt) >= time.Second {
+		rt.requestStation() // radio.json advertisement, ~1s
+	}
 	st.buffering = rt.mixer.Buffering(st.activeDeck)
 	st.bufferedSecs = rt.mixer.BufferedSecs(st.activeDeck)
 	if err := rt.mixer.TakeSeekError(st.activeDeck); err != nil {
 		Log(cfg, "seek failed, resuming stream: "+err.Error())
 		rt.setMessage("seek failed: " + err.Error())
 	}
-	if st.playing && !st.loading && !st.buffering {
+	if st.playing && !st.loading && !st.buffering && !rt.streamMode() {
 		st.position += dt
 		st.listened += dt
 		if !st.counted && st.listened >= 30 {
@@ -1197,7 +1282,8 @@ func (rt *runtime) handleEvent(ev event) {
 			Log(cfg, fmt.Sprintf("startup: audio ready in %s", ev.dur.Round(time.Millisecond)))
 			// track streaming into placeholder deck: reopen the
 			// stream into the real one at the same position
-			if st.index >= 0 && !st.loading && st.current() != nil {
+			if st.index >= 0 && !st.loading && st.current() != nil &&
+				!rt.streamMode() {
 				rt.playIndexAt(st.index, st.position, true)
 			}
 		}
@@ -1205,6 +1291,10 @@ func (rt *runtime) handleEvent(ev event) {
 		rt.finishMedia(ev)
 	case "playlist", "playlist-save":
 		rt.handlePlaylistEvent(ev)
+	case "station":
+		rt.handleStationEvent(ev)
+	case "station-intent":
+		rt.handleStationIntentEvent(ev)
 	}
 	writeStatus(cfg, st)
 }
@@ -1379,7 +1469,24 @@ func (rt *runtime) applyExec(c Cmd) (bool, map[string]any) {
 	}
 	num := func(k string) (float64, bool) { v, ok := a[k].(float64); return v, ok }
 	boolean := func(k string) (bool, bool) { v, ok := a[k].(bool); return v, ok }
+	// stream mode: transport verbs become station queue intents,
+	// never realtime local skips (station.go). direct mode and
+	// origin "station" fall through to the local verbs below.
+	if resp, handled := rt.stationIntercept(c, a); handled {
+		writeStatus(cfg, st)
+		return false, resp
+	}
 	switch c.Cmd {
+	case "station-mode":
+		mode, _ := a["mode"].(string)
+		rt.setStationMode(mode)
+	case "play-playlist", "playlist":
+		// owed desktop half of tcpbot :music playlist start
+		// (station.go playPlaylistCmd); stream mode refused
+		// above, direct loads + plays like playlist-load.
+		resp := rt.playPlaylistCmd(a)
+		writeStatus(cfg, st)
+		return false, resp
 	case "status":
 		// canonical status read (socket, not the contested
 		// file). no writeStatus: polls must not churn seq.

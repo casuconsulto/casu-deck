@@ -38,6 +38,8 @@ request: `{"cmd": "<verb>", "args": { ... }}`
 | eq | eqV2 state object | live biquad chain, persisted |
 | analysis | `{"bands": n, "scope_points": n}` optional | visualizer frame, response below; local only, mcp refused |
 | crossfade | `{"on": bool, "secs": 0-12}` | persisted |
+| station-mode | `{"mode": "stream\|direct"}` | persisted `[player] mode`. stream = station controller (below); direct = local queue, instant skip (default) |
+| play-playlist / playlist | `{"playlist_id": id, "title"\|"name": s, "shuffle": bool}` | remote playlist start (tcpbot `:music playlist start`): sys: ids local, else `GET /player/playlist?id=`; replace queue, play. stream mode refuses (station's queue is the server's) |
 | set-token | `{"token": "..."}` | live auth update/clear, persisted, no restart |
 | reload-config | | re-read ini api base/token + [approval] gate |
 | dialogue-list | | response: pending_dialogues[] (approval cards + dialogues, oldest first) |
@@ -206,6 +208,20 @@ plus streaming fields buffering/buffered_secs/stream_kind
 position frozen). playback is http streaming with range-restart
 seek, nothing downloaded by default ([audio] stream_cache=1
 opts into a background cache).
+station mode (oz dec 17 2026 00:51 cst; contract: player
+docs/radio-stream.md "station announcer contract"): status
+carries `mode` (stream|direct) and `station` {phase, label,
+current, next, pending_action, switch_id, error} from the
+daemon's ~1s `GET /player/radio.json` poll (404/501 degrades to
+`/now`). in stream mode title/artist/track_id/position mirror
+the station's advertised current and flip only on the
+switch-complete advertisement; next/prev/play-track/queue-play
+POST a queue intent to `/player/radio/queue` instead of skipping
+locally (never a local fallback, even on intent failure);
+play/pause/toggle/seek/stop and queue loads refuse with a
+message; local decks stop and heartbeat/play-count suppress
+(the station owns `/now`). origin `station` commands execute
+locally (the server's switch-complete instruction).
 message is user-facing feedback (next at end of queue, queue
 loaded, playlist saved) -- clients flash it on change. next/prev
 at the ends never silently replay: they set message instead

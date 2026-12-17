@@ -736,6 +736,9 @@ namespace Laplaya.Core.Hub
             ("audio", "eq_json",
                 "written parametric eq state; edited in " +
                 "the eq window"),
+            ("player", "mode",
+                "written direct/stream station mode; " +
+                "flipped by the bar stream chip"),
             ("bouncer", "session",
                 "written passcode session"),
             ("bouncer", "session_exp",

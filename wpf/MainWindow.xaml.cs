@@ -427,6 +427,27 @@ namespace LaplayaWpf
                         ShortcutTooltip.Apply(RepeatToggle,
                             "repeat " + s.Repeat, "repeat", _binds);
                     }
+                    // station mode chip (dec 17 2026): stream =
+                    // station controller, skip is a queue intent;
+                    // direct = local instant skip. daemon status
+                    // is truth; click sends station-mode verb.
+                    StationToggle.IsChecked =
+                        Laplaya.Core.Player.StationDisplay
+                            .IsStream(s.Mode);
+                    StationToggle.Content =
+                        Laplaya.Core.Player.StationDisplay
+                            .ChipText(s.Mode);
+                    StationToggle.ToolTip =
+                        Laplaya.Core.Player.StationDisplay
+                            .ChipTooltip(s.Mode);
+                    NextBtn.ToolTip =
+                        Laplaya.Core.Player.StationDisplay
+                            .NextTooltip(s.Mode);
+                    PrevBtn.ToolTip =
+                        Laplaya.Core.Player.StationDisplay
+                            .PrevTooltip(s.Mode);
+                    NextBtn.IsEnabled = !(s.Station?.Switching ?? false);
+                    PrevBtn.IsEnabled = NextBtn.IsEnabled;
                 }
             }
             finally { _suppressVolumeEvents = false; }
@@ -450,6 +471,22 @@ namespace LaplayaWpf
             if (!_daemonOnline)
             {
                 SubtitleText.Text = "daemon offline -- options / tray to start";
+                return;
+            }
+            // stream mode: subtitle is the station phase readout
+            // (announcing/crossfading + next), even off-air.
+            var stationLine = s == null ? "" :
+                Laplaya.Core.Player.StationDisplay.Subtitle(
+                    s.Mode, s.Station, s.Artist,
+                    s.Title == "" ? "" :
+                        FormatTime(CurrentPosition()) + " / " +
+                        FormatTime(s.Duration));
+            if (stationLine != "")
+            {
+                SubtitleText.Text = stationLine;
+                if (s!.Station?.Switching == true)
+                    SubtitleText.Foreground =
+                        (Brush)FindResource("Accent");
                 return;
             }
             if (s == null || s.Title == "")
@@ -519,6 +556,13 @@ namespace LaplayaWpf
             {
                 case "next": await SendVerbAsync("next"); break;
                 case "prev": await SendVerbAsync("prev"); break;
+                case "station-mode":
+                    await SendVerbAsync("station-mode",
+                        Protocol.StationModeArgs(
+                            Laplaya.Core.Player.StationDisplay
+                                .IsStream(_status?.Mode)
+                                ? "direct" : "stream"));
+                    break;
                 case "toggle": await SendVerbAsync("toggle"); break;
                 case "stop": await SendVerbAsync("stop"); break;
                 case "shuffle": await SendVerbAsync("shuffle"); break;
@@ -669,6 +713,19 @@ namespace LaplayaWpf
 
         private async void NextBtn_Click(object sender, RoutedEventArgs e) =>
             await Guard(() => SendVerbAsync("next"));
+
+        private async void StationToggle_Click(object sender, RoutedEventArgs e)
+        {
+            bool stream = StationToggle.IsChecked == true;
+            StationToggle.Content = stream ? "stream" : "direct";
+            ShowInfo(stream
+                ? "stream mode -- skip asks the station " +
+                  "(announce + crossfade)"
+                : "direct mode -- local queue, instant skip");
+            await Guard(() => SendVerbAsync("station-mode",
+                Protocol.StationModeArgs(
+                    stream ? "stream" : "direct")));
+        }
 
         private async void ShuffleToggle_Click(object sender, RoutedEventArgs e)
         {
