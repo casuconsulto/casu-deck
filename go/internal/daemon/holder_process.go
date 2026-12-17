@@ -359,6 +359,13 @@ func runHolderProcess(cfg *config.Config) (int, error) {
 		release()
 		return 1, fmt.Errorf("holder: initial brain refused: %w", err)
 	}
+	// initial brain boots dormant for cards; no
+	// predecessor routes, so activate at once.
+	actx, acancel := context.WithTimeout(
+		context.Background(), 5*time.Second)
+	_, _ = brain.Handle(actx, holder.Request{
+		Cmd: "__holder-activate", Origin: "local"})
+	acancel()
 	runner := &holderRunner{cfg: cfg, coord: coord,
 		supervisor: sup, current: brain,
 		shutdown: make(chan string, 1)}

@@ -130,9 +130,37 @@ namespace LaplayaWpf
                     out bool createdNew);
                 if (!createdNew)
                 {
-                    await ForwardIntentAsync(intent).ConfigureAwait(true);
-                    Shutdown(0);
-                    return;
+                    // shell handoff (update in place, oz
+                    // dec 17 2026 15:42 cst): the old shell
+                    // launched us and quits next, releasing
+                    // the mutex. wait for ownership instead
+                    // of forwarding an intent and exiting.
+                    // WaitOne on this (ui) thread: mutex
+                    // ownership is thread-affine and OnExit
+                    // releases from here. abandoned = old
+                    // shell died holding it; ownership is
+                    // ours either way.
+                    int handoffPid = Laplaya.Core.UpdateHandoff
+                        .ParseShellHandoffPid(e.Args);
+                    bool acquired = false;
+                    if (handoffPid > 0)
+                    {
+                        try
+                        {
+                            acquired = _mutex.WaitOne(
+                                TimeSpan.FromSeconds(60));
+                        }
+                        catch (AbandonedMutexException)
+                        {
+                            acquired = true;
+                        }
+                    }
+                    if (!acquired)
+                    {
+                        await ForwardIntentAsync(intent).ConfigureAwait(true);
+                        Shutdown(0);
+                        return;
+                    }
                 }
 
                 _services = new AppServices();

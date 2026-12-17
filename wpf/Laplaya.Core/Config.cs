@@ -75,6 +75,14 @@ namespace Laplaya.Core
         // rollback copy is the install dir .bak set; 1
         // keeps the newest package for manual rollback.
         public int UpdateStagingKeep { get; set; }
+        // [hub] update_in_place / LAPLAYA_UPDATE_IN_PLACE:
+        // when the holder process split is live, updates
+        // swap brain generation + shell handoff instead
+        // of restarting the whole deck (oz dec 17 2026
+        // 15:42 cst). default true; false forces the
+        // restart-shaped staged updater. no split = the
+        // restart path regardless.
+        public bool UpdateInPlace { get; set; } = true;
         // [hub] shell_watchdog / shell_watchdog_stale_secs:
         // daemon relaunches the shell when its heartbeat
         // goes stale (crash/hang, no tray). daemon reads
@@ -708,6 +716,9 @@ namespace Laplaya.Core
             cfg.UpdateStagingKeep = IntKnob(
                 "LAPLAYA_UPDATE_STAGING_KEEP", "hub",
                 "update_staging_keep", 0, 0, 5);
+            cfg.UpdateInPlace = BoolKnob(
+                "LAPLAYA_UPDATE_IN_PLACE", "hub",
+                "update_in_place", true);
             cfg.StartOnLogin = BoolKnob(
                 "LAPLAYA_START_ON_LOGIN", "hub",
                 "start_on_login", true);

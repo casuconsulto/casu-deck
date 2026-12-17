@@ -94,7 +94,7 @@ namespace LaplayaWpf.Services
             Library = new LibraryService(Ini, Daemon, Log);
             Auth = new AuthService(Log);
             Update = new UpdateService(ExeDir, Daemon, Log,
-                () => Ini.Current);
+                () => Ini.Current, Protocol);
         }
 
         public async Task InitializeAsync()

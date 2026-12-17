@@ -471,6 +471,13 @@ namespace Laplaya.Core.Hub
                 "(rollback is the install dir .bak set), " +
                 "1 keeps newest package. env " +
                 "LAPLAYA_UPDATE_STAGING_KEEP", 0, 10),
+            B("hub", "update_in_place", "update in place",
+                "hub", true, Live,
+                "when the holder process split is live, " +
+                "updates hot-swap the brain generation + " +
+                "hand off the shell instead of restarting " +
+                "the whole deck; off forces the restart " +
+                "path. env LAPLAYA_UPDATE_IN_PLACE"),
             B("hub", "start_on_login", "start on login",
                 "hub", true, Live,
                 "start casu-deck when you log in to " +

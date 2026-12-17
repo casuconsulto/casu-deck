@@ -299,10 +299,27 @@ type state struct {
 	// the durable copy, loaded at boot).
 	pendingDialogues []*pendingDialogue
 	hubActions       []*hubAction // approved lifecycle actions awaiting wpf
-	views            []*agentView // agent-presented panels, first-presented order
-	auditTail        []map[string]any
-	dialogueSeq      int  // generated card ids when api id absent
-	busConnected     bool // card bus surface registered (bus.go)
+	// pending-card persistence (cards_persist.go): content
+	// hash of last write, boot restore set + reconcile
+	// window bookkeeping.
+	cardsHash        string
+	cardsRestoredAt  time.Time
+	cardsRestoredIDs map[string]bool
+	cardsSeen        map[string]bool
+	cardsFileStamp   time.Time
+	cardsFileSize    int64
+	// cardsDormant: candidate brain booted beside the
+	// routing predecessor -- no card expiry/persist
+	// until the holder activates it at routing flip
+	// (__holder-activate), else both generations could
+	// expire/execute the same card. self-activates
+	// after cardsDormantMax if the verb never lands.
+	cardsDormant      bool
+	cardsDormantSince time.Time
+	views             []*agentView // agent-presented panels, first-presented order
+	auditTail         []map[string]any
+	dialogueSeq       int  // generated card ids when api id absent
+	busConnected      bool // card bus surface registered (bus.go)
 	// holder/brain seam readout (holder.go), set only when
 	// [hub] holder_enabled; zero = pre-holder daemon.
 	// holderRole "" = both roles in-process (slice 2);
@@ -649,8 +666,8 @@ type event struct {
 	station    map[string]any // radio.json advertisement (station.go)
 	shuffle    bool
 	play       bool
-	append     bool // playlist-load: queue instead of replace
-	next       bool // append right after current track
+	append     bool   // playlist-load: queue instead of replace
+	next       bool   // append right after current track
 	sortSpec   string // playlist-load sort (oz dec 17)
 }
 
@@ -1012,6 +1029,11 @@ func Run(cfg *config.Config) (code int) {
 	defer ln.Close()
 	rt.recordBoot()
 	rt.loadAuditTail() // mcp audit window survives restarts
+	if n, dropped := rt.restoreCards(time.Now()); n > 0 || dropped > 0 {
+		Log(cfg, fmt.Sprintf(
+			"pending cards restored: %d kept, %d stale dropped (brain generation %d)",
+			n, dropped, rt.cardsGeneration()))
+	}
 	rt.loadHistoryCache()
 	go rt.syncHistory() // ledger lookback cache warm
 	if brainChild() {
@@ -1137,6 +1159,7 @@ func Run(cfg *config.Config) (code int) {
 				// snapshot restores as playing (restore.go);
 				// signal path routes through this same cmd.
 				rt.flushPlaybackSnapshot()
+				rt.persistCards() // cards outlive this brain
 				rt.mixer.SetPlaying(false)
 				st.playing = false
 				writeStatus(cfg, st)
@@ -1158,6 +1181,9 @@ func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *ti
 	rt.expireDialogues(now)  // approval/dialogue cards past deadline
 	rt.expireViews(now)      // agent views past ttl
 	rt.expireHubActions(now) // approved hub actions wpf never claimed
+	rt.reconcileCards(now)   // predecessor brain writes during boot
+	rt.markCardsSeen()
+	rt.persistCards() // pending cards survive brain swap
 	if rt.streamMode() &&
 		now.Sub(st.stationPolledAt) >= time.Second {
 		rt.requestStation() // radio.json advertisement, ~1s
@@ -1529,7 +1555,8 @@ func (rt *runtime) applyExec(c Cmd) (bool, map[string]any) {
 		return false, statusSnapshot(cfg, st)
 	case "daemon-check-noop":
 		return false, nil
-	case "__holder-health", "__holder-drain", "__holder-reload":
+	case "__holder-health", "__holder-drain", "__holder-reload",
+		"__holder-activate":
 		// holder/brain protocol (docs/hot-swap.md slice 3),
 		// local origin only: remote/mcp never health-gate,
 		// drain, or swap the brain. In process-split mode
@@ -1543,6 +1570,18 @@ func (rt *runtime) applyExec(c Cmd) (bool, map[string]any) {
 				"error": "holder commands are local-only"}
 		}
 		switch c.Cmd {
+		case "__holder-activate":
+			// routing flipped to this generation: card
+			// expiry/persist go live (cards_persist.go).
+			wasDormant := st.cardsDormant
+			st.cardsDormant = false
+			rt.reconcileCards(time.Now())
+			rt.persistCards()
+			if wasDormant {
+				Log(cfg, "holder: brain activated, pending cards live")
+			}
+			return false, map[string]any{
+				"ok": true, "generation": rt.cardsGeneration()}
 		case "__holder-health":
 			return false, map[string]any{
 				"ok": true, "version": "go-daemon",

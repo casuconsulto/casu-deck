@@ -857,6 +857,9 @@ func (rt *runtime) pauseDialogue(a map[string]any) map[string]any {
 // concurrently, each entry on its own deadline.
 func (rt *runtime) expireDialogues(now time.Time) {
 	cfg, st := rt.cfg, rt.st
+	if st.cardsDormant {
+		return // predecessor generation owns expiry
+	}
 	if len(st.pendingDialogues) == 0 {
 		return
 	}
@@ -1031,13 +1034,13 @@ func isHubCmd(cmd string) bool {
 // being executed by) the wpf shell. status carries these
 // verbatim (hub_actions) for wpf to claim by id.
 type hubAction struct {
-	ID          string `json:"id"`
-	Action      string `json:"action"` // update | reload | config-set
+	ID          string          `json:"id"`
+	Action      string          `json:"action"` // update | reload | config-set
 	Settings    json.RawMessage `json:"settings,omitempty"`
-	Reason      string `json:"reason,omitempty"`
-	Origin      string `json:"origin"`
-	RequestedAt string `json:"requested_at"`
-	ExpiresAt   string `json:"expires_at"`
+	Reason      string          `json:"reason,omitempty"`
+	Origin      string          `json:"origin"`
+	RequestedAt string          `json:"requested_at"`
+	ExpiresAt   string          `json:"expires_at"`
 
 	decision  string // yes | other (yes-and) | auto-approved
 	otherKind string
@@ -1047,7 +1050,6 @@ type hubAction struct {
 }
 
 const hubActionTTLSecs = 600
-
 
 // config-set settings validation (daemon side; wpf
 // re-validates against the options registry and refuses
@@ -1237,6 +1239,9 @@ func (rt *runtime) hubActionDone(a map[string]any) map[string]any {
 // claimed (wpf not running) resolves as an honest timeout
 // result -- approved but not executed -- never silence.
 func (rt *runtime) expireHubActions(now time.Time) {
+	if rt.st.cardsDormant {
+		return
+	}
 	if len(rt.st.hubActions) == 0 {
 		return
 	}

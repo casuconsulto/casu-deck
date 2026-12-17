@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
+using System.Text.Json.Nodes;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Threading;
@@ -42,16 +43,19 @@ namespace LaplayaWpf.Services
         private static readonly HttpClient Http = CreateHttp();
         private readonly string _exeDir;
         private readonly DaemonService _daemon;
+        private readonly ProtocolClient _protocol;
         private readonly Log _log;
         private bool _busy;
 
         public UpdateService(string exeDir, DaemonService daemon,
-            Log log, Func<AppConfig> config)
+            Log log, Func<AppConfig> config,
+            ProtocolClient protocol)
         {
             _exeDir = exeDir;
             _daemon = daemon;
             _log = log;
             _config = config;
+            _protocol = protocol;
         }
 
         private static HttpClient CreateHttp()
@@ -130,7 +134,29 @@ namespace LaplayaWpf.Services
                     ex.Message);
             }
             SweepCrashDumps();
+            SweepRenameAsides();
             return removed;
+        }
+
+        // in-place update rename-asides (casu-deck.exe
+        // .old-<build>): locked while the old shell/brain
+        // still runs from them, swept by the next shell
+        // startup once unlocked. best-effort like staging.
+        private void SweepRenameAsides()
+        {
+            try
+            {
+                foreach (var f in Directory.EnumerateFiles(
+                             _exeDir, "*.old-*"))
+                {
+                    if (!UpdateHandoff.IsRenameAside(
+                            Path.GetFileName(f)))
+                        continue;
+                    try { File.Delete(f); }
+                    catch { /* still locked; next startup */ }
+                }
+            }
+            catch { /* housekeeping, never fatal */ }
         }
 
         private void SweepCrashDumps()
@@ -378,6 +404,28 @@ namespace LaplayaWpf.Services
                 if (beforeRestart != null)
                     await beforeRestart().ConfigureAwait(false);
 
+                // update in place (oz dec 17 2026 15:42
+                // cst): holder split live -> swap files by
+                // rename-aside, hot-swap brain generation,
+                // hand off the shell; holder/listener/
+                // cards/station never drop. any failure
+                // falls through to the restart path below.
+                var inPlace = await TryApplyInPlaceAsync(
+                    info, extractDir, progress)
+                    .ConfigureAwait(false);
+                if (inPlace == InPlaceResult.Applied)
+                {
+                    handedOff = true;
+                    return "";
+                }
+                if (inPlace == InPlaceResult.ShellFailed)
+                    return "update applied to daemon " +
+                        "(brain hot-swapped) but the new " +
+                        "shell did not stay up; this shell " +
+                        "keeps running -- restart casu-deck " +
+                        "to finish";
+                // NotEligible / FellBack: restart path.
+
                 progress("stopping daemon…");
                 await _daemon.StopAsync("wpf-update").ConfigureAwait(false);
 
@@ -425,6 +473,219 @@ namespace LaplayaWpf.Services
                     }
                     catch { /* startup sweep retries */ }
                 }
+            }
+        }
+
+        private enum InPlaceResult
+        {
+            NotEligible, // no split / config off: restart
+            FellBack,    // attempted, failed pre-shell: restart
+            Applied,     // brain swapped + new shell up
+            ShellFailed, // brain swapped, shell launch died
+        }
+
+        private async Task<InPlaceResult> TryApplyInPlaceAsync(
+            UpdateInfo info, string extractDir,
+            Action<string> progress)
+        {
+            StatusSnapshot? status = null;
+            try
+            {
+                status = await _daemon.ReadStatusAsync()
+                    .ConfigureAwait(false);
+            }
+            catch { /* decide on defaults: restart */ }
+            var (inPlace, reason) = UpdateHandoff.Decide(
+                _config().UpdateInPlace,
+                status?.HolderProcessSplit ?? false,
+                status?.HolderRole ?? "");
+            if (!inPlace)
+            {
+                _log.Write("update in place: not eligible (" +
+                    reason + "); restart path");
+                return InPlaceResult.NotEligible;
+            }
+            _log.Write("update in place: " + reason +
+                ", brain generation " +
+                (status?.HolderGeneration ?? 0) +
+                " -> hot-swap to " + info.Describe());
+            progress("applying in place (holder handoff)…");
+
+            var daemonTarget = _daemon.ResolveDaemonPath();
+            string swapError;
+            try
+            {
+                swapError = SwapFilesInPlace(
+                    extractDir, daemonTarget, info.Build);
+            }
+            catch (Exception ex)
+            {
+                swapError = ex.Message;
+            }
+            if (swapError != "")
+            {
+                _log.Write("update in place: file swap " +
+                    "failed (" + swapError +
+                    "); falling back to restart");
+                return InPlaceResult.FellBack;
+            }
+
+            // brain generation swap: holder spawns the new
+            // daemon exe, health-gates, flips, drains old.
+            // music restores from the drain snapshot,
+            // pending cards from cards persistence, the
+            // listener never closes.
+            progress("hot-swapping brain generation…");
+            var args = new JsonObject
+            {
+                ["brain_path"] = daemonTarget,
+            };
+            var handoff = await _protocol.SendAsync(
+                "__holder-reload", args, quiet: true,
+                timeoutOverride: TimeSpan.FromSeconds(90))
+                .ConfigureAwait(false);
+            if (!handoff.Ok)
+            {
+                _log.Write("update in place: brain " +
+                    "handoff refused (" + handoff.Error +
+                    "); falling back to restart");
+                return InPlaceResult.FellBack;
+            }
+            var generation =
+                UpdateHandoff.ParseGeneration(handoff.Raw);
+            _log.Write("update in place: brain hot-swapped" +
+                (generation > 0
+                    ? " (generation " + generation + ")"
+                    : "") + "; launching new shell");
+
+            // shell handoff: new shell waits on the
+            // single-instance mutex; caller quits after
+            // this returns, releasing it. snapshot flush
+            // happens in Quit before mutex release, so
+            // restore reads the latest state.
+            progress("handing off shell…");
+            var shellExe = Path.Combine(_exeDir,
+                AppIdentity.ExeName);
+            if (!File.Exists(shellExe))
+                shellExe = Path.Combine(_exeDir,
+                    AppIdentity.LegacyExeName);
+            Process? proc;
+            try
+            {
+                proc = Process.Start(new ProcessStartInfo
+                {
+                    FileName = shellExe,
+                    Arguments = UpdateHandoff.ShellHandoffArgs(
+                        Environment.ProcessId),
+                    WorkingDirectory = _exeDir,
+                    UseShellExecute = false,
+                });
+            }
+            catch (Exception ex)
+            {
+                _log.Write("update in place: shell launch " +
+                    "failed: " + ex.Message);
+                return InPlaceResult.ShellFailed;
+            }
+            if (proc == null)
+                return InPlaceResult.ShellFailed;
+            // alive after 3s = waiting on mutex or already
+            // taking over; instant exit = bad build, old
+            // shell stays (brain already new, honest).
+            await Task.Delay(3000).ConfigureAwait(false);
+            if (proc.HasExited)
+            {
+                _log.Write("update in place: new shell " +
+                    "exited code=" + SafeCode(proc) +
+                    " within 3s");
+                return InPlaceResult.ShellFailed;
+            }
+            _log.Write("update in place: new shell pid " +
+                proc.Id + " taking over; old shell quits");
+            return InPlaceResult.Applied;
+        }
+
+        // copy staged files over the install while the
+        // old shell/brain/holder still run from it:
+        // overwrite when unlocked, rename-aside when
+        // locked (windows allows renaming a running
+        // exe/dll). .bak backups first, same rollback
+        // set as the staged updater. returns "" or error.
+        private string SwapFilesInPlace(string staging,
+            string daemonTarget, int build)
+        {
+            var copies = new List<(string Src, string Dst)>();
+            foreach (var src in Directory.EnumerateFiles(
+                         staging, "*",
+                         SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(staging, src);
+                if (!UpdateMath.ShouldCopy(rel)) continue;
+                copies.Add((src, Path.Combine(_exeDir, rel)));
+            }
+            var stagedDaemon =
+                Path.Combine(staging, "laplaya.exe");
+            if (daemonTarget != "" &&
+                File.Exists(stagedDaemon) &&
+                !string.Equals(daemonTarget,
+                    Path.Combine(_exeDir, "laplaya.exe"),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                copies.Add((stagedDaemon, daemonTarget));
+            }
+            var backedUp = new List<string>();
+            try
+            {
+                foreach (var (_, dst) in copies)
+                {
+                    if (!File.Exists(dst)) continue;
+                    try
+                    {
+                        File.Copy(dst, dst + ".bak",
+                            overwrite: true);
+                        backedUp.Add(dst);
+                    }
+                    catch (IOException)
+                    {
+                        // locked backup target: rename-aside
+                        // below is the rollback copy instead
+                    }
+                }
+                foreach (var (src, dst) in copies)
+                {
+                    Directory.CreateDirectory(
+                        Path.GetDirectoryName(dst)!);
+                    try
+                    {
+                        File.Copy(src, dst, overwrite: true);
+                    }
+                    catch (Exception ex) when (
+                        ex is IOException ||
+                        ex is UnauthorizedAccessException)
+                    {
+                        var aside = Path.Combine(
+                            Path.GetDirectoryName(dst)!,
+                            UpdateHandoff.RenameAsideName(
+                                Path.GetFileName(dst),
+                                build));
+                        if (File.Exists(aside))
+                            File.Delete(aside);
+                        File.Move(dst, aside);
+                        File.Copy(src, dst);
+                        _log.Write("update in place: " +
+                            Path.GetFileName(dst) +
+                            " was locked, renamed aside");
+                    }
+                }
+                return "";
+            }
+            catch (Exception ex)
+            {
+                _log.Write("update in place: swap failed " +
+                    ex.Message + "; rolling back .bak set");
+                Rollback(backedUp,
+                    msg => _log.Write(msg));
+                return ex.Message;
             }
         }
 

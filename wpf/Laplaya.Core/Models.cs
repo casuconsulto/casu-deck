@@ -136,6 +136,13 @@ namespace Laplaya.Core
         // approved, daemon-queued). empty on older daemons.
         public List<HubAction> HubActions { get; set; } =
             new List<HubAction>();
+        // holder/brain readout (docs/hot-swap.md): present
+        // only when [hub] holder_enabled; process_split +
+        // role "brain" is what lets hub_update trust the
+        // in-place handoff. older daemons: defaults.
+        public bool HolderProcessSplit { get; set; }
+        public string HolderRole { get; set; } = "";
+        public long HolderGeneration { get; set; }
         public List<string> HubActionParseErrors { get; set; } =
             new List<string>();
 
@@ -201,6 +208,15 @@ namespace Laplaya.Core
                 s.AuditTail = Dialogue.ParseAuditTail(r);
                 s.Views = AgentViews.Parse(r, s.ViewParseErrors);
                 s.HubActions = HubAction.Parse(r, s.HubActionParseErrors);
+                if (r.TryGetProperty("holder", out var holder) &&
+                    holder.ValueKind == JsonValueKind.Object)
+                {
+                    s.HolderProcessSplit =
+                        GetBool(holder, "process_split");
+                    s.HolderRole = GetString(holder, "role");
+                    s.HolderGeneration =
+                        (long)GetDouble(holder, "generation");
+                }
                 if (r.TryGetProperty("supported_catalogs", out var cats) &&
                     cats.ValueKind == JsonValueKind.Array)
                 {

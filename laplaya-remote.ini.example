@@ -277,6 +277,11 @@
 ;   (rollback is the install dir .bak set); 1 keeps the
 ;   newest package for manual rollback/debug.
 ;   env LAPLAYA_UPDATE_STAGING_KEEP
+; update_in_place=true    ; holder split live: update
+;   swaps brain generation + shell handoff, no whole-
+;   deck restart (fallback restart on any failure).
+;   false forces the restart path.
+;   env LAPLAYA_UPDATE_IN_PLACE
 ; start_on_login=true     ; start casu-deck at windows
 ;   login (HKCU Run key "casu-deck", reconciled on shell
 ;   start + options toggle, preserved across updates;

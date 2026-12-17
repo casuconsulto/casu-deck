@@ -7,7 +7,11 @@ extraction, both roles in-process behind
 process split behind `[hub] holder_process_split`,
 default off, `hub_reload` brain handoff with restart
 fallback) built dec 17 2026 -- see "slice 3" below.
-device proof owed for both; tiers 2 and 4 spec only.
+slice 4 (hub_update trusts the handoff: rename-aside
+file swap + brain generation swap + shell handoff,
+restart fallback) built dec 17 2026 -- see "slice 4".
+holder split enabled + reload-proven on device dec 17;
+slice 4 device proof owed. tier 2 spec only.
 oz, dec 16 2026 22:41 cst: update-in-place / hot-swap roadmap
 wanted very soon. the tier shape below is tacitus framing
 for that direction, unratified in detail; oz rulings are
@@ -318,15 +322,10 @@ daemon.
   port).
 - **honest gaps, not yet tier 3 acceptance**: audio lives
   in the brain, so a swap gaps music for the drain +
-  restore window (position restores from snapshot);
-  pending build-91 approval cards live in brain memory and
-  do not survive a swap (card-bus cards survive
-  server-side; holder card-store extraction is slice 2
-  groundwork, not yet wired across processes); a brain
-  crash mid-serve is not yet supervised/respawned by the
-  holder (requests fail until restart); `hub_update` does
-  not trust handoff yet -- `hub_reload` is the proving
-  surface, per sequencing.
+  restore window (position restores from snapshot); a
+  brain crash mid-serve is not yet supervised/respawned
+  by the holder (requests fail until restart).
+  (cards + hub_update gaps closed by slice 4 below.)
 - **device proof owed** (lenovo): enable both keys,
   restart daemon, confirm status holder block role brain +
   generation 1, `hub_reload` reports generation 2 with no
@@ -335,6 +334,79 @@ daemon.
   `holder_brain_path` swap, bad staged exe refused with
   old brain routing, shutdown verb stops holder+brain and
   frees the port.
+
+### slice 4: hub_update trusts the handoff (built dec 17 2026)
+
+oz dec 17 2026 15:42 cst: "it still ain't updating in
+place" -- holder split was live and reload-proven, but
+every update still restarted the whole deck. slice 4
+makes `hub_update` (and tray/options update, same code
+path) land in place when the split is live, behind
+`[hub] update_in_place` (default true, env
+`LAPLAYA_UPDATE_IN_PLACE`; options > all settings).
+
+- **eligibility is proven, not assumed**: daemon status
+  holder block must report `process_split` + role
+  `brain` (core `UpdateHandoff.Decide`). inline/slice-2/
+  older daemons and `update_in_place=false` take the
+  restart-shaped staged updater exactly as before.
+- **file swap by rename-aside**: staged package verified
+  (sha256) and extracted as before; install files copy
+  over, locked running exe/dll files rename to
+  `<name>.old-<build>` first (windows allows renaming a
+  running exe, never overwriting it). `.bak` rollback
+  set kept; rename-asides swept next shell startup.
+- **brain generation swap**: `__holder-reload` with
+  `brain_path` = the new installed daemon exe. holder
+  health-gates, flips routing, activates, drains old.
+  listener/lock never drop; casu-mcp and the shell see
+  at most a slow request.
+- **cards survive**: pending dialogues/approvals/
+  proposals + approved hub actions persist to
+  `cache_dir/laplaya-pending-cards.json` on change and
+  restore in the candidate brain -- hash pin, policy
+  kind, pause remainder, phone hash, held command,
+  absolute expiry (a swap neither extends nor
+  resurrects; long-stale cards drop audited, never
+  lapse-approve). candidate boots dormant for card
+  expiry/persist until the holder's `__holder-activate`
+  at routing flip (self-activates after 15s), so both
+  generations can never expire/execute the same card;
+  predecessor writes during candidate boot reconcile
+  (resolved disappears, parked adopts) for 2 minutes.
+  card-bus cards additionally survive server-side.
+- **music continuity**: drain flushes the playback
+  snapshot, new brain restores exact queue/index/
+  position/mode (build 170 semantics); stream mode the
+  station never stops server-side and the client
+  re-syncs. direct mode gaps for drain+boot only --
+  audio still lives in the brain (tier 3 gap stands).
+- **shell handoff**: new `casu-deck.exe --shell-handoff
+  <old-pid>` waits on the single-instance mutex (60s,
+  abandoned-mutex counts as acquired); old shell quits
+  after launch-verify, flushing the ui snapshot before
+  mutex release, so windows/irc selection+draft/prompt
+  draft restore from the latest state. irc ws
+  reconnects with session preserved + backlog resync
+  (socket itself does not survive the shell swap --
+  tier 2 territory). hotkeys/tray re-register in the
+  new shell; gap is the mutex handoff, not a restart.
+- **fallback restart, honestly**: file-swap or brain-
+  handoff failure before shell launch falls through to
+  the staged-updater restart path with the same staged
+  package. new shell dying within 3s of launch leaves
+  the old shell running against the new brain and
+  reports exactly that. the holder process itself
+  stays the old build until a natural daemon restart
+  (it is the thing that doesn't restart; a holder
+  protocol change fails the health gate and falls back
+  to restart by construction).
+- **device proof owed** (lenovo, split live): trigger
+  update mid-track + irc open + card pending -- brain
+  generation increments in diagnostics, card still
+  answerable, queue/position exact, irc draft intact,
+  no whole-deck restart in log; set
+  `update_in_place=false` and confirm restart path.
 
 ## open questions for oz
 

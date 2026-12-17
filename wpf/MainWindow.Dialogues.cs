@@ -1057,11 +1057,13 @@ namespace LaplayaWpf
                     // the shell restarts into the new build.
                     reported = true;
                     await ReportHubDoneAsync(action, true,
-                        "update staged and verified; restarting " +
-                        "into " + info.Describe() + " from " +
+                        "update staged and verified; applying " +
+                        info.Describe() + " from " +
                         _services.Update.CurrentDescribe +
-                        " (config/token preserved, rollback " +
-                        "on failure; verify after restart)",
+                        " (in place via holder handoff when " +
+                        "the split is live, restart fallback; " +
+                        "config/token preserved, rollback " +
+                        "on failure; verify after)",
                         phase: "applying");
                 });
             if (error != "")

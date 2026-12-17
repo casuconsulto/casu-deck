@@ -143,6 +143,21 @@ func (c *Coordinator) Handoff(ctx context.Context, candidate Brain) error {
 		"version": health.Version, "config_hash": health.ConfigHash,
 		"state_schema": health.StateSchema})
 
+	// activate: candidate brains boot dormant for card
+	// expiry/persist (predecessor owns both until the
+	// flip); routing is theirs now. best-effort -- a
+	// candidate without the verb self-activates on its
+	// dormancy bound, audited here either way it fails.
+	actx, acancel := context.WithTimeout(ctx,
+		c.cfg.HandshakeTimeout)
+	_, aerr := candidate.Handle(actx, Request{
+		Cmd: "__holder-activate", Origin: "local"})
+	acancel()
+	if aerr != nil {
+		c.audit("activate-failed", map[string]any{
+			"generation": gen, "reason": aerr.Error()})
+	}
+
 	if err := c.drain(ctx, old); err != nil {
 		// new brain is routing; old is left running rather
 		// than yanked mid-flight. honest audit, caller
