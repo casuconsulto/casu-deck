@@ -547,15 +547,39 @@ namespace LaplayaWpf
             RoutedEventArgs e) => ToggleQueuePanel(false);
         private void QueuePlaylistsBtn_Click(object sender,
             RoutedEventArgs e) => ShowPlaylists();
-        private async void QueuePlayBtn_Click(object sender,
-            RoutedEventArgs e) => await QueueGuard(async () =>
+        // current row: resume paused / no-op playing, never
+        // re-queue or restart (oz dec 17 13:56 cst). daemon
+        // enforces the same for queue-play itself.
+        private async Task QueuePlayRowAsync()
+        {
+            var row = SelectedQueueRow;
+            if (row == null) return;
+            var status = _queueStatus;
+            var action = status == null
+                ? QueuePlayAction.PlayIndex
+                : QueuePlay.Decide(row.Index, status.Index,
+                    status.IsPlaying, status.State);
+            switch (action)
             {
-                var row = SelectedQueueRow;
-                if (row == null) return;
-                await QueueSendAsync("queue-play",
-                    Protocol.QueueIndexArgs(row.Index),
-                    "playing " + row.Title);
-            });
+                case QueuePlayAction.AlreadyPlaying:
+                    QueueStatusText.Text =
+                        "already playing " + row.Title;
+                    return;
+                case QueuePlayAction.Resume:
+                    await QueueSendAsync("play",
+                        new System.Text.Json.Nodes.JsonObject(),
+                        "resumed " + row.Title);
+                    return;
+                default:
+                    await QueueSendAsync("queue-play",
+                        Protocol.QueueIndexArgs(row.Index),
+                        "playing " + row.Title);
+                    return;
+            }
+        }
+        private async void QueuePlayBtn_Click(object sender,
+            RoutedEventArgs e) =>
+            await QueueGuard(QueuePlayRowAsync);
         private async void QueueRemoveBtn_Click(object sender,
             RoutedEventArgs e) => await QueueGuard(async () =>
             {
@@ -588,13 +612,6 @@ namespace LaplayaWpf
                 "queue cleared (kept current)"));
         private async void QueueList_MouseDoubleClick(object sender,
             MouseButtonEventArgs e) =>
-            await QueueGuard(async () =>
-            {
-                var row = SelectedQueueRow;
-                if (row == null) return;
-                await QueueSendAsync("queue-play",
-                    Protocol.QueueIndexArgs(row.Index),
-                    "playing " + row.Title);
-            });
+            await QueueGuard(QueuePlayRowAsync);
     }
 }

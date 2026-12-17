@@ -744,6 +744,25 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 				"error": "queue-play: index out of range"}, true
 		}
 		t := st.queue[i]
+		// current track (oz dec 17 13:56 cst): resume local
+		// listening, never send a play-track intent that
+		// queues it as a new one on the station.
+		isCurrent := i == st.index ||
+			(st.station != nil && st.station.Current != nil &&
+				st.station.Current.ID == t.ID)
+		if isCurrent && !st.stopped {
+			if st.playing && st.stationAudio {
+				rt.setMessage("already playing " + t.Title)
+			} else if !st.stationAudio {
+				rt.startStationAudio()
+				rt.setMessage("resumed " + t.Title)
+			} else {
+				st.playing, st.stopped = true, false
+				rt.mixer.SetPlaying(true)
+				rt.setMessage("resumed " + t.Title)
+			}
+			return ok()
+		}
 		rt.sendStationIntent("play-track", &t)
 		return ok()
 	case "queue", "queue-add":

@@ -171,3 +171,47 @@ func TestQueueVersionBumpsOnlyOnChange(t *testing.T) {
 		t.Fatal("clear must bump version (real empty lands)")
 	}
 }
+
+// oz dec 17 13:56 cst: queue-play on the current track
+// resumes it, never restarts/queues it as a new one.
+func TestQueuePlayCurrentResumesNotRestarts(t *testing.T) {
+	lib := testLibrary()
+	rt := testRuntime(&config.Config{CacheDir: t.TempDir()})
+	rt.st.queue = []player.Track{lib["1"], lib["2"]}
+	rt.st.index = 0
+	rt.st.position = 42
+	rt.st.playing = false // paused current
+
+	rt.applyCmd(Cmd{Cmd: "queue-play",
+		Args: []byte(`{"index":0}`)})
+	if !rt.st.playing || rt.st.position != 42 ||
+		rt.st.loading || len(rt.st.queue) != 2 {
+		t.Fatalf("paused current must resume in place: "+
+			"playing=%v pos=%v loading=%v queue=%d",
+			rt.st.playing, rt.st.position, rt.st.loading,
+			len(rt.st.queue))
+	}
+	if !strings.Contains(rt.st.message, "resumed") {
+		t.Fatalf("resume message: %q", rt.st.message)
+	}
+
+	// already playing: no-op, position untouched
+	rt.applyCmd(Cmd{Cmd: "queue-play",
+		Args: []byte(`{"index":0}`)})
+	if rt.st.position != 42 || rt.st.loading ||
+		!strings.Contains(rt.st.message, "already playing") {
+		t.Fatalf("playing current must no-op: pos=%v "+
+			"loading=%v msg=%q", rt.st.position,
+			rt.st.loading, rt.st.message)
+	}
+
+	// stopped current: fresh play from the top
+	rt.st.playing, rt.st.stopped = false, true
+	rt.applyCmd(Cmd{Cmd: "queue-play",
+		Args: []byte(`{"index":0}`)})
+	if !rt.st.playing || rt.st.position != 0 {
+		t.Fatalf("stopped current must restart: "+
+			"playing=%v pos=%v", rt.st.playing,
+			rt.st.position)
+	}
+}

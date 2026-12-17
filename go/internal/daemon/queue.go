@@ -432,6 +432,24 @@ func (rt *runtime) applyQueue(c Cmd, a map[string]any) (map[string]any, bool) {
 		if !ok || i < 0 || i >= len(st.queue) {
 			return map[string]any{"ok": false, "error": "queue-play: index out of range"}, true
 		}
+		// current track (oz dec 17 13:56 cst): double-click
+		// resumes, never queues/restarts it as a new one.
+		// paused -> resume in place (position kept);
+		// playing/loading -> no-op. stopped falls through
+		// to a fresh play from the top.
+		if i == st.index && !st.stopped {
+			if st.playing {
+				rt.setMessage("already playing " +
+					st.queue[i].Title)
+			} else {
+				st.playing = true
+				if !st.loading {
+					rt.mixer.SetPlaying(true)
+				}
+				rt.setMessage("resumed " + st.queue[i].Title)
+			}
+			return rt.queueSnapshot(), true
+		}
 		rt.playIndex(i)
 		return rt.queueSnapshot(), true
 	case "queue-build":

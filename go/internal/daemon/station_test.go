@@ -203,16 +203,29 @@ func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 		t.Fatalf("switch message: %q", rt.st.message)
 	}
 
-	// play-track + queue-play become play-track intents
+	// play-track becomes a play-track intent; queue-play on
+	// the station's current track resumes locally and sends
+	// nothing (oz dec 17 13:56 cst: never queue it as new)
 	rt.applyCmd(Cmd{Cmd: "play-track",
 		Args: json.RawMessage(`{"track_id":"suno:a"}`)})
 	applyNextEvent(t, rt)
+	rt.st.playing = false // paused locally
 	rt.applyCmd(Cmd{Cmd: "queue-play",
 		Args: json.RawMessage(`{"index":1}`)})
+	if len(got) != 2 || got[1] != "play-track|suno:a|A Song" {
+		t.Fatalf("current queue-play must not intent: %v", got)
+	}
+	if !rt.st.playing {
+		t.Fatal("current queue-play must resume local listening")
+	}
+	// queue-play on a non-current row still intents
+	rt.st.queue = append(rt.st.queue,
+		player.Track{ID: "suno:c", Title: "C Song", Artist: "oz"})
+	rt.applyCmd(Cmd{Cmd: "queue-play",
+		Args: json.RawMessage(`{"index":2}`)})
 	applyNextEvent(t, rt)
-	if len(got) != 3 || got[1] != "play-track|suno:a|A Song" ||
-		got[2] != "play-track|suno:b|B Song" {
-		t.Fatalf("play-track intents: %v", got)
+	if len(got) != 3 || got[2] != "play-track|suno:c|C Song" {
+		t.Fatalf("non-current queue-play intent: %v", got)
 	}
 	if rt.st.index != 0 {
 		t.Fatal("local index moved in stream mode")
