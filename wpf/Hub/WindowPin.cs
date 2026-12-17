@@ -363,6 +363,15 @@ namespace LaplayaWpf.Windows
                 var m = grid.Margin;
                 grid.Margin = new Thickness(m.Left, m.Top,
                     m.Right + reserve, m.Bottom);
+                // the pin is a grid child, so shrinking
+                // the grid shifted the pin left onto the
+                // close it was reserving space from (ci
+                // 140/141 overlap). negative right margin
+                // puts it back in the reserved strip
+                // between grid edge and window edge;
+                // grid does not clip by default.
+                button.Margin = new Thickness(0, 2,
+                    4 - reserve, 0);
             }
             Grid.SetRowSpan(button,
                 Math.Max(1, grid.RowDefinitions.Count));
