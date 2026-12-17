@@ -22,7 +22,7 @@ namespace Laplaya.Core.Tests
         [InlineData("ansi", false)]
         [InlineData("irc", false)]
         [InlineData("visualizer", false)]
-        [InlineData("screenshots", false)]
+        [InlineData("screenshots", true)]
         [InlineData("", false)]
         [InlineData(null, false)]
         public void PersistedKeysAreSingletonsOnly(

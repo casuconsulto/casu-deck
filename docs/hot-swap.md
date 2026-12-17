@@ -310,7 +310,7 @@ must not regress them.
 | appbar reservation | registration | released on hide/exit, re-claimed on show; desktop reflows in the gap | `wpf/Services/Hub/AppBarService.cs` |
 | bar anchor/visibility, queue open + filter | snapshot | ui snapshot (bar_visible, queue_open/filter), restored at launch | `wpf/Laplaya.Core/Hub/UiSnapshot.cs`, `wpf/MainWindow.Restore.cs` |
 | open-window set + geometry (search/library/pond/eq/viz/cheatsheet/options/logs/approvals/audit/prompt/irc) | snapshot | ui snapshot, clamped restore; only windows open at capture | `MainWindow.Restore.cs` CaptureUiSnapshot/ApplyGeometry |
-| singleton window geometry when closed / first open | snapshot | **slice 1: ini `[windows] size.<key>`+`pos.<key>`** (search/library/pond/eq/cheatsheet/options/logs/approvals/audit), clamped; snapshot overrides when both exist | `wpf/Laplaya.Core/Hub/WindowGeometry.cs`, `wpf/Hub/WindowPin.cs` |
+| singleton window geometry when closed / first open | snapshot | **slice 1: ini `[windows] size.<key>`+`pos.<key>`** (search/library/pond/eq/cheatsheet/options/logs/approvals/audit/screenshots), clamped; snapshot overrides when both exist | `wpf/Laplaya.Core/Hub/WindowGeometry.cs`, `wpf/Hub/WindowPin.cs` |
 | per-window pin/topmost | snapshot | ini `[windows] topmost.<key>`, durable | `WindowPin.cs` |
 | z-order / focus / active window | snapshot | not captured; restore order is fixed code order, focus goes to bar/intent | `MainWindow.Restore.cs` (absence) |
 | prompt draft + selection + open | snapshot | ui snapshot + manifest state store seed | `UiSnapshot.cs` PromptSnapshot, `MainWindow.Restore.cs` SeedPromptDraft |
@@ -374,7 +374,7 @@ must not regress them.
 
 - **window geometry**: ini `[windows] size.<key>` +
   `pos.<key>` for search/library/pond/eq/cheatsheet/
-  options/logs/approvals/audit. applied synchronously at
+  options/logs/approvals/audit/screenshots. applied synchronously at
   WindowPin.Attach (before Show, no center-then-jump),
   clamped to work area + window min/max (core
   `WindowGeometry.Clamp`), saved debounced 750ms on
@@ -384,8 +384,7 @@ must not regress them.
   palette/prompt (transient; prompt rides snapshot),
   dialogue/view/ansi (multi-instance, one key would stack
   them), irc (slide-out placement + snapshot pop-out),
-  visualizer (shared key across modes + fullscreen),
-  screenshots (no WindowPin attach site yet).
+  visualizer (shared key across modes + fullscreen).
 - **theme/token ini reload**: IniStore watches the ini
   (400ms debounce, quiet reload, own writes no-op);
   App re-applies `[ui] accent` (core `ThemeTokens`:
@@ -418,10 +417,6 @@ must not regress them.
 - **irc composer history persistence**: snapshot-class,
   cheap, but history file format + privacy call (sent
   lines on disk) is oz's; not smuggled into slice 1.
-- **screenshots window pin/geometry**: no WindowPin
-  attach site; adding one is a one-liner in
-  MainWindow.Screenshots.cs when that file is not
-  mid-edit by another slice.
 - **device check owed**: inventory checked against
   diagnostics on the lenovo (geometry first-open landing,
   accent/font ini edit live, no restart in log) -- ci +

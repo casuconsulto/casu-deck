@@ -23,8 +23,7 @@ namespace Laplaya.Core.Hub
     // on the same spot), irc (slide-out placement is
     // SlideIn's; pop-out geometry rides the snapshot),
     // visualizer (one key across modes, fullscreen resizes
-    // would persist as the windowed size), screenshots (no
-    // WindowPin attach site yet). pure parse/format/clamp
+    // would persist as the windowed size). pure parse/format/clamp
     // here; Hub/WindowPin.cs is the wpf shell.
     public static class WindowGeometry
     {
@@ -33,6 +32,7 @@ namespace Laplaya.Core.Hub
             {
                 "search", "library", "pond", "eq", "cheatsheet",
                 "options", "logs", "approvals", "audit",
+                "screenshots",
             };
 
         public static bool ShouldPersist(string? key) =>
