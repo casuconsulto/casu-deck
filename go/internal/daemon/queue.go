@@ -233,14 +233,14 @@ func matchLibrary(tracks []player.Track, library map[string]player.Track) []play
 
 // requestPlaylistLoad: async api fetch, result lands as event;
 // the loop never blocks on the network.
-func (rt *runtime) requestPlaylistLoad(id string, shuffle, play, appendQ, next bool) {
+func (rt *runtime) requestPlaylistLoad(id string, shuffle, play, appendQ, next bool, sortSpec string) {
 	snap := rt.snap.Load()
 	rt.guard("playlist-load", func() {
 		start := time.Now()
 		status, data, err := apiCall(snap, apiTimeoutFor(snap), "GET",
 			"/api/player/playlist?id="+url.QueryEscape(id), nil)
 		ev := event{kind: "playlist", err: err, status: status,
-			dur: time.Since(start), shuffle: shuffle, play: play, append: appendQ, next: next}
+			dur: time.Since(start), shuffle: shuffle, play: play, append: appendQ, next: next, sortSpec: sortSpec}
 		if err == nil && status == 200 {
 			if pl, ok := data["playlist"].(map[string]any); ok {
 				ev.title, _ = pl["name"].(string)
@@ -310,6 +310,8 @@ func (rt *runtime) handlePlaylistEvent(ev event) {
 		}
 		if ev.shuffle {
 			rand.Shuffle(len(tracks), func(i, j int) { tracks[i], tracks[j] = tracks[j], tracks[i] })
+		} else if ev.sortSpec != "" {
+			tracks = player.SortTracks(tracks, ev.sortSpec)
 		}
 		name := ev.title
 		if name == "" {
@@ -427,6 +429,62 @@ func (rt *runtime) applyQueue(c Cmd, a map[string]any) (map[string]any, bool) {
 			st.index++
 		}
 		return rt.queueSnapshot(), true
+	case "queue-sort":
+		// sort queue in place, current track preserved:
+		// index follows the playing entry (by position
+		// identity, duplicates safe), playback untouched.
+		spec := player.NormalizeSort(str("sort"))
+		enriched := make([]player.Track, len(st.queue))
+		for i, t := range st.queue {
+			if lib, ok := st.library[t.ID]; ok {
+				if t.CreatedAt == "" {
+					t.CreatedAt = lib.CreatedAt
+				}
+				if t.PlayCount == 0 {
+					t.PlayCount = lib.PlayCount
+				}
+				if t.Album == "" {
+					t.Album = lib.Album
+				}
+				if t.DurationMS == nil {
+					t.DurationMS = lib.DurationMS
+				}
+			}
+			enriched[i] = t
+		}
+		type entry struct {
+			t   player.Track
+			was int
+		}
+		entries := make([]entry, len(enriched))
+		for i, t := range enriched {
+			entries[i] = entry{t, i}
+		}
+		sorted := player.SortTracks(enriched, spec)
+		// map sorted back to entries: stable sort, so
+		// consume identical ids in original order.
+		used := make([]bool, len(entries))
+		newQueue := make([]player.Track, 0, len(sorted))
+		newIndex := st.index
+		for _, t := range sorted {
+			for i, e := range entries {
+				if !used[i] && e.t.ID == t.ID &&
+					e.t.Title == t.Title {
+					used[i] = true
+					if e.was == st.index {
+						newIndex = len(newQueue)
+					}
+					newQueue = append(newQueue, e.t)
+					break
+				}
+			}
+		}
+		if len(newQueue) == len(st.queue) {
+			st.queue = newQueue
+			st.index = newIndex
+		}
+		rt.setMessage("queue sorted: " + spec)
+		return rt.queueSnapshot(), true
 	case "queue-play", "play-index":
 		i, ok := integer("index")
 		if !ok || i < 0 || i >= len(st.queue) {
@@ -493,6 +551,8 @@ func (rt *runtime) applyQueue(c Cmd, a map[string]any) (map[string]any, bool) {
 			tracks := append([]player.Track{}, sp.Tracks...)
 			if boolean("shuffle", false) {
 				rand.Shuffle(len(tracks), func(i, j int) { tracks[i], tracks[j] = tracks[j], tracks[i] })
+			} else if str("sort") != "" {
+				tracks = player.SortTracks(tracks, str("sort"))
 			}
 			if boolean("append", false) {
 				rt.appendQueue(tracks, sp.Name, boolean("next", false))
@@ -502,7 +562,7 @@ func (rt *runtime) applyQueue(c Cmd, a map[string]any) (map[string]any, bool) {
 			return rt.queueSnapshot(), true
 		}
 		rt.setMessage("loading playlist " + id + "…")
-		rt.requestPlaylistLoad(id, boolean("shuffle", false), boolean("play", true), boolean("append", false), boolean("next", false))
+		rt.requestPlaylistLoad(id, boolean("shuffle", false), boolean("play", true), boolean("append", false), boolean("next", false), str("sort"))
 		return map[string]any{"ok": true, "message": st.message}, true
 	case "playlist-save":
 		name := strings.TrimSpace(str("name"))

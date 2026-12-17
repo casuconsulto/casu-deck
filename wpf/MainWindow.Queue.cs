@@ -577,6 +577,44 @@ namespace LaplayaWpf
                     return;
             }
         }
+        private bool _queueSortDesc;
+        private bool _queueSortInit;
+        private string QueueSortSpec()
+        {
+            if (!_queueSortInit)
+            {
+                _queueSortInit = true;
+                QueueSortCombo.ItemsSource =
+                    Laplaya.Core.Player.TrackSort.Keys;
+                var def = Laplaya.Core.Player.TrackSort
+                    .Normalize(_services.Config.SortDefault);
+                QueueSortCombo.SelectedItem =
+                    def.Split(':')[0];
+                _queueSortDesc = def.EndsWith(":desc");
+                QueueSortDirBtn.Content =
+                    _queueSortDesc ? "desc ↓" : "asc ↑";
+            }
+            var key = QueueSortCombo.SelectedItem as string
+                ?? "none";
+            return key + (_queueSortDesc ? ":desc" : ":asc");
+        }
+        private void QueueSortDirBtn_Click(object sender,
+            RoutedEventArgs e)
+        {
+            QueueSortSpec();
+            _queueSortDesc = !_queueSortDesc;
+            QueueSortDirBtn.Content =
+                _queueSortDesc ? "desc ↓" : "asc ↑";
+        }
+        private async void QueueSortBtn_Click(object sender,
+            RoutedEventArgs e) => await QueueGuard(async () =>
+            {
+                var spec = QueueSortSpec();
+                await QueueSendAsync("queue-sort",
+                    new System.Text.Json.Nodes.JsonObject
+                    { ["sort"] = spec },
+                    "queue sorted: " + spec);
+            });
         private async void QueuePlayBtn_Click(object sender,
             RoutedEventArgs e) =>
             await QueueGuard(QueuePlayRowAsync);

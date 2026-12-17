@@ -116,7 +116,7 @@ var playbackCmds = map[string]bool{
 	"next": true, "prev": true, "seek": true, "volume": true,
 	"mute": true, "shuffle": true, "repeat": true,
 	"play-track": true, "queue": true, "queue-add": true,
-	"queue-remove": true, "queue-clear": true, "queue-move": true,
+	"queue-remove": true, "queue-clear": true, "queue-move": true, "queue-sort": true,
 	"queue-play": true, "play-index": true, "queue-build": true,
 	"playlist-load": true, "playlist-save": true, "m3u-load": true,
 	"eq": true, "crossfade": true, "library-refresh": true,

@@ -623,6 +623,7 @@ type event struct {
 	play       bool
 	append     bool // playlist-load: queue instead of replace
 	next       bool // append right after current track
+	sortSpec   string // playlist-load sort (oz dec 17)
 }
 
 type runtime struct {

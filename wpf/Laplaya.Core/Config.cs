@@ -31,6 +31,10 @@ namespace Laplaya.Core
         public int IdleOpacity { get; set; } = 205;
         public int UiPollMs { get; set; } = 1000;
         public bool AutolaunchDaemon { get; set; } = true;
+        // [player] sort_default (oz dec 17 14:01 cst):
+        // library/queue/playlist sort spec
+        // "<key>:<asc|desc>", env LAPLAYA_SORT_DEFAULT
+        public string SortDefault { get; set; } = "none:asc";
         public string EqJson { get; set; } = "";
         public bool CrossfadeOn { get; set; }
         public double CrossfadeSecs { get; set; } =
@@ -607,6 +611,17 @@ namespace Laplaya.Core
                     editorRaw.Trim().ToLowerInvariant())
                     Warn("[ui] editor_mode", editorRaw,
                         "readline");
+            }
+            var sortRaw = Raw("LAPLAYA_SORT_DEFAULT",
+                "player", "sort_default");
+            if (sortRaw != "")
+            {
+                cfg.SortDefault =
+                    Player.TrackSort.Normalize(sortRaw);
+                if (cfg.SortDefault !=
+                    sortRaw.Trim().ToLowerInvariant())
+                    Warn("[player] sort_default", sortRaw,
+                        "none:asc");
             }
             cfg.VimNormalEnterSends = BoolKnob(
                 "LAPLAYA_VIM_NORMAL_ENTER_SENDS", "ui",

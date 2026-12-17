@@ -13,6 +13,8 @@ type Track struct {
 	Source     string   `json:"source"`
 	SunoGroup  string   `json:"suno_group"`
 	Album      string   `json:"album"`
+	CreatedAt  string   `json:"created_at,omitempty"`
+	PlayCount  int      `json:"play_count,omitempty"`
 }
 
 // ResolveNext: where "next" lands. -1 = stop. rand injected.

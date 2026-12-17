@@ -258,6 +258,17 @@
                             Style="{StaticResource ChipButton}" Click="QueueMoveDownBtn_Click" />
                     <Button Content="clear (keep current)" Margin="0,0,6,6"
                             Style="{StaticResource ChipButton}" Click="QueueClearBtn_Click" />
+                    <ComboBox x:Name="QueueSortCombo" Width="110"
+                              Margin="0,0,6,6" VerticalAlignment="Center"
+                              Style="{StaticResource DarkComboBox}"
+                              ToolTip="sort queue by" />
+                    <Button x:Name="QueueSortDirBtn" Content="asc ↑"
+                            Margin="0,0,6,6"
+                            Style="{StaticResource ChipButton}"
+                            Click="QueueSortDirBtn_Click" />
+                    <Button Content="sort queue" Margin="0,0,6,6"
+                            Style="{StaticResource ChipButton}"
+                            Click="QueueSortBtn_Click" />
                     <Button Content="playlists…" Margin="0,0,6,6"
                             ToolTip="playlists live in the library viewer"
                             Style="{StaticResource ChipButton}" Click="QueuePlaylistsBtn_Click" />

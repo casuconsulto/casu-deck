@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Laplaya.Core;
+using Laplaya.Core.Player;
 using LaplayaWpf.Services;
 using Microsoft.Win32;
 
@@ -26,6 +27,10 @@ namespace LaplayaWpf.Windows
         private List<PlaylistInfo> _playlists =
             new List<PlaylistInfo>();
         private CancellationTokenSource? _filterCts;
+        private bool _sortDesc;
+        private string SortSpec =>
+            (SortCombo.SelectedItem as string ?? "none") +
+            (_sortDesc ? ":desc" : ":asc");
         public bool PlaylistsTabActive { get; private set; }
 
         public LibraryWindow(AppServices services, IAppHost host)
@@ -58,6 +63,12 @@ namespace LaplayaWpf.Windows
                     await Guard(PlaySelectedAsync);
                 }
             };
+            SortCombo.ItemsSource = TrackSort.Keys;
+            var def = TrackSort.Normalize(
+                _services.Config.SortDefault);
+            SortCombo.SelectedItem = def.Split(':')[0];
+            _sortDesc = def.EndsWith(":desc");
+            SortDirBtn.Content = _sortDesc ? "desc ↓" : "asc ↑";
             Loaded += async (_, _) =>
             {
                 FilterBox.Focus();
@@ -110,11 +121,22 @@ namespace LaplayaWpf.Windows
             SelectionChangedEventArgs e)
         {
             var artist = SelectedArtist;
-            TrackList.ItemsSource = artist?.Tracks;
+            TrackList.ItemsSource = artist == null ? null
+                : TrackSort.Apply(artist.Tracks, SortSpec);
             if (artist != null && artist.Tracks.Count > 0)
                 TrackList.SelectedIndex = 0;
         }
 
+        private void SortCombo_SelectionChanged(object sender,
+            SelectionChangedEventArgs e) =>
+            ArtistList_SelectionChanged(sender, e);
+        private void SortDirBtn_Click(object sender,
+            RoutedEventArgs e)
+        {
+            _sortDesc = !_sortDesc;
+            SortDirBtn.Content = _sortDesc ? "desc ↓" : "asc ↑";
+            ArtistList_SelectionChanged(sender, null!);
+        }
         private async Task PlaySelectedAsync()
         {
             var track = SelectedTrack;
@@ -144,7 +166,8 @@ namespace LaplayaWpf.Windows
             // sys:artist playlist = exact artist grouping, daemon-side
             var error = await _services.SendAsync("playlist-load",
                 Protocol.PlaylistLoadArgs("sys:artist:" + artist.Artist,
-                    shuffle, play: true));
+                    shuffle, play: true,
+                    sort: shuffle ? "" : SortSpec));
             StatusText.Text = error != ""
                 ? error
                 : (shuffle ? "shuffling " : "playing ") + artist.Artist +
@@ -239,7 +262,8 @@ namespace LaplayaWpf.Windows
             if (pl == null) { StatusText.Text = "pick a playlist first"; return; }
             await PlaylistSendAsync("playlist-load",
                 Protocol.PlaylistLoadArgs(pl.Id, shuffle,
-                    play: !append, append: append, next: next),
+                    play: !append, append: append, next: next,
+                    sort: shuffle ? "" : SortSpec),
                 (append ? "queueing playlist "
                     : shuffle ? "shuffling playlist "
                     : "loading playlist ") + pl.Name + "…");

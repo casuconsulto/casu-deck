@@ -911,6 +911,6 @@ func (rt *runtime) playPlaylistCmd(a map[string]any) map[string]any {
 		name = id
 	}
 	rt.setMessage("loading playlist " + name + "…")
-	rt.requestPlaylistLoad(id, shuffle, true, false, false)
+	rt.requestPlaylistLoad(id, shuffle, true, false, false, "")
 	return map[string]any{"ok": true, "message": st.message}
 }

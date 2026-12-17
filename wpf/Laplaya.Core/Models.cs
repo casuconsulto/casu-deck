@@ -14,6 +14,8 @@ namespace Laplaya.Core
         public string Source { get; set; } = "";
         public string SunoGroup { get; set; } = "";
         public string Album { get; set; } = "";
+        public string CreatedAt { get; set; } = "";
+        public int PlayCount { get; set; }
 
         public string AlbumText =>
             string.IsNullOrEmpty(Album) ? "" : "  · " + Album;
@@ -309,7 +311,12 @@ namespace Laplaya.Core
                         Source = StatusSnapshot.GetString(item, "source"),
                         SunoGroup = StatusSnapshot.GetString(item, "suno_group"),
                         Album = StatusSnapshot.GetString(item, "album"),
+                        CreatedAt = StatusSnapshot.GetString(item, "created_at"),
                     };
+                    if (item.TryGetProperty("play_count", out var pc) &&
+                        pc.ValueKind == JsonValueKind.Number &&
+                        pc.TryGetInt32(out var plays))
+                        t.PlayCount = plays;
                     if (item.TryGetProperty("duration_ms", out var d) &&
                         d.ValueKind == JsonValueKind.Number && d.TryGetDouble(out var ms))
                         t.DurationMs = ms;

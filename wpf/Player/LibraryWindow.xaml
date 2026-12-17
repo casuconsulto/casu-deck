@@ -40,9 +40,25 @@
                         VerticalAlignment="Center" MinWidth="34"
                         Style="{StaticResource ChipButton}" Click="CloseBtn_Click" />
             </Grid>
-            <TextBox x:Name="FilterBox" Grid.Row="1" Margin="0,10,0,10"
-                     Style="{StaticResource DarkTextBox}" FontSize="14"
-                     ToolTip="filter artists / tracks / playlists" />
+            <Grid Grid.Row="1" Margin="0,10,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="FilterBox" Grid.Column="0"
+                         Style="{StaticResource DarkTextBox}" FontSize="14"
+                         ToolTip="filter artists / tracks / playlists" />
+                <ComboBox x:Name="SortCombo" Grid.Column="1" Width="110"
+                          Margin="8,0,0,0" VerticalAlignment="Center"
+                          Style="{StaticResource DarkComboBox}"
+                          ToolTip="sort tracks / playlist load by"
+                          SelectionChanged="SortCombo_SelectionChanged" />
+                <Button x:Name="SortDirBtn" Grid.Column="2" Content="asc ↑"
+                        Margin="6,0,0,0" VerticalAlignment="Center"
+                        Style="{StaticResource ChipButton}"
+                        Click="SortDirBtn_Click" />
+            </Grid>
             <Grid Grid.Row="2" x:Name="ArtistsPanel">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="2*" />

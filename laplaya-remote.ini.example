@@ -119,6 +119,10 @@
 
 [player]
 ; autolaunch=1        ; start the daemon with the bar
+; sort_default=none:asc ; library/queue/playlist sort:
+;                       ; none|title|artist|album|duration|
+;                       ; added|playcount : asc|desc.
+;                       ; env LAPLAYA_SORT_DEFAULT
 ; mode=direct         ; (written) direct = local queue, instant
 ;                       ; skip. stream = station controller:
 ;                       ; skip sends a queue intent to the

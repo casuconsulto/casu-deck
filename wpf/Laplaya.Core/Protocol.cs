@@ -91,7 +91,8 @@ namespace Laplaya.Core
             };
 
         public static JsonObject PlaylistLoadArgs(string playlistId,
-            bool shuffle, bool play, bool append = false, bool next = false) =>
+            bool shuffle, bool play, bool append = false, bool next = false,
+            string sort = "") =>
             new JsonObject
             {
                 ["playlist_id"] = playlistId ?? "",
@@ -99,6 +100,7 @@ namespace Laplaya.Core
                 ["play"] = play,
                 ["append"] = append,
                 ["next"] = next,
+                ["sort"] = sort ?? "",
             };
 
         public static JsonObject PlaylistSaveArgs(string name) =>

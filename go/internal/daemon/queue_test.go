@@ -215,3 +215,29 @@ func TestQueuePlayCurrentResumesNotRestarts(t *testing.T) {
 			rt.st.position)
 	}
 }
+
+func TestQueueSortPreservesCurrent(t *testing.T) {
+	cfg := &config.Config{CacheDir: t.TempDir()}
+	st := &state{index: 1, playing: true,
+		library: testLibrary(),
+		queue: []player.Track{
+			{ID: "3", Title: "Gamma", Artist: "morbid"},
+			{ID: "2", Title: "Beta", Artist: "0xdade"},
+			{ID: "1", Title: "Arms Dealer", Artist: "0xdade"},
+		}}
+	rt := &runtime{cfg: cfg, st: st}
+	resp, handled := rt.applyQueue(
+		Cmd{Cmd: "queue-sort"},
+		map[string]any{"sort": "title:asc"})
+	if !handled || resp["ok"] != true {
+		t.Fatalf("queue-sort: %v %v", handled, resp)
+	}
+	if st.queue[0].ID != "1" || st.queue[2].ID != "3" {
+		t.Fatalf("order: %+v", st.queue)
+	}
+	if st.index != 1 || st.queue[st.index].ID != "2" ||
+		!st.playing {
+		t.Fatalf("current not preserved: index=%d playing=%v",
+			st.index, st.playing)
+	}
+}

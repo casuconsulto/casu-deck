@@ -193,6 +193,12 @@ namespace Laplaya.Core.Hub
             B("player", "autolaunch", "autolaunch daemon",
                 "daemon", true, DR,
                 "start the daemon with the bar"),
+            T("player", "sort_default", "default sort",
+                "player", "none:asc", Live,
+                "library/queue/playlist sort: " +
+                "none|title|artist|album|duration|added|" +
+                "playcount : asc|desc. " +
+                "env LAPLAYA_SORT_DEFAULT"),
 
             // ---- appearance / editor / fonts ([ui]) ----
             B("ui", "show_debug", "show debug section",

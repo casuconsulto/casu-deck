@@ -1720,3 +1720,22 @@ temp); update staging dirs 120-143 all kept.
   never a visible y/n/u target (visible-only guard
   unchanged). plain info/error nudges are toast windows
   of their kind too, click dismisses.
+
+- basic sort options (oz dec 17 14:01 cst): one spec
+  vocabulary for library / queue / playlist --
+  `none|title|artist|album|duration|added|playcount`
+  `:asc|desc`, stable, missing duration/added/album
+  last either direction. `[player] sort_default`
+  (env `LAPLAYA_SORT_DEFAULT`, options > all settings)
+  seeds both selectors. library window sort combo +
+  direction re-sorts the artist track list live and
+  rides non-shuffle playlist/artist loads
+  (`playlist-load` `sort` arg, daemon sorts system +
+  api playlists). queue slideout sort combo +
+  direction + "sort queue" sends daemon `queue-sort`,
+  which reorders in place with the current track
+  preserved (index follows the playing entry,
+  duplicates safe, playback untouched). `added` is
+  data.json `created_at` (present on part of the
+  library today); `playcount` reads `play_count` when
+  the payload carries it (absent = 0, title tiebreak).
