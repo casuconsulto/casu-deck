@@ -922,6 +922,8 @@ namespace LaplayaWpf
             {
                 if (action.IsUpdate)
                     await ExecuteHubUpdateAsync(action);
+                else if (action.IsConfigSet)
+                    await ExecuteHubConfigSetAsync(action);
                 else
                     await ExecuteHubReloadAsync(action);
             }
@@ -933,6 +935,76 @@ namespace LaplayaWpf
                 await ReportHubDoneAsync(action, false,
                     "hub-" + action.Action + " failed: " + ex.Message);
             }
+        }
+
+
+        // remote config-set (oz dec 17 2026): approval-gated
+        // ini writes, validated against the options
+        // registry; secrets/unknown refused. restart-tier
+        // keys restart the daemon once; daemon-reload keys
+        // reload-config; live keys refresh shell config.
+        private async Task ExecuteHubConfigSetAsync(
+            HubAction action)
+        {
+            var changes =
+                new List<(string, string, string?)>();
+            var restart = false;
+            var daemonReload = false;
+            foreach (var (section, key, value) in
+                     action.Settings)
+            {
+                var def = OptionsRegistry.Find(section, key);
+                if (def == null ||
+                    def.Kind == OptionKind.Secret)
+                {
+                    await ReportHubDoneAsync(action, false,
+                        "config-set refused unknown/secret " +
+                        "key [" + section + "] " + key);
+                    return;
+                }
+                if (!OptionsRegistry.TryValidate(def, value,
+                        out var normalized, out var error))
+                {
+                    await ReportHubDoneAsync(action, false,
+                        "config-set invalid [" + section +
+                        "] " + key + ": " + error);
+                    return;
+                }
+                changes.Add((def.Section, key, normalized));
+                restart |= def.Apply == OptionApply.Restart;
+                daemonReload |=
+                    def.Apply == OptionApply.DaemonReload;
+            }
+            await _services.Ini.SetManyAsync(changes.ToArray());
+            RefreshFromConfig();
+            var detail = "config set: " + string.Join(", ",
+                changes.Select(c => "[" + c.Item1 + "] " +
+                    c.Item2 + "=" + c.Item3));
+            if (restart)
+            {
+                // report before restart: daemon stops, result
+                // channel with it. phase applying = verify
+                // after (diagnostics generation).
+                await ReportHubDoneAsync(action, true,
+                    detail + "; restarting daemon once",
+                    phase: "applying");
+                var up = await _services.Daemon.RestartAsync();
+                _services.Log.Write("config-set daemon " +
+                    "restart up=" + up);
+                ShowInfo(detail + "; daemon restarted");
+                return;
+            }
+            if (daemonReload)
+            {
+                var err = await _services.SendAsync(
+                    "reload-config", null,
+                    ensureDaemon: false);
+                detail += err == ""
+                    ? "; daemon config reloaded"
+                    : "; daemon reload failed: " + err;
+            }
+            await ReportHubDoneAsync(action, true, detail);
+            ShowInfo(detail);
         }
 
         private async Task ExecuteHubUpdateAsync(HubAction action)

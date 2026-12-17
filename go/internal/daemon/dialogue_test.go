@@ -793,3 +793,30 @@ func TestHubReloadNoAndBadActionAndExpiry(t *testing.T) {
 		t.Fatalf("local hub-reload must queue ungated: %v", resp)
 	}
 }
+
+// remote config-set (oz dec 17 2026): gated like lifecycle,
+// settings ride hub_actions to wpf, secrets refused no card.
+func TestHubConfigSetGatesAndQueues(t *testing.T) {
+	h := newDialogueHarness(t)
+	resp := h.mcp("__hub", "cfg-1", `{"action":"config-set","reason":"holder on","settings":[{"section":"hub","key":"holder_enabled","value":"true"},{"section":"hub","key":"holder_process_split","value":"true"}]}`)
+	if resp["pending"] != true || len(h.rt.st.pendingDialogues) != 1 {
+		t.Fatalf("config-set must hold: %v", resp)
+	}
+	p := h.rt.st.pendingDialogues[0]
+	if p.Cmd != "hub-config-set" ||
+		!strings.Contains(p.Body, "holder_enabled=true") {
+		t.Fatalf("config-set entry wrong: %s %q", p.Cmd, p.Body)
+	}
+	h.answer(`{"id":"cfg-1","decision":"yes","via":"wpf"}`)
+	if len(h.rt.st.hubActions) != 1 ||
+		h.rt.st.hubActions[0].Action != "config-set" ||
+		!strings.Contains(string(h.rt.st.hubActions[0].Settings),
+			"holder_process_split") {
+		t.Fatalf("config-set not queued with settings: %+v",
+			h.rt.st.hubActions)
+	}
+	resp = h.mcp("__hub", "cfg-2", `{"action":"config-set","settings":[{"section":"auth","key":"token","value":"x"}]}`)
+	if resp["ok"] != false || len(h.rt.st.pendingDialogues) != 0 {
+		t.Fatalf("secret config-set must refuse no card: %v", resp)
+	}
+}

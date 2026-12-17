@@ -102,6 +102,8 @@ func approvalClasses(cmd string) []string {
 		return []string{"hub.update", "hub.lifecycle", "hub"}
 	case "hub-reload":
 		return []string{"hub.reload", "hub.lifecycle", "hub"}
+	case "hub-config-set":
+		return []string{"hub.config", "hub.lifecycle", "hub"}
 	case "play", "pause", "toggle", "stop", "next", "prev",
 		"seek", "volume", "mute", "shuffle", "repeat":
 		return []string{"player.transport", "player.playback", "player"}
@@ -204,7 +206,7 @@ func (rt *runtime) effectivePolicies() map[string]any {
 		configured[name] = raw
 	}
 	effective := map[string]any{}
-	for _, cmd := range []string{"hub-update", "hub-reload",
+	for _, cmd := range []string{"hub-update", "hub-reload", "hub-config-set",
 		"pause", "queue-add", "playlist-save", "eq",
 		"library-refresh"} {
 		p := rt.resolvePolicy(cmd)

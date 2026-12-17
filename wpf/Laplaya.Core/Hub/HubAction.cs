@@ -18,9 +18,13 @@ namespace Laplaya.Core
         public string Action { get; set; } = ""; // update | reload
         public string Reason { get; set; } = "";
         public string Origin { get; set; } = "";
+        public List<(string Section, string Key, string Value)>
+            Settings { get; set; } =
+            new List<(string, string, string)>();
 
         public bool IsUpdate => Action == "update";
         public bool IsReload => Action == "reload";
+        public bool IsConfigSet => Action == "config-set";
 
         public const string DoneVerb = "hub-action-done";
 
@@ -47,8 +51,24 @@ namespace Laplaya.Core
                     Reason = StatusSnapshot.GetString(item, "reason"),
                     Origin = StatusSnapshot.GetString(item, "origin"),
                 };
+                if (item.TryGetProperty("settings", out var st) &&
+                    st.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var e in st.EnumerateArray())
+                    {
+                        if (e.ValueKind !=
+                            JsonValueKind.Object) continue;
+                        action.Settings.Add((
+                            StatusSnapshot.GetString(e, "section"),
+                            StatusSnapshot.GetString(e, "key"),
+                            StatusSnapshot.GetString(e, "value")));
+                    }
+                }
                 if (action.Id == "" ||
-                    (!action.IsUpdate && !action.IsReload))
+                    (!action.IsUpdate && !action.IsReload &&
+                     !action.IsConfigSet) ||
+                    (action.IsConfigSet &&
+                     action.Settings.Count == 0))
                 {
                     errors.Add("hub action refused: bad id/action (" +
                         action.Id + "/" + action.Action + ")");

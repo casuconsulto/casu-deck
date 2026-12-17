@@ -169,7 +169,7 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 		// which only swaps presentation and never triggers
 		// lifecycle.
 		return false, rt.requestHub(c)
-	case "hub-update", "hub-reload":
+	case "hub-update", "hub-reload", "hub-config-set":
 		switch c.Origin {
 		case "mcp":
 			// lifecycle is policy-governed like everything
@@ -508,6 +508,12 @@ func (rt *runtime) describeCmd(c Cmd, a map[string]any) string {
 		desc := "reload casu-deck in place (interface " +
 			"manifests, config, keybinds, daemon config) " +
 			"without restarting"
+		if r := str("reason"); r != "" {
+			desc += "\nreason: " + r
+		}
+		return desc
+	case "hub-config-set":
+		desc := "set casu-deck config: " + describeSettings(a)
 		if r := str("reason"); r != "" {
 			desc += "\nreason: " + r
 		}
@@ -1017,7 +1023,8 @@ func (rt *runtime) postResult(id, origin string, result map[string]any) {
 // kind are refused -- one update at a time.
 
 func isHubCmd(cmd string) bool {
-	return cmd == "hub-update" || cmd == "hub-reload"
+	return cmd == "hub-update" || cmd == "hub-reload" ||
+		cmd == "hub-config-set"
 }
 
 // hubAction is an approved lifecycle action awaiting (or
@@ -1025,7 +1032,8 @@ func isHubCmd(cmd string) bool {
 // verbatim (hub_actions) for wpf to claim by id.
 type hubAction struct {
 	ID          string `json:"id"`
-	Action      string `json:"action"` // update | reload
+	Action      string `json:"action"` // update | reload | config-set
+	Settings    json.RawMessage `json:"settings,omitempty"`
 	Reason      string `json:"reason,omitempty"`
 	Origin      string `json:"origin"`
 	RequestedAt string `json:"requested_at"`
@@ -1040,6 +1048,65 @@ type hubAction struct {
 
 const hubActionTTLSecs = 600
 
+
+// config-set settings validation (daemon side; wpf
+// re-validates against the options registry and refuses
+// secrets/unknown keys there too).
+func validateConfigSettings(a map[string]any) string {
+	raw, ok := a["settings"].([]any)
+	if !ok || len(raw) == 0 || len(raw) > 16 {
+		return "config-set needs settings: 1-16 entries"
+	}
+	for _, item := range raw {
+		m, ok := item.(map[string]any)
+		if !ok {
+			return "config-set setting must be an object"
+		}
+		section, _ := m["section"].(string)
+		key, _ := m["key"].(string)
+		value, _ := m["value"].(string)
+		if !validConfigName(section) || !validConfigName(key) {
+			return "config-set bad section/key"
+		}
+		lower := strings.ToLower(section + "." + key)
+		for _, bad := range []string{"token", "secret",
+			"password", "passcode", "credential", "auth."} {
+			if strings.Contains(lower, bad) {
+				return "config-set refuses secret keys: " + lower
+			}
+		}
+		if len(value) > 500 || strings.ContainsAny(value, "\r\n\x00") {
+			return "config-set bad value for " + lower
+		}
+	}
+	return ""
+}
+
+func validConfigName(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' ||
+			r == '_' || r == '-' || r == '.') {
+			return false
+		}
+	}
+	return true
+}
+
+func describeSettings(a map[string]any) string {
+	raw, _ := a["settings"].([]any)
+	parts := []string{}
+	for _, item := range raw {
+		if m, ok := item.(map[string]any); ok {
+			parts = append(parts, fmt.Sprintf("[%v] %v=%v",
+				m["section"], m["key"], m["value"]))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
 // requestHub validates a __hub command and gates it.
 func (rt *runtime) requestHub(c Cmd) map[string]any {
 	if c.Origin != "mcp" {
@@ -1048,8 +1115,15 @@ func (rt *runtime) requestHub(c Cmd) map[string]any {
 	var a map[string]any
 	_ = json.Unmarshal(c.Args, &a)
 	action, _ := a["action"].(string)
-	if action != "update" && action != "reload" {
-		return rt.refuseMCP(c, "hub action must be update|reload")
+	if action != "update" && action != "reload" &&
+		action != "config-set" {
+		return rt.refuseMCP(c,
+			"hub action must be update|reload|config-set")
+	}
+	if action == "config-set" {
+		if problem := validateConfigSettings(a); problem != "" {
+			return rt.refuseMCP(c, problem)
+		}
 	}
 	held := Cmd{Cmd: "hub-" + action, Args: c.Args,
 		Origin: c.Origin, ID: c.ID}
@@ -1084,9 +1158,15 @@ func (rt *runtime) queueHubAction(c Cmd, origin, decision,
 		reason = string([]rune(reason)[:500])
 	}
 	now := time.Now()
+	var settings json.RawMessage
+	if c.Cmd == "hub-config-set" {
+		if raw, err := json.Marshal(a["settings"]); err == nil {
+			settings = raw
+		}
+	}
 	h := &hubAction{
 		ID: rt.dialogueID(c), Action: strings.TrimPrefix(c.Cmd, "hub-"),
-		Reason: reason, Origin: origin,
+		Reason: reason, Origin: origin, Settings: settings,
 		RequestedAt: now.UTC().Format("2006-01-02T15:04:05.000Z"),
 		ExpiresAt: now.Add(hubActionTTLSecs * time.Second).
 			UTC().Format("2006-01-02T15:04:05.000Z"),
@@ -1195,7 +1275,7 @@ func hubActionsSnapshot(st *state) []map[string]any {
 		out = append(out, map[string]any{
 			"id": h.ID, "action": h.Action, "reason": h.Reason,
 			"origin": h.Origin, "requested_at": h.RequestedAt,
-			"expires_at": h.ExpiresAt,
+			"expires_at": h.ExpiresAt, "settings": h.Settings,
 		})
 	}
 	return out

@@ -1754,3 +1754,16 @@ index lands on the slid-in track without autoplaying.
 selection survives filter edits and status rebuilds.
 right-click inside a multi-selection keeps it;
 right-click elsewhere selects just that row.
+
+
+## remote config-set (oz dec 17 2026)
+
+`hub_config_set(settings, reason?)`: approval-gated ini
+writes through the hub action queue (class `hub.config`,
+default veto:120). settings = 1-16 `{section,key,value}`;
+secrets/auth/token keys refuse daemon-side, unknown or
+secret registry keys refuse shell-side. restart-tier keys
+restart the daemon once (result phase `applying`, verify
+after); daemon-reload keys reload-config; live keys refresh
+shell config. first use: `[hub] holder_enabled=true` +
+`holder_process_split=true`.

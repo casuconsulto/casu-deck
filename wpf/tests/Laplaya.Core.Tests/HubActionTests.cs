@@ -50,6 +50,23 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void ParsesConfigSetSettings()
+        {
+            var status = StatusSnapshot.Parse(
+                "{\"hub_actions\":[{\"id\":\"cfg-1\"," +
+                "\"action\":\"config-set\",\"settings\":[" +
+                "{\"section\":\"hub\"," +
+                "\"key\":\"holder_enabled\"," +
+                "\"value\":\"true\"}]}]}");
+            Assert.NotNull(status);
+            Assert.Single(status!.HubActions);
+            Assert.True(status.HubActions[0].IsConfigSet);
+            Assert.Single(status.HubActions[0].Settings);
+            Assert.Equal("holder_enabled",
+                status.HubActions[0].Settings[0].Key);
+        }
+
+        [Fact]
         public void DoneArgsShape()
         {
             var args = HubAction.BuildDoneArgs(

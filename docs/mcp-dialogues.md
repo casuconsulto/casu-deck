@@ -442,3 +442,16 @@ recent_errors). remote origin refused; local verb
 is redacted (secrets, url queries, `C:\Users\<name>`) and
 trimmed to <=80KB. full contract: docs/local-protocol.md
 "diagnostics".
+
+
+## remote config-set (oz dec 17 2026)
+
+`hub_config_set(settings, reason?)`: approval-gated ini
+writes through the hub action queue (class `hub.config`,
+default veto:120). settings = 1-16 `{section,key,value}`;
+secrets/auth/token keys refuse daemon-side, unknown or
+secret registry keys refuse shell-side. restart-tier keys
+restart the daemon once (result phase `applying`, verify
+after); daemon-reload keys reload-config; live keys refresh
+shell config. first use: `[hub] holder_enabled=true` +
+`holder_process_split=true`.
