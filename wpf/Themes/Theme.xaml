@@ -547,6 +547,197 @@
         </Setter>
     </Style>
 
+    <!-- scrollbars (oz dec 16 2026: stock bars are crappy,
+         theme them deck-wide). implicit styles, so every
+         ScrollViewer/ListBox/TextBox/combo popup in every
+         window cascades -- la.irc included, no per-window
+         opt-in. thin dark track, panel thumb with line
+         border, accent on hover, accent fill while
+         dragging. no arrow buttons; page-click repeat
+         areas, thumb drag, wheel and keyboard scrolling
+         are the stock behaviors, unchanged. colors derive
+         from the theme brushes (accent follows ini). -->
+    <Style x:Key="ScrollThumb" TargetType="Thumb">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Thumb">
+                    <Border x:Name="Bd" Margin="2" CornerRadius="3"
+                            Background="{StaticResource Panel2}"
+                            BorderBrush="{StaticResource Line}"
+                            BorderThickness="1" />
+                    <ControlTemplate.Triggers>
+                        <!-- grabbable minimum thumb length in
+                             the scroll direction -->
+                        <DataTrigger Binding="{Binding Orientation,
+                                RelativeSource={RelativeSource
+                                AncestorType=ScrollBar}}"
+                                     Value="Vertical">
+                            <Setter TargetName="Bd" Property="MinHeight"
+                                    Value="28" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Orientation,
+                                RelativeSource={RelativeSource
+                                AncestorType=ScrollBar}}"
+                                     Value="Horizontal">
+                            <Setter TargetName="Bd" Property="MinWidth"
+                                    Value="28" />
+                        </DataTrigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush"
+                                    Value="{DynamicResource Accent}" />
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="Bd" Property="Background"
+                                    Value="{DynamicResource Accent}" />
+                            <Setter TargetName="Bd" Property="BorderBrush"
+                                    Value="{DynamicResource Accent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="ScrollPageButton" TargetType="RepeatButton">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border x:Name="Bd" Background="Transparent" />
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background"
+                                    Value="{StaticResource Panel2}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="ScrollBar">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ScrollBar">
+                    <Grid Background="{TemplateBinding Background}">
+                        <Track x:Name="PART_Track">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton x:Name="PageUp"
+                                    Style="{StaticResource ScrollPageButton}"
+                                    Command="{x:Static
+                                        ScrollBar.PageUpCommand}" />
+                            </Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton x:Name="PageDown"
+                                    Style="{StaticResource ScrollPageButton}"
+                                    Command="{x:Static
+                                        ScrollBar.PageDownCommand}" />
+                            </Track.IncreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Style="{StaticResource ScrollThumb}" />
+                            </Track.Thumb>
+                        </Track>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Orientation" Value="Vertical">
+                            <Setter Property="Width" Value="10" />
+                            <Setter TargetName="PART_Track"
+                                    Property="IsDirectionReversed"
+                                    Value="True" />
+                        </Trigger>
+                        <Trigger Property="Orientation" Value="Horizontal">
+                            <Setter Property="Height" Value="10" />
+                            <Setter TargetName="PageUp" Property="Command"
+                                    Value="{x:Static
+                                        ScrollBar.PageLeftCommand}" />
+                            <Setter TargetName="PageDown" Property="Command"
+                                    Value="{x:Static
+                                        ScrollBar.PageRightCommand}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.35" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- stock ScrollViewer template with the corner themed
+         (default corner rectangle is a light system color)
+         and bars bound exactly as stock: computed
+         visibility, offsets, scrollable extents. -->
+    <Style TargetType="ScrollViewer">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ScrollViewer">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <ScrollContentPresenter
+                            x:Name="PART_ScrollContentPresenter"
+                            CanContentScroll="{TemplateBinding
+                                CanContentScroll}"
+                            CanHorizontallyScroll="False"
+                            CanVerticallyScroll="False" />
+                        <ScrollBar x:Name="PART_VerticalScrollBar"
+                                   Grid.Column="1" Orientation="Vertical"
+                                   Value="{Binding VerticalOffset,
+                                       RelativeSource={RelativeSource
+                                       TemplatedParent}}"
+                                   Maximum="{Binding ScrollableHeight,
+                                       RelativeSource={RelativeSource
+                                       TemplatedParent}}"
+                                   ViewportSize="{Binding ViewportHeight,
+                                       RelativeSource={RelativeSource
+                                       TemplatedParent}}"
+                                   Visibility="{TemplateBinding
+                                       ComputedVerticalScrollBarVisibility}" />
+                        <ScrollBar x:Name="PART_HorizontalScrollBar"
+                                   Grid.Row="1" Orientation="Horizontal"
+                                   Value="{Binding HorizontalOffset,
+                                       RelativeSource={RelativeSource
+                                       TemplatedParent}}"
+                                   Maximum="{Binding ScrollableWidth,
+                                       RelativeSource={RelativeSource
+                                       TemplatedParent}}"
+                                   ViewportSize="{Binding ViewportWidth,
+                                       RelativeSource={RelativeSource
+                                       TemplatedParent}}"
+                                   Visibility="{TemplateBinding
+                                       ComputedHorizontalScrollBarVisibility}" />
+                        <Rectangle Grid.Column="1" Grid.Row="1"
+                                   Fill="{StaticResource Panel}" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="ComputedHorizontalScrollBarVisibility"
+                                 Value="Visible">
+                            <Setter TargetName="PART_ScrollContentPresenter"
+                                    Property="CanHorizontallyScroll"
+                                    Value="True" />
+                        </Trigger>
+                        <Trigger Property="ComputedVerticalScrollBarVisibility"
+                                 Value="Visible">
+                            <Setter TargetName="PART_ScrollContentPresenter"
+                                    Property="CanVerticallyScroll"
+                                    Value="True" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- context menus -->
     <Style TargetType="ContextMenu">
         <Setter Property="FontFamily" Value="{StaticResource FontMono}" />

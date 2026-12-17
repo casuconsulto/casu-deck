@@ -12,7 +12,7 @@ namespace LaplayaWpf.Windows
     // [windows] topmost.<key>=1|0, state visible on the
     // button (pinned/unpinned). hub.pin palette command /
     // bindable keybind toggles the active window.
-    // inventory: bar, palette, prompt, irc slide-out,
+    // inventory: palette, prompt, irc slide-out,
     // ansi popout, approvals, dialogue cards, agent views,
     // audit, logs, options, cheatsheet, search, library,
     // pond, eq, visualizer. ghost snap preview is
@@ -27,6 +27,7 @@ namespace LaplayaWpf.Windows
             public IniStore? Ini;
             public Button? Button;
             public bool ReserveSpace;
+            public bool ShowButton = true;
         }
 
         private static readonly Dictionary<Window, Entry>
@@ -37,23 +38,33 @@ namespace LaplayaWpf.Windows
         // pin gets its own layout column instead of
         // overlaying the label (oz dec 16 2026: pin glyph
         // rendered over "close (esc)").
+        // showButton=false: pinned-by-nature windows (the
+        // la.playa bar, appbar/tab-strip mode -- oz dec 16
+        // 2026: pin button doesn't need to be there). no
+        // button injected, ini topmost.<key> ignored (a
+        // stale unpinned value must not strand it), and
+        // Toggle/ToggleActive skip it; SetPinned still
+        // works so config (ui always_on_top) stays the
+        // bar's authority.
         public static void Attach(Window window, IniStore? ini,
             string key, bool defaultPinned = true,
-            bool reserveSpace = false)
+            bool reserveSpace = false, bool showButton = true)
         {
             if (Entries.ContainsKey(window)) return;
             var entry = new Entry
             {
                 Key = key, Ini = ini,
                 ReserveSpace = reserveSpace,
+                ShowButton = showButton,
             };
             Entries[window] = entry;
             window.Topmost = defaultPinned;
-            window.Loaded += (_, _) => InjectButton(window,
-                entry);
+            if (showButton)
+                window.Loaded += (_, _) => InjectButton(window,
+                    entry);
             window.Closed += (_, _) =>
                 Entries.Remove(window);
-            if (ini != null)
+            if (ini != null && showButton)
             {
                 _ = LoadAsync(window, entry, defaultPinned);
             }
@@ -82,15 +93,22 @@ namespace LaplayaWpf.Windows
         public static bool IsPinned(Window window) =>
             window.Topmost;
 
-        public static void Toggle(Window window) =>
+        public static void Toggle(Window window)
+        {
+            if (Entries.TryGetValue(window, out var entry)
+                && !entry.ShowButton)
+                return; // pinned by nature, no toggle
             SetPinned(window, !window.Topmost, persist: true);
+        }
 
         // hub.pin: toggle whichever deck window is active
         public static bool ToggleActive()
         {
             foreach (Window w in Application.Current.Windows)
             {
-                if (w.IsActive && Entries.ContainsKey(w))
+                if (w.IsActive
+                    && Entries.TryGetValue(w, out var entry)
+                    && entry.ShowButton)
                 {
                     Toggle(w);
                     return true;

@@ -105,9 +105,13 @@ namespace LaplayaWpf
             // InitializeComponent and handlers may reach for it
             _services = services;
             InitializeComponent();
+            // bar is appbar/tab-strip: pinned by nature,
+            // no pin button (oz dec 16 2026); config
+            // always_on_top remains its authority
             Windows.WindowPin.Attach(this, _services.Ini,
                 "bar",
-                defaultPinned: _services.Config.AlwaysOnTop);
+                defaultPinned: _services.Config.AlwaysOnTop,
+                showButton: false);
             _suppressVolumeEvents = false;
             MouseEnter += (_, _) => Opacity = 1.0;
             MouseLeave += (_, _) => ApplyIdleOpacity();
