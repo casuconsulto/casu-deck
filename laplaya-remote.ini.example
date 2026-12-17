@@ -300,6 +300,15 @@
 ; balloon_clickable_secs=6 ; clickable toast window secs
 ;                         ; (approvals/irc/screenshots)
 ; balloon_throttle_secs=20 ; min gap between plain balloons
+; toast_secs=0           ; generic toast secs, 0=persistent
+;                         ; until dismissed/clicked (default)
+; toast_approval_secs=-1 ; per-kind: -1 inherit toast_secs,
+; toast_proposal_secs=-1 ; 0 persistent, >0 expire after secs.
+; toast_irc_secs=-1      ; approval/proposal toasts also
+; toast_screenshot_secs=-1 ; clear when the card resolves;
+; toast_info_secs=-1     ; toast expiry never touches the
+; toast_error_secs=-1    ; approval countdown/veto timer
+; toast_stack_max=8      ; stack cap (approvals never evicted)
 
 [bouncer]
 ; la.irc (bownser client). defaults point at the author's

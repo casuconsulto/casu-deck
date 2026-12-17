@@ -1482,7 +1482,7 @@ namespace LaplayaWpf
                 // toast windows; click opens the conversation
                 _ircWindow.ToastSink = (title, text, click) =>
                     _tray?.ShowClickableBalloon(title, text,
-                        click, route: "irc");
+                        click, route: "irc", kind: "irc");
             }
             return _ircWindow;
         }

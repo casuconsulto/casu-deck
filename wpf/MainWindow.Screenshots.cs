@@ -84,7 +84,8 @@ namespace LaplayaWpf
                         ? "\n(copied; click copies again)"
                         : "\n(click to copy url)"),
                     () => CopyScreenshotUrl(url),
-                    route: "screenshot");
+                    route: "screenshot",
+                    kind: "screenshot");
                 ShowInfo("screenshot: " + url +
                     (copied ? " (copied)" : ""));
             }));

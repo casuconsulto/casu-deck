@@ -125,6 +125,8 @@ namespace LaplayaWpf
         private void ProcessDialogues(
             List<PendingDialogue> pending)
         {
+            var previousIds = new HashSet<string>(
+                _pending.Select(d => d.Id));
             _pending = pending;
             var pendingIds = new HashSet<string>(
                 pending.Select(d => d.Id));
@@ -140,6 +142,15 @@ namespace LaplayaWpf
                     _escalationFired.Remove(id);
             _cardDeferredLogged.RemoveWhere(
                 id => !pendingIds.Contains(id));
+            // resolved/expired/answered elsewhere: clear
+            // that card's (possibly persistent) toast;
+            // stack moves up. presentation only -- the
+            // daemon approval timer already settled it.
+            foreach (var id in previousIds)
+                if (!pendingIds.Contains(id) ||
+                    _justAnswered.Contains(id))
+                    _tray?.DismissToastsByRoutePrefix(
+                        "approval:" + id + ":");
 
             foreach (var d in pending)
             {
@@ -340,6 +351,12 @@ namespace LaplayaWpf
             var id = d.Id;
             var card = ApprovalPresentation.PopsCard(d);
             if (_tray != null)
+            {
+                // one toast per card: escalation replaces
+                // the arrival toast instead of stacking a
+                // second persistent copy
+                _tray.DismissToastsByRoutePrefix(
+                    "approval:" + id + ":", "replaced");
                 _tray.ShowClickableBalloon(title, body, () =>
                 {
                     _services.Log.Write(
@@ -349,7 +366,10 @@ namespace LaplayaWpf
                     if (card) OpenDialogueCard(id);
                     else OpenApprovalsQueue(id);
                 }, route: "approval:" + id + ":" +
-                    (card ? "card" : "queue"));
+                    (card ? "card" : "queue"),
+                    kind: d.IsProposal
+                        ? "proposal" : "approval");
+            }
             else
                 ShowInfo(title + " · " + body);
             _services.Log.Write("approval toast" +

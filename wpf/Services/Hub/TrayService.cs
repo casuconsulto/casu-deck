@@ -36,6 +36,10 @@ namespace LaplayaWpf.Services
             _toastRouter = new Laplaya.Core.Hub.ToastRouter();
         private readonly Dictionary<long, ToastWindow>
             _toasts = new Dictionary<long, ToastWindow>();
+        // dragged stack anchor offset (session): dragging
+        // any toast moves the whole stack; restack keeps
+        // the offset, dismissals move the rest up.
+        private System.Windows.Vector _stackOffset;
 
         public sealed class Callbacks
         {
@@ -233,12 +237,19 @@ namespace LaplayaWpf.Services
         // coalesce (irc per conversation, approvals by
         // escalation stage).
         public void ShowClickableBalloon(string title,
-            string text, Action onClick, string route = "")
+            string text, Action onClick, string route = "",
+            string kind = "")
         {
             try
             {
+                var cfg = _config();
+                _toastRouter.SetCap(cfg.ToastStackMax);
+                var toastKind = Laplaya.Core.Hub
+                    .ToastDurations.NormalizeKind(kind, route);
+                var secs = Laplaya.Core.Hub.ToastDurations
+                    .Resolve(cfg, toastKind, route);
                 var (id, evicted) = _toastRouter.Register(
-                    route, onClick);
+                    route, onClick, toastKind);
                 foreach (var evictId in evicted)
                 {
                     if (_toasts.TryGetValue(evictId,
@@ -249,7 +260,7 @@ namespace LaplayaWpf.Services
                     }
                 }
                 var toast = new ToastWindow(title, text,
-                    _config().BalloonClickableSecs)
+                    secs)
                 {
                     ToastId = id,
                 };
@@ -275,10 +286,18 @@ namespace LaplayaWpf.Services
                         w.ToastId + " route=" + route);
                     RestackToasts();
                 };
+                toast.StackDragged += (_, delta) =>
+                {
+                    _stackOffset += delta;
+                    RestackToasts();
+                };
                 _toasts[id] = toast;
                 toast.Show();
                 RestackToasts();
                 _log.Write("toast shown: id=" + id +
+                    " kind=" + toastKind + " secs=" +
+                    (secs == 0 ? "persistent"
+                        : secs.ToString()) +
                     " route=" + route + " title=" + title);
             }
             catch (Exception ex)
@@ -286,6 +305,30 @@ namespace LaplayaWpf.Services
                 _log.Error("showing clickable toast route=" +
                     route, ex);
             }
+        }
+
+        // settle toasts by route prefix without firing
+        // handlers (approval resolved/expired: its toast
+        // clears, stack moves up). returns count settled.
+        public int DismissToastsByRoutePrefix(
+            string prefix, string how = "resolved")
+        {
+            var settled = 0;
+            foreach (var id in _toastRouter
+                         .IdsWithRoutePrefix(prefix))
+            {
+                if (_toasts.TryGetValue(id, out var toast))
+                {
+                    toast.Settle(how);
+                    settled++;
+                }
+                else
+                {
+                    _toastRouter.Remove(id);
+                }
+            }
+            if (settled > 0) RestackToasts();
+            return settled;
         }
 
         // stack upward from the work-area bottom-right:
@@ -307,8 +350,10 @@ namespace LaplayaWpf.Services
                     toast.UpdateLayout();
                     double height = toast.ActualHeight > 0
                         ? toast.ActualHeight : 84;
-                    toast.Left = work.Right - toast.Width - 12;
-                    toast.Top = bottom - height;
+                    toast.Left = work.Right - toast.Width -
+                        12 + _stackOffset.X;
+                    toast.Top = bottom - height +
+                        _stackOffset.Y;
                     bottom -= height + 8;
                 }
             }
@@ -326,15 +371,13 @@ namespace LaplayaWpf.Services
                 TimeSpan.FromSeconds(
                     _config().BalloonThrottleSecs)) return;
             _lastBalloon = DateTime.Now;
-            try
-            {
-                _icon.BalloonTipTitle = title;
-                _icon.BalloonTipText = text;
-                _icon.BalloonTipIcon = error ? ToolTipIcon.Warning : ToolTipIcon.Info;
-                _icon.ShowBalloonTip(
-                    _config().BalloonSecs * 1000);
-            }
-            catch { }
+            // plain info/error nudges are toast windows
+            // too now (per-kind duration, hover pause,
+            // draggable stack); click just dismisses.
+            ShowClickableBalloon(title, text,
+                () => { },
+                route: error ? "error" : "info",
+                kind: error ? "error" : "info");
         }
 
         private static Icon DrawBadgeIcon(Icon baseIcon,

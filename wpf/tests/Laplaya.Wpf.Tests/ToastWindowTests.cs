@@ -40,6 +40,38 @@ namespace Laplaya.Wpf.Tests
         }
 
         [Fact]
+        public void PersistentAndHoverPause()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var persistent = new ToastWindow(
+                    "approval", "pending", 0);
+                persistent.Show();
+                try
+                {
+                    Assert.True(persistent.IsPersistent);
+                    Assert.Equal(0,
+                        persistent.RemainingSecs);
+                }
+                finally { persistent.Close(); }
+
+                var timed = new ToastWindow(
+                    "irc", "mention", 60);
+                timed.Show();
+                try
+                {
+                    timed.PauseExpiry();
+                    Assert.True(timed.HoverPaused);
+                    var remaining = timed.RemainingSecs;
+                    Assert.InRange(remaining, 55, 60);
+                    timed.ResumeExpiry();
+                    Assert.False(timed.HoverPaused);
+                }
+                finally { timed.Close(); }
+            });
+        }
+
+        [Fact]
         public void DismissSettlesWithoutClick()
         {
             WpfTestHost.Run(() =>

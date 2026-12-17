@@ -17,19 +17,26 @@ namespace Laplaya.Core.Hub
     // windows, each registered here under its own id with
     // its own handler. click/dismiss/expire address exactly
     // one toast; handlers fire at most once; the stack is
-    // capped with oldest-first eviction the shell logs.
+    // capped (config toast_stack_max) with oldest-first
+    // eviction of unprotected toasts -- approval/proposal
+    // toasts are never evicted (oz dec 17 13:52 cst:
+    // persistent stack, dismiss one by one), so a stack
+    // of only approvals may exceed the cap rather than
+    // silently drop one.
     // pure so routing is testable without a desktop.
     public sealed class ToastRouter
     {
-        public const int DefaultCap = 4;
+        public const int DefaultCap = 8;
 
         private sealed class Entry
         {
             public string Route = "";
+            public string Kind = "";
+            public bool Protected;
             public Action Handler = () => { };
         }
 
-        private readonly int _cap;
+        private int _cap;
         private readonly Dictionary<long, Entry> _entries =
             new Dictionary<long, Entry>();
         private readonly Queue<long> _order =
@@ -43,29 +50,65 @@ namespace Laplaya.Core.Hub
 
         public int Count => _entries.Count;
 
+        public void SetCap(int cap) =>
+            _cap = Math.Clamp(cap, 1, 32);
+
         // register a toast; returns its id plus any ids
         // evicted to stay within the cap (oldest first).
         // evicted handlers are dropped, never fired.
         public (long Id, long[] Evicted) Register(
-            string route, Action handler)
+            string route, Action handler,
+            string kind = "")
         {
             var id = ++_nextId;
+            var normalized =
+                ToastDurations.NormalizeKind(kind, route);
             _entries[id] = new Entry
             {
                 Route = route ?? "",
+                Kind = normalized,
+                Protected =
+                    normalized == ToastDurations.Approval ||
+                    normalized == ToastDurations.Proposal,
                 Handler = handler ?? (() => { }),
             };
             _order.Enqueue(id);
             var evicted = new List<long>();
-            while (_entries.Count > _cap &&
-                   _order.Count > 0)
+            while (_entries.Count > _cap)
             {
-                var oldest = _order.Dequeue();
-                if (oldest == id) break;
-                if (_entries.Remove(oldest))
-                    evicted.Add(oldest);
+                long victim = 0;
+                foreach (var candidate in _order)
+                {
+                    if (candidate == id) continue;
+                    if (_entries.TryGetValue(candidate,
+                            out var e) && !e.Protected)
+                    {
+                        victim = candidate;
+                        break;
+                    }
+                }
+                if (victim == 0) break;
+                _entries.Remove(victim);
+                evicted.Add(victim);
             }
             return (id, evicted.ToArray());
+        }
+
+        public string KindOf(long id) =>
+            _entries.TryGetValue(id, out var e)
+                ? e.Kind : "";
+
+        // ids whose route starts with prefix (approval
+        // resolution clears exactly that card's toasts).
+        public long[] IdsWithRoutePrefix(string prefix)
+        {
+            var ids = new List<long>();
+            foreach (var kv in _entries)
+                if (kv.Value.Route.StartsWith(prefix,
+                        StringComparison.Ordinal))
+                    ids.Add(kv.Key);
+            ids.Sort();
+            return ids.ToArray();
         }
 
         public string RouteOf(long id) =>

@@ -1696,3 +1696,27 @@ temp); update staging dirs 120-143 all kept.
   the relaunched shell owns the sweep; failed downloads
   clean their staging immediately (keep=0). crash dumps
   beside the exe keep the newest 3.
+- toast durations (oz 2026-12-17 13:52 cst): deck-owned
+  toast windows are configurable per kind -- `[hub]
+  toast_secs` generic plus `toast_approval_secs`,
+  `toast_proposal_secs`, `toast_irc_secs`,
+  `toast_screenshot_secs`, `toast_info_secs`,
+  `toast_error_secs` (all in options > all settings).
+  0 = persistent (the default): the toast stays in the
+  bottom-right stack until clicked or dismissed one by
+  one, the rest moving up; per-kind -1 inherits
+  `toast_secs`, >0 expires after that many seconds.
+  legacy `balloon_clickable_secs`, when explicitly set
+  and `toast_secs` absent, seeds the generic. hover
+  pauses a timed toast's countdown (remaining preserved);
+  dragging any toast moves the whole stack and never
+  routes as a click. stack cap `[hub] toast_stack_max`
+  (8) evicts oldest unprotected first -- approval/
+  proposal toasts are never evicted. one toast per
+  approval card (escalation replaces arrival), cleared
+  when the card resolves/expires/is answered. toast
+  expiry is presentation only: daemon approval
+  countdowns/veto timers are untouched, and a toast is
+  never a visible y/n/u target (visible-only guard
+  unchanged). plain info/error nudges are toast windows
+  of their kind too, click dismisses.

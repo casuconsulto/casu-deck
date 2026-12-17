@@ -507,6 +507,38 @@ namespace Laplaya.Core.Hub
             I("hub", "balloon_throttle_secs",
                 "balloon throttle (secs)", "hub", "20", Live,
                 "min gap between plain balloons", 0, 3600),
+            I("hub", "toast_secs", "toast duration (secs)",
+                "hub", "0", Live,
+                "generic toast secs; 0 = persistent " +
+                "until dismissed/clicked", 0, 3600),
+            I("hub", "toast_approval_secs",
+                "approval toast (secs)", "hub", "-1", Live,
+                "-1 inherits toast_secs, 0 persistent; " +
+                "clears when the approval resolves " +
+                "(approval timer itself untouched)",
+                -1, 3600),
+            I("hub", "toast_proposal_secs",
+                "proposal toast (secs)", "hub", "-1", Live,
+                "-1 inherits, 0 persistent; clears on " +
+                "resolution", -1, 3600),
+            I("hub", "toast_irc_secs",
+                "irc toast (secs)", "hub", "-1", Live,
+                "-1 inherits, 0 persistent", -1, 3600),
+            I("hub", "toast_screenshot_secs",
+                "screenshot toast (secs)", "hub", "-1",
+                Live, "-1 inherits, 0 persistent",
+                -1, 3600),
+            I("hub", "toast_info_secs",
+                "info toast (secs)", "hub", "-1", Live,
+                "-1 inherits, 0 persistent", -1, 3600),
+            I("hub", "toast_error_secs",
+                "error toast (secs)", "hub", "-1", Live,
+                "-1 inherits, 0 persistent", -1, 3600),
+            I("hub", "toast_stack_max",
+                "toast stack max", "hub", "8", Live,
+                "visible toast stack cap; approval/" +
+                "proposal toasts are never evicted",
+                1, 32),
 
             // ---- irc / bouncer ([bouncer]) ----
             T("bouncer", "base_url", "bouncer base url",

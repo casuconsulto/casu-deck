@@ -180,6 +180,23 @@ namespace Laplaya.Core
         public int BalloonSecs { get; set; } = 4;
         public int BalloonClickableSecs { get; set; } = 6;
         public int BalloonThrottleSecs { get; set; } = 20;
+        // toast durations (oz dec 17 13:52 cst):
+        // [hub] toast_secs generic + toast_<kind>_secs
+        // per kind (approval/proposal/irc/screenshot/
+        // info/error). 0 = persistent until dismissed/
+        // clicked (approvals also clear on resolve);
+        // per-kind -1 inherits toast_secs. persistent
+        // is the default. legacy balloon_clickable_secs,
+        // when explicitly set and toast_secs absent,
+        // seeds toast_secs so old inis keep their timing.
+        public int ToastSecs { get; set; }
+        public int ToastApprovalSecs { get; set; } = -1;
+        public int ToastProposalSecs { get; set; } = -1;
+        public int ToastIrcSecs { get; set; } = -1;
+        public int ToastScreenshotSecs { get; set; } = -1;
+        public int ToastInfoSecs { get; set; } = -1;
+        public int ToastErrorSecs { get; set; } = -1;
+        public int ToastStackMax { get; set; } = 8;
         // [hub] restore_state / LAPLAYA_RESTORE_STATE:
         // remember open windows + drafts across restarts
         // (oz dec 16 2026 21:32 cst). false = no snapshot
@@ -640,6 +657,27 @@ namespace Laplaya.Core
                 "balloon_clickable_secs", 6, 1, 120);
             cfg.BalloonThrottleSecs = IntKnob("", "hub",
                 "balloon_throttle_secs", 20, 0, 3600);
+            cfg.ToastSecs = IntKnob("", "hub",
+                "toast_secs",
+                ini.Get("hub", "toast_secs", "") == "" &&
+                ini.Get("hub", "balloon_clickable_secs",
+                    "") != ""
+                    ? cfg.BalloonClickableSecs : 0,
+                0, 3600);
+            cfg.ToastApprovalSecs = IntKnob("", "hub",
+                "toast_approval_secs", -1, -1, 3600);
+            cfg.ToastProposalSecs = IntKnob("", "hub",
+                "toast_proposal_secs", -1, -1, 3600);
+            cfg.ToastIrcSecs = IntKnob("", "hub",
+                "toast_irc_secs", -1, -1, 3600);
+            cfg.ToastScreenshotSecs = IntKnob("", "hub",
+                "toast_screenshot_secs", -1, -1, 3600);
+            cfg.ToastInfoSecs = IntKnob("", "hub",
+                "toast_info_secs", -1, -1, 3600);
+            cfg.ToastErrorSecs = IntKnob("", "hub",
+                "toast_error_secs", -1, -1, 3600);
+            cfg.ToastStackMax = IntKnob("", "hub",
+                "toast_stack_max", 8, 1, 32);
             cfg.Volume = DoubleKnob("LAPLAYA_VOLUME", "state",
                 "volume", DefaultVolume, 0, 1);
             cfg.RestoreState = BoolKnob(

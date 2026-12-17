@@ -15,7 +15,11 @@ namespace LaplayaWpf.Services
     // raised for them, so clickable notifications render
     // as our own topmost window: click anywhere routes to
     // exactly this toast's handler (core ToastRouter),
-    // x dismisses, timer expires. ShowActivated=false --
+    // x dismisses, timer expires (0 secs = persistent,
+    // oz dec 17 13:52 cst). hover pauses the expiry
+    // countdown with remaining time preserved; dragging
+    // moves the whole stack (StackDragged delta) and a
+    // drag never routes as a click. ShowActivated=false --
     // a toast never steals keyboard focus; the handler
     // (queue/card/conversation) does its own
     // BringToFront, which raises it above the appbar and
@@ -24,6 +28,26 @@ namespace LaplayaWpf.Services
     {
         private readonly DispatcherTimer _expire;
         private bool _settled;
+        private TimeSpan _remaining;
+        private DateTime _runningSince;
+        private bool _hoverPaused;
+        private Point _dragStart;
+        private bool _dragging;
+        private bool _dragged;
+
+        public bool IsPersistent => _remaining <=
+            TimeSpan.Zero && !_expire.IsEnabled &&
+            DurationSecs <= 0;
+        public int DurationSecs { get; }
+        public bool HoverPaused => _hoverPaused;
+        public double RemainingSecs =>
+            _expire.IsEnabled
+                ? Math.Max(0, (_remaining -
+                    (DateTime.UtcNow - _runningSince))
+                    .TotalSeconds)
+                : _remaining.TotalSeconds;
+        public event Action<ToastWindow, Vector>?
+            StackDragged;
 
         public long ToastId { get; set; }
         public event Action<ToastWindow>? Clicked;
@@ -32,6 +56,7 @@ namespace LaplayaWpf.Services
         public ToastWindow(string title, string text,
             int durationSecs)
         {
+            DurationSecs = durationSecs;
             Title = "casu-deck notification";
             Width = 380;
             SizeToContent = SizeToContent.Height;
@@ -101,8 +126,45 @@ namespace LaplayaWpf.Services
                 Child = grid,
             };
 
+            MouseEnter += (_, _) => PauseExpiry();
+            MouseLeave += (_, _) => ResumeExpiry();
+            MouseLeftButtonDown += (_, e) =>
+            {
+                if (IsFromButton(e.OriginalSource as
+                        DependencyObject))
+                    return;
+                _dragStart = PointToScreen(
+                    e.GetPosition(this));
+                _dragging = true;
+                _dragged = false;
+            };
+            MouseMove += (_, e) =>
+            {
+                if (!_dragging || _dragged ||
+                    e.LeftButton !=
+                        MouseButtonState.Pressed)
+                    return;
+                var now = PointToScreen(
+                    e.GetPosition(this));
+                if (Math.Abs(now.X - _dragStart.X) < 6 &&
+                    Math.Abs(now.Y - _dragStart.Y) < 6)
+                    return;
+                _dragged = true;
+                var before = new Point(Left, Top);
+                try { DragMove(); } catch { }
+                var delta = new Vector(
+                    Left - before.X, Top - before.Y);
+                if (delta.Length > 0)
+                    StackDragged?.Invoke(this, delta);
+            };
             MouseLeftButtonUp += (_, e) =>
             {
+                _dragging = false;
+                if (_dragged)
+                {
+                    _dragged = false;
+                    return;
+                }
                 // the x button's Click fires after
                 // MouseLeftButtonUp bubbles here; a dismiss
                 // must never route as a toast click
@@ -112,14 +174,48 @@ namespace LaplayaWpf.Services
                 ActivateClick();
             };
 
-            _expire = new DispatcherTimer
-            {
-                Interval = TimeSpan.FromSeconds(
-                    Math.Max(1, durationSecs)),
-            };
+            _remaining = TimeSpan.FromSeconds(
+                Math.Max(0, durationSecs));
+            _expire = new DispatcherTimer();
             _expire.Tick += (_, _) => Settle("expired");
-            Loaded += (_, _) => _expire.Start();
+            Loaded += (_, _) =>
+            {
+                if (_remaining > TimeSpan.Zero &&
+                    !_hoverPaused)
+                    StartTimer();
+            };
             Closed += (_, _) => _expire.Stop();
+        }
+
+        private void StartTimer()
+        {
+            _expire.Interval = _remaining;
+            _runningSince = DateTime.UtcNow;
+            _expire.Start();
+        }
+
+        // hover pause: freeze remaining, resume on leave.
+        // persistent toasts have no timer to pause.
+        public void PauseExpiry()
+        {
+            if (_settled || _hoverPaused) return;
+            _hoverPaused = true;
+            if (!_expire.IsEnabled) return;
+            _expire.Stop();
+            _remaining -= DateTime.UtcNow -
+                _runningSince;
+            if (_remaining < TimeSpan.FromMilliseconds(50))
+                _remaining =
+                    TimeSpan.FromMilliseconds(50);
+        }
+
+        public void ResumeExpiry()
+        {
+            if (_settled || !_hoverPaused) return;
+            _hoverPaused = false;
+            if (_remaining > TimeSpan.Zero &&
+                IsLoaded)
+                StartTimer();
         }
 
         private static bool IsFromButton(
