@@ -4,7 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using Xunit;
 
-namespace LaplayaWpf.Tests
+namespace Laplaya.Wpf.Tests
 {
     // deck fonts (oz dec 16 23:03 cst): bundled
     // shuretechmono body + bigblueterm emphasis load
