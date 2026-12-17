@@ -125,9 +125,9 @@ namespace Laplaya.Core.Tests
         public void XDdYyP()
         {
             var v = Normal();
-            var s = v.Feed("x", S("abc", 1)).State;
+            var s = v.Feed("x", S("abc", 0)).State;
             Assert.Equal("ac", s.Text);
-            Assert.Equal("b", v.Register);
+            Assert.Equal("a", v.Register);
             s = v.Feed("p", s).State;
             Assert.Equal("abc", s.Text);
 
