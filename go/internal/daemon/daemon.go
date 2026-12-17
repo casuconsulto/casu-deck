@@ -591,6 +591,13 @@ type runtime struct {
 	bus *busClient
 	// busPoster, when set, replaces async bus posts (tests).
 	busPoster func(path string, body map[string]any)
+	// playback snapshot debounce (restore.go): signature,
+	// position and time of the last snapshot write, plus
+	// write-error log throttle.
+	restoreSig    string
+	restorePos    float64
+	restoreAt     time.Time
+	restoreErrLog time.Time
 }
 
 func (rt *runtime) publishSnap() {
@@ -857,6 +864,11 @@ func Run(cfg *config.Config) (code int) {
 	st.xfadeOn = cfg.CrossfadeOn
 	st.xfadeSecs = cfg.CrossfadeSecsEffective()
 
+	// 4b. restore last playback state (restore.go): after
+	// library cache + mixer exist, before poll commands can
+	// race it. playing music resumes where it left off.
+	rt.restorePlayback()
+
 	// 5. command poll goroutine (backoff inside).
 	rt.guard("poll", rt.pollLoop)
 
@@ -883,6 +895,10 @@ func Run(cfg *config.Config) (code int) {
 				if reason == "" {
 					reason = "protocol-shutdown"
 				}
+				// flush BEFORE clearing playing so the
+				// snapshot restores as playing (restore.go);
+				// signal path routes through this same cmd.
+				rt.flushPlaybackSnapshot()
 				rt.mixer.SetPlaying(false)
 				st.playing = false
 				writeStatus(cfg, st)
@@ -959,6 +975,7 @@ func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *ti
 	if now.Sub(*lastStatus) >= time.Second {
 		*lastStatus = now
 		writeStatus(cfg, st)
+		rt.maybeSnapshotPlayback(now, false) // restore.go
 		if now.Sub(rt.lastBootTouch) >= 10*time.Second {
 			rt.lastBootTouch = now
 			rt.touchBootRecord()
@@ -1297,6 +1314,8 @@ func (rt *runtime) applyExec(c Cmd) (bool, map[string]any) {
 		cfg.ApprovalTimeoutSecs = fresh.ApprovalTimeoutSecs
 		cfg.DialogueTimeoutSecs = fresh.DialogueTimeoutSecs
 		cfg.ApprovalPolicies = fresh.ApprovalPolicies
+		cfg.RestoreState, cfg.RestoreStateSet =
+			fresh.RestoreState, fresh.RestoreStateSet
 		if fresh.Token != "" && fresh.Token != cfg.Token {
 			cfg.Token = fresh.Token
 			st.authState = ""

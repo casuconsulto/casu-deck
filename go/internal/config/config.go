@@ -90,6 +90,14 @@ type Config struct {
 	CrossfadeOn             bool
 	CrossfadeSecs           float64
 	CrossfadeSecsSet        bool
+	// RestoreState (oz dec 16 2026): [hub] restore_state,
+	// env LAPLAYA_RESTORE_STATE wins. default true (zero
+	// value = default, hence the Set flag): daemon snapshots
+	// playback state continuously and restores it after a
+	// restart/update, playing music included. false = no
+	// snapshot writes, no restore, clean start every boot.
+	RestoreState    bool
+	RestoreStateSet bool
 	// Warnings: invalid values that fell back to defaults;
 	// daemon logs them at startup (honest, never silent).
 	Warnings []string
@@ -145,6 +153,16 @@ func (c *Config) CrossfadeSecsEffective() float64 {
 		return c.CrossfadeSecs
 	}
 	return DefaultCrossfadeSecs
+}
+
+// RestoreStateEffective: default true; only an explicit
+// [hub] restore_state=false (ini/env) turns state restore
+// off. zero-value Config restores like production.
+func (c *Config) RestoreStateEffective() bool {
+	if c.RestoreStateSet {
+		return c.RestoreState
+	}
+	return true
 }
 
 // ApprovalModeEffective: "auto" only when explicitly set;
@@ -444,6 +462,8 @@ func Load() *Config {
 		"volume", DefaultVolume, 0, 1)
 	xfadeSecs, xfadeSet := knobFloat("", "audio",
 		"crossfade_secs", DefaultCrossfadeSecs, 0, 12)
+	restoreState, restoreStateSet := knobBool(
+		"LAPLAYA_RESTORE_STATE", "hub", "restore_state", true)
 	return &Config{
 		Dir: dir, Base: base, API: api, Token: token, CacheDir: cacheDir,
 		SessionID:    get("LAPLAYA_SESSION_ID", "session_id", "desktop-daemon"),
@@ -493,6 +513,8 @@ func Load() *Config {
 		CrossfadeOn:      ini[[2]string{"audio", "crossfade_on"}] == "1",
 		CrossfadeSecs:    xfadeSecs,
 		CrossfadeSecsSet: xfadeSet,
+		RestoreState:     restoreState,
+		RestoreStateSet:  restoreStateSet,
 		Warnings:         warnings,
 		ini:              ini,
 	}
