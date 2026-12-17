@@ -131,7 +131,7 @@ func buildQueueTracks(library map[string]player.Track, source, query string,
 	shuffle bool, limit int, rng *rand.Rand) []player.Track {
 	all := make([]player.Track, 0, len(library))
 	for _, t := range library {
-		all = append(all, t)
+		all = append(all, normalizeTrackArtist(t))
 	}
 	sort.Slice(all, func(i, j int) bool {
 		if all[i].Artist != all[j].Artist {
@@ -145,7 +145,7 @@ func buildQueueTracks(library map[string]player.Track, source, query string,
 	var out []player.Track
 	switch source {
 	case "artist":
-		q := strings.ToLower(strings.TrimSpace(query))
+		q := renameArtist(strings.ToLower(strings.TrimSpace(query)))
 		for _, t := range all {
 			if q == "" || strings.Contains(strings.ToLower(t.Artist), q) {
 				out = append(out, t)
@@ -732,6 +732,10 @@ func allSystemPlaylists(library map[string]player.Track) []systemPlaylist {
 	var all, suno, legacy, published, yin, stems []player.Track
 	var scMineTracks, scOtherTracks []player.Track
 	for _, t := range library {
+		// hgc rename (oz dec 17): group under the new name even
+		// if the library map still carries 888hgc, so ids come
+		// out sys:sc:hgc / sys:artist:hgc, name hgc.
+		t = normalizeTrackArtist(t)
 		all = append(all, t)
 		if t.Artist != "" {
 			byArtist[t.Artist] = append(byArtist[t.Artist], t)
@@ -851,6 +855,15 @@ func systemPlaylists(library map[string]player.Track) []systemPlaylist {
 }
 
 func findSystemPlaylist(library map[string]player.Track, id string) *systemPlaylist {
+	// legacy artist ids resolve to the renamed playlist
+	// (oz dec 17: sys:sc:888hgc / sys:artist:888hgc -> hgc).
+	for prefix, renamed := range artistRenames {
+		for _, kind := range []string{"sys:sc:", "sys:artist:"} {
+			if id == kind+prefix {
+				id = kind + renamed
+			}
+		}
+	}
 	// aliases included: a deduped-away id still resolves.
 	for _, sp := range allSystemPlaylists(library) {
 		if sp.ID == id {

@@ -279,3 +279,74 @@ func TestRemoveQueueIndices(t *testing.T) {
 		t.Fatalf("no current: idx=%d removed=%d", idx, removed)
 	}
 }
+
+// 888hgc -> hgc (oz dec 17): ingest rename, system playlist
+// named hgc with sys:sc:hgc/sys:artist:hgc ids, legacy ids
+// resolve as aliases, search matches hgc and the old term.
+func TestArtistRenameHgc(t *testing.T) {
+	tracks := parseLibrary([]byte(
+		`[{"id":"sc:h1","title":"H1","artist":"888hgc","source":"soundcloud"},` +
+			`{"id":"sc:h2","title":"H2","artist":"888hgc","source":"soundcloud"},` +
+			`{"id":"suno:a","title":"A","artist":"oz","source":"suno"}]`))
+	for _, tr := range tracks {
+		if tr.Artist == "888hgc" {
+			t.Fatalf("ingest kept 888hgc: %+v", tr)
+		}
+	}
+	library := map[string]player.Track{}
+	for _, tr := range tracks {
+		library[tr.ID] = tr
+	}
+	// even a library map still carrying the old name groups hgc
+	library["sc:h1"] = player.Track{ID: "sc:h1", Title: "H1",
+		Artist: "888hgc", Source: "soundcloud"}
+	var listing []string
+	for _, sp := range systemPlaylists(library) {
+		listing = append(listing, sp.ID+"="+sp.Name)
+		if strings.Contains(sp.ID, "888hgc") ||
+			strings.Contains(sp.Name, "888hgc") {
+			t.Fatalf("listing still 888hgc: %v", listing)
+		}
+	}
+	found := false
+	for _, entry := range listing {
+		if entry == "sys:sc:hgc=hgc" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no sys:sc:hgc=hgc in listing: %v", listing)
+	}
+	for _, id := range []string{"sys:sc:hgc", "sys:artist:hgc",
+		"sys:sc:888hgc", "sys:artist:888hgc"} {
+		sp := findSystemPlaylist(library, id)
+		if sp == nil || len(sp.Tracks) != 2 || sp.Name != "hgc" {
+			t.Fatalf("find %s: %+v", id, sp)
+		}
+		for _, tr := range sp.Tracks {
+			if tr.Artist != "hgc" {
+				t.Fatalf("playlist track artist: %+v", tr)
+			}
+		}
+	}
+	// search: hgc matches, 888hgc alias term matches too
+	for _, q := range []string{"hgc", "888hgc"} {
+		got := buildQueueTracks(library, "search", q, false, 10, nil)
+		if len(got) != 2 {
+			t.Fatalf("search %q: %d tracks", q, len(got))
+		}
+		got = buildQueueTracks(library, "artist", q, false, 10, nil)
+		if len(got) != 2 {
+			t.Fatalf("artist build %q: %d tracks", q, len(got))
+		}
+	}
+	// station advertisement artist renamed at parse
+	s := parseStationState(map[string]any{"phase": "playing",
+		"current": map[string]any{"track_id": "sc:h1",
+			"title": "H1", "artist": "888hgc"}})
+	if s.Current.Artist != "hgc" ||
+		!strings.Contains(stationLabel(s), "H1 -- hgc") {
+		t.Fatalf("station artist: %+v label %q",
+			s.Current, stationLabel(s))
+	}
+}

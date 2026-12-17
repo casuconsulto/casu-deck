@@ -1,9 +1,24 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 
 namespace Laplaya.Core
 {
+    // artist renames (oz dec 17): 888hgc is hgc now. applied at
+    // every ingest (library parse, status snapshot) so library/
+    // search/playlists/queue show hgc even from cached or old
+    // api data; mirrors go daemon renameArtist. the old name
+    // still works as a search term (Library.Filter).
+    public static class ArtistNames
+    {
+        public static string Normalize(string? name) =>
+            name == "888hgc" ? "hgc" : name ?? "";
+
+        public static string NormalizeTerm(string term) =>
+            term == "888hgc" ? "hgc" : term;
+    }
+
     public sealed class Track
     {
         public string Id { get; set; } = "";
@@ -137,7 +152,7 @@ namespace Laplaya.Core
                     Ok = GetBool(r, "ok"),
                     Daemon = GetBool(r, "daemon"),
                     Title = GetString(r, "title"),
-                    Artist = GetString(r, "artist"),
+                    Artist = ArtistNames.Normalize(GetString(r, "artist")),
                     TrackId = GetString(r, "track_id"),
                     IsPlaying = GetBool(r, "is_playing"),
                     State = GetString(r, "state"),
@@ -177,7 +192,7 @@ namespace Laplaya.Core
                         {
                             Id = GetString(item, "id"),
                             Title = GetString(item, "title"),
-                            Artist = GetString(item, "artist"),
+                            Artist = ArtistNames.Normalize(GetString(item, "artist")),
                         });
                     }
                 }
@@ -208,14 +223,15 @@ namespace Laplaya.Core
                         cur.ValueKind == JsonValueKind.Object)
                     {
                         station.CurrentTitle = GetString(cur, "title");
-                        station.CurrentArtist =
-                            GetString(cur, "artist");
+                        station.CurrentArtist = ArtistNames.Normalize(
+                            GetString(cur, "artist"));
                     }
                     if (stn.TryGetProperty("next", out var nxt) &&
                         nxt.ValueKind == JsonValueKind.Object)
                     {
                         station.NextTitle = GetString(nxt, "title");
-                        station.NextArtist = GetString(nxt, "artist");
+                        station.NextArtist = ArtistNames.Normalize(
+                            GetString(nxt, "artist"));
                     }
                     s.Station = station;
                 }
@@ -306,7 +322,8 @@ namespace Laplaya.Core
                     {
                         Id = StatusSnapshot.GetString(item, "id"),
                         Title = StatusSnapshot.GetString(item, "title"),
-                        Artist = StatusSnapshot.GetString(item, "artist"),
+                        Artist = ArtistNames.Normalize(
+                            StatusSnapshot.GetString(item, "artist")),
                         AudioUrl = StatusSnapshot.GetString(item, "audio_url"),
                         Source = StatusSnapshot.GetString(item, "source"),
                         SunoGroup = StatusSnapshot.GetString(item, "suno_group"),
@@ -336,7 +353,8 @@ namespace Laplaya.Core
         {
             var outList = new List<Track>();
             var terms = (query ?? "").ToLowerInvariant()
-                .Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                .Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(ArtistNames.NormalizeTerm).ToArray();
             foreach (var t in tracks)
             {
                 if (terms.Length > 0)

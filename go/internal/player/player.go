@@ -46,6 +46,13 @@ func ResolveNext(count, index int, repeat string, shuffle bool, rand float64) in
 
 func FilterLibrary(tracks []Track, query string, cap int) []Track {
 	terms := strings.Fields(strings.ToLower(query))
+	// artist rename alias (oz dec 17): 888hgc is hgc now;
+	// searching the old name still finds them.
+	for i, term := range terms {
+		if term == "888hgc" {
+			terms[i] = "hgc"
+		}
+	}
 	var out []Track
 	for _, t := range tracks {
 		hay := strings.ToLower(t.Title + " " + t.Artist)

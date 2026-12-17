@@ -100,11 +100,13 @@ namespace Laplaya.Core
             // individual accounts first, plain name (oz dec 17:
             // dedupe buried hgc/morbid under "soundcloud ·").
             foreach (var g in tracks
-                .Where(t => t.Source == "soundcloud" && t.Artist != "")
-                .GroupBy(t => t.Artist)
+                .Where(t => t.Source == "soundcloud" &&
+                    ArtistNames.Normalize(t.Artist) != "")
+                .GroupBy(t => ArtistNames.Normalize(t.Artist))
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
             {
-                var artistIds = tracks.Where(t => t.Artist == g.Key)
+                var artistIds = tracks
+                    .Where(t => ArtistNames.Normalize(t.Artist) == g.Key)
                     .Select(t => t.Id).OrderBy(x => x).ToList();
                 var scIds = g.Select(t => t.Id)
                     .OrderBy(x => x).ToList();
@@ -113,16 +115,16 @@ namespace Laplaya.Core
                     divergent ? "soundcloud · " + g.Key : g.Key, g);
             }
             foreach (var g in tracks
-                .Where(t => t.Artist != "")
-                .GroupBy(t => t.Artist)
+                .Where(t => ArtistNames.Normalize(t.Artist) != "")
+                .GroupBy(t => ArtistNames.Normalize(t.Artist))
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
                 Add("sys:artist:" + g.Key, g.Key, g);
             Add("sys:sc-mine", "soundcloud · mine",
                 tracks.Where(t => t.Source == "soundcloud" &&
-                    ScMine.Contains(t.Artist)));
+                    ScMine.Contains(ArtistNames.Normalize(t.Artist))));
             Add("sys:sc-others", "soundcloud · other folks",
                 tracks.Where(t => t.Source == "soundcloud" &&
-                    !ScMine.Contains(t.Artist)));
+                    !ScMine.Contains(ArtistNames.Normalize(t.Artist))));
             return outList;
         }
 
@@ -156,10 +158,13 @@ namespace Laplaya.Core
         public static List<ArtistGroup> Artists(
             IReadOnlyList<Track> tracks, string? query = null)
         {
-            var q = (query ?? "").Trim().ToLowerInvariant();
+            var q = ArtistNames.NormalizeTerm(
+                (query ?? "").Trim().ToLowerInvariant());
             var groups = new List<ArtistGroup>();
             foreach (var g in tracks
-                .GroupBy(t => t.Artist == "" ? "(unknown artist)" : t.Artist)
+                .GroupBy(t => ArtistNames.Normalize(t.Artist) == ""
+                    ? "(unknown artist)"
+                    : ArtistNames.Normalize(t.Artist))
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
             {
                 var list = g.OrderBy(t => t.Album, StringComparer.OrdinalIgnoreCase)
@@ -209,7 +214,8 @@ namespace Laplaya.Core
             var hits = new List<SearchHit>();
             var terms = (query ?? "").ToLowerInvariant()
                 .Split(new[] { ' ', '\t' },
-                    StringSplitOptions.RemoveEmptyEntries);
+                    StringSplitOptions.RemoveEmptyEntries)
+                .Select(ArtistNames.NormalizeTerm).ToArray();
             if (terms.Length > 0)
             {
                 foreach (var pl in playlists)

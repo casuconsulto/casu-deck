@@ -157,9 +157,32 @@ func libraryCachePath(cfg *config.Config) string {
 	return filepath.Join(cfg.CacheDir, "data-cache.json")
 }
 
+// artistRenames (oz dec 17): 888hgc is hgc now. applied at
+// every ingest (library cache/api, station advertisement,
+// restore snapshot) so library/search/playlists/queue display
+// hgc even from cached or old api data; legacy sys: ids and
+// the 888hgc search term resolve as aliases (queue.go,
+// player.FilterLibrary).
+var artistRenames = map[string]string{"888hgc": "hgc"}
+
+func renameArtist(name string) string {
+	if renamed, ok := artistRenames[name]; ok {
+		return renamed
+	}
+	return name
+}
+
+func normalizeTrackArtist(t player.Track) player.Track {
+	t.Artist = renameArtist(t.Artist)
+	return t
+}
+
 func parseLibrary(b []byte) []player.Track {
 	var tracks []player.Track
 	_ = json.Unmarshal(b, &tracks)
+	for i := range tracks {
+		tracks[i] = normalizeTrackArtist(tracks[i])
+	}
 	return tracks
 }
 

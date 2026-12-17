@@ -289,8 +289,11 @@ func (rt *runtime) restorePlayback() {
 		st.mode = snap.Mode // exact mode, snapshot newer than ini
 	}
 	st.queue = snap.Queue
+	for i := range st.queue {
+		st.queue[i] = normalizeTrackArtist(st.queue[i])
+	}
 	st.index = snap.clampedIndex()
-	st.queueName = snap.QueueName
+	st.queueName = renameArtist(snap.QueueName)
 	st.volume = math.Min(1, math.Max(0, snap.Volume))
 	st.muted = snap.Muted
 	st.shuffle = snap.Shuffle

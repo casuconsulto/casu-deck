@@ -72,6 +72,37 @@ namespace Laplaya.Core.Tests
             Assert.Equal("0xdade", filtered[0].Artist);
         }
 
+        // 888hgc -> hgc (oz dec 17): ingest rename, playlist
+        // named hgc (sys:sc:hgc), search hgc + old term alias.
+        [Fact]
+        public void ArtistRenameHgc()
+        {
+            var tracks = Library.ParseTracks(
+                "[{\"id\":\"sc:h1\",\"title\":\"H1\"," +
+                "\"artist\":\"888hgc\",\"source\":\"soundcloud\"}," +
+                "{\"id\":\"sc:h2\",\"title\":\"H2\"," +
+                "\"artist\":\"888hgc\",\"source\":\"soundcloud\"}]");
+            Assert.All(tracks, t => Assert.Equal("hgc", t.Artist));
+            var lists = Playlists.SystemFromLibrary(tracks);
+            Assert.Contains(lists,
+                p => p.Id == "sys:sc:hgc" && p.Name == "hgc");
+            Assert.DoesNotContain(lists,
+                p => p.Id.Contains("888hgc") ||
+                     p.Name.Contains("888hgc"));
+            // grouping robust even if tracks carry the old name
+            tracks[0].Artist = "888hgc";
+            Assert.Contains(Playlists.SystemFromLibrary(tracks),
+                p => p.Id == "sys:sc:hgc" && p.Name == "hgc");
+            Assert.Equal("hgc",
+                LibraryBrowser.Artists(tracks)[0].Artist);
+            tracks[0].Artist = "hgc";
+            Assert.Equal(2, Library.Filter(tracks, "hgc").Count);
+            Assert.Equal(2, Library.Filter(tracks, "888hgc").Count);
+            var hits = UnifiedSearch.Filter(tracks, lists, "888hgc");
+            Assert.Contains(hits,
+                h => h.IsPlaylist && h.Playlist!.Name == "hgc");
+        }
+
         [Fact]
         public void QueueKeybindsExist()
         {

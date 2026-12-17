@@ -85,7 +85,7 @@ func parseStationTrack(raw any) *stationTrack {
 	t := &stationTrack{
 		ID:        stationStr(m, "track_id", "id"),
 		Title:     stationStr(m, "title"),
-		Artist:    stationStr(m, "artist"),
+		Artist:    renameArtist(stationStr(m, "artist")),
 		Position:  stationNum(m, "position"),
 		Duration:  stationNum(m, "duration"),
 		StartedAt: stationStr(m, "started_at"),
@@ -594,7 +594,7 @@ func (rt *runtime) syncStationQueue(next *stationState) {
 // has it, else synthesized from station metadata.
 func (rt *runtime) resolveStationTrack(t *stationTrack) player.Track {
 	if lib, ok := rt.st.library[t.ID]; ok {
-		return lib
+		return normalizeTrackArtist(lib)
 	}
 	out := player.Track{ID: t.ID, Title: t.Title, Artist: t.Artist,
 		Source: "station"}
