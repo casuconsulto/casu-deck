@@ -418,13 +418,19 @@ func TestStreamQueueSync(t *testing.T) {
 	}
 }
 
-// station queue tail mirror (oz dec 17): tail after synced
-// index = station queue; unknown queue truncates nothing.
+// queue preserved (oz dec 17 13:55 cst): station queue is
+// merged into local queue, never replaces it. playing an
+// absent track with an empty/minimal station queue keeps
+// every local track; missing station tracks build up.
 func TestStationQueueTailMirror(t *testing.T) {
 	rt := stationRuntime(t) // [A B] index 0
 	rt.st.mode = "stream"
-	rt.st.library["suno:c"] = player.Track{ID: "suno:c",
-		Title: "C Song", Artist: "oz", AudioURL: "https://x/c.mp3"}
+	// oz scenario: big local queue, play absent track,
+	// station advertises empty queue
+	for _, id := range []string{"suno:h1", "suno:h2", "suno:h3"} {
+		rt.st.queue = append(rt.st.queue,
+			player.Track{ID: id, Title: id})
+	}
 	ev := func(m map[string]any) {
 		rt.handleStationEvent(event{kind: "station", status: 200,
 			station: m})
@@ -433,35 +439,41 @@ func TestStationQueueTailMirror(t *testing.T) {
 		return map[string]any{"track_id": id, "title": title,
 			"artist": "oz", "is_playing": true}
 	}
-	// current C absent: inserted, station queue [A] is tail,
-	// history [A] preserved, library file resolved
-	ev(map[string]any{"phase": "playing", "current": tr("suno:c", "C Song"),
-		"queue": []any{tr("suno:a", "A Song")}})
-	ids := []string{}
-	for _, t2 := range rt.st.queue {
-		ids = append(ids, t2.ID)
+	ids := func() string {
+		out := []string{}
+		for _, t2 := range rt.st.queue {
+			out = append(out, t2.ID)
+		}
+		return strings.Join(out, ",")
 	}
-	if strings.Join(ids, ",") != "suno:a,suno:c,suno:a" ||
-		rt.st.index != 1 || rt.st.queue[1].AudioURL != "https://x/c.mp3" {
-		t.Fatalf("tail mirror: %v index=%d", ids, rt.st.index)
-	}
-	// same current, queue grows: tail follows without index move
-	ev(map[string]any{"phase": "playing", "current": tr("suno:c", "C Song"),
-		"queue": []any{tr("suno:a", "A Song"), tr("suno:b", "B Song")}})
-	if len(rt.st.queue) != 4 || rt.st.queue[3].ID != "suno:b" ||
+	ev(map[string]any{"phase": "playing",
+		"current": tr("suno:chatwoods", "Chat Woods Freestyle"),
+		"queue":   []any{}})
+	if ids() != "suno:a,suno:chatwoods,suno:b,suno:h1,suno:h2,suno:h3" ||
 		rt.st.index != 1 {
-		t.Fatalf("tail growth: len=%d index=%d", len(rt.st.queue), rt.st.index)
+		t.Fatalf("queue cleared: %s index=%d", ids(), rt.st.index)
 	}
-	// empty station queue + advertised next = tail [next]
-	ev(map[string]any{"phase": "playing", "current": tr("suno:a", "A Song"),
-		"next": tr("suno:b", "B Song"), "queue": []any{}})
-	if rt.st.index != 2 || len(rt.st.queue) != 4 ||
-		rt.st.queue[3].ID != "suno:b" {
-		t.Fatalf("next tail: index=%d len=%d", rt.st.index, len(rt.st.queue))
+	// station queue with a missing track: builds up after
+	// current, local tail intact after it, no duplicates
+	ev(map[string]any{"phase": "playing",
+		"current": tr("suno:chatwoods", "Chat Woods Freestyle"),
+		"queue": []any{tr("suno:new", "New"),
+			tr("suno:b", "B Song")}})
+	if ids() != "suno:a,suno:chatwoods,suno:new,suno:b,suno:h1,suno:h2,suno:h3" {
+		t.Fatalf("merge build-up: %s", ids())
 	}
-	// no queue[]: tail untouched
-	ev(map[string]any{"phase": "playing", "current": tr("suno:c", "C Song")})
-	if len(rt.st.queue) != 4 {
-		t.Fatalf("unknown queue truncated: len=%d", len(rt.st.queue))
+	// jump back to an earlier local track: index moves,
+	// queue untouched even with empty station queue
+	ev(map[string]any{"phase": "playing",
+		"current": tr("suno:h2", "h2"), "queue": []any{}})
+	if rt.st.index != 5 || len(rt.st.queue) != 7 {
+		t.Fatalf("jump: index=%d len=%d %s",
+			rt.st.index, len(rt.st.queue), ids())
+	}
+	// no queue[]: untouched
+	ev(map[string]any{"phase": "playing",
+		"current": tr("suno:h2", "h2")})
+	if len(rt.st.queue) != 7 {
+		t.Fatalf("unknown queue truncated: %s", ids())
 	}
 }

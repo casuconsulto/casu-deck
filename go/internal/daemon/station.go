@@ -539,25 +539,43 @@ func (rt *runtime) resolveStationTrack(t *stationTrack) player.Track {
 	return out
 }
 
-// applyStationTail: station queue mirror (oz dec 17) -- the
-// tail after the synced index is the station's queue, so
-// next-target resolution and the queue display match direct
-// mode state. history before index is preserved. no queue[]
-// in the payload (/now fallback) truncates nothing. empty
-// station queue + advertised next (heartbeat next) is the tail.
+// applyStationTail: merge, never replace (oz dec 17 13:55
+// cst: playing a track cleared his queue to first+current).
+// the station has no notion of the local queue; local queue
+// is authoritative and builds up as station tracks arrive.
+// station queue/next tracks missing locally insert right
+// after the current index in station order; every existing
+// local track survives in place. server matching local
+// queue state rides intent queue_tracks (below).
 func (rt *runtime) applyStationTail(next *stationState) {
 	st := rt.st
 	if !next.QueueKnown || st.index < 0 || st.index >= len(st.queue) {
 		return
 	}
-	tail := make([]player.Track, 0, len(next.Queue)+1)
-	for _, t := range next.Queue {
-		tail = append(tail, rt.resolveStationTrack(t))
+	want := next.Queue
+	if len(want) == 0 && next.Next != nil && next.Next.ID != "" {
+		want = []*stationTrack{next.Next}
 	}
-	if len(tail) == 0 && next.Next != nil && next.Next.ID != "" {
-		tail = append(tail, rt.resolveStationTrack(next.Next))
+	at := st.index + 1
+	for _, t := range want {
+		if t == nil || t.ID == "" {
+			continue
+		}
+		present := false
+		for i := st.index + 1; i < len(st.queue); i++ {
+			if st.queue[i].ID == t.ID {
+				present = true
+				break
+			}
+		}
+		if present {
+			continue
+		}
+		st.queue = append(st.queue, player.Track{})
+		copy(st.queue[at+1:], st.queue[at:])
+		st.queue[at] = rt.resolveStationTrack(t)
+		at++
 	}
-	st.queue = append(st.queue[:st.index+1], tail...)
 }
 
 // sendStationIntent POSTs the queue intent async. target, when
@@ -567,6 +585,17 @@ func (rt *runtime) applyStationTail(next *stationState) {
 // queued, not switched; phase/display come from radio.json.
 func (rt *runtime) sendStationIntent(action string, target *player.Track) {
 	extra := map[string]any{}
+	// server matches local queue state (oz dec 17 13:55):
+	// full local queue + index ride every transport intent;
+	// jumps tell the server where in the queue we landed.
+	if len(rt.st.queue) > 0 {
+		list := make([]any, 0, len(rt.st.queue))
+		for _, t := range rt.st.queue {
+			list = append(list, stationTrackBody(t))
+		}
+		extra["queue_tracks"] = list
+		extra["queue_index"] = rt.st.index
+	}
 	if target != nil {
 		extra["track_id"] = target.ID
 		extra["next_track_id"] = target.ID
@@ -731,8 +760,17 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 		if next {
 			action = "queue-next"
 		}
-		// keep local queue mirror for next-target resolution
-		st.queue = append(st.queue, t)
+		// keep local queue mirror for next-target resolution;
+		// queue-next inserts after current, queue-add appends.
+		// existing queue always preserved (oz dec 17 13:55).
+		if next && st.index >= 0 && st.index < len(st.queue) {
+			at := st.index + 1
+			st.queue = append(st.queue, player.Track{})
+			copy(st.queue[at+1:], st.queue[at:])
+			st.queue[at] = t
+		} else {
+			st.queue = append(st.queue, t)
+		}
 		rt.sendStationTracks(action, []player.Track{t}, t.Title)
 		return ok()
 	case "playlist-load", "play-playlist", "playlist":
@@ -753,13 +791,20 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 					tracks[i], tracks[j] = tracks[j], tracks[i]
 				})
 			}
-			st.queue, st.queueName, st.index = tracks, sp.Name, 0
 			switch {
 			case appendQ && nextQ:
+				at := st.index + 1
+				if at < 0 { at = 0 }
+				if at > len(st.queue) { at = len(st.queue) }
+				st.queue = append(st.queue[:at],
+					append(append([]player.Track{}, tracks...),
+						st.queue[at:]...)...)
 				rt.sendStationTracks("queue-next", tracks, sp.Name)
 			case appendQ:
+				st.queue = append(st.queue, tracks...)
 				rt.sendStationTracks("queue-add", tracks, sp.Name)
 			default:
+				st.queue, st.queueName, st.index = tracks, sp.Name, 0
 				rt.sendStationTracks("playlist", tracks, sp.Name)
 			}
 			return ok()
