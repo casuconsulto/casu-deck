@@ -209,6 +209,23 @@ namespace LaplayaWpf.Hub
         private string PromptText() =>
             _view?.FieldText("prompt-text") ?? "";
 
+        // ui state restore (oz dec 16 2026 21:32 cst):
+        // capture the live draft + selection into the
+        // manifest state store (hub/prompt-text) and hand
+        // it back for the snapshot file. seeding that same
+        // store before a fresh PromptWindow opens is how
+        // restore puts the draft back.
+        public (string Draft, int SelStart, int SelLength)
+            CaptureDraft()
+        {
+            _view?.CaptureState();
+            var s = _manifests.Slot.State.Get(
+                "hub", "prompt-text");
+            return (s?.Text ?? PromptText(),
+                s?.SelectionStart ?? 0,
+                s?.SelectionLength ?? 0);
+        }
+
         private void InvokeFunction(ManifestFunction fn)
         {
             switch (fn.Action)

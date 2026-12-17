@@ -186,6 +186,12 @@
 ; respawn_base_secs=15    ; daemon respawn backoff ladder
 ; respawn_max_secs=300    ;   base -> x2 -> cap
 ; respawn_stable_secs=60  ; uptime that resets the ladder
+; restore_state=true      ; remember open windows,
+;   geometry, queue filter, search query, irc selection/
+;   draft and prompt draft across restarts/updates
+;   (cache_dir/casu-deck-ui-state.json, snapshots older
+;   than 7d ignored). false = nothing written or
+;   restored. env LAPLAYA_RESTORE_STATE
 ; balloon_secs=4          ; tray balloon duration
 ; balloon_clickable_secs=6 ; clickable (irc) balloon
 ; balloon_throttle_secs=20 ; min gap between plain balloons

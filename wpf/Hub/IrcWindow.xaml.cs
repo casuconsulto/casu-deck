@@ -423,6 +423,55 @@ namespace LaplayaWpf.Windows
             Hide();
         }
 
+        // ---- ui state restore (oz dec 16 2026 21:32
+        // cst): selection + composer draft + pop-out ride
+        // the shell snapshot across restart/update ----
+        public string SelectedConversationId =>
+            _state.SelectedId;
+        public string ComposerDraft => Composer.Text;
+        public bool PopOut => _popOut;
+
+        // seed from the snapshot before ShowPanel: pop-out
+        // flag + button label, selected conversation,
+        // composer draft. ShowPanel then syncs (history/
+        // users for the selection, backlog, unread) exactly
+        // like a manual open. selection goes through
+        // SelectConversation when the conversation is
+        // already known; before hello/conversations land
+        // the id is latched into core state and the sync
+        // resolves it (history fetch keys off SelectedId).
+        public void RestoreSnapshotState(bool popOut,
+            string selected, string draft)
+        {
+            _popOut = popOut;
+            PopBtn.Content = _popOut ? "slide out" : "pop out";
+            PopBtn.ToolTip = _popOut
+                ? "dock back to the right-edge slide-out"
+                : "float as a window instead of sliding out";
+            BeginAnimation(LeftProperty, null);
+            if (selected != "" &&
+                selected != _state.SelectedId)
+            {
+                if (_state.VisibleConversations(true).Any(
+                        c => c.Id == selected))
+                {
+                    SelectConversation(selected,
+                        focusComposer: false);
+                }
+                else
+                {
+                    _state.Select(selected);
+                    RefreshConversations();
+                }
+            }
+            if (Composer.Text != draft)
+            {
+                Composer.Text = draft;
+                _lastComposerText = draft;
+                Composer.CaretIndex = draft.Length;
+            }
+        }
+
         private void SlideIn()
         {
             var work = SystemParameters.WorkArea;

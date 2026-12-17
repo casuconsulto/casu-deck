@@ -708,6 +708,9 @@ namespace LaplayaWpf
                 info, msg => ShowInfo(msg),
                 beforeRestart: async () =>
                 {
+                    // ui state flush while everything is
+                    // still open; the new build restores it
+                    FlushUiSnapshot();
                     // staged + verified; daemon still up.
                     // this report is the result casu-mcp
                     // waits on -- after it, daemon stops and

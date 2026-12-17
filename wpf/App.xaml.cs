@@ -93,6 +93,11 @@ namespace LaplayaWpf
                 await _main.InitializeAsync().ConfigureAwait(true);
                 _main.Show();
                 _main.HandleIntent(intent);
+                // ui state restore (oz dec 16 2026 21:32
+                // cst): reopen what was open before the
+                // restart/update; the launch intent wins
+                // over the snapshot for its own window
+                _main.RestoreUiState(intent);
 
                 _ = Task.Run(() => PipeServerLoopAsync(_pipeCts.Token));
                 _ = _main.PostLaunchAsync();

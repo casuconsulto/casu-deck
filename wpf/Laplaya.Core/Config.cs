@@ -94,6 +94,11 @@ namespace Laplaya.Core
         public int BalloonSecs { get; set; } = 4;
         public int BalloonClickableSecs { get; set; } = 6;
         public int BalloonThrottleSecs { get; set; } = 20;
+        // [hub] restore_state / LAPLAYA_RESTORE_STATE:
+        // remember open windows + drafts across restarts
+        // (oz dec 16 2026 21:32 cst). false = no snapshot
+        // written, none restored.
+        public bool RestoreState { get; set; } = true;
         // [state] volume: initial volume before/without a
         // daemon snapshot (daemon reads the same key).
         public double Volume { get; set; } = 0.8;
@@ -310,6 +315,30 @@ namespace Laplaya.Core
                         System.Globalization.CultureInfo.InvariantCulture));
                 return fallback;
             }
+            bool BoolKnob(string envName, string section,
+                string key, bool fallback)
+            {
+                var raw = Raw(envName, section, key);
+                if (raw == "") return fallback;
+                // first token, same forgiveness as
+                // IniValues.Bool ("0 ; off for now" reads 0)
+                var parts = raw.Split(
+                    new[] { ' ', '\t', ';', '#' },
+                    StringSplitOptions.RemoveEmptyEntries);
+                var tok = parts.Length > 0
+                    ? parts[0].ToLowerInvariant() : "";
+                switch (tok)
+                {
+                    case "1": case "true": case "yes":
+                    case "on": return true;
+                    case "0": case "false": case "no":
+                    case "off": return false;
+                    default:
+                        Warn("[" + section + "] " + key, raw,
+                            fallback ? "true" : "false");
+                        return fallback;
+                }
+            }
 
             // [hub] update_url: present-but-empty disables.
             if (Present("LAPLAYA_UPDATE_URL", "hub", "update_url"))
@@ -413,6 +442,9 @@ namespace Laplaya.Core
                 "balloon_throttle_secs", 20, 0, 3600);
             cfg.Volume = DoubleKnob("LAPLAYA_VOLUME", "state",
                 "volume", DefaultVolume, 0, 1);
+            cfg.RestoreState = BoolKnob(
+                "LAPLAYA_RESTORE_STATE", "hub",
+                "restore_state", true);
         }
     }
 }

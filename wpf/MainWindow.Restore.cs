@@ -1,0 +1,503 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using System.Windows;
+using Laplaya.Core.Hub;
+
+namespace LaplayaWpf
+{
+    // ui state restore (oz dec 16 2026 21:32 cst: remember
+    // last state before update, restore after, everything
+    // ideally). capture is continuous + debounced: the
+    // status poll (ApplyStatus) re-captures at most every
+    // ~2s and writes only when the snapshot signature
+    // actually changed, so a crash/kill loses at most a
+    // couple of seconds and an idle deck writes nothing.
+    // Quit + both update paths force-flush before anything
+    // closes. restore runs once at launch (App calls
+    // RestoreUiState after Show + HandleIntent): reopen
+    // what was open, where it was, drafts intact.
+    // palette/dialogue cards/toasts are transient and NOT
+    // restored -- the daemon re-presents pending approvals.
+    // pin/topmost ([windows] topmost.<key>), eq_json,
+    // spectrum_mode and viz343 options already persist in
+    // the ini; this layer does not duplicate them.
+    // [hub] restore_state=false: no write, no restore.
+    public partial class MainWindow
+    {
+        private DateTime _lastUiSnapshotCheck = DateTime.MinValue;
+        private string _lastUiSnapshotSignature = "";
+        private bool _uiSnapshotWriteFailed;
+        private bool _uiRestoreDone;
+
+        // ---- capture ----
+
+        private UiSnapshot CaptureUiSnapshot()
+        {
+            var snap = new UiSnapshot
+            {
+                SavedAt = DateTimeOffset.Now,
+                BarVisible = IsVisible,
+                QueueOpen = _queueOpen,
+                QueueFilter = QueueFilterBox.Text ?? "",
+                LibraryPlaylists =
+                    _libraryWindow?.PlaylistsTabActive ?? false,
+                SearchQuery = _search?.Query ?? "",
+            };
+            void Add(string key, Window? window)
+            {
+                if (window == null || !window.IsVisible) return;
+                // minimized geometry is the taskbar slot,
+                // not where oz left it; restore bounds are
+                if (window.WindowState ==
+                        WindowState.Minimized)
+                {
+                    var b = window.RestoreBounds;
+                    if (double.IsNaN(b.Left) ||
+                        double.IsNaN(b.Top) ||
+                        b.Width <= 0 || b.Height <= 0) return;
+                    snap.Windows.Add(new UiSnapshot.WindowGeom
+                    {
+                        Key = key, Left = b.Left, Top = b.Top,
+                        Width = b.Width, Height = b.Height,
+                    });
+                    return;
+                }
+                if (double.IsNaN(window.Left) ||
+                    double.IsNaN(window.Top) ||
+                    double.IsNaN(window.Width) ||
+                    double.IsNaN(window.Height) ||
+                    window.Width <= 0 || window.Height <= 0)
+                    return;
+                snap.Windows.Add(new UiSnapshot.WindowGeom
+                {
+                    Key = key,
+                    Left = window.Left, Top = window.Top,
+                    Width = window.Width,
+                    Height = window.Height,
+                });
+            }
+            Add("search", _search);
+            Add("library", _libraryWindow);
+            Add("pond", _pondWindow);
+            Add("eq", _eqWindow);
+            foreach (var pair in _vizWindows)
+                Add("viz:" + pair.Value.Mode, pair.Value);
+            Add("cheatsheet", _cheat);
+            Add("options", _options);
+            Add("logs", _logsWindow);
+            Add("approvals", _approvalsWindow);
+            Add("audit", _auditWindow);
+            Add("prompt", _prompt);
+            Add("irc", _ircWindow);
+
+            if (_ircWindow != null)
+            {
+                snap.Irc = new UiSnapshot.IrcSnapshot
+                {
+                    Open = _ircWindow.IsVisible,
+                    PopOut = _ircWindow.PopOut,
+                    Selected =
+                        _ircWindow.SelectedConversationId,
+                    Draft = _ircWindow.ComposerDraft,
+                };
+            }
+            // prompt draft: live window captures through its
+            // view into the manifest store; closed, the
+            // store (hub/prompt-text) is where the draft
+            // already lives across dismiss/reopen
+            if (_prompt != null && _prompt.IsVisible)
+            {
+                var (draft, selStart, selLength) =
+                    _prompt.CaptureDraft();
+                snap.Prompt = new UiSnapshot.PromptSnapshot
+                {
+                    Open = true, Draft = draft,
+                    SelStart = selStart,
+                    SelLength = selLength,
+                };
+            }
+            else
+            {
+                var s = _manifests?.Slot.State.Get(
+                    "hub", "prompt-text");
+                snap.Prompt = new UiSnapshot.PromptSnapshot
+                {
+                    Open = false,
+                    Draft = s?.Text ?? "",
+                    SelStart = s?.SelectionStart ?? 0,
+                    SelLength = s?.SelectionLength ?? 0,
+                };
+            }
+            return snap;
+        }
+
+        // ---- save ----
+
+        // debounced continuous save, hooked from the
+        // ApplyStatus poll: capture at most every ~2s,
+        // write only on signature change, off the ui
+        // thread. failure logs once per run (shell-state
+        // pattern), never takes the bar down.
+        private void MaybeSaveUiSnapshot()
+        {
+            if (!_services.Config.RestoreState) return;
+            var now = DateTime.Now;
+            if (now - _lastUiSnapshotCheck <
+                    TimeSpan.FromSeconds(2))
+                return;
+            _lastUiSnapshotCheck = now;
+            try
+            {
+                var snap = CaptureUiSnapshot();
+                var signature = snap.Signature();
+                if (signature == _lastUiSnapshotSignature)
+                    return;
+                _lastUiSnapshotSignature = signature;
+                WriteUiSnapshotAsync(snap);
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error("ui snapshot capture", ex);
+            }
+        }
+
+        // force flush before quit/update: synchronous on
+        // purpose -- the process is about to go away and
+        // an async write would race the staged updater.
+        // call BEFORE closing any window.
+        public void FlushUiSnapshot()
+        {
+            if (!_services.Config.RestoreState) return;
+            try
+            {
+                var snap = CaptureUiSnapshot();
+                _lastUiSnapshotSignature = snap.Signature();
+                _lastUiSnapshotCheck = DateTime.Now;
+                var cacheDir = _services.Config.CacheDir;
+                if (string.IsNullOrEmpty(cacheDir)) return;
+                UiSnapshot.WriteAtomic(cacheDir, snap);
+                _uiSnapshotWriteFailed = false;
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Write(
+                    "ui snapshot flush failed: " + ex.Message);
+            }
+        }
+
+        private void WriteUiSnapshotAsync(UiSnapshot snap)
+        {
+            var cacheDir = _services.Config.CacheDir;
+            if (string.IsNullOrEmpty(cacheDir)) return;
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    UiSnapshot.WriteAtomic(cacheDir, snap);
+                    _uiSnapshotWriteFailed = false;
+                }
+                catch (Exception ex)
+                {
+                    if (!_uiSnapshotWriteFailed)
+                    {
+                        _uiSnapshotWriteFailed = true;
+                        _services.Log.Write(
+                            "ui snapshot write failed " +
+                            "(will retry): " + ex.Message);
+                    }
+                }
+            });
+        }
+
+        // ---- restore ----
+
+        // once at launch, after the bar shows and the
+        // launch intent ran. the intent wins: the window
+        // it just toggled is not re-toggled by restore
+        // (a --search launch that closed a restored-open
+        // search, or opened one the snapshot had closed,
+        // stays as the intent left it).
+        public void RestoreUiState(string intent)
+        {
+            if (_uiRestoreDone) return;
+            _uiRestoreDone = true;
+            if (!_services.Config.RestoreState)
+            {
+                _services.Log.Write("ui restore: off " +
+                    "([hub] restore_state=false)");
+                return;
+            }
+            var cacheDir = _services.Config.CacheDir;
+            if (string.IsNullOrEmpty(cacheDir)) return;
+            UiSnapshot? snap;
+            try
+            {
+                snap = UiSnapshot.TryLoad(cacheDir,
+                    DateTimeOffset.Now, out var reason);
+                if (snap == null)
+                {
+                    _services.Log.Write(
+                        "ui restore: nothing restored (" +
+                        reason + ")");
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error("ui restore load", ex);
+                return;
+            }
+
+            var restored = new List<string>();
+            try
+            {
+                RestoreUiSnapshot(snap, intent, restored);
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error("ui restore", ex);
+            }
+            _services.Log.Write("ui restore: " +
+                (restored.Count == 0
+                    ? "snapshot had nothing to reopen"
+                    : "restored " +
+                      string.Join(", ", restored)) +
+                " (saved " +
+                Laplaya.Core.ShellState.Stamp(snap.SavedAt) +
+                ")");
+            // seed the debounced writer with what is now
+            // on screen so the first poll does not rewrite
+            // an identical snapshot
+            try
+            {
+                _lastUiSnapshotSignature =
+                    CaptureUiSnapshot().Signature();
+                _lastUiSnapshotCheck = DateTime.Now;
+            }
+            catch { /* next poll captures fresh anyway */ }
+        }
+
+        private void RestoreUiSnapshot(UiSnapshot snap,
+            string intent, List<string> restored)
+        {
+            var geometry = new Dictionary<string,
+                UiSnapshot.WindowGeom>();
+            foreach (var w in snap.Windows)
+                geometry[w.Key] = w;
+
+            // seed the prompt draft into the manifest state
+            // store before any prompt window exists, so
+            // opening it (now or later) lands the draft +
+            // selection exactly where oz left them
+            SeedPromptDraft(snap.Prompt);
+
+            // queue: filter first, then open (ShowQueue
+            // toggles, so only when currently closed)
+            if (snap.QueueFilter != "" &&
+                QueueFilterBox.Text != snap.QueueFilter)
+                QueueFilterBox.Text = snap.QueueFilter;
+            bool barStaysUp = snap.BarVisible ||
+                !(intent == "show" || intent == "" ||
+                  intent == "toggle");
+            if (snap.QueueOpen && intent != "queue" &&
+                !_queueOpen && IsVisible && barStaysUp)
+            {
+                ShowQueue();
+                restored.Add("queue");
+            }
+
+            // windows via the existing Show*/Toggle* verbs,
+            // only when not already visible (they toggle)
+            void Open(string key, string intentKey,
+                Func<Window?> current, Action show)
+            {
+                if (!geometry.ContainsKey(key)) return;
+                if (intent == intentKey) return;
+                var existing = current();
+                if (existing != null && existing.IsVisible)
+                {
+                    ApplyGeometry(existing, geometry[key]);
+                    return;
+                }
+                show();
+                var opened = current();
+                if (opened != null && opened.IsVisible)
+                {
+                    ApplyGeometry(opened, geometry[key]);
+                    restored.Add(key);
+                }
+            }
+
+            Open("search", "search", () => _search, () =>
+            {
+                ShowSearch();
+                if (_search != null &&
+                    snap.SearchQuery != "")
+                    _search.Query = snap.SearchQuery;
+            });
+            // library tab is part of the snapshot: open on
+            // the tab oz left, not always the track list
+            Open("library", "library", () => _libraryWindow,
+                () =>
+                {
+                    if (snap.LibraryPlaylists)
+                        ShowPlaylists();
+                    else
+                        ShowLibrary();
+                });
+            Open("pond", "pond", () => _pondWindow, ShowPond);
+            Open("eq", "eq", () => _eqWindow, ShowEq);
+            foreach (var pair in geometry)
+            {
+                if (!pair.Key.StartsWith("viz:",
+                        StringComparison.Ordinal))
+                    continue;
+                var mode = pair.Key.Substring(4);
+                if (mode == "") continue;
+                // a viz intent opens panel mode; only that
+                // mode is the intent's to own
+                Open(pair.Key,
+                    mode == "panel" ? "viz" : "",
+                    () => _vizWindows.TryGetValue(mode,
+                        out var w) ? w : null,
+                    () => ShowVisualizer(mode));
+            }
+            Open("cheatsheet", "cheatsheet", () => _cheat,
+                ToggleCheatSheet);
+            Open("options", "options", () => _options,
+                () => ShowOptions());
+            Open("logs", "logs", () => _logsWindow, ShowLogs);
+            Open("approvals", "approvals",
+                () => _approvalsWindow, ToggleApprovalsQueue);
+            Open("audit", "audit", () => _auditWindow,
+                ToggleAudit);
+            if (snap.Prompt.Open && intent != "prompt" &&
+                !(_prompt != null && _prompt.IsVisible))
+            {
+                // not via Open(): geometry may have been
+                // skipped (NaN) while the draft still
+                // deserves its window back
+                TogglePrompt();
+                if (_prompt != null && _prompt.IsVisible)
+                {
+                    if (geometry.TryGetValue("prompt",
+                            out var promptGeom))
+                        ApplyGeometry(_prompt, promptGeom);
+                    restored.Add("prompt");
+                }
+            }
+
+            // irc: seed selection/draft/pop-out, then
+            // ShowPanel syncs like a manual open. geometry
+            // only sticks when popped out -- slide-out
+            // placement is SlideIn's, by design.
+            if (snap.Irc.Open && intent != "irc")
+            {
+                var irc = EnsureIrc();
+                if (!irc.IsVisible)
+                {
+                    irc.RestoreSnapshotState(snap.Irc.PopOut,
+                        snap.Irc.Selected, snap.Irc.Draft);
+                    irc.ShowPanel();
+                    if (snap.Irc.PopOut &&
+                        geometry.TryGetValue("irc",
+                            out var ircGeom))
+                        ApplyGeometry(irc, ircGeom);
+                    restored.Add("irc" +
+                        (snap.Irc.Selected != ""
+                            ? " (" + snap.Irc.Selected + ")"
+                            : ""));
+                }
+            }
+            else if (snap.Irc.Selected != "" ||
+                     snap.Irc.Draft != "")
+            {
+                // panel was closed but the draft/selection
+                // still restore into the (hidden) window so
+                // the next manual open lands on them
+                EnsureIrc().RestoreSnapshotState(
+                    snap.Irc.PopOut, snap.Irc.Selected,
+                    snap.Irc.Draft);
+            }
+
+            // bar last: hiding it closes the queue panel
+            // (HideBar), so queue restore above only ran
+            // when the bar is staying up. a launch intent
+            // that asked for a window keeps the bar as the
+            // intent left it; only default/show honor a
+            // hidden bar.
+            if (!snap.BarVisible &&
+                (intent == "show" || intent == "" ||
+                 intent == "toggle"))
+            {
+                if (_queueOpen) CloseQueuePanelInstant();
+                HideBar();
+                restored.Add("bar hidden");
+            }
+            else if (snap.QueueOpen && intent != "queue" &&
+                     !_queueOpen && IsVisible &&
+                     !restored.Contains("queue"))
+            {
+                // bar was hidden at capture but the queue
+                // was open inside it; intent kept the bar
+                // up, so the queue comes back too
+                ShowQueue();
+                restored.Add("queue");
+            }
+        }
+
+        private void SeedPromptDraft(
+            UiSnapshot.PromptSnapshot prompt)
+        {
+            if (prompt.Draft == "" && prompt.SelStart == 0 &&
+                prompt.SelLength == 0)
+                return;
+            if (_manifests == null)
+            {
+                _manifests = new Services.ManifestService(
+                    _services.Log);
+                _manifests.Initialize(_services.ExeDir,
+                    System.IO.Path.GetDirectoryName(
+                        _services.Ini.IniPath) ??
+                        _services.ExeDir,
+                    _services.Config.ManifestDirRaw);
+            }
+            _manifests.Slot.State.Put("hub", "prompt-text",
+                new ManifestObjectState
+                {
+                    Text = prompt.Draft,
+                    SelectionStart = prompt.SelStart,
+                    SelectionLength = prompt.SelLength,
+                    Focused = true,
+                });
+        }
+
+        // geometry after show, clamped to the work area so
+        // a snapshot from another monitor layout cannot
+        // strand a window off-screen. size clamps first,
+        // then position keeps the whole window reachable.
+        private static void ApplyGeometry(Window window,
+            UiSnapshot.WindowGeom geom)
+        {
+            if (geom.Width <= 0 || geom.Height <= 0) return;
+            var work = SystemParameters.WorkArea;
+            double width = Math.Min(geom.Width, work.Width);
+            double height = Math.Min(geom.Height, work.Height);
+            if (!double.IsNaN(window.MinWidth) &&
+                window.MinWidth > 0)
+                width = Math.Max(width, window.MinWidth);
+            if (!double.IsNaN(window.MinHeight) &&
+                window.MinHeight > 0)
+                height = Math.Max(height, window.MinHeight);
+            window.Width = width;
+            window.Height = height;
+            window.Left = Math.Min(
+                Math.Max(geom.Left, work.Left),
+                Math.Max(work.Left, work.Right - width));
+            window.Top = Math.Min(
+                Math.Max(geom.Top, work.Top),
+                Math.Max(work.Top, work.Bottom - height));
+        }
+    }
+}

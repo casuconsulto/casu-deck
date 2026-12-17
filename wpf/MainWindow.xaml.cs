@@ -322,6 +322,7 @@ namespace LaplayaWpf
         {
             _daemonOnline = online;
             WriteShellState(); // ~60s throttled inside
+            MaybeSaveUiSnapshot(); // ~2s debounced, on change
             // sticky gate: transient empty/stale/null polls never
             // clear a paused track (oz dec 13 flicker)
             var gated = _statusGate.Accept(status);
@@ -1667,11 +1668,18 @@ namespace LaplayaWpf
                 ShowError(error);
                 return;
             }
+            // ui state flush before the restart (Quit
+            // flushes too; explicit here so the update
+            // path owns its half of the contract)
+            FlushUiSnapshot();
             Quit(); // staged updater waits for this pid, swaps, relaunches
         }
 
         public void Quit()
         {
+            // ui state flush BEFORE closing anything:
+            // capture reads live windows/drafts
+            FlushUiSnapshot();
             _quitting = true;
             try { _pollCts.Cancel(); } catch { }
             try { _progressTimer?.Stop(); } catch { }

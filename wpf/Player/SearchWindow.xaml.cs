@@ -19,6 +19,20 @@ namespace LaplayaWpf.Windows
         private CancellationTokenSource? _filterCts;
         private int _loadGen;
 
+        // ui state restore (oz dec 16 2026 21:32 cst):
+        // the query survives restart/update; setting it
+        // re-filters through the normal TextChanged path
+        public string Query
+        {
+            get => QueryBox.Text;
+            set
+            {
+                if (QueryBox.Text != value)
+                    QueryBox.Text = value;
+                QueryBox.CaretIndex = QueryBox.Text.Length;
+            }
+        }
+
         public SearchWindow(AppServices services, IAppHost host)
         {
             InitializeComponent();
