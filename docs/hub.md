@@ -1797,3 +1797,21 @@ resources. upload reuses the screenshot indexer endpoint
 still leaves the png on the clipboard for facebook paste.
 core model `ShareImageCard`, renderer
 `ShareImageRenderer`. hardchats web parity relayed.
+
+## passkey everywhere (oz dec 17 17:17 cst)
+
+passkey is an alternative everywhere a passcode is
+required; passcode stays as alternative on every surface.
+deck: options auth (player api token) and la.irc login
+(bouncer session) each gain a passkey button — server
+challenge (`POST {base}/auth/passkey/options`), native
+webauthn.dll assertion (uv required), assertion posted
+to `POST {base}/auth/passkey`, same token/session minted
+as passcode path. core `PasskeyLogin` refuses malformed
+options (short challenge, bad rp_id, non-https origin)
+before any ceremony. enrollment is web-side, passcode-
+gated bootstrap (approve pwa / hardchats / web player);
+deck asserts only. local-agent proposals already sign
+with passkey (approve rp); casu-mcp phone/dashboard,
+oauth consent, token-minter, bownser/hardchats, and
+player api/web carry the same contract server-side.

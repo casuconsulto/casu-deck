@@ -56,6 +56,9 @@
                         <Button x:Name="AuthBtn" Content="authenticate"
                                 Style="{StaticResource PrimaryButton}"
                                 Click="AuthBtn_Click" />
+                        <Button x:Name="PasskeyAuthBtn" Content="passkey"
+                                Margin="8,0,0,0" Style="{StaticResource ChipButton}"
+                                Click="PasskeyAuthBtn_Click" />
                         <Button x:Name="ResetTokenBtn" Content="reset token"
                                 Margin="8,0,0,0" Style="{StaticResource ChipButton}"
                                 Click="ResetTokenBtn_Click" />

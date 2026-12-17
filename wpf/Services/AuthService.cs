@@ -62,5 +62,26 @@ namespace LaplayaWpf.Services
                 return (null, msg);
             }
         }
+
+        // passkey alternative (oz dec 17 2026 17:17 cst);
+        // passcode above stays. same token minted.
+        public async Task<(string? Token, string Error)>
+            AuthenticatePasskeyAsync(string apiBase, IntPtr hwnd)
+        {
+            var (body, error) = await PasskeyAuth.LoginAsync(
+                (apiBase ?? "").Trim().TrimEnd('/'), hwnd)
+                .ConfigureAwait(false);
+            if (error != "")
+            {
+                _log.Write(error);
+                return (null, error);
+            }
+            var token = AuthResponse.ParseToken(body);
+            if (token == null)
+                return (null,
+                    "passkey auth returned no token");
+            _log.Write("auth ok: passkey");
+            return (token, "");
+        }
     }
 }

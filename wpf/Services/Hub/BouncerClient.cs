@@ -145,27 +145,46 @@ namespace LaplayaWpf.Services
                     return "login failed: http " +
                         (int)resp.StatusCode + " " +
                         IrcWire.ErrorOf(body, "");
-                if (!IrcWire.TryParseAuth(body, out var token,
-                        out var exp))
-                    return "login failed: no session in reply";
-                await _ini.SetManyAsync(new[]
-                {
-                    ("bouncer", "session", (string?)token),
-                    ("bouncer", "session_exp",
-                        (string?)exp.ToString()),
-                }).ConfigureAwait(false);
-                _token = token;
-                _tokenIsSession = true;
-                _log.Write("irc: passcode session established " +
-                    "(24h ttl)");
-                ConnectionChanged?.Invoke("connecting");
-                return "";
+                return await AcceptSessionAsync(body,
+                    "passcode").ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 _log.Error("irc login", ex);
                 return "login failed: " + ex.Message;
             }
+        }
+
+        // passkey login alternative (oz dec 17 2026 17:17
+        // cst); passcode above stays. same session minted.
+        public async Task<string> LoginPasskeyAsync(
+            IntPtr hwnd)
+        {
+            var (body, error) = await PasskeyAuth.LoginAsync(
+                _baseUrl, hwnd).ConfigureAwait(false);
+            if (error != "") return error;
+            return await AcceptSessionAsync(body, "passkey")
+                .ConfigureAwait(false);
+        }
+
+        private async Task<string> AcceptSessionAsync(
+            string body, string method)
+        {
+            if (!IrcWire.TryParseAuth(body, out var token,
+                    out var exp))
+                return "login failed: no session in reply";
+            await _ini.SetManyAsync(new[]
+            {
+                ("bouncer", "session", (string?)token),
+                ("bouncer", "session_exp",
+                    (string?)exp.ToString()),
+            }).ConfigureAwait(false);
+            _token = token;
+            _tokenIsSession = true;
+            _log.Write("irc: " + method +
+                " session established (24h ttl)");
+            ConnectionChanged?.Invoke("connecting");
+            return "";
         }
 
         private async Task ConnectLoopAsync(

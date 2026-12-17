@@ -10,6 +10,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Microsoft.Win32;
@@ -697,6 +698,38 @@ namespace LaplayaWpf.Windows
 
         private void LoginBtn_Click(object sender,
             RoutedEventArgs e) => _ = LoginAsync();
+
+        private void PasskeyLoginBtn_Click(object sender,
+            RoutedEventArgs e) => _ = LoginPasskeyAsync();
+
+        private async Task LoginPasskeyAsync()
+        {
+            if (_loginBusy) return;
+            _loginBusy = true;
+            PasskeyLoginBtn.IsEnabled = false;
+            LoginError.Text = "passkey auth\u2026";
+            try
+            {
+                var hwnd = new WindowInteropHelper(this).Handle;
+                var error = await _client.LoginPasskeyAsync(hwnd);
+                if (error != "")
+                {
+                    LoginError.Text = error;
+                    return;
+                }
+                LoginError.Text = "";
+                LoginPanel.Visibility = Visibility.Collapsed;
+                _ = FetchLayoutAsync();
+                if (_layout.HasPending)
+                    ScheduleLayoutPut();
+                FocusInput();
+            }
+            finally
+            {
+                _loginBusy = false;
+                PasskeyLoginBtn.IsEnabled = true;
+            }
+        }
 
         private void PasscodeBox_KeyDown(object sender,
             KeyEventArgs e)

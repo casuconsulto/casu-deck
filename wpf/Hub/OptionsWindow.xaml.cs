@@ -251,6 +251,45 @@ namespace LaplayaWpf.Windows
         private async void AuthBtn_Click(object sender, RoutedEventArgs e) =>
             await Guard(AuthenticateAsync);
 
+        private async void PasskeyAuthBtn_Click(object sender, RoutedEventArgs e) =>
+            await Guard(AuthenticatePasskeyAsync);
+
+        private async Task AuthenticatePasskeyAsync()
+        {
+            PasskeyAuthBtn.IsEnabled = false;
+            try
+            {
+                SetStatus("passkey auth\u2026");
+                var (_, api) = ConfigResolver.DeriveBases(
+                    ApiBaseBox.Text.Trim(), PlayerBaseBox.Text.Trim());
+                var hwnd = new WindowInteropHelper(this).Handle;
+                var (token, error) = await _services.Auth
+                    .AuthenticatePasskeyAsync(api, hwnd);
+                if (token == null)
+                {
+                    SetStatus(error);
+                    _host.ShowError(error);
+                    return;
+                }
+                var apiRaw = ApiBaseBox.Text.Trim();
+                var playerRaw = PlayerBaseBox.Text.Trim();
+                var cfg = await _services.Ini.SetManyAsync(new (string, string, string?)[]
+                {
+                    ("config", "api_base_url", apiRaw == "" ? null : apiRaw),
+                    ("config", "player_base_url", playerRaw == "" ? null : playerRaw),
+                    ("auth", "token", (string?)token),
+                });
+                UpdateAuthStatus(cfg);
+                var sendError = await _services.SendAsync("set-token",
+                    Protocol.SetTokenArgs(token), ensureDaemon: false);
+                SetStatus(sendError == ""
+                    ? "authenticated with passkey; token stored + pushed to daemon"
+                    : "authenticated with passkey; token stored in ini");
+                _host.ShowInfo("authenticated");
+            }
+            finally { PasskeyAuthBtn.IsEnabled = true; }
+        }
+
         private async Task AuthenticateAsync()
         {
             var passcode = PasscodeBox.Password;

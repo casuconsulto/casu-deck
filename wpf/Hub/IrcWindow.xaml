@@ -565,6 +565,10 @@
                                 Style="{StaticResource PrimaryButton}"
                                 Margin="0,12,0,0" MinHeight="34"
                                 Click="LoginBtn_Click" />
+                        <Button x:Name="PasskeyLoginBtn" Content="log in with passkey"
+                                Style="{StaticResource ChipButton}"
+                                Margin="0,8,0,0" MinHeight="34"
+                                Click="PasskeyLoginBtn_Click" />
                         <TextBlock x:Name="LoginError"
                                    Foreground="{StaticResource Pink}"
                                    FontFamily="{DynamicResource FontMono}"
