@@ -26,12 +26,17 @@ namespace LaplayaWpf.Services
 
         // quiet: status polls run ~1/s; a down daemon must not
         // log-spam (the bar already shows daemon offline).
+        // timeoutOverride: the holder brain handoff
+        // (__holder-reload) spawns + health-gates a brain
+        // process, which legitimately outlives the 2s
+        // protocol bound; everything else keeps it.
         public async Task<Protocol.Response> SendAsync(string cmd, JsonObject? args = null,
-            CancellationToken ct = default, bool quiet = false)
+            CancellationToken ct = default, bool quiet = false,
+            TimeSpan? timeoutOverride = null)
         {
             int port = _port();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(Timeout);
+            timeout.CancelAfter(timeoutOverride ?? Timeout);
             try
             {
                 using var client = new TcpClient();

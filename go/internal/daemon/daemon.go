@@ -18,6 +18,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -53,6 +54,10 @@ var (
 	libraryTimeout = 20 * time.Second
 	mediaTimeout   = 60 * time.Second
 	enqueueTimeout = 2 * time.Second
+	// holderDrainReplyGrace: beat between __holder-drain
+	// reply and the enqueued shutdown, so the reply lands
+	// before exit (tests shrink it).
+	holderDrainReplyGrace = 50 * time.Millisecond
 )
 
 var transport = &http.Transport{
@@ -277,8 +282,12 @@ type state struct {
 	busConnected     bool // card bus surface registered (bus.go)
 	// holder/brain seam readout (holder.go), set only when
 	// [hub] holder_enabled; zero = pre-holder daemon.
-	holderGeneration int64
-	holderConfigHash string
+	// holderRole "" = both roles in-process (slice 2);
+	// "brain" = process-split brain child (slice 3).
+	holderGeneration   int64
+	holderConfigHash   string
+	holderRole         string
+	holderProcessSplit bool
 }
 
 func (st *state) current() *player.Track {
@@ -798,6 +807,28 @@ func Run(cfg *config.Config) (code int) {
 	for _, w := range cfg.Warnings {
 		Log(cfg, w)
 	}
+	// holder process split (slice 3, default off): this
+	// process becomes the holder -- owns listener/lock,
+	// spawns the brain child, forwards. A brain child
+	// never re-enters here (no nested holder). If the
+	// holder fails before serving (brain spawn/health),
+	// it has released listener+lock and the inline daemon
+	// below is the restart-shaped fallback; once it has
+	// served, its exit code stands, no inline resurrection
+	// beside a brain it may have left routing.
+	if cfg.HolderEnabledEffective() &&
+		cfg.HolderProcessSplitEffective() && !brainChild() {
+		hcode, herr := runHolderProcess(cfg)
+		if herr == nil {
+			return hcode
+		}
+		if errors.Is(herr, errHolderNoFallback) {
+			return hcode
+		}
+		Log(cfg, "holder process split failed before serving, "+
+			"falling back to inline daemon (restart path): "+
+			herr.Error())
+	}
 	st := &state{index: -1, volume: cfg.VolumeEffective(),
 		repeat: "off", xfadeSecs: cfg.CrossfadeSecsEffective(),
 		bootID:        fmt.Sprintf("%d-%d", t0.UnixMilli(), os.Getpid()),
@@ -822,9 +853,41 @@ func Run(cfg *config.Config) (code int) {
 	// holder_enabled (default off): the holder owns the
 	// listening socket + lock through the internal/holder
 	// seams, same binary both roles (holder.go); off = the
-	// inline path below, unchanged.
+	// inline path below, unchanged. A process-split brain
+	// child listens on an ephemeral port instead (the
+	// holder owns the control port), publishes it via the
+	// port file, and builds no holder seam of its own.
 	var ln net.Listener
-	if cfg.HolderEnabledEffective() {
+	if brainChild() {
+		var err error
+		ln, err = net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			Log(cfg, "brain child listen failed: "+err.Error())
+			return 1
+		}
+		st.holderGeneration = brainGeneration()
+		st.holderConfigHash = holder.ConfigHash(cfg)
+		st.holderRole = "brain"
+		st.holderProcessSplit = true
+		if pf := os.Getenv("LAPLAYA_BRAIN_PORT_FILE"); pf != "" {
+			port := ln.Addr().(*net.TCPAddr).Port
+			b, _ := json.Marshal(map[string]any{
+				"port": port, "pid": os.Getpid()})
+			if err := writeFileAtomic(pf, b); err != nil {
+				Log(cfg, "brain child port file write failed: "+
+					err.Error())
+				_ = ln.Close()
+				return 1
+			}
+		} else {
+			Log(cfg, "brain child: LAPLAYA_BRAIN_PORT_FILE unset, "+
+				"holder cannot find this brain")
+		}
+		Log(cfg, fmt.Sprintf("holder: brain child generation %d listening %s protocol %d state_schema %d config_hash %s",
+			st.holderGeneration, ln.Addr(),
+			holder.ProtocolVersion,
+			holder.StateSchemaVersion, st.holderConfigHash))
+	} else if cfg.HolderEnabledEffective() {
 		seam, serr := newHolderSeam(rt)
 		if serr != nil {
 			Log(cfg, "holder seam init failed, refusing to start half-holder: "+serr.Error())
@@ -855,7 +918,11 @@ func Run(cfg *config.Config) (code int) {
 	defer ln.Close()
 	rt.recordBoot()
 	rt.loadAuditTail() // mcp audit window survives restarts
-	if rt.holder != nil {
+	if brainChild() {
+		// holder owns the single-writer lock; a brain
+		// writing/removing it would fight the holder and
+		// the next generation.
+	} else if rt.holder != nil {
 		rt.holder.lock = &holder.FileLock{
 			Path: daemonLockPath(cfg), Info: holderLockInfo(st)}
 		if err := rt.holder.lock.Write(); err != nil {
@@ -885,7 +952,7 @@ func Run(cfg *config.Config) (code int) {
 		Log(cfg, "removed pre-streaming track download files")
 	}
 	writeStatus(cfg, st)
-	Log(cfg, fmt.Sprintf("startup: protocol listening 127.0.0.1:%d in %s", cfg.ControlPort, rt.elapsed()))
+	Log(cfg, fmt.Sprintf("startup: protocol listening %s in %s", ln.Addr(), rt.elapsed()))
 
 	// 2. library from local cache synchronously (disk only);
 	// stale/missing syncs async, commands queue meanwhile.
@@ -1319,6 +1386,50 @@ func (rt *runtime) applyExec(c Cmd) (bool, map[string]any) {
 		return false, statusSnapshot(cfg, st)
 	case "daemon-check-noop":
 		return false, nil
+	case "__holder-health", "__holder-drain", "__holder-reload":
+		// holder/brain protocol (docs/hot-swap.md slice 3),
+		// local origin only: remote/mcp never health-gate,
+		// drain, or swap the brain. In process-split mode
+		// __holder-reload is intercepted by the holder
+		// before forwarding; reaching a daemon (inline, or
+		// a brain child it was forwarded to) means no
+		// handoff is available here and the restart path
+		// stands -- said plainly, never a fake ok.
+		if !localOrigin(c.Origin) {
+			return false, map[string]any{"ok": false,
+				"error": "holder commands are local-only"}
+		}
+		switch c.Cmd {
+		case "__holder-health":
+			return false, map[string]any{
+				"ok": true, "version": "go-daemon",
+				"protocol":     holder.ProtocolVersion,
+				"config_hash":  holder.ConfigHash(cfg),
+				"state_schema": holder.StateSchemaVersion,
+			}
+		case "__holder-drain":
+			// reply first, then the ordinary shutdown
+			// path (flush playback snapshot, marked
+			// exit). Enqueueing after a beat lets
+			// ServeLocal actually write the reply
+			// before the process exits -- returning
+			// exit=true here races that write.
+			st.exitReason = "holder-drain"
+			go func() {
+				time.Sleep(holderDrainReplyGrace)
+				select {
+				case rt.cmds <- Cmd{Cmd: "shutdown",
+					Args: []byte(`{"reason":"holder-drain"}`)}:
+				case <-rt.done:
+				}
+			}()
+			return false, map[string]any{
+				"ok": true, "draining": true}
+		default: // __holder-reload
+			return false, map[string]any{"ok": false,
+				"error":    "holder process split not enabled",
+				"fallback": "restart"}
+		}
 	case "analysis":
 		// visualizer frame (oz dec 15 2026): pre/post-eq log
 		// spectrum, scope, waveform peaks, levels. polled

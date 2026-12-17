@@ -1,8 +1,13 @@
 # casu-deck update-in-place / hot-swap roadmap
 
 status: slice 1 (state externalization audit + cheap
-gaps) built dec 16 2026, see appendix; tiers 2-4 spec
-only, no build go beyond slice 1 trivialities.
+gaps) built dec 16 2026, see appendix; slice 2 (holder
+extraction, both roles in-process behind
+`[hub] holder_enabled`, default off) and slice 3 (holder
+process split behind `[hub] holder_process_split`,
+default off, `hub_reload` brain handoff with restart
+fallback) built dec 17 2026 -- see "slice 3" below.
+device proof owed for both; tiers 2 and 4 spec only.
 oz, dec 16 2026 22:41 cst: update-in-place / hot-swap roadmap
 wanted very soon. the tier shape below is tacitus framing
 for that direction, unratified in detail; oz rulings are
@@ -258,6 +263,78 @@ restart-shaped update path -- that stays the fallback forever.
    (own repos, manifest+hash approval) install through the
    tier 2 seam; signing/grant classes unchanged. gated on
    oz ratifying the attach shape (hub.md, still open).
+
+### slice 3: holder process split (built dec 17 2026)
+
+tacitus framing, following the tier 3 shape above; oz's
+dec 16 direction is the provenance, the mechanism details
+are tacitus's and unratified in detail. behind
+`[hub] holder_enabled` + `[hub] holder_process_split`
+(both default off; env `LAPLAYA_HOLDER_ENABLED` /
+`LAPLAYA_HOLDER_PROCESS_SPLIT` win, invalid = off +
+warning). default behavior is byte-for-byte the pre-holder
+daemon.
+
+- **holder process** (`go/internal/daemon/holder_process.go`):
+  owns the control-port listener and the single-writer
+  lock for its whole life, spawns the brain as a child
+  (`LAPLAYA_BRAIN_CHILD=1`, args `daemon`, exe from
+  `[hub] holder_brain_path` / env
+  `LAPLAYA_HOLDER_BRAIN_PATH`, empty = own exe), forwards
+  wire requests to the current brain generation
+  (`holder.ServeForward` + coordinator dispatch), and
+  audits generation changes into the same mcp audit jsonl.
+- **brain child**: listens `127.0.0.1:0`, publishes
+  `{"port":N,"pid":N}` atomically to
+  `LAPLAYA_BRAIN_PORT_FILE` (unique per spawn, in
+  cache_dir), skips the daemon lock and its own holder
+  seam (no nested holder), reports status holder block
+  `{enabled, role:"brain", process_split:true,
+  generation, protocol, state_schema, config_hash}`.
+  local-only verbs: `__holder-health` (version, protocol,
+  config hash, state schema -- the coordinator's gate),
+  `__holder-drain` (replies ok, then the ordinary shutdown
+  path: playback snapshot flush, marked exit),
+  `__holder-reload` (answered not-enabled +
+  `fallback:"restart"` by any daemon it reaches; only the
+  holder intercepts it).
+- **handoff**: `hub_reload` now attempts `__holder-reload`
+  after config reload (90s protocol timeout; the handoff
+  spawns + health-gates a process). the holder spawns a
+  candidate (staged exe from `args.brain_path` if given),
+  health-gates version/protocol/config-hash/state-schema,
+  flips routing, drains the old brain. success reports
+  "brain hot-swapped (generation N)"; any failure keeps
+  the old brain routing and reports "brain handoff
+  unavailable, restart path stands: <error>" without
+  failing the reload. rollback is do-nothing, as specced.
+- **boot failure shapes**: duplicate spawn (port held)
+  exits 1, no fallback. initial brain spawn/health failure
+  releases listener+lock and falls through to the inline
+  daemon -- the restart-shaped path. once serving, holder
+  exit is final (signal or local `shutdown` verb: drain +
+  stop brain, remove lock; the shutdown intercept exists
+  because forwarding it would orphan the holder on the
+  port).
+- **honest gaps, not yet tier 3 acceptance**: audio lives
+  in the brain, so a swap gaps music for the drain +
+  restore window (position restores from snapshot);
+  pending build-91 approval cards live in brain memory and
+  do not survive a swap (card-bus cards survive
+  server-side; holder card-store extraction is slice 2
+  groundwork, not yet wired across processes); a brain
+  crash mid-serve is not yet supervised/respawned by the
+  holder (requests fail until restart); `hub_update` does
+  not trust handoff yet -- `hub_reload` is the proving
+  surface, per sequencing.
+- **device proof owed** (lenovo): enable both keys,
+  restart daemon, confirm status holder block role brain +
+  generation 1, `hub_reload` reports generation 2 with no
+  connection refusal in shell log, music position
+  continuous within the drain/restore gap, staged
+  `holder_brain_path` swap, bad staged exe refused with
+  old brain routing, shutdown verb stops holder+brain and
+  frees the port.
 
 ## open questions for oz
 

@@ -459,6 +459,24 @@ namespace Laplaya.Core.Hub
                 "relaunches per 10min. env " +
                 "LAPLAYA_SHELL_WATCHDOG_STALE_SECS",
                 15, 3600),
+            B("hub", "holder_enabled", "holder enabled",
+                "hub", false, RS,
+                "holder/brain seam (docs/hot-swap.md): " +
+                "daemon takes holder+brain roles. env " +
+                "LAPLAYA_HOLDER_ENABLED"),
+            B("hub", "holder_process_split",
+                "holder process split", "hub", false, RS,
+                "with holder_enabled, the holder process " +
+                "owns the control port + lock and spawns " +
+                "the brain as a child process; hub_reload " +
+                "attempts a brain hot-swap, restart path " +
+                "is the fallback. env " +
+                "LAPLAYA_HOLDER_PROCESS_SPLIT"),
+            T("hub", "holder_brain_path",
+                "holder brain path", "hub", "", RS,
+                "staged brain exe for the process split; " +
+                "empty = own exe. env " +
+                "LAPLAYA_HOLDER_BRAIN_PATH"),
             I("hub", "balloon_secs", "balloon (secs)", "hub",
                 "4", Live, "tray balloon duration", 1, 120),
             I("hub", "balloon_clickable_secs",

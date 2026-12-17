@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Laplaya.Core;
 using Laplaya.Core.Hub;
@@ -991,6 +992,37 @@ namespace LaplayaWpf
                 ok = false;
                 parts.Add("daemon reload-config failed: " +
                     daemonError);
+            }
+
+            // holder process split (docs/hot-swap.md
+            // slice 3): attempt the brain handoff. Only a
+            // split holder intercepts __holder-reload; an
+            // inline daemon answers not-enabled and the
+            // restart path stands -- reported as a part,
+            // never a reload failure. Long timeout: the
+            // handoff spawns + health-gates a process.
+            var handoff = await _services.Protocol.SendAsync(
+                "__holder-reload", null, quiet: true,
+                timeoutOverride: TimeSpan.FromSeconds(90));
+            if (handoff.Ok)
+            {
+                string generation = "unknown";
+                try
+                {
+                    var node = JsonNode.Parse(handoff.Raw);
+                    var gen = node?["generation"];
+                    if (gen != null)
+                        generation = gen.GetValue<long>()
+                            .ToString();
+                }
+                catch { }
+                parts.Add("brain hot-swapped (generation " +
+                    generation + ")");
+            }
+            else
+            {
+                parts.Add("brain handoff unavailable, " +
+                    "restart path stands: " + handoff.Error);
             }
 
             var detail = string.Join("; ", parts);

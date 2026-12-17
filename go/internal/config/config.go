@@ -121,6 +121,20 @@ type Config struct {
 	HolderEnabled              bool
 	HolderHandshakeTimeoutSecs int
 	HolderDrainTimeoutSecs     int
+	// HolderProcessSplit (docs/hot-swap.md slice 3):
+	// [hub] holder_process_split, env
+	// LAPLAYA_HOLDER_PROCESS_SPLIT wins. default OFF, and
+	// only meaningful with holder_enabled: off = slice 2
+	// both-roles-in-one-process; on = the holder process
+	// owns listener/lock and spawns the brain as a child
+	// process (LAPLAYA_BRAIN_CHILD=1) it can hot-swap on
+	// __holder-reload, restart path as fallback. invalid
+	// value = off + warning, same fail-back as
+	// holder_enabled. HolderBrainPath ([hub]
+	// holder_brain_path, env LAPLAYA_HOLDER_BRAIN_PATH):
+	// staged brain exe to spawn; empty = own exe.
+	HolderProcessSplit bool
+	HolderBrainPath    string
 	// ShellWatchdog (oz dec 16 23:40 cst: shell died, no
 	// tray, daemon alive): daemon relaunches the wpf
 	// shell when its heartbeat (casu-deck-shell.json,
@@ -231,6 +245,20 @@ func (c *Config) HolderDrainTimeoutEffective() int {
 		return c.HolderDrainTimeoutSecs
 	}
 	return 10
+}
+
+// HolderProcessSplitEffective: default off; only an
+// explicit [hub] holder_process_split=true (ini/env)
+// splits holder and brain across processes, and only
+// alongside holder_enabled (daemon.Run checks both).
+func (c *Config) HolderProcessSplitEffective() bool {
+	return c.HolderProcessSplit
+}
+
+// HolderBrainPathEffective: staged brain exe path, ""
+// meaning the holder spawns its own exe as the brain.
+func (c *Config) HolderBrainPathEffective() string {
+	return strings.TrimSpace(c.HolderBrainPath)
 }
 
 // ShellWatchdogEffective: default on; only an explicit
@@ -552,6 +580,9 @@ func Load() *Config {
 		"LAPLAYA_RESTORE_STATE", "hub", "restore_state", true)
 	holderEnabled, _ := knobBool(
 		"LAPLAYA_HOLDER_ENABLED", "hub", "holder_enabled", false)
+	holderProcessSplit, _ := knobBool(
+		"LAPLAYA_HOLDER_PROCESS_SPLIT", "hub",
+		"holder_process_split", false)
 	shellWatchdog, shellWatchdogSet := knobBool(
 		"LAPLAYA_SHELL_WATCHDOG", "hub", "shell_watchdog", true)
 	presentationDefault := strings.ToLower(strings.TrimSpace(
@@ -624,6 +655,10 @@ func Load() *Config {
 		HolderDrainTimeoutSecs: knobInt(
 			"LAPLAYA_HOLDER_DRAIN_TIMEOUT_SECS", "hub",
 			"holder_drain_timeout_secs", 10, 1, 600),
+		HolderProcessSplit: holderProcessSplit,
+		HolderBrainPath: getSec(
+			"LAPLAYA_HOLDER_BRAIN_PATH", "hub",
+			"holder_brain_path", ""),
 		ShellWatchdog:    shellWatchdog,
 		ShellWatchdogSet: shellWatchdogSet,
 		ShellWatchdogStaleSecs: knobInt(

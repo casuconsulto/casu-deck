@@ -11,15 +11,17 @@ package daemon
 // of build-91 cards; bus cards are already externalized on
 // the card bus), audit sink, and the supervisor/handoff
 // coordinator, while the brain adapter routes through the
-// existing command loop. A later slice splits the roles
-// across processes and lets hub_reload trust handoff;
-// slice 2 proves the seams and the protocol in tests.
+// existing command loop. Slice 3 (holder_process_split,
+// also default off) splits the roles across processes --
+// see holder_process.go -- and lets hub_reload attempt the
+// handoff with the restart path as fallback.
 
 import (
 	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"laplaya/internal/config"
@@ -157,6 +159,9 @@ func (rt *runtime) holderPauseResume(p *pendingDialogue, paused bool) {
 
 // holderStatus is the status readout block, present only
 // when holder_enabled -- default status shape unchanged.
+// Process-split brain children report role "brain" +
+// process_split; slice 2 in-process keeps role "both" and
+// no process_split key.
 func holderStatus(cfg *config.Config, st *state) map[string]any {
 	gen := st.holderGeneration
 	if gen <= 0 {
@@ -166,12 +171,48 @@ func holderStatus(cfg *config.Config, st *state) map[string]any {
 	if hash == "" {
 		hash = holder.ConfigHash(cfg)
 	}
-	return map[string]any{
-		"enabled": true, "role": "both", "generation": gen,
+	role := st.holderRole
+	if role == "" {
+		role = "both"
+	}
+	block := map[string]any{
+		"enabled": true, "role": role, "generation": gen,
 		"protocol":     holder.ProtocolVersion,
 		"state_schema": holder.StateSchemaVersion,
 		"config_hash":  hash,
 	}
+	if st.holderProcessSplit {
+		block["process_split"] = true
+	}
+	return block
+}
+
+// brainChild reports whether this process is the brain
+// half of a process split (holder_process.go spawns it
+// with LAPLAYA_BRAIN_CHILD=1). A brain child never builds
+// its own holder seam or lock -- the holder owns those --
+// and listens on an ephemeral port it publishes via
+// LAPLAYA_BRAIN_PORT_FILE.
+func brainChild() bool {
+	return os.Getenv("LAPLAYA_BRAIN_CHILD") == "1"
+}
+
+// brainGeneration is the generation the holder assigned
+// this brain child (LAPLAYA_HOLDER_GENERATION); absent or
+// invalid = 1.
+func brainGeneration() int64 {
+	if n, err := strconv.ParseInt(
+		os.Getenv("LAPLAYA_HOLDER_GENERATION"), 10, 64); err == nil && n > 0 {
+		return n
+	}
+	return 1
+}
+
+// localOrigin: holder verbs are local-protocol only.
+// "" / "local" is the local protocol; remote/mcp/
+// local-approved never reach them.
+func localOrigin(origin string) bool {
+	return origin == "" || origin == "local"
 }
 
 // holderLockInfo builds the lock marker content in the
