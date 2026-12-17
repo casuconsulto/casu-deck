@@ -146,7 +146,11 @@ func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 				"title": "A Song", "artist": "oz", "is_playing": true}}, nil
 	}
 	rt.setStationMode("stream") // queue-sync + polls radio.json
-	applyNextEvent(t, rt)
+	// ack + poll race: drain until the poll lands
+	for i := 0; i < 5 && (rt.st.station == nil ||
+		rt.st.station.Current == nil); i++ {
+		applyNextEvent(t, rt)
+	}
 	if rt.st.station == nil || rt.st.station.Current == nil {
 		t.Fatal("station state not applied")
 	}
