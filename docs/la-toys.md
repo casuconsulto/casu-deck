@@ -119,12 +119,13 @@ wants oz's explicit nod before it lands in the csproj.
 ## emojji-mural feature parity (web reference)
 
 the deck toy matches the web toy's behavior, deck ui aside.
-caveat (oz, dec 16 ~14:49 cst): on the web toy itself, mosaic
-mode froze and endless zoom went blank. those two modes' web
-behavior is therefore not yet a proven reference — deck parity
-for them targets the spec'd behavior below plus the performance
-rules, and the web implementation gets rechecked as reference
-only after its own fixes land.
+caveat history: mosaic freeze + endless-zoom blank (oz, dec 16
+~14:49 cst) were fixed on the web toy the same afternoon, and
+oz then iterated the zoom contract live through ~17:50 cst
+(rulings below). web is reference again, with one honest gap:
+the mobile mosaic-zoom diet (canvas cap, lazy sub-mural data)
+landed last and oz's phone retest is still owed — deck parity
+targets the contract below, not any single web build.
 
 - input: type/paste any grapheme (StringInfo text elements),
   presets, full picker (3,773 fully-qualified unicode 15.1
@@ -136,21 +137,60 @@ only after its own fixes land.
   shrunken/faded tiles in image), silhouette (pure stamp),
   mosaic (per-cell emoji by average color; palette measured at
   runtime from the bitmap service, deduped by color bucket per
-  family, cached under cache_dir; palette source all / target's
-  family / close family; seeded variety sampling among
-  color-nearby emoji so murals are stable).
+  family, cached under cache_dir; palette sources formalized —
+  family = target's unicode group, close family = its subgroup,
+  similar = top-72 by measured fingerprint (4x4 alpha shape
+  signature + coverage + average color, shape-weighted);
+  seeded variety sampling among color-nearby emoji so murals
+  are stable, sampling temperature scales with the variety
+  slider so high variety actually spreads).
 - outputs: copy-paste text mural (primary; blank tiles are
   braille-blank U+2800 spacers that hold their cell, wide-blank
   U+3000 alternative; char count + 2000-char Discord warning),
   png export (resolution doubles per fractal depth, cap 6144),
-  fractal depth 1–4 (murals as tiles, recursive sprites),
-  endless-zoom droste animation into a focal tile.
+  fractal depth 1–4 (murals as tiles, recursive sprites).
+- endless zoom (contract as ruled by oz dec 16 afternoon):
+  procedural per-frame render, recursion computed from cell
+  size — it ignores the fractal depth setting entirely (depth
+  governs the still png only), no per-setting logic. base view
+  reads as depth 2 (tiles are murals, recognizable at every
+  scale); tiles crossfade glyph → sub-mural in place as they
+  grow, break-apart starting early so there is no pop or
+  blur-then-snap. starts at the still image's exact alignment
+  and zooms immediately — no fade/dissolve (that violates the
+  contract), offset from the still is a seam; one honest jump
+  only when the still depth isn't 2. focal point is a fixed
+  point of the nesting map (same relative position inside
+  every layer, most solid such cell near center) — zero drift,
+  never wanders into background; no easing/nudge curves (they
+  reversed and accelerated on the web). tap/click steers:
+  focal point closes a constant fraction of remaining distance
+  per second (constant rate in mural coordinates snaps at
+  depth). dive wraps invisibly after multiple layers — never
+  bottoms out into single-emoji pixels, never visibly resets
+  to layer one. mosaic zoom recurses per tile into that tile
+  emoji's own mural (family/close/similar resolve per tile),
+  never back to the target emoji. single-emoji break-apart
+  intro is an off-by-default checkbox, once per arming.
 - text view mimics image view (transform scale/opacity per
   element) with a copy-view toggle showing literal tiles; copy
   always puts plain mural text on the clipboard.
 - performance: cache sampling/matching/sprites against only the
   inputs they depend on, coalesce renders per frame. the web
   version dragged the mouse before this; don't reintroduce it.
+  expensive prep (palette, glyph bitmaps, sub-mural data) runs
+  in chunks behind a "hold on…" overlay before a dive starts,
+  never mid-zoom on first sight of a tile; an adaptive
+  recursion floor trades detail for frame rate instead of
+  freezing. constrained devices get caps + lazy sub-mural data
+  (web lesson: a 6138px canvas or ~90 prebuilt sub-murals kills
+  the ios tab outright — gray blank, not a slow frame).
+  sub-mural builds are budgeted per frame with the parent mural
+  as fallback until data lands, and caches evict oldest-entry,
+  never clear wholesale — each dive layer multiplies distinct
+  glyphs, and a wholesale clear rebuilds everything at once a
+  layer or two in; that avalanche, not steady-state cost, is
+  what killed the tab after the first iteration or two.
 - emoji data: `emoji.json` embedded resource (generated from
   unicode emoji-test.txt by `tools/build-emoji-data.py` in the
   toys repo; duplicate with provenance header for v1, generator
