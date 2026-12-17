@@ -253,6 +253,19 @@
 ;   (cache_dir/casu-deck-ui-state.json, snapshots older
 ;   than 7d ignored). false = nothing written or
 ;   restored. env LAPLAYA_RESTORE_STATE
+; update_staging_keep=0   ; %TEMP%\casu-deck-update-<build>
+;   staging dirs the startup sweep retains. 0 = none
+;   (rollback is the install dir .bak set); 1 keeps the
+;   newest package for manual rollback/debug.
+;   env LAPLAYA_UPDATE_STAGING_KEEP
+; shell_watchdog=true     ; daemon relaunches the shell
+;   when its heartbeat goes stale (crash/hang, no tray);
+;   clean quit/update exit is never resurrected.
+;   env LAPLAYA_SHELL_WATCHDOG
+; shell_watchdog_stale_secs=75 ; heartbeat age that reads
+;   dead/hung (shell writes ~15s). crash-loop cap is
+;   3 relaunches per 10min. env
+;   LAPLAYA_SHELL_WATCHDOG_STALE_SECS
 ; balloon_secs=4          ; tray balloon duration
 ; balloon_clickable_secs=6 ; clickable toast window secs
 ;                         ; (approvals/irc/screenshots)

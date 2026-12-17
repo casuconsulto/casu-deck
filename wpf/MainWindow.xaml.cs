@@ -1559,16 +1559,21 @@ namespace LaplayaWpf
         // __diagnostics shell section (oz dec 16 2026): version/
         // build/pid/hotkeys + wpf/update log paths to tail.
         // startup + rebind force a write; the status poll calls
-        // unforced and this throttles to ~60s, so the daemon's
-        // stale check (180s) means "shell gone", not "poll
-        // hiccup". snapshot on the caller thread, atomic write
-        // off it; failure logs and retries next minute, never
-        // takes the bar down.
-        private void WriteShellState(bool force = false)
+        // unforced and this throttles to ~15s, so the daemon's
+        // stale check (60s) and shell watchdog (75s, oz dec
+        // 16 23:40 cst: shell died, no tray, daemon alive)
+        // mean "shell gone/hung", not "poll hiccup".
+        // snapshot on the caller thread, atomic write off
+        // it; failure logs and retries, never takes the bar
+        // down. clean exit writes state=exiting
+        // synchronously (MarkShellExiting) so the watchdog
+        // never resurrects a deliberate quit/update.
+        private void WriteShellState(bool force = false,
+            string shellState = "running", bool synchronous = false)
         {
             var now = DateTime.Now;
             if (!force &&
-                now - _lastShellStateWrite < TimeSpan.FromSeconds(60))
+                now - _lastShellStateWrite < TimeSpan.FromSeconds(15))
                 return;
             _lastShellStateWrite = now;
             try
@@ -1587,9 +1592,20 @@ namespace LaplayaWpf
                     HotkeysTotal = _binds.Count,
                     HotkeyFailures = new List<string>(_hotkeyFailures),
                     UpdatesEnabled = _services.Update.Enabled,
+                    State = shellState,
+                    ExePath = Environment.ProcessPath ?? "",
                     WpfLogPath = _services.Log.FilePath,
                     UpdateLogPath = _services.Update.UpdateLogPath,
                 };
+                if (synchronous)
+                {
+                    try
+                    {
+                        ShellState.WriteAtomic(cacheDir, state);
+                    }
+                    catch { /* exiting anyway */ }
+                    return;
+                }
                 _ = Task.Run(() =>
                 {
                     try
@@ -1617,6 +1633,12 @@ namespace LaplayaWpf
                 _services.Log.Error("shell state snapshot", ex);
             }
         }
+
+        // clean-exit marker for the daemon shell watchdog:
+        // synchronous, because the process is going away.
+        public void MarkShellExiting() =>
+            WriteShellState(force: true, shellState: "exiting",
+                synchronous: true);
 
         public void ShowError(string message)
         {

@@ -64,6 +64,20 @@ namespace Laplaya.Core
         public string UpdateUrl { get; set; } =
             ConfigResolver.DefaultUpdateUrl;
         public bool UpdatesEnabled => UpdateUrl != "";
+        // [hub] update_staging_keep / env
+        // LAPLAYA_UPDATE_STAGING_KEEP: how many
+        // %TEMP%\casu-deck-update-<build> staging dirs the
+        // startup sweep retains. 0 (default) = none, the
+        // rollback copy is the install dir .bak set; 1
+        // keeps the newest package for manual rollback.
+        public int UpdateStagingKeep { get; set; }
+        // [hub] shell_watchdog / shell_watchdog_stale_secs:
+        // daemon relaunches the shell when its heartbeat
+        // goes stale (crash/hang, no tray). daemon reads
+        // the same keys; mirrored here so options/ini
+        // parity sees them. defaults on / 75s.
+        public bool ShellWatchdog { get; set; } = true;
+        public int ShellWatchdogStaleSecs { get; set; } = 75;
         // [viz343] origin / LAPLAYA_VIZ343_ORIGIN
         public string Viz343Origin { get; set; } =
             ConfigResolver.DefaultViz343Origin;
@@ -619,6 +633,15 @@ namespace Laplaya.Core
             cfg.RestoreState = BoolKnob(
                 "LAPLAYA_RESTORE_STATE", "hub",
                 "restore_state", true);
+            cfg.UpdateStagingKeep = IntKnob(
+                "LAPLAYA_UPDATE_STAGING_KEEP", "hub",
+                "update_staging_keep", 0, 0, 5);
+            cfg.ShellWatchdog = BoolKnob(
+                "LAPLAYA_SHELL_WATCHDOG", "hub",
+                "shell_watchdog", true);
+            cfg.ShellWatchdogStaleSecs = IntKnob(
+                "LAPLAYA_SHELL_WATCHDOG_STALE_SECS", "hub",
+                "shell_watchdog_stale_secs", 75, 30, 3600);
         }
     }
 }

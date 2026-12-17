@@ -613,6 +613,8 @@ type runtime struct {
 	// holder: holder/brain seam (holder.go), nil unless
 	// [hub] holder_enabled. nil = pre-holder behavior.
 	holder *holderSeam
+	// shell watchdog supervision state (watchdog.go).
+	watchdog shellWatchdog
 }
 
 func (rt *runtime) publishSnap() {
@@ -923,6 +925,12 @@ func Run(cfg *config.Config) (code int) {
 
 	// 5. command poll goroutine (backoff inside).
 	rt.guard("poll", rt.pollLoop)
+
+	// 5b. shell watchdog: relaunch a crashed/hung wpf
+	// shell (no tray) while the daemon lives. clean
+	// shell exit writes state=exiting and is never
+	// resurrected. [hub] shell_watchdog=false disables.
+	rt.guard("shell-watchdog", rt.shellWatchdogLoop)
 
 	// 6. card bus surface+executor when bus_url set (bus.go);
 	// empty = build-91, no goroutine, no behavior change.

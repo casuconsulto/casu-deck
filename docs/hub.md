@@ -1650,3 +1650,39 @@ eventually.
   bar buttons are the first surface whose contents became
   data; transport/info/volume clusters and window chrome
   follow the same pattern, never a second registry.
+
+## shell watchdog + staging cleanup (oz dec 16 2026 23:40/23:43 cst)
+
+oz: shell died, no tray icon, daemon alive (build 143
+heartbeat froze, wpf log just stopped, crash dump in
+temp); update staging dirs 120-143 all kept.
+
+- shell heartbeat `casu-deck-shell.json` every ~15s with
+  `state=running|exiting` + `exe_path`. clean exit (tray
+  quit, update handoff, kill verb) writes `exiting`
+  synchronously. diagnostics stale threshold 60s.
+- daemon shell watchdog (default on, `[hub]
+  shell_watchdog`, env `LAPLAYA_SHELL_WATCHDOG`): armed
+  only after seeing a fresh heartbeat since daemon boot;
+  stale past `[hub] shell_watchdog_stale_secs` (75) =
+  crashed/hung. pid identity verified by exe path before
+  any kill (pid reuse never killed), hung shell killed
+  (its single-instance mutex would swallow a relaunch),
+  installed exe relaunched detached. crash-loop cap 3
+  relaunches/10min, then stand down until a fresh
+  heartbeat. sleep/wake check gap restarts the stale
+  clock. `exiting` is never resurrected. status in
+  `__diagnostics` `shell.watchdog`.
+- native crash evidence: `SetUnhandledExceptionFilter`
+  appends the fault code/address to the wpf log
+  synchronously and writes `casu-deck-crash-<pid>-<ts>.dmp`
+  beside the exe, then lets WER run. diagnostics lists
+  crash dump names (newest first, never paths).
+- staging sweep on shell startup: `%TEMP%\casu-deck-
+  update-<build>` dirs deleted except newest `[hub]
+  update_staging_keep` (0 default; rollback is the
+  install `.bak` set, 1 keeps the last package). the
+  staged updater cannot delete its own staging dir, so
+  the relaunched shell owns the sweep; failed downloads
+  clean their staging immediately (keep=0). crash dumps
+  beside the exe keep the newest 3.

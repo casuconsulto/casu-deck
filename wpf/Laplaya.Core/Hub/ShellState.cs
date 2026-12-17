@@ -35,6 +35,17 @@ namespace Laplaya.Core
         public List<string> HotkeyFailures { get; set; } =
             new List<string>();
         public bool UpdatesEnabled { get; set; } = true;
+        // running | exiting. the daemon shell watchdog
+        // (oz dec 16 23:40 cst: shell died, no tray, daemon
+        // alive) relaunches a shell whose heartbeat went
+        // stale -- but never one that exited on purpose
+        // (tray quit, update handoff), so clean exit writes
+        // state=exiting synchronously. "" (old builds) reads
+        // as running.
+        public string State { get; set; } = "running";
+        // installed exe path, for the watchdog relaunch.
+        // daemon never echoes it in diagnostics (user name).
+        public string ExePath { get; set; } = "";
         public string WpfLogPath { get; set; } = "";
         public string UpdateLogPath { get; set; } = "";
 
@@ -59,6 +70,8 @@ namespace Laplaya.Core
                 ["hotkeys_total"] = HotkeysTotal,
                 ["hotkey_failures"] = failures,
                 ["updates_enabled"] = UpdatesEnabled,
+                ["state"] = State,
+                ["exe_path"] = ExePath,
                 ["wpf_log_path"] = WpfLogPath,
                 ["update_log_path"] = UpdateLogPath,
             };
@@ -108,6 +121,8 @@ namespace Laplaya.Core
                     UpdatesEnabled =
                         node["updates_enabled"]?.GetValue<bool>()
                         ?? true,
+                    State = S("state") == "" ? "running" : S("state"),
+                    ExePath = S("exe_path"),
                     WpfLogPath = S("wpf_log_path"),
                     UpdateLogPath = S("update_log_path"),
                 };
