@@ -687,3 +687,43 @@ func TestStreamQueuePlayCurrentResumes(t *testing.T) {
 			rt.st.playing, rt.st.index, len(rt.st.queue))
 	}
 }
+
+// stream queue-sort + multi-select delete sync to station
+// (oz dec 17 gap: sort/remove-many landed direct-only).
+func TestStreamQueueSortAndRemoveManySync(t *testing.T) {
+	rt := stationRuntime(t) // [A B] index 0
+	rt.st.queue = append(rt.st.queue,
+		player.Track{ID: "suno:c", Title: "C Song", Artist: "oz"})
+	rt.st.mode = "stream"
+	rt.st.playing = true
+	var bodies []map[string]any
+	rt.stationPoster = func(body map[string]any) (int, map[string]any, error) {
+		bodies = append(bodies, body)
+		return 202, map[string]any{"ok": true}, nil
+	}
+	rt.stationFetcher = func() (int, map[string]any, error) {
+		return 200, map[string]any{"phase": "off-air"}, nil
+	}
+	rt.applyCmd(Cmd{Cmd: "queue-sort",
+		Args: json.RawMessage(`{"sort":"title:desc"}`)})
+	applyNextEvent(t, rt)
+	body := bodies[len(bodies)-1]
+	if body["action"] != "queue-sync" ||
+		queueBodyIDs(t, body) != "suno:c,suno:b,suno:a" ||
+		body["queue_index"] != 2 || rt.st.index != 2 {
+		t.Fatalf("stream sort sync: tracks=%s index=%v local=%d",
+			queueBodyIDs(t, body), body["queue_index"], rt.st.index)
+	}
+	// remove-many incl. current (protected while playing):
+	// C+B go, A stays current, sync carries [A] index 0
+	rt.applyCmd(Cmd{Cmd: "queue-remove-many",
+		Args: json.RawMessage(`{"indices":[0,1,2]}`)})
+	applyNextEvent(t, rt)
+	body = bodies[len(bodies)-1]
+	if body["action"] != "queue-sync" ||
+		queueBodyIDs(t, body) != "suno:a" ||
+		body["queue_index"] != 0 {
+		t.Fatalf("stream remove-many sync: tracks=%s index=%v",
+			queueBodyIDs(t, body), body["queue_index"])
+	}
+}

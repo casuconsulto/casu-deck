@@ -903,6 +903,16 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 		rt.sendStationTracks(action, []player.Track{t}, t.Title,
 			st.index)
 		return ok()
+	case "queue-sort", "queue-remove-many":
+		// sort / multi-select delete (oz dec 17): direct-mode
+		// handlers are playback-safe (sort preserves current,
+		// remove-many protects it), so apply locally then
+		// sync queue_tracks+queue_index to the station.
+		resp, _ := rt.applyQueue(c, a)
+		if resp != nil && resp["ok"] == true {
+			rt.sendStationQueueSync()
+		}
+		return resp, true
 	case "queue-remove", "queue-clear", "queue-move":
 		// queue edits apply locally exactly like direct mode
 		// (minus local playback), then a queue-sync intent
@@ -986,6 +996,10 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 				rand.Shuffle(len(tracks), func(i, j int) {
 					tracks[i], tracks[j] = tracks[j], tracks[i]
 				})
+			} else if sortSpec, _ := a["sort"].(string); sortSpec != "" {
+				// playlist sort (oz dec 17) applies in stream
+				// mode too; queue_tracks carries sorted order.
+				tracks = player.SortTracks(tracks, sortSpec)
 			}
 			switch {
 			case appendQ && nextQ:
