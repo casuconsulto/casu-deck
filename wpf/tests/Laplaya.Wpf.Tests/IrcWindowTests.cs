@@ -536,11 +536,10 @@ namespace Laplaya.Wpf.Tests
                 var artBlock = FindTextBlocks(artRow)
                     .Single(t => t.TextWrapping ==
                         TextWrapping.NoWrap);
-                Assert.DoesNotContain(
-                    IrcWrap.WordJoiner.ToString(),
-                    new System.Windows.Documents.TextRange(
-                        artBlock.ContentStart,
-                        artBlock.ContentEnd).Text);
+                Assert.True(new System.Windows.Documents
+                    .TextRange(artBlock.ContentStart,
+                        artBlock.ContentEnd).Text.IndexOf(
+                            IrcWrap.WordJoiner) < 0);
                 window.Hide();
             });
         }
