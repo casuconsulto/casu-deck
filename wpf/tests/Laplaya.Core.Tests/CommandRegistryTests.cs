@@ -19,7 +19,7 @@ namespace Laplaya.Core.Tests
         private static readonly HashSet<string> Dispatchable =
             new HashSet<string>
             {
-                "next", "prev", "toggle", "stop", "shuffle",
+                "next", "prev", "toggle", "stop", "station-mode", "shuffle",
                 "repeat", "mute", "volume-up", "volume-down",
                 "search", "queue", "library", "pond", "eq",
                 "options", "fonts", "debug", "logs", "approve-top", "veto-top",
