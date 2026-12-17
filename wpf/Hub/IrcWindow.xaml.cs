@@ -198,9 +198,9 @@ namespace LaplayaWpf.Windows
             // the context menu acts on that conversation
             ConvList.PreviewMouseRightButtonDown += (_, e) =>
             {
-                var item = ItemsControl.ContainerFromElement(
-                    ConvList,
-                    e.OriginalSource as DependencyObject)
+                var item = VisualAncestor
+                    .ContainerFromElement(ConvList,
+                        e.OriginalSource as DependencyObject)
                     as ListBoxItem;
                 if (item?.DataContext is ConvRow row)
                 {
@@ -277,7 +277,7 @@ namespace LaplayaWpf.Windows
                 () => TextSelection.BlocksUnder(ConvList),
                 interceptDown: e =>
                 {
-                    var item = ItemsControl
+                    var item = VisualAncestor
                         .ContainerFromElement(ConvList,
                             e.OriginalSource
                                 as DependencyObject)

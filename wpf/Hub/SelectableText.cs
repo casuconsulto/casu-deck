@@ -10,6 +10,74 @@ using Laplaya.Core.Hub;
 
 namespace LaplayaWpf.Windows
 {
+    // ancestor walks from a mouse OriginalSource (build 96
+    // crash, oz dec 16 21:35 cst: opening la.irc threw
+    // "'Run' is not a Visual or Visual3D" repeatedly).
+    // OriginalSource over text is a Run/Hyperlink inline --
+    // a FrameworkContentElement, not a Visual -- so
+    // VisualTreeHelper.GetParent(run) throws
+    // InvalidOperationException. walk content elements via
+    // their logical Parent until a Visual, then the visual
+    // tree. every OriginalSource walk goes through here.
+    public static class VisualAncestor
+    {
+        public static DependencyObject? ParentOf(
+            DependencyObject? node)
+        {
+            switch (node)
+            {
+                case null:
+                    return null;
+                case FrameworkContentElement content:
+                    return content.Parent;
+                case Visual:
+                case System.Windows.Media.Media3D.Visual3D:
+                    return VisualTreeHelper.GetParent(node);
+                default:
+                    return LogicalTreeHelper.GetParent(node);
+            }
+        }
+
+        // first ancestor (inclusive) of type T, stopping
+        // before stopAt when given
+        public static T? Ancestor<T>(
+            DependencyObject? source,
+            DependencyObject? stopAt = null)
+            where T : DependencyObject
+        {
+            for (var node = source;
+                 node != null && node != stopAt;
+                 node = ParentOf(node))
+                if (node is T hit) return hit;
+            return null;
+        }
+
+        // lift an inline/content source to the nearest
+        // Visual (for ContainerFromElement, which walks
+        // the visual tree itself and throws on a Run)
+        public static DependencyObject? LiftToVisual(
+            DependencyObject? source)
+        {
+            for (var node = source; node != null;
+                 node = ParentOf(node))
+                if (node is Visual ||
+                    node is System.Windows.Media.Media3D
+                        .Visual3D)
+                    return node;
+            return null;
+        }
+
+        public static DependencyObject? ContainerFromElement(
+            ItemsControl control, DependencyObject? source)
+        {
+            var visual = LiftToVisual(source);
+            return visual == null
+                ? null
+                : ItemsControl.ContainerFromElement(
+                    control, visual);
+        }
+    }
+
     // click-drag text selection over read-only TextBlocks
     // (oz dec 16 2026 21:15 cst): message bodies, topic,
     // header, users, conversations. wpf TextBlock has no
@@ -39,6 +107,10 @@ namespace LaplayaWpf.Windows
         private readonly Func<MouseButtonEventArgs, object?>?
             _interceptDown;
         private readonly Action<object>? _clickFallback;
+        // downs this scope must not claim at all (the
+        // conversation drag grip: grouping drag owns it)
+        private readonly Func<MouseButtonEventArgs, bool>?
+            _ignoreDown;
 
         private Point _downPoint;
         private TextBlock? _startBlock;
@@ -55,12 +127,15 @@ namespace LaplayaWpf.Windows
             Func<List<TextBlock>> blocks,
             Func<MouseButtonEventArgs, object?>?
                 interceptDown = null,
-            Action<object>? clickFallback = null)
+            Action<object>? clickFallback = null,
+            Func<MouseButtonEventArgs, bool>?
+                ignoreDown = null)
         {
             _scope = scope;
             _blocks = blocks;
             _interceptDown = interceptDown;
             _clickFallback = clickFallback;
+            _ignoreDown = ignoreDown;
             scope.PreviewMouseLeftButtonDown += OnDown;
             scope.PreviewMouseMove += OnMove;
             scope.PreviewMouseLeftButtonUp += OnUp;
@@ -76,7 +151,15 @@ namespace LaplayaWpf.Windows
             void Walk(DependencyObject node)
             {
                 if (node is Button) return;
-                if (node is TextBlock tb) list.Add(tb);
+                if (node is TextBlock tb &&
+                    (tb.Tag as string) != "drag-grip")
+                    list.Add(tb);
+                // visual children only exist on Visuals; a
+                // content element here must not throw
+                if (node is not Visual &&
+                    node is not System.Windows.Media.Media3D
+                        .Visual3D)
+                    return;
                 int n = VisualTreeHelper
                     .GetChildrenCount(node);
                 for (int i = 0; i < n; i++)
@@ -91,14 +174,12 @@ namespace LaplayaWpf.Windows
         {
             // exact hit first: ancestor TextBlock of the
             // element actually pressed
-            var node = originalSource as DependencyObject;
-            while (node != null && node != _scope)
-            {
-                if (node is TextBlock tb &&
-                    !(node is Button))
-                    return tb;
-                node = VisualTreeHelper.GetParent(node);
-            }
+            // OriginalSource over a message row is a Run
+            // inline, not a Visual (build 96 crash):
+            // VisualAncestor walks content parents first
+            var hit = VisualAncestor.Ancestor<TextBlock>(
+                originalSource as DependencyObject, _scope);
+            if (hit != null) return hit;
             // gap between rows: nearest block by vertical
             // distance so cross-row drags stay smooth
             TextBlock? best = null;
@@ -152,6 +233,7 @@ namespace LaplayaWpf.Windows
         {
             if (e.ChangedButton != MouseButton.Left)
                 return;
+            if (_ignoreDown?.Invoke(e) == true) return;
             var point = e.GetPosition(_scope);
             var block = BlockAt(point, e.OriginalSource);
             if (block == null) return;

@@ -39,7 +39,38 @@ namespace LaplayaWpf.Services
 
         public void Error(string message, Exception? ex = null)
         {
-            Write("error: " + message + (ex == null ? "" : " -- " + ex));
+            Write("error: " + message +
+                (ex == null ? "" : " -- " + Format(ex)));
+        }
+
+        // full chain, inner frames included (build 96: the
+        // ui-exception log line named the Run/Visual throw
+        // but the frames that would have pinned the walk
+        // were not in hand). every inner exception gets
+        // its type, message, and stack; aggregates flatten.
+        public static string Format(Exception ex)
+        {
+            var sb = new System.Text.StringBuilder();
+            void Append(Exception e, string label)
+            {
+                sb.Append(label).Append(e.GetType().FullName)
+                    .Append(": ").Append(e.Message);
+                if (!string.IsNullOrEmpty(e.StackTrace))
+                    sb.Append('\n').Append(e.StackTrace);
+                if (e is AggregateException agg)
+                    foreach (var inner in agg.InnerExceptions)
+                    {
+                        sb.Append('\n');
+                        Append(inner, "  inner: ");
+                    }
+                else if (e.InnerException != null)
+                {
+                    sb.Append('\n');
+                    Append(e.InnerException, "  inner: ");
+                }
+            }
+            Append(ex, "");
+            return sb.ToString();
         }
 
         private async Task WriteLoopAsync()

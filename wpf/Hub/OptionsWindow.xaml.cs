@@ -719,7 +719,7 @@ namespace LaplayaWpf.Windows
             if (_captureSlug == null) return false;
             var border = _hotkeyBorders[_captureSlug];
             for (var node = source; node != null;
-                 node = VisualTreeHelper.GetParent(node))
+                 node = VisualAncestor.ParentOf(node))
                 if (node == border) return true;
             return false;
         }

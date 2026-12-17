@@ -248,7 +248,7 @@ namespace LaplayaWpf.Windows
             while (source != null)
             {
                 if (source is Button) return true;
-                source = VisualTreeHelper.GetParent(source);
+                source = VisualAncestor.ParentOf(source);
             }
             return false;
         }

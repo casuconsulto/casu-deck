@@ -1104,7 +1104,7 @@ namespace LaplayaWpf
                 if (source is Button || source is CheckBox || source is Slider ||
                     source is TextBox || source is ListBox || source is ComboBox)
                     return true;
-                source = VisualTreeHelper.GetParent(source);
+                source = VisualAncestor.ParentOf(source);
             }
             return false;
         }
