@@ -56,6 +56,13 @@ namespace Laplaya.Core.Hub
             C("irc-prev", "irc: previous conversation",
                 "open la.irc, previous channel/dm (wraps)",
                 "irc-prev", "irc channel navigate"),
+            C("irc-back", "irc: back",
+                "open la.irc, back through visited conversations",
+                "irc-back", "irc channel navigate history back"),
+            C("irc-forward", "irc: forward",
+                "open la.irc, forward through visited conversations",
+                "irc-forward",
+                "irc channel navigate history forward"),
             C("irc-unread", "irc: next unread",
                 "open la.irc, jump to next unread (mentions first)",
                 "irc-unread", "irc mention unread jump"),
@@ -101,6 +108,31 @@ namespace Laplaya.Core.Hub
             C("daemon", "daemon status",
                 "health, library, session readout", "daemon",
                 "health status"),
+            // screenshot indexer (oz dec 16 2026): folder
+            // screenshots auto-upload to up + index into a
+            // local mirror; search copies urls, pause is
+            // the privacy gate, status reports the pile
+            C("screenshots", "screenshots search",
+                "search indexed screenshots by ocr/" +
+                "description/title; enter copies the url",
+                "screenshots",
+                "screenshot index search url image capture"),
+            C("screenshots-pause",
+                "screenshots: pause / resume",
+                "toggle screenshot auto-upload pause " +
+                "(persisted in ini)",
+                "screenshots-pause",
+                "screenshot pause resume privacy stop"),
+            C("screenshots-status", "screenshots status",
+                "queue counts, watching dirs, unindexed " +
+                "backfill pile (report only)",
+                "screenshots-status",
+                "screenshot status counts backfill queue"),
+            C("screenshots-retry",
+                "screenshots: retry failed",
+                "unpark failed screenshot pipeline rows",
+                "screenshots-retry",
+                "screenshot retry failed parked"),
             C("kill", "kill player",
                 "wpf + daemon, no confirm", "kill",
                 "quit exit stop everything"),

@@ -162,6 +162,17 @@ namespace Laplaya.Core.Hub
         public string ClientId { get; set; } = "";
         public string EventId { get; set; } = "";
         public string State { get; set; } = "";
+        // layout state store (STATE-STORE.md): type=state
+        // carries name/rev/doc/client; hello/resync carry
+        // state:{layout:{rev,doc}}. doc stays raw json --
+        // IrcLayoutDoc parses it. HasLayout distinguishes
+        // "rev 0, never written" from "no state in envelope"
+        // (older daemon).
+        public string Name { get; set; } = "";
+        public long Rev { get; set; }
+        public string? LayoutDocJson { get; set; }
+        public bool HasLayout { get; set; }
+        public string LayoutClient { get; set; } = "";
         public string Error { get; set; } = "";
         public string Reason { get; set; } = "";
     }
@@ -220,6 +231,35 @@ namespace Laplaya.Core.Hub
                     cs.ValueKind == JsonValueKind.Array)
                     env.Conversations = cs.EnumerateArray()
                         .Select(ParseConversation).ToList();
+                env.Name = Str(r, "name");
+                env.Rev = Long(r, "rev");
+                env.LayoutClient = Str(r, "client");
+                if (env.Type == "state" &&
+                    r.TryGetProperty("doc", out var docEl))
+                {
+                    env.HasLayout = true;
+                    env.LayoutDocJson =
+                        docEl.ValueKind == JsonValueKind.Null
+                            ? null : docEl.GetRawText();
+                }
+                // hello/resync state is an object; send_state
+                // state is a string (wire name collision kept
+                // for compat -- switch on envelope type)
+                if (r.TryGetProperty("state", out var stEl) &&
+                    stEl.ValueKind == JsonValueKind.Object &&
+                    stEl.TryGetProperty("layout",
+                        out var layoutEl) &&
+                    layoutEl.ValueKind ==
+                        JsonValueKind.Object)
+                {
+                    env.HasLayout = true;
+                    env.Rev = Long(layoutEl, "rev");
+                    env.LayoutDocJson =
+                        layoutEl.TryGetProperty("doc",
+                            out var ld) &&
+                        ld.ValueKind != JsonValueKind.Null
+                            ? ld.GetRawText() : null;
+                }
                 if (r.TryGetProperty("mark_read", out var mr) &&
                     mr.ValueKind == JsonValueKind.Object)
                 {
@@ -398,6 +438,40 @@ namespace Laplaya.Core.Hub
             catch (JsonException) { return false; }
         }
 
+        // layout state replies: GET {ok, rev, doc},
+        // PUT {ok, rev}, 409 {ok:false, rev, doc},
+        // 422 {ok:false, error}. doc stays raw json.
+        public static bool ParseLayoutReply(string json,
+            out long rev, out string? docJson,
+            out string error)
+        {
+            rev = 0;
+            docJson = null;
+            error = "";
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var r = doc.RootElement;
+                rev = Long(r, "rev");
+                error = Str(r, "error");
+                if (r.TryGetProperty("doc", out var d) &&
+                    d.ValueKind != JsonValueKind.Null)
+                    docJson = d.GetRawText();
+                return Bool(r, "ok");
+            }
+            catch (JsonException)
+            {
+                error = "bad layout reply";
+                return false;
+            }
+        }
+
+        public static string LayoutPutBody(long baseRev,
+            string docJson) =>
+            "{\"base_rev\":" + baseRev +
+            ",\"client\":\"la.irc\",\"doc\":" +
+            docJson + "}";
+
         public static string ErrorOf(string json, string fallback)
         {
             try
@@ -542,6 +616,11 @@ namespace Laplaya.Core.Hub
         private readonly Dictionary<string, IrcConversation>
             _conversations =
                 new Dictionary<string, IrcConversation>();
+        // daemon list order as last reported: the layout
+        // render algorithm's "daemon order" for derived
+        // bucket members. dictionary order is not a contract.
+        private readonly List<string> _conversationOrder =
+            new List<string>();
         private readonly Dictionary<string, List<IrcMessage>>
             _messages = new Dictionary<string, List<IrcMessage>>();
         private readonly Dictionary<string, HashSet<string>>
@@ -617,13 +696,19 @@ namespace Laplaya.Core.Hub
         public int UnreadFor(string id) =>
             _unread.TryGetValue(id, out var n) ? n : 0;
 
-        public int TotalUnread => _unread.Values.Sum();
+        // unread total is own-user scoped: foreign
+        // (tacitus mirror) conversations never count
+        // toward oz's badge (oz dec 16 21:54 cst)
+        public int TotalUnread => _unread
+            .Where(kv => !IrcNotifyScope.IsForeign(
+                kv.Key, "", OwnUser))
+            .Sum(kv => kv.Value);
 
         // ui list is oz's (dec 7 ruling): default view is
         // ui-flagged + dms + anything unread/selected; if
         // nothing is ui-flagged yet, show everything rather
         // than an empty panel. showAll lifts the filter.
-        public List<IrcConversation> VisibleConversations(
+        private List<IrcConversation> FilteredConversations(
             bool showAll)
         {
             var all = _conversations.Values
@@ -633,11 +718,29 @@ namespace Laplaya.Core.Hub
             var filtered = showAll ? all : all.Where(c =>
                 c.Ui || c.Dm || c.Id == SelectedId ||
                 UnreadFor(c.Id) > 0).ToList();
-            if (filtered.Count == 0) filtered = all;
-            return filtered
+            return filtered.Count == 0 ? all : filtered;
+        }
+
+        public List<IrcConversation> VisibleConversations(
+            bool showAll) =>
+            FilteredConversations(showAll)
                 .OrderBy(c => c.Dm ? 1 : 0)
                 .ThenBy(c => c.DisplayName,
                     StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+        // same filter, daemon order: input to the layout
+        // render (grouping owns ordering from here; the
+        // alphabetical sort above is for flat callers)
+        public List<IrcConversation>
+            DaemonOrderConversations(bool showAll)
+        {
+            var rank = new Dictionary<string, int>();
+            for (int i = 0; i < _conversationOrder.Count; i++)
+                rank[_conversationOrder[i]] = i;
+            return FilteredConversations(showAll)
+                .OrderBy(c => rank.TryGetValue(c.Id,
+                    out var r) ? r : int.MaxValue)
                 .ToList();
         }
 
@@ -645,10 +748,12 @@ namespace Laplaya.Core.Hub
             IEnumerable<IrcConversation> conversations)
         {
             var seen = new HashSet<string>();
+            _conversationOrder.Clear();
             foreach (var c in conversations)
             {
                 if (c.Id == "") continue;
-                seen.Add(c.Id);
+                if (seen.Add(c.Id))
+                    _conversationOrder.Add(c.Id);
                 _conversations[c.Id] = c;
             }
             // a conversation the daemon no longer lists is
@@ -913,6 +1018,18 @@ namespace Laplaya.Core.Hub
                 env.User != OwnUser &&
                 env.Type != "hello")
                 return false;
+            // pre-hello mirror traffic: own user not known
+            // yet, but a tacitus-owned event/conversation
+            // is never this client's state (hello lands
+            // first on a real tacitus session). without
+            // this, foreign unread/messages accrued before
+            // hello scoped anything.
+            if (env.Type != "hello" && OwnUser !=
+                    IrcNotifyScope.TacitusUser &&
+                (env.User == IrcNotifyScope.TacitusUser ||
+                 IrcNotifyScope.OwnerOf(env.Conversation) ==
+                    IrcNotifyScope.TacitusUser))
+                return false;
             switch (env.Type)
             {
                 case "hello":
@@ -931,6 +1048,14 @@ namespace Laplaya.Core.Hub
                             _markers[kv.Key] = kv.Value;
                             RecomputeUnread(kv.Key);
                         }
+                    // own user known now: drop any foreign
+                    // unread accrued before hello
+                    foreach (var id in _unread.Keys
+                                 .Where(id =>
+                                     IrcNotifyScope.IsForeign(
+                                         id, "", OwnUser))
+                                 .ToList())
+                        _unread.Remove(id);
                     return false;
                 case "status":
                     if (env.Status != null) Status = env.Status;

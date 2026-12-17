@@ -33,7 +33,23 @@ namespace Laplaya.Core.Tests
                 "/api/bouncer/upload-token",
                 cfg.BouncerUploadTokenUrl);
             Assert.Equal("", cfg.BouncerUser);
+            // tacitus notify opt-in defaults off
+            Assert.False(cfg.BouncerNotifyTacitus);
             Assert.Empty(cfg.Warnings);
+        }
+
+        [Fact]
+        public void NotifyTacitusKnob()
+        {
+            Assert.True(Resolve(
+                "[bouncer]\nnotify.tacitus=true\n")
+                .BouncerNotifyTacitus);
+            Assert.False(Resolve(
+                "[bouncer]\nnotify.tacitus=false\n")
+                .BouncerNotifyTacitus);
+            Assert.True(Resolve("", name =>
+                name == "LAPLAYA_BOUNCER_NOTIFY_TACITUS"
+                    ? "1" : null).BouncerNotifyTacitus);
         }
 
         [Fact]

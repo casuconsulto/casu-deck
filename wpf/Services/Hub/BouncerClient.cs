@@ -637,6 +637,70 @@ namespace LaplayaWpf.Services
                 convs == null ? "bad /conversations reply" : "");
         }
 
+        // ---- layout state store (STATE-STORE.md) ----
+        // same passcode session as everything else: it acts
+        // as oz, which is what makes the write own-user.
+        // status is returned, never flattened to ok/error:
+        // 409 carries the server doc, 422 names the rule,
+        // 403 = a token that may read but not write.
+
+        public async Task<(int, long, string?, string)>
+            LayoutGetAsync()
+        {
+            try
+            {
+                using var resp = await RestAsync(
+                    HttpMethod.Get, "/state/layout", null,
+                    _cts.Token).ConfigureAwait(false);
+                var body = await resp.Content
+                    .ReadAsStringAsync().ConfigureAwait(false);
+                if (resp.StatusCode ==
+                    HttpStatusCode.Unauthorized)
+                {
+                    await DropSessionAsync()
+                        .ConfigureAwait(false);
+                    return (401, 0, null, "login needed");
+                }
+                IrcWire.ParseLayoutReply(body, out var rev,
+                    out var doc, out var error);
+                return ((int)resp.StatusCode, rev, doc,
+                    resp.IsSuccessStatusCode ? "" : error);
+            }
+            catch (Exception ex)
+            {
+                return (0, 0, null, ex.Message);
+            }
+        }
+
+        public async Task<(int, long, string?, string)>
+            LayoutPutAsync(long baseRev, string docJson)
+        {
+            try
+            {
+                using var resp = await RestAsync(
+                    HttpMethod.Put, "/state/layout",
+                    IrcWire.LayoutPutBody(baseRev, docJson),
+                    _cts.Token).ConfigureAwait(false);
+                var body = await resp.Content
+                    .ReadAsStringAsync().ConfigureAwait(false);
+                if (resp.StatusCode ==
+                    HttpStatusCode.Unauthorized)
+                {
+                    await DropSessionAsync()
+                        .ConfigureAwait(false);
+                    return (401, 0, null, "login needed");
+                }
+                IrcWire.ParseLayoutReply(body, out var rev,
+                    out var doc, out var error);
+                return ((int)resp.StatusCode, rev, doc,
+                    resp.IsSuccessStatusCode ? "" : error);
+            }
+            catch (Exception ex)
+            {
+                return (0, 0, null, ex.Message);
+            }
+        }
+
         private async Task<(string?, string)> GetAsync(string path)
         {
             try

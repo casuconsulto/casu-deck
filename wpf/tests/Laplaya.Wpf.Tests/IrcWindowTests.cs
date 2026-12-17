@@ -1,6 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using Laplaya.Core.Hub;
 using LaplayaWpf.Services;
 using LaplayaWpf.Windows;
 using Xunit;
@@ -39,6 +44,109 @@ namespace Laplaya.Wpf.Tests
                 // enough -- process exits with the suite
                 window.Hide();
             });
+        }
+
+        // oz dec 16 21:49 cst: plain wheel over an inline
+        // ansi block ate the scroll -- the message list
+        // stopped moving under it. the embedded horizontal
+        // viewer must bubble plain wheel to MsgScroll.
+        [Fact]
+        public void InlineAnsiWheelScrollsMessages()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var dir = Directory.CreateDirectory(Path.Combine(
+                    Path.GetTempPath(),
+                    "laplaya-wpf-tests-" +
+                    Guid.NewGuid().ToString("N")));
+                Environment.SetEnvironmentVariable(
+                    "LAPLAYA_DIR", dir.FullName);
+                var window = new IrcWindow(new AppServices());
+                var flags = BindingFlags.NonPublic |
+                    BindingFlags.Instance;
+                typeof(IrcWindow).GetField("_ansiInline",
+                    flags)!.SetValue(window, true);
+                var messageRow = typeof(IrcWindow).GetMethod(
+                    "MessageRow", flags)!;
+                var msgPanel = (StackPanel)window
+                    .FindName("MsgPanel");
+                var msgScroll = (ScrollViewer)window
+                    .FindName("MsgScroll");
+                ScrollViewer? artScroll = null;
+                for (int i = 0; i < 60; i++)
+                {
+                    var m = new IrcMessage
+                    {
+                        Id = "m" + i,
+                        Type = "privmsg",
+                        Nick = "alice",
+                        Text = "line " + i,
+                        Channel = "#tcpdirect",
+                    };
+                    msgPanel.Children.Add(
+                        (UIElement)messageRow.Invoke(
+                            window, new object[] { m })!);
+                }
+                var art = new IrcMessage
+                {
+                    Id = "art",
+                    Type = "privmsg",
+                    Nick = "alice",
+                    Text = "art",
+                    Channel = "#tcpdirect",
+                    IsArt = true,
+                    ArtLines = new List<string>
+                    {
+                        "#####", "#   #", "#####",
+                    },
+                };
+                var artRow = (UIElement)messageRow.Invoke(
+                    window, new object[] { art })!;
+                msgPanel.Children.Add(artRow);
+                artScroll = FindScrollViewer(artRow);
+                Assert.NotNull(artScroll);
+
+                window.Show();
+                try
+                {
+                    window.UpdateLayout();
+                    msgScroll.ScrollToBottom();
+                    window.UpdateLayout();
+                    double before = msgScroll.VerticalOffset;
+                    Assert.True(before > 0,
+                        "message list should overflow");
+                    var args = new MouseWheelEventArgs(
+                        Mouse.PrimaryDevice, 0, 120)
+                    {
+                        RoutedEvent =
+                            UIElement.PreviewMouseWheelEvent,
+                    };
+                    artScroll!.RaiseEvent(args);
+                    window.UpdateLayout();
+                    Assert.True(args.Handled);
+                    Assert.True(
+                        msgScroll.VerticalOffset < before,
+                        "wheel up over inline ansi should " +
+                        "scroll the message list up");
+                }
+                finally { window.Hide(); }
+            });
+        }
+
+        private static ScrollViewer? FindScrollViewer(
+            DependencyObject root)
+        {
+            if (root is ScrollViewer sv) return sv;
+            int n = System.Windows.Media.VisualTreeHelper
+                .GetChildrenCount(root);
+            for (int i = 0; i < n; i++)
+            {
+                var hit = FindScrollViewer(
+                    System.Windows.Media.VisualTreeHelper
+                        .GetChild(root, i));
+                if (hit != null) return hit;
+            }
+            return null;
         }
     }
 }

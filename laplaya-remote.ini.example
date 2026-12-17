@@ -220,6 +220,17 @@
 ; preserve_filename=0     ; (written) upload name toggle
 ; notify.json={}          ; (written) per-conversation
 ;                         ; notify modes/patterns (json)
+; layout.json={}          ; (written) grouping layout cache:
+;                         ; {rev, doc, pending_doc} mirror of
+;                         ; the daemon /state/layout doc +
+;                         ; one queued offline edit
+; layout_collapsed.json=[] ; (written) locally collapsed
+;                         ; group/bucket keys (view state,
+;                         ; never synced)
+; notify.tacitus=false    ; opt-in: toast for tacitus-
+;                         ; instance conversations too
+;                         ; (default false: not oz's
+;                         ; messages, view not switchable)
 ; notify_coalesce_secs=10 ; max 1 toast/conversation/window
 ; max_messages=1000       ; per-conversation history cap
 ; upload_image_cap_mb=10  ; staging caps (up-service limits
@@ -290,6 +301,60 @@
 ; local_first=true         ; prefer local pool entries,
 ;   sent as X-Prompt-Local-First.
 ;   env LAPLAYA_PROMPT_LOCAL_FIRST
+
+[screenshots]
+; screenshot indexer (deck): every folder screenshot
+; auto-uploads to the up indexer (POST /img, public-
+; by-url), url copied + toasted immediately; box
+; transcodes webp q90, transcribes ocr, harness-
+; describes + indexes. palette "screenshots search"
+; queries the box index, local mirror offline.
+; originals never moved/deleted. env
+; LAPLAYA_SCREENSHOTS_*.
+; enabled=true            ; master switch
+; base_url=https://up.casuconsulto.click
+; token=                  ; PROVISIONING, one-time:
+;   paste the indexer token here once and restart the
+;   deck; it dpapi-encrypts it into the state dir
+;   (indexer-token.dpapi) and removes this plaintext
+;   from the ini. never logged. rotate = paste new
+;   token, restart.
+; token_file=             ; alternative: path to a
+;   plaintext token file; same dpapi+scrub (file is
+;   deleted after provisioning)
+; watch_dirs=             ; ';'-separated, replaces
+;   defaults. empty = Pictures\Screenshots plus
+;   Videos\Captures when watch_captures=true.
+; watch_captures=true
+; clipboard=false         ; clipboard source (later
+;   slice; true today logs not-implemented)
+; paused=false            ; (written) palette/tray
+;   pause toggle; paused = nothing captured/uploaded,
+;   no retro-upload on resume
+; denylist_processes=1Password*;Bitwarden*;KeePass*;LastPass*;Dashlane*;NordPass*
+;   ';'-separated wildcards (* ?) on foreground
+;   process; no-wildcard = substring. PRESENT-BUT-
+;   EMPTY clears the seed.
+; denylist_titles=        ; same, window titles
+; privacy=url             ; upload privacy class
+; ocr=true                ; deck ocr if an engine
+;   exists (none in this target; box transcribes)
+; search_limit=50
+; backfill_recent_days=0  ; 0 = report existing
+;   unindexed pile in status only, no mass upload.
+;   >0 enqueues last-N-days unindexed on startup
+;   (no toast/clipboard for backfill)
+; copy_url=true           ; copy url on upload unless
+;   you copied other text since the shot; toast
+;   click always copies
+; state_dir=              ; queue.json + mirror.json +
+;   indexer-token.dpapi; empty =
+;   <cache_dir>/casu-deck-screenshots
+; max_attempts=5          ; upload retries (backoff,
+; retry_base_secs=30      ; server dedupe makes them
+; retry_max_secs=1800     ; safe) before parking;
+;                         ; screenshots-retry unparks
+; debounce_ms=800         ; file-size-stable window
 
 [windows]
 ; (written) per-window always-on-top pins, default pinned:

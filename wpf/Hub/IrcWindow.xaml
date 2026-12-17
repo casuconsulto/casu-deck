@@ -80,42 +80,117 @@
                     <ColumnDefinition x:Name="UsersColumn" Width="150" MinWidth="120" />
                 </Grid.ColumnDefinitions>
 
-                <!-- conversations -->
+                <!-- conversations: grouping render (oz dec 16
+                     21:02 cst): pinned section + divider,
+                     typed rooms/dms blocks, group + bucket
+                     headers. drag the grip to reorder / pin /
+                     add to group; drag the text to select it;
+                     click a header to collapse (local only) -->
                 <Grid Grid.Column="0">
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <ListBox x:Name="ConvList" Grid.Row="0"
+                    <!-- group name editor (new group / rename) -->
+                    <Border x:Name="GroupEditPanel" Grid.Row="0"
+                            Background="{StaticResource Panel2}"
+                            BorderBrush="{StaticResource Line}"
+                            BorderThickness="1" CornerRadius="6"
+                            Padding="8" Margin="0,0,0,8"
+                            Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="GroupEditTitle"
+                                       Style="{StaticResource MutedText}"
+                                       TextWrapping="Wrap" />
+                            <TextBox x:Name="GroupEditBox"
+                                     Style="{StaticResource DarkTextBox}"
+                                     Margin="0,6,0,0"
+                                     KeyDown="GroupEditBox_KeyDown" />
+                            <StackPanel Orientation="Horizontal"
+                                        Margin="0,6,0,0">
+                                <Button Content="save"
+                                        Style="{StaticResource PrimaryButton}"
+                                        Click="GroupEditSave_Click" />
+                                <Button Content="cancel"
+                                        Style="{StaticResource ChipButton}"
+                                        Margin="8,0,0,0"
+                                        Click="GroupEditCancel_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Grid Grid.Row="1">
+                    <ListBox x:Name="ConvList"
                              Style="{StaticResource DarkListBox}"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             AllowDrop="True"
                              SelectionChanged="ConvList_SelectionChanged">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Grid>
-                                    <TextBlock Text="{Binding Text}" Cursor="IBeam"
-                                               FontFamily="{StaticResource FontMono}"
-                                               FontSize="12"
-                                               TextWrapping="Wrap"
-                                               Margin="0,0,34,0" />
-                                    <TextBlock Text="{Binding Badge}"
-                                               Foreground="{StaticResource Pink}"
-                                               FontFamily="{StaticResource FontMono}"
-                                               FontSize="11"
-                                               HorizontalAlignment="Right"
-                                               VerticalAlignment="Center" />
-                                </Grid>
+                                <Border BorderBrush="{Binding DropBrush}"
+                                        BorderThickness="{Binding DropThickness}"
+                                        Background="{Binding RowBackground}"
+                                        Margin="{Binding RowMargin}"
+                                        Padding="2,1">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0"
+                                                   Text="{Binding Grip}"
+                                                   Tag="drag-grip"
+                                                   Cursor="SizeAll"
+                                                   ToolTip="drag to reorder, pin, or add to a group"
+                                                   Foreground="{StaticResource Muted}"
+                                                   FontFamily="{StaticResource FontMono}"
+                                                   FontSize="11"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,4,0" />
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{Binding Text}" Cursor="IBeam"
+                                                   Foreground="{Binding TextBrush}"
+                                                   FontFamily="{StaticResource FontMono}"
+                                                   FontSize="12"
+                                                   FontWeight="{Binding TextWeight}"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock Grid.Column="2"
+                                                   Text="{Binding Badge}"
+                                                   Foreground="{StaticResource Pink}"
+                                                   FontFamily="{StaticResource FontMono}"
+                                                   FontSize="11"
+                                                   HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center"
+                                                   Margin="6,0,0,0" />
+                                    </Grid>
+                                </Border>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                    <CheckBox x:Name="ShowAllCheck" Grid.Row="1"
+                    <!-- drop-to-pin zone: only while dragging
+                         with nothing pinned yet -->
+                    <Border x:Name="PinDropZone"
+                            Background="{StaticResource Panel2}"
+                            BorderBrush="{StaticResource Pink}"
+                            BorderThickness="1" CornerRadius="4"
+                            Padding="8,4" Margin="4"
+                            VerticalAlignment="Top"
+                            AllowDrop="True"
+                            Visibility="Collapsed">
+                        <TextBlock Text="drop to pin"
+                                   Style="{StaticResource MutedText}"
+                                   HorizontalAlignment="Center" />
+                    </Border>
+                    </Grid>
+                    <CheckBox x:Name="ShowAllCheck" Grid.Row="2"
                               Content="show all joined"
                               Style="{StaticResource DarkCheckBox}"
                               Margin="2,8,0,0"
                               Checked="ShowAll_Changed"
                               Unchecked="ShowAll_Changed" />
-                    <Grid Grid.Row="2" Margin="0,8,0,0">
+                    <Grid Grid.Row="3" Margin="0,8,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />

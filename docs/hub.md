@@ -636,8 +636,12 @@ only (focused window), never global hotkeys -- ctrl+tab/
 alt+1..9 belong to the focused app elsewhere; palette
 hub.irc-next/prev/unread/part/join/search/notify commands
 open the panel and act, cheatsheet context keys list the
-binds. map: ctrl+tab / alt+down next, ctrl+shift+tab /
-alt+up prev (wrap), alt+u next unread mentions-first,
+binds. map: ctrl+tab next / ctrl+shift+tab prev in
+flattened render order (wrap), alt+up back / alt+down
+forward through the visited stack (grouping ruling dec 16
+21:02 cst -- prev/next and back/forward are different
+verbs, reconciled onto different chords), alt+u next
+unread mentions-first,
 alt+1..9 jump, ctrl+shift+w part channel (rejoin hint) /
 close dm, alt+j join input, ctrl+f search, alt+c / ctrl+l
 composer, alt+n cycle notify, alt+a ansi inline,
@@ -652,7 +656,48 @@ left-aligned full-width, hover selects, wheel scrolls the
 list, selection (mouse or keyboard) scrolls into view and
 stays, click accepts, esc dismiss-until-change unchanged.
 
-device proof owed (one install): art colors in
+la.irc grouping (oz dec 16 21:02 cst commitment, daemon
+state store bownser go/STATE-STORE.md): conversation list
+renders the shared layout doc (GET/PUT
+api.casuconsulto.click/bownser/state/layout, rev-checked
+409/422, ws state fan-out + hello/resync state, passcode
+session acts as oz for the write). pinned section on top
+partitioned by type with a divider that is itself a
+drop-to-pin target (slim drop-to-pin zone while dragging
+with nothing pinned); below it typed rooms/dms blocks
+that never intermingle, each with flat named/colored
+groups + the derived $rooms/$dms bucket in order.
+drag the row grip to reorder entries/groups/buckets,
+pin/unpin across the divider, drop an entry on a group
+header to add it, drag a bucket header across the other
+type block to swap type_order; cross-type drops snap
+back unwritten. drag the row text to select it (21:15
+ruling kept -- grip drags, text selects, click switches,
+header click collapses). every drag outcome has a
+context-menu equivalent (pin/unpin, move to group, new
+group, rename, recolor, delete, collapse, type order).
+collapse is local view state (ini layout_collapsed.json),
+headers roll up unread/mention badges, next-unread scans
+collapsed members and expands on select. offline cache
+ini [bouncer] layout.json {rev, doc, pending_doc}: edits
+apply optimistically, queue as one pending doc, PUT on
+reconnect/drop (debounced, serialized); 409 = server
+wins, pending dropped, honest status note + refetch;
+422 = log + refetch + adopt; future doc version renders
+buckets-only and never writes. render contract-tested
+against copies of bownser go/state/fixtures/layout/*.json
+(daemon repo is source of truth -- sync copies when they
+change). inline ansi wheel (oz dec 16 21:49 cst): plain
+wheel over the inline art block bubbles to the message
+list (shift+wheel keeps the block's horizontal scroll);
+audit: search/slash/notify/composer/conv/users surfaces
+are genuinely scrollable own lists, the ansi popout is
+its own window -- inline ansi was the only embedded
+block eating wheel.
+
+device proof owed (one install): grouping drag/pin/menu
+on the lenovo + first real layout write from the deck
+session, art colors in
 summary/inline/popout, ansi-inline toggle + next burst,
 upload drag-drop + paste + picker (link lands, describe
 + preserve toggles), slash popup + /msg + /np echo,

@@ -6,6 +6,10 @@ namespace Laplaya.Core.Hub
     // la.irc panel-local navigation logic (oz dec 16 2026
     // 15:33 cst: keybinds for navigating channels, parting,
     // etc). pure index/priority math; the window owns keys.
+    // grouping ruling (oz dec 16 21:02 cst): alt+up/down is
+    // back/forward through the visited stack (IrcNavHistory
+    // below); prev/next in flattened render order stays on
+    // ctrl+tab / ctrl+shift+tab + palette irc-next/prev.
     // these binds are panel-local (window focused only) --
     // the global registry would steal ctrl+tab/alt+1..9 from
     // every other app, so they are cheatsheet context keys
@@ -58,6 +62,39 @@ namespace Laplaya.Core.Hub
             return -1;
         }
 
+        // prev/next when the selected conversation is not
+        // in the visible nav list (inside a collapsed
+        // group, or filtered out): walk the full render
+        // order from its position to the next visible id.
+        public static string StepVisible(
+            IReadOnlyList<string> allIds,
+            IReadOnlyList<string> visibleIds,
+            string current, int dir)
+        {
+            if (visibleIds.Count == 0) return "";
+            var visible = new HashSet<string>(visibleIds);
+            int at = IndexOf(allIds, current);
+            if (at < 0)
+                return dir >= 0 ? visibleIds[0]
+                    : visibleIds[visibleIds.Count - 1];
+            for (int step = 1; step <= allIds.Count; step++)
+            {
+                int idx = ((at + dir * step) % allIds.Count
+                    + allIds.Count) % allIds.Count;
+                if (visible.Contains(allIds[idx]))
+                    return allIds[idx];
+            }
+            return "";
+        }
+
+        private static int IndexOf(
+            IReadOnlyList<string> ids, string id)
+        {
+            for (int i = 0; i < ids.Count; i++)
+                if (ids[i] == id) return i;
+            return -1;
+        }
+
         public enum PartKind { None, PartChannel, CloseDm }
 
         // part vs dm-close are different verbs: a channel
@@ -68,5 +105,67 @@ namespace Laplaya.Core.Hub
             !hasSelection ? PartKind.None
             : dm ? PartKind.CloseDm
             : PartKind.PartChannel;
+    }
+
+    // wheel routing for embedded blocks in the message
+    // list (oz dec 16 21:49 cst): inline ansi sits in a
+    // horizontal ScrollViewer, which eats plain wheel and
+    // stops the message list scrolling under it. plain
+    // wheel is vertical intent -- it bubbles to the
+    // message list always; shift+wheel keeps the block's
+    // own horizontal scroll when it genuinely overflows.
+    // (the ansi popout is its own window, untouched.)
+    public static class IrcWheel
+    {
+        public static bool BubbleToMessageList(
+            bool shiftHeld, double scrollableWidth) =>
+            !(shiftHeld && scrollableWidth > 0);
+    }
+
+    // visited-conversation stack for alt+up (back) /
+    // alt+down (forward). every ordinary selection visits;
+    // back/forward move the pointer without recording; a
+    // fresh visit truncates the forward stack. entries
+    // that stop being valid (parted, filtered) are skipped
+    // over, not deleted -- rejoining makes them reachable
+    // again.
+    public sealed class IrcNavHistory
+    {
+        private readonly List<string> _stack =
+            new List<string>();
+        private int _at = -1;
+
+        public string Current =>
+            _at >= 0 && _at < _stack.Count
+                ? _stack[_at] : "";
+
+        public void Visit(string id)
+        {
+            if (id == "" || id == Current) return;
+            _stack.RemoveRange(_at + 1,
+                _stack.Count - _at - 1);
+            _stack.Add(id);
+            _at = _stack.Count - 1;
+        }
+
+        public string Back(Func<string, bool> valid) =>
+            Move(-1, valid);
+
+        public string Forward(Func<string, bool> valid) =>
+            Move(1, valid);
+
+        private string Move(int dir,
+            Func<string, bool> valid)
+        {
+            for (int i = _at + dir;
+                 i >= 0 && i < _stack.Count; i += dir)
+            {
+                if (_stack[i] == Current) continue;
+                if (!valid(_stack[i])) continue;
+                _at = i;
+                return _stack[i];
+            }
+            return "";
+        }
     }
 }

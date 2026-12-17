@@ -97,7 +97,46 @@ namespace LaplayaWpf.Windows
 
         private sealed class ConvRow : INotifyPropertyChanged
         {
+            public string Key { get; set; } = "";
             public string Id { get; set; } = "";
+            // grouping row (entry / group or bucket header
+            // / pin divider) from core layout render
+            public IrcLayoutRow Row { get; set; } =
+                new IrcLayoutRow();
+            public string Grip { get; set; } = "";
+            public Brush TextBrush { get; set; } =
+                Brushes.Transparent;
+            public FontWeight TextWeight { get; set; } =
+                FontWeights.Normal;
+            public Brush RowBackground { get; set; } =
+                Brushes.Transparent;
+            public Thickness RowMargin { get; set; }
+            private Thickness _dropThickness;
+            public Thickness DropThickness
+            {
+                get => _dropThickness;
+                set
+                {
+                    if (_dropThickness == value) return;
+                    _dropThickness = value;
+                    PropertyChanged?.Invoke(this,
+                        new PropertyChangedEventArgs(
+                            nameof(DropThickness)));
+                }
+            }
+            private Brush _dropBrush = Brushes.Transparent;
+            public Brush DropBrush
+            {
+                get => _dropBrush;
+                set
+                {
+                    if (_dropBrush == value) return;
+                    _dropBrush = value;
+                    PropertyChanged?.Invoke(this,
+                        new PropertyChangedEventArgs(
+                            nameof(DropBrush)));
+                }
+            }
             private string _text = "";
             private string _badge = "";
             public string Text
@@ -194,8 +233,10 @@ namespace LaplayaWpf.Windows
                 }
             };
             PreviewKeyDown += OnPanelPreviewKeyDown;
-            // right-click selects the row under the cursor so
-            // the context menu acts on that conversation
+            // right-click: an entry row selects (menu acts
+            // on that conversation, as before); a group /
+            // bucket header does not switch conversation --
+            // the menu acts on the header
             ConvList.PreviewMouseRightButtonDown += (_, e) =>
             {
                 var item = VisualAncestor
@@ -204,24 +245,21 @@ namespace LaplayaWpf.Windows
                     as ListBoxItem;
                 if (item?.DataContext is ConvRow row)
                 {
-                    ConvList.SelectedItem = row;
-                    if (row.Id != _state.SelectedId)
+                    _menuRow = row;
+                    if (row.Row.Kind ==
+                            IrcLayoutRowKind.Entry &&
+                        row.Id != _state.SelectedId)
                         SelectConversation(row.Id,
                             focusComposer: false);
                 }
             };
+            AttachLayoutDrag();
             NotifyBtn.ContextMenu = BuildNotifyMenu();
             AttachTextSelection();
             // wheel-up at the top = older intent the
             // scroll offset cannot express
             MsgScroll.PreviewMouseWheel += (_, e) =>
-            {
-                if (e.Delta > 0 &&
-                    _pager.OnWheelUp(
-                        MsgScroll.VerticalOffset) &&
-                    _state.SelectedId != "")
-                    _ = LoadOlderAsync(0);
-            };
+                OnMsgWheel(e.Delta);
             _coalesceTimer =
                 new System.Windows.Threading.DispatcherTimer
                 {
@@ -288,12 +326,20 @@ namespace LaplayaWpf.Windows
                 clickFallback: token =>
                 {
                     if (token is ConvRow row &&
-                        row.Id != _state.SelectedId)
-                        SelectConversation(row.Id,
+                        row.Row.IsHeader)
+                        ToggleCollapsed(row.Row.GroupId);
+                    else if (token is ConvRow entry &&
+                        entry.Row.Kind ==
+                            IrcLayoutRowKind.Entry &&
+                        entry.Id != _state.SelectedId)
+                        SelectConversation(entry.Id,
                             focusComposer: true);
                     else
                         FocusInput();
-                });
+                },
+                // the grip drags the row (grouping); the
+                // text drag-selects. neither eats the other.
+                ignoreDown: e => IsGrip(e.OriginalSource));
         }
 
         // [bouncer] user= fallback (else "": no mention
@@ -330,7 +376,25 @@ namespace LaplayaWpf.Windows
                     AnsiInlineCheck.IsChecked = _ansiInline;
                     _notify = IrcNotifySettings.Parse(
                         Get("notify.json"));
+                    // layout offline cache + local collapse
+                    // state (grouping; server doc wins on
+                    // hello/GET, pending flushes or 409s)
+                    _layout = IrcLayoutSync.ParseCache(
+                        Get("layout.json"));
+                    try
+                    {
+                        var collapsed = System.Text.Json
+                            .JsonSerializer.Deserialize<
+                                List<string>>(
+                                Get("layout_collapsed.json"));
+                        if (collapsed != null)
+                            foreach (var key in collapsed)
+                                _collapsed.Add(key);
+                    }
+                    catch { /* junk: nothing collapsed */ }
                     _prefsLoaded = true;
+                    RefreshConversations();
+                    NoteFutureLayout();
                     RefreshNotifyButton();
                     RebuildMessages(scrollToBottom: false);
                 }));
@@ -414,6 +478,13 @@ namespace LaplayaWpf.Windows
                     force: true);
                 _ = LoadUsersAsync(_state.SelectedId);
             }
+            // layout: pending offline edit flushes, else
+            // refetch (hello also carries it; open is the
+            // honest sync point)
+            if (_layout.HasPending)
+                _ = FlushLayoutPutAsync();
+            else
+                _ = FetchLayoutAsync();
         }
 
         private void HidePanel()
@@ -541,6 +612,26 @@ namespace LaplayaWpf.Windows
 
         // ---- login ----
 
+        // wheel-up at the top = load-older intent; shared
+        // by MsgScroll itself and embedded blocks whose
+        // wheel bubbles here (inline ansi)
+        private void OnMsgWheel(int delta)
+        {
+            if (delta > 0 &&
+                _pager.OnWheelUp(MsgScroll.VerticalOffset) &&
+                _state.SelectedId != "")
+                _ = LoadOlderAsync(0);
+        }
+
+        private void ScrollMessagesByWheel(int delta)
+        {
+            int lines = SystemParameters.WheelScrollLines;
+            if (lines < 0) lines = 3;
+            double step = delta / 120.0 * lines * 16.0;
+            MsgScroll.ScrollToVerticalOffset(
+                MsgScroll.VerticalOffset - step);
+        }
+
         private void ShowLogin()
         {
             LoginPanel.Visibility = Visibility.Visible;
@@ -572,6 +663,11 @@ namespace LaplayaWpf.Windows
                 }
                 LoginError.Text = "";
                 LoginPanel.Visibility = Visibility.Collapsed;
+                // passcode session acts as oz: layout write
+                // is own-user from here
+                _ = FetchLayoutAsync();
+                if (_layout.HasPending)
+                    ScheduleLayoutPut();
                 FocusInput();
             }
             finally
@@ -599,6 +695,8 @@ namespace LaplayaWpf.Windows
         private void OnEnvelope(IrcEnvelope env)
         {
             bool selectedChanged = _state.ApplyEnvelope(env);
+            // layout doc rides hello/resync/state envelopes
+            OnLayoutEnvelope(env);
             switch (env.Type)
             {
                 case "hello":
@@ -612,11 +710,9 @@ namespace LaplayaWpf.Windows
                     RefreshConversations();
                     if (_state.SelectedId == "")
                     {
-                        var first = _state
-                            .VisibleConversations(ShowAll)
-                            .FirstOrDefault();
+                        var first = NavIds().FirstOrDefault();
                         if (first != null)
-                            SelectConversation(first.Id,
+                            SelectConversation(first,
                                 focusComposer: false);
                     }
                     else if (_state.SelectedId != "")
@@ -672,6 +768,11 @@ namespace LaplayaWpf.Windows
                     _state.InvalidateHistory();
                     _ = ResyncAsync();
                     break;
+                case "state":
+                    // layout fan-out; OnLayoutEnvelope above
+                    // already applied it (own echo ignored
+                    // by rev in core sync)
+                    break;
             }
             RefreshStatus();
         }
@@ -694,76 +795,33 @@ namespace LaplayaWpf.Windows
             PrefetchBacklog();
             if (_state.SelectedId != "")
                 await LoadUsersAsync(_state.SelectedId);
+            // resync envelope carries layout; refetch too
+            // when it did not (older daemon / gap honesty)
+            if (!_layout.HasPending)
+                await FetchLayoutAsync();
+            else
+                ScheduleLayoutPut();
         }
 
         // ---- conversations ----
 
         private bool ShowAll => ShowAllCheck.IsChecked == true;
 
-        private void RefreshConversations()
-        {
-            var visible = _state.VisibleConversations(ShowAll);
-            var selectedId = _state.SelectedId;
-            _suppressConvSelection = true;
-            try
-            {
-                // rebuild rows; selection restored by id,
-                // arrivals never steal it
-                var existing = _convRows.ToDictionary(
-                    r => r.Id);
-                _convRows.Clear();
-                foreach (var c in visible)
-                {
-                    var row = existing.TryGetValue(c.Id,
-                        out var old) ? old
-                        : new ConvRow { Id = c.Id };
-                    var unread = _state.UnreadFor(c.Id);
-                    var mentions = _mentionUnread
-                        .TryGetValue(c.Id, out var mn) ? mn : 0;
-                    row.Text = c.DisplayName +
-                        (c.Dm ? " (dm)" : "");
-                    // mention badge distinct from plain unread
-                    row.Badge = mentions > 0
-                        ? "@" + mentions +
-                          (unread > mentions
-                              ? " · " + unread : "")
-                        : unread > 0
-                            ? unread.ToString() : "";
-                    _convRows.Add(row);
-                }
-                var restore = _convRows.FirstOrDefault(
-                    r => r.Id == selectedId);
-                if (restore != null)
-                    ConvList.SelectedItem = restore;
-            }
-            finally { _suppressConvSelection = false; }
-            var sel = _state.Selected;
-            TopicText.Text = sel == null
-                ? "pick a conversation"
-                : sel.DisplayName +
-                  (sel.Topic != ""
-                      ? " — " + IrcFormat.PlainText(sel.Topic)
-                      : "") +
-                  (sel.Users > 0
-                      ? " · " + sel.Users + " users" : "");
-            PartBtn.Visibility = sel != null && !sel.Dm
-                ? Visibility.Visible : Visibility.Collapsed;
-            RefreshNotifyButton();
-            RefreshArchiveBar();
-        }
-
         private void ConvList_SelectionChanged(object sender,
             SelectionChangedEventArgs e)
         {
             if (_suppressConvSelection) return;
             if (ConvList.SelectedItem is ConvRow row &&
+                row.Row.Kind == IrcLayoutRowKind.Entry &&
                 row.Id != _state.SelectedId)
                 SelectConversation(row.Id, focusComposer: true);
         }
 
         private void SelectConversation(string id,
-            bool focusComposer)
+            bool focusComposer, bool recordHistory = true)
         {
+            if (recordHistory) _navHistory.Visit(id);
+            EnsureEntryVisible(id);
             // unread divider snapshot: core latches it in
             // Select (before the marker advances) and
             // resolves it when the backlog lands
@@ -1210,7 +1268,7 @@ namespace LaplayaWpf.Windows
                         artLines[i], linkify: false,
                         Brushes.White, Brushes.Black);
                 }
-                panel.Children.Add(new ScrollViewer
+                var artScroll = new ScrollViewer
                 {
                     Content = art,
                     HorizontalScrollBarVisibility =
@@ -1218,7 +1276,24 @@ namespace LaplayaWpf.Windows
                     VerticalScrollBarVisibility =
                         ScrollBarVisibility.Disabled,
                     Background = Brushes.Black,
-                });
+                };
+                // plain wheel bubbles to the message list:
+                // a horizontal-only embedded viewer must
+                // not eat vertical scrolling (oz dec 16
+                // 21:49 cst). shift+wheel keeps its own
+                // horizontal scroll when it overflows.
+                artScroll.PreviewMouseWheel += (_, e) =>
+                {
+                    bool shift = (Keyboard.Modifiers &
+                        ModifierKeys.Shift) != 0;
+                    if (!IrcWheel.BubbleToMessageList(shift,
+                            artScroll.ScrollableWidth))
+                        return;
+                    OnMsgWheel(e.Delta);
+                    ScrollMessagesByWheel(e.Delta);
+                    e.Handled = true;
+                };
+                panel.Children.Add(artScroll);
                 row = panel;
             }
             // right-click anywhere on the row body: copy
@@ -1310,39 +1385,6 @@ namespace LaplayaWpf.Windows
         {
             try { Clipboard.SetText(text); }
             catch { /* clipboard busy: honest no-op */ }
-        }
-
-        private ContextMenu BuildConvMenu()
-        {
-            var menu = new ContextMenu();
-            menu.Opened += (_, _) =>
-            {
-                menu.Items.Clear();
-                var notify = new MenuItem
-                { Header = "notify" };
-                foreach (var item in NotifyMenuItems())
-                    notify.Items.Add(item);
-                menu.Items.Add(notify);
-                var part = new MenuItem
-                { Header = "part / close (ctrl+shift+w)" };
-                part.Click += (_, _) =>
-                    _ = PartSelectedAsync();
-                menu.Items.Add(part);
-                var copy = new MenuItem
-                { Header = "copy name" };
-                copy.Click += (_, _) =>
-                {
-                    var sel = _state.Selected;
-                    if (sel == null) return;
-                    try
-                    {
-                        Clipboard.SetText(sel.DisplayName);
-                    }
-                    catch { }
-                };
-                menu.Items.Add(copy);
-            };
-            return menu;
         }
 
         private ContextMenu BuildNotifyMenu()
@@ -2589,6 +2631,16 @@ namespace LaplayaWpf.Windows
         {
             var m = env.Event;
             if (m == null || env.Conversation == "") return;
+            // user scoping (oz dec 16 21:54 cst): tacitus
+            // mirror conversations never toast (or count
+            // mention-unread) unless notify.tacitus=true.
+            // ApplyEnvelope already drops them from state;
+            // the matcher must not see them either.
+            if (!IrcNotifyScope.ShouldNotify(
+                    env.Conversation, env.User,
+                    OwnUserOrConfigured(),
+                    _services.Config.BouncerNotifyTacitus))
+                return;
             var conv = _state.VisibleConversations(true)
                 .FirstOrDefault(c =>
                     c.Id == env.Conversation);
@@ -2637,8 +2689,16 @@ namespace LaplayaWpf.Windows
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     ShowPanel();
-                    SelectConversation(conversation,
-                        focusComposer: true);
+                    // foreign (opted-in tacitus) toast:
+                    // open the panel only -- the tacitus
+                    // view is not switchable, and selecting
+                    // it would put oz's composer in a
+                    // conversation that is not his
+                    if (!IrcNotifyScope.IsForeign(
+                            conversation, "",
+                            OwnUserOrConfigured()))
+                        SelectConversation(conversation,
+                            focusComposer: true);
                 })));
         }
 
@@ -2649,6 +2709,11 @@ namespace LaplayaWpf.Windows
             foreach (var (conv, count) in
                 _coalescer.FlushDue(now))
             {
+                if (!IrcNotifyScope.ShouldNotify(conv, "",
+                        OwnUserOrConfigured(),
+                        _services.Config
+                            .BouncerNotifyTacitus))
+                    continue;
                 var name = _state.VisibleConversations(true)
                     .FirstOrDefault(c => c.Id == conv)
                     ?.DisplayName ?? conv.Split(':').Last();
@@ -2764,44 +2829,6 @@ namespace LaplayaWpf.Windows
         // HubCommands call the same public methods after
         // opening the panel.
 
-        private List<string> NavIds() =>
-            _state.VisibleConversations(ShowAll)
-                .Select(c => c.Id).ToList();
-
-        public void NavStep(int dir)
-        {
-            var ids = NavIds();
-            int idx = IrcNav.Step(ids.Count,
-                ids.IndexOf(_state.SelectedId), dir);
-            if (idx >= 0)
-                SelectConversation(ids[idx],
-                    focusComposer: true);
-        }
-
-        public void NavUnread()
-        {
-            var ids = NavIds();
-            int idx = IrcNav.NextUnread(ids,
-                ids.IndexOf(_state.SelectedId),
-                id => _state.UnreadFor(id),
-                id => _mentionUnread.TryGetValue(id,
-                    out var n) ? n : 0);
-            if (idx >= 0)
-                SelectConversation(ids[idx],
-                    focusComposer: true);
-            else
-                SendStatusText.Text = "nothing unread";
-        }
-
-        public void NavJump(int digit)
-        {
-            var ids = NavIds();
-            int idx = IrcNav.Jump(ids.Count, digit);
-            if (idx >= 0)
-                SelectConversation(ids[idx],
-                    focusComposer: true);
-        }
-
         public void FocusJoin()
         {
             JoinBox.Focus();
@@ -2856,6 +2883,13 @@ namespace LaplayaWpf.Windows
             if (key == Key.Escape)
             {
                 if (_slashOpen) return; // composer dismisses
+                if (GroupEditPanel.Visibility ==
+                        Visibility.Visible)
+                {
+                    CloseGroupEditor();
+                    e.Handled = true;
+                    return;
+                }
                 if (SearchPanel.Visibility ==
                         Visibility.Visible ||
                     NotifyPanel.Visibility ==
@@ -2892,10 +2926,13 @@ namespace LaplayaWpf.Windows
             bool handled = true;
             if (ctrl && key == Key.Tab)
                 NavStep(shift ? -1 : 1);
+            // grouping ruling (oz dec 16 21:02 cst):
+            // alt+up/down = back/forward visited stack;
+            // prev/next flattened stays ctrl+tab above
             else if (alt && !ctrl && key == Key.Down)
-                NavStep(1);
+                NavForward();
             else if (alt && !ctrl && key == Key.Up)
-                NavStep(-1);
+                NavBack();
             else if (alt && !ctrl && key == Key.U)
                 NavUnread();
             else if (alt && !ctrl && key >= Key.D1 &&

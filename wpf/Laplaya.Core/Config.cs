@@ -79,6 +79,13 @@ namespace Laplaya.Core
         // ---- behavior knobs (defaults = historic values) ----
         public int ApprovalDefaultVetoSecs { get; set; } = 120;
         public double BouncerNotifyCoalesceSecs { get; set; } = 10;
+        // [bouncer] notify.tacitus / env
+        // LAPLAYA_BOUNCER_NOTIFY_TACITUS: opt-in toasts
+        // for tacitus-instance conversations. default
+        // false -- they are not oz's messages and the
+        // tacitus view is not switchable (oz dec 16
+        // 21:54 cst).
+        public bool BouncerNotifyTacitus { get; set; }
         public int BouncerMaxMessages { get; set; } = 1000;
         public double UploadImageCapMb { get; set; } = 10;
         public double UploadMediaCapMb { get; set; } = 50;
@@ -108,6 +115,11 @@ namespace Laplaya.Core
         // disables; empty endpoint = outbox-only by choice.
         public Hub.PromptConfig Prompt { get; set; } =
             new Hub.PromptConfig();
+        // [screenshots] indexer (oz dec 16 2026): folder
+        // watcher -> up indexer upload -> url; box does
+        // ocr/describe/index. see Hub/Screenshots.cs.
+        public Hub.ScreenshotConfig Screenshots { get; set; } =
+            new Hub.ScreenshotConfig();
         // invalid config values that fell back to defaults,
         // for the log (honest, never silent).
         public List<string> Warnings { get; set; } =
@@ -268,6 +280,10 @@ namespace Laplaya.Core
                 ini, baseDir, env);
             if (cfg.Prompt.Error != "")
                 cfg.Warnings.Add(cfg.Prompt.Error);
+            cfg.Screenshots =
+                Hub.ScreenshotConfigResolver.Resolve(
+                    ini, env);
+            cfg.Warnings.AddRange(cfg.Screenshots.Warnings);
             return cfg;
         }
 
@@ -400,6 +416,9 @@ namespace Laplaya.Core
                 "default_veto_secs", 120, 1, 3600);
             cfg.BouncerNotifyCoalesceSecs = DoubleKnob("",
                 "bouncer", "notify_coalesce_secs", 10, 0, 3600);
+            cfg.BouncerNotifyTacitus = BoolKnob(
+                "LAPLAYA_BOUNCER_NOTIFY_TACITUS", "bouncer",
+                "notify.tacitus", false);
             cfg.BouncerMaxMessages = IntKnob("", "bouncer",
                 "max_messages", 1000, 10, 100000);
             cfg.UploadImageCapMb = DoubleKnob("", "bouncer",

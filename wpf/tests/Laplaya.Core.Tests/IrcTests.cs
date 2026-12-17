@@ -206,6 +206,50 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void TacitusMirrorNeverCountsUnread()
+        {
+            var s = new IrcState();
+            const string tacitusDm =
+                "irc:tacitus:ircd.chat:[0]";
+            // mirror event before hello (own user unknown)
+            s.ApplyEnvelope(Event(1, Msg("e1", 1),
+                conv: tacitusDm, user: "tacitus"));
+            Assert.Empty(s.MessagesFor(tacitusDm));
+            Assert.Equal(0, s.UnreadFor(tacitusDm));
+            Assert.Equal(0, s.TotalUnread);
+            // hello as oz, then mirror dm + channel events
+            s.ApplyEnvelope(new IrcEnvelope
+            {
+                Type = "hello", Seq = 2, User = "oz",
+                Status = new IrcStatus
+                    { Nick = "oz", User = "oz" },
+                Conversations = new List<IrcConversation>
+                {
+                    new IrcConversation
+                    {
+                        Id = Conv, Channel = "#tcpdirect",
+                        User = "oz", Ui = true,
+                    },
+                    new IrcConversation
+                    {
+                        Id = tacitusDm, Channel = "[0]",
+                        User = "tacitus", Dm = true,
+                    },
+                },
+            });
+            s.ApplyEnvelope(Event(3, Msg("e2", 2),
+                conv: tacitusDm, user: "tacitus"));
+            s.ApplyEnvelope(Event(4, Msg("e3", 3)));
+            Assert.Equal(0, s.UnreadFor(tacitusDm));
+            Assert.Equal(1, s.UnreadFor(Conv));
+            Assert.Equal(1, s.TotalUnread);
+            // rendered list is own-user only
+            var visible = s.DaemonOrderConversations(true);
+            Assert.Single(visible);
+            Assert.Equal(Conv, visible[0].Id);
+        }
+
+        [Fact]
         public void PendingSendLifecycle()
         {
             var s = new IrcState();

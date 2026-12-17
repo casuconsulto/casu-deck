@@ -240,6 +240,56 @@ namespace Laplaya.Core.Hub
         public string MatchedPattern { get; set; } = "";
     }
 
+    // user scoping for notifications (oz dec 16 21:54
+    // cst: toasts for [0] though oz gets no messages from
+    // [0] -- tacitus-instance conversations were leaking
+    // into oz notify through the f31 mirror envelopes,
+    // which the window fed to the matcher unscoped).
+    // rule: no notifications for tacitus conversations
+    // unless [bouncer] notify.tacitus=true (default
+    // false); the tacitus view is not switchable, so a
+    // foreign conversation is never oz's to toast about
+    // by default. unknown own user proves nothing: a
+    // conversation owned by anyone else does not notify.
+    public static class IrcNotifyScope
+    {
+        public const string TacitusUser = "tacitus";
+
+        // owner account of a conversation id
+        // (irc:<user>:<server>:<target>); "" = legacy id
+        // (the default account) or unparseable
+        public static string OwnerOf(string conversationId)
+        {
+            return IrcLayoutDoc.TrySplitEntryId(
+                conversationId, out var user, out _, out _)
+                ? user : "";
+        }
+
+        public static bool IsForeign(string conversationId,
+            string? envelopeUser, string ownUser)
+        {
+            var owner = OwnerOf(conversationId);
+            if (owner == "") owner = envelopeUser ?? "";
+            if (owner == "") return false;
+            // own user unknown: any named owner is
+            // unproven, treat as foreign for notify/unread
+            return ownUser == "" || owner != ownUser;
+        }
+
+        public static bool ShouldNotify(
+            string conversationId, string envelopeUser,
+            string ownUser, bool notifyTacitus)
+        {
+            var owner = OwnerOf(conversationId);
+            if (owner == "") owner = envelopeUser ?? "";
+            if (owner == TacitusUser &&
+                ownUser != TacitusUser)
+                return notifyTacitus;
+            return !IsForeign(conversationId, envelopeUser,
+                ownUser);
+        }
+    }
+
     public static class IrcNotifyMatcher
     {
         // live = arrived on the ws after the hello watermark

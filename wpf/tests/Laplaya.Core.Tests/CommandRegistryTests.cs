@@ -26,12 +26,15 @@ namespace Laplaya.Core.Tests
                 "other-focus-top", "audit", "approvals", "bar", "cheatsheet",
                 "daemon", "kill", "palette", "prompt",
                 "irc", "pin-toggle",
-                "irc-next", "irc-prev", "irc-unread",
+                "irc-next", "irc-prev", "irc-back", "irc-forward",
+                "irc-unread",
                 "irc-part", "irc-join", "irc-search",
                 "irc-notify-cycle", "irc-notify-patterns",
                 "viz", "viz-spectrum", "viz-scope",
                 "viz-spectrogram", "viz-waveform", "viz-mixer",
                 "viz-343",
+                "screenshots", "screenshots-pause",
+                "screenshots-status", "screenshots-retry",
             };
 
         [Fact]

@@ -186,6 +186,11 @@ namespace LaplayaWpf
                 Audit = ToggleAudit,
                 Approvals = ToggleApprovalsQueue,
                 Irc = ToggleIrc,
+                Screenshots = ShowScreenshots,
+                ScreenshotsPause = () => _ = Guard(
+                    ToggleScreenshotsPauseAsync),
+                IsScreenshotsPaused = () =>
+                    _screenshots?.Paused ?? false,
                 DaemonStart = () => _ = Guard(DaemonStartAsync),
                 DaemonStop = () => _ = Guard(DaemonStopAsync),
                 DaemonStatus = () => _ = Guard(DaemonStatusAsync),
@@ -195,6 +200,7 @@ namespace LaplayaWpf
                 Quit = Quit,
                 Kill = () => _ = Guard(KillPlayerAsync),
             }, _services.Log, () => _services.Config);
+            InitScreenshots();
 
             var hwnd = new WindowInteropHelper(this).EnsureHandle();
             _hwnd = hwnd;
@@ -543,6 +549,8 @@ namespace LaplayaWpf
                 case "irc": ToggleIrc(); break;
                 case "irc-next": IrcAction(w => w.NavStep(1)); break;
                 case "irc-prev": IrcAction(w => w.NavStep(-1)); break;
+                case "irc-back": IrcAction(w => w.NavBack()); break;
+                case "irc-forward": IrcAction(w => w.NavForward()); break;
                 case "irc-unread": IrcAction(w => w.NavUnread()); break;
                 case "irc-part": IrcAction(w => w.PartCurrent()); break;
                 case "irc-join": IrcAction(w => w.FocusJoin()); break;
@@ -558,6 +566,16 @@ namespace LaplayaWpf
                     break;
                 case "cheatsheet": ToggleCheatSheet(); break;
                 case "daemon": await DaemonStatusAsync(); break;
+                case "screenshots": ShowScreenshots(); break;
+                case "screenshots-pause":
+                    await ToggleScreenshotsPauseAsync();
+                    break;
+                case "screenshots-status":
+                    await ScreenshotsStatusAsync();
+                    break;
+                case "screenshots-retry":
+                    RetryScreenshots();
+                    break;
                 case "kill": await KillPlayerAsync(); break;
             }
         }
@@ -1694,6 +1712,7 @@ namespace LaplayaWpf
             try { _ghost?.Close(); } catch { }
             try { _appBar?.Dispose(); } catch { }
             try { _hotkeys?.Dispose(); } catch { }
+            DisposeScreenshots();
             try { _tray?.Dispose(); } catch { }
             Application.Current.Shutdown();
         }

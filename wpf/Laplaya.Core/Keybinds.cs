@@ -153,8 +153,10 @@ namespace Laplaya.Core
             // la.irc panel-local binds (oz dec 16 2026):
             // active only while the panel is focused, never
             // global hotkeys; palette has hub.irc-* commands
-            ("ctrl+tab / alt+down", "next irc conversation (in la.irc)"),
-            ("ctrl+shift+tab / alt+up", "previous irc conversation (in la.irc)"),
+            ("ctrl+tab", "next irc conversation, flattened order (in la.irc)"),
+            ("ctrl+shift+tab", "previous irc conversation, flattened order (in la.irc)"),
+            ("alt+up", "back through visited irc conversations (in la.irc)"),
+            ("alt+down", "forward through visited irc conversations (in la.irc)"),
             ("alt+u", "next unread irc conversation, mentions first (in la.irc)"),
             ("alt+1..9", "jump to irc conversation 1-9 (in la.irc)"),
             ("ctrl+shift+w", "part channel / close dm (in la.irc)"),

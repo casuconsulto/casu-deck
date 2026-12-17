@@ -21,6 +21,49 @@ namespace Laplaya.Core.Tests
                 Type = type, Echo = echo, IsArt = art,
             };
 
+        // oz dec 16 21:54 cst: toasts for [0] though oz
+        // gets no messages from [0] -- tacitus dm mirror
+        // leaking into oz notify
+        [Fact]
+        public void TacitusConversationsDoNotNotify()
+        {
+            const string tacitusDm =
+                "irc:tacitus:ircd.chat:[0]";
+            Assert.False(IrcNotifyScope.ShouldNotify(
+                tacitusDm, "tacitus", "oz",
+                notifyTacitus: false));
+            // opt-in config flips exactly that
+            Assert.True(IrcNotifyScope.ShouldNotify(
+                tacitusDm, "tacitus", "oz",
+                notifyTacitus: true));
+            // own conversations still notify either way
+            Assert.True(IrcNotifyScope.ShouldNotify(
+                Dm, "oz", "oz", notifyTacitus: false));
+            Assert.True(IrcNotifyScope.ShouldNotify(
+                Chan, "oz", "oz", notifyTacitus: false));
+            // legacy id = default account, own
+            Assert.True(IrcNotifyScope.ShouldNotify(
+                "irc:ircd.chat:#tcpdirect", "oz", "oz",
+                notifyTacitus: false));
+            // own user unknown: named foreign owner is
+            // unproven, never toasts
+            Assert.False(IrcNotifyScope.ShouldNotify(
+                tacitusDm, "tacitus", "",
+                notifyTacitus: false));
+            Assert.False(IrcNotifyScope.ShouldNotify(
+                Dm, "oz", "", notifyTacitus: false));
+            // other foreign users never notify, opt-in is
+            // tacitus-specific
+            Assert.False(IrcNotifyScope.ShouldNotify(
+                "irc:alice:ircd.chat:bob", "alice", "oz",
+                notifyTacitus: true));
+            // a tacitus session's own conversations are
+            // its own
+            Assert.True(IrcNotifyScope.ShouldNotify(
+                tacitusDm, "tacitus", "tacitus",
+                notifyTacitus: false));
+        }
+
         private static IrcNotifyDecision Decide(
             IrcNotifySettings s, string text,
             string conv = Chan, bool dm = false,

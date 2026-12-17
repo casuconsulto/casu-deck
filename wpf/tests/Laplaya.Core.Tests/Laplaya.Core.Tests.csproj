@@ -17,4 +17,11 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Laplaya.Core\Laplaya.Core.csproj" />
   </ItemGroup>
+  <!-- layout render contract fixtures: copies of bownser
+       go/state/fixtures/layout/*.json (daemon repo is the
+       source of truth; keep in sync when they change) -->
+  <ItemGroup>
+    <Content Include="fixtures\**\*.json"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
