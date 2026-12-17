@@ -8,8 +8,9 @@ namespace Laplaya.Core.Hub
     // approvals/proposals -- until the card resolves);
     // per-kind -1 inherits [hub] toast_secs. toast expiry
     // is presentation only: approval countdowns/veto
-    // timers live in the daemon and are untouched, and a
-    // toast is never a visible y/n/u target.
+    // timers live in the daemon and are untouched. a
+    // toast on screen counts as its approval being on
+    // screen for y/n/u (oz dec 17 14:08 cst).
     public static class ToastDurations
     {
         public const string Approval = "approval";

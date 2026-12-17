@@ -1486,7 +1486,9 @@ built same night. full contract: docs/mcp-dialogues.md
   pop cards, approval cards open manually from queue/audit.
 - hard rule (oz explicit): approve/veto/other keybinds act
   only on an approval visible on screen -- queue selection
-  in viewport, or its card visible. never a hidden queue
+  in viewport, its card visible, or its notification toast
+  on screen (oz dec 17 14:08 cst; most recent visible toast
+  wins, queue/card outrank toast). never a hidden queue
   head or off-viewport entry; no visible target is a
   no-op, never fall-through. guard is pure core logic
   (`ApprovalsQueue.VisibleApprovalTarget`) with tests.
@@ -1716,9 +1718,10 @@ temp); update staging dirs 120-143 all kept.
   approval card (escalation replaces arrival), cleared
   when the card resolves/expires/is answered. toast
   expiry is presentation only: daemon approval
-  countdowns/veto timers are untouched, and a toast is
-  never a visible y/n/u target (visible-only guard
-  unchanged). plain info/error nudges are toast windows
+  countdowns/veto timers are untouched; a toast on screen
+  counts as its approval being visible for y/n/u (oz dec 17
+  14:08 cst, most recent toast, hidden queue still
+  no-op). plain info/error nudges are toast windows
   of their kind too, click dismisses.
 
 - basic sort options (oz dec 17 14:01 cst): one spec

@@ -13,7 +13,10 @@ namespace Laplaya.Core.Hub
     // hard rule, oz explicit: approve/veto/other keybinds act
     // ONLY on an approval currently visible on screen -- the
     // queue open with that entry selected and in the viewport,
-    // or its card window visible. never a hidden queue head,
+    // or its card window visible, or its notification toast
+    // on screen (oz dec 17 14:08 cst: a toast on screen
+    // counts as the approval being on screen). never a
+    // hidden queue head,
     // a snoozed/hidden/minimized surface, or an off-viewport
     // entry. no visible target = no-op, never fall through
     // to the next hidden approval. the shell reports what is
@@ -32,6 +35,11 @@ namespace Laplaya.Core.Hub
         // approval/dialogue whose card window is visible and
         // not minimized/snoozed ("" = none)
         public string CardVisibleId { get; set; } = "";
+        // approvals whose notification toast is on screen,
+        // most recently shown first (persistent toasts stay
+        // targets until dismissed/resolved)
+        public List<string> ToastVisibleIds { get; set; } =
+            new List<string>();
     }
 
     public static class ApprovalsQueue
@@ -59,8 +67,17 @@ namespace Laplaya.Core.Hub
             }
             if (visibility.CardVisibleId != "")
             {
-                return pending.FirstOrDefault(
+                var card = pending.FirstOrDefault(
                     d => d.Id == visibility.CardVisibleId);
+                if (card != null) return card;
+            }
+            // toast on screen = approval on screen; most
+            // recent visible toast wins, stale ids skipped
+            foreach (var id in visibility.ToastVisibleIds)
+            {
+                var toast = pending.FirstOrDefault(
+                    d => d.Id == id);
+                if (toast != null) return toast;
             }
             return null;
         }
@@ -74,6 +91,9 @@ namespace Laplaya.Core.Hub
             var target = VisibleTarget(pending, visibility);
             return target != null && target.IsApproval
                 ? target : null;
+            // note: VisibleTarget precedence queue > card >
+            // toast means a visible dialogue in queue/card
+            // still blocks blind-answering a toast behind it
         }
 
         public static List<PendingDialogue> ApprovalsOnly(

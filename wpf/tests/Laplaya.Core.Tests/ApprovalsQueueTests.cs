@@ -150,6 +150,59 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void VisibleToastIsTargetMostRecentWins()
+        {
+            // oz dec 17 14:08 cst: notification on screen
+            // counts as approval on screen
+            var pending = new List<PendingDialogue>
+                { Approval("a1"), Approval("a2") };
+            var target = ApprovalsQueue.VisibleApprovalTarget(
+                pending, new ApprovalVisibility
+                {
+                    ToastVisibleIds =
+                        new List<string> { "a2", "a1" },
+                });
+            Assert.Equal("a2", target?.Id);
+            // stale toast id skipped to next visible toast
+            Assert.Equal("a1",
+                ApprovalsQueue.VisibleApprovalTarget(pending,
+                    new ApprovalVisibility
+                    {
+                        ToastVisibleIds = new List<string>
+                            { "gone", "a1" },
+                    })?.Id);
+            // no toast, hidden queue: still no-op
+            Assert.Null(ApprovalsQueue.VisibleApprovalTarget(
+                pending, new ApprovalVisibility()));
+        }
+
+        [Fact]
+        public void QueueAndCardWinOverToast()
+        {
+            var pending = new List<PendingDialogue>
+                { Approval("a1"), Approval("a2"),
+                  Approval("a3") };
+            var toast = new List<string> { "a3" };
+            Assert.Equal("a2",
+                ApprovalsQueue.VisibleApprovalTarget(pending,
+                    new ApprovalVisibility
+                    {
+                        QueueVisible = true,
+                        QueueSelectedId = "a2",
+                        QueueVisibleIds =
+                            new HashSet<string> { "a2" },
+                        ToastVisibleIds = toast,
+                    })?.Id);
+            Assert.Equal("a1",
+                ApprovalsQueue.VisibleApprovalTarget(pending,
+                    new ApprovalVisibility
+                    {
+                        CardVisibleId = "a1",
+                        ToastVisibleIds = toast,
+                    })?.Id);
+        }
+
+        [Fact]
         public void CountdownSaysWhatSilenceDoes()
         {
             var now = DateTimeOffset.Now;

@@ -307,6 +307,36 @@ namespace LaplayaWpf.Services
             }
         }
 
+        // approval ids whose toast window is on screen,
+        // most recent first: a visible toast counts as
+        // the approval being visible for y/n/u (oz dec 17
+        // 14:08 cst). route shape approval:<id>:queue|card;
+        // proposal toasts share the route but resolve to
+        // non-approvals in core, so y/n never answers them.
+        public List<string> VisibleApprovalToastIds()
+        {
+            var ids = new List<string>();
+            foreach (var route in
+                     _toastRouter.RoutesNewestFirst())
+            {
+                if (!route.StartsWith("approval:",
+                        StringComparison.Ordinal)) continue;
+                var rest = route.Substring("approval:".Length);
+                var sep = rest.LastIndexOf(':');
+                if (sep <= 0) continue;
+                var approvalId = rest.Substring(0, sep);
+                // window must actually be on screen
+                var onScreen = false;
+                foreach (var kv in _toasts)
+                    if (kv.Value.IsVisible &&
+                        _toastRouter.RouteOf(kv.Key) == route)
+                    { onScreen = true; break; }
+                if (onScreen && !ids.Contains(approvalId))
+                    ids.Add(approvalId);
+            }
+            return ids;
+        }
+
         // settle toasts by route prefix without firing
         // handlers (approval resolved/expired: its toast
         // clears, stack moves up). returns count settled.

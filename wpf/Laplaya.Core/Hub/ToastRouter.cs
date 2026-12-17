@@ -111,6 +111,19 @@ namespace Laplaya.Core.Hub
             return ids.ToArray();
         }
 
+        // live routes newest-first (registration order
+        // reversed): the most recent on-screen toast is
+        // the y/n/u target when nothing else is visible
+        public string[] RoutesNewestFirst()
+        {
+            var routes = new List<string>();
+            var ids = new List<long>(_order);
+            for (var i = ids.Count - 1; i >= 0; i--)
+                if (_entries.TryGetValue(ids[i], out var e))
+                    routes.Add(e.Route);
+            return routes.ToArray();
+        }
+
         public string RouteOf(long id) =>
             _entries.TryGetValue(id, out var e)
                 ? e.Route : "";

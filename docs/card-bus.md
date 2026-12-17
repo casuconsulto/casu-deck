@@ -487,7 +487,8 @@ built on that report, not oz-ratified clause by clause.
   card_respect_fullscreen=true`: while a fullscreen app
   owns the screen the pop defers (toast + badge carry it,
   logged once) and lands when the screen clears.
-- unchanged: visible-only approve/veto/other keybinds
-  (a toast is not a visible approval; clicking through to
-  queue/card is what makes it visible), phone push and
+- visible-only approve/veto/other keybinds; a toast on
+  screen counts as its approval being visible (oz dec 17
+  14:08 cst, most recent visible toast; hidden queue head
+  still never a target), phone push and
   answering, policy resolution and audit honesty.

@@ -529,6 +529,9 @@ namespace LaplayaWpf
                     _dialogueCard.WindowState !=
                         System.Windows.WindowState.Minimized
                     ? _dialogueCard.DialogueId : "",
+                ToastVisibleIds = _tray != null
+                    ? _tray.VisibleApprovalToastIds()
+                    : new List<string>(),
             };
 
         // interacting pauses the timer (other-text focus in
@@ -588,7 +591,9 @@ namespace LaplayaWpf
         }
 
         // ctrl+alt+win+y / n: answer the approval VISIBLE on
-        // screen, and only that one (oz dec 16 hard rule).
+        // screen, and only that one (oz dec 16 hard rule;
+        // dec 17 14:08 cst: a notification toast on screen
+        // counts as visible, most recent toast wins).
         // no visible target = no-op with a toast, never fall
         // through to a hidden queue head.
         private async Task AnswerTopCardAsync(string decision)
