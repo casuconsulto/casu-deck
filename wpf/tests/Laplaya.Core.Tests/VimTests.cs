@@ -128,7 +128,7 @@ namespace Laplaya.Core.Tests
             var s = v.Feed("x", S("abc", 0)).State;
             Assert.Equal("bc", s.Text);
             Assert.Equal("a", v.Register);
-            s = v.Feed("p", s).State;
+            s = v.Feed("P", s).State;
             Assert.Equal("abc", s.Text);
 
             var v2 = Normal();
