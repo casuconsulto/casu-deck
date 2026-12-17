@@ -47,7 +47,7 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <TextBlock Text="{Binding Text}"
-                                           FontFamily="{StaticResource FontMono}"
+                                           FontFamily="{DynamicResource FontMono}"
                                            FontSize="11.5"
                                            TextWrapping="Wrap" />
                             </DataTemplate>

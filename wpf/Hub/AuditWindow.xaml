@@ -39,7 +39,7 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <TextBlock Text="{Binding Display}"
-                                       FontFamily="{StaticResource FontMono}"
+                                       FontFamily="{DynamicResource FontMono}"
                                        FontSize="11.5"
                                        Foreground="{StaticResource Accent}" />
                         </DataTemplate>
@@ -58,7 +58,7 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <TextBlock Text="{Binding Display}"
-                                       FontFamily="{StaticResource FontMono}"
+                                       FontFamily="{DynamicResource FontMono}"
                                        FontSize="11.5" />
                         </DataTemplate>
                     </ListBox.ItemTemplate>
@@ -86,7 +86,7 @@
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <TextBlock Text="{Binding Display}"
-                                   FontFamily="{StaticResource FontMono}"
+                                   FontFamily="{DynamicResource FontMono}"
                                    FontSize="11.5" />
                     </DataTemplate>
                 </ListBox.ItemTemplate>

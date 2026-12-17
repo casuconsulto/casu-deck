@@ -51,7 +51,8 @@ namespace LaplayaWpf.Services
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center,
                 Opacity = 0.65,
-                FontFamily = new FontFamily("Consolas"),
+                FontFamily = (FontFamily)Application.Current
+                    .FindResource("FontMono"),
             };
             Grid.SetColumn(right, 1);
             grid.Children.Add(left);

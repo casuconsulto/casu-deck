@@ -11,8 +11,8 @@ namespace LaplayaWpf.Windows
 {
     // la.irc terminal composer (oz dec 16 22:51 cst):
     // readline editing + history + reverse search (core
-    // Readline.cs), prompt glyph, Share Tech Mono
-    // (bundled, OFL; config fallback chain), custom
+    // Readline.cs), prompt glyph, shuretechmono
+    // (bundled, OFL; [ui] font fallback chain), custom
     // halfblock/underscore/block/bar caret.
     //
     // key order in Composer_PreviewKeyDown: paste,
@@ -70,23 +70,12 @@ namespace LaplayaWpf.Windows
             UpdateCaret();
         }
 
-        // bundled Share Tech Mono (Fonts/, OFL) first,
-        // then the config chain for anything it lacks
-        // or if the resource ever goes missing
+        // bundled families resolve from Fonts/ pack,
+        // system entries pass through (DeckFonts)
         private static FontFamily ComposerFontFamily(
-            string chain)
-        {
-            try
-            {
-                return new FontFamily(
-                    new Uri("pack://application:,,,/"),
-                    "./Fonts/#Share Tech Mono, " + chain);
-            }
-            catch
-            {
-                return new FontFamily(chain);
-            }
-        }
+            string chain) =>
+            LaplayaWpf.Services.FontResources.Family(chain,
+                DeckFonts.DefaultBody);
 
         private void StartCaretBlink(int configMs)
         {

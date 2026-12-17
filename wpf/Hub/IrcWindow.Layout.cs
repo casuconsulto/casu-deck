@@ -114,6 +114,8 @@ namespace LaplayaWpf.Windows
                 : Brushes.Transparent;
             convRow.TextWeight = row.IsHeader
                 ? FontWeights.Bold : FontWeights.Normal;
+            convRow.TextFont = row.IsHeader
+                ? EmphasisFont() : MonoFont();
             convRow.RowMargin = new Thickness(
                 row.Kind == IrcLayoutRowKind.Entry &&
                 row.ContainerKey != "pinned:" + row.Tree

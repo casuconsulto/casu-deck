@@ -311,8 +311,9 @@ namespace LaplayaWpf.Windows
             if (decorations.Count > 0)
                 inline.TextDecorations = decorations;
             if (seg.Mono)
-                inline.FontFamily = new FontFamily(
-                    "Consolas, Cascadia Mono, monospace");
+                inline.FontFamily =
+                    (FontFamily)Application.Current
+                        .FindResource("FontMono");
             tb.Inlines.Add(inline);
         }
     }

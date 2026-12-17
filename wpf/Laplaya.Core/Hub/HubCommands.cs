@@ -36,6 +36,12 @@ namespace Laplaya.Core.Hub
             C("options", "settings / options",
                 "auth, anchors, keybinds, updates", "options",
                 "config preferences"),
+            C("fonts", "fonts",
+                "body/emphasis font selector: bundled + " +
+                "system monospace, live preview",
+                "fonts",
+                "font typeface shuretechmono bigblueterm " +
+                "monospace selector"),
             C("logs", "logs",
                 "daemon + wpf merged live tail", "logs",
                 "debug tail"),

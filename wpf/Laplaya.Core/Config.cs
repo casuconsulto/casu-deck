@@ -98,15 +98,22 @@ namespace Laplaya.Core
         // tacitus view is not switchable (oz dec 16
         // 21:54 cst).
         public bool BouncerNotifyTacitus { get; set; }
+        // deck fonts (oz dec 16 23:03 cst): [ui] font /
+        // font_emphasis fallback chains; defaults are the
+        // bundled shuretechmono (body, whole deck + la.irc)
+        // and bigblueterm (bold/emphasis). env
+        // LAPLAYA_FONT / LAPLAYA_FONT_EMPHASIS win.
+        public string UiFont { get; set; } =
+            Hub.DeckFonts.DefaultBody;
+        public string UiFontEmphasis { get; set; } =
+            Hub.DeckFonts.DefaultEmphasis;
         // la.irc terminal composer (oz dec 16 22:51 cst):
-        // prompt glyph, font fallback chain (bundled
-        // Share Tech Mono first in the shell, OFL),
-        // history depth; caret style/blink are [ui]
-        // because the prompt window will share them.
+        // prompt glyph, font fallback chain (defaults to
+        // [ui] font), history depth; caret style/blink
+        // are [ui] because the prompt window shares them.
         public string ComposerPrompt { get; set; } = "❯ ";
         public string ComposerFont { get; set; } =
-            "Share Tech Mono, Cascadia Mono, Consolas, " +
-            "monospace";
+            Hub.DeckFonts.DefaultBody;
         public int ComposerHistoryMax { get; set; } = 500;
         // enter sends, shift+enter newline; the send
         // button is opt-in (oz dec 16 23:06 cst: tiny
@@ -496,10 +503,18 @@ namespace Laplaya.Core
                 "LAPLAYA_BOUNCER_COMPOSER_PROMPT", "bouncer",
                 "composer_prompt");
             if (promptRaw != "") cfg.ComposerPrompt = promptRaw;
+            var uiFontRaw = Raw("LAPLAYA_FONT", "ui",
+                "font");
+            if (uiFontRaw != "") cfg.UiFont = uiFontRaw;
+            var uiEmphRaw = Raw("LAPLAYA_FONT_EMPHASIS",
+                "ui", "font_emphasis");
+            if (uiEmphRaw != "")
+                cfg.UiFontEmphasis = uiEmphRaw;
             var fontRaw = Raw(
                 "LAPLAYA_BOUNCER_COMPOSER_FONT", "bouncer",
                 "composer_font");
-            if (fontRaw != "") cfg.ComposerFont = fontRaw;
+            cfg.ComposerFont = fontRaw != ""
+                ? fontRaw : cfg.UiFont;
             cfg.ComposerHistoryMax = IntKnob("",
                 "bouncer", "composer_history_max", 500,
                 1, 100000);

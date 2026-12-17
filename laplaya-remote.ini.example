@@ -78,6 +78,15 @@
 ;                       >0 overrides the rate
 ; caret_gap_px=2      ; gap between last glyph and
 ;                       the caret block (0-24)
+; font=ShureTechMono Nerd Font Mono, Cascadia Mono, Consolas, monospace
+;                       ; body font fallback chain, whole
+;                       ; deck + la.irc (bundled, OFL).
+;                       ; env LAPLAYA_FONT; options >
+;                       ; fonts / palette hub.fonts picks
+; font_emphasis=BigBlueTerm437 Nerd Font Mono, ShureTechMono Nerd Font Mono, Consolas, monospace
+;                       ; headings/nicks/bold chain
+;                       ; (bundled, CC BY-SA 4.0).
+;                       ; env LAPLAYA_FONT_EMPHASIS
 ; (layout= and x=/y= are dead: ps1-era / written-never-read,
 ;  removed dec 16 2026. anchor is placement truth.)
 
@@ -276,9 +285,9 @@
 ; ansi_font_floor=8       ; ansi viewer font floor (then
 ;                         ; sideways scroll)
 ; composer_prompt=❯       ; terminal prompt glyph
-; composer_font=Share Tech Mono, Cascadia Mono, Consolas, monospace
-;                         ; fallback chain; Share Tech
-;                         ; Mono is bundled (OFL)
+; composer_font=ShureTechMono Nerd Font Mono, Cascadia Mono, Consolas, monospace
+;                         ; fallback chain; blank/unset
+;                         ; follows [ui] font
 ; composer_history_max=500 ; readline history depth
 ;                         ; (session only, not persisted)
 ; show_send_button=false  ; enter sends, shift+enter

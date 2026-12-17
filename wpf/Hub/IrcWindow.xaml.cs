@@ -108,6 +108,9 @@ namespace LaplayaWpf.Windows
                 Brushes.Transparent;
             public FontWeight TextWeight { get; set; } =
                 FontWeights.Normal;
+            // headers wear the emphasis font (bigblueterm
+            // default), entries the body font
+            public FontFamily? TextFont { get; set; }
             public Brush RowBackground { get; set; } =
                 Brushes.Transparent;
             public Thickness RowMargin { get; set; }
@@ -1219,6 +1222,7 @@ namespace LaplayaWpf.Windows
                     {
                         Foreground =
                             NickBrushes[m.NickColorSlot],
+                        FontFamily = EmphasisFont(),
                         FontWeight = FontWeights.Bold,
                     });
                 if (isArt && !_ansiInline)
@@ -1575,6 +1579,8 @@ namespace LaplayaWpf.Windows
 
         private FontFamily MonoFont() =>
             (FontFamily)FindResource("FontMono");
+        private FontFamily EmphasisFont() =>
+            (FontFamily)FindResource("FontEmphasis");
 
         private void ScrollToBottomSoon()
         {

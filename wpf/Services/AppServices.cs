@@ -34,6 +34,10 @@ namespace LaplayaWpf.Services
         void SuspendHotkeys();
         Task ResumeHotkeysAsync();
         void ApplyAccent(string accentHex);
+        // live font swap ([ui] font / font_emphasis
+        // chains): DynamicResource surfaces repaint
+        void ApplyFonts(string bodyChain,
+            string emphasisChain);
         void RefreshFromConfig();
         // live command registry: code commands + manifest-
         // generated commands, swapped whole on hot reload

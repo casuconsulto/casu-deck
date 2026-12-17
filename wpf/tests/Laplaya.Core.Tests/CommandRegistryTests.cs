@@ -22,7 +22,7 @@ namespace Laplaya.Core.Tests
                 "next", "prev", "toggle", "stop", "shuffle",
                 "repeat", "mute", "volume-up", "volume-down",
                 "search", "queue", "library", "pond", "eq",
-                "options", "logs", "approve-top", "veto-top",
+                "options", "fonts", "logs", "approve-top", "veto-top",
                 "other-focus-top", "audit", "approvals", "bar", "cheatsheet",
                 "daemon", "kill", "palette", "prompt",
                 "irc", "pin-toggle",

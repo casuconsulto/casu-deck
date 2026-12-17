@@ -52,11 +52,14 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="casu-deck.ico" />
-    <!-- Share Tech Mono, SIL OFL 1.1 (Fonts/OFL-
-         ShareTechMono.txt): terminal composer font,
-         bundled so it renders uninstalled; config
-         [bouncer] composer_font is the fallback chain -->
-    <Resource Include="Fonts\ShareTechMono-Regular.ttf" />
+    <!-- deck fonts (oz dec 16 23:03 cst), bundled so
+         they render uninstalled: shuretechmono body
+         (SIL OFL 1.1, Fonts/OFL-ShureTechMono.txt),
+         bigblueterm emphasis (CC BY-SA 4.0,
+         Fonts/CC-BY-SA-BigBlueTerm.txt); [ui] font /
+         font_emphasis are the fallback chains -->
+    <Resource Include="Fonts\ShureTechMonoNerdFontMono-Regular.ttf" />
+    <Resource Include="Fonts\BigBlueTerm437NerdFontMono-Regular.ttf" />
     <EmbeddedResource Include="casu-deck.ico" LogicalName="casu-deck.ico" />
     <EmbeddedResource Include="laplaya.ico" LogicalName="laplaya.ico" />
     <!-- interface manifests ship beside the exe and hot-reload

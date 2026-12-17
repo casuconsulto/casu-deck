@@ -145,21 +145,21 @@
                                                    Cursor="SizeAll"
                                                    ToolTip="drag to reorder, pin, or add to a group"
                                                    Foreground="{StaticResource Muted}"
-                                                   FontFamily="{StaticResource FontMono}"
+                                                   FontFamily="{DynamicResource FontMono}"
                                                    FontSize="11"
                                                    VerticalAlignment="Center"
                                                    Margin="0,0,4,0" />
                                         <TextBlock Grid.Column="1"
                                                    Text="{Binding Text}" Cursor="IBeam"
                                                    Foreground="{Binding TextBrush}"
-                                                   FontFamily="{StaticResource FontMono}"
+                                                   FontFamily="{Binding TextFont}"
                                                    FontSize="12"
                                                    FontWeight="{Binding TextWeight}"
                                                    TextWrapping="Wrap" />
                                         <TextBlock Grid.Column="2"
                                                    Text="{Binding Badge}"
                                                    Foreground="{StaticResource Pink}"
-                                                   FontFamily="{StaticResource FontMono}"
+                                                   FontFamily="{DynamicResource FontMono}"
                                                    FontSize="11"
                                                    HorizontalAlignment="Right"
                                                    VerticalAlignment="Center"
@@ -370,7 +370,7 @@
                             </Grid>
                             <TextBlock x:Name="NotifyStatus"
                                        Foreground="{StaticResource Pink}"
-                                       FontFamily="{StaticResource FontMono}"
+                                       FontFamily="{DynamicResource FontMono}"
                                        FontSize="11.5"
                                        TextWrapping="Wrap" Margin="0,6,0,0" />
                         </StackPanel>
@@ -526,7 +526,7 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <TextBlock Text="{Binding}" Cursor="IBeam"
-                                           FontFamily="{StaticResource FontMono}"
+                                           FontFamily="{DynamicResource FontMono}"
                                            FontSize="11.5"
                                            TextWrapping="Wrap" />
                             </DataTemplate>
@@ -557,7 +557,7 @@
                                 Click="LoginBtn_Click" />
                         <TextBlock x:Name="LoginError"
                                    Foreground="{StaticResource Pink}"
-                                   FontFamily="{StaticResource FontMono}"
+                                   FontFamily="{DynamicResource FontMono}"
                                    FontSize="11.5"
                                    TextWrapping="Wrap" Margin="0,10,0,0" />
                     </StackPanel>

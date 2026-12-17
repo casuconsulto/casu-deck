@@ -148,6 +148,8 @@ namespace LaplayaWpf
             _appBar = new AppBarService(_services.Log);
             try { ApplyAccent(cfg.Accent); }
             catch (Exception ex) { _services.Log.Error("accent " + cfg.Accent, ex); }
+            try { ApplyFonts(cfg.UiFont, cfg.UiFontEmphasis); }
+            catch (Exception ex) { _services.Log.Error("fonts", ex); }
             RefreshFromConfig();
             // [state] volume initial (daemon snapshot wins
             // once it lands)
@@ -269,6 +271,7 @@ namespace LaplayaWpf
                 case "palette": TogglePalette(); break;
                 case "prompt": TogglePrompt(); break;
                 case "options": ShowOptions(); break;
+                case "fonts": ShowOptions(focusFonts: true); break;
                 case "logs": ShowLogs(); break;
                 case "audit": ToggleAudit(); break;
                 case "approvals": ToggleApprovalsQueue(); break;
@@ -537,6 +540,7 @@ namespace LaplayaWpf
                 case "palette": TogglePalette(); break;
                 case "prompt": TogglePrompt(); break;
                 case "options": ShowOptions(); break;
+                case "fonts": ShowOptions(focusFonts: true); break;
                 case "logs": ShowLogs(); break;
                 case "approve-top":
                     await AnswerTopCardAsync(Dialogue.DecisionYes);
@@ -1142,12 +1146,18 @@ namespace LaplayaWpf
         public void RefreshFromConfig()
         {
             var cfg = _services.Config;
+            ApplyFonts(cfg.UiFont, cfg.UiFontEmphasis);
             Windows.WindowPin.SetPinned(this,
                 cfg.AlwaysOnTop, persist: true);
             RebuildBarButtons();
             if (!IsMouseOver) ApplyIdleOpacity();
             else Opacity = 1.0;
         }
+
+        public void ApplyFonts(string bodyChain,
+            string emphasisChain) =>
+            Services.FontResources.Apply(bodyChain,
+                emphasisChain);
 
         public void ApplyAccent(string accentHex)
         {
@@ -1437,21 +1447,24 @@ namespace LaplayaWpf
             action(w);
         }
 
-        public void ShowOptions(bool focusAuth = false)
+        public void ShowOptions(bool focusAuth = false,
+            bool focusFonts = false)
         {
-            if (_options != null && _options.IsVisible && !focusAuth)
+            if (_options != null && _options.IsVisible &&
+                !focusAuth && !focusFonts)
             {
                 _options.Close(); // toggle closed
                 return;
             }
-            if (_options != null && focusAuth)
+            if (_options != null && (focusAuth || focusFonts))
             {
                 _options.Close();
                 _options = null;
             }
             if (_options == null)
             {
-                _options = new OptionsWindow(_services, this, focusAuth);
+                _options = new OptionsWindow(_services, this,
+                    focusAuth, focusFonts);
                 Windows.WindowPin.Attach(_options, _services.Ini, "options");
                 _options.Closed += (_, _) => _options = null;
             }

@@ -24,6 +24,7 @@ namespace LaplayaWpf.Windows
         private readonly AppServices _services;
         private readonly IAppHost _host;
         private readonly bool _focusAuth;
+        private readonly bool _focusFonts;
         private bool _loading = true;
         // bind rows are text displays, not textareas (oz
         // dec 16 2026): click a display to capture actual
@@ -46,13 +47,14 @@ namespace LaplayaWpf.Windows
         private string _captureOriginal = "";
         private DispatcherTimer? _captureTimer;
 
-        public OptionsWindow(AppServices services, IAppHost host, bool focusAuth = false)
+        public OptionsWindow(AppServices services, IAppHost host, bool focusAuth = false, bool focusFonts = false)
         {
             InitializeComponent();
             WindowDrag.Attach(this);
             _services = services;
             _host = host;
             _focusAuth = focusAuth;
+            _focusFonts = focusFonts;
             Header.MouseLeftButtonDown += (_, e) =>
             {
                 if (e.ButtonState == MouseButtonState.Pressed) DragMove();
@@ -139,10 +141,16 @@ namespace LaplayaWpf.Windows
                 UpdateAuthStatus(cfg);
                 RefreshHotkeyRows(cfg);
                 BuildBarButtonRows(cfg);
+                BuildFontSelectors(cfg);
             }
             finally { _loading = false; }
 
             if (_focusAuth) PasscodeBox.Focus();
+            if (_focusFonts)
+            {
+                FontsHeading.BringIntoView();
+                BodyFontCombo.Focus();
+            }
 
             // best-effort daemon-reported facts, off the ui thread
             _ = Task.Run(async () =>

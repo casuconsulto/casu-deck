@@ -655,7 +655,9 @@ window.addEventListener('message', function (e) {
         {
             var ft = new FormattedText(text, CultureInfo.InvariantCulture,
                 FlowDirection.LeftToRight,
-                new Typeface("Consolas"), 11,
+                new Typeface((FontFamily)FindResource("FontMono"),
+                    FontStyles.Normal, FontWeights.Normal,
+                    FontStretches.Normal), 11,
                 Brush("Muted", Color.FromRgb(0x8A, 0x8A, 0x94)),
                 VisualTreeHelper.GetDpi(this).PixelsPerDip);
             dc.DrawText(ft, new Point(r.X + 8, r.Y + 6));
@@ -805,7 +807,9 @@ window.addEventListener('message', function (e) {
             {
                 var ft = new FormattedText(name,
                     CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                    new Typeface("Consolas"), 12, muted,
+                    new Typeface((FontFamily)FindResource("FontMono"),
+                    FontStyles.Normal, FontWeights.Normal,
+                    FontStretches.Normal), 12, muted,
                     VisualTreeHelper.GetDpi(this).PixelsPerDip);
                 dc.DrawText(ft, new Point(x, y));
                 dc.DrawRectangle(panel, null,
@@ -814,7 +818,9 @@ window.addEventListener('message', function (e) {
                     barW * Math.Max(0, Math.Min(1, ratio)), 14));
                 var vt = new FormattedText(value,
                     CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                    new Typeface("Consolas"), 12, muted,
+                    new Typeface((FontFamily)FindResource("FontMono"),
+                    FontStyles.Normal, FontWeights.Normal,
+                    FontStretches.Normal), 12, muted,
                     VisualTreeHelper.GetDpi(this).PixelsPerDip);
                 dc.DrawText(vt, new Point(x + 118 + barW, y));
                 y += 30;
@@ -848,7 +854,9 @@ window.addEventListener('message', function (e) {
                 (_frame.Fading ? " · fading now" : "") +
                 (_frame.Title != "" ? " · " + _frame.Title : ""),
                 CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                new Typeface("Consolas"), 12, muted,
+                new Typeface((FontFamily)FindResource("FontMono"),
+                    FontStyles.Normal, FontWeights.Normal,
+                    FontStretches.Normal), 12, muted,
                 VisualTreeHelper.GetDpi(this).PixelsPerDip);
             dc.DrawText(info, new Point(x, y + 8));
         }
