@@ -67,12 +67,20 @@ jobs:
             -o dist-wpf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe casu-deck.exe }
-          # rename transition (oz dec 16 22:38 cst): ship an
-          # identical laplaya-wpf.exe alias -- pre-rename
-          # updaters hardcode that staged-exe name, and old
-          # shortcuts keep working (alias forwards to
-          # casu-deck.exe on launch). retire explicitly later.
-          Copy-Item dist-wpf/casu-deck.exe dist-wpf/laplaya-wpf.exe
+          # rename transition (oz dec 16 22:38 cst): ship a
+          # laplaya-wpf.exe alias -- pre-rename updaters
+          # hardcode that staged-exe name, old shortcuts
+          # keep working. NOT an identical copy: that
+          # doubled the zip to 144mb and builds 114/115
+          # downloads died mid-body twice identically.
+          # tiny go forwarder stub execs casu-deck.exe
+          # beside it with same args (incl --apply-update).
+          Push-Location go
+          $env:CGO_ENABLED = "0"; $env:GOOS = "windows"; $env:GOARCH = "amd64"
+          go build -trimpath -ldflags "-s -w" -o ../dist-wpf/laplaya-wpf.exe ./cmd/alias
+          $aliasExit = $LASTEXITCODE
+          Pop-Location
+          if ($aliasExit -ne 0) { exit $aliasExit }
           Get-ChildItem dist-wpf
       - name: bundle go daemon beside wpf client
         shell: pwsh
@@ -95,7 +103,7 @@ jobs:
       # stable source for the in-app one-click updater: a
       # rolling prerelease tagged `edge`, replaced every main
       # build. assets: casu-deck.zip (+ laplaya-wpf.zip
-      # alias, identical) + version.json (build,
+      # alias stub) + version.json (build,
       # sha, zip url, zip sha256 the updater verifies).
       - name: publish rolling edge release (self-update source)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -108,14 +116,15 @@ jobs:
           # packaging test: upgrade path from a laplaya-wpf
           # install -- old updater needs laplaya-wpf.exe in
           # the zip, new identity casu-deck.exe beside it,
-          # alias identical, daemon + ini example present.
+          # alias is the tiny forwarder stub (never a second
+          # full shell copy: zip size regression guard),
+          # daemon + ini example present.
           foreach ($f in 'casu-deck.exe','laplaya-wpf.exe','laplaya.exe','laplaya-remote.ini.example') {
             if (-not (Test-Path "dist-wpf/$f")) { throw "package missing $f" }
           }
-          $hNew = (Get-FileHash dist-wpf/casu-deck.exe).Hash
-          $hOld = (Get-FileHash dist-wpf/laplaya-wpf.exe).Hash
-          if ($hNew -ne $hOld) { throw "alias exe differs from casu-deck.exe" }
-          Write-Host "packaging ok: casu-deck.exe + identical laplaya-wpf.exe alias"
+          $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
+          if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
+          Write-Host "packaging ok: casu-deck.exe + laplaya-wpf.exe forwarder stub ($aliasSize bytes)"
           Compress-Archive -Path dist-wpf/* -DestinationPath casu-deck.zip -Force
           Copy-Item casu-deck.zip laplaya-wpf.zip
           $hash = (Get-FileHash casu-deck.zip -Algorithm SHA256).Hash.ToLower()
@@ -125,6 +134,7 @@ jobs:
             sha = $sha7
             zip_url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/edge/casu-deck.zip"
             zip_sha256 = $hash
+            zip_size = (Get-Item casu-deck.zip).Length
             published_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
           }
           $version | ConvertTo-Json | Set-Content version.json -Encoding utf8
@@ -134,3 +144,14 @@ jobs:
             --prerelease `
             --title "casu-deck edge build $build ($sha7)" `
             --notes "rolling build for the in-app one-click updater (options > updates, or tray > check for updates). manual install: unzip, run casu-deck.exe beside laplaya.exe (laplaya-wpf.exe alias included for the rename transition); keep your laplaya-remote.ini."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # publish verification: uploaded asset size+digest
+          # must match local zip before anyone is told to
+          # update (builds 114/115 truncated downloads).
+          $localSize = (Get-Item casu-deck.zip).Length
+          $assets = gh release view edge --json assets | ConvertFrom-Json
+          $asset = $assets.assets | Where-Object { $_.name -eq 'casu-deck.zip' }
+          if (-not $asset) { throw "edge release missing casu-deck.zip asset" }
+          if ($asset.size -ne $localSize) { throw "published asset size $($asset.size) != local $localSize" }
+          if ($asset.digest -ne "sha256:$hash") { throw "published asset digest $($asset.digest) != sha256:$hash" }
+          Write-Host "publish verified: casu-deck.zip $localSize bytes sha256:$hash"

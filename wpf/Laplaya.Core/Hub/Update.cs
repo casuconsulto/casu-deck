@@ -12,8 +12,8 @@ namespace Laplaya.Core
     // Services/UpdateService.cs.
     // app identity (oz dec 16 22:38 cst): the wpf shell is
     // casu-deck; laplaya-wpf is the legacy exe name kept as
-    // a transition alias (identical binary in the zip, old
-    // updater hardcodes it; launched alias forwards to
+    // a transition alias (tiny forwarder stub in the zip,
+    // old updater hardcodes it; stub execs casu-deck.exe
     // casu-deck.exe). la.playa remains the player module.
     public static class AppIdentity
     {
@@ -43,6 +43,11 @@ namespace Laplaya.Core
         public string Sha { get; set; } = "";
         public string ZipUrl { get; set; } = "";
         public string ZipSha256 { get; set; } = "";
+        // expected zip bytes (0 = unknown, older version.json);
+        // lets the downloader resume/verify size honestly
+        // instead of trusting a truncated body (builds
+        // 114/115 died mid-download twice identically).
+        public long ZipSize { get; set; }
         public string PublishedAt { get; set; } = "";
 
         public static UpdateInfo? Parse(string json)
@@ -60,6 +65,13 @@ namespace Laplaya.Core
                     try { build = b.GetValue<int>(); }
                     catch { int.TryParse(b.ToString(), out build); }
                 }
+                long zipSize = 0;
+                var zs = node["zip_size"];
+                if (zs != null)
+                {
+                    try { zipSize = zs.GetValue<long>(); }
+                    catch { long.TryParse(zs.ToString(), out zipSize); }
+                }
                 var info = new UpdateInfo
                 {
                     Build = build,
@@ -67,6 +79,7 @@ namespace Laplaya.Core
                     Sha = S("sha"),
                     ZipUrl = S("zip_url"),
                     ZipSha256 = S("zip_sha256").Trim().ToLowerInvariant(),
+                    ZipSize = zipSize > 0 ? zipSize : 0,
                     PublishedAt = S("published_at"),
                 };
                 if (info.Build <= 0 || info.ZipUrl == "") return null;
@@ -102,6 +115,26 @@ namespace Laplaya.Core
 
         public static bool IsNewer(int currentBuild, UpdateInfo? info) =>
             info != null && info.Build > currentBuild;
+
+        // resumable download verdicts (builds 114/115: body
+        // ended prematurely at the same byte twice; a fresh
+        // restart-from-zero just dies at the same place, a
+        // Range resume walks past it).
+        public const int DownloadAttempts = 8;
+
+        // complete only when expected size known and reached;
+        // unknown size completes on clean stream end (sha256
+        // still gates).
+        public static bool DownloadComplete(long done, long expected) =>
+            expected > 0 && done >= expected;
+
+        // retry while attempts remain and bytes are missing;
+        // no progress across a whole attempt still retries
+        // (transient reset), attempts bound the loop.
+        public static bool ShouldResume(int attempt, long done,
+            long expected) =>
+            attempt < DownloadAttempts &&
+            !DownloadComplete(done, expected);
 
         public static bool Sha256Matches(string expectedHex, string actualHex) =>
             expectedHex != "" &&

@@ -20,6 +20,29 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void ParsesZipSizeAndResumeVerdicts()
+        {
+            var info = UpdateInfo.Parse(
+                "{\"build\":117,\"zip_url\":\"https://x/y.zip\"," +
+                "\"zip_size\":144293551}");
+            Assert.Equal(144293551, info!.ZipSize);
+            var old = UpdateInfo.Parse(
+                "{\"build\":117,\"zip_url\":\"https://x/y.zip\"}");
+            Assert.Equal(0, old!.ZipSize);
+            // builds 114/115 truncation: 123316122 short
+            Assert.False(UpdateMath.DownloadComplete(
+                20977429, 144293551));
+            Assert.True(UpdateMath.ShouldResume(
+                1, 20977429, 144293551));
+            Assert.True(UpdateMath.DownloadComplete(
+                144293551, 144293551));
+            Assert.False(UpdateMath.ShouldResume(
+                1, 144293551, 144293551));
+            Assert.False(UpdateMath.ShouldResume(
+                UpdateMath.DownloadAttempts, 1, 144293551));
+        }
+
+        [Fact]
         public void RejectsGarbageVersionJson()
         {
             Assert.Null(UpdateInfo.Parse("nope"));

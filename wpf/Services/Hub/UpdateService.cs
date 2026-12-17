@@ -17,8 +17,8 @@ namespace LaplayaWpf.Services
     //   apply  -> download zip, verify sha256, extract to temp
     //             staging, stop daemon gracefully, launch the
     //             STAGED casu-deck.exe --apply-update, quit.
-    //             (pre-rename updaters launch the identical
-    //             laplaya-wpf.exe alias shipped in the zip;
+    //             (pre-rename updaters launch the
+    //             laplaya-wpf.exe forwarder stub in the zip;
     //             this code runs either way and relaunches
     //             casu-deck.exe.)
     //   staged -> waits for old ui pid to exit, backs up the
@@ -122,30 +122,93 @@ namespace LaplayaWpf.Services
                 var zipPath = Path.Combine(staging, "casu-deck.zip");
 
                 progress("downloading " + info.Describe() + "…");
-                using (var resp = await Http.GetAsync(info.ZipUrl,
-                           HttpCompletionOption.ResponseHeadersRead)
-                           .ConfigureAwait(false))
+                // resumable: builds 114/115 died mid-body at
+                // the identical byte twice ("response ended
+                // prematurely, N additional bytes expected").
+                // keep partial bytes, Range-resume past the
+                // truncation point, verify final size against
+                // version.json zip_size (or content-length)
+                // before sha256. honest byte counts on failure.
+                long expected = info.ZipSize;
+                long done = 0;
+                string lastError = "";
+                for (int attempt = 1;
+                     attempt <= UpdateMath.DownloadAttempts; attempt++)
                 {
-                    resp.EnsureSuccessStatusCode();
-                    long total = resp.Content.Headers.ContentLength ?? -1;
-                    await using var src = await resp.Content
-                        .ReadAsStreamAsync().ConfigureAwait(false);
-                    await using var dst = File.Create(zipPath);
-                    var buf = new byte[81920];
-                    long done = 0;
-                    int n;
-                    while ((n = await src.ReadAsync(buf).ConfigureAwait(false)) > 0)
+                    try
                     {
-                        await dst.WriteAsync(buf.AsMemory(0, n))
+                        using var req = new HttpRequestMessage(
+                            HttpMethod.Get, info.ZipUrl);
+                        if (done > 0)
+                            req.Headers.Range =
+                                new System.Net.Http.Headers
+                                    .RangeHeaderValue(done, null);
+                        using var resp = await Http.SendAsync(req,
+                            HttpCompletionOption.ResponseHeadersRead)
                             .ConfigureAwait(false);
-                        done += n;
-                        if (total > 0)
-                            progress("downloading… " +
-                                (done * 100 / total) + "% (" +
-                                done / 1048576 + "/" + total / 1048576 +
-                                " mb)");
+                        if (resp.StatusCode ==
+                            System.Net.HttpStatusCode
+                                .RequestedRangeNotSatisfiable &&
+                            UpdateMath.DownloadComplete(done, expected))
+                            break;
+                        resp.EnsureSuccessStatusCode();
+                        bool resumed = done > 0 &&
+                            resp.StatusCode ==
+                            System.Net.HttpStatusCode.PartialContent;
+                        if (!resumed) done = 0; // server ignored Range
+                        long len = resp.Content.Headers
+                            .ContentLength ?? -1;
+                        if (expected <= 0 && len > 0)
+                            expected = done + len;
+                        await using var src = await resp.Content
+                            .ReadAsStreamAsync().ConfigureAwait(false);
+                        await using var dst = new FileStream(zipPath,
+                            resumed ? FileMode.Append : FileMode.Create,
+                            FileAccess.Write, FileShare.None);
+                        var buf = new byte[81920];
+                        int n;
+                        while ((n = await src.ReadAsync(buf)
+                                   .ConfigureAwait(false)) > 0)
+                        {
+                            await dst.WriteAsync(buf.AsMemory(0, n))
+                                .ConfigureAwait(false);
+                            done += n;
+                            if (expected > 0)
+                                progress("downloading… " +
+                                    (done * 100 / expected) + "% (" +
+                                    done / 1048576 + "/" +
+                                    expected / 1048576 + " mb)");
+                        }
+                        if (expected <= 0 ||
+                            UpdateMath.DownloadComplete(done, expected))
+                            break;
+                        lastError = "body ended at " + done + " of " +
+                            expected + " bytes";
                     }
+                    catch (Exception ex) when (
+                        ex is HttpRequestException ||
+                        ex is IOException ||
+                        ex is TaskCanceledException)
+                    {
+                        lastError = ex.Message;
+                    }
+                    if (!UpdateMath.ShouldResume(attempt, done, expected))
+                        break;
+                    _log.Write("update download attempt " + attempt +
+                        " stopped at " + done + "/" +
+                        (expected > 0 ? expected.ToString() : "?") +
+                        " bytes (" + lastError + "); resuming");
+                    progress("download interrupted at " +
+                        done / 1048576 + " mb; resuming…");
+                    await Task.Delay(1000 * attempt)
+                        .ConfigureAwait(false);
                 }
+                if (expected > 0 && done != expected)
+                    return "download incomplete: got " + done +
+                           " of " + expected + " bytes after " +
+                           UpdateMath.DownloadAttempts +
+                           " attempts (" + lastError +
+                           "); nothing changed, try again";
 
                 progress("verifying sha256…");
                 string actual;
