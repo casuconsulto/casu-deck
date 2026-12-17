@@ -304,6 +304,12 @@ namespace Laplaya.Core.Tests
             Assert.Equal("ctrl+alt+n", cfg.KeybindOverrides["next"]);
             Assert.EndsWith("cache", cfg.CacheDir);
 
+            Assert.False(cfg.ShowDebug);
+            var cfgDbg = ConfigResolver.Resolve(
+                IniDocument.Parse("[ui]\nshow_debug=true\n"),
+                "/base", _ => null);
+            Assert.True(cfgDbg.ShowDebug);
+
             // env wins over ini
             var cfg2 = ConfigResolver.Resolve(ini, "/base",
                 name => name == "LAPLAYA_CONTROL_PORT" ? "9999" : null);
@@ -324,6 +330,9 @@ namespace Laplaya.Core.Tests
             // small terminal-like (oz dec 16 23:06 cst)
             Assert.False(cfg.ComposerShowSendButton);
             Assert.Equal(2, cfg.CaretGapPx);
+            // debug info hidden unless requested
+            // (oz dec 16 23:37 cst)
+            Assert.False(cfg.ShowDebug);
         }
     }
 }

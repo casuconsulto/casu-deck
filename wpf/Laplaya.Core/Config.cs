@@ -137,6 +137,11 @@ namespace Laplaya.Core
             Hub.EditorMode.Readline;
         public bool VimNormalEnterSends { get; set; } = true;
         public bool SelectAllDoubleCtrlA { get; set; } = true;
+        // [ui] show_debug (oz dec 16 23:37 cst): daemon/
+        // debug info in options is hidden unless
+        // requested -- toggle in options or palette
+        // hub.debug. default false.
+        public bool ShowDebug { get; set; }
         public int BouncerMaxMessages { get; set; } = 1000;
         public double UploadImageCapMb { get; set; } = 10;
         public double UploadMediaCapMb { get; set; } = 50;
@@ -566,6 +571,9 @@ namespace Laplaya.Core
             cfg.SelectAllDoubleCtrlA = BoolKnob(
                 "LAPLAYA_SELECT_ALL_DOUBLE_CTRL_A", "ui",
                 "select_all_double_ctrl_a", true);
+            cfg.ShowDebug = BoolKnob(
+                "LAPLAYA_SHOW_DEBUG", "ui",
+                "show_debug", false);
             cfg.BouncerMaxMessages = IntKnob("", "bouncer",
                 "max_messages", 1000, 10, 100000);
             cfg.UploadImageCapMb = DoubleKnob("", "bouncer",

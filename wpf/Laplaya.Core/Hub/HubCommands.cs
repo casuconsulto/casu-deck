@@ -42,6 +42,11 @@ namespace Laplaya.Core.Hub
                 "fonts",
                 "font typeface shuretechmono bigblueterm " +
                 "monospace selector"),
+            C("debug", "debug info",
+                "options daemon/debug section, expanded " +
+                "(hidden by default, [ui] show_debug)",
+                "debug",
+                "daemon status diagnostics debug"),
             C("logs", "logs",
                 "daemon + wpf merged live tail", "logs",
                 "debug tail"),

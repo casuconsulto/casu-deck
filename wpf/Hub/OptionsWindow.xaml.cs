@@ -25,6 +25,8 @@ namespace LaplayaWpf.Windows
         private readonly IAppHost _host;
         private readonly bool _focusAuth;
         private readonly bool _focusFonts;
+        private readonly bool _focusDebug;
+        private bool _debugLoaded;
         private bool _loading = true;
         // bind rows are text displays, not textareas (oz
         // dec 16 2026): click a display to capture actual
@@ -47,7 +49,7 @@ namespace LaplayaWpf.Windows
         private string _captureOriginal = "";
         private DispatcherTimer? _captureTimer;
 
-        public OptionsWindow(AppServices services, IAppHost host, bool focusAuth = false, bool focusFonts = false)
+        public OptionsWindow(AppServices services, IAppHost host, bool focusAuth = false, bool focusFonts = false, bool focusDebug = false)
         {
             InitializeComponent();
             WindowDrag.Attach(this);
@@ -55,6 +57,7 @@ namespace LaplayaWpf.Windows
             _host = host;
             _focusAuth = focusAuth;
             _focusFonts = focusFonts;
+            _focusDebug = focusDebug;
             Header.MouseLeftButtonDown += (_, e) =>
             {
                 if (e.ButtonState == MouseButtonState.Pressed) DragMove();
@@ -142,6 +145,12 @@ namespace LaplayaWpf.Windows
                 RefreshHotkeyRows(cfg);
                 BuildBarButtonRows(cfg);
                 BuildFontSelectors(cfg);
+                // debug hidden unless requested (oz dec
+                // 16 23:37 cst); palette hub.debug opens
+                // expanded for this visit only
+                ShowDebugCheck.IsChecked =
+                    cfg.ShowDebug || _focusDebug;
+                ApplyDebugVisibility();
             }
             finally { _loading = false; }
 
@@ -151,8 +160,39 @@ namespace LaplayaWpf.Windows
                 FontsHeading.BringIntoView();
                 BodyFontCombo.Focus();
             }
+            if (_focusDebug) DebugHeading.BringIntoView();
+            if (ShowDebugCheck.IsChecked == true)
+                LoadDebugInfo();
+        }
 
-            // best-effort daemon-reported facts, off the ui thread
+        private void ApplyDebugVisibility() =>
+            DebugPanel.Visibility =
+                ShowDebugCheck.IsChecked == true
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
+        private async void ShowDebugCheck_Changed(
+            object sender, RoutedEventArgs e)
+        {
+            ApplyDebugVisibility();
+            if (_loading) return;
+            if (ShowDebugCheck.IsChecked == true)
+                LoadDebugInfo();
+            await Guard(async () =>
+            {
+                await _services.Ini.SetAsync("ui",
+                    "show_debug",
+                    ShowDebugCheck.IsChecked == true
+                        ? "true" : null);
+            });
+        }
+
+        // daemon-reported facts, fetched only when the
+        // debug section is actually shown
+        private void LoadDebugInfo()
+        {
+            if (_debugLoaded) return;
+            _debugLoaded = true;
             _ = Task.Run(async () =>
             {
                 var (code, stdout, _) = await _services.Daemon

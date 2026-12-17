@@ -55,6 +55,10 @@
 ;                                  ; env LAPLAYA_TOKEN
 
 [ui]
+; show_debug=false    ; daemon/debug section in options
+;                       hidden unless requested (toggle
+;                       in options, palette hub.debug).
+;                       env LAPLAYA_SHOW_DEBUG
 ; accent=#7cfc9a      ; ui accent color
 ; anchor=bottom-right ; corners + edge-centers, flush to the
 ;                       work-area edges; alt-drag snaps.

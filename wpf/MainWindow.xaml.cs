@@ -272,6 +272,7 @@ namespace LaplayaWpf
                 case "prompt": TogglePrompt(); break;
                 case "options": ShowOptions(); break;
                 case "fonts": ShowOptions(focusFonts: true); break;
+                case "debug": ShowOptions(focusDebug: true); break;
                 case "logs": ShowLogs(); break;
                 case "audit": ToggleAudit(); break;
                 case "approvals": ToggleApprovalsQueue(); break;
@@ -541,6 +542,7 @@ namespace LaplayaWpf
                 case "prompt": TogglePrompt(); break;
                 case "options": ShowOptions(); break;
                 case "fonts": ShowOptions(focusFonts: true); break;
+                case "debug": ShowOptions(focusDebug: true); break;
                 case "logs": ShowLogs(); break;
                 case "approve-top":
                     await AnswerTopCardAsync(Dialogue.DecisionYes);
@@ -1449,15 +1451,16 @@ namespace LaplayaWpf
         }
 
         public void ShowOptions(bool focusAuth = false,
-            bool focusFonts = false)
+            bool focusFonts = false,
+            bool focusDebug = false)
         {
             if (_options != null && _options.IsVisible &&
-                !focusAuth && !focusFonts)
+                !focusAuth && !focusFonts && !focusDebug)
             {
                 _options.Close(); // toggle closed
                 return;
             }
-            if (_options != null && (focusAuth || focusFonts))
+            if (_options != null && (focusAuth || focusFonts || focusDebug))
             {
                 _options.Close();
                 _options = null;
@@ -1465,7 +1468,7 @@ namespace LaplayaWpf
             if (_options == null)
             {
                 _options = new OptionsWindow(_services, this,
-                    focusAuth, focusFonts);
+                    focusAuth, focusFonts, focusDebug);
                 Windows.WindowPin.Attach(_options, _services.Ini, "options");
                 _options.Closed += (_, _) => _options = null;
             }
