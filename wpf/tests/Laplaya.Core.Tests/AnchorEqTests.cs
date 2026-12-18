@@ -92,11 +92,12 @@ namespace Laplaya.Core.Tests
             Assert.Equal(88, strip.Width);
             Assert.Equal(1040, strip.Height); // full work height
 
-            // appbar flag on a horizontal anchor stays horizontal;
-            // enabling appbar from there lands on the right edge
-            var notStrip = AnchorMath.BarSize("bottom-center", Work,
+            // bottom-center appbar = horizontal full-width
+            // strip (oz dec 18); corners land on right edge
+            var hStrip = AnchorMath.BarSize("bottom-center", Work,
                 appbar: true);
-            Assert.Equal(74, notStrip.Height);
+            Assert.Equal(88, hStrip.Height);
+            Assert.Equal(Work.Width, hStrip.Width);
             Assert.Equal("right-center",
                 AnchorMath.AppbarAnchor("bottom-right"));
             Assert.Equal("left-center",
