@@ -114,11 +114,12 @@
                           Style="{StaticResource ToggleChip}" Click="RepeatToggle_Click" />
                 <!-- la.cast chip (docs/la-cast.md): label
                      text is the state, never color alone;
-                     hidden until a cast command has
-                     reached a tv. click opens the remote. -->
-                <Button x:Name="CastChip" Content="tv: idle"
-                        Margin="5,0,0,0" Visibility="Collapsed"
-                        ToolTip="la.cast tv state; click for the remote"
+                     always visible so la.cast is
+                     discoverable before first cast (oz
+                     dec 18). click opens the remote. -->
+                <Button x:Name="CastChip" Content="tv: cast"
+                        Margin="5,0,0,0"
+                        ToolTip="la.cast -- click for the tv remote / youtube / channels"
                         Style="{StaticResource ChipButton}"
                         Click="CastChip_Click" />
             </StackPanel>

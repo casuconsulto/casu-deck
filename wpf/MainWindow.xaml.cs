@@ -450,13 +450,19 @@ namespace LaplayaWpf
                             .PrevTooltip(s.Mode);
                     NextBtn.IsEnabled = !(s.Station?.Switching ?? false);
                     PrevBtn.IsEnabled = NextBtn.IsEnabled;
-                    // la.cast chip: shown once a cast
-                    // command has reached a tv (or failed
-                    // trying); label text is the state.
-                    CastChip.Visibility = s.CastKnown
-                        ? Visibility.Visible
-                        : Visibility.Collapsed;
-                    if (s.CastKnown)
+                    // la.cast chip: always visible so the
+                    // interface is discoverable before the
+                    // first cast (oz dec 18: "does it have
+                    // an interface?"); label is the state.
+                    CastChip.Visibility = Visibility.Visible;
+                    if (!s.CastKnown)
+                    {
+                        CastChip.Content = "tv: cast";
+                        CastChip.ToolTip =
+                            "la.cast -- click for the tv " +
+                            "remote / youtube / channels";
+                    }
+                    else
                     {
                         CastChip.Content = "tv: " +
                             (s.CastLabel == ""
@@ -1741,7 +1747,7 @@ namespace LaplayaWpf
                 Dispatcher.InvokeAsync(() => ShowError(message));
                 return;
             }
-            _flashText = message;
+            _flashText = Laplaya.Core.Hub.ToastText.ForFlash(message);
             _flashIsError = true;
             _flashUntil = DateTime.Now.AddSeconds(8);
             UpdateSubtitle();
@@ -1755,7 +1761,7 @@ namespace LaplayaWpf
                 Dispatcher.InvokeAsync(() => ShowInfo(message));
                 return;
             }
-            _flashText = message;
+            _flashText = Laplaya.Core.Hub.ToastText.ForFlash(message);
             _flashIsError = false;
             _flashUntil = DateTime.Now.AddSeconds(5);
             UpdateSubtitle();
@@ -1873,12 +1879,17 @@ namespace LaplayaWpf
             else ShowError("daemon stop failed");
         }
 
-        private async Task DaemonStatusAsync()
+        // daemon status is a structured viewer, never a
+        // notification (oz dec 18 13:04 cst: raw json wall
+        // toast, audit_tail and all). options debug
+        // section renders the JsonView tree + search +
+        // copy; nothing pops up as a toast/balloon/flash.
+        private Task DaemonStatusAsync()
         {
-            var text = await _services.Daemon.StatusTextAsync();
-            _services.Log.Write("daemon status: " + text.Replace("\n", " | "));
-            ShowInfo(text.Replace("\n", " · "));
-            _tray?.ShowBalloon("la.playa daemon", text);
+            _services.Log.Write(
+                "daemon status: opening structured viewer");
+            ShowOptions(focusDebug: true);
+            return Task.CompletedTask;
         }
 
         // ---- menu / buttons ----

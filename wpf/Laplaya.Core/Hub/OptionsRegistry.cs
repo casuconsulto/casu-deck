@@ -288,7 +288,7 @@ namespace Laplaya.Core.Hub
             T("bar", "buttons", "bar buttons", "bar",
                 "hub.approvals,player.search," +
                 "player.library,player.queue,player.eq," +
-                "hub.options,hub.bar", Live,
+                "cast.remote,hub.options,hub.bar", Live,
                 "action-cluster buttons as csv of registry " +
                 "command ids, in order; any command " +
                 "eligible, unknown ids ignored + logged. " +

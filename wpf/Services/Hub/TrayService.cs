@@ -242,6 +242,11 @@ namespace LaplayaWpf.Services
         {
             try
             {
+                // notifications are nudges, never documents
+                // (oz dec 18 json-wall toast): cap/summarize
+                // every toast body at this one sink.
+                text = Laplaya.Core.Hub.ToastText
+                    .ForToast(text);
                 var cfg = _config();
                 _toastRouter.SetCap(cfg.ToastStackMax);
                 var toastKind = Laplaya.Core.Hub

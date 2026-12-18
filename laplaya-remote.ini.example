@@ -110,7 +110,7 @@
 ;  removed dec 16 2026. anchor is placement truth.)
 
 [bar]
-; buttons=hub.approvals,player.search,player.library,player.queue,player.eq,hub.options,hub.bar
+; buttons=hub.approvals,player.search,player.library,player.queue,player.eq,cast.remote,hub.options,hub.bar
 ;                       action-cluster buttons as csv of
 ;                       registry command ids, in order; any
 ;                       command eligible, unknown ids ignored

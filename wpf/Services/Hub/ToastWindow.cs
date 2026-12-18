@@ -62,6 +62,7 @@ namespace LaplayaWpf.Services
             DurationSecs = durationSecs;
             Title = "casu-deck notification";
             Width = 380;
+            MaxHeight = 240;
             SizeToContent = SizeToContent.Height;
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
@@ -85,6 +86,9 @@ namespace LaplayaWpf.Services
             {
                 Text = text,
                 TextWrapping = TextWrapping.Wrap,
+                TextTrimming =
+                    TextTrimming.CharacterEllipsis,
+                MaxHeight = 170,
                 FontSize = 12,
                 Margin = new Thickness(0, 4, 0, 0),
             };

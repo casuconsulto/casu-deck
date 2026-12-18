@@ -19,6 +19,8 @@ namespace Laplaya.Core.Tests
             var cfg = Resolve("");
             Assert.Equal(BarButtons.Defaults, cfg.BarButtonIds);
             Assert.Contains("hub.approvals", cfg.BarButtonIds);
+            // la.cast discoverable by default (oz dec 18)
+            Assert.Contains("cast.remote", cfg.BarButtonIds);
         }
 
         [Fact]
@@ -59,6 +61,8 @@ namespace Laplaya.Core.Tests
                 new CommandDef { Id = "hub.approvals" }));
             Assert.Equal("find", BarButtons.Label(
                 new CommandDef { Id = "player.search" }));
+            Assert.Equal("tv", BarButtons.Label(
+                new CommandDef { Id = "cast.remote" }));
             Assert.Equal("spectrum", BarButtons.Label(
                 new CommandDef { Id = "player.viz-spectrum" }));
         }
