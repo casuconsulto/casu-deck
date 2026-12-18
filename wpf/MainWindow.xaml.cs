@@ -1592,6 +1592,8 @@ namespace LaplayaWpf
                 _ircWindow.ToastSink = (title, text, click) =>
                     _tray?.ShowClickableBalloon(title, text,
                         click, route: "irc", kind: "irc");
+                _ircWindow.PanelOpened = () =>
+                    _tray?.DismissIrcNotifications();
             }
             return _ircWindow;
         }

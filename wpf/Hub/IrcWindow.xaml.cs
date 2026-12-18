@@ -103,6 +103,10 @@ namespace LaplayaWpf.Windows
             _coalesceTimer;
         public Action<string, string, Action>? ToastSink
         { get; set; }
+        // fired on every ShowPanel (toggle, palette action,
+        // toast click, restore): opening irc clears its
+        // pending notifications (oz dec 18 14:01 cst).
+        public Action? PanelOpened { get; set; }
 
         private sealed class ConvRow : INotifyPropertyChanged
         {
@@ -451,6 +455,7 @@ namespace LaplayaWpf.Windows
 
         public void ShowPanel()
         {
+            PanelOpened?.Invoke();
             _ = _client.StartAsync();
             var marker = _state.SetPanelVisible(true);
             if (marker != "")

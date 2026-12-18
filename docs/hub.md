@@ -1748,7 +1748,11 @@ temp); update staging dirs 120-143 all kept.
   toast -- latest message + notification count, click
   opens the latest conversation, expiry restarts per
   message when `toast_irc_secs` > 0. share-image toasts
-  stay individual. irc passcode session preservation
+  stay individual. opening irc (toggle, palette action,
+  toast click, restore) clears the pending aggregate
+  irc notification toast without firing its handler
+  (oz dec 18 14:01 cst); share-image/approval toasts
+  are untouched. irc passcode session preservation
   (same ruling): a 401 parks the session in memory and
   logs its reason but never deletes the ini
   `[bouncer] session`; hub reload / panel reopen

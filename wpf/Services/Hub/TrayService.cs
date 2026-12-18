@@ -430,6 +430,35 @@ namespace LaplayaWpf.Services
             return settled;
         }
 
+        // opening irc clears pending irc notifications
+        // (oz dec 18 14:01 cst): settle the aggregate
+        // message toast without firing its click handler;
+        // share-image/approval toasts stay. returns count.
+        public int DismissIrcNotifications()
+        {
+            var settled = 0;
+            foreach (var id in _toastRouter
+                         .IdsWithAggregateKey("irc"))
+            {
+                if (_toasts.TryGetValue(id, out var toast))
+                {
+                    toast.Settle("irc-opened");
+                    settled++;
+                }
+                else
+                {
+                    _toastRouter.Remove(id);
+                }
+            }
+            if (settled > 0)
+            {
+                RestackToasts();
+                _log.Write("irc notifications cleared " +
+                    "on open: " + settled);
+            }
+            return settled;
+        }
+
         // stack upward from the work-area bottom-right:
         // work area excludes taskbar and the appbar strip,
         // so toasts never hide under either; topmost band

@@ -79,5 +79,39 @@ namespace Laplaya.Core.Tests
             Assert.True(router.Click(id));
             Assert.Equal("", router.RouteOf(id));
         }
+
+        // oz dec 18 14:01 cst: opening irc clears pending
+        // irc notifications -- exactly the aggregate
+        // message toast, not share-image/approval toasts.
+        [Fact]
+        public void AggregateKeySelectsOnlyIrcMessages()
+        {
+            var router = new ToastRouter();
+            var (agg, _, _, _) = router.RegisterAggregate(
+                "irc", () => { }, "irc", "irc");
+            var (agg2, _, updated, count) =
+                router.RegisterAggregate(
+                    "irc", () => { }, "irc", "irc");
+            var (share, _) = router.Register(
+                "irc", () => { }, "irc");
+            var (approval, _) = router.Register(
+                "approval:x:queue", () => { }, "approval");
+
+            Assert.True(updated);
+            Assert.Equal(agg, agg2);
+            Assert.Equal(2, count);
+            Assert.Equal(new[] { agg },
+                router.IdsWithAggregateKey("irc"));
+            Assert.Empty(router.IdsWithAggregateKey(""));
+            Assert.Empty(
+                router.IdsWithAggregateKey("nope"));
+
+            // clearing settles it without firing; the
+            // others remain clickable
+            Assert.True(router.Remove(agg));
+            Assert.Empty(router.IdsWithAggregateKey("irc"));
+            Assert.True(router.Click(share));
+            Assert.True(router.Click(approval));
+        }
     }
 }

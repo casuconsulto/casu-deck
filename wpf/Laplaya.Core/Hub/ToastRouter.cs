@@ -148,6 +148,21 @@ namespace Laplaya.Core.Hub
             return ids.ToArray();
         }
 
+        // ids registered under an aggregate key (opening
+        // irc clears its pending message toast -- oz dec
+        // 18 14:01 cst -- without touching share-image or
+        // approval toasts sharing the sink).
+        public long[] IdsWithAggregateKey(string key)
+        {
+            var ids = new List<long>();
+            if (!string.IsNullOrEmpty(key))
+                foreach (var kv in _entries)
+                    if (kv.Value.AggregateKey == key)
+                        ids.Add(kv.Key);
+            ids.Sort();
+            return ids.ToArray();
+        }
+
         // live routes newest-first (registration order
         // reversed): the most recent on-screen toast is
         // the y/n/u target when nothing else is visible
