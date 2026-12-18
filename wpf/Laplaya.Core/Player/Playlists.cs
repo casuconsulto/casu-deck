@@ -146,20 +146,32 @@ namespace Laplaya.Core
     public sealed class ArtistGroup
     {
         public string Artist { get; set; } = "";
+        // tracks currently shown (filtered subset when searching)
         public int TrackCount { get; set; }
-        public string CountText => "  (" + TrackCount + ")";
+        // artist's full catalog size, filter or not
+        public int TotalTrackCount { get; set; }
+        public string CountText => TotalTrackCount > TrackCount
+            ? "  (" + TrackCount + " of " + TotalTrackCount + ")"
+            : "  (" + TrackCount + ")";
         public List<Track> Tracks { get; set; } = new List<Track>();
     }
 
     public static class LibraryBrowser
     {
-        // artist -> tracks, alphabetical both levels; optional
-        // filter matches artist or any track title.
+        // artist -> tracks, alphabetical both levels. filter:
+        // every term must match. an artist-name match shows the
+        // artist's whole catalog; otherwise only tracks matching
+        // every term (title/album/artist) show -- searching a
+        // song title must not list the artist's other tracks
+        // (oz dec 18: "such small hands" surfaced morbid with her
+        // full track list unfiltered).
         public static List<ArtistGroup> Artists(
             IReadOnlyList<Track> tracks, string? query = null)
         {
-            var q = ArtistNames.NormalizeTerm(
-                (query ?? "").Trim().ToLowerInvariant());
+            var terms = (query ?? "").ToLowerInvariant()
+                .Split(new[] { ' ', '\t' },
+                    StringSplitOptions.RemoveEmptyEntries)
+                .Select(ArtistNames.NormalizeTerm).ToArray();
             var groups = new List<ArtistGroup>();
             foreach (var g in tracks
                 .GroupBy(t => ArtistNames.Normalize(t.Artist) == ""
@@ -170,15 +182,27 @@ namespace Laplaya.Core
                 var list = g.OrderBy(t => t.Album, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(t => t.Title, StringComparer.OrdinalIgnoreCase)
                     .ToList();
-                if (q != "" &&
-                    !g.Key.ToLowerInvariant().Contains(q) &&
-                    !list.Any(t => t.Title.ToLowerInvariant().Contains(q)))
-                    continue;
+                var shown = list;
+                if (terms.Length > 0)
+                {
+                    var artistHay = g.Key.ToLowerInvariant();
+                    if (!terms.All(t => artistHay.Contains(t)))
+                    {
+                        shown = list.Where(track =>
+                        {
+                            var hay = (track.Title + " " + track.Album +
+                                " " + g.Key).ToLowerInvariant();
+                            return terms.All(t => hay.Contains(t));
+                        }).ToList();
+                        if (shown.Count == 0) continue;
+                    }
+                }
                 groups.Add(new ArtistGroup
                 {
                     Artist = g.Key,
-                    TrackCount = list.Count,
-                    Tracks = list,
+                    TrackCount = shown.Count,
+                    TotalTrackCount = list.Count,
+                    Tracks = shown,
                 });
             }
             return groups;

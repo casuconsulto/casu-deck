@@ -70,6 +70,42 @@ namespace Laplaya.Core.Tests
             var filtered = LibraryBrowser.Artists(Library(), "dealer");
             Assert.Single(filtered);
             Assert.Equal("0xdade", filtered[0].Artist);
+            // title search filters the track list too, not just
+            // the artist list (oz dec 18: "such small hands"
+            // surfaced morbid with all her tracks listed).
+            Assert.Single(filtered[0].Tracks);
+            Assert.Equal("Arms Dealer", filtered[0].Tracks[0].Title);
+            Assert.Equal(1, filtered[0].TrackCount);
+            Assert.Equal(2, filtered[0].TotalTrackCount);
+            Assert.Equal("  (1 of 2)", filtered[0].CountText);
+        }
+
+        [Fact]
+        public void LibraryBrowserTitleSearchFiltersTracks()
+        {
+            var lib = new List<Track>
+            {
+                new Track { Id = "1", Title = "such small hands", Artist = "morbid" },
+                new Track { Id = "2", Title = "other song", Artist = "morbid" },
+                new Track { Id = "3", Title = "third song", Artist = "morbid" },
+                new Track { Id = "4", Title = "small hands reprise", Artist = "ozmos" },
+            };
+            var hits = LibraryBrowser.Artists(lib, "such small hands");
+            Assert.Single(hits);
+            Assert.Equal("morbid", hits[0].Artist);
+            Assert.Single(hits[0].Tracks);
+            Assert.Equal("such small hands", hits[0].Tracks[0].Title);
+            // artist-name search keeps the whole catalog visible.
+            var byArtist = LibraryBrowser.Artists(lib, "morbid");
+            Assert.Single(byArtist);
+            Assert.Equal(3, byArtist[0].Tracks.Count);
+            Assert.Equal("  (3)", byArtist[0].CountText);
+            // mixed artist + title terms narrow to the track.
+            var mixed = LibraryBrowser.Artists(lib, "morbid small");
+            Assert.Single(mixed);
+            Assert.Single(mixed[0].Tracks);
+            // no match anywhere = no artists.
+            Assert.Empty(LibraryBrowser.Artists(lib, "nonexistent"));
         }
 
         // 888hgc -> hgc (oz dec 17): ingest rename, playlist

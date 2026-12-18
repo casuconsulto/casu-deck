@@ -171,7 +171,7 @@ namespace LaplayaWpf.Windows
             StatusText.Text = error != ""
                 ? error
                 : (shuffle ? "shuffling " : "playing ") + artist.Artist +
-                  " (" + artist.TrackCount + " tracks)";
+                  " (" + artist.TotalTrackCount + " tracks)";
             if (error != "") _host.ShowError(error);
         }
 
