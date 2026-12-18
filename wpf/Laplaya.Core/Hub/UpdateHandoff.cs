@@ -18,6 +18,8 @@ namespace Laplaya.Core
     public static class UpdateHandoff
     {
         public const string ShellHandoffArg = "--shell-handoff";
+        public const string ShellHandoffReadyArg =
+            "--shell-handoff-ready";
 
         // in-place only when config allows AND the daemon
         // status proves a process-split brain is routing
@@ -76,6 +78,54 @@ namespace Laplaya.Core
 
         public static string ShellHandoffArgs(int oldPid) =>
             ShellHandoffArg + " " + oldPid;
+
+        // overlap handoff (oz dec 18 2026 13:19 cst:
+        // "apply in place still ends up closing then
+        // reopening the window... stay entirely in
+        // place"). a wpf window belongs to its process;
+        // no hwnd crosses processes, and the whole shell
+        // is compiled xaml in the main assembly, so a
+        // collectible-ALC swap of the shell itself is
+        // tier 2 module work, not a flag. what CAN be
+        // entirely in place visually: the new shell
+        // starts beside the old, restores + shows its
+        // windows at the same geometry, signals ready,
+        // and only then does the old shell quit -- the
+        // new windows are already painted where the old
+        // ones were, so nothing visibly closes. the
+        // ready file is the signal; old shell polls it
+        // instead of quitting on a fixed 3s timer.
+        public static string ShellHandoffArgs(
+            int oldPid, string readyPath) =>
+            ShellHandoffArgs(oldPid) + " " +
+            ShellHandoffReadyArg + " \"" +
+            readyPath.Replace("\"", "") + "\"";
+
+        public static string ParseShellHandoffReady(
+            string[] args)
+        {
+            for (int i = 0; i + 1 < args.Length; i++)
+                if (args[i] == ShellHandoffReadyArg &&
+                    args[i + 1].Trim() != "")
+                    return args[i + 1];
+            return "";
+        }
+
+        // old shell's wait verdict while the new shell
+        // overlaps: ready = quit now (windows painted);
+        // exited = new shell died, old stays; timeout =
+        // alive but never signaled, quit anyway (the
+        // pre-overlap behavior, mutex frees for it);
+        // waiting = keep polling.
+        public static string OverlapVerdict(
+            bool readySignaled, bool newShellExited,
+            long elapsedMs, long timeoutMs)
+        {
+            if (readySignaled) return "ready";
+            if (newShellExited) return "exited";
+            if (elapsedMs >= timeoutMs) return "timeout";
+            return "waiting";
+        }
 
         // generation from a __holder-reload response body;
         // -1 when absent/unparseable (never invent one).

@@ -47,6 +47,13 @@ namespace LaplayaWpf
 
         private List<KeybindDef> _binds = new List<KeybindDef>();
         private List<string> _hotkeyFailures = new List<string>();
+        // overlap shell handoff in progress (new shell
+        // beside old, oz dec 18 2026): hotkey failures
+        // are expected until the old shell exits and
+        // App rebinds; suppresses the post-launch toast.
+        public bool HandoffOverlap { get; set; }
+        public int HotkeyFailureCount =>
+            _hotkeyFailures.Count;
         // shell state file for daemon __diagnostics (oz dec 16
         // 2026): written on startup, hotkey rebind, and ~60s
         // throttled on the status poll. see WriteShellState.
@@ -234,7 +241,12 @@ namespace LaplayaWpf
             try
             {
                 if (_killing || _quitting) return;
-                if (_hotkeyFailures.Count > 0)
+                // overlap handoff: failures here are the
+                // old shell still owning the chords, by
+                // design; rebind after it exits reports
+                // for real. no toast for the overlap.
+                if (_hotkeyFailures.Count > 0 &&
+                    !HandoffOverlap)
                 {
                     ShowError("some hotkeys could not register (ahk still " +
                         "running?): " + string.Join("; ", _hotkeyFailures));

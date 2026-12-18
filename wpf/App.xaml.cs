@@ -128,20 +128,20 @@ namespace LaplayaWpf
             {
                 _mutex = new Mutex(true, "Local\\laplaya-wpf-single-instance",
                     out bool createdNew);
-                if (!createdNew)
+                int handoffPid = Laplaya.Core.UpdateHandoff
+                    .ParseShellHandoffPid(e.Args);
+                string handoffReady = Laplaya.Core
+                    .UpdateHandoff.ParseShellHandoffReady(e.Args);
+                bool overlapHandoff = !createdNew &&
+                    handoffPid > 0 && handoffReady != "";
+                if (!createdNew && !overlapHandoff)
                 {
-                    // shell handoff (update in place, oz
-                    // dec 17 2026 15:42 cst): the old shell
-                    // launched us and quits next, releasing
-                    // the mutex. wait for ownership instead
-                    // of forwarding an intent and exiting.
-                    // WaitOne on this (ui) thread: mutex
-                    // ownership is thread-affine and OnExit
-                    // releases from here. abandoned = old
-                    // shell died holding it; ownership is
-                    // ours either way.
-                    int handoffPid = Laplaya.Core.UpdateHandoff
-                        .ParseShellHandoffPid(e.Args);
+                    // shell handoff without a ready file
+                    // (older build launched us, update in
+                    // place oz dec 17 2026): old shell
+                    // quits next, releasing the mutex.
+                    // wait for ownership instead of
+                    // forwarding an intent and exiting.
                     bool acquired = false;
                     if (handoffPid > 0)
                     {
@@ -162,6 +162,16 @@ namespace LaplayaWpf
                         return;
                     }
                 }
+                // overlap handoff (oz dec 18 2026 13:19
+                // cst): do NOT wait for the mutex -- start
+                // beside the old shell, restore + show
+                // windows at the same geometry, signal
+                // ready, old shell quits into already-
+                // painted windows. mutex ownership and
+                // hotkey re-registration happen after the
+                // old pid exits (below); until then the
+                // old shell still owns hotkeys/tray/pipe,
+                // which is exactly the point: no gap.
 
                 _services = new AppServices();
                 HookGlobalExceptions(_services);
@@ -247,6 +257,8 @@ namespace LaplayaWpf
                                 }
                             }));
                     };
+                if (overlapHandoff)
+                    _main.HandoffOverlap = true;
                 _main.HandleIntent(intent);
                 // ui state restore (oz dec 16 2026 21:32
                 // cst): reopen what was open before the
@@ -256,6 +268,37 @@ namespace LaplayaWpf
 
                 _ = Task.Run(() => PipeServerLoopAsync(_pipeCts.Token));
                 _ = _main.PostLaunchAsync();
+                if (overlapHandoff)
+                {
+                    // windows restored + shown; let one
+                    // render pass land, then signal the
+                    // old shell it may quit. signalling
+                    // before paint would reopen the blink
+                    // this slice exists to close.
+                    await Dispatcher.InvokeAsync(
+                        () => { },
+                        DispatcherPriority.Render);
+                    try
+                    {
+                        File.WriteAllText(handoffReady,
+                            Environment.ProcessId.ToString());
+                        _services.Log.Write(
+                            "overlap handoff: windows " +
+                            "painted, ready signaled to " +
+                            "old shell pid " + handoffPid);
+                    }
+                    catch (Exception ex)
+                    {
+                        _services.Log.Write(
+                            "overlap handoff: ready " +
+                            "signal failed: " + ex.Message +
+                            " (old shell quits on its " +
+                            "45s fallback)");
+                    }
+                    _ = Task.Run(() =>
+                        CompleteOverlapHandoffAsync(
+                            handoffPid));
+                }
             }
             catch (Exception ex)
             {
@@ -264,6 +307,71 @@ namespace LaplayaWpf
                     "\n\nlog: casu-deck.log beside the exe",
                     "casu-deck", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown(1);
+            }
+        }
+
+        // after the old shell exits: take the single-
+        // instance mutex (background thread holds it for
+        // the process lifetime; OnExit's ReleaseMutex
+        // from the ui thread is caught if thread-affine)
+        // and re-register hotkeys, which the old shell
+        // owned throughout the overlap -- registering
+        // during overlap would fail every chord and
+        // never retry.
+        private async Task CompleteOverlapHandoffAsync(
+            int oldPid)
+        {
+            try
+            {
+                using var old = Process.GetProcessById(oldPid);
+                if (!old.WaitForExit(60000))
+                {
+                    _services?.Log.Write(
+                        "overlap handoff: old shell pid " +
+                        oldPid + " still alive after 60s; " +
+                        "hotkeys stay with it");
+                    return;
+                }
+            }
+            catch { /* already gone */ }
+            var mutexThread = new Thread(() =>
+            {
+                try
+                {
+                    _mutex?.WaitOne(
+                        TimeSpan.FromSeconds(60));
+                }
+                catch (AbandonedMutexException) { }
+                catch { }
+                // hold ownership until process exit
+                Thread.Sleep(Timeout.Infinite);
+            })
+            { IsBackground = true, Name = "handoff-mutex" };
+            mutexThread.Start();
+            if (_main != null)
+            {
+                await Dispatcher.InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        var result = await _main
+                            .RebindHotkeysAsync();
+                        _main.HandoffOverlap = false;
+                        _services?.Log.Write(
+                            "overlap handoff complete: " +
+                            "old shell gone, " + result);
+                        if (_main.HotkeyFailureCount > 0)
+                            _main.ShowError(
+                                "some hotkeys could not " +
+                                "register after update " +
+                                "handoff");
+                    }
+                    catch (Exception ex)
+                    {
+                        _services?.Log.Error(
+                            "overlap handoff rebind", ex);
+                    }
+                });
             }
         }
 

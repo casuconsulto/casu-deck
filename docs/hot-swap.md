@@ -391,6 +391,36 @@ path) land in place when the split is live, behind
   (socket itself does not survive the shell swap --
   tier 2 territory). hotkeys/tray re-register in the
   new shell; gap is the mutex handoff, not a restart.
+- **overlap shell handoff (slice 5, oz dec 18 2026
+  13:19 cst: "apply in place still ends up closing
+  then reopening the window... stay entirely in
+  place")**: honest limit first -- a wpf window
+  belongs to its process, no hwnd crosses processes,
+  and the shell is compiled xaml in the main
+  assembly, so swapping shell code inside the same
+  process is tier 2 collectible-module work, not a
+  flag. what slice 5 makes entirely in place is the
+  visible surface: `--shell-handoff <pid>
+  --shell-handoff-ready <temp-flag>` starts the new
+  shell BESIDE the old (no mutex wait), restores +
+  shows windows at snapshot geometry, lets a render
+  pass land, signals ready; only then does the old
+  shell quit, into already-painted windows -- nothing
+  visibly closes. old shell polls the flag (45s;
+  core `UpdateHandoff.OverlapVerdict`): ready = quit,
+  new-shell-exited = old stays, timeout = quit anyway
+  (pre-overlap behavior). during overlap the old
+  shell still owns hotkeys/tray/pipe (no gap); the
+  new shell suppresses the expected hotkey-failure
+  toast, then after the old pid exits takes the
+  mutex on a holding thread and re-registers
+  hotkeys, reporting real failures then. brief
+  duplicate tray/appbar during the seconds of
+  overlap is the named cost. device proof owed:
+  update with bar + irc + queue open -- no visible
+  close/reopen, hotkeys live after, log shows
+  "windows painted beside old shell" + "overlap
+  handoff complete".
 - **fallback restart, honestly**: file-swap or brain-
   handoff failure before shell launch falls through to
   the staged-updater restart path with the same staged

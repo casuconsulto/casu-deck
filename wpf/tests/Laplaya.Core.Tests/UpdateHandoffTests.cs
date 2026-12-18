@@ -58,6 +58,44 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void OverlapHandoffArgsAndVerdict()
+        {
+            var args = UpdateHandoff.ShellHandoffArgs(
+                4242, "C:\\Temp\\ready.flag");
+            Assert.Equal(
+                "--shell-handoff 4242 " +
+                "--shell-handoff-ready " +
+                "\"C:\\Temp\\ready.flag\"", args);
+            var split = new[]
+            {
+                "--shell-handoff", "4242",
+                "--shell-handoff-ready",
+                "C:\\Temp\\ready.flag",
+            };
+            Assert.Equal(4242,
+                UpdateHandoff.ParseShellHandoffPid(split));
+            Assert.Equal("C:\\Temp\\ready.flag",
+                UpdateHandoff.ParseShellHandoffReady(split));
+            Assert.Equal("",
+                UpdateHandoff.ParseShellHandoffReady(
+                    new[] { "--shell-handoff", "4242" }));
+            // ready wins even past timeout; exit beats
+            // waiting; timeout quits anyway
+            Assert.Equal("ready",
+                UpdateHandoff.OverlapVerdict(
+                    true, false, 99999, 45000));
+            Assert.Equal("exited",
+                UpdateHandoff.OverlapVerdict(
+                    false, true, 100, 45000));
+            Assert.Equal("timeout",
+                UpdateHandoff.OverlapVerdict(
+                    false, false, 45000, 45000));
+            Assert.Equal("waiting",
+                UpdateHandoff.OverlapVerdict(
+                    false, false, 100, 45000));
+        }
+
+        [Fact]
         public void GenerationParseNeverInvented()
         {
             Assert.Equal(3, UpdateHandoff.ParseGeneration(

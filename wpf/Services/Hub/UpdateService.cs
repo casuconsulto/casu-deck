@@ -558,12 +558,21 @@ namespace LaplayaWpf.Services
                     ? " (generation " + generation + ")"
                     : "") + "; launching new shell");
 
-            // shell handoff: new shell waits on the
-            // single-instance mutex; caller quits after
-            // this returns, releasing it. snapshot flush
-            // happens in Quit before mutex release, so
-            // restore reads the latest state.
+            // shell handoff, overlap shape (oz dec 18
+            // 2026 13:19 cst): new shell starts BESIDE
+            // this one, restores + shows its windows at
+            // the snapshot geometry, signals ready; only
+            // then does the caller quit. windows never
+            // visibly close -- the new ones are painted
+            // where the old ones were before the old
+            // process goes. snapshot was flushed in
+            // beforeRestart, before the new shell reads
+            // it. ready file in temp, unique per handoff.
             progress("handing off shell…");
+            var readyPath = Path.Combine(
+                Path.GetTempPath(),
+                "casu-deck-handoff-ready-" +
+                Guid.NewGuid().ToString("N") + ".flag");
             var shellExe = Path.Combine(_exeDir,
                 AppIdentity.ExeName);
             if (!File.Exists(shellExe))
@@ -576,7 +585,7 @@ namespace LaplayaWpf.Services
                 {
                     FileName = shellExe,
                     Arguments = UpdateHandoff.ShellHandoffArgs(
-                        Environment.ProcessId),
+                        Environment.ProcessId, readyPath),
                     WorkingDirectory = _exeDir,
                     UseShellExecute = false,
                 });
@@ -589,19 +598,42 @@ namespace LaplayaWpf.Services
             }
             if (proc == null)
                 return InPlaceResult.ShellFailed;
-            // alive after 3s = waiting on mutex or already
-            // taking over; instant exit = bad build, old
-            // shell stays (brain already new, honest).
-            await Task.Delay(3000).ConfigureAwait(false);
-            if (proc.HasExited)
+            // wait for the ready signal (new windows
+            // painted) up to 45s; instant exit = bad
+            // build, old shell stays (brain already
+            // new, honest); alive-but-never-ready =
+            // quit anyway, pre-overlap behavior, the
+            // mutex frees for it to finish starting.
+            var waited = System.Diagnostics.Stopwatch
+                .StartNew();
+            string verdict;
+            while (true)
+            {
+                verdict = UpdateHandoff.OverlapVerdict(
+                    File.Exists(readyPath), proc.HasExited,
+                    waited.ElapsedMilliseconds, 45000);
+                if (verdict != "waiting") break;
+                await Task.Delay(100).ConfigureAwait(false);
+            }
+            try { File.Delete(readyPath); } catch { }
+            if (verdict == "exited")
             {
                 _log.Write("update in place: new shell " +
                     "exited code=" + SafeCode(proc) +
-                    " within 3s");
+                    " before signaling ready (" +
+                    waited.ElapsedMilliseconds + "ms)");
                 return InPlaceResult.ShellFailed;
             }
             _log.Write("update in place: new shell pid " +
-                proc.Id + " taking over; old shell quits");
+                proc.Id + " " +
+                (verdict == "ready"
+                    ? "windows painted beside old shell " +
+                      "in " + waited.ElapsedMilliseconds +
+                      "ms; old shell quits, nothing " +
+                      "visibly closes"
+                    : "alive but never signaled ready " +
+                      "in 45s; old shell quits anyway " +
+                      "(pre-overlap fallback)"));
             return InPlaceResult.Applied;
         }
 
