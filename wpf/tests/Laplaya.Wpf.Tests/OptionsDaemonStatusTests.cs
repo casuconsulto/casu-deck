@@ -87,8 +87,14 @@ namespace Laplaya.Wpf.Tests
                 var top = expander
                     .TransformToAncestor(scroll)
                     .Transform(new Point(0, 0)).Y;
-                Assert.True(top > -20 && top < 120,
-                    "expander top in viewport: " + top);
+                // expander sits near the end of the options
+                // content, so max scroll cannot always put
+                // it at the very top; header + toolbar must
+                // land well inside the viewport.
+                Assert.True(top > -20 &&
+                    top < scroll.ViewportHeight - 80,
+                    "expander top in viewport: " + top +
+                    " of " + scroll.ViewportHeight);
 
                 // tree <-> raw toggle over a real status blob
                 typeof(OptionsWindow).GetMethod(
