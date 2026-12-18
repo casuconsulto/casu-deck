@@ -8,8 +8,10 @@ using LaplayaWpf.Services;
 
 namespace LaplayaWpf.Windows
 {
-    // always-on-top per window (oz dec 16 2026): every
-    // deck window defaults Topmost=true, with a per-window
+    // always-on-top per window (oz dec 16 2026, defaults
+    // reversed dec 18 2026 13:00 cst): only irc/prompt/
+    // palette default Topmost=true (core WindowTopmost),
+    // with a per-window
     // pin toggle in its chrome, persisted in ini
     // [windows] topmost.<key>=1|0, state visible on the
     // button (pinned/unpinned). hub.pin palette command /
@@ -67,7 +69,7 @@ namespace LaplayaWpf.Windows
         // works so config (ui always_on_top) stays the
         // bar's authority.
         public static void Attach(Window window, IniStore? ini,
-            string key, bool defaultPinned = true,
+            string key, bool? defaultPinned = null,
             bool reserveSpace = true, bool showButton = true)
         {
             if (Entries.ContainsKey(window)) return;
@@ -78,7 +80,8 @@ namespace LaplayaWpf.Windows
                 ShowButton = showButton,
             };
             Entries[window] = entry;
-            window.Topmost = defaultPinned;
+            window.Topmost = defaultPinned ??
+                WindowTopmost.DefaultPinned(key);
             entry.Geometry = ini != null && showButton &&
                 WindowGeometry.ShouldPersist(key);
             if (entry.Geometry)
@@ -104,7 +107,8 @@ namespace LaplayaWpf.Windows
             };
             if (ini != null && showButton)
             {
-                _ = LoadAsync(window, entry, defaultPinned);
+                _ = LoadAsync(window, entry,
+                    window.Topmost);
             }
         }
 

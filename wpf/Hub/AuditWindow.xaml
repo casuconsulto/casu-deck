@@ -4,7 +4,7 @@
         Title="la.playa mcp audit" Width="860" Height="640"
         MinWidth="760" MinHeight="520"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="CanResizeWithGrip" Topmost="True" ShowInTaskbar="False"
+        ResizeMode="CanResizeWithGrip" Topmost="False" ShowInTaskbar="False"
         WindowStartupLocation="CenterScreen">
     <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
             BorderThickness="1" CornerRadius="12" Padding="16">

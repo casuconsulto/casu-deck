@@ -37,7 +37,7 @@ namespace LaplayaWpf.Cast
             AllowsTransparency = true;
             Background = Brushes.Transparent;
             ResizeMode = ResizeMode.NoResize;
-            Topmost = true;
+            Topmost = false;
             ShowInTaskbar = false;
             WindowStartupLocation =
                 WindowStartupLocation.CenterScreen;

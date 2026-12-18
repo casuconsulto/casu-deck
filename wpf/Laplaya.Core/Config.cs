@@ -26,7 +26,7 @@ namespace Laplaya.Core
         // [ui] strip_width: vertical strip width in dips
         public double StripWidth { get; set; } = AnchorMath.DefaultStripWidth;
         public string Accent { get; set; } = "#7cfc9a";
-        public bool AlwaysOnTop { get; set; } = true;
+        public bool AlwaysOnTop { get; set; } = false;
         public bool Fade { get; set; } = true;
         public int IdleOpacity { get; set; } = 205;
         public int UiPollMs { get; set; } = 1000;
@@ -356,7 +356,7 @@ namespace Laplaya.Core
                 Appbar = IniValues.Bool(
                     Get("LAPLAYA_APPBAR", "ui", "appbar"), false),
                 Accent = ini.Get("ui", "accent", "#7cfc9a"),
-                AlwaysOnTop = IniValues.Bool(ini.Get("ui", "always_on_top", ""), true),
+                AlwaysOnTop = IniValues.Bool(ini.Get("ui", "always_on_top", ""), false),
                 Fade = IniValues.Bool(ini.Get("ui", "fade", ""), true),
                 AutolaunchDaemon = IniValues.Bool(ini.Get("player", "autolaunch", ""), true),
                 EqJson = ini.Get("audio", "eq_json", ""),

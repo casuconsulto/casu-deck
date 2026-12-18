@@ -4,7 +4,7 @@
         Title="la.playa logs" Width="900" Height="620"
         MinWidth="760" MinHeight="480"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="CanResizeWithGrip" Topmost="True" ShowInTaskbar="False"
+        ResizeMode="CanResizeWithGrip" Topmost="False" ShowInTaskbar="False"
         WindowStartupLocation="CenterScreen">
     <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
             BorderThickness="1" CornerRadius="12" Padding="16">

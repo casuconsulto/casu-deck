@@ -4,7 +4,7 @@
         Title="mcp view" Width="440" Height="380"
         MinWidth="440" MinHeight="320"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="CanResizeWithGrip" Topmost="True" ShowInTaskbar="False"
+        ResizeMode="CanResizeWithGrip" Topmost="False" ShowInTaskbar="False"
         WindowStartupLocation="CenterScreen">
     <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
             BorderThickness="1" CornerRadius="12" Padding="16">

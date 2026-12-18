@@ -650,18 +650,25 @@ same build, oz addenda dec 16 ~14:40 cst:
   dismisses via Deactivated (dismissing click not
   eaten, esc unchanged, owned child windows keep them
   alive).
-- always-on-top: every deck window defaults Topmost
-  (bar, palette, prompt, irc, ansi popout, approvals,
-  dialogue cards, agent views, audit, logs, options,
-  cheatsheet, search, library, pond, eq, visualizer),
-  per-window pin/pinned toggle button in chrome,
-  persisted ini [windows] topmost.<key>, palette
-  hub.pin / bindable pin-toggle toggles the active
-  window. ghost snap preview is plumbing, always
-  topmost, no toggle. visualizer now defaults pinned
-  like everything else (was the one False); fullscreen
-  keeps the pin state. bar default still comes from
-  [ui] always_on_top / options checkbox.
+- always-on-top (defaults reversed oz dec 18 2026
+  13:00 cst): NOT default -- only the click-outside-close
+  transient surfaces (irc, prompt, palette) default
+  Topmost; bar, ansi popout, approvals, dialogue cards,
+  agent views, audit, logs, options, cheatsheet, search,
+  library, pond, eq, visualizer, screenshots, cast open
+  unpinned (core WindowTopmost.DefaultPinned). reason:
+  topmost deck windows bury the windows passkey picker,
+  ceremony looked frozen. per-window pin/pinned toggle
+  button in chrome, persisted ini [windows]
+  topmost.<key> still overrides, palette hub.pin /
+  bindable pin-toggle toggles the active window. ghost
+  snap preview + toasts are plumbing, always topmost,
+  no toggle. visualizer fullscreen is topmost while
+  fullscreen, restores pin after. bar default comes
+  from [ui] always_on_top / options checkbox, now
+  default off. webauthn ceremony drops Topmost on
+  every deck window, runs off the ui thread, restores
+  pins after.
 
 la.irc panel keybinds (oz dec 16 15:33 cst): panel-local
 only (focused window), never global hotkeys -- ctrl+tab/

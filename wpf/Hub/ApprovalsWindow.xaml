@@ -4,7 +4,7 @@
         Title="casu-deck approvals" Width="920" Height="620"
         MinWidth="720" MinHeight="480"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="CanResizeWithGrip" Topmost="True" ShowInTaskbar="False"
+        ResizeMode="CanResizeWithGrip" Topmost="False" ShowInTaskbar="False"
         WindowStartupLocation="CenterScreen">
     <!-- approvals queue (oz dec 16 2026): every pending
          approval, canonical list + detail. countdowns say

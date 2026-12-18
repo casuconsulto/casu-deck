@@ -45,7 +45,7 @@ namespace LaplayaWpf.Hub
             AllowsTransparency = true;
             Background = Brushes.Transparent;
             ResizeMode = ResizeMode.CanResizeWithGrip;
-            Topmost = true;
+            Topmost = false;
             ShowInTaskbar = false;
             WindowStartupLocation =
                 WindowStartupLocation.CenterScreen;

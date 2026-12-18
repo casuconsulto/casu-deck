@@ -60,7 +60,7 @@ namespace LaplayaWpf.Windows
             AllowsTransparency = true;
             Background = Brushes.Transparent;
             ResizeMode = ResizeMode.CanResizeWithGrip;
-            Topmost = true;
+            Topmost = false;
             ShowInTaskbar = false;
             // centered, cascaded so coexisting viewers
             // don't stack exactly; clamped on screen

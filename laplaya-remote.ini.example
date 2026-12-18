@@ -70,7 +70,7 @@
 ;                       full-height color columns).
 ;                       env LAPLAYA_SPECTRUM_MODE
 ; strip_width=88      ; vertical strip width, 64-240
-; always_on_top=1     ; bar default pin (per-window pins in
+; always_on_top=0     ; bar default pin (per-window pins in
 ;                       [windows] below)
 ; fade=1              ; semi-transparent until hovered
 ; idle_opacity=205    ; 0-255, lower is ghostlier
@@ -522,7 +522,8 @@
 ;                       ; sideloaded.
 ;                       ; env LAPLAYA_CAST_MEDIA_ASSISTANT_ID
 [windows]
-; (written) per-window always-on-top pins, default pinned:
+; (written) per-window always-on-top pins; default pinned only
+; irc/prompt/palette (dec 18 2026), everything else unpinned:
 ; topmost.bar=1
 ; topmost.palette=1
 ; topmost.prompt=1

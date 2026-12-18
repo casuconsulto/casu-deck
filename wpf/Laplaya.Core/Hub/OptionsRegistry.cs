@@ -228,7 +228,7 @@ namespace Laplaya.Core.Hub
                 "appearance", "88", Live,
                 "vertical strip width", 64, 240),
             B("ui", "always_on_top", "bar always on top",
-                "appearance", true, Live,
+                "appearance", false, Live,
                 "bar default pin (per-window pins are " +
                 "written state in [windows])"),
             B("ui", "fade", "fade until hovered",
