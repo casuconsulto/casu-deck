@@ -132,7 +132,8 @@ namespace LaplayaWpf.Hub
                     keep, Results.Items.Count - 1));
             FooterText.Text = _status != "" ? _status :
                 "up/down picks, enter runs, right expands keybind " +
-                "editing, esc closes. every command is bindable.";
+                "editing, esc closes. search by name or keybind " +
+                "(ctrl+alt+win+p, win+p, p, unbound).";
         }
 
         private StackPanel Row(PaletteEntry entry)

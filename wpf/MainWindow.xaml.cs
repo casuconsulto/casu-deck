@@ -41,6 +41,11 @@ namespace LaplayaWpf
         public CommandRegistry Registry =>
             _manifests?.Registry ?? CommandRegistry.Default();
         private OptionsWindow? _options;
+        // last options focus entry point (auth/fonts/debug
+        // via daemon status etc): repeating it toggles
+        // closed instead of kill+reopen (oz dec 18 2026
+        // 14:56 cst, ctrl+alt+win+p daemon status)
+        private OptionsFocus _optionsFocus = OptionsFocus.None;
         private IrcWindow? _ircWindow;
         private LogsWindow? _logsWindow;
         private GhostWindow? _ghost;
@@ -1565,7 +1570,11 @@ namespace LaplayaWpf
                 _services.Ini, "palette",
                 reserveSpace: true);
             _palette.LogSink = m => _services.Log.Write(m);
-            _palette.Closed += (_, _) => _palette = null;
+            var palette = _palette;
+            palette.Closed += (_, _) =>
+            {
+                if (_palette == palette) _palette = null;
+            };
             _palette.Show();
             _palette.FocusQuery();
         }
@@ -1655,24 +1664,45 @@ namespace LaplayaWpf
             bool focusFonts = false,
             bool focusDebug = false)
         {
-            if (_options != null && _options.IsVisible &&
-                !focusAuth && !focusFonts && !focusDebug)
+            var requested = focusAuth ? OptionsFocus.Auth
+                : focusFonts ? OptionsFocus.Fonts
+                : focusDebug ? OptionsFocus.Debug
+                : OptionsFocus.None;
+            // true toggle per entry point (core
+            // OptionsToggle): same focus again closes,
+            // different focus refocuses in place -- never
+            // kill+recreate a visible window
+            var action = OptionsToggle.Decide(
+                _options != null && _options.IsVisible,
+                _optionsFocus, requested);
+            if (action == OptionsToggleAction.Close)
             {
-                _options.Close(); // toggle closed
+                _options?.Close();
                 return;
-            }
-            if (_options != null && (focusAuth || focusFonts || focusDebug))
-            {
-                _options.Close();
-                _options = null;
             }
             if (_options == null)
             {
                 _options = new OptionsWindow(_services, this,
                     focusAuth, focusFonts, focusDebug);
                 Windows.WindowPin.Attach(_options, _services.Ini, "options");
-                _options.Closed += (_, _) => _options = null;
+                var created = _options;
+                created.Closed += (_, _) =>
+                {
+                    // instance-checked: a stale close must
+                    // not null a newer window
+                    if (_options == created)
+                    {
+                        _options = null;
+                        _optionsFocus = OptionsFocus.None;
+                    }
+                };
             }
+            else if (requested != OptionsFocus.None)
+            {
+                _options.FocusSection(focusAuth, focusFonts,
+                    focusDebug);
+            }
+            _optionsFocus = requested;
             Services.TransientFocus.BringToFront(
                 _options,
                 m => _services.Log.Write(m), "options");
@@ -1995,7 +2025,7 @@ namespace LaplayaWpf
         private Task DaemonStatusAsync()
         {
             _services.Log.Write(
-                "daemon status: opening structured viewer");
+                "daemon status: toggling structured viewer");
             ShowOptions(focusDebug: true);
             return Task.CompletedTask;
         }

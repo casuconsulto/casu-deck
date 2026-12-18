@@ -320,11 +320,22 @@ of the registry, and keybinds stop being the only way in
   `ctrl+alt+win+c` also bound),
   toggle semantics like every hub window (repeat closes,
   esc closes). fuzzy match over title, description,
-  keywords, and module; keyboard-first (type, arrows,
+  keywords, and module, plus search by keybind (oz dec 18
+  2026 14:56 cst: ctrl+alt+win+p kept popping daemon
+  status in settings when he meant the palette): exact
+  chord, chord suffix (win+p), bare key token (p, /), and
+  `unbound` rank the owning command first, separators
+  interchangeable, overrides searched as fired; keyboard-first (type, arrows,
   enter runs, esc dismisses); recent/frequent commands
   float when the query is empty. running a command from
   the palette is local control: never gated, same as a
   keybind. gating is for wire-origin requests, unchanged.
+- **options focus entry points true-toggle** (same oz
+  report): daemon status (ctrl+alt+win+p), fonts, and
+  auth open options focused on their section; repeating
+  the same entry closes, a different entry refocuses the
+  live window in place -- never kill+recreate a visible
+  options window (core OptionsToggle decides).
 - **registration files**: hub commands register in
   `wpf/Laplaya.Core/Hub/HubCommands.cs`, player commands
   in `wpf/Laplaya.Core/Player/PlayerCommands.cs`. a future

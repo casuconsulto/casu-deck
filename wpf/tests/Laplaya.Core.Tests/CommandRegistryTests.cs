@@ -96,6 +96,68 @@ namespace Laplaya.Core.Tests
             Assert.Empty(registry.Search("zzzzqqqq"));
         }
 
+        // oz dec 18 2026 14:56 cst: kept pressing
+        // ctrl+alt+win+p expecting the palette, got daemon
+        // status in settings. palette search by keybind
+        // names the chord's owner.
+        [Fact]
+        public void PaletteSearchByKeybindChordAndKey()
+        {
+            var registry = CommandRegistry.Default();
+            var binds = registry.ResolveBinds(null).Binds;
+            // exact chord, separators interchangeable
+            Assert.Equal("hub.daemon",
+                registry.Search("ctrl+alt+win+p", binds)
+                    [0].Command.Id);
+            Assert.Equal("hub.daemon",
+                registry.Search("ctrl alt win p", binds)
+                    [0].Command.Id);
+            // chord suffix + bare key token
+            Assert.Equal("hub.daemon",
+                registry.Search("win+p", binds)[0].Command.Id);
+            Assert.Equal("hub.daemon",
+                registry.Search("p", binds)[0].Command.Id);
+            Assert.Equal("hub.palette",
+                registry.Search("ctrl+alt+win+/", binds)
+                    [0].Command.Id);
+            Assert.Equal("hub.palette",
+                registry.Search("/", binds)[0].Command.Id);
+            // bind slug is search text
+            Assert.Equal("hub.daemon",
+                registry.Search("sem-daemon", binds)
+                    [0].Command.Id);
+            // no binds passed = no keybind matches invented
+            Assert.Empty(
+                registry.Search("ctrl+alt+win+p"));
+        }
+
+        [Fact]
+        public void PaletteSearchUnboundAndOverrideBinds()
+        {
+            var registry = CommandRegistry.Default();
+            var binds = registry.ResolveBinds(null).Binds;
+            var unbound = registry.Search("unbound", binds);
+            Assert.Contains(unbound,
+                e => e.Command.Id == "player.eq");
+            Assert.DoesNotContain(unbound,
+                e => e.Command.Id == "hub.palette");
+            Assert.All(unbound,
+                e => Assert.Equal("", e.KeybindDisplay));
+            // overrides are the binds that actually fire,
+            // so they are the binds search finds
+            var overridden = registry.ResolveBinds(
+                new Dictionary<string, string>
+                {
+                    ["player.eq"] = "ctrl+alt+e",
+                }).Binds;
+            Assert.Equal("player.eq",
+                registry.Search("ctrl+alt+e", overridden)
+                    [0].Command.Id);
+            Assert.DoesNotContain(
+                registry.Search("unbound", overridden),
+                e => e.Command.Id == "player.eq");
+        }
+
         [Fact]
         public void EmptyQueryListsEverythingWithKeybindsJoined()
         {

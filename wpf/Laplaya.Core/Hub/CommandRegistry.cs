@@ -172,35 +172,49 @@ namespace Laplaya.Core.Hub
                 BindableDefs().Skip(Keybinds.Defaults.Count));
 
         // palette search: fuzzy subsequence over title, then
-        // description/keywords/module. empty query = everything,
-        // module-grouped in registration order. keybind display
-        // joins from the resolved binds by action, so the palette
-        // always shows the bind that actually fires (overrides
+        // description/keywords/module, plus the keybind
+        // itself (oz dec 18 2026 14:56 cst: he kept pressing
+        // ctrl+alt+win+p expecting the palette and getting
+        // daemon status in settings -- searching the palette
+        // by chord/key must name the command that owns it).
+        // empty query = everything, module-grouped in
+        // registration order. keybind display joins from the
+        // resolved binds by action, so the palette always
+        // shows the bind that actually fires (overrides
         // included) -- one registry, no drift.
         public List<PaletteEntry> Search(string? query,
             IReadOnlyList<KeybindDef>? binds = null)
         {
-            var bindByAction = new Dictionary<string, string>(
-                StringComparer.OrdinalIgnoreCase);
+            var bindsByAction =
+                new Dictionary<string, List<KeybindDef>>(
+                    StringComparer.OrdinalIgnoreCase);
             if (binds != null)
                 foreach (var b in binds)
-                    bindByAction[b.Action] =
-                        bindByAction.TryGetValue(b.Action, out var old)
-                            ? old + " / " + b.Display
-                            : b.Display;
+                {
+                    if (!bindsByAction.TryGetValue(
+                            b.Action, out var list))
+                        bindsByAction[b.Action] = list =
+                            new List<KeybindDef>();
+                    list.Add(b);
+                }
 
             var q = (query ?? "").Trim().ToLowerInvariant();
             var entries = new List<PaletteEntry>();
             foreach (var c in _commands)
             {
-                int score = q == "" ? 1 : Score(c, q);
+                bindsByAction.TryGetValue(c.Action,
+                    out var actionBinds);
+                int score = q == "" ? 1
+                    : Score(c, q, actionBinds);
                 if (score <= 0) continue;
                 entries.Add(new PaletteEntry
                 {
                     Command = c,
                     Score = score,
-                    KeybindDisplay = bindByAction.TryGetValue(
-                        c.Action, out var d) ? d : "",
+                    KeybindDisplay = actionBinds == null ? ""
+                        : string.Join(" / ", actionBinds
+                            .Where(b => b.Display != "")
+                            .Select(b => b.Display)),
                 });
             }
             if (q != "")
@@ -212,19 +226,79 @@ namespace Laplaya.Core.Hub
             return entries;
         }
 
-        private static int Score(CommandDef c, string q)
+        // keybind match tiers, above title fuzzy (1000+):
+        // exact chord > chord suffix (win+p) > bare key
+        // token (p, /, space, f9) > chord fragment with a
+        // separator (ctrl+alt). "unbound" lists commands
+        // with no bind. separators are interchangeable:
+        // ctrl+alt+win+p = ctrl alt win p = ctrlaltwinp,
+        // super/control read as win/ctrl like the parser.
+        private static int KeybindScore(string q,
+            IReadOnlyList<KeybindDef>? binds)
         {
+            bool anyBound = binds != null && binds.Any(
+                b => b.Display != "");
+            if (q == "unbound")
+                return anyBound ? 0 : 4000;
+            if (!anyBound) return 0;
+            string nq = NormalizeChord(q);
+            if (nq == "") return 0;
+            bool hasSeparator = q.Contains('+') ||
+                q.Contains(' ');
+            int best = 0;
+            foreach (var b in binds!)
+            {
+                if (b.Display == "") continue;
+                string display =
+                    b.Display.ToLowerInvariant();
+                string nd = NormalizeChord(display);
+                if (nd == nq) best = Math.Max(best, 6000);
+                else if (hasSeparator &&
+                         nd.EndsWith(nq,
+                             StringComparison.Ordinal))
+                    best = Math.Max(best, 5000);
+                else if (hasSeparator && nd.Contains(nq))
+                    best = Math.Max(best, 3000);
+                // bare key token: last chord segment
+                // (double-alt -> alt, ctrl+alt+win+/ -> /)
+                string token = display
+                    .Replace("double-", "double+")
+                    .Split('+').Last();
+                if (token != "" && token == q)
+                    best = Math.Max(best, 4000);
+            }
+            return best;
+        }
+
+        private static string NormalizeChord(string s) =>
+            s.Replace("super", "win")
+             .Replace("control", "ctrl")
+             .Replace("+", "")
+             .Replace(" ", "")
+             .Replace("-", "");
+
+        private static int Score(CommandDef c, string q,
+            IReadOnlyList<KeybindDef>? binds)
+        {
+            int keybind = KeybindScore(q, binds);
+            // "unbound" is a filter, not fuzzy text
+            if (q == "unbound") return keybind;
             int title = SubsequenceScore(
                 c.Title.ToLowerInvariant(), q);
-            if (title > 0) return 1000 + title;
+            if (title > 0)
+                return Math.Max(keybind, 1000 + title);
+            // bind slugs are search text too (sem-daemon)
+            string slugs = binds == null ? "" : string.Join(
+                " ", binds.Select(b => b.Slug));
             string restText = (c.Module + " " + c.Description +
-                " " + c.Keywords + " " + c.Id).ToLowerInvariant();
+                " " + c.Keywords + " " + c.Id + " " + slugs)
+                .ToLowerInvariant();
             int rest = SubsequenceScore(restText, q);
-            if (rest <= 0) return 0;
+            if (rest <= 0) return keybind;
             // exact phrase in keywords/description beats a
             // scattered subsequence ("sign-off" -> audit)
             if (restText.Contains(q)) rest += 500;
-            return rest;
+            return Math.Max(keybind, rest);
         }
 
         // subsequence match, tighter + earlier + word-boundary

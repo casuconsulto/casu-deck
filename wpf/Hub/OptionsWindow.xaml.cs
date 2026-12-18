@@ -23,9 +23,9 @@ namespace LaplayaWpf.Windows
     {
         private readonly AppServices _services;
         private readonly IAppHost _host;
-        private readonly bool _focusAuth;
-        private readonly bool _focusFonts;
-        private readonly bool _focusDebug;
+        private bool _focusAuth;
+        private bool _focusFonts;
+        private bool _focusDebug;
         private bool _debugLoaded;
         private bool _loading = true;
 
@@ -117,6 +117,37 @@ namespace LaplayaWpf.Windows
             if (_focusDebug) DebugHeading.BringIntoView();
             if (ShowDebugCheck.IsChecked == true)
                 LoadDebugInfo();
+        }
+
+        // refocus the live window on another section
+        // (daemon status / fonts / auth entry points):
+        // in place, never kill+recreate (oz dec 18 2026
+        // 14:56 cst). debug expands for this visit only,
+        // same as the ctor path -- the _loading guard
+        // keeps the checkbox handler from persisting
+        // show_debug to ini.
+        public void FocusSection(bool focusAuth,
+            bool focusFonts, bool focusDebug)
+        {
+            _focusAuth = focusAuth;
+            _focusFonts = focusFonts;
+            _focusDebug = focusDebug;
+            if (_focusDebug)
+            {
+                bool wasLoading = _loading;
+                _loading = true;
+                try { ShowDebugCheck.IsChecked = true; }
+                finally { _loading = wasLoading; }
+                ApplyDebugVisibility();
+                LoadDebugInfo();
+                DebugHeading.BringIntoView();
+            }
+            if (_focusFonts)
+            {
+                FontsHeading.BringIntoView();
+                BodyFontCombo.Focus();
+            }
+            if (_focusAuth) PasscodeBox.Focus();
         }
 
         private void ApplyDebugVisibility() =>
