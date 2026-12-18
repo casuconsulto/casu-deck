@@ -225,6 +225,9 @@ namespace Laplaya.Core.Hub
                     "both " + string.Join(" and ", byteKinds));
             p.Kind = byteKinds.Count > 0
                 ? byteKinds[0] : "grant";
+            if (expectedKind != "" && p.Kind != expectedKind)
+                p.Problems.Add("canonical kind " + p.Kind +
+                    " != card kind " + expectedKind);
             var hash = Convert.ToHexString(SHA256.HashData(
                 Encoding.UTF8.GetBytes(p.CanonicalBytes)))
                 .ToLowerInvariant();
