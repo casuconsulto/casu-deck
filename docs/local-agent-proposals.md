@@ -5,7 +5,7 @@ not agent -> deck direct.
 
 ## model
 
-- local-agent proposal (grant/update/exec) posts to casu-mcp relay.
+- local-agent proposal (grant/update/exec/ssh) posts to casu-mcp relay.
 - casu-mcp fans out: phone web-push/deep link AND deck command
   channel publish. one proposal, both surfaces, same expiry.
 - deck entry is notification/deep-link only: approvals queue +
@@ -21,7 +21,7 @@ not agent -> deck direct.
 command channel, origin `mcp` only; any other origin refused.
 
 `__local_proposal` args:
-`{id, proposal_kind: grant|update|exec, title, scope_summary,
+`{id, proposal_kind: grant|update|exec|ssh, title, scope_summary,
 approve_url (https), expires_at (rfc3339) | timeout_secs}`
 
 deck parks kind=`proposal`, presentation=`toast`,
