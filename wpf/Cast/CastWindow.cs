@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Net.Http;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using System.Windows;
@@ -6,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Laplaya.Core;
+using Laplaya.Core.Cast;
 using LaplayaWpf.Services;
 
 namespace LaplayaWpf.Cast
@@ -22,6 +25,13 @@ namespace LaplayaWpf.Cast
         private readonly Func<string, JsonObject?,
             Task<string>> _send;
         private readonly TextBox _youtube;
+        private readonly TextBox _search;
+        private readonly ListBox _results;
+        private static readonly HttpClient Http =
+            new HttpClient
+            {
+                Timeout = TimeSpan.FromSeconds(15),
+            };
         private readonly TextBox _channel;
         private readonly TextBox _text;
         private readonly TextBlock _status;
@@ -78,6 +88,49 @@ namespace LaplayaWpf.Cast
                     "cast-youtube",
                     Protocol.CastYouTubeArgs(
                         _youtube.Text.Trim()))));
+
+            // youtube search/browse (oz dec 18): fetch
+            // only on enter/button, thumbnails lazy for
+            // realized rows, click a result casts it.
+            _search = Box(
+                "search youtube; enter searches");
+            _search.PreviewKeyDown += async (_, e) =>
+            {
+                if (e.Key == Key.Enter)
+                {
+                    e.Handled = true;
+                    await SearchAsync();
+                }
+            };
+            var searchRow = Row(_search,
+                Btn("search", SearchAsync));
+            _results = new ListBox
+            {
+                MaxHeight = 300,
+                Margin = new Thickness(0, 6, 0, 0),
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Visibility = Visibility.Collapsed,
+                HorizontalContentAlignment =
+                    HorizontalAlignment.Stretch,
+            };
+            VirtualizingPanel.SetIsVirtualizing(
+                _results, true);
+            VirtualizingPanel.SetVirtualizationMode(
+                _results,
+                VirtualizationMode.Recycling);
+            _results.ItemTemplate = ResultTemplate();
+            _results.SelectionChanged += async (_, _) =>
+            {
+                if (_results.SelectedItem is
+                        YouTubeResult r)
+                {
+                    _results.SelectedItem = null;
+                    await SendAsync("cast-youtube",
+                        Protocol.CastYouTubeArgs(
+                            r.VideoId));
+                }
+            };
 
             _channel = Box(
                 "channel name (youtube, netflix, ...); " +
@@ -212,6 +265,8 @@ namespace LaplayaWpf.Cast
             var stack = new StackPanel();
             stack.Children.Add(header);
             stack.Children.Add(youtubeRow);
+            stack.Children.Add(searchRow);
+            stack.Children.Add(_results);
             stack.Children.Add(channelRow);
             stack.Children.Add(remote);
             stack.Children.Add(volume);
@@ -246,6 +301,10 @@ namespace LaplayaWpf.Cast
         {
             switch (focus)
             {
+                case "search":
+                    _search.Focus();
+                    _search.SelectAll();
+                    break;
                 case "launch":
                     _channel.Focus();
                     _channel.SelectAll();
@@ -302,6 +361,148 @@ namespace LaplayaWpf.Cast
             };
             b.Click += async (_, _) => await action();
             return b;
+        }
+
+        private async Task SearchAsync()
+        {
+            var query = _search.Text.Trim();
+            if (query == "") return;
+            _status.Text = "searching youtube...";
+            try
+            {
+                using var req = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    YouTubeSearch.SearchUrl(query));
+                req.Headers.UserAgent.ParseAdd(
+                    "Mozilla/5.0 (Windows NT 10.0; " +
+                    "Win64; x64) AppleWebKit/537.36 " +
+                    "(KHTML, like Gecko) " +
+                    "Chrome/131.0 Safari/537.36");
+                req.Headers.AcceptLanguage.ParseAdd(
+                    "en-US,en;q=0.9");
+                using var resp =
+                    await Http.SendAsync(req);
+                var html = await resp.Content
+                    .ReadAsStringAsync();
+                var results =
+                    YouTubeSearch.Parse(html);
+                _results.ItemsSource = results;
+                _results.Visibility = results.Count > 0
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+                _status.Text = results.Count > 0
+                    ? results.Count +
+                      " results; click one to cast it"
+                    : "no results parsed (youtube may " +
+                      "have served a consent/block " +
+                      "page); paste a url above instead";
+            }
+            catch (Exception ex)
+            {
+                _status.Text = "search failed: " +
+                    ex.Message;
+            }
+        }
+
+        // row: lazy thumbnail (delay-creation bitmap,
+        // decoded at display width, only realized rows
+        // under virtualization) + title + channel/length
+        private static DataTemplate ResultTemplate()
+        {
+            var template = new DataTemplate(
+                typeof(YouTubeResult));
+            var grid = new FrameworkElementFactory(
+                typeof(Grid));
+            var colImg = new FrameworkElementFactory(
+                typeof(ColumnDefinition));
+            colImg.SetValue(
+                ColumnDefinition.WidthProperty,
+                new GridLength(104));
+            var colText = new FrameworkElementFactory(
+                typeof(ColumnDefinition));
+            colText.SetValue(
+                ColumnDefinition.WidthProperty,
+                new GridLength(1,
+                    GridUnitType.Star));
+            grid.AppendChild(colImg);
+            grid.AppendChild(colText);
+            var img = new FrameworkElementFactory(
+                typeof(Image));
+            img.SetValue(Image.WidthProperty, 96.0);
+            img.SetValue(Image.HeightProperty, 54.0);
+            img.SetValue(Image.StretchProperty,
+                Stretch.UniformToFill);
+            img.SetValue(FrameworkElement.MarginProperty,
+                new Thickness(0, 2, 8, 2));
+            img.SetBinding(Image.SourceProperty,
+                new System.Windows.Data.Binding(
+                    nameof(YouTubeResult.ThumbnailUrl))
+                {
+                    Converter = LazyThumb.Instance,
+                });
+            grid.AppendChild(img);
+            var texts = new FrameworkElementFactory(
+                typeof(StackPanel));
+            texts.SetValue(Grid.ColumnProperty, 1);
+            texts.SetValue(
+                FrameworkElement.VerticalAlignmentProperty,
+                VerticalAlignment.Center);
+            var title = new FrameworkElementFactory(
+                typeof(TextBlock));
+            title.SetBinding(TextBlock.TextProperty,
+                new System.Windows.Data.Binding(
+                    nameof(YouTubeResult.Title)));
+            title.SetValue(
+                TextBlock.TextWrappingProperty,
+                TextWrapping.Wrap);
+            title.SetValue(TextBlock.MaxHeightProperty,
+                36.0);
+            title.SetValue(
+                TextBlock.TextTrimmingProperty,
+                TextTrimming.CharacterEllipsis);
+            var sub = new FrameworkElementFactory(
+                typeof(TextBlock));
+            sub.SetBinding(TextBlock.TextProperty,
+                new System.Windows.Data.Binding(
+                    nameof(YouTubeResult.Subtitle)));
+            sub.SetValue(TextBlock.FontSizeProperty,
+                11.0);
+            sub.SetValue(TextBlock.OpacityProperty, 0.7);
+            texts.AppendChild(title);
+            texts.AppendChild(sub);
+            grid.AppendChild(texts);
+            template.VisualTree = grid;
+            return template;
+        }
+
+        private sealed class LazyThumb :
+            System.Windows.Data.IValueConverter
+        {
+            public static readonly LazyThumb Instance =
+                new LazyThumb();
+            public object? Convert(object value,
+                Type targetType, object parameter,
+                System.Globalization.CultureInfo culture)
+            {
+                if (value is not string url ||
+                    url == "") return null;
+                var bmp = new System.Windows.Media
+                    .Imaging.BitmapImage();
+                bmp.BeginInit();
+                bmp.UriSource = new Uri(url);
+                bmp.DecodePixelWidth = 96;
+                bmp.CreateOptions = System.Windows.Media
+                    .Imaging.BitmapCreateOptions
+                    .DelayCreation;
+                bmp.CacheOption = System.Windows.Media
+                    .Imaging.BitmapCacheOption.OnDemand;
+                bmp.EndInit();
+                return bmp;
+            }
+            public object ConvertBack(object value,
+                Type targetType, object parameter,
+                System.Globalization.CultureInfo culture) =>
+                throw new NotSupportedException();
         }
 
         private async Task SendAsync(string cmd,

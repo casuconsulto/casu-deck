@@ -1,5 +1,6 @@
 using System.Linq;
 using Laplaya.Core;
+using Laplaya.Core.Cast;
 using Laplaya.Core.Hub;
 using Xunit;
 
@@ -63,6 +64,35 @@ namespace Laplaya.Core.Tests
             var old = StatusSnapshot.Parse("{\"ok\":true}");
             Assert.False(old!.CastKnown);
             Assert.Equal("", old.CastLabel);
+        }
+
+        [Fact]
+        public void YouTubeSearchParsesResultsPage()
+        {
+            var html = "<script>var ytInitialData = {" +
+                "\"contents\":[{\"videoRenderer\":{" +
+                "\"videoId\":\"dQw4w9WgXcQ\"," +
+                "\"title\":{\"runs\":[{\"text\":" +
+                "\"never gonna {give} you up\"}]}," +
+                "\"ownerText\":{\"runs\":[{\"text\":" +
+                "\"rick astley\"}]}," +
+                "\"lengthText\":{\"simpleText\":\"3:33\"}" +
+                "}},{\"videoRenderer\":{" +
+                "\"videoId\":\"dQw4w9WgXcQ\"," +
+                "\"title\":{\"runs\":[{\"text\":\"dupe\"}]}" +
+                "}}]};</script>";
+            var results = YouTubeSearch.Parse(html);
+            Assert.Single(results);
+            Assert.Equal("never gonna {give} you up",
+                results[0].Title);
+            Assert.Equal("rick astley · 3:33",
+                results[0].Subtitle);
+            Assert.Contains("dQw4w9WgXcQ",
+                results[0].ThumbnailUrl);
+            Assert.Empty(YouTubeSearch.Parse(
+                "<html>consent wall</html>"));
+            Assert.Contains("search_query=a%20b",
+                YouTubeSearch.SearchUrl("a b"));
         }
 
         [Fact]

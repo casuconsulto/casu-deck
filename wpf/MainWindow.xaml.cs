@@ -281,6 +281,7 @@ namespace LaplayaWpf
                 case "viz": ShowVisualizer("panel"); break;
                 case "cast-open": ToggleCast(); break;
                 case "cast-youtube": ShowCast("youtube"); break;
+                case "cast-search": ShowCast("search"); break;
                 case "cast-remote": ShowCast("remote"); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
                 case "toggle": ToggleBar(); break;
@@ -656,6 +657,7 @@ namespace LaplayaWpf
                     break;
                 case "cast-open": ToggleCast(); break;
                 case "cast-youtube": ShowCast("youtube"); break;
+                case "cast-search": ShowCast("search"); break;
                 case "cast-launch": ShowCast("launch"); break;
                 case "cast-remote": ShowCast("remote"); break;
                 case "cast-input": ShowCast("input"); break;

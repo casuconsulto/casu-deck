@@ -35,7 +35,7 @@ namespace Laplaya.Core.Tests
                 "viz-343",
                 "screenshots", "screenshots-pause",
                 "screenshots-status", "screenshots-retry",
-                "cast-open", "cast-youtube", "cast-launch",
+                "cast-open", "cast-youtube", "cast-search", "cast-launch",
                 "cast-remote",
                 "cast-input", "cast-volume-up",
                 "cast-volume-down", "cast-mute", "cast-power",

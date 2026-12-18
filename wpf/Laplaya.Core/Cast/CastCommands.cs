@@ -38,6 +38,11 @@ namespace Laplaya.Core.Cast
                 "paste a youtube url/id, play it on the tv",
                 "cast-youtube",
                 "tv roku video cast youtube"),
+            C("search", "cast: search youtube",
+                "browse youtube results with thumbnails, " +
+                "click one to cast it",
+                "cast-search",
+                "tv roku youtube search browse cast"),
             C("launch", "cast: launch channel on tv",
                 "open a roku channel by name",
                 "cast-launch",
