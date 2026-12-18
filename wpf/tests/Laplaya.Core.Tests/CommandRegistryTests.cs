@@ -36,6 +36,7 @@ namespace Laplaya.Core.Tests
                 "screenshots", "screenshots-pause",
                 "screenshots-status", "screenshots-retry",
                 "cast-open", "cast-pair", "cast-send",
+                "cast-stream", "cast-playlist", "cast-mode",
                 "cast-youtube", "cast-search", "cast-launch",
                 "cast-remote",
                 "cast-input", "cast-volume-up",

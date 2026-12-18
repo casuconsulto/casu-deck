@@ -297,12 +297,12 @@ namespace LaplayaWpf
                 case "cast-pair": ShowCast("pair"); break;
                 case "cast-send": CastCurrentBtn_Click(this, new RoutedEventArgs()); break;
                 case "cast-stream":
-                    await SendVerbAsync("cast-stream"); break;
+                    _ = Guard(() => SendVerbAsync("cast-stream")); break;
                 case "cast-playlist":
-                    await SendVerbAsync("cast-playlist"); break;
+                    _ = Guard(() => SendVerbAsync("cast-playlist")); break;
                 case "cast-mode":
-                    await SendVerbAsync("station-mode",
-                        Protocol.StationModeArgs("cast")); break;
+                    _ = Guard(() => SendVerbAsync("station-mode",
+                        Protocol.StationModeArgs("cast"))); break;
                 case "cast-remote": ShowCast("remote"); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
                 case "toggle": ToggleBar(); break;
