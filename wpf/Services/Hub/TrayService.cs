@@ -36,10 +36,9 @@ namespace LaplayaWpf.Services
             _toastRouter = new Laplaya.Core.Hub.ToastRouter();
         private readonly Dictionary<long, ToastWindow>
             _toasts = new Dictionary<long, ToastWindow>();
-        // dragged stack anchor offset (session): dragging
-        // any toast moves the whole stack; restack keeps
-        // the offset, dismissals move the rest up.
-        private System.Windows.Vector _stackOffset;
+        // the stack is anchored bottom-right and never
+        // drags (oz dec 18 13:08 cst + correction: drag
+        // only dismisses the individual toast sideways).
 
         public sealed class Callbacks
         {
@@ -339,11 +338,6 @@ namespace LaplayaWpf.Services
                         w.ToastId + " route=" + route);
                     RestackToasts();
                 };
-                toast.StackDragged += (_, delta) =>
-                {
-                    _stackOffset += delta;
-                    RestackToasts();
-                };
                 _toasts[id] = toast;
                 toast.Show();
                 RestackToasts();
@@ -433,10 +427,12 @@ namespace LaplayaWpf.Services
                     toast.UpdateLayout();
                     double height = toast.ActualHeight > 0
                         ? toast.ActualHeight : 84;
-                    toast.Left = work.Right - toast.Width -
-                        12 + _stackOffset.X;
-                    toast.Top = bottom - height +
-                        _stackOffset.Y;
+                    // a toast mid-swipe owns its Left;
+                    // restack only keeps its row.
+                    if (!toast.IsSwiping)
+                        toast.Left = work.Right -
+                            toast.Width - 12;
+                    toast.Top = bottom - height;
                     bottom -= height + 8;
                 }
             }
@@ -456,7 +452,7 @@ namespace LaplayaWpf.Services
             _lastBalloon = DateTime.Now;
             // plain info/error nudges are toast windows
             // too now (per-kind duration, hover pause,
-            // draggable stack); click just dismisses.
+            // sideways-drag dismiss); click just dismisses.
             ShowClickableBalloon(title, text,
                 () => { },
                 route: error ? "error" : "info",

@@ -1721,9 +1721,14 @@ temp); update staging dirs 120-143 all kept.
   `toast_secs`, >0 expires after that many seconds.
   legacy `balloon_clickable_secs`, when explicitly set
   and `toast_secs` absent, seeds the generic. hover
-  pauses a timed toast's countdown (remaining preserved);
-  dragging any toast moves the whole stack and never
-  routes as a click. stack cap `[hub] toast_stack_max`
+  pauses a timed toast's countdown (remaining preserved).
+  drag (oz dec 18 13:08 cst + correction): dragging a
+  toast sideways dismisses that toast alone -- it follows
+  the pointer and fades, release past the threshold
+  (max of 90px / 25% width) slides it out settled
+  dismissed, release short snaps it back; the stack is
+  anchored and never drags, vertical/diagonal drags move
+  nothing, and no drag routes as a click (core ToastDrag). stack cap `[hub] toast_stack_max`
   (8) evicts oldest unprotected first -- approval/
   proposal toasts are never evicted. one toast per
   approval card (escalation replaces arrival), cleared

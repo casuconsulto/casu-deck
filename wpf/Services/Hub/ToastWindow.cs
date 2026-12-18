@@ -1,4 +1,5 @@
 using System;
+using Laplaya.Core.Hub;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -18,8 +19,11 @@ namespace LaplayaWpf.Services
     // x dismisses, timer expires (0 secs = persistent,
     // oz dec 17 13:52 cst). hover pauses the expiry
     // countdown with remaining time preserved; dragging
-    // moves the whole stack (StackDragged delta) and a
-    // drag never routes as a click. ShowActivated=false --
+    // sideways dismisses this toast alone and nothing
+    // else drags -- the stack is anchored (oz dec 18
+    // 13:08 cst + correction; gesture math in core
+    // ToastDrag), and a drag never routes as a click.
+    // ShowActivated=false --
     // a toast never steals keyboard focus; the handler
     // (queue/card/conversation) does its own
     // BringToFront, which raises it above the appbar and
@@ -32,8 +36,12 @@ namespace LaplayaWpf.Services
         private DateTime _runningSince;
         private bool _hoverPaused;
         private Point _dragStart;
+        private Point _dragLast;
         private bool _dragging;
         private bool _dragged;
+        private ToastDragMode _dragMode;
+        private double _swipeBaseLeft;
+        private DispatcherTimer? _slideTimer;
         private TextBlock? _titleBlock;
         private TextBlock? _bodyBlock;
         private StackPanel? _stack;
@@ -49,8 +57,10 @@ namespace LaplayaWpf.Services
                     (DateTime.UtcNow - _runningSince))
                     .TotalSeconds)
                 : _remaining.TotalSeconds;
-        public event Action<ToastWindow, Vector>?
-            StackDragged;
+        // true while a sideways swipe owns this toast's
+        // Left; restack must not fight the pointer.
+        public bool IsSwiping =>
+            _dragging && _dragMode == ToastDragMode.Swipe;
 
         public long ToastId { get; set; }
         public event Action<ToastWindow>? Clicked;
@@ -140,36 +150,60 @@ namespace LaplayaWpf.Services
             MouseLeave += (_, _) => ResumeExpiry();
             MouseLeftButtonDown += (_, e) =>
             {
-                if (IsFromButton(e.OriginalSource as
+                if (_settled || _slideTimer != null ||
+                    IsFromButton(e.OriginalSource as
                         DependencyObject))
                     return;
                 _dragStart = PointToScreen(
                     e.GetPosition(this));
+                _dragLast = _dragStart;
                 _dragging = true;
                 _dragged = false;
+                _dragMode = ToastDragMode.Undecided;
+                _swipeBaseLeft = Left;
+                CaptureMouse();
             };
             MouseMove += (_, e) =>
             {
-                if (!_dragging || _dragged ||
+                if (!_dragging ||
                     e.LeftButton !=
                         MouseButtonState.Pressed)
                     return;
                 var now = PointToScreen(
                     e.GetPosition(this));
-                if (Math.Abs(now.X - _dragStart.X) < 6 &&
-                    Math.Abs(now.Y - _dragStart.Y) < 6)
+                _dragLast = now;
+                var dx = now.X - _dragStart.X;
+                var dy = now.Y - _dragStart.Y;
+                if (Math.Abs(dx) >= ToastDrag.ClickSlopPx ||
+                    Math.Abs(dy) >= ToastDrag.ClickSlopPx)
+                    _dragged = true;
+                if (_dragMode == ToastDragMode.Undecided)
+                    _dragMode = ToastDrag.Decide(dx, dy);
+                if (_dragMode != ToastDragMode.Swipe)
                     return;
-                _dragged = true;
-                var before = new Point(Left, Top);
-                try { DragMove(); } catch { }
-                var delta = new Vector(
-                    Left - before.X, Top - before.Y);
-                if (delta.Length > 0)
-                    StackDragged?.Invoke(this, delta);
+                // this toast alone follows sideways; the
+                // stack never moves.
+                Left = _swipeBaseLeft + dx;
+                Opacity = ToastDrag.SwipeOpacity(
+                    dx, ActualWidth > 0
+                        ? ActualWidth : Width);
             };
             MouseLeftButtonUp += (_, e) =>
             {
+                if (!_dragging) return;
                 _dragging = false;
+                ReleaseMouseCapture();
+                if (_dragMode == ToastDragMode.Swipe)
+                {
+                    var dx = _dragLast.X - _dragStart.X;
+                    if (ToastDrag.ShouldDismiss(dx,
+                            ActualWidth > 0
+                                ? ActualWidth : Width))
+                        SlideOutAndDismiss(dx);
+                    else
+                        SlideBack();
+                    return;
+                }
                 if (_dragged)
                 {
                     _dragged = false;
@@ -194,7 +228,7 @@ namespace LaplayaWpf.Services
                     !_hoverPaused)
                     StartTimer();
             };
-            Closed += (_, _) => _expire.Stop();
+            Closed += (_, _) => { _expire.Stop(); _slideTimer?.Stop(); };
         }
 
         // aggregate update (irc stack-as-one): latest
@@ -220,6 +254,62 @@ namespace LaplayaWpf.Services
                 !_hoverPaused && IsLoaded)
                 StartTimer();
             UpdateLayout();
+        }
+
+        // release past the threshold: keep travelling the
+        // way it was thrown, fade out, settle dismissed.
+        // only this toast leaves; the stack restacks up.
+        private void SlideOutAndDismiss(double dx)
+        {
+            var dir = dx < 0 ? -1 : 1;
+            var width = ActualWidth > 0
+                ? ActualWidth : Width;
+            AnimateLeftOpacity(
+                _swipeBaseLeft + dir * (width + 40), 0,
+                () => Settle("dismissed"));
+        }
+
+        // release short of the threshold: snap back into
+        // the stack, fully opaque, still clickable.
+        private void SlideBack()
+        {
+            AnimateLeftOpacity(_swipeBaseLeft, 1, () =>
+            {
+                _dragged = false;
+                _dragMode = ToastDragMode.Undecided;
+            });
+        }
+
+        private void AnimateLeftOpacity(double targetLeft,
+            double targetOpacity, Action done)
+        {
+            _slideTimer?.Stop();
+            var fromLeft = Left;
+            var fromOpacity = Opacity;
+            var started = DateTime.UtcNow;
+            const double ms = 160;
+            var timer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(15),
+            };
+            _slideTimer = timer;
+            timer.Tick += (_, _) =>
+            {
+                var t = Math.Min(1,
+                    (DateTime.UtcNow - started)
+                        .TotalMilliseconds / ms);
+                var ease = 1 - (1 - t) * (1 - t);
+                Left = fromLeft +
+                    (targetLeft - fromLeft) * ease;
+                Opacity = fromOpacity +
+                    (targetOpacity - fromOpacity) * ease;
+                if (t < 1) return;
+                timer.Stop();
+                if (_slideTimer == timer)
+                    _slideTimer = null;
+                done();
+            };
+            timer.Start();
         }
 
         private void StartTimer()
