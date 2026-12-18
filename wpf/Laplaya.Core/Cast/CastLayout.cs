@@ -1,0 +1,48 @@
+using System;
+using System.Collections.Generic;
+
+namespace Laplaya.Core.Cast
+{
+    // custom cast ui definition (oz dec 18): [cast]
+    // layout is an opt-in, ordered element list for the
+    // cast popout. empty/absent = every element in the
+    // default order. naming elements opts into exactly
+    // those, in that order -- a remote-only or
+    // finder-only popout is one ini line. unknown names
+    // are dropped, duplicates collapse, "pair" (tv
+    // association) is always present first: a cast
+    // window that cannot associate is the dec 18 bug.
+    public static class CastLayout
+    {
+        public static readonly string[] Elements =
+        {
+            "pair", "library", "youtube", "search",
+            "channel", "remote", "volume", "inputs",
+            "text",
+        };
+
+        public static IReadOnlyList<string> Parse(
+            string? raw)
+        {
+            var known = new HashSet<string>(Elements);
+            var seen = new HashSet<string>();
+            var out_ = new List<string> { "pair" };
+            seen.Add("pair");
+            if (!string.IsNullOrWhiteSpace(raw))
+            {
+                foreach (var part in raw.Split(','))
+                {
+                    var name = part.Trim()
+                        .ToLowerInvariant();
+                    if (known.Contains(name) &&
+                        seen.Add(name))
+                        out_.Add(name);
+                }
+                if (out_.Count > 1) return out_;
+            }
+            foreach (var e in Elements)
+                if (seen.Add(e)) out_.Add(e);
+            return out_;
+        }
+    }
+}

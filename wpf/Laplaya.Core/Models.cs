@@ -91,6 +91,7 @@ namespace Laplaya.Core
         public bool CastEnabled { get; set; }
         public bool CastKnown { get; set; }
         public string CastDevice { get; set; } = "";
+        public string CastBase { get; set; } = "";
         public string CastLabel { get; set; } = "";
         public string CastLast { get; set; } = "";
         public string CastError { get; set; } = "";
@@ -268,6 +269,7 @@ namespace Laplaya.Core
                     s.CastEnabled = GetBool(cast, "enabled");
                     s.CastKnown = GetBool(cast, "known");
                     s.CastDevice = GetString(cast, "device");
+                    s.CastBase = GetString(cast, "base");
                     s.CastLabel = GetString(cast, "label");
                     s.CastLast = GetString(cast, "last");
                     s.CastError = GetString(cast, "error");

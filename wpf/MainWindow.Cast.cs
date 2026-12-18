@@ -19,7 +19,11 @@ namespace LaplayaWpf
             {
                 _castWindow = new CastWindow(
                     (cmd, args) =>
-                        _services.SendAsync(cmd, args));
+                        _services.SendAsync(cmd, args),
+                    _services.Ini.Current.CastLayout,
+                    async () =>
+                        (await _services.Library
+                            .LoadAsync()).Tracks);
                 Windows.WindowPin.Attach(_castWindow,
                     _services.Ini, "cast");
                 _castWindow.Closed += (_, _) =>

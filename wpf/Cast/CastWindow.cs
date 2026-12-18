@@ -35,11 +35,20 @@ namespace LaplayaWpf.Cast
         private readonly TextBox _channel;
         private readonly TextBox _text;
         private readonly TextBlock _status;
+        private readonly TextBlock _tvState;
+        private readonly TextBox _ip;
+        private readonly TextBox _finder;
+        private readonly ListBox _songs;
+        private readonly Func<Task<List<Track>>>? _library;
+        private List<Track> _tracks = new List<Track>();
 
         public CastWindow(
-            Func<string, JsonObject?, Task<string>> send)
+            Func<string, JsonObject?, Task<string>> send,
+            string layoutRaw = "",
+            Func<Task<List<Track>>>? library = null)
         {
             _send = send;
+            _library = library;
             Title = "casu-deck la.cast";
             Width = 420;
             SizeToContent = SizeToContent.Height;
@@ -212,8 +221,6 @@ namespace LaplayaWpf.Cast
                 SendAsync("cast-mute", null)));
             volume.Children.Add(Btn("vol +", () =>
                 SendAsync("cast-volume-up", null)));
-            volume.Children.Add(Btn("status", () =>
-                SendAsync("cast-status", null)));
 
             var inputs = new StackPanel
             {
@@ -248,6 +255,84 @@ namespace LaplayaWpf.Cast
                 Btn("type", () => SendAsync("cast-text",
                     Protocol.CastTextArgs(_text.Text))));
 
+            // association header (oz dec 18 13:27 cst:
+            // buttons did nothing, no way to tell why):
+            // state line + find-tv + manual ip, always
+            // first, whatever the layout says.
+            _tvState = new TextBlock
+            {
+                Style = (Style)FindResource("MutedText"),
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                Text = "no tv associated yet -- find tv " +
+                    "discovers it (ssdp, then subnet " +
+                    "scan); association is saved",
+            };
+            _ip = Box("tv ip (tv: settings > network " +
+                "> about); enter connects");
+            _ip.PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Enter)
+                {
+                    _ = SendAsync("cast-pair",
+                        Protocol.CastPairArgs(
+                            _ip.Text.Trim()));
+                    e.Handled = true;
+                }
+            };
+            var pairSection = new StackPanel();
+            pairSection.Children.Add(_tvState);
+            var pairRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Margin = new Thickness(0, 6, 0, 0),
+            };
+            pairRow.Children.Add(Btn("find tv", () =>
+                SendAsync("cast-pair",
+                    Protocol.CastPairArgs(""))));
+            pairRow.Children.Add(Btn("cast current song",
+                () => SendAsync("cast-send",
+                    Protocol.CastSendArgs(""))));
+            pairRow.Children.Add(Btn("status", () =>
+                SendAsync("cast-status", null)));
+            pairSection.Children.Add(pairRow);
+            pairSection.Children.Add(Row(_ip,
+                Btn("connect ip", () =>
+                    SendAsync("cast-pair",
+                        Protocol.CastPairArgs(
+                            _ip.Text.Trim())))));
+
+            // song finder: library search, click casts
+            // the song direct (media assistant).
+            _finder = Box("find a library song; " +
+                "click a result to cast it");
+            _finder.TextChanged += async (_, _) =>
+                await FinderAsync();
+            _songs = new ListBox
+            {
+                MaxHeight = 220,
+                Margin = new Thickness(0, 6, 0, 0),
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Visibility = Visibility.Collapsed,
+                HorizontalContentAlignment =
+                    HorizontalAlignment.Stretch,
+            };
+            _songs.SelectionChanged += async (_, _) =>
+            {
+                if (_songs.SelectedItem is Track t)
+                {
+                    _songs.SelectedItem = null;
+                    await SendAsync("cast-send",
+                        Protocol.CastSendArgs(t.Id));
+                }
+            };
+            var librarySection = new StackPanel();
+            librarySection.Children.Add(
+                SectionLabel("library songs"));
+            librarySection.Children.Add(_finder);
+            librarySection.Children.Add(_songs);
+
             _status = new TextBlock
             {
                 Style = (Style)FindResource(
@@ -255,23 +340,70 @@ namespace LaplayaWpf.Cast
                 FontSize = 11,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 10, 0, 0),
-                Text = "outcome lands as a toast + " +
-                    "the tv chip on the bar. first " +
-                    "command discovers the tv (ssdp); " +
-                    "[cast] ip in the ini bypasses " +
-                    "discovery.",
+                Text = "layout: [cast] layout in " +
+                    "options picks/orders sections.",
             };
 
+            var browse = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Margin = new Thickness(0, 6, 0, 0),
+            };
+            foreach (var q in new[]
+            {
+                "lofi", "music video", "live session",
+                "documentary",
+            })
+            {
+                var query = q;
+                browse.Children.Add(Btn(query,
+                    async () =>
+                    {
+                        _search.Text = query;
+                        await SearchAsync();
+                    }));
+            }
+            var searchSection = new StackPanel();
+            searchSection.Children.Add(
+                SectionLabel("youtube browse"));
+            searchSection.Children.Add(searchRow);
+            searchSection.Children.Add(browse);
+            searchSection.Children.Add(_results);
+            var youtubeSection = new StackPanel();
+            youtubeSection.Children.Add(
+                SectionLabel("youtube url"));
+            youtubeSection.Children.Add(youtubeRow);
+            var channelSection = new StackPanel();
+            channelSection.Children.Add(
+                SectionLabel("channel"));
+            channelSection.Children.Add(channelRow);
+            var remoteSection = new StackPanel();
+            remoteSection.Children.Add(
+                SectionLabel("remote"));
+            remoteSection.Children.Add(remote);
+            var textSection = new StackPanel();
+            textSection.Children.Add(
+                SectionLabel("type on tv"));
+            textSection.Children.Add(textRow);
+
+            var sections =
+                new Dictionary<string, UIElement>
+            {
+                ["pair"] = pairSection,
+                ["library"] = librarySection,
+                ["youtube"] = youtubeSection,
+                ["search"] = searchSection,
+                ["channel"] = channelSection,
+                ["remote"] = remoteSection,
+                ["volume"] = volume,
+                ["inputs"] = inputs,
+                ["text"] = textSection,
+            };
             var stack = new StackPanel();
             stack.Children.Add(header);
-            stack.Children.Add(youtubeRow);
-            stack.Children.Add(searchRow);
-            stack.Children.Add(_results);
-            stack.Children.Add(channelRow);
-            stack.Children.Add(remote);
-            stack.Children.Add(volume);
-            stack.Children.Add(inputs);
-            stack.Children.Add(textRow);
+            foreach (var name in
+                CastLayout.Parse(layoutRaw))
+                stack.Children.Add(sections[name]);
             stack.Children.Add(_status);
 
             Content = new Border
@@ -301,6 +433,13 @@ namespace LaplayaWpf.Cast
         {
             switch (focus)
             {
+                case "pair":
+                    _ip.Focus();
+                    break;
+                case "library":
+                    _finder.Focus();
+                    _finder.SelectAll();
+                    break;
                 case "search":
                     _search.Focus();
                     _search.SelectAll();
@@ -318,6 +457,71 @@ namespace LaplayaWpf.Cast
                     _youtube.SelectAll();
                     break;
             }
+        }
+
+        private TextBlock SectionLabel(string text) =>
+            new TextBlock
+            {
+                Text = text,
+                Style = (Style)FindResource(
+                    "MutedText"),
+                FontSize = 11,
+                Margin = new Thickness(0, 12, 0, 2),
+            };
+
+        // live association readout from daemon status:
+        // name + address + last outcome/error, in the
+        // window, not only a toast that already left.
+        public void UpdateState(bool known,
+            string device, string baseUrl, string label,
+            string last, string error)
+        {
+            _tvState.Text = !known
+                ? "no tv associated yet -- find tv " +
+                  "discovers it; association is saved"
+                : (device == "" ? "tv" : device) +
+                  (baseUrl == "" ? "" : " @ " + baseUrl) +
+                  " -- " + (label == "" ? "idle" : label) +
+                  (error != "" ? "\n" + error
+                      : last == "" ? "" : "\n" + last);
+        }
+
+        private async Task FinderAsync()
+        {
+            var query = _finder.Text.Trim();
+            if (query.Length < 2 || _library == null)
+            {
+                _songs.Visibility =
+                    Visibility.Collapsed;
+                return;
+            }
+            if (_tracks.Count == 0)
+            {
+                _status.Text = "loading library...";
+                _tracks = await _library();
+            }
+            var terms = query.ToLowerInvariant()
+                .Split(new[] { ' ' },
+                    StringSplitOptions
+                        .RemoveEmptyEntries);
+            var hits = new List<Track>();
+            foreach (var t in _tracks)
+            {
+                var hay = (t.Title + " " + t.Artist +
+                    " " + t.Album).ToLowerInvariant();
+                var ok = true;
+                foreach (var term in terms)
+                    if (!hay.Contains(term)) ok = false;
+                if (ok) hits.Add(t);
+                if (hits.Count >= 50) break;
+            }
+            _songs.ItemsSource = hits;
+            _songs.DisplayMemberPath = "Display";
+            _songs.Visibility = hits.Count > 0
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            _status.Text = hits.Count + " songs; " +
+                "click one to cast it";
         }
 
         private TextBox Box(string tooltip) => new TextBox

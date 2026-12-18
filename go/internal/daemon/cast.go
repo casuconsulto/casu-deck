@@ -29,11 +29,24 @@ import (
 
 	"laplaya/internal/cast"
 	"laplaya/internal/config"
+	"laplaya/internal/player"
 )
+
+func castTrackOf(t player.Track) cast.Track {
+	ct := cast.Track{
+		ID: t.ID, Title: t.Title, Artist: t.Artist,
+		Album: t.Album, AudioURL: t.AudioURL,
+	}
+	if t.DurationMS != nil {
+		ct.DurationMS = *t.DurationMS
+	}
+	return ct
+}
 
 // castCmds gate when origin=mcp, like playbackCmds.
 var castCmds = map[string]bool{
 	"cast-youtube": true, "cast-launch": true,
+	"cast-send": true,
 	"cast-remote": true, "cast-text": true,
 	"cast-volume-up": true, "cast-volume-down": true,
 	"cast-mute": true, "cast-power": true,
@@ -44,6 +57,12 @@ var castCmds = map[string]bool{
 // audited): reading tv state puts nothing on the tv.
 var castReadOnlyCmds = map[string]bool{
 	"cast-status": true, "cast-apps": true,
+	// cast-pair associates (discovery/scan/manual ip)
+	// and persists [cast] ip/device. it puts nothing
+	// on the tv; agent-initiated pairing is allowed
+	// like status, the association itself is audited
+	// via the cast event log line.
+	"cast-pair": true,
 }
 
 func isCastCmd(cmd string) bool {
@@ -123,6 +142,34 @@ func (rt *runtime) applyCast(c Cmd, a map[string]any) map[string]any {
 	}
 	svc := rt.castService()
 	snapshot := svc.Snapshot()
+	// cast-send resolves its track on the main loop
+	// (queue/library live there): explicit track_id
+	// from library or queue, else the current track.
+	var sendTrack cast.Track
+	if c.Cmd == "cast-send" {
+		id := castArg(a, "track_id", "id")
+		var found bool
+		if id == "" {
+			if cur := rt.st.current(); cur != nil {
+				sendTrack, found = castTrackOf(*cur), true
+			}
+		} else if t, ok := rt.st.library[id]; ok {
+			sendTrack, found = castTrackOf(t), true
+		} else {
+			for _, t := range rt.st.queue {
+				if t.ID == id {
+					sendTrack, found = castTrackOf(t), true
+					break
+				}
+			}
+		}
+		if !found {
+			return map[string]any{"ok": false,
+				"error": "cast-send: no track " +
+					"(nothing playing, or unknown " +
+					"track_id)"}
+		}
+	}
 	run := func() cast.Result {
 		switch c.Cmd {
 		case "cast-youtube":
@@ -144,8 +191,12 @@ func (rt *runtime) applyCast(c Cmd, a map[string]any) map[string]any {
 			return svc.Remote("power")
 		case "cast-input":
 			return svc.Input(castArg(a, "input", "name"))
+		case "cast-send":
+			return svc.SendTrack(sendTrack)
 		case "cast-apps":
 			return svc.Apps()
+		case "cast-pair":
+			return svc.Pair(castArg(a, "ip", "host"))
 		default: // cast-status
 			return svc.Status()
 		}
@@ -181,6 +232,21 @@ func (rt *runtime) handleCastEvent(ev event) {
 		return
 	}
 	res := *ev.castRes
+	// association persists: a tv found by discovery,
+	// scan, or manual pair is written to [cast] so the
+	// next command (and next boot) goes straight to it
+	// instead of re-discovering into a silent lan.
+	if res.OK && res.PairedIP != "" &&
+		rt.cfg.CastIP != res.PairedIP {
+		rt.cfg.WriteINI("cast", "ip", res.PairedIP)
+		rt.cfg.CastIP = res.PairedIP
+	}
+	if res.OK && res.PairedSerial != "" &&
+		rt.cfg.CastDevice != res.PairedSerial {
+		rt.cfg.WriteINI("cast", "device",
+			res.PairedSerial)
+		rt.cfg.CastDevice = res.PairedSerial
+	}
 	rt.st.castState = res.State
 	rt.setMessage(res.Message)
 	Log(rt.cfg, ev.castCmd+": "+res.Message)
@@ -211,6 +277,8 @@ func describeCastCmd(c Cmd, a map[string]any) (string, bool) {
 		return "launch " +
 			castArg(a, "name", "channel") +
 			" on the tv", true
+	case "cast-send":
+		return "cast a library song to the tv", true
 	case "cast-remote":
 		return "send remote key " + castArg(a, "key") +
 			" to the tv", true

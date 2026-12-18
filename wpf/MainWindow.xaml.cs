@@ -294,6 +294,8 @@ namespace LaplayaWpf
                 case "cast-open": ToggleCast(); break;
                 case "cast-youtube": ShowCast("youtube"); break;
                 case "cast-search": ShowCast("search"); break;
+                case "cast-pair": ShowCast("pair"); break;
+                case "cast-send": ShowCast("library"); break;
                 case "cast-remote": ShowCast("remote"); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
                 case "toggle": ToggleBar(); break;
@@ -469,6 +471,10 @@ namespace LaplayaWpf
                     // first cast (oz dec 18: "does it have
                     // an interface?"); label is the state.
                     CastChip.Visibility = Visibility.Visible;
+                    _castWindow?.UpdateState(s.CastKnown,
+                        s.CastDevice, s.CastBase,
+                        s.CastLabel, s.CastLast,
+                        s.CastError);
                     if (!s.CastKnown)
                     {
                         CastChip.Content = "tv: cast";
@@ -670,6 +676,8 @@ namespace LaplayaWpf
                 case "cast-open": ToggleCast(); break;
                 case "cast-youtube": ShowCast("youtube"); break;
                 case "cast-search": ShowCast("search"); break;
+                case "cast-pair": ShowCast("pair"); break;
+                case "cast-send": ShowCast("library"); break;
                 case "cast-launch": ShowCast("launch"); break;
                 case "cast-remote": ShowCast("remote"); break;
                 case "cast-input": ShowCast("input"); break;

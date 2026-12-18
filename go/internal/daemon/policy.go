@@ -120,7 +120,7 @@ func approvalClasses(cmd string) []string {
 		return []string{"player.library", "player"}
 	case "status", "queue-list", "system-playlists", "playlist-list":
 		return []string{"player.read", "player"}
-	case "cast-youtube", "cast-launch":
+	case "cast-youtube", "cast-launch", "cast-send":
 		// la.cast (docs/la-cast.md): agent-initiated
 		// casting is carded by default (oz hasn't
 		// ruled; spec proposal). policy.cast=always
@@ -131,7 +131,7 @@ func approvalClasses(cmd string) []string {
 		"cast-volume-down", "cast-mute", "cast-power",
 		"cast-input":
 		return []string{"cast.control", "cast"}
-	case "cast-status", "cast-apps":
+	case "cast-status", "cast-apps", "cast-pair":
 		return []string{"cast.read", "cast"}
 	}
 	return nil

@@ -810,6 +810,12 @@ namespace Laplaya.Core.Hub
                 "set = discovery bypassed entirely " +
                 "(client isolation, weird networks). " +
                 "env LAPLAYA_CAST_IP"),
+            T("cast", "layout", "cast popout layout",
+                "cast", "", Live,
+                "opt-in ordered elements, csv: pair," +
+                "library,youtube,search,channel,remote," +
+                "volume,inputs,text. empty = all. pair " +
+                "always shows first"),
             T("cast", "media_assistant_id",
                 "media assistant channel id", "cast",
                 "782875", DR,

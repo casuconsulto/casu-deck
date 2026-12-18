@@ -34,6 +34,16 @@ namespace Laplaya.Core.Cast
                 "channels, remote, inputs, volume",
                 "cast-open",
                 "cast tv roku popout module remote youtube"),
+            C("pair", "cast: find / associate tv",
+                "discover the tv (ssdp, then subnet " +
+                "scan), or enter its ip manually",
+                "cast-pair",
+                "tv roku pair associate find connect ip"),
+            C("send", "cast: song to tv",
+                "find a library song and cast it, or " +
+                "cast the current song",
+                "cast-send",
+                "tv roku song library music cast finder"),
             C("youtube", "cast: youtube on tv",
                 "paste a youtube url/id, play it on the tv",
                 "cast-youtube",

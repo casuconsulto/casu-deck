@@ -343,6 +343,26 @@ log test counts, per house rule.
   causing at least: tv off, network access limited, Media
   Assistant missing (or simulated), bad url.
 
+## association + layout (oz dec 18 13:27 cst)
+
+- device proof failed as shipped: ssdp got zero answers on
+  oz's lan (chrome casting worked; chrome cast is not ssdp),
+  buttons silently did nothing visible. association is now
+  a ladder: per-interface ssdp m-search (multicast +
+  broadcast), then unicast subnet scan for ecp :8060 across
+  local private /24s, then manual ip (tv settings > network
+  > about). found tv persists to [cast] ip/device.
+- cast popout header always shows association state + find
+  tv + manual ip + cast current song. [cast] layout is an
+  opt-in ordered element list (pair,library,youtube,search,
+  channel,remote,volume,inputs,text); empty = all, pair
+  always first.
+- library song finder in the popout + cast current song:
+  direct-url tracks launch Media Assistant (slice 2 send);
+  local-file tracks fail by name until the local-file
+  server slice. youtube browse = search + preset queries,
+  thumbnails/titles, click casts.
+
 ## open questions for oz
 
 - agent-initiated casting approval-carded? (proposal: yes)

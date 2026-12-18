@@ -43,6 +43,12 @@ type Result struct {
 	// Detail carries structured extras (apps list,
 	// device-info, media-player) for agent callers.
 	Detail map[string]any
+	// PairedIP/PairedSerial: set when this command
+	// associated with a tv (discovery, scan, manual, or
+	// pair). the daemon persists them to [cast] ip /
+	// device so association survives restarts and dhcp.
+	PairedIP     string
+	PairedSerial string
 }
 
 // Service owns the tv connection: discovery/manual ip,
@@ -60,6 +66,11 @@ type Service struct {
 	state  State
 	// discover is injectable for tests; nil = real ssdp.
 	discover func(time.Duration) ([]Device, error)
+	// scan is injectable for tests; nil = real subnet scan.
+	scan func() []Device
+	// lastScanFail bounds scan spam: buttons pressed
+	// against an absent tv re-scan at most every 30s.
+	lastScanFail time.Time
 	// now is injectable for cache-expiry tests.
 	now func() time.Time
 }
@@ -134,15 +145,7 @@ func (s *Service) connectLocked() (*Client, error) {
 		}
 		dev = d
 	} else {
-		discover := s.discover
-		if discover == nil {
-			discover = Discover
-		}
-		devices, err := discover(0)
-		if err != nil {
-			return nil, err
-		}
-		d, err := PickDevice(devices, s.cfg.Device)
+		d, err := s.findDeviceLocked(false)
 		if err != nil {
 			return nil, err
 		}
@@ -163,6 +166,75 @@ func (s *Service) connectLocked() (*Client, error) {
 	s.client, s.device, s.info = client, dev, info
 	s.apps = nil
 	return client, nil
+}
+
+// findDeviceLocked is the association ladder: ssdp
+// discovery, then unicast subnet scan when discovery is
+// silent (multicast-dropping aps). force (explicit
+// find-tv) ignores the scan-failure cooldown.
+func (s *Service) findDeviceLocked(force bool) (Device, error) {
+	discover := s.discover
+	if discover == nil {
+		discover = Discover
+	}
+	devices, err := discover(0)
+	if err == nil && len(devices) > 0 {
+		return PickDevice(devices, s.cfg.Device)
+	}
+	if !force && !s.lastScanFail.IsZero() &&
+		s.now().Sub(s.lastScanFail) < 30*time.Second {
+		return Device{}, noTVError()
+	}
+	scan := s.scan
+	if scan == nil {
+		scan = ScanLAN
+	}
+	found := scan()
+	if len(found) == 0 {
+		s.lastScanFail = s.now()
+		return Device{}, noTVError()
+	}
+	return PickDevice(found, s.cfg.Device)
+}
+
+// Pair associates with a tv explicitly: manual ip when
+// given (tested against ecp before anything persists),
+// else the discovery+scan ladder. success carries
+// PairedIP/PairedSerial for the daemon to persist.
+func (s *Service) Pair(ip string) Result {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.cfg.Enabled {
+		return s.finishLocked("", "", nil, fmt.Errorf(
+			"la.cast is disabled ([cast] enabled=false "+
+				"in laplaya-remote.ini)"))
+	}
+	s.client, s.apps = nil, nil
+	s.lastScanFail = time.Time{}
+	if strings.TrimSpace(ip) != "" {
+		dev, err := ManualDevice(ip)
+		if err != nil {
+			return s.finishLocked("", "", nil, err)
+		}
+		s.cfg.IP = strings.TrimSpace(ip)
+		_ = dev
+	} else {
+		s.cfg.IP = ""
+	}
+	client, err := s.connectLocked()
+	if err != nil {
+		return s.finishLocked("", "", nil, err)
+	}
+	_ = client
+	msg := "cast: associated with " + s.tvNameLocked() +
+		" at " + s.device.Base +
+		" (saved; buttons work now)"
+	res := s.finishLocked("idle", msg, map[string]any{
+		"device": s.info.Name, "base": s.device.Base,
+		"serial":           s.info.SerialNumber,
+		"ecp_setting_mode": s.info.ECPSettingMode,
+	}, nil)
+	return res
 }
 
 // appsLocked: query/apps, cached. force re-reads (a
@@ -245,8 +317,18 @@ func (s *Service) finishLocked(label, msg string,
 	s.state.Label = label
 	s.state.Error = ""
 	s.state.Last = msg
-	return Result{OK: true, Message: msg,
+	res := Result{OK: true, Message: msg,
 		State: s.state, Detail: detail}
+	if s.device.Base != "" {
+		if host := hostOf(s.device.Base); host != "" {
+			res.PairedIP = host
+		}
+		res.PairedSerial = s.info.SerialNumber
+		if res.PairedSerial == "" {
+			res.PairedSerial = s.device.USN
+		}
+	}
+	return res
 }
 
 // YouTube plays a video by url/id: resolve the YouTube

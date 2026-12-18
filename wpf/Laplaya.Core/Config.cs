@@ -27,6 +27,9 @@ namespace Laplaya.Core
         public double StripWidth { get; set; } = AnchorMath.DefaultStripWidth;
         public string Accent { get; set; } = "#7cfc9a";
         public bool AlwaysOnTop { get; set; } = false;
+        // [cast] layout: opt-in ordered cast popout
+        // elements (CastLayout.Parse); "" = all.
+        public string CastLayout { get; set; } = "";
         public bool Fade { get; set; } = true;
         public int IdleOpacity { get; set; } = 205;
         public int UiPollMs { get; set; } = 1000;
@@ -357,6 +360,7 @@ namespace Laplaya.Core
                     Get("LAPLAYA_APPBAR", "ui", "appbar"), false),
                 Accent = ini.Get("ui", "accent", "#7cfc9a"),
                 AlwaysOnTop = IniValues.Bool(ini.Get("ui", "always_on_top", ""), false),
+                CastLayout = ini.Get("cast", "layout", ""),
                 Fade = IniValues.Bool(ini.Get("ui", "fade", ""), true),
                 AutolaunchDaemon = IniValues.Bool(ini.Get("player", "autolaunch", ""), true),
                 EqJson = ini.Get("audio", "eq_json", ""),

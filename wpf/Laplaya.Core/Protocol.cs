@@ -84,6 +84,16 @@ namespace Laplaya.Core
         public static JsonObject CastInputArgs(string input) =>
             new JsonObject { ["input"] = input ?? "" };
 
+        public static JsonObject CastPairArgs(string ip) =>
+            new JsonObject { ["ip"] = ip ?? "" };
+
+        public static JsonObject CastSendArgs(
+            string trackId) =>
+            new JsonObject
+            {
+                ["track_id"] = trackId ?? "",
+            };
+
         public static JsonObject QueueArgs(string trackId, bool next) =>
             new JsonObject { ["track_id"] = trackId ?? "", ["next"] = next };
 

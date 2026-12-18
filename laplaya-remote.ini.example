@@ -517,6 +517,11 @@
 ;                       ; discovery bypassed entirely
 ;                       ; (client isolation, weird
 ;                       ; networks). env LAPLAYA_CAST_IP
+; layout=             ; opt-in ordered cast popout
+;                       ; elements csv: pair,library,
+;                       ; youtube,search,channel,remote,
+;                       ; volume,inputs,text. empty =
+;                       ; all; pair always first
 ; media_assistant_id=782875 ; slice 2 track-casting
 ;                       ; channel id; "dev" if
 ;                       ; sideloaded.

@@ -2,6 +2,7 @@ package cast
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -406,15 +407,67 @@ func TestDiscoveryPick(t *testing.T) {
 	if !res.OK || res.State.Device != "living room tv" {
 		t.Fatalf("discovery pick: %+v", res)
 	}
-	// no answers: named error with the ip bypass
+	// no answers anywhere: named error, manual path
 	svc2 := NewService(Config{Enabled: true})
 	svc2.discover = func(time.Duration) ([]Device, error) {
 		return nil, nil
 	}
+	svc2.scan = func() []Device { return nil }
 	res = svc2.Remote("home")
 	if res.OK || !strings.Contains(res.Message,
-		"found no roku") {
+		"no roku tv found") {
 		t.Fatalf("no discovery: %+v", res)
+	}
+}
+
+func TestScanFallbackAssociates(t *testing.T) {
+	// oz dec 18: ssdp silent, buttons dead. scan rung
+	// must find the tv and carry pairing fields.
+	_, srv := newFakeRoku(t)
+	svc := NewService(Config{Enabled: true})
+	svc.discover = func(time.Duration) ([]Device, error) {
+		return nil, nil
+	}
+	svc.scan = func() []Device {
+		return []Device{{Base: srv.URL}}
+	}
+	res := svc.Pair("")
+	if !res.OK || res.State.Device != "living room tv" {
+		t.Fatalf("pair via scan: %+v", res)
+	}
+	if res.PairedIP == "" || res.PairedSerial == "" {
+		t.Fatalf("pairing fields: %+v", res)
+	}
+}
+
+func TestPairManualIP(t *testing.T) {
+	_, srv := newFakeRoku(t)
+	svc := NewService(Config{Enabled: true})
+	res := svc.Pair(srv.URL)
+	if !res.OK {
+		t.Fatalf("pair manual: %+v", res)
+	}
+	res = svc.Pair("not an ip!!")
+	if res.OK {
+		t.Fatalf("pair garbage: %+v", res)
+	}
+}
+
+func TestScanHostsExcludesOwnAndEdges(t *testing.T) {
+	hosts := scanHosts(
+		[]net.IP{net.IPv4(192, 168, 1, 0)},
+		map[string]bool{"192.168.1.5": true})
+	if len(hosts) != 252 {
+		t.Fatalf("hosts %d", len(hosts))
+	}
+	for _, h := range hosts {
+		if h == "192.168.1.5" || h == "192.168.1.0" ||
+			h == "192.168.1.255" {
+			t.Fatalf("host %s should be excluded", h)
+		}
+	}
+	if isPrivateLAN(net.IPv4(100, 100, 1, 1)) {
+		t.Fatal("cgnat/tailscale must not scan")
 	}
 }
 
@@ -424,5 +477,29 @@ func TestDisabledRefusesByName(t *testing.T) {
 	res := svc.Remote("ok")
 	if res.OK || !strings.Contains(res.Message, "disabled") {
 		t.Fatalf("disabled: %+v", res)
+	}
+}
+
+func TestSendTrackMediaAssistant(t *testing.T) {
+	fake, srv := newFakeRoku(t)
+	svc := NewService(Config{Enabled: true, IP: srv.URL})
+	res := svc.SendTrack(Track{
+		ID: "t1", Title: "song one", Artist: "oz",
+		AudioURL: "https://example.com/a/song.mp3?x=1",
+	})
+	if !res.OK {
+		t.Fatalf("send track: %+v", res)
+	}
+	joined := strings.Join(fake.requests, "\n")
+	if !strings.Contains(joined, "/launch/782875?") ||
+		!strings.Contains(joined, "t=a") ||
+		!strings.Contains(joined, "songFormat=mp3") {
+		t.Fatalf("launch path: %s", joined)
+	}
+	res = svc.SendTrack(Track{Title: "local",
+		AudioURL: `C:\music\song.mp3`})
+	if res.OK || !strings.Contains(res.Message,
+		"local file") {
+		t.Fatalf("local track: %+v", res)
 	}
 }

@@ -31,58 +31,101 @@ const mSearch = "M-SEARCH * HTTP/1.1\r\n" +
 	"ST: roku:ecp\r\n" +
 	"\r\n"
 
-// Discover sends one m-search and collects answers for
-// the window. duplicate answers from one tv (common:
-// one per interface) dedupe by usn, else by location.
+// Discover sends m-search from every local ipv4
+// interface and collects answers for the window. the
+// per-interface bind matters on windows: a socket bound
+// to :0 sends multicast out whichever interface routing
+// picks (tailscale/virtual adapters included), and the
+// tv never hears it -- oz dec 18: zero answers while
+// chrome casting worked. each interface also gets a
+// limited-broadcast copy, for aps that drop multicast
+// but pass broadcast. duplicate answers dedupe by usn,
+// else by location.
 func Discover(window time.Duration) ([]Device, error) {
 	if window <= 0 {
 		window = discoveryWindow
 	}
-	conn, err := net.ListenPacket("udp4", ":0")
-	if err != nil {
-		return nil, fmt.Errorf(
-			"cast discovery: udp listen: %w", err)
-	}
-	defer conn.Close()
 	dst, err := net.ResolveUDPAddr("udp4", ssdpAddr)
 	if err != nil {
 		return nil, fmt.Errorf(
 			"cast discovery: resolve %s: %w", ssdpAddr, err)
 	}
-	if _, err := conn.WriteTo([]byte(mSearch), dst); err != nil {
-		return nil, fmt.Errorf(
-			"cast discovery: m-search send: %w", err)
+	bcast := &net.UDPAddr{
+		IP: net.IPv4bcast, Port: 1900}
+	var conns []net.PacketConn
+	for ip := range ownIPs() {
+		if !isPrivateLAN(net.ParseIP(ip)) {
+			continue
+		}
+		conn, err := net.ListenPacket("udp4", ip+":0")
+		if err == nil {
+			conns = append(conns, conn)
+		}
 	}
+	if len(conns) == 0 {
+		conn, err := net.ListenPacket("udp4", ":0")
+		if err != nil {
+			return nil, fmt.Errorf(
+				"cast discovery: udp listen: %w", err)
+		}
+		conns = append(conns, conn)
+	}
+	defer func() {
+		for _, c := range conns {
+			c.Close()
+		}
+	}()
+	send := func() {
+		for _, c := range conns {
+			_, _ = c.WriteTo([]byte(mSearch), dst)
+			_, _ = c.WriteTo([]byte(mSearch), bcast)
+		}
+	}
+	send()
 	// a second send mid-window: udp, and some tvs only
 	// answer the retry. cheap insurance, same window.
 	go func() {
 		time.Sleep(window / 2)
-		_, _ = conn.WriteTo([]byte(mSearch), dst)
+		send()
 	}()
-	_ = conn.SetReadDeadline(time.Now().Add(window))
+	deadline := time.Now().Add(window)
+	type answer struct{ dev Device }
+	answers := make(chan Device, 64)
+	for _, c := range conns {
+		_ = c.SetReadDeadline(deadline)
+		go func(c net.PacketConn) {
+			buf := make([]byte, 8192)
+			for {
+				n, _, err := c.ReadFrom(buf)
+				if err != nil {
+					return
+				}
+				if dev, ok := ParseSSDPResponse(
+					string(buf[:n])); ok {
+					answers <- dev
+				}
+			}
+		}(c)
+	}
 	seen := map[string]bool{}
 	var devices []Device
-	buf := make([]byte, 8192)
+	timer := time.NewTimer(window)
+	defer timer.Stop()
 	for {
-		n, _, err := conn.ReadFrom(buf)
-		if err != nil {
-			break // deadline: window over
+		select {
+		case dev := <-answers:
+			key := dev.USN
+			if key == "" {
+				key = dev.Location
+			}
+			if !seen[key] {
+				seen[key] = true
+				devices = append(devices, dev)
+			}
+		case <-timer.C:
+			return devices, nil
 		}
-		dev, ok := ParseSSDPResponse(string(buf[:n]))
-		if !ok {
-			continue
-		}
-		key := dev.USN
-		if key == "" {
-			key = dev.Location
-		}
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		devices = append(devices, dev)
 	}
-	return devices, nil
 }
 
 // ParseSSDPResponse parses one ssdp reply: LOCATION (the

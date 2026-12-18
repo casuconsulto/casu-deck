@@ -67,6 +67,25 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void LayoutOptInOrderedPairAlwaysFirst()
+        {
+            Assert.Equal(CastLayout.Elements,
+                CastLayout.Parse(""));
+            Assert.Equal(
+                new[] { "pair", "remote", "volume" },
+                CastLayout.Parse("remote,volume"));
+            Assert.Equal(
+                new[] { "pair", "library" },
+                CastLayout.Parse("bogus,library,library"));
+            Assert.Equal("192.168.1.50",
+                Protocol.CastPairArgs("192.168.1.50")
+                    ["ip"]!.GetValue<string>());
+            Assert.Equal("t1",
+                Protocol.CastSendArgs("t1")["track_id"]!
+                    .GetValue<string>());
+        }
+
+        [Fact]
         public void YouTubeSearchParsesResultsPage()
         {
             var html = "<script>var ytInitialData = {" +
