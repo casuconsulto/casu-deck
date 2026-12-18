@@ -48,6 +48,7 @@ namespace LaplayaWpf
         public sealed class QueueRow : INotifyPropertyChanged
         {
             public int Index { get; set; }
+            public string TrackId { get; set; } = "";
             public string Number { get; set; } = "";
             public string Title { get; set; } = "";
             public string Artist { get; set; } = "";
@@ -408,6 +409,7 @@ namespace LaplayaWpf
                     Number = (i + 1).ToString(),
                     Title = q.Title,
                     Artist = q.Artist,
+                    TrackId = q.Id,
                 });
             }
             _queueRows = rows;
@@ -455,6 +457,18 @@ namespace LaplayaWpf
 
         private QueueRow? SelectedQueueRow =>
             QueueList.SelectedItem as QueueRow;
+
+        // right-click cast (oz dec 18 13:43 cst)
+        private async void QueueCastBtn_Click(
+            object sender, RoutedEventArgs e)
+        {
+            var row = SelectedQueueRow;
+            if (row == null || row.TrackId == "") return;
+            await QueueGuard(() => QueueSendAsync(
+                "cast-send",
+                Protocol.CastSendArgs(row.TrackId),
+                "casting " + row.Title + " to tv"));
+        }
 
         private async Task QueueSendAsync(string cmd,
             System.Text.Json.Nodes.JsonObject args, string okText)

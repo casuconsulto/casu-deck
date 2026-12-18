@@ -79,7 +79,20 @@
                 </ListBox>
                 <ListBox x:Name="TrackList" Grid.Column="1"
                          Style="{StaticResource DarkListBox}"
+                         PreviewMouseRightButtonDown="TrackList_PreviewMouseRightButtonDown"
                          MouseDoubleClick="TrackList_MouseDoubleClick">
+                    <ListBox.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="play"
+                                      Click="PlayBtn_Click" />
+                            <MenuItem Header="queue next"
+                                      Click="QueueNextBtn_Click" />
+                            <MenuItem Header="queue"
+                                      Click="QueueBtn_Click" />
+                            <MenuItem Header="cast to tv 📺"
+                                      Click="CastTrackBtn_Click" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal">

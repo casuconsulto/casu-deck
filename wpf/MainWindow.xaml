@@ -83,6 +83,12 @@
                     <CheckBox x:Name="RepeatToggle" Content="🔁" Margin="10,0,0,0"
                               ToolTip="repeat off" FontSize="13"
                               Style="{StaticResource IconToggle}" Click="RepeatToggle_Click" />
+                    <!-- cast current song icon (oz dec 18 13:43) -->
+                    <Button x:Name="CastCurrentBtn" Content="📺" Margin="10,0,0,0"
+                            ToolTip="cast current song to tv"
+                            Style="{StaticResource ChipButton}" Padding="2,0"
+                            BorderThickness="0" Background="Transparent"
+                            Click="CastCurrentBtn_Click" />
                 </StackPanel>
             </StackPanel>
 
@@ -241,6 +247,9 @@
                             <MenuItem x:Name="QueueMenuRemove"
                                       Header="remove selected"
                                       Click="QueueRemoveBtn_Click" />
+                            <MenuItem x:Name="QueueMenuCast"
+                                      Header="cast to tv"
+                                      Click="QueueCastBtn_Click" />
                         </ContextMenu>
                     </ListBox.ContextMenu>
                     <ListBox.ItemContainerStyle>

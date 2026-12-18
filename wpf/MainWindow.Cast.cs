@@ -20,10 +20,7 @@ namespace LaplayaWpf
                 _castWindow = new CastWindow(
                     (cmd, args) =>
                         _services.SendAsync(cmd, args),
-                    _services.Ini.Current.CastLayout,
-                    async () =>
-                        (await _services.Library
-                            .LoadAsync()).Tracks);
+                    _services.Ini.Current.CastLayout);
                 Windows.WindowPin.Attach(_castWindow,
                     _services.Ini, "cast");
                 _castWindow.Closed += (_, _) =>
@@ -51,5 +48,16 @@ namespace LaplayaWpf
 
         private void CastChip_Click(object sender,
             RoutedEventArgs e) => ToggleCast();
+
+        // cast current song icon on the player (oz dec
+        // 18 13:43 cst): direct daemon verb, no window
+        private async void CastCurrentBtn_Click(
+            object sender, RoutedEventArgs e)
+        {
+            var error = await _services.SendAsync(
+                "cast-send",
+                Laplaya.Core.Protocol.CastSendArgs(""));
+            if (error != "") ShowError(error);
+        }
     }
 }

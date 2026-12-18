@@ -39,13 +39,13 @@ namespace Laplaya.Core.Cast
                 "scan), or enter its ip manually",
                 "cast-pair",
                 "tv roku pair associate find connect ip"),
-            C("send", "cast: song to tv",
-                "find a library song and cast it, or " +
-                "cast the current song",
+            C("send", "cast: current song to tv",
+                "cast the current song to the tv " +
+                "(specific songs: right-click in library)",
                 "cast-send",
                 "tv roku song library music cast finder"),
             C("youtube", "cast: youtube on tv",
-                "paste a youtube url/id, play it on the tv",
+                "youtube omnibox: search, or paste a url/id",
                 "cast-youtube",
                 "tv roku video cast youtube"),
             C("search", "cast: search youtube",
@@ -58,8 +58,7 @@ namespace Laplaya.Core.Cast
                 "cast-launch",
                 "tv roku channel app cast launch"),
             C("remote", "cast: tv remote",
-                "d-pad, ok, back, home, transport, " +
-                "text entry for the tv",
+                "d-pad, ok, back, home, transport",
                 "cast-remote",
                 "tv roku remote dpad cast"),
             C("input", "cast: tv input",

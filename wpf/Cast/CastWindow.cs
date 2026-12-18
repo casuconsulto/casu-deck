@@ -24,33 +24,26 @@ namespace LaplayaWpf.Cast
     {
         private readonly Func<string, JsonObject?,
             Task<string>> _send;
-        private readonly TextBox _youtube;
-        private readonly TextBox _search;
+        private readonly TextBox _search; // omnibox
         private readonly ListBox _results;
         private static readonly HttpClient Http =
             new HttpClient
             {
                 Timeout = TimeSpan.FromSeconds(15),
             };
-        private readonly TextBox _channel;
-        private readonly TextBox _text;
         private readonly TextBlock _status;
         private readonly TextBlock _tvState;
         private readonly TextBox _ip;
-        private readonly TextBox _finder;
-        private readonly ListBox _songs;
-        private readonly Func<Task<List<Track>>>? _library;
-        private List<Track> _tracks = new List<Track>();
+        private readonly StackPanel _ipRow;
+        private readonly Button _ipToggle;
 
         public CastWindow(
             Func<string, JsonObject?, Task<string>> send,
-            string layoutRaw = "",
-            Func<Task<List<Track>>>? library = null)
+            string layoutRaw = "")
         {
             _send = send;
-            _library = library;
             Title = "casu-deck la.cast";
-            Width = 420;
+            Width = 320; // remote-shaped
             SizeToContent = SizeToContent.Height;
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
@@ -80,29 +73,12 @@ namespace LaplayaWpf.Cast
             header.Children.Add(heading);
             header.Children.Add(close);
 
-            _youtube = Box(
-                "youtube url or video id; enter plays");
-            _youtube.PreviewKeyDown += (_, e) =>
-            {
-                if (e.Key == Key.Enter)
-                {
-                    _ = SendAsync("cast-youtube",
-                        Protocol.CastYouTubeArgs(
-                            _youtube.Text.Trim()));
-                    e.Handled = true;
-                }
-            };
-            var youtubeRow = Row(_youtube,
-                Btn("play on tv", () => SendAsync(
-                    "cast-youtube",
-                    Protocol.CastYouTubeArgs(
-                        _youtube.Text.Trim()))));
 
             // youtube search/browse (oz dec 18): fetch
             // only on enter/button, thumbnails lazy for
             // realized rows, click a result casts it.
             _search = Box(
-                "search youtube; enter searches");
+                "youtube: search, or paste a url / id");
             _search.PreviewKeyDown += async (_, e) =>
             {
                 if (e.Key == Key.Enter)
@@ -112,7 +88,7 @@ namespace LaplayaWpf.Cast
                 }
             };
             var searchRow = Row(_search,
-                Btn("search", SearchAsync));
+                Btn("go", SearchAsync));
             _results = new ListBox
             {
                 Foreground = (Brush)FindResource("Ink"),
@@ -150,24 +126,6 @@ namespace LaplayaWpf.Cast
                     }
                 }));
 
-            _channel = Box(
-                "channel name (youtube, netflix, ...); " +
-                "enter launches");
-            _channel.PreviewKeyDown += (_, e) =>
-            {
-                if (e.Key == Key.Enter)
-                {
-                    _ = SendAsync("cast-launch",
-                        Protocol.CastLaunchArgs(
-                            _channel.Text.Trim()));
-                    e.Handled = true;
-                }
-            };
-            var channelRow = Row(_channel,
-                Btn("launch", () => SendAsync(
-                    "cast-launch",
-                    Protocol.CastLaunchArgs(
-                        _channel.Text.Trim()))));
 
             var remote = new Grid
             {
@@ -182,16 +140,16 @@ namespace LaplayaWpf.Cast
                     });
             var keys = new[]
             {
-                ("home", "home"), ("back", "back"),
+                ("\u2302 home", "home"), ("\u2190 back", "back"),
                 ("info", "info"),
-                ("", ""), ("up", "up"), ("", ""),
-                ("left", "left"), ("ok", "ok"),
-                ("right", "right"),
-                ("", ""), ("down", "down"), ("", ""),
-                ("rev", "rev"), ("play/pause", "play"),
-                ("fwd", "fwd"),
+                ("", ""), ("\u25b2", "up"), ("", ""),
+                ("\u25c0", "left"), ("ok", "ok"),
+                ("\u25b6", "right"),
+                ("", ""), ("\u25bc", "down"), ("", ""),
+                ("\u23ea", "rev"), ("\u23ef", "play"),
+                ("\u23e9", "fwd"),
                 ("replay", "replay"), ("input", "input"),
-                ("power", "power"),
+                ("\u23fb power", "power"),
             };
             for (var i = 0; i < keys.Length; i++)
             {
@@ -248,21 +206,6 @@ namespace LaplayaWpf.Cast
                         Protocol.CastInputArgs(name))));
             }
 
-            _text = Box(
-                "type on tv (keyboard up on tv); " +
-                "enter sends");
-            _text.PreviewKeyDown += (_, e) =>
-            {
-                if (e.Key == Key.Enter)
-                {
-                    _ = SendAsync("cast-text",
-                        Protocol.CastTextArgs(_text.Text));
-                    e.Handled = true;
-                }
-            };
-            var textRow = Row(_text,
-                Btn("type", () => SendAsync("cast-text",
-                    Protocol.CastTextArgs(_text.Text))));
 
             // association header (oz dec 18 13:27 cst:
             // buttons did nothing, no way to tell why):
@@ -299,57 +242,36 @@ namespace LaplayaWpf.Cast
             pairRow.Children.Add(Btn("find tv", () =>
                 SendAsync("cast-pair",
                     Protocol.CastPairArgs(""))));
-            pairRow.Children.Add(Btn("cast current song",
-                () => SendAsync("cast-send",
-                    Protocol.CastSendArgs(""))));
             pairRow.Children.Add(Btn("status", () =>
                 SendAsync("cast-status", null)));
+            _ipToggle = Btn("ip \u25b8", () =>
+            {
+                var show = _ipRow.Visibility !=
+                    Visibility.Visible;
+                _ipRow.Visibility = show
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+                _ipToggle.Content = show
+                    ? "ip \u25be" : "ip \u25b8";
+                if (show) _ip.Focus();
+                return Task.CompletedTask;
+            });
+            pairRow.Children.Add(_ipToggle);
             pairSection.Children.Add(pairRow);
-            pairSection.Children.Add(Row(_ip,
-                Btn("connect ip", () =>
+            // connect-by-ip is reveal-only (oz dec 18
+            // 13:43): hidden until asked, pre-filled
+            // with the determined address (UpdateState)
+            _ipRow = new StackPanel
+            {
+                Visibility = Visibility.Collapsed,
+            };
+            _ipRow.Children.Add(Row(_ip,
+                Btn("connect", () =>
                     SendAsync("cast-pair",
                         Protocol.CastPairArgs(
                             _ip.Text.Trim())))));
+            pairSection.Children.Add(_ipRow);
 
-            // song finder: library search, click casts
-            // the song direct (media assistant).
-            _finder = Box("find a library song; " +
-                "click a result to cast it");
-            _finder.TextChanged += async (_, _) =>
-                await FinderAsync();
-            _songs = new ListBox
-            {
-                Foreground = (Brush)FindResource("Ink"),
-                MaxHeight = 220,
-                Margin = new Thickness(0, 6, 0, 0),
-                Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                Visibility = Visibility.Collapsed,
-                HorizontalContentAlignment =
-                    HorizontalAlignment.Stretch,
-            };
-            _songs.AddHandler(
-                ListBoxItem.PreviewMouseLeftButtonDownEvent,
-                new MouseButtonEventHandler(
-                    async (_, e) =>
-                {
-                    var item = ItemsControl
-                        .ContainerFromElement(_songs,
-                            (DependencyObject)e
-                                .OriginalSource)
-                        as ListBoxItem;
-                    if (item?.DataContext is Track t)
-                    {
-                        e.Handled = true;
-                        await SendAsync("cast-send",
-                            Protocol.CastSendArgs(t.Id));
-                    }
-                }));
-            var librarySection = new StackPanel();
-            librarySection.Children.Add(
-                SectionLabel("library songs"));
-            librarySection.Children.Add(_finder);
-            librarySection.Children.Add(_songs);
 
             _status = new TextBlock
             {
@@ -382,40 +304,39 @@ namespace LaplayaWpf.Cast
                     }));
             }
             var searchSection = new StackPanel();
-            searchSection.Children.Add(
-                SectionLabel("youtube browse"));
             searchSection.Children.Add(searchRow);
             searchSection.Children.Add(browse);
             searchSection.Children.Add(_results);
-            var youtubeSection = new StackPanel();
-            youtubeSection.Children.Add(
-                SectionLabel("youtube url"));
-            youtubeSection.Children.Add(youtubeRow);
-            var channelSection = new StackPanel();
-            channelSection.Children.Add(
-                SectionLabel("channel"));
-            channelSection.Children.Add(channelRow);
+            // apps row: channel chips, no text field
+            var channelSection = new WrapPanel
+            {
+                Margin = new Thickness(0, 10, 0, 0),
+            };
+            foreach (var app in new[]
+            {
+                "youtube", "netflix", "hulu",
+                "prime video", "spotify",
+            })
+            {
+                var name = app;
+                channelSection.Children.Add(Btn(name,
+                    () => SendAsync("cast-launch",
+                        Protocol.CastLaunchArgs(name))));
+            }
             var remoteSection = new StackPanel();
             remoteSection.Children.Add(
                 SectionLabel("remote"));
             remoteSection.Children.Add(remote);
-            var textSection = new StackPanel();
-            textSection.Children.Add(
-                SectionLabel("type on tv"));
-            textSection.Children.Add(textRow);
 
             var sections =
                 new Dictionary<string, UIElement>
             {
                 ["pair"] = pairSection,
-                ["library"] = librarySection,
-                ["youtube"] = youtubeSection,
-                ["search"] = searchSection,
+                ["omnibox"] = searchSection,
                 ["channel"] = channelSection,
                 ["remote"] = remoteSection,
                 ["volume"] = volume,
                 ["inputs"] = inputs,
-                ["text"] = textSection,
             };
             var stack = new StackPanel();
             stack.Children.Add(header);
@@ -446,33 +367,25 @@ namespace LaplayaWpf.Cast
             WindowDrag.Attach(this);
         }
 
-        // focus: youtube | launch | remote | input
+        // focus: omnibox | remote | pair
         public void FocusSection(string focus)
         {
             switch (focus)
             {
                 case "pair":
+                    _ipRow.Visibility = Visibility.Visible;
+                    _ipToggle.Content = "ip \u25be";
                     _ip.Focus();
-                    break;
-                case "library":
-                    _finder.Focus();
-                    _finder.SelectAll();
-                    break;
-                case "search":
-                    _search.Focus();
-                    _search.SelectAll();
-                    break;
-                case "launch":
-                    _channel.Focus();
-                    _channel.SelectAll();
+                    _ip.SelectAll();
                     break;
                 case "remote":
                 case "input":
+                case "launch":
                     Focus();
                     break;
                 default:
-                    _youtube.Focus();
-                    _youtube.SelectAll();
+                    _search.Focus();
+                    _search.SelectAll();
                     break;
             }
         }
@@ -494,6 +407,19 @@ namespace LaplayaWpf.Cast
             string device, string baseUrl, string label,
             string last, string error)
         {
+            // reveal row pre-fills with the determined
+            // address; never clobber a typed edit
+            if (baseUrl != "" && !_ip.IsKeyboardFocused)
+            {
+                var host = baseUrl
+                    .Replace("http://", "")
+                    .Replace("https://", "")
+                    .TrimEnd('/');
+                var colon = host.LastIndexOf(':');
+                if (colon > 0) host =
+                    host.Substring(0, colon);
+                _ip.Text = host;
+            }
             _tvState.Text = !known
                 ? "no tv associated yet -- find tv " +
                   "discovers it; association is saved"
@@ -502,44 +428,6 @@ namespace LaplayaWpf.Cast
                   " -- " + (label == "" ? "idle" : label) +
                   (error != "" ? "\n" + error
                       : last == "" ? "" : "\n" + last);
-        }
-
-        private async Task FinderAsync()
-        {
-            var query = _finder.Text.Trim();
-            if (query.Length < 2 || _library == null)
-            {
-                _songs.Visibility =
-                    Visibility.Collapsed;
-                return;
-            }
-            if (_tracks.Count == 0)
-            {
-                _status.Text = "loading library...";
-                _tracks = await _library();
-            }
-            var terms = query.ToLowerInvariant()
-                .Split(new[] { ' ' },
-                    StringSplitOptions
-                        .RemoveEmptyEntries);
-            var hits = new List<Track>();
-            foreach (var t in _tracks)
-            {
-                var hay = (t.Title + " " + t.Artist +
-                    " " + t.Album).ToLowerInvariant();
-                var ok = true;
-                foreach (var term in terms)
-                    if (!hay.Contains(term)) ok = false;
-                if (ok) hits.Add(t);
-                if (hits.Count >= 50) break;
-            }
-            _songs.ItemsSource = hits;
-            _songs.DisplayMemberPath = "Display";
-            _songs.Visibility = hits.Count > 0
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-            _status.Text = hits.Count + " songs; " +
-                "click one to cast it";
         }
 
         private TextBox Box(string tooltip) => new TextBox
@@ -589,6 +477,12 @@ namespace LaplayaWpf.Cast
         {
             var query = _search.Text.Trim();
             if (query == "") return;
+            if (YouTubeSearch.IsVideoRef(query))
+            {
+                await SendAsync("cast-youtube",
+                    Protocol.CastYouTubeArgs(query));
+                return;
+            }
             _status.Text = "searching youtube...";
             try
             {
@@ -617,7 +511,7 @@ namespace LaplayaWpf.Cast
                       " results; click one to cast it"
                     : "no results parsed (youtube may " +
                       "have served a consent/block " +
-                      "page); paste a url above instead";
+                      "page); paste a url in the box instead";
             }
             catch (Exception ex)
             {

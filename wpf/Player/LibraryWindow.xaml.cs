@@ -187,6 +187,31 @@ namespace LaplayaWpf.Windows
             await Guard(() => ArtistQueueAsync(shuffle: true));
         private void QueueSlideoutBtn_Click(object sender, RoutedEventArgs e) =>
             _host.ShowQueue();
+        // right-click selects the row under the cursor
+        // first, so the menu acts on that song
+        private void TrackList_PreviewMouseRightButtonDown(
+            object sender, MouseButtonEventArgs e)
+        {
+            var item = ItemsControl.ContainerFromElement(
+                TrackList,
+                (DependencyObject)e.OriginalSource)
+                as ListBoxItem;
+            if (item != null) item.IsSelected = true;
+        }
+        // cast specific song (oz dec 18 13:43 cst)
+        private async void CastTrackBtn_Click(
+            object sender, RoutedEventArgs e) =>
+            await Guard(async () =>
+            {
+                var track = SelectedTrack;
+                if (track == null) return;
+                var error = await _services.SendAsync(
+                    "cast-send",
+                    Protocol.CastSendArgs(track.Id));
+                StatusText.Text = error != "" ? error
+                    : "casting " + track.Display + " to tv";
+                if (error != "") _host.ShowError(error);
+            });
         private async void TrackList_MouseDoubleClick(object sender,
             MouseButtonEventArgs e) => await Guard(PlaySelectedAsync);
         private void CloseBtn_Click(object sender, RoutedEventArgs e) => Close();

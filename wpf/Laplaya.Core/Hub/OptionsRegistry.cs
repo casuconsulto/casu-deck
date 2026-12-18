@@ -813,8 +813,8 @@ namespace Laplaya.Core.Hub
             T("cast", "layout", "cast popout layout",
                 "cast", "", Live,
                 "opt-in ordered elements, csv: pair," +
-                "library,youtube,search,channel,remote," +
-                "volume,inputs,text. empty = all. pair " +
+                "omnibox,channel,remote,volume,inputs. " +
+                "empty = all. pair " +
                 "always shows first"),
             T("cast", "media_assistant_id",
                 "media assistant channel id", "cast",

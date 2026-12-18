@@ -28,6 +28,27 @@ namespace Laplaya.Core.Cast
 
     public static class YouTubeSearch
     {
+        // omnibox (oz dec 18 13:43 cst): one box takes
+        // a search query OR a youtube url / bare video
+        // id; a ref launches directly, anything else
+        // searches. daemon re-extracts the id.
+        public static bool IsVideoRef(string? input)
+        {
+            var t = (input ?? "").Trim();
+            if (t == "") return false;
+            var lower = t.ToLowerInvariant();
+            if (lower.Contains("youtube.com/") ||
+                lower.Contains("youtu.be/") ||
+                lower.StartsWith("http://") ||
+                lower.StartsWith("https://"))
+                return true;
+            if (t.Length != 11) return false;
+            foreach (var c in t)
+                if (!char.IsLetterOrDigit(c) &&
+                    c != '-' && c != '_') return false;
+            return true;
+        }
+
         public static string SearchUrl(string query) =>
             "https://www.youtube.com/results?search_query=" +
             Uri.EscapeDataString(query ?? "");

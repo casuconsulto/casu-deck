@@ -14,11 +14,15 @@ namespace Laplaya.Core.Cast
     // window that cannot associate is the dec 18 bug.
     public static class CastLayout
     {
+        // oz dec 18 13:43 cst redesign: remote-shaped,
+        // minimal text -- the only text field is the
+        // youtube omnibox. library songs cast from the
+        // library right-click menu, current song from
+        // the player icon; no song/channel/type boxes.
         public static readonly string[] Elements =
         {
-            "pair", "library", "youtube", "search",
-            "channel", "remote", "volume", "inputs",
-            "text",
+            "pair", "omnibox", "channel", "remote",
+            "volume", "inputs",
         };
 
         public static IReadOnlyList<string> Parse(
@@ -34,6 +38,11 @@ namespace Laplaya.Core.Cast
                 {
                     var name = part.Trim()
                         .ToLowerInvariant();
+                    // pre-redesign layouts: youtube/search
+                    // merge into the omnibox; library/text
+                    // are gone (right-click / player icon)
+                    if (name == "youtube" ||
+                        name == "search") name = "omnibox";
                     if (known.Contains(name) &&
                         seen.Add(name))
                         out_.Add(name);

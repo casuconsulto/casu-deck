@@ -295,7 +295,7 @@ namespace LaplayaWpf
                 case "cast-youtube": ShowCast("youtube"); break;
                 case "cast-search": ShowCast("search"); break;
                 case "cast-pair": ShowCast("pair"); break;
-                case "cast-send": ShowCast("library"); break;
+                case "cast-send": CastCurrentBtn_Click(this, new RoutedEventArgs()); break;
                 case "cast-remote": ShowCast("remote"); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
                 case "toggle": ToggleBar(); break;
@@ -678,7 +678,7 @@ namespace LaplayaWpf
                 case "cast-youtube": ShowCast("youtube"); break;
                 case "cast-search": ShowCast("search"); break;
                 case "cast-pair": ShowCast("pair"); break;
-                case "cast-send": ShowCast("library"); break;
+                case "cast-send": CastCurrentBtn_Click(this, new RoutedEventArgs()); break;
                 case "cast-launch": ShowCast("launch"); break;
                 case "cast-remote": ShowCast("remote"); break;
                 case "cast-input": ShowCast("input"); break;

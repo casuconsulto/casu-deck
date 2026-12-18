@@ -74,9 +74,12 @@ namespace Laplaya.Core.Tests
             Assert.Equal(
                 new[] { "pair", "remote", "volume" },
                 CastLayout.Parse("remote,volume"));
+            // redesign: youtube/search merge to omnibox,
+            // library/text gone
             Assert.Equal(
-                new[] { "pair", "library" },
-                CastLayout.Parse("bogus,library,library"));
+                new[] { "pair", "omnibox", "remote" },
+                CastLayout.Parse(
+                    "youtube,search,library,text,remote"));
             Assert.Equal("192.168.1.50",
                 Protocol.CastPairArgs("192.168.1.50")
                     ["ip"]!.GetValue<string>());
@@ -112,6 +115,22 @@ namespace Laplaya.Core.Tests
                 "<html>consent wall</html>"));
             Assert.Contains("search_query=a%20b",
                 YouTubeSearch.SearchUrl("a b"));
+        }
+
+        [Fact]
+        public void OmniboxClassifiesRefVsSearch()
+        {
+            Assert.True(YouTubeSearch.IsVideoRef(
+                "https://www.youtube.com/watch?v=x"));
+            Assert.True(YouTubeSearch.IsVideoRef(
+                "youtu.be/dQw4w9WgXcQ"));
+            Assert.True(YouTubeSearch.IsVideoRef(
+                "dQw4w9WgXcQ"));
+            Assert.False(YouTubeSearch.IsVideoRef(
+                "lofi beats to cast to"));
+            Assert.False(YouTubeSearch.IsVideoRef(""));
+            Assert.False(YouTubeSearch.IsVideoRef(
+                "short"));
         }
 
         [Fact]

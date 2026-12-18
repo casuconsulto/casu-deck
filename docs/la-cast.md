@@ -363,6 +363,27 @@ log test counts, per house rule.
   server slice. youtube browse = search + preset queries,
   thumbnails/titles, click casts.
 
+## redesign (oz dec 18 13:43 cst)
+
+- remote looks like a remote: narrow popout, d-pad +
+  transport + volume + inputs + app chips (youtube/
+  netflix/hulu/prime video/spotify). minimal text: the
+  only text field is the youtube omnibox -- a query
+  searches (thumbnails/titles, click casts), a youtube
+  url or bare video id launches directly. no separate
+  url box, no channel box, no type-on-tv box, no
+  library-song text field.
+- cast current song = 📺 icon on the main player ui
+  (mode row by shuffle/repeat). cast a specific song =
+  right-click in the library track list (or queue
+  slideout) -> cast to tv.
+- connect-by-ip is reveal-only (`ip ▸` in the pair
+  header), pre-filled with the determined tv address
+  once association knows it; never clobbers a typed edit.
+- [cast] layout elements now pair,omnibox,channel,
+  remote,volume,inputs; old youtube/search names merge
+  into omnibox, library/text are dropped.
+
 ## open questions for oz
 
 - agent-initiated casting approval-carded? (proposal: yes)
