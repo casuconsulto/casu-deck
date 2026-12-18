@@ -2,10 +2,12 @@ namespace Laplaya.Core.Hub
 {
     // always-on-top defaults (oz dec 18 2026 13:00 cst):
     // NOT default. only the click-outside-close transient
-    // surfaces -- irc, prompt, palette -- default pinned.
+    // surfaces -- irc, prompt, palette -- plus cast
+    // (oz dec 18 13:35 cst: always on top, manual close
+    // only) default pinned.
     // everything else (bar, approvals, dialogue, options,
     // search, library, pond, eq, visualizer, logs, audit,
-    // cheatsheet, screenshots, ansi, view, cast) opens
+    // cheatsheet, screenshots, ansi, view) opens
     // unpinned; pin toggle + persisted [windows]
     // topmost.<key> still override per window. reason:
     // topmost deck windows bury the windows passkey
@@ -14,6 +16,6 @@ namespace Laplaya.Core.Hub
     {
         public static bool DefaultPinned(string key) =>
             key == "irc" || key == "prompt" ||
-            key == "palette";
+            key == "palette" || key == "cast";
     }
 }

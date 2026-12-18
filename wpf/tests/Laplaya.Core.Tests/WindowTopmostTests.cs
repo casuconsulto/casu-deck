@@ -9,6 +9,7 @@ namespace Laplaya.Core.Tests
         [InlineData("irc")]
         [InlineData("prompt")]
         [InlineData("palette")]
+        [InlineData("cast")]
         public void TransientSurfacesDefaultPinned(string key)
             => Assert.True(WindowTopmost.DefaultPinned(key));
 
@@ -28,7 +29,6 @@ namespace Laplaya.Core.Tests
         [InlineData("screenshots")]
         [InlineData("ansi")]
         [InlineData("view")]
-        [InlineData("cast")]
         [InlineData("")]
         public void EverythingElseDefaultsUnpinned(string key)
             => Assert.False(WindowTopmost.DefaultPinned(key));
