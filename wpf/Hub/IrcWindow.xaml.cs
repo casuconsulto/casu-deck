@@ -74,6 +74,11 @@ namespace LaplayaWpf.Windows
         private readonly List<UIElement> _localRows =
             new List<UIElement>();
         private List<IrcMessage>? _contextMessages;
+        // slice image anchor (oz dec 18 14:04 cst):
+        // right-click sets the start, right-click on
+        // another message exports the inclusive range
+        private IrcMessage? _sliceAnchor;
+        private string _sliceAnchorConv = "";
         private string _searchQuery = "";
         private double? _searchBeforeTs;
         private bool _searchLoading;
@@ -1398,7 +1403,25 @@ namespace LaplayaWpf.Windows
             // text/message + nick actions, every row kind
             // (chat, system, own echo, ansi panel)
             if (row is FrameworkElement rowEl)
+            {
                 rowEl.ContextMenu = BuildMsgMenu(m);
+                if (_sliceAnchor != null &&
+                    (ReferenceEquals(_sliceAnchor, m) ||
+                     (_sliceAnchor.Id != "" &&
+                      _sliceAnchor.Id == m.Id)) &&
+                    rowEl is Panel or TextBlock)
+                {
+                    var sel = TryFindResource(
+                        "Selection") as Brush;
+                    if (sel != null)
+                    {
+                        if (rowEl is Panel p)
+                            p.Background = sel;
+                        else if (rowEl is TextBlock t)
+                            t.Background = sel;
+                    }
+                }
+            }
             tb.Cursor = Cursors.IBeam;
             // mention on click (web tap-to-mention); links
             // keep their own clicks, drags select text and
@@ -1468,6 +1491,40 @@ namespace LaplayaWpf.Windows
                     ShareImage(m, "save"));
                 Add("share image (upload, copy url)",
                     () => ShareImage(m, "upload"));
+                // slice range (oz dec 18 14:04 cst)
+                var range = SliceRangeTo(m);
+                if (_sliceAnchor == null ||
+                    _sliceAnchorConv !=
+                        _state.SelectedId)
+                    Add("slice image: start here", () =>
+                        SetSliceAnchor(m));
+                else if (range != null)
+                {
+                    Add("slice image to here (" +
+                        range.Count +
+                        " msgs, copy png)", () =>
+                        ShareSlice(range, "copy"));
+                    Add("slice image to here (" +
+                        range.Count +
+                        " msgs, save png)", () =>
+                        ShareSlice(range, "save"));
+                    Add("slice image to here (" +
+                        range.Count +
+                        " msgs, upload, copy url)",
+                        () => ShareSlice(range,
+                            "upload"));
+                    Add("slice image: restart here",
+                        () => SetSliceAnchor(m));
+                    Add("slice image: clear start",
+                        () => SetSliceAnchor(null));
+                }
+                else
+                {
+                    Add("slice image: start here", () =>
+                        SetSliceAnchor(m));
+                    Add("slice image: clear start",
+                        () => SetSliceAnchor(null));
+                }
                 if (m.Nick != "")
                 {
                     menu.Items.Add(new Separator());
@@ -1489,6 +1546,55 @@ namespace LaplayaWpf.Windows
         // shareable image from a post (oz dec 17 14:31
         // cst): themed png card -> clipboard / save dialog
         // / indexer upload with url on clipboard
+        private void SetSliceAnchor(IrcMessage? m)
+        {
+            _sliceAnchor = m;
+            _sliceAnchorConv =
+                m == null ? "" : _state.SelectedId;
+            RebuildMessages(scrollToBottom: false);
+            if (m != null)
+                ToastSink?.Invoke("slice image",
+                    "start set -- right-click the " +
+                    "last message to export the range",
+                    () => { });
+        }
+
+        private List<IrcMessage>? SliceRangeTo(
+            IrcMessage m)
+        {
+            if (_sliceAnchor == null ||
+                _sliceAnchorConv != _state.SelectedId)
+                return null;
+            IReadOnlyList<IrcMessage> msgs =
+                _contextMessages != null
+                    ? _contextMessages
+                    : _state.MessagesFor(
+                        _state.SelectedId);
+            return ShareImageSlice.Range(
+                msgs, _sliceAnchor, m);
+        }
+
+        private void ShareSlice(
+            List<IrcMessage> range, string mode)
+        {
+            try
+            {
+                var slice = ShareImageSlice.From(range,
+                    _state.Selected?.DisplayName ?? "");
+                var bmp = ShareImageRenderer
+                    .RenderSlice(slice);
+                ExportShare(bmp, slice.FileName,
+                    slice.AltText, mode, "slice image");
+                SetSliceAnchor(null);
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error("slice image", ex);
+                ToastSink?.Invoke("slice image",
+                    "failed: " + ex.Message, () => { });
+            }
+        }
+
         private void ShareImage(IrcMessage m, string mode)
         {
             try
@@ -1496,10 +1602,28 @@ namespace LaplayaWpf.Windows
                 var card = ShareImageCard.From(m,
                     _state.Selected?.DisplayName ?? "");
                 var bmp = ShareImageRenderer.Render(card);
+                ExportShare(bmp, card.FileName,
+                    card.AltText, mode, "share image");
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error("share image", ex);
+                ToastSink?.Invoke("share image",
+                    "failed: " + ex.Message, () => { });
+            }
+        }
+
+        private void ExportShare(
+            System.Windows.Media.Imaging.BitmapSource bmp,
+            string fileName, string altText,
+            string mode, string label)
+        {
+            try
+            {
                 if (mode == "copy")
                 {
                     Clipboard.SetImage(bmp);
-                    ToastSink?.Invoke("share image",
+                    ToastSink?.Invoke(label,
                         "png copied -- paste into facebook",
                         () => { });
                     return;
@@ -1510,7 +1634,7 @@ namespace LaplayaWpf.Windows
                 {
                     var dlg = new SaveFileDialog
                     {
-                        FileName = card.FileName,
+                        FileName = fileName,
                         Filter = "png image|*.png",
                         InitialDirectory = Environment
                             .GetFolderPath(Environment
@@ -1520,7 +1644,7 @@ namespace LaplayaWpf.Windows
                     {
                         File.WriteAllBytes(
                             dlg.FileName, png);
-                        ToastSink?.Invoke("share image",
+                        ToastSink?.Invoke(label,
                             "saved " + dlg.FileName,
                             () => { });
                     }
@@ -1532,7 +1656,7 @@ namespace LaplayaWpf.Windows
                 var upload = _services.ShareUpload;
                 if (upload == null)
                 {
-                    ToastSink?.Invoke("share image",
+                    ToastSink?.Invoke(label,
                         "png copied (upload not wired)",
                         () => { });
                     return;
@@ -1540,19 +1664,19 @@ namespace LaplayaWpf.Windows
                 _ = Task.Run(async () =>
                 {
                     var url = await upload(png,
-                        card.FileName, card.AltText);
+                        fileName, altText);
                     await Dispatcher.InvokeAsync(() =>
                     {
                         if (url != "")
                         {
                             CopyToClipboard(url);
                             ToastSink?.Invoke(
-                                "share image", url,
+                                label, url,
                                 () => CopyToClipboard(url));
                         }
                         else
                             ToastSink?.Invoke(
-                                "share image",
+                                label,
                                 "upload unavailable -- " +
                                 "png is on clipboard",
                                 () => { });
@@ -1561,8 +1685,8 @@ namespace LaplayaWpf.Windows
             }
             catch (Exception ex)
             {
-                _services.Log.Error("share image", ex);
-                ToastSink?.Invoke("share image",
+                _services.Log.Error(label, ex);
+                ToastSink?.Invoke(label,
                     "failed: " + ex.Message, () => { });
             }
         }

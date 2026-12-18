@@ -1816,6 +1816,18 @@ still leaves the png on the clipboard for facebook paste.
 core model `ShareImageCard`, renderer
 `ShareImageRenderer`. hardchats web parity relayed.
 
+slice export (oz dec 18 14:04 cst): right-click a
+message -> slice image: start here (row highlights,
+toast names next step); right-click another message ->
+slice image to here (N msgs, copy/save/upload), either
+direction, inclusive, cap 100 messages (truncation
+named on card). chat-log card: channel + date range
+header, time muted, nick palette-colored, wrapped body
+hanging indent, system rows muted, codes stripped.
+restart/clear in same menu; anchor clears after export.
+core `ShareImageSlice` (range + model), renderer
+`RenderSlice`, export routes shared with single card.
+
 ## passkey everywhere (oz dec 17 17:17 cst)
 
 passkey is an alternative everywhere a passcode is

@@ -150,4 +150,174 @@ namespace Laplaya.Core.Hub
             return lines;
         }
     }
+
+    // slice of messages as one image (oz dec 18 14:04
+    // cst): select a range in la.irc, export the whole
+    // exchange as a themed png (copy/save/upload, same
+    // routes as the single-message card).
+    public sealed class ShareImageSlice
+    {
+        public sealed class Entry
+        {
+            public string Time = "";
+            public string Nick = "";
+            public int NickColorSlot;
+            public bool System;
+            public List<string> Lines =
+                new List<string>();
+        }
+
+        public string Channel = "";
+        public string RangeText = "";
+        public List<Entry> Entries = new List<Entry>();
+        public bool Truncated;
+
+        public const int Width = 1200;
+        public const int Pad = 56;
+        public const int HeaderH = 88;
+        public const int LineH = 44;
+        public const int EntryGap = 16;
+        public const int FooterH = 68;
+        public const int MaxCharsPerLine = 54;
+        public const int MaxMessages = 100;
+
+        public int Height
+        {
+            get
+            {
+                int h = Pad + HeaderH + FooterH + Pad;
+                foreach (var e in Entries)
+                    h += e.Lines.Count * LineH +
+                        EntryGap;
+                if (Entries.Count > 0) h -= EntryGap;
+                return h;
+            }
+        }
+
+        public string FileName
+        {
+            get
+            {
+                var sb = new StringBuilder("irc-");
+                foreach (var c in
+                    Channel.ToLowerInvariant())
+                    if (char.IsLetterOrDigit(c))
+                        sb.Append(c);
+                if (sb.Length == 4) sb.Append("slice");
+                sb.Append("-slice.png");
+                return sb.ToString();
+            }
+        }
+
+        public string AltText
+        {
+            get
+            {
+                var sb = new StringBuilder();
+                sb.Append(Channel).Append(" slice, ")
+                    .Append(Entries.Count)
+                    .Append(" messages, ")
+                    .Append(RangeText).Append(": ");
+                foreach (var e in Entries)
+                {
+                    if (e.Nick != "")
+                        sb.Append(e.Nick).Append(": ");
+                    sb.Append(string.Join(" ",
+                        e.Lines)).Append(" / ");
+                }
+                return sb.ToString().TrimEnd(' ', '/');
+            }
+        }
+
+        // inclusive range between two messages in list
+        // order, either direction; null when either end
+        // is not in the list (stale anchor after reload)
+        public static List<IrcMessage>? Range(
+            IReadOnlyList<IrcMessage> messages,
+            IrcMessage a, IrcMessage b)
+        {
+            int ia = IndexOf(messages, a);
+            int ib = IndexOf(messages, b);
+            if (ia < 0 || ib < 0) return null;
+            if (ia > ib) { int t = ia; ia = ib; ib = t; }
+            var outp = new List<IrcMessage>();
+            for (int i = ia; i <= ib; i++)
+                if (messages[i].IsDisplayable)
+                    outp.Add(messages[i]);
+            return outp;
+        }
+
+        private static int IndexOf(
+            IReadOnlyList<IrcMessage> messages,
+            IrcMessage target)
+        {
+            for (int i = 0; i < messages.Count; i++)
+            {
+                if (ReferenceEquals(messages[i], target))
+                    return i;
+                if (target.Id != "" &&
+                    messages[i].Id == target.Id)
+                    return i;
+            }
+            return -1;
+        }
+
+        public static ShareImageSlice From(
+            IReadOnlyList<IrcMessage> messages,
+            string channelFallback)
+        {
+            var slice = new ShareImageSlice();
+            var msgs = new List<IrcMessage>();
+            foreach (var m in messages)
+                if (m.IsDisplayable) msgs.Add(m);
+            if (msgs.Count > MaxMessages)
+            {
+                slice.Truncated = true;
+                msgs = msgs.GetRange(0, MaxMessages);
+            }
+            foreach (var m in msgs)
+            {
+                if (slice.Channel == "" &&
+                    m.Channel != "")
+                    slice.Channel = m.Channel;
+                var body = m.Type == "action"
+                    ? "* " + m.Nick + " " + m.Text
+                    : m.IsChat ? m.Text
+                    : m.DisplayText();
+                body = ShareImageCard.StripCodes(body)
+                    .Trim();
+                var entry = new Entry
+                {
+                    Time = m.TimeText,
+                    Nick = m.IsChat &&
+                        m.Type != "action" ? m.Nick : "",
+                    NickColorSlot = m.NickColorSlot,
+                    System = !m.IsChat,
+                    Lines = ShareImageCard.Wrap(
+                        body, MaxCharsPerLine),
+                };
+                if (entry.Lines.Count == 0)
+                    entry.Lines.Add("");
+                slice.Entries.Add(entry);
+            }
+            if (slice.Channel == "")
+                slice.Channel =
+                    string.IsNullOrEmpty(channelFallback)
+                        ? "irc" : channelFallback;
+            if (msgs.Count > 0)
+            {
+                var first = msgs[0].At.ToLocalTime();
+                var last = msgs[msgs.Count - 1].At
+                    .ToLocalTime();
+                slice.RangeText =
+                    first.ToString("yyyy-MM-dd HH:mm") +
+                    " – " +
+                    (first.Date == last.Date
+                        ? last.ToString("HH:mm")
+                        : last.ToString(
+                            "yyyy-MM-dd HH:mm"));
+            }
+            return slice;
+        }
+    }
 }
