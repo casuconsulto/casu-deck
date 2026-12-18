@@ -17,9 +17,16 @@ namespace Laplaya.Core.Cast
         public string Title { get; set; } = "";
         public string Channel { get; set; } = "";
         public string Length { get; set; } = "";
-        public string ThumbnailUrl =>
-            "https://i.ytimg.com/vi/" + VideoId +
-            "/mqdefault.jpg";
+        // "video" | "channel" (oz dec 18: searching
+        // ozmos.343 never showed the channel -- only
+        // videoRenderer was parsed)
+        public string Kind { get; set; } = "video";
+        public string ChannelId { get; set; } = "";
+        public string Thumb { get; set; } = "";
+        public string ThumbnailUrl => Thumb != ""
+            ? Thumb
+            : "https://i.ytimg.com/vi/" + VideoId +
+              "/mqdefault.jpg";
         public string Subtitle =>
             (Channel == "" ? "" : Channel) +
             (Length == "" ? "" :
@@ -84,6 +91,15 @@ namespace Laplaya.Core.Cast
                     if (r != null && seen.Add(r.VideoId))
                         results.Add(r);
                 }
+                if (el.TryGetProperty("channelRenderer",
+                        out var cr) &&
+                    cr.ValueKind == JsonValueKind.Object)
+                {
+                    var r = FromChannel(cr);
+                    if (r != null &&
+                        seen.Add("ch:" + r.ChannelId))
+                        results.Add(r);
+                }
                 foreach (var prop in el.EnumerateObject())
                     Walk(prop.Value, results, seen, max);
             }
@@ -108,9 +124,126 @@ namespace Laplaya.Core.Cast
             {
                 VideoId = id,
                 Title = title,
-                Channel = RunsText(vr, "ownerText"),
+                // byline key varies by surface; ownerText
+                // alone left channel names blank/missing
+                Channel = FirstText(vr, "ownerText",
+                    "shortBylineText", "longBylineText"),
                 Length = SimpleText(vr, "lengthText"),
             };
+        }
+
+        private static string FirstText(JsonElement vr,
+            params string[] keys)
+        {
+            foreach (var k in keys)
+            {
+                var t = RunsText(vr, k);
+                if (t != "") return t;
+            }
+            return "";
+        }
+
+        private static YouTubeResult? FromChannel(
+            JsonElement cr)
+        {
+            if (!cr.TryGetProperty("channelId",
+                    out var idEl) ||
+                idEl.ValueKind != JsonValueKind.String)
+                return null;
+            var title = FirstText(cr, "title");
+            if (title == "") return null;
+            var thumb = "";
+            if (cr.TryGetProperty("thumbnail", out var th) &&
+                th.TryGetProperty("thumbnails", out var arr) &&
+                arr.ValueKind == JsonValueKind.Array)
+                foreach (var t in arr.EnumerateArray())
+                    if (t.TryGetProperty("url", out var u))
+                        thumb = u.GetString() ?? "";
+            if (thumb.StartsWith("//"))
+                thumb = "https:" + thumb;
+            var subs = FirstText(cr,
+                "subscriberCountText", "videoCountText");
+            return new YouTubeResult
+            {
+                Kind = "channel",
+                ChannelId = idEl.GetString() ?? "",
+                Title = title,
+                Channel = "channel" +
+                    (subs == "" ? "" : " \u00b7 " + subs),
+                Thumb = thumb,
+            };
+        }
+
+        // lazy load-more (oz dec 18): continuation token
+        // + innertube key ride the results page; the
+        // shell POSTs youtubei search on scroll-near-end
+        public static string ContinuationToken(string json)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                return FindContinuation(doc.RootElement);
+            }
+            catch { return ""; }
+        }
+
+        private static string FindContinuation(
+            JsonElement el)
+        {
+            if (el.ValueKind == JsonValueKind.Object)
+            {
+                if (el.TryGetProperty(
+                        "continuationCommand", out var cc) &&
+                    cc.TryGetProperty("token", out var tok))
+                    return tok.GetString() ?? "";
+                foreach (var prop in el.EnumerateObject())
+                {
+                    var t = FindContinuation(prop.Value);
+                    if (t != "") return t;
+                }
+            }
+            else if (el.ValueKind == JsonValueKind.Array)
+                foreach (var item in el.EnumerateArray())
+                {
+                    var t = FindContinuation(item);
+                    if (t != "") return t;
+                }
+            return "";
+        }
+
+        public static string ApiKey(string html)
+        {
+            var marker = "\"INNERTUBE_API_KEY\":\"";
+            var i = (html ?? "").IndexOf(marker,
+                StringComparison.Ordinal);
+            if (i < 0) return "";
+            var start = i + marker.Length;
+            var end = html!.IndexOf('"', start);
+            return end > start
+                ? html.Substring(start, end - start) : "";
+        }
+
+        public static string PageContinuation(string html)
+        {
+            var json = ExtractInitialData(html ?? "");
+            return json == "" ? ""
+                : ContinuationToken(json);
+        }
+
+        // continuation response: same renderer walk over
+        // the whole payload, dedupe handled by caller
+        public static List<YouTubeResult> ParseMore(
+            string json, int max = 20)
+        {
+            var results = new List<YouTubeResult>();
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                Walk(doc.RootElement, results,
+                    new HashSet<string>(), max);
+            }
+            catch { }
+            return results;
         }
 
         private static string RunsText(JsonElement vr,

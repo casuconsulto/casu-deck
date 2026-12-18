@@ -356,6 +356,7 @@ namespace LaplayaWpf
                     {
                         var result = await _main
                             .RebindHotkeysAsync();
+                        _main.ReassertAppbar();
                         _main.HandoffOverlap = false;
                         _services?.Log.Write(
                             "overlap handoff complete: " +

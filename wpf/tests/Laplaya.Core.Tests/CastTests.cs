@@ -118,6 +118,42 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void SearchParsesChannelAndContinuation()
+        {
+            var html = "<script>var ytInitialData = {" +
+                "\"contents\":[{\"channelRenderer\":{" +
+                "\"channelId\":\"UCozmos343\"," +
+                "\"title\":{\"simpleText\":" +
+                "\"ozmos.343\"}," +
+                "\"subscriberCountText\":" +
+                "{\"simpleText\":\"1.2K subscribers\"}," +
+                "\"thumbnail\":{\"thumbnails\":" +
+                "[{\"url\":\"//yt3.example/a.jpg\"}]}" +
+                "}},{\"videoRenderer\":{" +
+                "\"videoId\":\"dQw4w9WgXcQ\"," +
+                "\"title\":{\"runs\":[{\"text\":" +
+                "\"song\"}]}," +
+                "\"shortBylineText\":{\"runs\":" +
+                "[{\"text\":\"ozmos.343\"}]}}}," +
+                "{\"continuationItemRenderer\":{" +
+                "\"continuationEndpoint\":{" +
+                "\"continuationCommand\":" +
+                "{\"token\":\"CONT123\"}}}}]};" +
+                " \"INNERTUBE_API_KEY\":\"KEY42\"</script>";
+            var results = YouTubeSearch.Parse(html);
+            Assert.Equal(2, results.Count);
+            Assert.Equal("channel", results[0].Kind);
+            Assert.Equal("ozmos.343", results[0].Title);
+            Assert.Equal("https://yt3.example/a.jpg",
+                results[0].ThumbnailUrl);
+            Assert.Equal("ozmos.343", results[1].Channel);
+            Assert.Equal("CONT123",
+                YouTubeSearch.PageContinuation(html));
+            Assert.Equal("KEY42",
+                YouTubeSearch.ApiKey(html));
+        }
+
+        [Fact]
         public void OmniboxClassifiesRefVsSearch()
         {
             Assert.True(YouTubeSearch.IsVideoRef(

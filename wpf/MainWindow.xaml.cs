@@ -877,6 +877,18 @@ namespace LaplayaWpf
 
         public bool AppbarOn => _appbar;
 
+        // overlap handoff (oz dec 18): the new shell
+        // places/registers its strip while the old
+        // shell's appbar still owns the edge -- ABM_NEW
+        // can fail or QUERYPOS approves a shifted rect,
+        // and nothing retries once the old shell exits,
+        // so the reservation never lands until a manual
+        // hide/reshow. re-assert after old exit.
+        public void ReassertAppbar()
+        {
+            if (IsVisible) PositionAtAnchor(_anchor);
+        }
+
         // flush placement: anchor math in monitor-local dips,
         // final move in physical px so the flush edge lands on
         // the exact pixel at any dpi / monitor. side anchors are

@@ -35,6 +35,11 @@ namespace LaplayaWpf.Cast
         private readonly TextBlock _tvState;
         private readonly TextBox _ip;
         private readonly StackPanel _ipRow;
+        private string _continuation = "";
+        private string _apiKey = "";
+        private bool _loadingMore;
+        private List<YouTubeResult> _found =
+            new List<YouTubeResult>();
         private readonly Button _ipToggle;
 
         public CastWindow(
@@ -120,12 +125,32 @@ namespace LaplayaWpf.Cast
                             YouTubeResult r)
                     {
                         e.Handled = true;
-                        await SendAsync("cast-youtube",
+                        if (r.Kind == "channel")
+                        {
+                            // browse the channel: search
+                            // its name, videos follow
+                            _search.Text = r.Title;
+                            await SearchAsync();
+                        }
+                        else await SendAsync("cast-youtube",
                             Protocol.CastYouTubeArgs(
                                 r.VideoId));
                     }
                 }));
 
+
+            _results.AddHandler(
+                ScrollViewer.ScrollChangedEvent,
+                new ScrollChangedEventHandler(
+                    async (_, e) =>
+                {
+                    // lazy load more near the end
+                    if (e.ExtentHeight > 0 &&
+                        e.VerticalOffset +
+                            e.ViewportHeight >=
+                            e.ExtentHeight - 80)
+                        await LoadMoreAsync();
+                }));
 
             var remote = new Grid
             {
@@ -501,8 +526,12 @@ namespace LaplayaWpf.Cast
                 var html = await resp.Content
                     .ReadAsStringAsync();
                 var results =
-                    YouTubeSearch.Parse(html);
-                _results.ItemsSource = results;
+                    YouTubeSearch.Parse(html, 40);
+                _found = results;
+                _continuation = YouTubeSearch
+                    .PageContinuation(html);
+                _apiKey = YouTubeSearch.ApiKey(html);
+                _results.ItemsSource = _found;
                 _results.Visibility = results.Count > 0
                     ? Visibility.Visible
                     : Visibility.Collapsed;
@@ -518,6 +547,81 @@ namespace LaplayaWpf.Cast
                 _status.Text = "search failed: " +
                     ex.Message;
             }
+        }
+
+        private async Task LoadMoreAsync()
+        {
+            if (_loadingMore || _continuation == "" ||
+                _apiKey == "") return;
+            _loadingMore = true;
+            try
+            {
+                var body = new JsonObject
+                {
+                    ["context"] = new JsonObject
+                    {
+                        ["client"] = new JsonObject
+                        {
+                            ["clientName"] = "WEB",
+                            ["clientVersion"] =
+                                "2.20241201.00.00",
+                        },
+                    },
+                    ["continuation"] = _continuation,
+                };
+                using var req = new HttpRequestMessage(
+                    HttpMethod.Post,
+                    "https://www.youtube.com/youtubei" +
+                    "/v1/search?key=" + _apiKey)
+                {
+                    Content = new StringContent(
+                        body.ToJsonString(),
+                        System.Text.Encoding.UTF8,
+                        "application/json"),
+                };
+                req.Headers.UserAgent.ParseAdd(
+                    "Mozilla/5.0 (Windows NT 10.0; " +
+                    "Win64; x64) AppleWebKit/537.36 " +
+                    "(KHTML, like Gecko) " +
+                    "Chrome/131.0 Safari/537.36");
+                using var resp =
+                    await Http.SendAsync(req);
+                var json = await resp.Content
+                    .ReadAsStringAsync();
+                var seen = new HashSet<string>();
+                foreach (var r in _found)
+                    seen.Add(r.Kind + ":" +
+                        (r.VideoId != "" ? r.VideoId
+                            : r.ChannelId));
+                var added = 0;
+                foreach (var r in
+                    YouTubeSearch.ParseMore(json, 40))
+                    if (seen.Add(r.Kind + ":" +
+                        (r.VideoId != "" ? r.VideoId
+                            : r.ChannelId)))
+                    {
+                        _found.Add(r);
+                        added++;
+                    }
+                _continuation = YouTubeSearch
+                    .ContinuationToken(json);
+                if (added > 0)
+                {
+                    // refresh without losing scroll:
+                    // rebind same list instance
+                    _results.ItemsSource = null;
+                    _results.ItemsSource = _found;
+                    _status.Text = _found.Count +
+                        " results; click one to cast it";
+                }
+            }
+            catch (Exception ex)
+            {
+                _status.Text = "load more failed: " +
+                    ex.Message;
+                _continuation = "";
+            }
+            finally { _loadingMore = false; }
         }
 
         // row: lazy thumbnail (delay-creation bitmap,
