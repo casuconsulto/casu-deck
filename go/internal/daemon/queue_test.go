@@ -107,6 +107,40 @@ func TestSystemPlaylists(t *testing.T) {
 	}
 }
 
+// display names (oz dec 18, 2026): artist is the account's actual
+// name, slug in Account. playlist ids + mine/others key on the
+// slug; names show the display name.
+func TestSystemPlaylistsDisplayNames(t *testing.T) {
+	lib := map[string]player.Track{
+		"1": {ID: "1", Title: "2", Artist: "Morbid", Account: "morbid", Source: "soundcloud"},
+		"2": {ID: "2", Title: "aphid", Artist: "A N . K A L × B A D", Account: "an-kal-x-bad", Source: "soundcloud"},
+		"3": {ID: "3", Title: "x", Artist: "hgc", Account: "888hgc", Source: "soundcloud"},
+	}
+	lists := systemPlaylists(lib)
+	byID := map[string]systemPlaylist{}
+	for _, sp := range lists {
+		byID[sp.ID] = sp
+	}
+	if sp, ok := byID["sys:sc:morbid"]; !ok || sp.Name != "Morbid" {
+		t.Fatalf("morbid display playlist: %+v", lists)
+	}
+	if sp, ok := byID["sys:sc:an-kal-x-bad"]; !ok || sp.Name != "A N . K A L × B A D" {
+		t.Fatalf("seed display playlist: %+v", lists)
+	}
+	if _, ok := byID["sys:sc:hgc"]; !ok {
+		t.Fatalf("hgc ids kept: %+v", lists)
+	}
+	if sp := byID["sys:sc-mine"]; len(sp.Tracks) != 1 || sp.Tracks[0].ID != "2" {
+		t.Fatalf("mine keys on slug: %+v", sp)
+	}
+	if sp := byID["sys:sc-others"]; len(sp.Tracks) != 2 {
+		t.Fatalf("others keys on slug: %+v", sp)
+	}
+	if findSystemPlaylist(lib, "sys:artist:morbid") == nil {
+		t.Fatal("artist alias by slug does not resolve")
+	}
+}
+
 func TestParseM3U(t *testing.T) {
 	content := "#EXTM3U\n#EXTINF:123,0xdade - Arms Dealer\nhttps://x/1.mp3\n" +
 		"#EXTINF:-1,Local Song\nlocal.mp3\n# comment\n\nhttps://x/9.mp3\n"

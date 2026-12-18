@@ -99,32 +99,43 @@ namespace Laplaya.Core
                 tracks.Where(t => t.Source == "stems"));
             // individual accounts first, plain name (oz dec 17:
             // dedupe buried hgc/morbid under "soundcloud ·").
+            // grouping key = account slug (888hgc keeps hgc ids);
+            // label = display name. pre-backfill tracks without
+            // Account fall back to artist-as-slug.
+            string Key(Track t) =>
+                t.Source == "soundcloud"
+                    ? (t.Account == "888hgc" ? "hgc"
+                        : t.Account != "" ? t.Account
+                        : ArtistNames.Normalize(t.Artist))
+                    : ArtistNames.Normalize(t.Artist);
+            string Label(Track t) => ArtistNames.Normalize(t.Artist);
             foreach (var g in tracks
-                .Where(t => t.Source == "soundcloud" &&
-                    ArtistNames.Normalize(t.Artist) != "")
-                .GroupBy(t => ArtistNames.Normalize(t.Artist))
+                .Where(t => t.Source == "soundcloud" && Key(t) != "")
+                .GroupBy(Key)
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
             {
                 var artistIds = tracks
-                    .Where(t => ArtistNames.Normalize(t.Artist) == g.Key)
+                    .Where(t => Key(t) == g.Key)
                     .Select(t => t.Id).OrderBy(x => x).ToList();
                 var scIds = g.Select(t => t.Id)
                     .OrderBy(x => x).ToList();
                 var divergent = !artistIds.SequenceEqual(scIds);
+                var label = Label(g.First());
                 Add("sys:sc:" + g.Key,
-                    divergent ? "soundcloud · " + g.Key : g.Key, g);
+                    divergent ? "soundcloud · " + label : label, g);
             }
             foreach (var g in tracks
-                .Where(t => ArtistNames.Normalize(t.Artist) != "")
-                .GroupBy(t => ArtistNames.Normalize(t.Artist))
+                .Where(t => Key(t) != "")
+                .GroupBy(Key)
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
-                Add("sys:artist:" + g.Key, g.Key, g);
+                Add("sys:artist:" + g.Key, Label(g.First()), g);
+            bool Mine(Track t) => ScMine.Contains(
+                t.Account != "" ? t.Account
+                    : ArtistNames.Normalize(t.Artist));
             Add("sys:sc-mine", "soundcloud · mine",
-                tracks.Where(t => t.Source == "soundcloud" &&
-                    ScMine.Contains(ArtistNames.Normalize(t.Artist))));
+                tracks.Where(t => t.Source == "soundcloud" && Mine(t)));
             Add("sys:sc-others", "soundcloud · other folks",
-                tracks.Where(t => t.Source == "soundcloud" &&
-                    !ScMine.Contains(ArtistNames.Normalize(t.Artist))));
+                tracks.Where(t => t.Source == "soundcloud" && !Mine(t)));
             return outList;
         }
 

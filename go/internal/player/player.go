@@ -8,6 +8,7 @@ type Track struct {
 	ID         string   `json:"id"`
 	Title      string   `json:"title"`
 	Artist     string   `json:"artist"`
+	Account    string   `json:"account"` // soundcloud slug; artist is display name (dec 18)
 	AudioURL   string   `json:"audio_url"`
 	DurationMS *float64 `json:"duration_ms"`
 	Source     string   `json:"source"`

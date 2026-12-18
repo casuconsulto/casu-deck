@@ -24,6 +24,9 @@ namespace Laplaya.Core
         public string Id { get; set; } = "";
         public string Title { get; set; } = "";
         public string Artist { get; set; } = "";
+        // soundcloud account slug; Artist is the display name
+        // (oz dec 18, 2026). playlist ids/mine key on this.
+        public string Account { get; set; } = "";
         public string AudioUrl { get; set; } = "";
         public double? DurationMs { get; set; }
         public string Source { get; set; } = "";
@@ -363,6 +366,7 @@ namespace Laplaya.Core
                         Title = StatusSnapshot.GetString(item, "title"),
                         Artist = ArtistNames.Normalize(
                             StatusSnapshot.GetString(item, "artist")),
+                        Account = StatusSnapshot.GetString(item, "account"),
                         AudioUrl = StatusSnapshot.GetString(item, "audio_url"),
                         Source = StatusSnapshot.GetString(item, "source"),
                         SunoGroup = StatusSnapshot.GetString(item, "suno_group"),

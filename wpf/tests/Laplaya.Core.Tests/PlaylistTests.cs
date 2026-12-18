@@ -48,6 +48,32 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void SystemPlaylistsDisplayNames()
+        {
+            // oz dec 18, 2026: artist = actual account name, slug
+            // in Account; ids + mine/others key on the slug.
+            var lib = new List<Track>
+            {
+                new Track { Id = "1", Title = "2", Artist = "Morbid",
+                    Account = "morbid", Source = "soundcloud" },
+                new Track { Id = "2", Title = "aphid",
+                    Artist = "A N . K A L \u00d7 B A D",
+                    Account = "an-kal-x-bad", Source = "soundcloud" },
+                new Track { Id = "3", Title = "x", Artist = "hgc",
+                    Account = "888hgc", Source = "soundcloud" },
+            };
+            var lists = Playlists.SystemFromLibrary(lib);
+            Assert.Contains(lists,
+                p => p.Id == "sys:sc:morbid" && p.Name == "Morbid");
+            Assert.Contains(lists, p => p.Id == "sys:sc:an-kal-x-bad");
+            Assert.Contains(lists, p => p.Id == "sys:sc:hgc");
+            Assert.Equal(1, lists.Single(
+                p => p.Id == "sys:sc-mine").TrackCount);
+            Assert.Equal(2, lists.Single(
+                p => p.Id == "sys:sc-others").TrackCount);
+        }
+
+        [Fact]
         public void ParseAndMergePlaylists()
         {
             var user = Playlists.ParseList(

@@ -697,7 +697,10 @@ func (rt *runtime) applyQueue(c Cmd, a map[string]any) (map[string]any, bool) {
 // trip; api mirrors them in _system-playlists.js.
 //
 // dedupe (oz dec 16, 2026): byArtist takes every source and a
-// soundcloud artist IS its account slug, so "eraser_pp4l" and
+// soundcloud artist was its account slug (display name since
+// dec 18, 2026; slug in Track.Account -- playlist ids and
+// mine/others key on the slug, names show the display name), so
+// "eraser_pp4l" and
 // "soundcloud · eraser_pp4l" listed the same tracks twice
 // (34 pairs, plus sys:suno == sys:artist:ozmos). listing keeps
 // the first playlist per identical track set; suppressed ids
@@ -729,6 +732,7 @@ type systemPlaylist struct {
 func allSystemPlaylists(library map[string]player.Track) []systemPlaylist {
 	byArtist := map[string][]player.Track{}
 	bySC := map[string][]player.Track{}
+	displayName := map[string]string{}
 	var all, suno, legacy, published, yin, stems []player.Track
 	var scMineTracks, scOtherTracks []player.Track
 	for _, t := range library {
@@ -737,8 +741,24 @@ func allSystemPlaylists(library map[string]player.Track) []systemPlaylist {
 		// out sys:sc:hgc / sys:artist:hgc, name hgc.
 		t = normalizeTrackArtist(t)
 		all = append(all, t)
+		// soundcloud grouping key = account slug (888hgc keeps
+		// its dec 17 hgc ids); display name is the label.
+		scKey := t.Account
+		if scKey == "888hgc" {
+			scKey = "hgc"
+		}
+		if scKey == "" {
+			scKey = t.Artist
+		}
 		if t.Artist != "" {
-			byArtist[t.Artist] = append(byArtist[t.Artist], t)
+			key := t.Artist
+			if t.Source == "soundcloud" {
+				key = scKey
+			}
+			byArtist[key] = append(byArtist[key], t)
+			if _, ok := displayName[key]; !ok {
+				displayName[key] = t.Artist
+			}
 		}
 		switch t.Source {
 		case "suno":
@@ -749,8 +769,8 @@ func allSystemPlaylists(library map[string]player.Track) []systemPlaylist {
 				published = append(published, t)
 			}
 		case "soundcloud":
-			bySC[t.Artist] = append(bySC[t.Artist], t)
-			if scMine[t.Artist] {
+			bySC[scKey] = append(bySC[scKey], t)
+			if scMine[t.Account] || (t.Account == "" && scMine[t.Artist]) {
 				scMineTracks = append(scMineTracks, t)
 			} else {
 				scOtherTracks = append(scOtherTracks, t)
@@ -798,10 +818,13 @@ func allSystemPlaylists(library map[string]player.Track) []systemPlaylist {
 	}
 	sort.Strings(scNames)
 	for _, name := range scNames {
-		label := name
+		label := displayName[name]
+		if label == "" {
+			label = name
+		}
 		if artist, ok := byArtist[name]; ok &&
 			!sameTrackIDs(artist, bySC[name]) {
-			label = "soundcloud · " + name
+			label = "soundcloud · " + label
 		}
 		add("sys:sc:"+name, label, bySC[name])
 	}
@@ -811,7 +834,11 @@ func allSystemPlaylists(library map[string]player.Track) []systemPlaylist {
 	}
 	sort.Strings(artistNames)
 	for _, name := range artistNames {
-		add("sys:artist:"+name, name, byArtist[name])
+		label := displayName[name]
+		if label == "" {
+			label = name
+		}
+		add("sys:artist:"+name, label, byArtist[name])
 	}
 	add("sys:sc-mine", "soundcloud · mine", scMineTracks)
 	add("sys:sc-others", "soundcloud · other folks", scOtherTracks)
