@@ -15,6 +15,7 @@ import (
 	"laplaya/internal/daemon"
 	"laplaya/internal/driver"
 	"laplaya/internal/eq"
+	"laplaya/internal/passkey"
 	"laplaya/internal/player"
 )
 
@@ -103,6 +104,22 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			case "esc":
 				m.mode = "main"
+			case "tab":
+				// passkey alternative (oz dec 17 2026);
+				// passcode entry above stays.
+				m.msg = "passkey auth…"
+				token, err := passkey.Login(
+					func(path string, body any) (int, map[string]any, error) {
+						return daemon.API(m.cfg, "POST", path, body)
+					})
+				if err != nil {
+					m.msg = err.Error()
+				} else {
+					m.cfg.WriteINI("auth", "token", token)
+					m.cfg.Token = token
+					m.mode = "main"
+					m.msg = "authed (passkey)"
+				}
 			default:
 				if len(key) == 1 {
 					m.passcode += key
@@ -281,7 +298,7 @@ func (m model) View() string {
 	}
 	switch m.mode {
 	case "auth":
-		b.WriteString("\npasscode for " + m.cfg.API + ": " + strings.Repeat("*", len(m.passcode)) + "\n")
+		b.WriteString("\npasscode for " + m.cfg.API + ": " + strings.Repeat("*", len(m.passcode)) + "  (enter = passcode, tab = passkey)\n")
 	case "search":
 		b.WriteString("\nfind: " + m.query + "\n")
 		for i, t := range m.results {

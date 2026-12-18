@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -169,7 +170,8 @@ namespace LaplayaWpf.Services
             int hr);
 
         public static AssertionResult GetAssertion(
-            IntPtr hwnd, string rpId, string clientDataJson)
+            IntPtr hwnd, string rpId, string clientDataJson,
+            IReadOnlyList<byte[]>? allowCredentialIds = null)
         {
             var cdBytes = Encoding.UTF8.GetBytes(clientDataJson);
             var cdPtr = Marshal.AllocHGlobal(cdBytes.Length);
@@ -192,6 +194,50 @@ namespace LaplayaWpf.Services
                     UserVerificationRequirement = 1, // required
                     Hwnd = hwnd,
                 };
+                // allow list: name the enrolled credentials
+                // so non-discoverable ones are offered too
+                // (resident key is only "preferred" at
+                // enrollment). empty = discoverable picker.
+                var credPtrs = new List<IntPtr>();
+                var idPtrs = new List<IntPtr>();
+                try
+                {
+                    if (allowCredentialIds != null)
+                        foreach (var id in allowCredentialIds)
+                        {
+                            if (id.Length == 0) continue;
+                            var idPtr = Marshal.AllocHGlobal(
+                                id.Length);
+                            Marshal.Copy(id, 0, idPtr, id.Length);
+                            idPtrs.Add(idPtr);
+                            var cred = new Credential
+                            {
+                                Version = 1,
+                                CbId = (uint)id.Length,
+                                PbId = idPtr,
+                                CredentialType = "public-key",
+                            };
+                            var credPtr = Marshal.AllocHGlobal(
+                                Marshal.SizeOf<Credential>());
+                            Marshal.StructureToPtr(
+                                cred, credPtr, false);
+                            credPtrs.Add(credPtr);
+                        }
+                    IntPtr ppCreds = IntPtr.Zero;
+                    if (credPtrs.Count > 0)
+                    {
+                        ppCreds = Marshal.AllocHGlobal(
+                            IntPtr.Size * credPtrs.Count);
+                        Marshal.Copy(credPtrs.ToArray(), 0,
+                            ppCreds, credPtrs.Count);
+                        options.CredentialList = new Credentials
+                        {
+                            Count = (uint)credPtrs.Count,
+                            PpCredentials = ppCreds,
+                        };
+                    }
+                    try
+                    {
                 int hr = WebAuthNAuthenticatorGetAssertion(
                     hwnd, rpId, ref cd, ref options,
                     out var assertionPtr);
@@ -223,6 +269,25 @@ namespace LaplayaWpf.Services
                     };
                 }
                 finally { WebAuthNFreeAssertion(assertionPtr); }
+                    }
+                    finally
+                    {
+                        if (options.CredentialList
+                                .PpCredentials != IntPtr.Zero)
+                            Marshal.FreeHGlobal(options
+                                .CredentialList.PpCredentials);
+                    }
+                }
+                finally
+                {
+                    foreach (var p in credPtrs)
+                    {
+                        Marshal.DestroyStructure<Credential>(p);
+                        Marshal.FreeHGlobal(p);
+                    }
+                    foreach (var p in idPtrs)
+                        Marshal.FreeHGlobal(p);
+                }
             }
             finally { Marshal.FreeHGlobal(cdPtr); }
         }

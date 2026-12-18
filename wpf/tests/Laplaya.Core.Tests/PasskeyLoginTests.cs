@@ -35,6 +35,24 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void AllowIdsDecodeForCeremony()
+        {
+            var o = PasskeyLogin.ParseOptions(
+                "{\"challenge\":\"" + Challenge() +
+                "\",\"rp_id\":\"tunes.casuconsulto.click\"," +
+                "\"allow_credentials\":[\"" +
+                ProposalSigning.B64Url(
+                    System.Text.Encoding.UTF8.GetBytes(
+                        "cred-one")) +
+                "\",\"!!not-b64!!\"]}");
+            Assert.True(o.Ok, string.Join(";", o.Problems));
+            var ids = o.AllowCredentialIdBytes();
+            Assert.Single(ids);
+            Assert.Equal("cred-one",
+                System.Text.Encoding.UTF8.GetString(ids[0]));
+        }
+
+        [Fact]
         public void ClientDataAndBodyShape()
         {
             var cd = PasskeyLogin.ClientDataJson(

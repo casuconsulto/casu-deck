@@ -217,7 +217,7 @@ namespace LaplayaWpf.Windows
         private void UpdateAuthStatus(AppConfig cfg)
         {
             AuthStatusText.Text = cfg.Token == ""
-                ? "no token stored. paste the passcode to authenticate against " +
+                ? "no token stored. paste the passcode or use passkey to authenticate against " +
                   cfg.Api + "/auth"
                 : "token stored in ini [auth] (api " + cfg.Api + ")";
         }

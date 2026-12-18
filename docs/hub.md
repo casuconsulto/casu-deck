@@ -1815,3 +1815,12 @@ deck asserts only. local-agent proposals already sign
 with passkey (approve rp); casu-mcp phone/dashboard,
 oauth consent, token-minter, bownser/hardchats, and
 player api/web carry the same contract server-side.
+
+audit addendum (dec 18 2026): the allow_credentials list
+is now passed into the native ceremony (wpf + go) —
+enrollment asks resident-key only as "preferred", so a
+non-discoverable credential is offered only when named.
+go clients gain the same alternative: driver verb
+`auth-passkey`, tui auth screen tab = passkey (enter =
+passcode); both mint the same player token, passcode
+verbs unchanged.

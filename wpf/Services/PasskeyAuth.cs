@@ -43,7 +43,8 @@ namespace LaplayaWpf.Services
                 var clientData = PasskeyLogin.ClientDataJson(
                     options.Challenge, options.Origin);
                 var assertion = NativeWebAuthn.GetAssertion(
-                    hwnd, options.RpId, clientData);
+                    hwnd, options.RpId, clientData,
+                    options.AllowCredentialIdBytes());
                 var body = PasskeyLogin.AssertionBody(
                     assertion.CredentialId,
                     assertion.AuthenticatorData,

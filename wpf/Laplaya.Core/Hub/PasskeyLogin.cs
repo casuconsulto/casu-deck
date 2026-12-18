@@ -84,6 +84,27 @@ namespace Laplaya.Core.Hub
             return o;
         }
 
+        // decoded allow-list ids for the native ceremony.
+        // enrollment asks resident-key only as "preferred",
+        // so a non-discoverable credential is offered only
+        // when the ceremony names it; undecodable ids are
+        // dropped, never fatal (empty list = discoverable).
+        public static List<byte[]> AllowCredentialIdBytes(
+            this PasskeyOptions options)
+        {
+            var ids = new List<byte[]>();
+            foreach (var id in options.AllowCredentials)
+            {
+                try
+                {
+                    var raw = ProposalSigning.B64UrlDecode(id);
+                    if (raw.Length > 0) ids.Add(raw);
+                }
+                catch { /* dropped, see above */ }
+            }
+            return ids;
+        }
+
         public static string ClientDataJson(
             byte[] challenge, string origin) =>
             "{\"type\":\"webauthn.get\",\"challenge\":\"" +

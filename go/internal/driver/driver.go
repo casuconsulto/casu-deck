@@ -15,6 +15,7 @@ import (
 
 	"laplaya/internal/config"
 	"laplaya/internal/daemon"
+	"laplaya/internal/passkey"
 	"laplaya/internal/player"
 )
 
@@ -90,6 +91,25 @@ func Run(cfg *config.Config, args []string) int {
 		}
 		out(map[string]any{"ok": false, "status": status, "url": cfg.API + "/auth"})
 		return 2
+	case "auth-passkey":
+		// passkey alternative to `auth` (oz dec 17 2026);
+		// passcode verb above stays. same token minted.
+		token, err := passkey.Login(
+			func(path string, body any) (int, map[string]any, error) {
+				return daemon.API(cfg, "POST", path, body)
+			})
+		if err != nil {
+			out(map[string]any{"ok": false,
+				"error": err.Error()})
+			return 2
+		}
+		cfg.WriteINI("auth", "token", token)
+		cfg.Token = token
+		live := SendLocal(cfg, "set-token",
+			map[string]any{"token": token})
+		out(map[string]any{"ok": true, "method": "passkey",
+			"daemon_notified": live})
+		return 0
 	case "reset-auth":
 		// clear saved token; live daemon drops it too, no restart.
 		cfg.WriteINI("auth", "token", "")
