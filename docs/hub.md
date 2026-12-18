@@ -1528,13 +1528,30 @@ built same night. full contract: docs/mcp-dialogues.md
   count instead of a focus-stealing card; dialogues still
   pop cards, approval cards open manually from queue/audit.
 - hard rule (oz explicit): approve/veto/other keybinds act
-  only on an approval visible on screen -- queue selection
+  only on an item visible on screen -- queue selection
   in viewport, its card visible, or its notification toast
   on screen (oz dec 17 14:08 cst; most recent visible toast
   wins, queue/card outrank toast). never a hidden queue
   head or off-viewport entry; no visible target is a
-  no-op, never fall-through. guard is pure core logic
-  (`ApprovalsQueue.VisibleApprovalTarget`) with tests.
+  no-op, never fall-through.
+- universal approve keybind (oz dec 18 15:25 cst): the one
+  `ctrl+alt+win+y/n/u` set routes ANY deck thing that
+  needs a decision -- hub approvals, local-agent proposals
+  (grant/update/exec/ssh/future proposal kinds), dialogues,
+  card-bus cards (approval/dialogue pending entries),
+  future kinds -- view-first, matrix in core
+  `ApprovalsQueue.RouteKeybind` (kind x surface x key
+  tests). approval at queue/card surface answers; toast-
+  only approval first press opens the queue detail and
+  answers nothing (toast lacks body/args), second press
+  answers. proposal any surface opens queue + canonical
+  bytes, then passkey signing (n = signed denial), never a
+  plain answer; u opens its queue detail. dialogue/unknown
+  kind y/n opens its card, never blind-answered; u opens
+  the card with other focused. in-queue plain y/n signs a
+  selected proposal the same way. queue tier stays
+  badge-only until the queue is open -- keybinds never act
+  on it hidden.
 - prompt field fix (oz dec 16 ~02:24 cst, same build):
   double-alt prompt autofocuses with a real caret (focus
   after activation, keyboard focus, honest focus ring);

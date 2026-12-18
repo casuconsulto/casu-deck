@@ -60,7 +60,9 @@ namespace LaplayaWpf.Windows
 
             KindText.Text = dialogue.IsApproval
                 ? "mcp approval"
-                : "mcp dialogue";
+                : dialogue.Kind == PendingDialogue.KindDialogue
+                ? "mcp dialogue"
+                : "mcp " + dialogue.Kind;
             TitleText.Text = dialogue.DisplayTitle;
             var origin = dialogue.Origin != "" ? dialogue.Origin : "mcp";
             OriginText.Text = "from " + origin +

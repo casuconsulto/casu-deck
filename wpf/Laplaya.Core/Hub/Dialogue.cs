@@ -81,6 +81,12 @@ namespace Laplaya.Core
         public string Presentation { get; set; } = "";
         public string ApproveUrl { get; set; } = "";
         public string ProposalKind { get; set; } = "";
+        // daemon surface generation: bumped when a repeat
+        // publish escalates (local_proposal id repeat past
+        // the 60s dedupe window); shell re-toasts on a bump
+        // even though the id was already seen. 0 = older
+        // daemon / first surface.
+        public int SurfaceSeq { get; set; }
 
         public bool IsApproval => Kind == KindApproval;
         public bool IsProposal => Kind == KindProposal;
@@ -281,6 +287,8 @@ namespace Laplaya.Core
                     item, "approve_url"),
                 ProposalKind = StatusSnapshot.GetString(
                     item, "proposal_kind"),
+                SurfaceSeq = StatusSnapshot.GetInt(
+                    item, "surface_seq"),
                 Paused = StatusSnapshot.GetBool(item, "paused"),
                 RemainingSecs = StatusSnapshot.GetInt(
                     item, "remaining_secs"),

@@ -22,7 +22,7 @@ namespace Laplaya.Core.Hub
     {
         public string RequestId = "";
         public string NodeId = "";
-        public string Kind = ""; // grant|update|exec
+        public string Kind = ""; // grant|update|exec|ssh|future
         public string CanonicalBytes = "";
         public string CanonicalHash = "";
         public byte[] Nonce = Array.Empty<byte>();
@@ -108,8 +108,13 @@ namespace Laplaya.Core.Hub
                 w.WriteString("request_id", RequestId);
                 if (approve)
                 {
-                    var field = Kind == "update" ? "update"
-                        : Kind == "exec" ? "exec" : "proposal";
+                    // echo field dispatches on kind like
+                    // the page: update/exec/ssh name
+                    // themselves, grant (and unknown
+                    // future kinds) ride "proposal"
+                    var field = Kind == "update" ||
+                            Kind == "exec" || Kind == "ssh"
+                        ? Kind : "proposal";
                     w.WritePropertyName(field);
                     Canonical.WriteTo(w);
                 }
@@ -186,8 +191,19 @@ namespace Laplaya.Core.Hub
                     JsonValueKind.Object &&
                 p.Canonical.TryGetProperty("action", out var a)
                 ? a.GetString() ?? "" : "";
-            p.Kind = action == "update" ? "update"
-                : action == "exec" ? "exec" : "grant";
+            // canonical action names the kind for
+            // update/exec/ssh (and future kinds that
+            // follow the pattern); grant canonicals carry
+            // a scope action instead, so anything else
+            // still reads grant -- but an ssh card must
+            // not fall into that fallback and then fail
+            // the kind cross-check below (surfacing fixed
+            // dec 18, signing was still grant-shaped)
+            p.Kind = action != "" &&
+                    (action == expectedKind ||
+                     action == "update" || action == "exec" ||
+                     action == "ssh")
+                ? action : "grant";
             if (expectedKind != "" && p.Kind != expectedKind)
                 p.Problems.Add("canonical kind " + p.Kind +
                     " != card kind " + expectedKind);

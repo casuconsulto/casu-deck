@@ -22,10 +22,12 @@ namespace LaplayaWpf
     // default card tier. views update panels in place
     // (present:true pops, pinned panels persist with ini
     // layout), audit_tail feeds the readout window.
-    // keybinds ctrl+alt+win+y/n/u act ONLY on an approval
-    // visible on screen (queue selection in viewport or its
-    // card) -- never a hidden queue head (oz dec 16, guard
-    // in core ApprovalsQueue). ctrl+alt+win+a toggles audit.
+    // keybinds ctrl+alt+win+y/n/u are the universal
+    // approve set (oz dec 18 15:25 cst): any kind, view-
+    // first, ONLY on an item visible on screen (queue
+    // selection in viewport, card, or toast) -- never a
+    // hidden queue head (oz dec 16/17, matrix in core
+    // ApprovalsQueue.RouteKeybind). ctrl+alt+win+a audit.
     public partial class MainWindow
     {
         private DialogueWindow? _dialogueCard;
@@ -55,6 +57,10 @@ namespace LaplayaWpf
             _escalationFired = new Dictionary<string, int>();
         private readonly HashSet<string> _cardDeferredLogged =
             new HashSet<string>();
+        // last surface_seq toasted per id: a daemon bump
+        // (repeat publish escalated past dedupe) re-toasts
+        private readonly Dictionary<string, int>
+            _toastedSurfaceSeq = new Dictionary<string, int>();
 
         private readonly Dictionary<string, ViewWindow> _viewWindows =
             new Dictionary<string, ViewWindow>();
@@ -142,6 +148,9 @@ namespace LaplayaWpf
                     _escalationFired.Remove(id);
             _cardDeferredLogged.RemoveWhere(
                 id => !pendingIds.Contains(id));
+            foreach (var id in _toastedSurfaceSeq.Keys.ToList())
+                if (!pendingIds.Contains(id))
+                    _toastedSurfaceSeq.Remove(id);
             // resolved/expired/answered elsewhere: clear
             // that card's (possibly persistent) toast;
             // stack moves up. presentation only -- the
@@ -184,6 +193,24 @@ namespace LaplayaWpf
                                     _services.Config
                                         .ApprovalEscalationFinalSecs);
                     }
+                    _toastedSurfaceSeq[d.Id] = d.SurfaceSeq;
+                }
+                else if (!_justAnswered.Contains(d.Id) &&
+                    ApprovalPresentation.Toasts(d) &&
+                    d.SurfaceSeq > (_toastedSurfaceSeq
+                        .TryGetValue(d.Id, out var seq)
+                        ? seq : 0))
+                {
+                    // repeat publish escalated daemon-side
+                    // (same id past the dedupe window):
+                    // re-surface, don't stay deduped silent
+                    _toastedSurfaceSeq[d.Id] = d.SurfaceSeq;
+                    _services.Log.Write(
+                        "mcp " + d.Kind +
+                        " re-surfaced (surface_seq " +
+                        d.SurfaceSeq + "): " +
+                        d.DisplayTitle + " (" + d.Id + ")");
+                    ToastApproval(d, escalated: true);
                 }
             }
 
@@ -290,6 +317,15 @@ namespace LaplayaWpf
                 ShowInfo("that card is no longer pending");
                 return;
             }
+            if (dialogue.IsProposal)
+            {
+                // proposals sign from queue detail (canonical
+                // bytes + passkey); a dialogue card would
+                // render them as a plain dialogue and its
+                // submit could only be refused daemon-side
+                OpenApprovalsQueue(id);
+                return;
+            }
             _snooze.Clear(id);
             if (_dialogueCard != null &&
                 _dialogueCard.DialogueId == id)
@@ -349,7 +385,12 @@ namespace LaplayaWpf
                 ApprovalPresentation.ToastTitle(d);
             var body = ApprovalPresentation.ToastBody(d, now);
             var id = d.Id;
-            var card = ApprovalPresentation.PopsCard(d);
+            // queue detail only holds approval+proposal;
+            // dialogue/unknown kinds view as cards even at
+            // toast/queue tier, else the click lands on a
+            // queue that cannot select them
+            var card = ApprovalPresentation.PopsCard(d) ||
+                (!d.IsApproval && !d.IsProposal);
             if (_tray != null)
             {
                 // one toast per card: escalation replaces
@@ -590,89 +631,120 @@ namespace LaplayaWpf
             ShowNextCard();
         }
 
-        // ctrl+alt+win+y / n: answer the approval VISIBLE on
-        // screen, and only that one (oz dec 16 hard rule;
-        // dec 17 14:08 cst: a notification toast on screen
-        // counts as visible, most recent toast wins).
-        // no visible target = no-op with a toast, never fall
-        // through to a hidden queue head.
+        // ctrl+alt+win+y / n / u: universal approve
+        // keybind (oz dec 18 15:25 cst), routing matrix in
+        // core ApprovalsQueue.RouteKeybind. visible-only
+        // hard rule unchanged: no visible target = no-op,
+        // never fall through to a hidden item of any kind.
+        // view-first: toast-only approval opens the queue
+        // detail and answers nothing that press; dialogue/
+        // unknown kinds open their card, never blind-
+        // answered; proposals open queue + canonical bytes
+        // before the passkey picker.
         private async Task AnswerTopCardAsync(string decision)
         {
-            var (target, action) =
-                ApprovalsQueue.VisibleKeybindTarget(
-                    EffectivePending(), CurrentVisibility());
-            if (action ==
-                    ApprovalsQueue.KeybindAction.SignProposal &&
-                target != null)
+            var key = decision == Dialogue.DecisionYes
+                ? ApprovalsQueue.KeybindKey.Approve
+                : ApprovalsQueue.KeybindKey.Deny;
+            var (target, action, surface) =
+                ApprovalsQueue.RouteKeybind(
+                    EffectivePending(), CurrentVisibility(),
+                    key);
+            switch (action)
             {
-                // exec/grant/update proposal: y/n triggers
-                // passkey signing, never a plain answer.
-                // open the queue on it first so canonical
-                // bytes are on screen before the picker.
-                OpenApprovalsQueue(target.Id);
-                _services.Log.Write(
-                    "proposal keybind " +
-                    (decision == Dialogue.DecisionYes
-                        ? "approve" : "deny") +
-                    " -> passkey signing: " +
-                    target.DisplayTitle +
-                    " (" + target.Id + ")");
-                if (_approvalsWindow != null)
-                    await _approvalsWindow
-                        .SignSelectedProposalAsync(
-                            decision == Dialogue.DecisionYes);
-                return;
+                case ApprovalsQueue.KeybindAction.SignProposal:
+                    OpenApprovalsQueue(target!.Id);
+                    _services.Log.Write(
+                        "proposal keybind " +
+                        (decision == Dialogue.DecisionYes
+                            ? "approve" : "deny") +
+                        " -> passkey signing: " +
+                        target.DisplayTitle +
+                        " (" + target.Id + ", " +
+                        surface + ")");
+                    if (_approvalsWindow != null)
+                        await _approvalsWindow
+                            .SignSelectedProposalAsync(
+                                decision ==
+                                    Dialogue.DecisionYes);
+                    return;
+                case ApprovalsQueue.KeybindAction.Answer:
+                    await AnswerApprovalAsync(target!, decision,
+                        null, null, via: "keybind");
+                    return;
+                case ApprovalsQueue.KeybindAction.ViewQueue:
+                    // toast-only approval: detail first
+                    OpenApprovalsQueue(target!.Id);
+                    ShowInfo("viewing: " +
+                        target.DisplayTitle + " · " +
+                        BindDisplay(decision ==
+                                Dialogue.DecisionYes
+                            ? "approve-top" : "veto-top") +
+                        " again to " +
+                        (decision == Dialogue.DecisionYes
+                            ? "approve" : "veto"));
+                    _services.Log.Write(
+                        "approval keybind view-first (toast): " +
+                        target.DisplayTitle + " (" +
+                        target.Id + ")");
+                    return;
+                case ApprovalsQueue.KeybindAction.ViewCard:
+                    OpenDialogueCard(target!.Id);
+                    ShowInfo(target.Kind + ": " +
+                        target.DisplayTitle +
+                        " · answer on the card");
+                    _services.Log.Write(
+                        "keybind view-first (" + target.Kind +
+                        "): " + target.DisplayTitle + " (" +
+                        target.Id + ", " + surface + ")");
+                    return;
+                default:
+                    var pending = EffectivePending().Count;
+                    ShowInfo(pending > 0
+                        ? "nothing visible to answer -- " +
+                          BindDisplay("approvals") +
+                          " opens the queue (" + pending +
+                          " pending, keybinds never act blind)"
+                        : "nothing pending");
+                    _services.Log.Write(
+                        "approval keybind no-op: no visible " +
+                        "target (" + pending +
+                        " pending hidden)");
+                    return;
             }
-            if (target == null)
-            {
-                var pending = ApprovalsQueue.ApprovalsOnly(
-                    EffectivePending()).Count;
-                ShowInfo(pending > 0
-                    ? "no approval visible -- " +
-                      BindDisplay("approvals") +
-                      " opens the queue (" + pending +
-                      " pending, keybinds never act blind)"
-                    : "no mcp approval pending");
-                _services.Log.Write(
-                    "approval keybind no-op: no visible target (" +
-                    pending + " pending hidden)");
-                return;
-            }
-            await AnswerApprovalAsync(target, decision,
-                null, null, via: "keybind");
         }
 
-        // ctrl+alt+win+u: other-text on the visible entry.
-        // queue selected -> focus its other box (pauses the
-        // timer); card visible -> focus the card's. nothing
-        // visible = no-op, same hard rule.
+        // ctrl+alt+win+u: view/other on the visible entry,
+        // same matrix: proposal -> queue detail, approval
+        // selected in queue -> its other box (pauses the
+        // timer), anything else visible -> its card with
+        // other focused. nothing visible = no-op.
         private void OtherFocusTopCard()
         {
-            var target = ApprovalsQueue.VisibleTarget(
-                EffectivePending(), CurrentVisibility());
-            if (target == null)
+            var (target, action, _) =
+                ApprovalsQueue.RouteKeybind(
+                    EffectivePending(), CurrentVisibility(),
+                    ApprovalsQueue.KeybindKey.View);
+            switch (action)
             {
-                ShowInfo("no approval visible -- " +
-                    BindDisplay("approvals") +
-                    " opens the queue");
-                return;
+                case ApprovalsQueue.KeybindAction.ViewQueue:
+                    OpenApprovalsQueue(target!.Id);
+                    return;
+                case ApprovalsQueue.KeybindAction
+                        .FocusOtherQueue:
+                    _approvalsWindow?.FocusOther();
+                    return;
+                case ApprovalsQueue.KeybindAction
+                        .FocusOtherCard:
+                    OpenDialogueCard(target!.Id);
+                    _dialogueCard?.FocusOther();
+                    return;
+                default:
+                    ShowInfo("nothing visible -- " +
+                        BindDisplay("approvals") +
+                        " opens the queue");
+                    return;
             }
-            if (target.IsProposal)
-            {
-                // u on a proposal: open its card (queue
-                // detail with sign buttons), no other-text
-                OpenApprovalsQueue(target.Id);
-                return;
-            }
-            if (_approvalsWindow != null &&
-                _approvalsWindow.QueueOnScreen &&
-                _approvalsWindow.SelectedId == target.Id)
-            {
-                _approvalsWindow.FocusOther();
-                return;
-            }
-            OpenDialogueCard(target.Id);
-            _dialogueCard?.FocusOther();
         }
 
         // ---- audit window ----

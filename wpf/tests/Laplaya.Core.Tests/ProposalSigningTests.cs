@@ -65,6 +65,30 @@ namespace Laplaya.Core.Tests
             Assert.False(p.Ok);
         }
 
+        [Theory]
+        [InlineData("grant", "write_file", "proposal")]
+        [InlineData("update", "update", "update")]
+        [InlineData("exec", "exec", "exec")]
+        [InlineData("ssh", "ssh", "ssh")]
+        [InlineData("future-kind", "future-kind", "proposal")]
+        public void EveryProposalKindSigns(
+            string kind, string action, string echoField)
+        {
+            // ssh surfacing landed dec 18 but signing fell
+            // into the grant fallback and refused on kind
+            // mismatch; every kind whose canonical action
+            // names it must parse + echo correctly
+            var p = ProposalSigning.Parse(Payload(
+                "{\"action\":\"" + action +
+                "\",\"id\":\"req-1\"}"), kind);
+            Assert.True(p.Ok, string.Join(";", p.Problems));
+            Assert.Equal(kind, p.Kind);
+            var body = p.AnswerBody(true, "", "c", "a",
+                "j", "s");
+            Assert.Contains(
+                "\"" + echoField + "\":", body);
+        }
+
         [Fact]
         public void DenialCanonicalAndAnswerBody()
         {

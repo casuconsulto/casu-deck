@@ -176,19 +176,24 @@ distinguishable in the trail.
   approval is presented: "auto-approves in 1m 47s unless
   vetoed" vs "expires in 42s · timeout denies" vs paused.
 - hard rule (oz explicit): `ctrl+alt+win+y/n/u` act ONLY
-  on an approval visible on screen — queue open with the
-  entry selected and in the viewport, or its card window
-  visible. never a hidden queue head, snoozed/hidden/
-  minimized surface, or off-viewport entry; no visible
-  target is a no-op with a toast, never fall-through. the
-  guard is pure core logic (`ApprovalsQueue`) with tests;
-  the shell only reports what is actually visible.
+  on an item visible on screen — queue open with the
+  entry selected and in the viewport, its card window
+  visible, or its toast on screen (oz dec 17 14:08 cst).
+  never a hidden queue head, snoozed/hidden/minimized
+  surface, or off-viewport entry; no visible target is a
+  no-op, never fall-through. universal + view-first
+  (oz dec 18 15:25 cst, docs/hub.md): approvals answer at
+  queue/card, toast-only views first; proposals sign via
+  passkey after canonical render; dialogues/unknown kinds
+  open their card, never blind-answered. the matrix is
+  pure core logic (`ApprovalsQueue.RouteKeybind`) with
+  tests; the shell only reports what is actually visible.
 - fields render dynamically: text box, choice radio list,
   yes/no/other with the other text box and a yes-and /
   no-instead toggle. required fields gate submit.
 - keybinds: `ctrl+alt+win+s` approvals queue,
   `ctrl+alt+win+y` approve visible, `ctrl+alt+win+n` veto
-  visible, `ctrl+alt+win+u` other-text on visible,
+  visible, `ctrl+alt+win+u` view/other on visible,
   `ctrl+alt+win+a` audit window. inside a card or the
   queue: y/n/o when not typing; esc snoozes a card, closes
   the queue (timers keep running).

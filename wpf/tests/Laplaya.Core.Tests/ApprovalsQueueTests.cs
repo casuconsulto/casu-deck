@@ -153,26 +153,39 @@ namespace Laplaya.Core.Tests
         public void VisibleToastIsTargetMostRecentWins()
         {
             // oz dec 17 14:08 cst: notification on screen
-            // counts as approval on screen
+            // counts as approval on screen; dec 18 15:25
+            // view-first: toast-only approval routes to
+            // ViewQueue, never a same-press answer (toast
+            // lacks body/args)
             var pending = new List<PendingDialogue>
                 { Approval("a1"), Approval("a2") };
-            var target = ApprovalsQueue.VisibleApprovalTarget(
+            var vis = new ApprovalVisibility
+            {
+                ToastVisibleIds =
+                    new List<string> { "a2", "a1" },
+            };
+            Assert.Equal("a2", ApprovalsQueue.VisibleTarget(
+                pending, vis)?.Id);
+            Assert.Null(ApprovalsQueue
+                .VisibleApprovalTarget(pending, vis));
+            var (target, action, surface) =
+                ApprovalsQueue.RouteKeybind(pending, vis,
+                    ApprovalsQueue.KeybindKey.Approve);
+            Assert.Equal("a2", target?.Id);
+            Assert.Equal(
+                ApprovalsQueue.KeybindAction.ViewQueue,
+                action);
+            Assert.Equal(
+                ApprovalsQueue.KeybindSurface.Toast, surface);
+            // stale toast id skipped to next visible toast
+            Assert.Equal("a1", ApprovalsQueue.VisibleTarget(
                 pending, new ApprovalVisibility
                 {
-                    ToastVisibleIds =
-                        new List<string> { "a2", "a1" },
-                });
-            Assert.Equal("a2", target?.Id);
-            // stale toast id skipped to next visible toast
-            Assert.Equal("a1",
-                ApprovalsQueue.VisibleApprovalTarget(pending,
-                    new ApprovalVisibility
-                    {
-                        ToastVisibleIds = new List<string>
-                            { "gone", "a1" },
-                    })?.Id);
+                    ToastVisibleIds = new List<string>
+                        { "gone", "a1" },
+                })?.Id);
             // no toast, hidden queue: still no-op
-            Assert.Null(ApprovalsQueue.VisibleApprovalTarget(
+            Assert.Null(ApprovalsQueue.VisibleTarget(
                 pending, new ApprovalVisibility()));
         }
 
@@ -284,24 +297,162 @@ namespace Laplaya.Core.Tests
                 ApprovalPresentation.TierOf(d));
         }
 
+        // universal approve matrix (oz dec 18 15:25 cst):
+        // kind x surface x key. hidden = None for every
+        // kind/key; approval answers only queue/card,
+        // toast views first; proposal signs any surface,
+        // any proposal_kind; dialogue/unknown view card,
+        // never blind-answered; u views/other per kind.
         [Fact]
-        public void KeybindRoutingApprovalAnswersDialogueNever()
+        public void UniversalKeybindRoutingMatrix()
         {
+            var kinds = new List<PendingDialogue>
+            {
+                Approval("approval"),
+                new PendingDialogue
+                {
+                    Id = "proposal-grant",
+                    Kind = PendingDialogue.KindProposal,
+                    ProposalKind = "grant",
+                },
+                new PendingDialogue
+                {
+                    Id = "proposal-update",
+                    Kind = PendingDialogue.KindProposal,
+                    ProposalKind = "update",
+                },
+                new PendingDialogue
+                {
+                    Id = "proposal-exec",
+                    Kind = PendingDialogue.KindProposal,
+                    ProposalKind = "exec",
+                },
+                new PendingDialogue
+                {
+                    Id = "proposal-ssh",
+                    Kind = PendingDialogue.KindProposal,
+                    ProposalKind = "ssh",
+                },
+                new PendingDialogue
+                {
+                    Id = "proposal-future",
+                    Kind = PendingDialogue.KindProposal,
+                    ProposalKind = "future-kind",
+                },
+                DialogueEntry("dialogue"),
+                new PendingDialogue
+                {
+                    Id = "unknown", Kind = "future-thing",
+                    Title = "???",
+                },
+            };
+            ApprovalVisibility Vis(string id, string surface) =>
+                surface switch
+                {
+                    "queue" => new ApprovalVisibility
+                    {
+                        QueueVisible = true,
+                        QueueSelectedId = id,
+                        QueueVisibleIds =
+                            new HashSet<string> { id },
+                    },
+                    "card" => new ApprovalVisibility
+                        { CardVisibleId = id },
+                    "toast" => new ApprovalVisibility
+                    {
+                        ToastVisibleIds =
+                            new List<string> { id },
+                    },
+                    _ => new ApprovalVisibility(),
+                };
+            foreach (var entry in kinds)
+            {
+                var pending =
+                    new List<PendingDialogue> { entry };
+                foreach (var surface in new[]
+                    { "queue", "card", "toast", "hidden" })
+                foreach (var key in new[]
+                    {
+                        ApprovalsQueue.KeybindKey.Approve,
+                        ApprovalsQueue.KeybindKey.Deny,
+                        ApprovalsQueue.KeybindKey.View,
+                    })
+                {
+                    var (target, action, got) =
+                        ApprovalsQueue.RouteKeybind(pending,
+                            Vis(entry.Id, surface), key);
+                    var where = entry.Id + "/" + surface +
+                        "/" + key;
+                    if (surface == "hidden")
+                    {
+                        Assert.True(target == null &&
+                            action == ApprovalsQueue
+                                .KeybindAction.None, where);
+                        continue;
+                    }
+                    Assert.True(target?.Id == entry.Id, where);
+                    Assert.True(got.ToString().ToLowerInvariant()
+                        == surface, where);
+                    var want = Expected(entry, surface, key);
+                    Assert.True(action == want,
+                        where + ": got " + action +
+                        " want " + want);
+                }
+            }
+
+            static ApprovalsQueue.KeybindAction Expected(
+                PendingDialogue entry, string surface,
+                ApprovalsQueue.KeybindKey key)
+            {
+                if (key == ApprovalsQueue.KeybindKey.View)
+                {
+                    if (entry.IsProposal)
+                        return ApprovalsQueue.KeybindAction
+                            .ViewQueue;
+                    if (entry.IsApproval &&
+                        surface == "queue")
+                        return ApprovalsQueue.KeybindAction
+                            .FocusOtherQueue;
+                    return ApprovalsQueue.KeybindAction
+                        .FocusOtherCard;
+                }
+                if (entry.IsProposal)
+                    return ApprovalsQueue.KeybindAction
+                        .SignProposal;
+                if (entry.IsApproval)
+                    return surface == "toast"
+                        ? ApprovalsQueue.KeybindAction.ViewQueue
+                        : ApprovalsQueue.KeybindAction.Answer;
+                return ApprovalsQueue.KeybindAction.ViewCard;
+            }
+        }
+
+        [Fact]
+        public void PrecedenceQueueOverCardOverToastAnyKind()
+        {
+            // visible dialogue in queue blocks a toast
+            // approval behind it (precedence, not kind
+            // priority): y views the dialogue card
             var pending = new List<PendingDialogue>
-                { Approval("a1"), DialogueEntry("d1") };
-            var (t, a) = ApprovalsQueue.VisibleKeybindTarget(
-                pending, new ApprovalVisibility
-                    { ToastVisibleIds =
-                        new List<string> { "a1" } });
-            Assert.Equal("a1", t?.Id);
+                { DialogueEntry("d1"), Approval("a1") };
+            var (target, action, surface) =
+                ApprovalsQueue.RouteKeybind(pending,
+                    new ApprovalVisibility
+                    {
+                        QueueVisible = true,
+                        QueueSelectedId = "d1",
+                        QueueVisibleIds =
+                            new HashSet<string> { "d1" },
+                        CardVisibleId = "a1",
+                        ToastVisibleIds =
+                            new List<string> { "a1" },
+                    },
+                    ApprovalsQueue.KeybindKey.Approve);
+            Assert.Equal("d1", target?.Id);
             Assert.Equal(
-                ApprovalsQueue.KeybindAction.Answer, a);
-            var (t2, a2) = ApprovalsQueue.VisibleKeybindTarget(
-                pending, new ApprovalVisibility
-                    { CardVisibleId = "d1" });
-            Assert.Null(t2);
+                ApprovalsQueue.KeybindAction.ViewCard, action);
             Assert.Equal(
-                ApprovalsQueue.KeybindAction.None, a2);
+                ApprovalsQueue.KeybindSurface.Queue, surface);
         }
 
         [Fact]

@@ -102,9 +102,9 @@ namespace Laplaya.Core
             // ctrl+alt+win+s = sign-offs queue (a is audit, q is
             // the track queue; s was free in this chord family)
             Def("sem-approvals","mcp approvals (ctrl+alt+win)", "approvals",     "approvals queue (sign-offs)",      "ctrl+alt+win+s"),
-            Def("sem-approve", "mcp approvals (ctrl+alt+win)", "approve-top",    "approve visible mcp approval (yes)", "ctrl+alt+win+y"),
-            Def("sem-veto",    "mcp approvals (ctrl+alt+win)", "veto-top",       "veto visible mcp approval (no)",     "ctrl+alt+win+n"),
-            Def("sem-other",   "mcp approvals (ctrl+alt+win)", "other-focus-top","other… on visible mcp approval",     "ctrl+alt+win+u"),
+            Def("sem-approve", "mcp approvals (ctrl+alt+win)", "approve-top",    "approve visible item (yes / sign)", "ctrl+alt+win+y"),
+            Def("sem-veto",    "mcp approvals (ctrl+alt+win)", "veto-top",       "veto visible item (no / signed deny)",     "ctrl+alt+win+n"),
+            Def("sem-other",   "mcp approvals (ctrl+alt+win)", "other-focus-top","view / other… on visible item",     "ctrl+alt+win+u"),
             Def("sem-audit",   "mcp approvals (ctrl+alt+win)", "audit",          "mcp audit readout",                "ctrl+alt+win+a"),
             // command palette (oz dec 15 2026): type the thing
             // instead of remembering its keybind

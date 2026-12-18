@@ -82,3 +82,28 @@ on it, renders canonical bytes, then triggers the
 passkey signing flow; n = signed denial same path;
 u = open its card. hidden proposal = no-op, never
 fall-through. y/n never becomes a plain answer.
+
+## dedupe/escalate + label (oz dec 18 2026)
+
+same-id `__local_proposal` repeats inside 60s dedupe:
+fields/expiry refresh in place, no re-toast, no re-audit,
+response carries `deduped:true`. a repeat at/after 60s
+since last surface escalates: `surface_seq` bumps (wpf
+re-toasts despite the seen id), audit `requested` with
+`escalated:true`, response `escalated:true`.
+`__local_proposal_clear` ends the window (expiry or a
+replacing proposal too): next publish of that id surfaces
+fresh at `surface_seq:1`. every response -- errors
+included -- carries `label` ("local-agent <kind>
+proposal[: <title>]").
+
+## universal keybind (oz dec 18 15:25 cst)
+
+proposals are one kind in the universal approve matrix
+(docs/hub.md): visible y/n (queue/card/toast) opens queue
+detail, renders canonical bytes, passkey-signs (n signed
+denial); u opens queue detail; hidden = no-op. ssh (and
+future kinds whose canonical action names the kind) sign
+natively -- canonical kind cross-check no longer falls
+into the grant fallback; echo field names update/exec/ssh,
+grant/future ride `proposal`.

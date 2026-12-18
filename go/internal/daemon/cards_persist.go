@@ -78,6 +78,7 @@ type persistedCard struct {
 	BusPresent      []string        `json:"bus_present_surfaces,omitempty"`
 	ApproveURL      string          `json:"approve_url,omitempty"`
 	ProposalKind    string          `json:"proposal_kind,omitempty"`
+	SurfaceSeq      int             `json:"surface_seq,omitempty"`
 
 	HeldCmd           Cmd            `json:"held_cmd"`
 	PolicyKind        string         `json:"policy_kind,omitempty"`
@@ -101,6 +102,7 @@ func persistCard(p *pendingDialogue) persistedCard {
 		BusPresent:      p.BusPresent,
 		ApproveURL:      p.ApproveURL,
 		ProposalKind:    p.ProposalKind,
+		SurfaceSeq:      p.SurfaceSeq,
 		HeldCmd:         p.held, PolicyKind: p.policyKind,
 		PausedRemainingMs: p.pausedRemaining.Milliseconds(),
 		PhoneHash:         p.phoneHash,
@@ -326,6 +328,7 @@ func reviveCard(pc persistedCard, now time.Time) (*pendingDialogue, bool) {
 		BusPresent:      pc.BusPresent,
 		ApproveURL:      pc.ApproveURL,
 		ProposalKind:    pc.ProposalKind,
+		SurfaceSeq:      pc.SurfaceSeq,
 	}
 	p.held = pc.HeldCmd
 	p.policyKind = pc.PolicyKind

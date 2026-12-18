@@ -11,7 +11,7 @@ namespace Laplaya.Core.Hub
     // the visible-only keybind guard.
     //
     // hard rule, oz explicit: approve/veto/other keybinds act
-    // ONLY on an approval currently visible on screen -- the
+    // ONLY on an item currently visible on screen -- the
     // queue open with that entry selected and in the viewport,
     // or its card window visible, or its notification toast
     // on screen (oz dec 17 14:08 cst: a toast on screen
@@ -44,18 +44,27 @@ namespace Laplaya.Core.Hub
 
     public static class ApprovalsQueue
     {
-        // the one entry a keybind may act on, or null. queue
-        // selection wins over the card when both are visible
-        // (the queue is the canonical surface oz is looking
-        // at); a selected-but-off-viewport entry does not
-        // count, and neither does a visible-but-unselected
-        // row -- the keybind must never guess which of several
+        // which on-screen surface made the target visible;
+        // precedence queue selection > card > most recent
+        // toast (build 169, oz dec 17 14:08 cst)
+        public enum KeybindSurface
+        { None, Queue, Card, Toast }
+
+        // the one entry a keybind may act on, or null, plus
+        // the surface that made it visible. queue selection
+        // wins over the card when both are visible (the
+        // queue is the canonical surface oz is looking at);
+        // a selected-but-off-viewport entry does not count,
+        // and neither does a visible-but-unselected row --
+        // the keybind must never guess which of several
         // visible approvals oz meant.
-        public static PendingDialogue? VisibleTarget(
+        public static (PendingDialogue? Target,
+            KeybindSurface Surface) VisibleTargetWithSurface(
             IReadOnlyList<PendingDialogue> pending,
             ApprovalVisibility visibility)
         {
-            if (visibility == null) return null;
+            if (visibility == null)
+                return (null, KeybindSurface.None);
             if (visibility.QueueVisible &&
                 visibility.QueueSelectedId != "" &&
                 visibility.QueueVisibleIds.Contains(
@@ -63,13 +72,15 @@ namespace Laplaya.Core.Hub
             {
                 var selected = pending.FirstOrDefault(
                     d => d.Id == visibility.QueueSelectedId);
-                if (selected != null) return selected;
+                if (selected != null)
+                    return (selected, KeybindSurface.Queue);
             }
             if (visibility.CardVisibleId != "")
             {
                 var card = pending.FirstOrDefault(
                     d => d.Id == visibility.CardVisibleId);
-                if (card != null) return card;
+                if (card != null)
+                    return (card, KeybindSurface.Card);
             }
             // toast on screen = approval on screen; most
             // recent visible toast wins, stale ids skipped
@@ -77,46 +88,113 @@ namespace Laplaya.Core.Hub
             {
                 var toast = pending.FirstOrDefault(
                     d => d.Id == id);
-                if (toast != null) return toast;
+                if (toast != null)
+                    return (toast, KeybindSurface.Toast);
             }
-            return null;
+            return (null, KeybindSurface.None);
         }
 
-        // approve/veto target: visible AND an approval. a
-        // visible dialogue is never blind-answered by y/n.
+        public static PendingDialogue? VisibleTarget(
+            IReadOnlyList<PendingDialogue> pending,
+            ApprovalVisibility visibility) =>
+            VisibleTargetWithSurface(pending, visibility)
+                .Target;
+
+        // approve/veto plain-answer target: visible, queue/
+        // card surface (detail on screen), AND an approval.
+        // a toast-only approval is view-first (see routing
+        // below), a visible dialogue/proposal is never a
+        // plain answer.
         public static PendingDialogue? VisibleApprovalTarget(
             IReadOnlyList<PendingDialogue> pending,
             ApprovalVisibility visibility)
         {
-            var target = VisibleTarget(pending, visibility);
-            return target != null && target.IsApproval
+            var (target, surface) = VisibleTargetWithSurface(
+                pending, visibility);
+            return target != null && target.IsApproval &&
+                surface != KeybindSurface.Toast
                 ? target : null;
-            // note: VisibleTarget precedence queue > card >
-            // toast means a visible dialogue in queue/card
-            // still blocks blind-answering a toast behind it
         }
 
-        // y/n keybind routing (oz dec 17 14:17 cst: exec
-        // approvals too): visible approval -> plain answer,
-        // visible local-agent proposal -> passkey signing
-        // flow (never a plain yes), visible dialogue ->
-        // never blind-answered. precedence unchanged:
-        // queue > card > most recent toast.
-        public enum KeybindAction { None, Answer, SignProposal }
+        // universal approve keybind (oz dec 18 15:25 cst):
+        // one y/n/u set for ANY deck thing that needs a
+        // decision -- hub approvals, local-agent proposals
+        // (grant/update/exec/ssh/future proposal kinds),
+        // dialogues, card-bus cards (they arrive as
+        // approval/dialogue pending entries), future kinds.
+        // view-first, visible-only hard rule unchanged:
+        // - nothing visible: None, never fall through to a
+        //   hidden item (any kind, any tier).
+        // - approval, queue/card surface: Answer (detail
+        //   already on screen).
+        // - approval, toast only: ViewQueue -- the toast
+        //   shows title/class/countdown, not body/args, so
+        //   first press brings the detail into view and
+        //   answers nothing; second press (queue selected
+        //   in viewport) answers.
+        // - proposal, any surface: SignProposal -- shell
+        //   opens the queue on it, renders canonical bytes,
+        //   then the passkey picker is the confirm step;
+        //   never a plain answer, any proposal_kind.
+        // - dialogue / unknown future kind, approve/deny:
+        //   ViewCard -- never blind-answered (fields may
+        //   be required); the card is where y/n/o + submit
+        //   live. already-card surface = bring to front.
+        // - view (u): proposal -> ViewQueue; approval in
+        //   queue -> FocusOtherQueue; anything else visible
+        //   -> FocusOtherCard (shell opens/brings the card).
+        public enum KeybindKey { Approve, Deny, View }
 
-        public static (PendingDialogue? Target, KeybindAction Action)
-            VisibleKeybindTarget(
+        public enum KeybindAction
+        {
+            None, Answer, SignProposal, ViewQueue, ViewCard,
+            FocusOtherQueue, FocusOtherCard,
+        }
+
+        public static (PendingDialogue? Target,
+            KeybindAction Action, KeybindSurface Surface)
+            RouteKeybind(
+                IReadOnlyList<PendingDialogue> pending,
+                ApprovalVisibility visibility,
+                KeybindKey key)
+        {
+            var (target, surface) = VisibleTargetWithSurface(
+                pending, visibility);
+            if (target == null)
+                return (null, KeybindAction.None,
+                    KeybindSurface.None);
+            if (key == KeybindKey.View)
+            {
+                if (target.IsProposal)
+                    return (target, KeybindAction.ViewQueue,
+                        surface);
+                if (target.IsApproval &&
+                    surface == KeybindSurface.Queue)
+                    return (target,
+                        KeybindAction.FocusOtherQueue, surface);
+                return (target,
+                    KeybindAction.FocusOtherCard, surface);
+            }
+            if (target.IsProposal)
+                return (target, KeybindAction.SignProposal,
+                    surface);
+            if (target.IsApproval)
+                return surface == KeybindSurface.Toast
+                    ? (target, KeybindAction.ViewQueue, surface)
+                    : (target, KeybindAction.Answer, surface);
+            // dialogue + unknown/future kinds
+            return (target, KeybindAction.ViewCard, surface);
+        }
+
+        // y/n-only compat wrapper over RouteKeybind
+        public static (PendingDialogue? Target,
+            KeybindAction Action) VisibleKeybindTarget(
                 IReadOnlyList<PendingDialogue> pending,
                 ApprovalVisibility visibility)
         {
-            var target = VisibleTarget(pending, visibility);
-            if (target == null)
-                return (null, KeybindAction.None);
-            if (target.IsProposal)
-                return (target, KeybindAction.SignProposal);
-            if (target.IsApproval)
-                return (target, KeybindAction.Answer);
-            return (null, KeybindAction.None);
+            var (target, action, _) = RouteKeybind(pending,
+                visibility, KeybindKey.Approve);
+            return (target, action);
         }
 
         public static List<PendingDialogue> ApprovalsOnly(

@@ -112,12 +112,13 @@ namespace LaplayaWpf.Windows
             _tick.Start();
             Closed += (_, _) => _tick.Stop();
             HintText.Text =
-                "y / n answer the selected entry · o other · " +
-                "esc closes (timers keep running)";
+                "y / n answer selected (proposals: passkey " +
+                "sign) · o other · esc closes " +
+                "(timers keep running)";
             HistoryList.ItemsSource = _historyRows;
             foreach (var k in new[] { "all kinds", "approval",
                 "proposal", "grant", "update", "exec",
-                "dialogue" })
+                "ssh", "dialogue" })
                 HistoryKindBox.Items.Add(k);
             HistoryKindBox.SelectedIndex = 0;
             foreach (var r in new[] { "all resolutions",
@@ -449,18 +450,35 @@ namespace LaplayaWpf.Windows
             }
             if (Keyboard.Modifiers != ModifierKeys.None) return;
             if (Keyboard.FocusedElement is TextBox) return;
+            // universal keys in-queue too (oz dec 18
+            // 15:25 cst): y/n on a selected proposal signs
+            // via passkey (canonical renders first), never
+            // the old silent no-op; o on a proposal has no
+            // other-text, say so instead of focusing a
+            // hidden box
             switch (e.Key)
             {
                 case Key.Y:
-                    _ = AnswerAsync(Dialogue.DecisionYes);
+                    if (Selected?.IsProposal == true)
+                        _ = SignProposalAsync(true);
+                    else
+                        _ = AnswerAsync(Dialogue.DecisionYes);
                     e.Handled = true;
                     break;
                 case Key.N:
-                    _ = AnswerAsync(Dialogue.DecisionNo);
+                    if (Selected?.IsProposal == true)
+                        _ = SignProposalAsync(false);
+                    else
+                        _ = AnswerAsync(Dialogue.DecisionNo);
                     e.Handled = true;
                     break;
                 case Key.O:
-                    FocusOther();
+                    if (Selected?.IsProposal == true)
+                        StatusText.Text =
+                            "proposals have no other-text -- " +
+                            "y signs, n signed-denies";
+                    else
+                        FocusOther();
                     e.Handled = true;
                     break;
             }

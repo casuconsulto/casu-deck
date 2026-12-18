@@ -84,6 +84,10 @@ type pendingDialogue struct {
 	// deep link. deck never signs/answers it.
 	ApproveURL   string `json:"approve_url,omitempty"`
 	ProposalKind string `json:"proposal_kind,omitempty"`
+	// SurfaceSeq: surface generation, bumped when a repeat
+	// publish escalates past the dedupe window (proposal.go);
+	// wpf re-toasts on a bump despite the id being seen.
+	SurfaceSeq int `json:"surface_seq,omitempty"`
 
 	held    Cmd       // approval: command to execute on yes
 	expires time.Time // deadline; tick expires past it
@@ -92,6 +96,7 @@ type pendingDialogue struct {
 	paused          bool           // timer held by interaction
 	pausedRemaining time.Duration  // frozen remainder while paused
 	phoneHash       string         // card_hash pinned at park (phone.go)
+	surfacedAt      time.Time      // last surface/escalation (proposal dedupe)
 	legacyPolicy    approvalPolicy // build-91 fallback policy
 }
 
