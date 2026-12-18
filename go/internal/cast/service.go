@@ -293,6 +293,16 @@ func (s *Service) resolveChannelLocked(
 		"%v; installed: %s", rerr, AppNames(apps))
 }
 
+// NotInstalledError: channel absent from the tv --
+// distinct from unreachable, label says so.
+type NotInstalledError struct{ Name string }
+
+func (e *NotInstalledError) Error() string {
+	return e.Name + " is not installed on the tv: " +
+		"install it from the roku channel store " +
+		"(search \"" + e.Name + "\"), then cast again"
+}
+
 func (s *Service) finishLocked(label, msg string,
 	detail map[string]any, err error) Result {
 	s.state.Known = true
@@ -308,6 +318,9 @@ func (s *Service) finishLocked(label, msg string,
 		s.state.Label = "unreachable"
 		if _, ok := err.(*ECPSettingError); ok {
 			s.state.Label = "network access limited"
+		}
+		if _, ok := err.(*NotInstalledError); ok {
+			s.state.Label = "media assistant missing"
 		}
 		s.state.Error = err.Error()
 		s.state.Last = err.Error()

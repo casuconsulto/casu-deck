@@ -61,12 +61,16 @@ func (s *Service) SendTrack(t Track) Result {
 	}
 	app, hint, err := s.resolveChannelLocked(
 		"Media Assistant")
-	if err != nil {
-		return s.finishLocked("", "", nil, fmt.Errorf(
-			"media assistant is not installed on the "+
-				"tv: install it from the roku channel "+
-				"store (search \"media assistant\"), "+
-				"then cast again (%w)", err))
+	// hint = absent from query/apps, known id only:
+	// launching it 404s (oz dec 18 13:54 cst log:
+	// launch/782875 -> 404, mislabeled unreachable).
+	// media assistant simply is not installed; name
+	// it + install steps, never fire the launch.
+	// a configured id (dev sideload) still launches.
+	if err != nil || (hint &&
+		s.cfg.MediaAssistantID == "") {
+		return s.finishLocked("", "", nil,
+			&NotInstalledError{Name: "media assistant"})
 	}
 	if hint && s.cfg.MediaAssistantID != "" {
 		app.ID = s.cfg.MediaAssistantID
