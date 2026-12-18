@@ -83,12 +83,12 @@
                                 Click="ApplyAccentBtn_Click" />
                     </WrapPanel>
                     <CheckBox x:Name="AppbarCheck"
-                              Content="appbar strip (full-height side strip, reserves screen space)"
+                              Content="appbar strip (reserves screen space on its edge)"
                               Margin="0,10,0,0" Style="{StaticResource DarkCheckBox}"
                               Checked="AppbarCheck_Changed" Unchecked="AppbarCheck_Changed" />
                     <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
                                Margin="0,4,0,0"
-                               Text="side anchors (left-center / right-center) are vertical; with appbar on, maximized/fullscreen windows stop at the strip. enabling it moves the bar to a side edge." />
+                               Text="side anchors are vertical strips, top/bottom-center are horizontal full-width strips; with appbar on, maximized/fullscreen windows stop at the strip." />
                     <WrapPanel Margin="0,8,0,0">
                         <TextBlock Text="strip width" Style="{StaticResource MutedText}"
                                    VerticalAlignment="Center" Width="90" />
@@ -109,6 +109,10 @@
                                Margin="0,14,0,2" />
                     <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
                                Text="enabled commands sit on the main bar in list order — drag grip to reorder. unchecking moves a command to disabled (collapsed); checking moves it back. then save." />
+                    <TextBox x:Name="BarButtonsFilterBox" Margin="0,6,0,0"
+                             Style="{StaticResource DarkTextBox}"
+                             ToolTip="filter bar buttons by label / command id / title"
+                             TextChanged="BarButtonsFilter_TextChanged" />
                     <TextBlock Text="enabled" Style="{StaticResource MutedText}" Margin="0,6,0,0" />
                     <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="BarButtonsPanel" />

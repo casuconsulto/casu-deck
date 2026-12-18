@@ -75,9 +75,13 @@ namespace LaplayaWpf.Services
         public bool Registered => _hwnd != IntPtr.Zero;
 
         public static uint EdgeFor(string? anchor) =>
-            AnchorMath.Normalize(anchor) == "left-center"
-                ? ABE_LEFT
-                : ABE_RIGHT;
+            AnchorMath.Normalize(anchor) switch
+            {
+                "left-center" => ABE_LEFT,
+                "top-center" => ABE_TOP,
+                "bottom-center" => ABE_BOTTOM,
+                _ => ABE_RIGHT,
+            };
 
         // register (if needed) + reserve the strip. proposed is
         // the desired physical-pixel rect; returns the rect the
@@ -126,10 +130,16 @@ namespace LaplayaWpf.Services
             SHAppBarMessage(ABM_QUERYPOS, ref data);
             // keep our width: QUERYPOS may have shifted the inner
             // edge to avoid another appbar on the same side
+            int height = Math.Max(1,
+                (int)Math.Round(proposed.Height));
             if (edge == ABE_LEFT)
                 data.rc.Right = data.rc.Left + width;
-            else
+            else if (edge == ABE_RIGHT)
                 data.rc.Left = data.rc.Right - width;
+            else if (edge == ABE_TOP)
+                data.rc.Bottom = data.rc.Top + height;
+            else
+                data.rc.Top = data.rc.Bottom - height;
             SHAppBarMessage(ABM_SETPOS, ref data);
             var approved = new RectD(data.rc.Left, data.rc.Top,
                 data.rc.Right - data.rc.Left,

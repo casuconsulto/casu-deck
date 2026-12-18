@@ -160,6 +160,25 @@ namespace LaplayaWpf.Windows
                 BarButtonsPanel.Children.Add(r);
         }
 
+        private void BarButtonsFilter_TextChanged(
+            object sender, System.Windows.Controls.TextChangedEventArgs e)
+        {
+            var q = (BarButtonsFilterBox.Text ?? "")
+                .Trim().ToLowerInvariant();
+            foreach (var panel in new[]
+                { BarButtonsPanel, DisabledBarButtonsPanel })
+                foreach (StackPanel row in panel.Children)
+                {
+                    var text = string.Join(" ", row.Children
+                        .OfType<CheckBox>()
+                        .Select(b => b.Content?.ToString() ?? ""))
+                        .ToLowerInvariant();
+                    row.Visibility = q == "" || text.Contains(q)
+                        ? Visibility.Visible
+                        : Visibility.Collapsed;
+                }
+        }
+
         private async void SaveBarButtonsBtn_Click(
             object sender, RoutedEventArgs e) =>
             await Guard(async () =>

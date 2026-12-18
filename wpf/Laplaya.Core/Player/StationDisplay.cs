@@ -68,7 +68,7 @@ namespace Laplaya.Core.Player
         }
 
         public static string ChipText(string? mode) =>
-            IsStream(mode) ? "stream" : "direct";
+            IsStream(mode) ? "📡 stream" : "📡 direct";
 
         public static string ChipTooltip(string? mode) =>
             IsStream(mode)

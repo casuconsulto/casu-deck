@@ -267,5 +267,22 @@ namespace Laplaya.Core.Tests
             Assert.All(flat.Gains, g => Assert.Equal(0, g));
             Assert.False(EqPresets.TryApply("dubstep", new EqState()));
         }
+        [Fact]
+        public void HorizontalAppbarTopBottom()
+        {
+            var work = new RectD(0, 0, 1920, 1040);
+            Assert.True(AnchorMath.IsAppbarAnchor("top-center"));
+            Assert.True(AnchorMath.IsAppbarAnchor("bottom-center"));
+            Assert.False(AnchorMath.IsAppbarAnchor("bottom-right"));
+            var size = AnchorMath.BarSize("bottom-center", work,
+                appbar: true, stripWidth: 88);
+            Assert.Equal(1920, size.Width);
+            Assert.InRange(size.Height, 56, 96);
+            var strip = AnchorMath.StripRect("top-center",
+                new RectD(0, 0, 1920, 1080), 88);
+            Assert.Equal(1920, strip.Width);
+            Assert.Equal(0, strip.Top);
+        }
+
     }
 }

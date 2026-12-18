@@ -101,10 +101,18 @@ namespace Laplaya.Core
             return a == "left-center" || a == "right-center";
         }
 
-        // appbar strip only exists on a side edge; enabling appbar
-        // from a horizontal anchor lands here
+        // appbar strip: side edges vertical, top/bottom-center
+        // horizontal full-width (oz dec 18); corners exit
+        public static bool IsAppbarAnchor(string? anchor)
+        {
+            var a = Normalize(anchor);
+            return IsVertical(a) || a == "top-center" ||
+                a == "bottom-center";
+        }
+
         public static string AppbarAnchor(string? anchor) =>
-            IsVertical(anchor) ? Normalize(anchor) : "right-center";
+            IsAppbarAnchor(anchor) ? Normalize(anchor)
+                : "right-center";
 
         public static double ClampStripWidth(double width)
         {
@@ -118,9 +126,12 @@ namespace Laplaya.Core
             bool appbar = false, double stripWidth = DefaultStripWidth)
         {
             if (!IsVertical(anchor))
-                return new SizeD(
-                    Math.Min(HorizontalWidth, work.Width),
-                    HorizontalHeight);
+                return appbar && IsAppbarAnchor(anchor)
+                    ? new SizeD(work.Width, Math.Min(96,
+                        Math.Max(56, ClampStripWidth(stripWidth))))
+                    : new SizeD(
+                        Math.Min(HorizontalWidth, work.Width),
+                        HorizontalHeight);
             double w = Math.Min(ClampStripWidth(stripWidth), work.Width);
             double h = appbar
                 ? work.Height
@@ -159,9 +170,23 @@ namespace Laplaya.Core
             double stripWidth = DefaultStripWidth)
         {
             double w = Math.Min(ClampStripWidth(stripWidth), bounds.Width);
-            return Normalize(anchor) == "left-center"
-                ? new RectD(bounds.Left, bounds.Top, w, bounds.Height)
-                : new RectD(bounds.Right - w, bounds.Top, w, bounds.Height);
+            switch (Normalize(anchor))
+            {
+                case "left-center":
+                    return new RectD(bounds.Left, bounds.Top, w,
+                        bounds.Height);
+                case "top-center":
+                    return new RectD(bounds.Left, bounds.Top,
+                        bounds.Width, Math.Min(96,
+                            Math.Max(56, w)));
+                case "bottom-center":
+                    var h = Math.Min(96, Math.Max(56, w));
+                    return new RectD(bounds.Left,
+                        bounds.Bottom - h, bounds.Width, h);
+                default:
+                    return new RectD(bounds.Right - w, bounds.Top,
+                        w, bounds.Height);
+            }
         }
 
         // flush edges are square, free edges keep the radius, so
@@ -201,8 +226,8 @@ namespace Laplaya.Core
                 case "bottom-left": return (true, false, false, true);
                 case "top-right": return (false, true, true, false);
                 case "top-left": return (true, true, false, false);
-                case "bottom-center": return (false, false, false, true);
-                case "top-center": return (false, true, false, false);
+                case "bottom-center": return (appbar, false, appbar, true);
+                case "top-center": return (appbar, true, appbar, false);
                 case "left-center": return (true, appbar, false, appbar);
                 case "right-center": return (false, appbar, true, appbar);
                 default: return (false, false, true, true);

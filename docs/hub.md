@@ -1852,3 +1852,12 @@ to ini `[keybinds]` (default-equal clears the override)
 and rebind live; global hotkeys suspend while capturing.
 options keeps only a pointer button, the double-tap
 window, and reset-all — the full row list is gone.
+
+
+## future: taskbar replacement (note only, oz dec 18 2026)
+
+horizontal appbar mode (top/bottom full-width strip) is a step
+toward casu-deck eventually replacing the windows taskbar:
+appbar reservation on any edge, then start/launcher, running
+windows, tray/clock surfaces as deck modules. spec only --
+no build authorized beyond the appbar strip itself.

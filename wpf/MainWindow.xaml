@@ -62,11 +62,17 @@
                 <Button x:Name="PrevBtn" Content="⏮" ToolTip="previous"
                         Style="{StaticResource TransportButton}" Click="PrevBtn_Click" />
                 <Button x:Name="PlayBtn" Content="▶" Margin="6,0"
-                        Width="40" Height="40" FontSize="16"
+                        Width="32" Height="32" FontSize="13"
                         ToolTip="play / pause"
                         Style="{StaticResource TransportButton}" Click="PlayBtn_Click" />
                 <Button x:Name="NextBtn" Content="⏭" ToolTip="next"
                         Style="{StaticResource TransportButton}" Click="NextBtn_Click" />
+                <CheckBox x:Name="ShuffleToggle" Content="🔀" Margin="6,0,0,0"
+                          ToolTip="shuffle off" FontSize="13"
+                          Style="{StaticResource ToggleChip}" Click="ShuffleToggle_Click" />
+                <CheckBox x:Name="RepeatToggle" Content="🔁" Margin="4,0,0,0"
+                          ToolTip="repeat off" FontSize="13"
+                          Style="{StaticResource ToggleChip}" Click="RepeatToggle_Click" />
             </StackPanel>
 
             <Grid x:Name="InfoPanel" Grid.Column="2" VerticalAlignment="Center" Margin="8,0">
@@ -101,27 +107,11 @@
                 </Border>
             </Grid>
 
-            <StackPanel x:Name="TogglePanel" Grid.Column="3" Orientation="Horizontal"
+            <StackPanel x:Name="StationPanel" Grid.Column="3" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="2,0">
-                <CheckBox x:Name="StationToggle" Content="direct" Margin="0,0,5,0"
+                <CheckBox x:Name="StationToggle" Content="📡 direct" Margin="0,0,5,0"
                           ToolTip="direct mode — local queue, instant skip. click for stream (station controller)"
                           Style="{StaticResource ToggleChip}" Click="StationToggle_Click" />
-                <CheckBox x:Name="ShuffleToggle" Content="shuffle" Margin="0,0,5,0"
-                          ToolTip="shuffle off"
-                          Style="{StaticResource ToggleChip}" Click="ShuffleToggle_Click" />
-                <CheckBox x:Name="RepeatToggle" Content="repeat"
-                          ToolTip="repeat off"
-                          Style="{StaticResource ToggleChip}" Click="RepeatToggle_Click" />
-                <!-- la.cast chip (docs/la-cast.md): label
-                     text is the state, never color alone;
-                     always visible so la.cast is
-                     discoverable before first cast (oz
-                     dec 18). click opens the remote. -->
-                <Button x:Name="CastChip" Content="tv: cast"
-                        Margin="5,0,0,0"
-                        ToolTip="la.cast -- click for the tv remote / youtube / channels"
-                        Style="{StaticResource ChipButton}"
-                        Click="CastChip_Click" />
             </StackPanel>
 
             <StackPanel x:Name="VolumePanel" Grid.Column="4" Orientation="Horizontal"
@@ -138,6 +128,14 @@
                 <CheckBox x:Name="MuteToggle" Content="mute" Margin="7,0,0,0"
                           ToolTip="mute"
                           Style="{StaticResource ToggleChip}" Click="MuteToggle_Click" />
+            </StackPanel>
+
+            <StackPanel x:Name="CastPanel" Orientation="Horizontal"
+                        VerticalAlignment="Center" Margin="2,0">
+                <Button x:Name="CastChip" Content="tv: cast"
+                        ToolTip="la.cast -- click for the tv remote / youtube / channels"
+                        Style="{StaticResource ChipButton}"
+                        Click="CastChip_Click" />
             </StackPanel>
 
             <StackPanel x:Name="ActionPanel" Grid.Column="5" Orientation="Horizontal"

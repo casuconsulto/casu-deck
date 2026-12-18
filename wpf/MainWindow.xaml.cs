@@ -430,7 +430,7 @@ namespace LaplayaWpf
                     if (_shuffleGate.AcceptStatus(s.Shuffle, DateTime.Now))
                     {
                         ShuffleToggle.IsChecked = s.Shuffle;
-                        ShuffleToggle.Content = s.Shuffle ? "shuffle on" : "shuffle";
+                        ShuffleToggle.Content = s.Shuffle ? "🔀✓" : "🔀";
                         ShortcutTooltip.Apply(ShuffleToggle,
                             "shuffle " + (s.Shuffle ? "on" : "off"),
                             "shuffle", _binds);
@@ -438,8 +438,8 @@ namespace LaplayaWpf
                     if (_repeatGate.AcceptStatus(s.Repeat, DateTime.Now))
                     {
                         RepeatToggle.IsChecked = s.Repeat != "off";
-                        RepeatToggle.Content = s.Repeat == "off"
-                            ? "repeat" : "repeat·" + s.Repeat;
+                        RepeatToggle.Content = s.Repeat == "one"
+                            ? "🔂" : "🔁";
                         ShortcutTooltip.Apply(RepeatToggle,
                             "repeat " + s.Repeat, "repeat", _binds);
                     }
@@ -775,7 +775,7 @@ namespace LaplayaWpf
         private async void StationToggle_Click(object sender, RoutedEventArgs e)
         {
             bool stream = StationToggle.IsChecked == true;
-            StationToggle.Content = stream ? "stream" : "direct";
+            StationToggle.Content = stream ? "📡 stream" : "📡 direct";
             ShowInfo(stream
                 ? "stream mode -- skip asks the station " +
                   "(announce + crossfade)"
@@ -789,7 +789,7 @@ namespace LaplayaWpf
         {
             bool on = ShuffleToggle.IsChecked == true;
             _shuffleGate.NoteLocal(on, DateTime.Now);
-            ShuffleToggle.Content = on ? "shuffle on" : "shuffle";
+            ShuffleToggle.Content = on ? "🔀✓" : "🔀";
             ShowInfo("shuffle " + (on ? "on" : "off"));
             await Guard(() => SendVerbAsync("shuffle",
                 Protocol.ShuffleArgs(on)));
@@ -811,8 +811,8 @@ namespace LaplayaWpf
                     : current == "all" ? "one" : "off";
                 _repeatGate.NoteLocal(next, DateTime.Now);
                 RepeatToggle.IsChecked = next != "off";
-                RepeatToggle.Content = next == "off"
-                    ? "repeat" : "repeat·" + next;
+                RepeatToggle.Content = next == "one"
+                    ? "🔂" : "🔁";
                 ShowInfo("repeat " + next);
                 await SendVerbAsync("repeat", Protocol.RepeatArgs(next));
             });
@@ -880,7 +880,7 @@ namespace LaplayaWpf
             {
                 var mon = monitor ?? TargetMonitor();
                 bool vertical = AnchorMath.IsVertical(anchor);
-                bool strip = _appbar && vertical;
+                bool strip = _appbar && AnchorMath.IsAppbarAnchor(anchor);
                 ApplyLayout(vertical, anchor, strip);
                 var work = mon.WorkDip;
                 // exact closed rect (core-tested): a strip is
@@ -937,9 +937,9 @@ namespace LaplayaWpf
         public async Task ApplyAnchorAsync(string anchor)
         {
             _anchor = AnchorMath.Normalize(anchor);
-            // appbar strip only exists on a side edge; choosing a
-            // horizontal anchor exits strip mode
-            if (_appbar && !AnchorMath.IsVertical(_anchor))
+            // appbar strip: side edges vertical, top/bottom
+            // horizontal; corner anchors exit strip mode
+            if (_appbar && !AnchorMath.IsAppbarAnchor(_anchor))
                 _appbar = false;
             PositionAtAnchor(_anchor);
             await SavePlacementAsync();
@@ -957,7 +957,7 @@ namespace LaplayaWpf
             await SavePlacementAsync();
             ShowInfo(on
                 ? "appbar strip on: space reserved on the " +
-                  (_anchor == "left-center" ? "left" : "right") + " edge"
+                  _anchor.Replace("-center", "") + " edge"
                 : "appbar strip off");
         }
 
@@ -996,10 +996,14 @@ namespace LaplayaWpf
             BarGrid.Height = double.NaN;
             BarGrid.ColumnDefinitions.Clear();
             BarGrid.RowDefinitions.Clear();
+            // order (oz dec 18): stream icon very top,
+            // transport one line, info, volume, cast below
+            // volume (never above it), action buttons last
+            // so they cannot push volume up
             var panels = new FrameworkElement[]
             {
-                Grip, TransportPanel, InfoPanel, TogglePanel,
-                VolumePanel, ActionPanel,
+                Grip, StationPanel, TransportPanel, InfoPanel,
+                VolumePanel, CastPanel, ActionPanel,
             };
             if (!vertical)
             {
@@ -1009,6 +1013,8 @@ namespace LaplayaWpf
                     { Width = GridLength.Auto });
                 BarGrid.ColumnDefinitions.Add(new ColumnDefinition
                     { Width = new GridLength(1, GridUnitType.Star) });
+                BarGrid.ColumnDefinitions.Add(new ColumnDefinition
+                    { Width = GridLength.Auto });
                 BarGrid.ColumnDefinitions.Add(new ColumnDefinition
                     { Width = GridLength.Auto });
                 BarGrid.ColumnDefinitions.Add(new ColumnDefinition
@@ -1032,6 +1038,8 @@ namespace LaplayaWpf
                 BarGrid.RowDefinitions.Add(new RowDefinition
                     { Height = GridLength.Auto });
                 BarGrid.RowDefinitions.Add(new RowDefinition
+                    { Height = GridLength.Auto });
+                BarGrid.RowDefinitions.Add(new RowDefinition
                     { Height = new GridLength(1, GridUnitType.Star) });
                 BarGrid.RowDefinitions.Add(new RowDefinition
                     { Height = GridLength.Auto });
@@ -1048,8 +1056,9 @@ namespace LaplayaWpf
 
             var orientation = vertical
                 ? Orientation.Vertical : Orientation.Horizontal;
-            TransportPanel.Orientation = orientation;
-            TogglePanel.Orientation = orientation;
+            TransportPanel.Orientation = Orientation.Horizontal;
+            StationPanel.Orientation = orientation;
+            CastPanel.Orientation = orientation;
             VolumePanel.Orientation = orientation;
             ActionPanel.Orientation = orientation;
             TitleRow.Orientation = orientation;
@@ -1060,8 +1069,7 @@ namespace LaplayaWpf
                 ? HorizontalAlignment.Center : HorizontalAlignment.Left;
             TransportPanel.VerticalAlignment = vertical
                 ? VerticalAlignment.Top : VerticalAlignment.Center;
-            PlayBtn.Margin = vertical
-                ? new Thickness(0, 6, 0, 6) : new Thickness(6, 0, 6, 0);
+            PlayBtn.Margin = new Thickness(4, 0, 4, 0);
 
             InfoPanel.Margin = vertical
                 ? new Thickness(6, 8, 6, 8) : new Thickness(8, 0, 8, 0);
@@ -1085,12 +1093,14 @@ namespace LaplayaWpf
             ProgressTrack.Margin = vertical
                 ? new Thickness(2, 6, 2, 0) : new Thickness(15, 3, 0, 0);
 
-            TogglePanel.Margin = vertical
-                ? new Thickness(0, 4, 0, 4) : new Thickness(2, 0, 2, 0);
-            TogglePanel.HorizontalAlignment = vertical
+            StationPanel.Margin = vertical
+                ? new Thickness(0, 6, 0, 2) : new Thickness(2, 0, 2, 0);
+            StationPanel.HorizontalAlignment = vertical
                 ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-            ShuffleToggle.Margin = vertical
-                ? new Thickness(0, 0, 0, 5) : new Thickness(0, 0, 5, 0);
+            CastPanel.Margin = vertical
+                ? new Thickness(0, 4, 0, 4) : new Thickness(2, 0, 2, 0);
+            CastPanel.HorizontalAlignment = vertical
+                ? HorizontalAlignment.Center : HorizontalAlignment.Left;
 
             VolumePanel.Margin = vertical
                 ? new Thickness(0, 6, 0, 6) : new Thickness(8, 0, 2, 0);

@@ -18,7 +18,7 @@ namespace Laplaya.Core.Tests
                 "oz", "0:42 / 3:00"));
             Assert.Equal("", StationDisplay.Subtitle(
                 "", null, "oz", ""));
-            Assert.Equal("direct", StationDisplay.ChipText("direct"));
+            Assert.Equal("📡 direct", StationDisplay.ChipText("direct"));
             Assert.Equal("next", StationDisplay.NextTooltip("direct"));
         }
 
@@ -50,7 +50,7 @@ namespace Laplaya.Core.Tests
             Assert.Contains("crossfading to B Song — oz",
                 StationDisplay.Subtitle("stream", xf, "oz", ""));
 
-            Assert.Equal("stream", StationDisplay.ChipText("stream"));
+            Assert.Equal("📡 stream", StationDisplay.ChipText("stream"));
             Assert.Contains("ask the station",
                 StationDisplay.NextTooltip("stream"));
             Assert.Contains("queue intent",
