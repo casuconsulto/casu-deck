@@ -115,6 +115,13 @@ namespace LaplayaWpf.Services
             public IntPtr PExtensions;
         }
 
+        // webauthn.h GET_ASSERTION_OPTIONS v7 layout
+        // (audit dec 18 2026: prior struct had a bogus
+        // RequireUserVerification + Hwnd field shifting
+        // uv/flags, and version=1 -- third-party passkey
+        // providers like bitwarden never offered).
+        // attachment ANY(0) so platform + plugin provider
+        // + cross-platform all eligible; uv REQUIRED(1).
         [StructLayout(LayoutKind.Sequential, CharSet =
             CharSet.Unicode)]
         private struct GetAssertionOptions
@@ -124,12 +131,39 @@ namespace LaplayaWpf.Services
             public Credentials CredentialList;
             public Extensions Extensions;
             public uint AuthenticatorAttachment;
-            public int RequireUserVerification;
             public uint UserVerificationRequirement;
             public uint Flags;
-            public string? U2fAppId;
+            public string? U2fAppId;          // v2
             public IntPtr PbU2fAppId;
-            public IntPtr Hwnd;
+            public IntPtr CancellationId;      // v3
+            public IntPtr AllowCredentialList; // v4
+            public uint CredLargeBlobOperation;// v5
+            public uint CbCredLargeBlob;
+            public IntPtr PbCredLargeBlob;
+            public IntPtr HmacSecretSaltValues;// v6
+            public int BrowserInPrivateMode;
+            public IntPtr LinkedDevice;        // v7
+            public int AutoFill;
+            public uint CbJsonExt;
+            public IntPtr PbJsonExt;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet =
+            CharSet.Unicode)]
+        private struct CredentialEx
+        {
+            public uint Version;
+            public uint CbId;
+            public IntPtr PbId;
+            public string CredentialType;
+            public uint Transports;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct CredentialList
+        {
+            public uint Count;
+            public IntPtr PpCredentials;
         }
 
         [StructLayout(LayoutKind.Sequential, CharSet =
@@ -154,6 +188,10 @@ namespace LaplayaWpf.Services
             public uint CbUserId;
             public IntPtr PbUserId;
         }
+
+        [DllImport("webauthn.dll")]
+        private static extern uint
+            WebAuthNGetApiVersionNumber();
 
         [DllImport("webauthn.dll", CharSet = CharSet.Unicode)]
         private static extern int
@@ -225,14 +263,20 @@ namespace LaplayaWpf.Services
                     PbClientDataJson = cdPtr,
                     HashAlgId = "SHA-256",
                 };
+                // options version gated on api version:
+                // api1->4, api3->5, api4->6, api7->7
+                uint api = 1;
+                try { api = WebAuthNGetApiVersionNumber(); }
+                catch { /* old dll: v4 options */ }
                 var options = new GetAssertionOptions
                 {
-                    Version = 1,
+                    Version = api >= 7 ? 7u :
+                        api >= 4 ? 6u : api >= 3 ? 5u : 4u,
                     TimeoutMs = 120000,
-                    AuthenticatorAttachment = 0, // any
-                    RequireUserVerification = 1,
+                    AuthenticatorAttachment = 0, // any:
+                    // hello + plugin providers (bitwarden)
+                    // + security key + hybrid phone
                     UserVerificationRequirement = 1, // required
-                    Hwnd = hwnd,
                 };
                 // allow list: name the enrolled credentials
                 // so non-discoverable ones are offered too
@@ -250,31 +294,44 @@ namespace LaplayaWpf.Services
                                 id.Length);
                             Marshal.Copy(id, 0, idPtr, id.Length);
                             idPtrs.Add(idPtr);
-                            var cred = new Credential
+                            var cred = new CredentialEx
                             {
                                 Version = 1,
                                 CbId = (uint)id.Length,
                                 PbId = idPtr,
                                 CredentialType = "public-key",
+                                // 0 = no transport
+                                // restrictions (webauthn.h):
+                                // never filter out plugin
+                                // provider / phone credentials
+                                Transports = 0,
                             };
                             var credPtr = Marshal.AllocHGlobal(
-                                Marshal.SizeOf<Credential>());
+                                Marshal.SizeOf<CredentialEx>());
                             Marshal.StructureToPtr(
                                 cred, credPtr, false);
                             credPtrs.Add(credPtr);
                         }
                     IntPtr ppCreds = IntPtr.Zero;
+                    IntPtr listPtr = IntPtr.Zero;
                     if (credPtrs.Count > 0)
                     {
                         ppCreds = Marshal.AllocHGlobal(
                             IntPtr.Size * credPtrs.Count);
                         Marshal.Copy(credPtrs.ToArray(), 0,
                             ppCreds, credPtrs.Count);
-                        options.CredentialList = new Credentials
+                        var list = new CredentialList
                         {
                             Count = (uint)credPtrs.Count,
                             PpCredentials = ppCreds,
                         };
+                        listPtr = Marshal.AllocHGlobal(
+                            Marshal.SizeOf<CredentialList>());
+                        Marshal.StructureToPtr(
+                            list, listPtr, false);
+                        // v4+ pAllowCredentialList wins
+                        // over legacy CredentialList
+                        options.AllowCredentialList = listPtr;
                     }
                     try
                     {
@@ -312,17 +369,17 @@ namespace LaplayaWpf.Services
                     }
                     finally
                     {
-                        if (options.CredentialList
-                                .PpCredentials != IntPtr.Zero)
-                            Marshal.FreeHGlobal(options
-                                .CredentialList.PpCredentials);
+                        if (ppCreds != IntPtr.Zero)
+                            Marshal.FreeHGlobal(ppCreds);
+                        if (listPtr != IntPtr.Zero)
+                            Marshal.FreeHGlobal(listPtr);
                     }
                 }
                 finally
                 {
                     foreach (var p in credPtrs)
                     {
-                        Marshal.DestroyStructure<Credential>(p);
+                        Marshal.DestroyStructure<CredentialEx>(p);
                         Marshal.FreeHGlobal(p);
                     }
                     foreach (var p in idPtrs)
