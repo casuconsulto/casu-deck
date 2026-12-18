@@ -66,27 +66,59 @@ namespace Laplaya.Core.Tests
         }
 
         [Theory]
-        [InlineData("grant", "write_file", "proposal")]
-        [InlineData("update", "update", "update")]
-        [InlineData("exec", "exec", "exec")]
-        [InlineData("ssh", "ssh", "ssh")]
-        [InlineData("future-kind", "future-kind", "proposal")]
+        [InlineData("grant",
+            "{\"id\":\"req-1\"}", "proposal")]
+        [InlineData("update",
+            "{\"action\":\"update\",\"id\":\"req-1\"}",
+            "update")]
+        [InlineData("exec",
+            "{\"action\":\"exec\",\"id\":\"req-1\"}",
+            "exec")]
+        // exec bytes may omit action: entries+cwd+caps
+        // identify them (approve page byte-kind rule)
+        [InlineData("exec",
+            "{\"entries\":[],\"cwd\":\"c:\\\\x\"," +
+            "\"max_job_seconds\":60," +
+            "\"max_concurrent\":1,\"id\":\"req-1\"}",
+            "exec")]
+        [InlineData("ssh",
+            "{\"action\":\"ssh\",\"id\":\"req-1\"}",
+            "ssh")]
         public void EveryProposalKindSigns(
-            string kind, string action, string echoField)
+            string kind, string canonical, string echoField)
         {
             // ssh surfacing landed dec 18 but signing fell
             // into the grant fallback and refused on kind
-            // mismatch; every kind whose canonical action
-            // names it must parse + echo correctly
-            var p = ProposalSigning.Parse(Payload(
-                "{\"action\":\"" + action +
-                "\",\"id\":\"req-1\"}"), kind);
+            // mismatch; echo fields verified against the
+            // approve page (app.js)
+            var p = ProposalSigning.Parse(
+                Payload(canonical), kind);
             Assert.True(p.Ok, string.Join(";", p.Problems));
             Assert.Equal(kind, p.Kind);
             var body = p.AnswerBody(true, "", "c", "a",
                 "j", "s");
             Assert.Contains(
                 "\"" + echoField + "\":", body);
+        }
+
+        [Theory]
+        // unknown/future canonical action: route to the
+        // signing surface, refuse to sign like the page
+        [InlineData("future-kind",
+            "{\"action\":\"future-kind\"}")]
+        // grant bytes carrying an action field
+        [InlineData("grant",
+            "{\"action\":\"write_file\"}")]
+        // bytes claiming two kinds
+        [InlineData("ssh",
+            "{\"action\":\"ssh\",\"entries\":[],\"cwd\":\"x\"," +
+            "\"max_job_seconds\":1,\"max_concurrent\":1}")]
+        public void UnknownOrConfusedBytesRefused(
+            string kind, string canonical)
+        {
+            var p = ProposalSigning.Parse(
+                Payload(canonical), kind);
+            Assert.False(p.Ok);
         }
 
         [Fact]

@@ -109,9 +109,9 @@ namespace Laplaya.Core.Hub
                 if (approve)
                 {
                     // echo field dispatches on kind like
-                    // the page: update/exec/ssh name
-                    // themselves, grant (and unknown
-                    // future kinds) ride "proposal"
+                    // the page (verified app.js): update/
+                    // exec/ssh name themselves, grant
+                    // rides "proposal"
                     var field = Kind == "update" ||
                             Kind == "exec" || Kind == "ssh"
                         ? Kind : "proposal";
@@ -187,26 +187,44 @@ namespace Laplaya.Core.Hub
                     p.CanonicalBytes).RootElement.Clone();
             }
             catch { p.Problems.Add("canonical bytes not json"); }
-            var action = p.Canonical.ValueKind ==
-                    JsonValueKind.Object &&
-                p.Canonical.TryGetProperty("action", out var a)
+            // byte-kind exactly like the approve page:
+            // grants carry no action field; update/ssh
+            // carry action naming the kind; exec carries
+            // entries+cwd+job caps and action="exec" only
+            // when the agent includes it. an action this
+            // surface does not sign, or bytes claiming two
+            // kinds, refuse -- never render a guess.
+            var canon = p.Canonical;
+            bool isObj = canon.ValueKind ==
+                JsonValueKind.Object;
+            string action = isObj &&
+                canon.TryGetProperty("action", out var a) &&
+                a.ValueKind == JsonValueKind.String
                 ? a.GetString() ?? "" : "";
-            // canonical action names the kind for
-            // update/exec/ssh (and future kinds that
-            // follow the pattern); grant canonicals carry
-            // a scope action instead, so anything else
-            // still reads grant -- but an ssh card must
-            // not fall into that fallback and then fail
-            // the kind cross-check below (surfacing fixed
-            // dec 18, signing was still grant-shaped)
-            p.Kind = action != "" &&
-                    (action == expectedKind ||
-                     action == "update" || action == "exec" ||
-                     action == "ssh")
-                ? action : "grant";
-            if (expectedKind != "" && p.Kind != expectedKind)
-                p.Problems.Add("canonical kind " + p.Kind +
-                    " != card kind " + expectedKind);
+            bool hasAction = isObj &&
+                canon.TryGetProperty("action", out _);
+            bool isExecShape = isObj &&
+                canon.TryGetProperty("entries", out var en) &&
+                en.ValueKind == JsonValueKind.Array &&
+                canon.TryGetProperty("cwd", out var cwd) &&
+                cwd.ValueKind == JsonValueKind.String &&
+                canon.TryGetProperty("max_job_seconds",
+                    out _) &&
+                canon.TryGetProperty("max_concurrent", out _);
+            var byteKinds = new List<string>();
+            if (action == "update") byteKinds.Add("update");
+            if (action == "exec" || isExecShape)
+                byteKinds.Add("exec");
+            if (action == "ssh") byteKinds.Add("ssh");
+            if (hasAction && byteKinds.Count == 0)
+                p.Problems.Add("canonical action " + action +
+                    " is not a proposal kind this surface " +
+                    "signs");
+            if (byteKinds.Count > 1)
+                p.Problems.Add("canonical bytes claim to be " +
+                    "both " + string.Join(" and ", byteKinds));
+            p.Kind = byteKinds.Count > 0
+                ? byteKinds[0] : "grant";
             var hash = Convert.ToHexString(SHA256.HashData(
                 Encoding.UTF8.GetBytes(p.CanonicalBytes)))
                 .ToLowerInvariant();

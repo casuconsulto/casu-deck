@@ -102,8 +102,11 @@ proposal[: <title>]").
 proposals are one kind in the universal approve matrix
 (docs/hub.md): visible y/n (queue/card/toast) opens queue
 detail, renders canonical bytes, passkey-signs (n signed
-denial); u opens queue detail; hidden = no-op. ssh (and
-future kinds whose canonical action names the kind) sign
-natively -- canonical kind cross-check no longer falls
-into the grant fallback; echo field names update/exec/ssh,
-grant/future ride `proposal`.
+denial); u opens queue detail; hidden = no-op. ssh signs
+natively -- canonical byte-kind mirrors the approve page
+exactly (grant = no action field; exec = entries+cwd+caps,
+action optional; update/ssh action names the kind; unknown
+action or two-kind bytes refuse); echo field names
+update/exec/ssh, grant rides `proposal` (verified app.js).
+future proposal kinds route to this surface and refuse
+honestly until page+deck learn them.
