@@ -299,7 +299,7 @@ namespace Laplaya.Core.Hub
                 Live,
                 "release->second-press window for " +
                 "double-tap binds. slug binds themselves " +
-                are captured in the command palette (expand a command). " +
+                "are captured in the command palette. " +
                 "env LAPLAYA_DOUBLE_TAP_MS", 150, 1000),
             F("state", "volume", "initial volume", "audio",
                 "0.8", Live,
@@ -869,7 +869,7 @@ namespace Laplaya.Core.Hub
                 "(<view>.x/y/w/h)"),
             ("keybinds", "*",
                 "keybind slugs; captured as actual " +
-                presses in the command palette, not " +
+                "presses in the command palette, not " +
                 "free text (double_tap_ms is a def)"),
         };
 
