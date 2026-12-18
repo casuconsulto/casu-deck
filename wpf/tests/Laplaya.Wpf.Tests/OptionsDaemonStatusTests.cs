@@ -10,7 +10,7 @@ using LaplayaWpf.Services;
 using LaplayaWpf.Windows;
 using Xunit;
 
-namespace LaplayaWpf.Tests
+namespace Laplaya.Wpf.Tests
 {
     // oz dec 18 15:04 cst: daemon status entry point did
     // not scroll to the status, and the status belongs in
