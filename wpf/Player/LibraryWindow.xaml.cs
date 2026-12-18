@@ -356,6 +356,47 @@ namespace LaplayaWpf.Windows
                     Protocol.M3uLoadArgs(dlg.FileName),
                     "loading " + dlg.FileName + "…");
             });
+        private void PlaylistList_PreviewMouseRightButtonDown(
+            object sender, MouseButtonEventArgs e)
+        {
+            var item = ItemsControl.ContainerFromElement(
+                PlaylistList,
+                (DependencyObject)e.OriginalSource)
+                as ListBoxItem;
+            if (item != null) item.IsSelected = true;
+        }
+        // right-click cast playlist (oz dec 18 14:29 cst);
+        // sys: ids cast directly, api playlists load
+        // first then cast queue (daemon names it)
+        private async void CastPlaylistBtn_Click(
+            object sender, RoutedEventArgs e) =>
+            await Guard(async () =>
+            {
+                var pl = SelectedPlaylist;
+                if (pl == null) return;
+                string error;
+                if (pl.Id.StartsWith("sys:"))
+                {
+                    error = await _services.SendAsync(
+                        "cast-playlist",
+                        Protocol.CastPlaylistArgs(pl.Id));
+                }
+                else
+                {
+                    error = await _services.SendAsync(
+                        "playlist-load",
+                        Protocol.PlaylistLoadArgs(pl.Id,
+                            false, play: false));
+                    if (error == "")
+                        error = await _services.SendAsync(
+                            "cast-playlist",
+                            Protocol.CastPlaylistArgs(""));
+                }
+                StatusText.Text = error != "" ? error
+                    : "casting playlist " + pl.Name +
+                      " to tv";
+                if (error != "") _host.ShowError(error);
+            });
         private async void PlaylistList_MouseDoubleClick(
             object sender, MouseButtonEventArgs e) =>
             await Guard(() => LoadPlaylistAsync(shuffle: false));

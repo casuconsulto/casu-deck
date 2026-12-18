@@ -115,7 +115,18 @@
                 </Grid.RowDefinitions>
                 <ListBox x:Name="PlaylistList" Grid.Row="0"
                          Style="{StaticResource DarkListBox}"
+                         PreviewMouseRightButtonDown="PlaylistList_PreviewMouseRightButtonDown"
                          MouseDoubleClick="PlaylistList_MouseDoubleClick">
+                    <ListBox.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="cast playlist to tv 📺"
+                                      Click="CastPlaylistBtn_Click" />
+                            <MenuItem Header="play playlist"
+                                      Click="PlayPlaylistBtn_Click" />
+                            <MenuItem Header="shuffle playlist"
+                                      Click="ShufflePlaylistBtn_Click" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal">

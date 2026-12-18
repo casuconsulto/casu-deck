@@ -64,7 +64,8 @@ namespace Laplaya.Core
         public static JsonObject StationModeArgs(string mode) =>
             new JsonObject
             {
-                ["mode"] = mode == "stream" ? "stream" : "direct",
+                ["mode"] = mode == "stream" ? "stream"
+                    : mode == "cast" ? "cast" : "direct",
             };
 
         // la.cast verbs (docs/la-cast.md slice 1): daemon
@@ -92,6 +93,13 @@ namespace Laplaya.Core
             new JsonObject
             {
                 ["track_id"] = trackId ?? "",
+            };
+
+        public static JsonObject CastPlaylistArgs(
+            string playlistId) =>
+            new JsonObject
+            {
+                ["playlist_id"] = playlistId ?? "",
             };
 
         public static JsonObject QueueArgs(string trackId, bool next) =>

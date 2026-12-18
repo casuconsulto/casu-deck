@@ -44,6 +44,23 @@ namespace Laplaya.Core.Cast
                 "(specific songs: right-click in library)",
                 "cast-send",
                 "tv roku song library music cast finder"),
+            C("stream", "cast: station stream to tv",
+                "cast the pls/radio stream to the tv " +
+                "(media assistant live, dlna fallback)",
+                "cast-stream",
+                "tv roku station radio pls stream cast"),
+            C("playlist", "cast: queue/playlist to tv",
+                "cast the queue from current track " +
+                "(chained on media assistant, dlna " +
+                "container otherwise)",
+                "cast-playlist",
+                "tv roku playlist queue cast"),
+            C("mode", "cast: cast mode",
+                "playback lives on the tv; transport " +
+                "controls the tv (chip cycles " +
+                "direct/stream/cast)",
+                "cast-mode",
+                "tv roku cast mode playback"),
             C("youtube", "cast: youtube on tv",
                 "youtube omnibox: search, or paste a url/id",
                 "cast-youtube",

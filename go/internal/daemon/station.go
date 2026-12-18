@@ -289,10 +289,13 @@ func (rt *runtime) streamMode() bool { return rt.st.mode == "stream" }
 // leaving keeps the local queue exactly where it was, paused.
 func (rt *runtime) setStationMode(mode string) {
 	cfg, st := rt.cfg, rt.st
-	if mode != "stream" && mode != "direct" {
-		rt.setMessage("station-mode: mode must be stream or direct")
+	if mode != "stream" && mode != "direct" &&
+		mode != "cast" {
+		rt.setMessage("station-mode: mode must be " +
+			"stream, direct, or cast")
 		return
 	}
+	prevMode := st.mode
 	if st.mode == mode {
 		if mode == "stream" {
 			if len(st.queue) > 0 {
@@ -307,7 +310,28 @@ func (rt *runtime) setStationMode(mode string) {
 	}
 	st.mode = mode
 	cfg.WriteINI("player", "mode", mode)
-	if mode == "stream" {
+	if mode == "cast" {
+		// cast mode (oz dec 18 14:29 cst): playback
+		// on the tv. from stream: cast the station
+		// stream itself. else cast queue from index.
+		st.loadGen++
+		st.stationAudio = false
+		st.loading, st.buffering, st.fading =
+			false, false, false
+		rt.mixer.StopDeck(0)
+		rt.mixer.StopDeck(1)
+		rt.mixer.SetPlaying(false)
+		if prevMode == "stream" {
+			rt.setMessage("cast mode -- station " +
+				"stream on the tv")
+			rt.applyCast(Cmd{Cmd: "cast-stream"}, nil)
+		} else {
+			rt.setMessage("cast mode -- queue " +
+				"plays on the tv; transport " +
+				"controls the tv")
+			rt.castQueueFrom(st.index)
+		}
+	} else if mode == "stream" {
 		st.loadGen++ // invalidate in-flight stream open
 		st.loading, st.buffering, st.fading = false, false, false
 		st.hasPendingSeek = false

@@ -274,6 +274,16 @@ func (c *Client) Launch(id string, params url.Values) error {
 	return c.post(LaunchPath(id, params))
 }
 
+// Input: POST /input?<params> -- deeplink to the
+// running channel (media assistant enqueue/metadata).
+func (c *Client) Input(params url.Values) error {
+	p := "/input"
+	if len(params) > 0 {
+		p += "?" + params.Encode()
+	}
+	return c.post(p)
+}
+
 // Keypress: POST /keypress/<key>. key is an ecp name
 // (Up, Select, VolumeUp, Lit_x, ...).
 func (c *Client) Keypress(key string) error {

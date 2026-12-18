@@ -470,3 +470,21 @@ else named error listing the options, no doomed
 launch. queue-as-container (publish the whole queue,
 player advances folder-style) is the named follow-up
 once single-track device proof lands.
+
+## station stream + playlists + cast mode (oz dec 18 14:28-14:29 cst)
+
+- pls: media assistant/roku do not parse .pls; daemon resolves
+  File1= and casts the underlying mp3 stream, `isLive=true`.
+  `cast-stream` (default station radio.mp3), palette cast.stream.
+- playlists: media assistant queues exactly one enqueued item,
+  so daemon chains (launch 1, enqueue 2, enqueue next as each
+  duration elapses; new cast cancels). screensaver-during-
+  playback must be off or enqueued stops. no media assistant:
+  dlna container with the whole queue/playlist, Roku Media
+  Player plays it sequentially. `cast-playlist` = queue from
+  current index, or sys: playlist id; right-click playlist in
+  library casts it (api playlists load then cast queue).
+- cast mode: mode chip cycles direct -> stream -> cast.
+  entering from stream casts the station stream; else casts
+  queue from index. transport controls tv (play/pause key,
+  next/prev/queue-play/play-track re-cast from new index).

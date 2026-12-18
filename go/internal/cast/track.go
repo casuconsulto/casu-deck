@@ -45,6 +45,7 @@ func songFormat(raw string) (string, error) {
 func (s *Service) SendTrack(t Track) Result {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.chainGen++ // cancel any playlist chain
 	if !strings.Contains(t.AudioURL, "://") {
 		return s.finishLocked("", "", nil, fmt.Errorf(
 			"%q is a local file; direct casting needs "+

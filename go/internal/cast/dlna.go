@@ -31,6 +31,7 @@ const dlnaFriendlyName = "la.cast (casu-deck)"
 type dlnaServer struct {
 	mu     sync.Mutex
 	tracks []Track
+	name   string // container title (queue/playlist)
 	udn    string
 	srv    *http.Server
 	ln     net.Listener
@@ -114,9 +115,28 @@ func (d *dlnaServer) start() error {
 }
 
 func (d *dlnaServer) publish(tracks []Track) {
+	d.publishNamed(tracks, "la.cast")
+}
+
+// publishNamed: whole queue/playlist as one container;
+// Roku Media Player plays a container sequentially.
+func (d *dlnaServer) publishNamed(tracks []Track, name string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.tracks = append([]Track(nil), tracks...)
+	if name == "" {
+		name = "la.cast"
+	}
+	d.name = name
+}
+
+func (d *dlnaServer) containerName() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.name == "" {
+		return "la.cast"
+	}
+	return d.name
 }
 
 func (d *dlnaServer) snapshot() []Track {
@@ -262,13 +282,13 @@ func (d *dlnaServer) didl(objectID, flag string) (string, int) {
 	n := 0
 	switch {
 	case objectID == "0" && flag != "BrowseMetadata":
-		body = container("1", "0", "la.cast", len(tracks))
+		body = container("1", "0", d.containerName(), len(tracks))
 		n = 1
 	case objectID == "0":
 		body = container("0", "-1", dlnaFriendlyName, 1)
 		n = 1
 	case objectID == "1" && flag == "BrowseMetadata":
-		body = container("1", "0", "la.cast", len(tracks))
+		body = container("1", "0", d.containerName(), len(tracks))
 		n = 1
 	case objectID == "1":
 		for i, t := range tracks {

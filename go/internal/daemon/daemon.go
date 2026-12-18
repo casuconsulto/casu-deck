@@ -415,7 +415,7 @@ func statusSnapshot(cfg *config.Config, st *state) map[string]any {
 	// station's advertised current -- it flips only on the
 	// switch-complete advertisement, never on a local skip.
 	mode := st.mode
-	if mode != "stream" {
+	if mode != "stream" && mode != "cast" {
 		mode = "direct"
 	}
 	position, duration, isPlaying := st.position, st.duration, st.playing
@@ -1120,7 +1120,9 @@ func Run(cfg *config.Config) (code int) {
 	// station-mode verb; stream boots as station controller --
 	// restore still loads the local queue, but nothing resumes
 	// locally and the first radio.json poll goes out at once.
-	if cfg.IniValue("player", "mode") == "stream" {
+	if cfg.IniValue("player", "mode") == "cast" {
+		st.mode = "cast"
+	} else if cfg.IniValue("player", "mode") == "stream" {
 		st.mode = "stream"
 	} else {
 		st.mode = "direct"
@@ -1549,6 +1551,10 @@ func (rt *runtime) applyExec(c Cmd) (bool, map[string]any) {
 	// stream mode: transport verbs become station queue intents,
 	// never realtime local skips (station.go). direct mode and
 	// origin "station" fall through to the local verbs below.
+	if resp, handled := rt.castIntercept(c, a); handled {
+		writeStatus(cfg, st)
+		return false, resp
+	}
 	if resp, handled := rt.stationIntercept(c, a); handled {
 		writeStatus(cfg, st)
 		return false, resp

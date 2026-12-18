@@ -25,6 +25,12 @@ namespace Laplaya.Core.Player
     public static class StationDisplay
     {
         public static bool IsStream(string? mode) => mode == "stream";
+        public static bool IsCast(string? mode) => mode == "cast";
+        // chip click cycles direct -> stream -> cast
+        public static string NextMode(string? mode) =>
+            mode == "direct" || mode == null || mode == ""
+                ? "stream"
+                : mode == "stream" ? "cast" : "direct";
 
         // subtitle line for stream mode; "" = not stream, caller
         // renders the direct subtitle. the daemon's label is
@@ -68,13 +74,17 @@ namespace Laplaya.Core.Player
         }
 
         public static string ChipText(string? mode) =>
-            IsStream(mode) ? "📡 stream" : "📡 direct";
+            IsCast(mode) ? "📺 cast"
+            : IsStream(mode) ? "📡 stream" : "📡 direct";
 
         public static string ChipTooltip(string? mode) =>
-            IsStream(mode)
+            IsCast(mode)
+                ? "cast mode — queue plays on the tv; " +
+                  "transport controls the tv. click for direct"
+                : IsStream(mode)
                 ? "stream mode — following the station; skip " +
                   "sends a queue intent (announce + crossfade), " +
-                  "never instant. click for direct"
+                  "never instant. click for cast (tv)"
                 : "direct mode — local queue, instant skip. " +
                   "click for stream (station controller)";
 

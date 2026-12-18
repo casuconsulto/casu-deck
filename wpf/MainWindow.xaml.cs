@@ -296,6 +296,13 @@ namespace LaplayaWpf
                 case "cast-search": ShowCast("search"); break;
                 case "cast-pair": ShowCast("pair"); break;
                 case "cast-send": CastCurrentBtn_Click(this, new RoutedEventArgs()); break;
+                case "cast-stream":
+                    await SendVerbAsync("cast-stream"); break;
+                case "cast-playlist":
+                    await SendVerbAsync("cast-playlist"); break;
+                case "cast-mode":
+                    await SendVerbAsync("station-mode",
+                        Protocol.StationModeArgs("cast")); break;
                 case "cast-remote": ShowCast("remote"); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
                 case "toggle": ToggleBar(); break;
@@ -679,6 +686,13 @@ namespace LaplayaWpf
                 case "cast-search": ShowCast("search"); break;
                 case "cast-pair": ShowCast("pair"); break;
                 case "cast-send": CastCurrentBtn_Click(this, new RoutedEventArgs()); break;
+                case "cast-stream":
+                    await SendVerbAsync("cast-stream"); break;
+                case "cast-playlist":
+                    await SendVerbAsync("cast-playlist"); break;
+                case "cast-mode":
+                    await SendVerbAsync("station-mode",
+                        Protocol.StationModeArgs("cast")); break;
                 case "cast-launch": ShowCast("launch"); break;
                 case "cast-remote": ShowCast("remote"); break;
                 case "cast-input": ShowCast("input"); break;
@@ -783,15 +797,20 @@ namespace LaplayaWpf
 
         private async void StationToggle_Click(object sender, RoutedEventArgs e)
         {
-            bool stream = StationToggle.IsChecked == true;
-            StationToggle.Content = stream ? "📡 stream" : "📡 direct";
-            ShowInfo(stream
+            // cycle direct -> stream -> cast (oz dec 18)
+            string next = Laplaya.Core.Player
+                .StationDisplay.NextMode(_status?.Mode);
+            StationToggle.Content =
+                Laplaya.Core.Player.StationDisplay
+                    .ChipText(next);
+            ShowInfo(next == "cast"
+                ? "cast mode -- queue plays on the tv"
+                : next == "stream"
                 ? "stream mode -- skip asks the station " +
                   "(announce + crossfade)"
                 : "direct mode -- local queue, instant skip");
             await Guard(() => SendVerbAsync("station-mode",
-                Protocol.StationModeArgs(
-                    stream ? "stream" : "direct")));
+                Protocol.StationModeArgs(next)));
         }
 
         private async void ShuffleToggle_Click(object sender, RoutedEventArgs e)

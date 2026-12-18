@@ -46,7 +46,8 @@ func castTrackOf(t player.Track) cast.Track {
 // castCmds gate when origin=mcp, like playbackCmds.
 var castCmds = map[string]bool{
 	"cast-youtube": true, "cast-launch": true,
-	"cast-send": true,
+	"cast-send": true, "cast-stream": true,
+	"cast-playlist": true,
 	"cast-remote": true, "cast-text": true,
 	"cast-volume-up": true, "cast-volume-down": true,
 	"cast-mute": true, "cast-power": true,
@@ -148,6 +149,42 @@ func (rt *runtime) applyCast(c Cmd, a map[string]any) map[string]any {
 	// (queue/library live there): explicit track_id
 	// from library or queue, else the current track.
 	var sendTrack cast.Track
+	var sendList []cast.Track
+	listName := castArg(a, "name")
+	if c.Cmd == "cast-playlist" {
+		if id := castArg(a, "playlist_id", "id"); id != "" {
+			sp := findSystemPlaylist(rt.st.library, id)
+			if sp == nil {
+				return map[string]any{"ok": false,
+					"error": "cast-playlist: unknown " +
+						"playlist " + id +
+						" (sys: ids + queue; api " +
+						"playlists: load then cast queue)"}
+			}
+			for _, t := range sp.Tracks {
+				sendList = append(sendList, castTrackOf(t))
+			}
+			if listName == "" {
+				listName = sp.Name
+			}
+		} else {
+			// queue from current index (queue control)
+			from := rt.st.index
+			if from < 0 || from >= len(rt.st.queue) {
+				from = 0
+			}
+			for _, t := range rt.st.queue[from:] {
+				sendList = append(sendList, castTrackOf(t))
+			}
+			if listName == "" {
+				listName = rt.st.queueName
+			}
+		}
+		if len(sendList) == 0 {
+			return map[string]any{"ok": false,
+				"error": "cast-playlist: queue empty"}
+		}
+	}
 	if c.Cmd == "cast-send" {
 		id := castArg(a, "track_id", "id")
 		var found bool
@@ -195,6 +232,15 @@ func (rt *runtime) applyCast(c Cmd, a map[string]any) map[string]any {
 			return svc.Input(castArg(a, "input", "name"))
 		case "cast-send":
 			return svc.SendTrack(sendTrack)
+		case "cast-stream":
+			u := castArg(a, "url", "text")
+			if u == "" {
+				u = rt.cfg.API + "/radio.mp3"
+			}
+			return svc.SendStream(u,
+				castArg(a, "name"))
+		case "cast-playlist":
+			return svc.SendPlaylist(sendList, listName)
 		case "cast-apps":
 			return svc.Apps()
 		case "cast-pair":
@@ -281,6 +327,10 @@ func describeCastCmd(c Cmd, a map[string]any) (string, bool) {
 			" on the tv", true
 	case "cast-send":
 		return "cast a library song to the tv", true
+	case "cast-stream":
+		return "cast the station stream to the tv", true
+	case "cast-playlist":
+		return "cast a playlist/queue to the tv", true
 	case "cast-remote":
 		return "send remote key " + castArg(a, "key") +
 			" to the tv", true
@@ -303,4 +353,92 @@ func describeCastCmd(c Cmd, a map[string]any) (string, bool) {
 		return "switch tv input to " + name, true
 	}
 	return "", false
+}
+
+// ---- cast mode (oz dec 18 14:29 cst) ----
+// mode=cast like stream mode, but playback lives on
+// the tv: entering casts the queue from current index
+// (from stream mode: casts the station stream url --
+// stream+cast). transport: play/pause/toggle -> tv
+// play/pause key; next/prev/queue-play/play-track ->
+// move index + re-cast playlist from there (queue
+// control). local decks stay stopped.
+func (rt *runtime) castMode() bool {
+	return rt.st.mode == "cast"
+}
+
+func (rt *runtime) castQueueFrom(index int) {
+	st := rt.st
+	if index < 0 {
+		index = 0
+	}
+	if index >= len(st.queue) {
+		rt.setMessage("cast mode: queue empty/end")
+		return
+	}
+	st.index = index
+	st.playing, st.stopped = true, false
+	rt.applyCast(Cmd{Cmd: "cast-playlist"},
+		map[string]any{"name": st.queueName})
+}
+
+func (rt *runtime) castIntercept(c Cmd,
+	a map[string]any) (map[string]any, bool) {
+	if !rt.castMode() {
+		return nil, false
+	}
+	st := rt.st
+	ok := func() (map[string]any, bool) {
+		return map[string]any{"ok": true,
+			"message": st.message}, true
+	}
+	switch c.Cmd {
+	case "play", "pause", "toggle":
+		key := "play"
+		if c.Cmd == "pause" ||
+			(c.Cmd == "toggle" && st.playing) {
+			key = "pause"
+		}
+		st.playing = key == "play"
+		rt.applyCast(Cmd{Cmd: "cast-remote"},
+			map[string]any{"key": key})
+		return ok()
+	case "next":
+		rt.castQueueFrom(st.index + 1)
+		return ok()
+	case "prev":
+		rt.castQueueFrom(st.index - 1)
+		return ok()
+	case "queue-play", "play-index":
+		f, isNum := a["index"].(float64)
+		if !isNum {
+			return map[string]any{"ok": false,
+				"error": "queue-play: index required"}, true
+		}
+		rt.castQueueFrom(int(f))
+		return ok()
+	case "play-track":
+		id, _ := a["track_id"].(string)
+		for i, t := range st.queue {
+			if t.ID == id {
+				rt.castQueueFrom(i)
+				return ok()
+			}
+		}
+		if t, found := st.library[id]; found {
+			st.queue = append(st.queue[:st.index+1],
+				append([]player.Track{t},
+					st.queue[st.index+1:]...)...)
+			rt.castQueueFrom(st.index + 1)
+			return ok()
+		}
+		return map[string]any{"ok": false,
+			"error": "play-track: unknown track"}, true
+	case "stop":
+		st.playing, st.stopped = false, true
+		rt.applyCast(Cmd{Cmd: "cast-remote"},
+			map[string]any{"key": "stop"})
+		return ok()
+	}
+	return nil, false
 }

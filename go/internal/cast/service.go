@@ -76,6 +76,8 @@ type Service struct {
 	// dlna is the lazy media-server fallback when
 	// media assistant is absent (shared tv).
 	dlna *dlnaServer
+	// chainGen cancels a playlist chain on any new cast.
+	chainGen int
 }
 
 func NewService(cfg Config) *Service {
