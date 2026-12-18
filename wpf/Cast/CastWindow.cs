@@ -149,10 +149,9 @@ namespace LaplayaWpf.Cast
                         e.Handled = true;
                         if (r.Kind == "channel")
                         {
-                            // browse the channel: search
-                            // its name, videos follow
-                            _search.Text = r.Title;
-                            await SearchAsync();
+                            // that channel's videos
+                            // only (oz dec 18 13:52)
+                            await BrowseChannelAsync(r);
                         }
                         else await SendAsync("cast-youtube",
                             Protocol.CastYouTubeArgs(
@@ -624,6 +623,54 @@ namespace LaplayaWpf.Cast
             catch (Exception ex)
             {
                 SetStatus("search failed: " +
+                    ex.Message);
+            }
+        }
+
+        private async Task BrowseChannelAsync(
+            YouTubeResult channel)
+        {
+            if (channel.ChannelId == "") return;
+            SetStatus("loading " + channel.Title +
+                " videos...", false);
+            try
+            {
+                using var req = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    YouTubeSearch.ChannelVideosUrl(
+                        channel.ChannelId));
+                req.Headers.UserAgent.ParseAdd(
+                    "Mozilla/5.0 (Windows NT 10.0; " +
+                    "Win64; x64) AppleWebKit/537.36 " +
+                    "(KHTML, like Gecko) " +
+                    "Chrome/131.0 Safari/537.36");
+                req.Headers.AcceptLanguage.ParseAdd(
+                    "en-US,en;q=0.9");
+                using var resp =
+                    await Http.SendAsync(req);
+                var html = await resp.Content
+                    .ReadAsStringAsync();
+                _found = YouTubeSearch
+                    .ParseChannelVideos(html,
+                        channel.Title);
+                // search continuation does not apply
+                // to a channel browse
+                _continuation = "";
+                _results.ItemsSource = _found;
+                _results.Visibility = _found.Count > 0
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+                SetStatus(_found.Count > 0
+                    ? _found.Count + " videos from " +
+                      channel.Title +
+                      "; click one to cast it"
+                    : "no videos parsed for " +
+                      channel.Title +
+                      " (consent/block page?)");
+            }
+            catch (Exception ex)
+            {
+                SetStatus("channel load failed: " +
                     ex.Message);
             }
         }

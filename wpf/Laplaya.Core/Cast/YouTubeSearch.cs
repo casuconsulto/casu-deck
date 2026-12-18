@@ -60,6 +60,31 @@ namespace Laplaya.Core.Cast
             "https://www.youtube.com/results?search_query=" +
             Uri.EscapeDataString(query ?? "");
 
+        // channel click = that channel's videos only
+        // (oz dec 18 13:52 cst): browse its /videos tab,
+        // never a name search that mixes other channels
+        public static string ChannelVideosUrl(
+            string channelId) =>
+            "https://www.youtube.com/channel/" +
+            Uri.EscapeDataString(channelId ?? "") +
+            "/videos";
+
+        public static List<YouTubeResult>
+            ParseChannelVideos(string html,
+                string channelTitle, int max = 40)
+        {
+            var videos = new List<YouTubeResult>();
+            foreach (var r in Parse(html, max * 2))
+            {
+                if (r.Kind != "video") continue;
+                if (r.Channel == "")
+                    r.Channel = channelTitle ?? "";
+                videos.Add(r);
+                if (videos.Count >= max) break;
+            }
+            return videos;
+        }
+
         public static List<YouTubeResult> Parse(
             string html, int max = 20)
         {
@@ -88,6 +113,16 @@ namespace Laplaya.Core.Cast
                     vr.ValueKind == JsonValueKind.Object)
                 {
                     var r = FromRenderer(vr);
+                    if (r != null && seen.Add(r.VideoId))
+                        results.Add(r);
+                }
+                // channel /videos grids use
+                // gridVideoRenderer on some surfaces
+                if (el.TryGetProperty(
+                        "gridVideoRenderer", out var gv) &&
+                    gv.ValueKind == JsonValueKind.Object)
+                {
+                    var r = FromRenderer(gv);
                     if (r != null && seen.Add(r.VideoId))
                         results.Add(r);
                 }

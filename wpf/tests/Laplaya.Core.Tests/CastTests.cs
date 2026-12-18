@@ -95,6 +95,36 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void ChannelVideosOnlyThatChannel()
+        {
+            var html = "<script>var ytInitialData = {" +
+                "\"contents\":[" +
+                "{\"gridVideoRenderer\":{" +
+                "\"videoId\":\"abcdefghijk\"," +
+                "\"title\":{\"simpleText\":\"one\"}}}," +
+                "{\"channelRenderer\":{" +
+                "\"channelId\":\"UCozmos343\"," +
+                "\"title\":{\"simpleText\":\"ozmos\"}}}," +
+                "{\"videoRenderer\":{" +
+                "\"videoId\":\"12345678901\"," +
+                "\"title\":{\"runs\":[{\"text\":" +
+                "\"two\"}]}}}]};</script>";
+            var v = YouTubeSearch.ParseChannelVideos(
+                html, "ozmos.343");
+            Assert.Equal(2, v.Count);
+            Assert.All(v, r =>
+            {
+                Assert.Equal("video", r.Kind);
+                Assert.Equal("ozmos.343", r.Channel);
+            });
+            Assert.Equal(
+                "https://www.youtube.com/channel/" +
+                "UCozmos343/videos",
+                YouTubeSearch.ChannelVideosUrl(
+                    "UCozmos343"));
+        }
+
+        [Fact]
         public void YouTubeSearchParsesResultsPage()
         {
             var html = "<script>var ytInitialData = {" +
