@@ -108,8 +108,17 @@
                     <TextBlock Text="bar buttons" Style="{StaticResource HeadingText}"
                                Margin="0,14,0,2" />
                     <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
-                               Text="enabled commands sit on the main bar, top of list in bar order — drag grip to reorder, uncheck to disable (faded, below). then save." />
-                    <StackPanel x:Name="BarButtonsPanel" Margin="0,6,0,0" />
+                               Text="enabled commands sit on the main bar in list order — drag grip to reorder. unchecking moves a command to disabled (collapsed); checking moves it back. then save." />
+                    <TextBlock Text="enabled" Style="{StaticResource MutedText}" Margin="0,6,0,0" />
+                    <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="BarButtonsPanel" />
+                    </ScrollViewer>
+                    <Expander Header="disabled" IsExpanded="False" Margin="0,8,0,0"
+                              Style="{StaticResource DarkExpander}">
+                        <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="DisabledBarButtonsPanel" />
+                        </ScrollViewer>
+                    </Expander>
                     <WrapPanel Margin="0,8,0,0">
                         <Button Content="save bar buttons"
                                 Style="{StaticResource ChipButton}"
@@ -153,8 +162,9 @@
                                    VerticalAlignment="Center" />
                     </WrapPanel>
 
-                    <TextBlock Text="all settings" Style="{StaticResource HeadingText}"
-                               Margin="0,18,0,2" />
+                    <Expander Header="all settings" IsExpanded="False" Margin="0,18,0,0"
+                              Style="{StaticResource DarkExpander}">
+                    <StackPanel>
                     <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
                                Text="every ini option, grouped. changes save to ini immediately; each row says live, daemon reload, or restart. secrets are write-only." />
                     <TextBlock Text="search all settings"
@@ -165,7 +175,11 @@
                              Margin="0,4,0,4"
                              ToolTip="search settings (editor, caret, policy, screenshots…)"
                              TextChanged="AllSettingsSearch_TextChanged" />
-                    <StackPanel x:Name="AllSettingsPanel" />
+                    <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="AllSettingsPanel" />
+                    </ScrollViewer>
+                    </StackPanel>
+                    </Expander>
 
                     <TextBlock Text="audio" Style="{StaticResource HeadingText}"
                                Margin="0,18,0,6" />
@@ -298,8 +312,10 @@
                                 Click="ApplyUpdateBtn_Click" />
                     </WrapPanel>
 
-                    <TextBlock Text="keybinds" Style="{StaticResource HeadingText}"
-                               Margin="0,18,0,2" />
+                    <Expander Header="keybinds" IsExpanded="False" Margin="0,18,0,0"
+                              Style="{StaticResource DarkExpander}">
+                    <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
                     <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
                                Text="keybind editing lives in the command palette now (oz dec 18 2026): every command is listed there, expand one to capture or clear its key. this section keeps only the double-tap window." />
                     <WrapPanel Margin="0,8,0,0">
@@ -327,6 +343,9 @@
                                 Margin="8,0,0,0" Style="{StaticResource ChipButton}"
                                 Click="ResetHotkeysBtn_Click" />
                     </WrapPanel>
+                    </StackPanel>
+                    </ScrollViewer>
+                    </Expander>
                 </StackPanel>
             </ScrollViewer>
 

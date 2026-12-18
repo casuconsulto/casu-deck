@@ -1,0 +1,63 @@
+using System;
+using System.IO;
+using Xunit;
+
+namespace Laplaya.Core.Tests
+{
+    // options rework (oz dec 18 13:19 cst): bar buttons
+    // enabled/disabled sections (disabled collapsed),
+    // all-settings + keybinds expandable collapsed, each
+    // expanded pane scrolls independently with capped
+    // height so options doesn't scroll forever.
+    public class OptionsLayoutTests
+    {
+        private static string OptionsXaml()
+        {
+            var dir = new DirectoryInfo(
+                AppContext.BaseDirectory);
+            for (var i = 0; i < 10 && dir != null; i++)
+            {
+                var candidate = Path.Combine(dir.FullName,
+                    "wpf", "Hub", "OptionsWindow.xaml");
+                if (File.Exists(candidate))
+                    return File.ReadAllText(candidate);
+                dir = dir.Parent;
+            }
+            throw new FileNotFoundException(
+                "OptionsWindow.xaml not found");
+        }
+
+        [Theory]
+        [InlineData("disabled")]
+        [InlineData("all settings")]
+        [InlineData("keybinds")]
+        public void SectionIsCollapsedExpander(string header)
+        {
+            var xaml = OptionsXaml();
+            Assert.Contains(
+                "Header=\"" + header + "\" IsExpanded=\"False\"",
+                xaml);
+        }
+
+        [Fact]
+        public void PanesScrollIndependentlyCapped()
+        {
+            var xaml = OptionsXaml();
+            foreach (var panel in new[]
+            {
+                "BarButtonsPanel",
+                "DisabledBarButtonsPanel",
+                "AllSettingsPanel",
+            })
+            {
+                var at = xaml.IndexOf(panel,
+                    StringComparison.Ordinal);
+                Assert.True(at > 0, panel);
+                var before = xaml.Substring(
+                    Math.Max(0, at - 200), Math.Min(200, at));
+                Assert.Contains("ScrollViewer MaxHeight=",
+                    before);
+            }
+        }
+    }
+}

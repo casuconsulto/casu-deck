@@ -23,6 +23,7 @@ namespace LaplayaWpf.Windows
         private void BuildBarButtonRows(AppConfig cfg)
         {
             BarButtonsPanel.Children.Clear();
+            DisabledBarButtonsPanel.Children.Clear();
             BarButtonsPanel.AllowDrop = true;
             BarButtonsPanel.DragOver -= BarPanelDragOver;
             BarButtonsPanel.DragOver += BarPanelDragOver;
@@ -89,7 +90,7 @@ namespace LaplayaWpf.Windows
                 row.Children.Add(grip);
                 row.Children.Add(box);
                 row.Tag = cmd.Id;
-                BarButtonsPanel.Children.Add(row);
+                (isOn ? BarButtonsPanel : DisabledBarButtonsPanel).Children.Add(row);
                 _barRows.Add((cmd.Id, box));
             }
         }
@@ -100,8 +101,7 @@ namespace LaplayaWpf.Windows
             if (!e.Data.GetDataPresent("bar-row")) return;
             var row = (StackPanel)e.Data.GetData("bar-row");
             var y = e.GetPosition(BarButtonsPanel).Y;
-            var enabledCount = _barRows.Count(
-                r => r.Box.IsChecked == true);
+            var enabledCount = BarButtonsPanel.Children.Count;
             var target = Math.Max(0, enabledCount - 1);
             for (var i = 0; i < enabledCount; i++)
             {
@@ -132,6 +132,13 @@ namespace LaplayaWpf.Windows
             row.Opacity = on ? 1.0 : 0.45;
             grip.Visibility = on
                 ? Visibility.Visible : Visibility.Hidden;
+            var from = on ? DisabledBarButtonsPanel : BarButtonsPanel;
+            var to = on ? BarButtonsPanel : DisabledBarButtonsPanel;
+            if (from.Children.Contains(row))
+            {
+                from.Children.Remove(row);
+                to.Children.Add(row);
+            }
             ResortBarRows();
         }
 
@@ -148,6 +155,7 @@ namespace LaplayaWpf.Windows
                         StringComparer.OrdinalIgnoreCase))
                 .ToList();
             BarButtonsPanel.Children.Clear();
+            DisabledBarButtonsPanel.Children.Clear();
             foreach (var r in ordered)
                 BarButtonsPanel.Children.Add(r);
         }
