@@ -187,10 +187,32 @@ namespace LaplayaWpf.Services
                 ContextMenuStrip = _menu,
                 Visible = true,
             };
-            _icon.DoubleClick += (_, _) =>
+            // single left click toggles show/hide (oz dec
+            // 18 13:45 cst); right click opens the menu
+            // above. no DoubleClick handler: it would fire
+            // after two single clicks and toggle a third
+            // time, netting a double-click to one toggle
+            // the user didn't ask for.
+            _icon.MouseClick += (_, e) =>
             {
-                try { cb.ToggleBar(); }
-                catch (Exception ex) { log.Error("tray double-click", ex); }
+                var button = e.Button switch
+                {
+                    MouseButtons.Left =>
+                        Laplaya.Core.Hub.TrayButton.Left,
+                    MouseButtons.Right =>
+                        Laplaya.Core.Hub.TrayButton.Right,
+                    MouseButtons.Middle =>
+                        Laplaya.Core.Hub.TrayButton.Middle,
+                    _ => Laplaya.Core.Hub.TrayButton.Other,
+                };
+                if (!Laplaya.Core.Hub.TrayClick
+                        .ShouldToggleBar(button)) return;
+                try
+                {
+                    log.Write("tray click: toggle bar");
+                    cb.ToggleBar();
+                }
+                catch (Exception ex) { log.Error("tray click", ex); }
             };
             // no BalloonTipClicked handler: clickable
             // notifications are ToastWindows (below); plain
