@@ -8,7 +8,9 @@ namespace Laplaya.Core.Cast
     // cast popout. empty/absent = every element in the
     // default order. naming elements opts into exactly
     // those, in that order -- a remote-only or
-    // finder-only popout is one ini line. unknown names
+    // finder-only popout is one ini line. app launcher
+    // + hdmi input are dropdowns at the bottom (oz dec
+    // 18 13:51 cst), after remote/volume in default order. unknown names
     // are dropped, duplicates collapse, "pair" (tv
     // association) is always present first: a cast
     // window that cannot associate is the dec 18 bug.
@@ -21,8 +23,8 @@ namespace Laplaya.Core.Cast
         // the player icon; no song/channel/type boxes.
         public static readonly string[] Elements =
         {
-            "pair", "omnibox", "channel", "remote",
-            "volume", "inputs",
+            "pair", "omnibox", "remote", "volume",
+            "channel", "inputs",
         };
 
         public static IReadOnlyList<string> Parse(

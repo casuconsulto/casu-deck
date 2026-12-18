@@ -41,6 +41,12 @@ namespace LaplayaWpf.Cast
         private List<YouTubeResult> _found =
             new List<YouTubeResult>();
         private readonly Button _ipToggle;
+        private const string StatusHint =
+            "layout: [cast] layout in options " +
+            "picks/orders sections.";
+        private System.Windows.Threading
+            .DispatcherTimer? _statusTimer;
+        private int _statusGen;
 
         public CastWindow(
             Func<string, JsonObject?, Task<string>> send,
@@ -58,6 +64,10 @@ namespace LaplayaWpf.Cast
             ShowInTaskbar = false;
             WindowStartupLocation =
                 WindowStartupLocation.CenterScreen;
+            // never hang off a screen side (oz dec 18
+            // 13:51 cst: popout cut off at the side) --
+            // saved geometry / drag can strand it there
+            Loaded += (_, _) => ClampToWorkArea();
 
             var heading = new TextBlock
             {
@@ -75,6 +85,18 @@ namespace LaplayaWpf.Cast
             };
             close.Click += (_, _) => Close();
             var header = new Grid();
+            header.ColumnDefinitions.Add(
+                new ColumnDefinition
+                {
+                    Width = new GridLength(1,
+                        GridUnitType.Star),
+                });
+            header.ColumnDefinitions.Add(
+                new ColumnDefinition
+                {
+                    Width = GridLength.Auto,
+                });
+            Grid.SetColumn(close, 1);
             header.Children.Add(heading);
             header.Children.Add(close);
 
@@ -214,22 +236,17 @@ namespace LaplayaWpf.Cast
             volume.Children.Add(Btn("vol +", () =>
                 SendAsync("cast-volume-up", null)));
 
-            var inputs = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Margin = new Thickness(0, 6, 0, 0),
-            };
-            foreach (var input in new[]
-            {
-                "hdmi1", "hdmi2", "hdmi3", "hdmi4",
-                "tuner", "av",
-            })
-            {
-                var name = input;
-                inputs.Children.Add(Btn(name, () =>
-                    SendAsync("cast-input",
-                        Protocol.CastInputArgs(name))));
-            }
+            // hdmi input dropdown at the bottom (oz dec
+            // 18 13:51 cst): six chips overflowed the
+            // remote width and cut off at the side
+            var inputs = Dropdown("input \u25be",
+                new[]
+                {
+                    "hdmi1", "hdmi2", "hdmi3", "hdmi4",
+                    "tuner", "av",
+                },
+                name => SendAsync("cast-input",
+                    Protocol.CastInputArgs(name)));
 
 
             // association header (oz dec 18 13:27 cst:
@@ -259,9 +276,8 @@ namespace LaplayaWpf.Cast
             };
             var pairSection = new StackPanel();
             pairSection.Children.Add(_tvState);
-            var pairRow = new StackPanel
+            var pairRow = new WrapPanel
             {
-                Orientation = Orientation.Horizontal,
                 Margin = new Thickness(0, 6, 0, 0),
             };
             pairRow.Children.Add(Btn("find tv", () =>
@@ -305,13 +321,11 @@ namespace LaplayaWpf.Cast
                 FontSize = 11,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 10, 0, 0),
-                Text = "layout: [cast] layout in " +
-                    "options picks/orders sections.",
+                Text = StatusHint,
             };
 
-            var browse = new StackPanel
+            var browse = new WrapPanel
             {
-                Orientation = Orientation.Horizontal,
                 Margin = new Thickness(0, 6, 0, 0),
             };
             foreach (var q in new[]
@@ -332,22 +346,17 @@ namespace LaplayaWpf.Cast
             searchSection.Children.Add(searchRow);
             searchSection.Children.Add(browse);
             searchSection.Children.Add(_results);
-            // apps row: channel chips, no text field
-            var channelSection = new WrapPanel
-            {
-                Margin = new Thickness(0, 10, 0, 0),
-            };
-            foreach (var app in new[]
-            {
-                "youtube", "netflix", "hulu",
-                "prime video", "spotify",
-            })
-            {
-                var name = app;
-                channelSection.Children.Add(Btn(name,
-                    () => SendAsync("cast-launch",
-                        Protocol.CastLaunchArgs(name))));
-            }
+            // app launcher dropdown at the bottom (oz
+            // dec 18 13:51 cst), no chip row / text field
+            var channelSection = Dropdown(
+                "launch app \u25be",
+                new[]
+                {
+                    "youtube", "netflix", "hulu",
+                    "prime video", "spotify",
+                },
+                name => SendAsync("cast-launch",
+                    Protocol.CastLaunchArgs(name)));
             var remoteSection = new StackPanel();
             remoteSection.Children.Add(
                 SectionLabel("remote"));
@@ -390,6 +399,75 @@ namespace LaplayaWpf.Cast
                 }
             };
             WindowDrag.Attach(this);
+        }
+
+        // transient status reverts to the hint (oz dec
+        // 18 13:51 cst): outcome lines used to stick
+        // forever, replacing the layout hint
+        private void SetStatus(string text,
+            bool transient = true)
+        {
+            _status.Text = text;
+            var gen = ++_statusGen;
+            _statusTimer?.Stop();
+            if (!transient) return;
+            _statusTimer = new System.Windows
+                .Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(4),
+            };
+            _statusTimer.Tick += (_, _) =>
+            {
+                _statusTimer?.Stop();
+                if (gen == _statusGen)
+                    _status.Text = StatusHint;
+            };
+            _statusTimer.Start();
+        }
+
+        private void ClampToWorkArea()
+        {
+            var area = SystemParameters.WorkArea;
+            if (Left < area.Left) Left = area.Left;
+            if (Top < area.Top) Top = area.Top;
+            if (Left + ActualWidth > area.Right)
+                Left = Math.Max(area.Left,
+                    area.Right - ActualWidth);
+            if (Top + ActualHeight > area.Bottom)
+                Top = Math.Max(area.Top,
+                    area.Bottom - ActualHeight);
+        }
+
+        // labeled dropdown: placeholder first, picking
+        // an entry fires and resets to placeholder
+        private Grid Dropdown(string placeholder,
+            string[] options,
+            Func<string, Task> pick)
+        {
+            var combo = new ComboBox
+            {
+                Style = (Style)FindResource(
+                    "DarkComboBox"),
+                HorizontalAlignment =
+                    HorizontalAlignment.Stretch,
+            };
+            combo.Items.Add(placeholder);
+            foreach (var o in options)
+                combo.Items.Add(o);
+            combo.SelectedIndex = 0;
+            combo.SelectionChanged += async (_, _) =>
+            {
+                if (combo.SelectedIndex <= 0) return;
+                var name = (string)combo.SelectedItem;
+                combo.SelectedIndex = 0;
+                await pick(name);
+            };
+            var grid = new Grid
+            {
+                Margin = new Thickness(0, 8, 0, 0),
+            };
+            grid.Children.Add(combo);
+            return grid;
         }
 
         // focus: omnibox | remote | pair
@@ -508,7 +586,7 @@ namespace LaplayaWpf.Cast
                     Protocol.CastYouTubeArgs(query));
                 return;
             }
-            _status.Text = "searching youtube...";
+            SetStatus("searching youtube...", false);
             try
             {
                 using var req = new HttpRequestMessage(
@@ -535,17 +613,18 @@ namespace LaplayaWpf.Cast
                 _results.Visibility = results.Count > 0
                     ? Visibility.Visible
                     : Visibility.Collapsed;
-                _status.Text = results.Count > 0
+                SetStatus(results.Count > 0
                     ? results.Count +
                       " results; click one to cast it"
                     : "no results parsed (youtube may " +
                       "have served a consent/block " +
-                      "page); paste a url in the box instead";
+                      "page); paste a url in the box " +
+                      "instead");
             }
             catch (Exception ex)
             {
-                _status.Text = "search failed: " +
-                    ex.Message;
+                SetStatus("search failed: " +
+                    ex.Message);
             }
         }
 
@@ -611,14 +690,14 @@ namespace LaplayaWpf.Cast
                     // rebind same list instance
                     _results.ItemsSource = null;
                     _results.ItemsSource = _found;
-                    _status.Text = _found.Count +
-                        " results; click one to cast it";
+                    SetStatus(_found.Count +
+                        " results; click one to cast it");
                 }
             }
             catch (Exception ex)
             {
-                _status.Text = "load more failed: " +
-                    ex.Message;
+                SetStatus("load more failed: " +
+                    ex.Message);
                 _continuation = "";
             }
             finally { _loadingMore = false; }
@@ -736,12 +815,12 @@ namespace LaplayaWpf.Cast
         private async Task SendAsync(string cmd,
             JsonObject? args)
         {
-            _status.Text = "sending " + cmd + "...";
+            SetStatus("sending " + cmd + "...", false);
             var error = await _send(cmd, args);
-            _status.Text = error != ""
+            SetStatus(error != ""
                 ? error
                 : cmd + " sent; outcome as toast + " +
-                  "tv chip";
+                  "tv chip");
         }
     }
 }

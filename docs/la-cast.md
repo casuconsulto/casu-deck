@@ -384,6 +384,18 @@ log test counts, per house rule.
   remote,volume,inputs; old youtube/search names merge
   into omnibox, library/text are dropped.
 
+## popout fit + dropdowns (oz dec 18 13:51 cst)
+
+- popout was cut off at the side: chip rows (inputs,
+  browse presets) overflowed the remote width. rows
+  wrap, header is columned, and the window clamps into
+  the work area on open.
+- app launcher and hdmi input are dropdowns at the
+  bottom (default order pair,omnibox,remote,volume,
+  channel,inputs); picking fires and resets.
+- status line is transient: outcome/search lines revert
+  to the layout hint after 4s instead of sticking.
+
 ## open questions for oz
 
 - agent-initiated casting approval-carded? (proposal: yes)

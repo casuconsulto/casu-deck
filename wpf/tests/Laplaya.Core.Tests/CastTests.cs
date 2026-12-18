@@ -71,6 +71,12 @@ namespace Laplaya.Core.Tests
         {
             Assert.Equal(CastLayout.Elements,
                 CastLayout.Parse(""));
+            // app launcher + hdmi dropdowns bottom
+            // (oz dec 18 13:51 cst)
+            Assert.Equal(
+                new[] { "pair", "omnibox", "remote",
+                    "volume", "channel", "inputs" },
+                CastLayout.Parse(""));
             Assert.Equal(
                 new[] { "pair", "remote", "volume" },
                 CastLayout.Parse("remote,volume"));
