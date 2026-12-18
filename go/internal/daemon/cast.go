@@ -48,7 +48,7 @@ var castCmds = map[string]bool{
 	"cast-youtube": true, "cast-launch": true,
 	"cast-send": true, "cast-stream": true,
 	"cast-playlist": true,
-	"cast-remote": true, "cast-text": true,
+	"cast-remote":   true, "cast-text": true,
 	"cast-volume-up": true, "cast-volume-down": true,
 	"cast-mute": true, "cast-power": true,
 	"cast-input": true,
@@ -72,9 +72,9 @@ func isCastCmd(cmd string) bool {
 
 func castConfigOf(cfg *config.Config) cast.Config {
 	return cast.Config{
-		Enabled:          cfg.CastEnabledEffective(),
-		Device:           cfg.CastDevice,
-		IP:               cfg.CastIP,
+		Enabled: cfg.CastEnabledEffective(),
+		Device:  cfg.CastDevice,
+		IP:      cfg.CastIP,
 		// raw, not effective: "" = no explicit override,
 		// so cast-send can name media-assistant-missing
 		MediaAssistantID: cfg.CastMediaAssistantID,
@@ -152,7 +152,20 @@ func (rt *runtime) applyCast(c Cmd, a map[string]any) map[string]any {
 	var sendList []cast.Track
 	listName := castArg(a, "name")
 	if c.Cmd == "cast-playlist" {
-		if id := castArg(a, "playlist_id", "id"); id != "" {
+		if ids := trackIDsArg(a); len(ids) > 0 &&
+			castArg(a, "playlist_id", "id") == "" {
+			// library multi-select cast (oz dec 18):
+			// selection in display order as playlist.
+			tracks, _ := rt.resolveTracks(ids)
+			for _, t := range tracks {
+				sendList = append(sendList,
+					castTrackOf(t))
+			}
+			if listName == "" {
+				listName = "selection"
+			}
+		} else if id := castArg(a, "playlist_id",
+			"id"); id != "" {
 			sp := findSystemPlaylist(rt.st.library, id)
 			if sp == nil {
 				return map[string]any{"ok": false,
@@ -418,6 +431,18 @@ func (rt *runtime) castIntercept(c Cmd,
 		rt.castQueueFrom(int(f))
 		return ok()
 	case "play-track":
+		if ids := trackIDsArg(a); len(ids) > 1 {
+			tracks, _ := rt.resolveTracks(ids)
+			if len(tracks) == 0 {
+				return map[string]any{"ok": false,
+					"error": "play-track: no known " +
+						"track_ids"}, true
+			}
+			st.queue = tracks
+			st.queueName = "selection"
+			rt.castQueueFrom(0)
+			return ok()
+		}
 		id, _ := a["track_id"].(string)
 		for i, t := range st.queue {
 			if t.ID == id {

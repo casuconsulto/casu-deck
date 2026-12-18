@@ -196,14 +196,22 @@ namespace Laplaya.Core
                 var shown = list;
                 if (terms.Length > 0)
                 {
-                    var artistHay = g.Key.ToLowerInvariant();
-                    if (!terms.All(t => artistHay.Contains(t)))
+                    // slug beside display name (oz dec 18
+                    // 14:58): typing an-kal-x-bad finds
+                    // "A N . K A L × B A D" whole catalog.
+                    var artistHay = g.Key + " " + string.Join(
+                        " ", list.Select(t => t.Account)
+                            .Distinct());
+                    if (!ArtistNames.AllTermsMatch(
+                            artistHay, terms))
                     {
                         shown = list.Where(track =>
                         {
-                            var hay = (track.Title + " " + track.Album +
-                                " " + g.Key).ToLowerInvariant();
-                            return terms.All(t => hay.Contains(t));
+                            var hay = track.Title + " " +
+                                track.Album + " " + g.Key +
+                                " " + track.Account;
+                            return ArtistNames.AllTermsMatch(
+                                hay, terms);
                         }).ToList();
                         if (shown.Count == 0) continue;
                     }
@@ -255,8 +263,8 @@ namespace Laplaya.Core
             {
                 foreach (var pl in playlists)
                 {
-                    var hay = (pl.Name + " " + pl.Id).ToLowerInvariant();
-                    if (terms.All(t => hay.Contains(t)))
+                    var hay = pl.Name + " " + pl.Id;
+                    if (ArtistNames.AllTermsMatch(hay, terms))
                         hits.Add(new SearchHit { Playlist = pl });
                     if (hits.Count >= cap) return hits;
                 }

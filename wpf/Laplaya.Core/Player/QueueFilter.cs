@@ -26,12 +26,10 @@ namespace Laplaya.Core
         public static bool Matches(string title, string artist,
             string? query)
         {
+            var hay = (title ?? "") + " " + (artist ?? "");
             foreach (var term in Terms(query))
             {
-                if ((title ?? "").IndexOf(term,
-                        StringComparison.OrdinalIgnoreCase) < 0 &&
-                    (artist ?? "").IndexOf(term,
-                        StringComparison.OrdinalIgnoreCase) < 0)
+                if (!ArtistNames.TermMatches(hay, term))
                     return false;
             }
             return true;

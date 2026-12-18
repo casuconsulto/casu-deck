@@ -392,6 +392,65 @@ func removedBefore(drop map[int]bool, index int) int {
 	return n
 }
 
+// trackIDsArg: library multi-select block (oz dec 18
+// 2026 14:51 cst). track_ids[] wins; bare track_id is
+// the single-track shape every older caller sends.
+func trackIDsArg(a map[string]any) []string {
+	if raw, ok := a["track_ids"].([]any); ok {
+		var ids []string
+		for _, v := range raw {
+			if id, ok := v.(string); ok && id != "" {
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) > 0 {
+			return ids
+		}
+	}
+	if id, _ := a["track_id"].(string); id != "" {
+		return []string{id}
+	}
+	return nil
+}
+
+// resolveTracks: ids -> library tracks in the given
+// (display) order; unknown ids counted, never fatal.
+func (rt *runtime) resolveTracks(ids []string) (
+	[]player.Track, int) {
+	var tracks []player.Track
+	unknown := 0
+	for _, id := range ids {
+		if t, ok := rt.st.library[id]; ok {
+			tracks = append(tracks, t)
+		} else {
+			unknown++
+		}
+	}
+	return tracks, unknown
+}
+
+// removeQueueTrackIDs: library delete key -- removes
+// every queue occurrence of the selected ids. never
+// deletes library tracks; current playing occurrence
+// protected like queue-remove-many.
+func removeQueueTrackIDs(queue []player.Track,
+	index int, playing bool, ids []string) (
+	out []player.Track, newIndex, removed int,
+	keptCurrent bool) {
+	drop := map[string]bool{}
+	for _, id := range ids {
+		drop[id] = true
+	}
+	var indices []int
+	for i, t := range queue {
+		if drop[t.ID] {
+			indices = append(indices, i)
+		}
+	}
+	return removeQueueIndices(queue, index, playing,
+		indices)
+}
+
 // applyQueue handles queue/playlist verbs; returns response
 // payload (nil = plain ok) and whether the verb was handled.
 func (rt *runtime) applyQueue(c Cmd, a map[string]any) (map[string]any, bool) {
@@ -471,6 +530,28 @@ func (rt *runtime) applyQueue(c Cmd, a map[string]any) (map[string]any, bool) {
 		}
 		msg := fmt.Sprintf("removed %d track(s) from queue",
 			removed)
+		if keptCurrent {
+			msg += " (kept current playing track)"
+		}
+		rt.setMessage(msg)
+		snap := rt.queueSnapshot()
+		snap["removed"] = removed
+		snap["kept_current"] = keptCurrent
+		return snap, true
+	case "queue-remove-tracks":
+		ids := trackIDsArg(a)
+		var removed int
+		var keptCurrent bool
+		st.queue, st.index, removed, keptCurrent =
+			removeQueueTrackIDs(st.queue, st.index,
+				st.playing && !st.stopped, ids)
+		if len(st.queue) == 0 {
+			st.index = -1
+			st.playing, st.stopped = false, true
+			rt.mixer.SetPlaying(false)
+		}
+		msg := fmt.Sprintf(
+			"removed %d track(s) from queue", removed)
 		if keptCurrent {
 			msg += " (kept current playing track)"
 		}

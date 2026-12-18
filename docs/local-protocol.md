@@ -23,11 +23,12 @@ request: `{"cmd": "<verb>", "args": { ... }}`
 | mute | `{"muted": bool}` optional | toggle if absent |
 | shuffle | `{"on": bool}` optional | toggle if absent |
 | repeat | `{"mode": "off\\|all\\|one"}` optional | cycle if absent |
-| play-track | `{"track_id": id}` | replace queue, play |
-| queue / queue-add | `{"track_id": id, "next": bool}` | append or insert-next |
+| play-track | `{"track_id": id}` or `{"track_ids": [id, ...]}` | replace queue, play (selection block in display order) |
+| queue / queue-add | `{"track_id": id, "next": bool}` or `{"track_ids": [...], "next": bool}` | append or insert-next (block order preserved) |
 | queue-list | | response: queue[]/index/total/name/message |
 | queue-remove | `{"index": n}` | removing current plays the track that slides in |
 | queue-remove-many | `{"indices": [n, ...]}` | atomic bulk remove (multi-select delete); current playing index protected (`kept_current`), paused current removable, index lands on slid-in track without autoplaying |
+| queue-remove-tracks | `{"track_ids": [id, ...]}` | remove every queue occurrence of selected ids (library del); current playing protected, library tracks never deleted |
 | queue-clear | `{"keep_current": bool}` (default true) | |
 | queue-move | `{"from": n, "to": n}` | index stays glued to playing track |
 | queue-play / play-index | `{"index": n}` | |

@@ -19,3 +19,22 @@ func TestSearchAllTerms(t *testing.T) {
 		t.Fatal("search")
 	}
 }
+
+// oz dec 18 2026 14:58 cst: slug finds untypable
+// display name, folded either way.
+func TestSearchSlugFoldedName(t *testing.T) {
+	tracks := []Track{
+		{ID: "1", Title: "aphid",
+			Artist:  "A N . K A L × B A D",
+			Account: "an-kal-x-bad"},
+		{ID: "2", Title: "other", Artist: "morbid",
+			Account: "morbid"},
+	}
+	for _, q := range []string{"an-kal-x-bad",
+		"ankalxbad", "ankal", "an kal"} {
+		if got := FilterLibrary(tracks, q, 50); len(got) != 1 ||
+			got[0].ID != "1" {
+			t.Fatalf("query %q: %v", q, got)
+		}
+	}
+}

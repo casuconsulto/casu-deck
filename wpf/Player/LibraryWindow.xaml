@@ -83,20 +83,29 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
+                <!-- extended selection (oz dec 18 2026
+                     14:51 cst): shift range / ctrl toggle
+                     like queue; play/queue/cast act on the
+                     selection, del removes it from queue -->
                 <ListBox x:Name="TrackList" Grid.Column="1"
                          Style="{StaticResource DarkListBox}"
+                         SelectionMode="Extended"
+                         ToolTip="shift/ctrl click to select multiple"
+                         SelectionChanged="TrackList_SelectionChanged"
                          PreviewMouseRightButtonDown="TrackList_PreviewMouseRightButtonDown"
                          MouseDoubleClick="TrackList_MouseDoubleClick">
                     <ListBox.ContextMenu>
                         <ContextMenu>
-                            <MenuItem Header="play"
+                            <MenuItem x:Name="MenuPlay" Header="play"
                                       Click="PlayBtn_Click" />
-                            <MenuItem Header="queue next"
+                            <MenuItem x:Name="MenuQueueNext" Header="queue next"
                                       Click="QueueNextBtn_Click" />
-                            <MenuItem Header="queue"
+                            <MenuItem x:Name="MenuQueueLast" Header="queue last"
                                       Click="QueueBtn_Click" />
-                            <MenuItem Header="cast to tv 📺"
+                            <MenuItem x:Name="MenuCast" Header="cast to tv 📺"
                                       Click="CastTrackBtn_Click" />
+                            <MenuItem x:Name="MenuRemove" Header="remove from queue"
+                                      Click="RemoveBtn_Click" />
                         </ContextMenu>
                     </ListBox.ContextMenu>
                     <ListBox.ItemTemplate>
@@ -179,12 +188,15 @@
                        Style="{StaticResource MutedText}"
                        TextTrimming="CharacterEllipsis" />
             <WrapPanel Grid.Row="4" Margin="0,10,0,0">
-                <Button Content="play track" Margin="0,0,6,6"
+                <Button x:Name="PlayBtn" Content="play track" Margin="0,0,6,6"
                         Style="{StaticResource PrimaryButton}" Click="PlayBtn_Click" />
-                <Button Content="queue next" Margin="0,0,6,6"
+                <Button x:Name="QueueNextBtn" Content="queue next" Margin="0,0,6,6"
                         Style="{StaticResource ChipButton}" Click="QueueNextBtn_Click" />
-                <Button Content="queue last" Margin="0,0,6,6"
+                <Button x:Name="QueueLastBtn" Content="queue last" Margin="0,0,6,6"
                         Style="{StaticResource ChipButton}" Click="QueueBtn_Click" />
+                <Button x:Name="RemoveBtn" Content="remove from queue" Margin="0,0,6,6"
+                        ToolTip="remove selected from queue (del) -- library tracks are not deleted"
+                        Style="{StaticResource ChipButton}" Click="RemoveBtn_Click" />
                 <Button Content="play artist" Margin="0,0,6,6"
                         Style="{StaticResource ChipButton}" Click="PlayArtistBtn_Click" />
                 <Button Content="shuffle artist" Margin="0,0,6,6"

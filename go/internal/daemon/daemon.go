@@ -1542,6 +1542,40 @@ func (rt *runtime) playTrack(id, mode string, next bool) {
 	}
 }
 
+// playTracks: multi-select block (oz dec 18 2026).
+// play-track replaces queue with the selection and
+// plays the first; queue inserts/appends the whole
+// block in display order (queue-next as one block,
+// never reversed). single id keeps playTrack's
+// library-sync pending behavior.
+func (rt *runtime) playTracks(ids []string,
+	mode string, next bool) {
+	if len(ids) <= 1 {
+		id := ""
+		if len(ids) == 1 {
+			id = ids[0]
+		}
+		rt.playTrack(id, mode, next)
+		return
+	}
+	tracks, unknown := rt.resolveTracks(ids)
+	if len(tracks) == 0 {
+		rt.setMessage("no selected tracks in library " +
+			"(stale? recheck library)")
+		return
+	}
+	if mode == "play-track" {
+		rt.replaceQueue(tracks, "selection", true, 0)
+	} else {
+		rt.appendQueue(tracks, "selection", next)
+	}
+	if unknown > 0 {
+		rt.setMessage(fmt.Sprintf("%s (%d unknown "+
+			"skipped -- library stale?)",
+			rt.st.message, unknown))
+	}
+}
+
 // applyCmd applies and answers the local-protocol reply channel.
 func (rt *runtime) applyCmd(c Cmd) bool {
 	exit, resp := rt.apply(c)
@@ -1826,9 +1860,8 @@ func (rt *runtime) applyExec(c Cmd) (bool, map[string]any) {
 			}
 		}
 	case "play-track", "queue":
-		id, _ := a["track_id"].(string)
 		next, _ := boolean("next")
-		rt.playTrack(id, c.Cmd, next)
+		rt.playTracks(trackIDsArg(a), c.Cmd, next)
 	default:
 		if resp, handled := rt.applyQueue(c, a); handled {
 			writeStatus(cfg, st)

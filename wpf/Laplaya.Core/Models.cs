@@ -17,6 +17,49 @@ namespace Laplaya.Core
 
         public static string NormalizeTerm(string term) =>
             term == "888hgc" ? "hgc" : term;
+
+        // untypable display names (oz dec 18 2026 14:58
+        // cst): "A N . K A L × B A D" must match typing
+        // the soundcloud slug an-kal-x-bad (or ankal).
+        // Fold keeps letters/digits only, diacritics
+        // stripped, so spaces/punct/symbols never block
+        // a match; haystacks also carry the account slug.
+        public static string Fold(string? text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            var decomposed = text.Normalize(
+                System.Text.NormalizationForm.FormD);
+            var sb = new System.Text.StringBuilder();
+            foreach (var ch in decomposed)
+            {
+                if (System.Globalization.CharUnicodeInfo
+                        .GetUnicodeCategory(ch) ==
+                    System.Globalization.UnicodeCategory
+                        .NonSpacingMark)
+                    continue;
+                if (char.IsLetterOrDigit(ch))
+                    sb.Append(char.ToLowerInvariant(ch));
+            }
+            return sb.ToString();
+        }
+
+        public static bool TermMatches(string hay, string term)
+        {
+            if (term == "") return true;
+            if (hay.IndexOf(term,
+                    StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+            var folded = Fold(term);
+            return folded != "" && Fold(hay).Contains(folded);
+        }
+
+        public static bool AllTermsMatch(string hay,
+            IEnumerable<string> terms)
+        {
+            foreach (var term in terms)
+                if (!TermMatches(hay, term)) return false;
+            return true;
+        }
     }
 
     public sealed class Track
@@ -402,13 +445,9 @@ namespace Laplaya.Core
             {
                 if (terms.Length > 0)
                 {
-                    var hay = (t.Title + " " + t.Artist + " " + t.Account).ToLowerInvariant(); // slug searchable
-                    bool ok = true;
-                    foreach (var term in terms)
-                    {
-                        if (!hay.Contains(term)) { ok = false; break; }
-                    }
-                    if (!ok) continue;
+                    var hay = t.Title + " " + t.Artist + " " + t.Account; // slug searchable, fold-matched
+                    if (!ArtistNames.AllTermsMatch(hay, terms))
+                        continue;
                 }
                 outList.Add(t);
                 if (outList.Count >= cap) break;

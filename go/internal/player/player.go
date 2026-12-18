@@ -2,7 +2,10 @@
 // mirrors rust player.rs / ps1 Apply-Command exactly.
 package player
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 type Track struct {
 	ID         string   `json:"id"`
@@ -45,6 +48,21 @@ func ResolveNext(count, index int, repeat string, shuffle bool, rand float64) in
 	return -1
 }
 
+// foldSearch: letters/digits only, lowercased, so
+// untypable display names match their slug (oz dec 18
+// 2026 14:58 cst: an-kal-x-bad finds
+// "A N . K A L × B A D"). mirrors c# ArtistNames.Fold
+// (minus diacritic stripping; library ui folds fully).
+func foldSearch(text string) string {
+	var b strings.Builder
+	for _, r := range text {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(unicode.ToLower(r))
+		}
+	}
+	return b.String()
+}
+
 func FilterLibrary(tracks []Track, query string, cap int) []Track {
 	terms := strings.Fields(strings.ToLower(query))
 	// artist rename alias (oz dec 17): 888hgc is hgc now;
@@ -57,9 +75,11 @@ func FilterLibrary(tracks []Track, query string, cap int) []Track {
 	var out []Track
 	for _, t := range tracks {
 		hay := strings.ToLower(t.Title + " " + t.Artist + " " + t.Account) // slug stays searchable (dec 18)
+		folded := foldSearch(hay)
 		ok := true
 		for _, term := range terms {
-			if !strings.Contains(hay, term) {
+			if !strings.Contains(hay, term) &&
+				!strings.Contains(folded, foldSearch(term)) {
 				ok = false
 				break
 			}

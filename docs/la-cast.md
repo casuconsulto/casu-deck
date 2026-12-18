@@ -482,8 +482,10 @@ once single-track device proof lands.
   playback must be off or enqueued stops. no media assistant:
   dlna container with the whole queue/playlist, Roku Media
   Player plays it sequentially. `cast-playlist` = queue from
-  current index, or sys: playlist id; right-click playlist in
-  library casts it (api playlists load then cast queue).
+  current index, sys: playlist id, or `track_ids` selection
+  block (library multi-select, display order); right-click
+  playlist in library casts it (api playlists load then
+  cast queue).
 - cast mode: mode chip cycles direct -> stream -> cast.
   entering from stream casts the station stream; else casts
   queue from index. transport controls tv (play/pause key,

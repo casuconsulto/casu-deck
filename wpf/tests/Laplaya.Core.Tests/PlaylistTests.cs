@@ -169,6 +169,47 @@ namespace Laplaya.Core.Tests
                 h => h.IsPlaylist && h.Playlist!.Name == "hgc");
         }
 
+        // oz dec 18 2026 14:58 cst: untypable display
+        // names match by soundcloud slug / folded name.
+        [Fact]
+        public void LibraryFilterMatchesSlugAndFoldedName()
+        {
+            var lib = new List<Track>
+            {
+                new Track { Id = "1", Title = "aphid",
+                    Artist = "A N . K A L \u00d7 B A D",
+                    Account = "an-kal-x-bad",
+                    Source = "soundcloud" },
+                new Track { Id = "2", Title = "second",
+                    Artist = "A N . K A L \u00d7 B A D",
+                    Account = "an-kal-x-bad",
+                    Source = "soundcloud" },
+                new Track { Id = "3", Title = "other",
+                    Artist = "morbid", Account = "morbid",
+                    Source = "soundcloud" },
+            };
+            foreach (var q in new[] { "an-kal-x-bad",
+                "ankalxbad", "ankal", "an kal" })
+            {
+                var hits = LibraryBrowser.Artists(lib, q);
+                Assert.Single(hits);
+                Assert.Equal(2, hits[0].Tracks.Count);
+            }
+            // slug + title narrows to the track
+            var mixed = LibraryBrowser.Artists(
+                lib, "an-kal-x-bad aphid");
+            Assert.Single(mixed);
+            Assert.Single(mixed[0].Tracks);
+            // find-window filter + queue filter fold too
+            Assert.Equal(2, Laplaya.Core.Library.Filter(
+                lib, "ankalxbad").Count);
+            Assert.True(QueueFilter.Matches(
+                "aphid", "A N . K A L \u00d7 B A D",
+                "ankal"));
+            Assert.Equal("ankalbad",
+                ArtistNames.Fold("A N . K A L \u00d7 B A D"));
+        }
+
         [Fact]
         public void QueueKeybindsExist()
         {

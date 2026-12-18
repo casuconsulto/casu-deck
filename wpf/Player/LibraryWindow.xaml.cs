@@ -62,6 +62,11 @@ namespace LaplayaWpf.Windows
                     e.Handled = true;
                     await Guard(PlaySelectedAsync);
                 }
+                else if (e.Key == Key.Delete && TrackList.IsKeyboardFocusWithin)
+                {
+                    e.Handled = true;
+                    await Guard(RemoveSelectedAsync);
+                }
             };
             SortCombo.ItemsSource = TrackSort.Keys;
             var def = TrackSort.Normalize(
@@ -124,16 +129,60 @@ namespace LaplayaWpf.Windows
 
         private ArtistGroup? SelectedArtist =>
             ArtistList.SelectedItem as ArtistGroup;
-        private Track? SelectedTrack => TrackList.SelectedItem as Track;
 
         private void ArtistList_SelectionChanged(object sender,
             SelectionChangedEventArgs e)
         {
             var artist = SelectedArtist;
-            TrackList.ItemsSource = artist == null ? null
+            // multi-selection survives sort/filter rebuilds
+            // by track id (queue parity); switching artist
+            // finds none of them and lands on the first row.
+            var keep = new HashSet<string>(
+                SelectedTracks.Select(t => t.Id));
+            var tracks = artist == null ? null
                 : TrackSort.Apply(artist.Tracks, SortSpec);
-            if (artist != null && artist.Tracks.Count > 0)
+            TrackList.ItemsSource = tracks;
+            TrackList.SelectedItems.Clear();
+            if (tracks != null)
+                foreach (var t in tracks)
+                    if (keep.Contains(t.Id))
+                        TrackList.SelectedItems.Add(t);
+            if (TrackList.SelectedItems.Count == 0 &&
+                tracks != null && tracks.Count > 0)
                 TrackList.SelectedIndex = 0;
+            UpdateSelectionLabels();
+        }
+
+        // selection in display order (oz dec 18 2026
+        // 14:51 cst shift/ctrl like queue)
+        private List<Track> SelectedTracks =>
+            LibrarySelection.Ordered(
+                TrackList.ItemsSource as IEnumerable<Track>
+                    ?? Enumerable.Empty<Track>(),
+                TrackList.SelectedItems.Cast<Track>());
+
+        private void TrackList_SelectionChanged(object sender,
+            SelectionChangedEventArgs e) =>
+            UpdateSelectionLabels();
+
+        private void UpdateSelectionLabels()
+        {
+            int n = TrackList.SelectedItems.Count;
+            PlayBtn.Content = LibrarySelection.PlayLabel(n);
+            QueueNextBtn.Content =
+                LibrarySelection.QueueNextLabel(n);
+            QueueLastBtn.Content =
+                LibrarySelection.QueueLastLabel(n);
+            RemoveBtn.Content =
+                LibrarySelection.RemoveLabel(n);
+            MenuPlay.Header = LibrarySelection.PlayLabel(n);
+            MenuQueueNext.Header =
+                LibrarySelection.QueueNextLabel(n);
+            MenuQueueLast.Header =
+                LibrarySelection.QueueLastLabel(n);
+            MenuCast.Header = LibrarySelection.CastLabel(n);
+            MenuRemove.Header =
+                LibrarySelection.RemoveLabel(n);
         }
 
         private void SortCombo_SelectionChanged(object sender,
@@ -148,25 +197,54 @@ namespace LaplayaWpf.Windows
         }
         private async Task PlaySelectedAsync()
         {
-            var track = SelectedTrack;
-            if (track == null) return;
+            var tracks = SelectedTracks;
+            if (tracks.Count == 0) return;
             var error = await _services.SendAsync("play-track",
-                Protocol.PlayTrackArgs(track.Id));
-            StatusText.Text = error != "" ? error : "playing " + track.Display;
+                Protocol.PlayTracksArgs(
+                    tracks.Select(t => t.Id)));
+            StatusText.Text = error != "" ? error
+                : tracks.Count == 1
+                    ? "playing " + tracks[0].Display
+                    : "playing " + tracks.Count +
+                      " selected tracks";
             if (error != "") _host.ShowError(error);
         }
 
         private async Task QueueSelectedAsync(bool next)
         {
-            var track = SelectedTrack;
-            if (track == null) return;
+            var tracks = SelectedTracks;
+            if (tracks.Count == 0) return;
             var error = await _services.SendAsync("queue",
-                Protocol.QueueArgs(track.Id, next));
+                Protocol.QueueTracksArgs(
+                    tracks.Select(t => t.Id), next));
             StatusText.Text = error != ""
                 ? error
-                : (next ? "queued next: " : "queued: ") + track.Display;
+                : tracks.Count == 1
+                    ? (next ? "queued next: " : "queued: ") +
+                      tracks[0].Display
+                    : (next ? "queued next: " : "queued: ") +
+                      tracks.Count + " selected tracks";
             if (error != "") _host.ShowError(error);
         }
+
+        // delete key / remove button: removes selected
+        // from the QUEUE (queue parity); library tracks
+        // themselves are never deleted here.
+        private async Task RemoveSelectedAsync()
+        {
+            var tracks = SelectedTracks;
+            if (tracks.Count == 0) return;
+            var error = await _services.SendAsync(
+                "queue-remove-tracks",
+                Protocol.QueueRemoveTracksArgs(
+                    tracks.Select(t => t.Id)));
+            StatusText.Text = error != "" ? error
+                : "removed selected from queue";
+            if (error != "") _host.ShowError(error);
+        }
+        private async void RemoveBtn_Click(object sender,
+            RoutedEventArgs e) =>
+            await Guard(RemoveSelectedAsync);
 
         private async Task ArtistQueueAsync(bool shuffle)
         {
@@ -196,8 +274,9 @@ namespace LaplayaWpf.Windows
             await Guard(() => ArtistQueueAsync(shuffle: true));
         private void QueueSlideoutBtn_Click(object sender, RoutedEventArgs e) =>
             _host.ShowQueue();
-        // right-click selects the row under the cursor
-        // first, so the menu acts on that song
+        // right-click on an unselected row selects just
+        // it; right-click inside a multi-selection keeps
+        // it so the menu acts on all of it (queue parity)
         private void TrackList_PreviewMouseRightButtonDown(
             object sender, MouseButtonEventArgs e)
         {
@@ -205,20 +284,40 @@ namespace LaplayaWpf.Windows
                 TrackList,
                 (DependencyObject)e.OriginalSource)
                 as ListBoxItem;
-            if (item != null) item.IsSelected = true;
+            if (item != null && !item.IsSelected)
+            {
+                TrackList.SelectedItems.Clear();
+                item.IsSelected = true;
+            }
         }
         // cast specific song (oz dec 18 13:43 cst)
         private async void CastTrackBtn_Click(
             object sender, RoutedEventArgs e) =>
             await Guard(async () =>
             {
-                var track = SelectedTrack;
-                if (track == null) return;
-                var error = await _services.SendAsync(
-                    "cast-send",
-                    Protocol.CastSendArgs(track.Id));
+                var tracks = SelectedTracks;
+                if (tracks.Count == 0) return;
+                string error;
+                if (tracks.Count == 1)
+                {
+                    error = await _services.SendAsync(
+                        "cast-send",
+                        Protocol.CastSendArgs(tracks[0].Id));
+                }
+                else
+                {
+                    error = await _services.SendAsync(
+                        "cast-playlist",
+                        Protocol.CastTracksArgs(
+                            tracks.Select(t => t.Id),
+                            "selection"));
+                }
                 StatusText.Text = error != "" ? error
-                    : "casting " + track.Display + " to tv";
+                    : tracks.Count == 1
+                        ? "casting " + tracks[0].Display +
+                          " to tv"
+                        : "casting " + tracks.Count +
+                          " selected tracks to tv";
                 if (error != "") _host.ShowError(error);
             });
         private async void TrackList_MouseDoubleClick(object sender,
@@ -249,10 +348,16 @@ namespace LaplayaWpf.Windows
         {
             if (!PlaylistsTabActive) return;
             var q = FilterBox.Text.Trim();
+            var terms = q.ToLowerInvariant().Split(
+                new[] { ' ', '\t' },
+                StringSplitOptions.RemoveEmptyEntries)
+                .Select(ArtistNames.NormalizeTerm).ToArray();
             PlaylistList.ItemsSource = q == ""
                 ? _playlists
-                : _playlists.Where(pl => pl.Name.IndexOf(q,
-                    StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+                : _playlists.Where(pl =>
+                    ArtistNames.AllTermsMatch(
+                        pl.Name + " " + pl.Id, terms))
+                    .ToList();
             CountText.Text = _playlists.Count + " playlists";
         }
 

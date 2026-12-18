@@ -823,6 +823,34 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 		rt.sendStationIntent("prev", target, targetIndex)
 		return ok()
 	case "play-track":
+		if ids := trackIDsArg(a); len(ids) > 1 {
+			// multi-select: block lands after current
+			// in display order, station plays first;
+			// full queue rides the intent.
+			tracks, _ := rt.resolveTracks(ids)
+			if len(tracks) == 0 {
+				return map[string]any{"ok": false,
+					"error": "play-track: no known " +
+						"track_ids"}, true
+			}
+			at := st.index + 1
+			if at < 0 {
+				at = 0
+			}
+			if at > len(st.queue) {
+				at = len(st.queue)
+			}
+			merged := make([]player.Track, 0,
+				len(st.queue)+len(tracks))
+			merged = append(merged, st.queue[:at]...)
+			merged = append(merged, tracks...)
+			merged = append(merged, st.queue[at:]...)
+			st.queue = merged
+			target := tracks[0]
+			rt.sendStationIntent("play-track",
+				&target, at)
+			return ok()
+		}
 		id, _ := a["track_id"].(string)
 		if id == "" {
 			return map[string]any{"ok": false,
@@ -902,6 +930,23 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 	case "queue", "queue-add":
 		// oz dec 17: queue add in stream mode queues on the
 		// station, it does not fail/refuse.
+		if ids := trackIDsArg(a); len(ids) > 1 {
+			tracks, _ := rt.resolveTracks(ids)
+			if len(tracks) == 0 {
+				return map[string]any{"ok": false,
+					"error": "queue: no known " +
+						"track_ids"}, true
+			}
+			next, _ := a["next"].(bool)
+			action := "queue-add"
+			if next {
+				action = "queue-next"
+			}
+			rt.appendQueue(tracks, "selection", next)
+			rt.sendStationTracks(action, tracks,
+				"selection", st.index)
+			return ok()
+		}
 		id, _ := a["track_id"].(string)
 		t, found := st.library[id]
 		if !found {
@@ -927,7 +972,8 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 		rt.sendStationTracks(action, []player.Track{t}, t.Title,
 			st.index)
 		return ok()
-	case "queue-sort", "queue-remove-many":
+	case "queue-sort", "queue-remove-many",
+		"queue-remove-tracks":
 		// sort / multi-select delete (oz dec 17): direct-mode
 		// handlers are playback-safe (sort preserves current,
 		// remove-many protects it), so apply locally then

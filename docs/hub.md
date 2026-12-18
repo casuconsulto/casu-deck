@@ -1914,6 +1914,26 @@ children swap to SelectionInk/SelectionMuted while
 selected and restore on deselect; both contrast the
 selection ground > 4.5.
 
+## library multi-select (oz dec 18 2026 14:51 cst)
+
+library track list is extended-selection like queue:
+shift range / ctrl toggle, selection survives sort/filter
+rebuilds by track id, right-click inside a multi-selection
+keeps it. play / queue next / queue last / cast act on the
+whole selection in display order as one atomic `track_ids`
+block (queue-next never reverses; cast = selection playlist;
+stream mode inserts the block and plays first, cast mode
+casts the selection). del / "remove from queue" removes
+selected tracks from the queue (`queue-remove-tracks`,
+current playing occurrence protected) -- library tracks
+themselves are never deleted from the library view.
+button/menu labels count the selection. library filter
+matches soundcloud slugs beside display names, fold-matched
+(spaces/punct/symbols/diacritics ignored), so typing
+`an-kal-x-bad` or `ankal` finds "A N . K A L × B A D"
+(oz dec 18 14:58 cst); same fold in find/queue/playlist
+filters and daemon search.
+
 ## library recheck (oz dec 18 2026)
 
 newly ingested tracks appear without restart: palette

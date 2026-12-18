@@ -59,6 +59,45 @@ namespace Laplaya.Core
         public static JsonObject PlayTrackArgs(string trackId) =>
             new JsonObject { ["track_id"] = trackId ?? "" };
 
+        // library multi-select (oz dec 18 2026 14:51 cst):
+        // one atomic track_ids block, display order, so
+        // queue-next never reverses and play/cast act on
+        // the whole selection at once.
+        private static JsonArray TrackIdArray(
+            System.Collections.Generic.IEnumerable<string> ids)
+        {
+            var arr = new JsonArray();
+            foreach (var id in ids)
+                if (!string.IsNullOrEmpty(id)) arr.Add(id);
+            return arr;
+        }
+
+        public static JsonObject PlayTracksArgs(
+            System.Collections.Generic.IEnumerable<string> ids) =>
+            new JsonObject { ["track_ids"] = TrackIdArray(ids) };
+
+        public static JsonObject QueueTracksArgs(
+            System.Collections.Generic.IEnumerable<string> ids,
+            bool next) =>
+            new JsonObject
+            {
+                ["track_ids"] = TrackIdArray(ids),
+                ["next"] = next,
+            };
+
+        public static JsonObject CastTracksArgs(
+            System.Collections.Generic.IEnumerable<string> ids,
+            string name) =>
+            new JsonObject
+            {
+                ["track_ids"] = TrackIdArray(ids),
+                ["name"] = name ?? "",
+            };
+
+        public static JsonObject QueueRemoveTracksArgs(
+            System.Collections.Generic.IEnumerable<string> ids) =>
+            new JsonObject { ["track_ids"] = TrackIdArray(ids) };
+
         // station-mode {mode}: stream = station controller
         // (skip = queue intent), direct = local instant skip.
         public static JsonObject StationModeArgs(string mode) =>

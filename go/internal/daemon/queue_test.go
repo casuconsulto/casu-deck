@@ -387,3 +387,52 @@ func TestArtistRenameHgc(t *testing.T) {
 			s.Current, stationLabel(s))
 	}
 }
+
+// oz dec 18 2026 14:51 cst: library shift/ctrl
+// multi-select like queue; play/queue/cast/delete act
+// on the whole selection in display order.
+func TestLibrarySelectionBlock(t *testing.T) {
+	lib := testLibrary()
+	rt := testRuntime(&config.Config{CacheDir: t.TempDir()})
+	rt.st.library = lib
+	rt.st.queue = []player.Track{lib["1"]}
+	rt.st.index = 0
+	// queue-next block preserves order (not reversed)
+	rt.playTracks([]string{"3", "2", "gone"}, "queue", true)
+	if len(rt.st.queue) != 3 || rt.st.queue[1].ID != "3" ||
+		rt.st.queue[2].ID != "2" {
+		t.Fatalf("queue-next block: %+v", rt.st.queue)
+	}
+	if !strings.Contains(rt.st.message, "1 unknown") {
+		t.Fatalf("unknown named: %q", rt.st.message)
+	}
+	// play replaces queue with selection, first plays
+	rt.playTracks([]string{"4", "5"}, "play-track", false)
+	if len(rt.st.queue) != 2 || rt.st.index != 0 ||
+		rt.st.queue[0].ID != "4" || !rt.st.playing {
+		t.Fatalf("play selection: %+v index %d",
+			rt.st.queue, rt.st.index)
+	}
+	// delete removes selected from queue, current kept
+	rt.st.queue = []player.Track{lib["1"], lib["2"],
+		lib["3"], lib["2"]}
+	rt.st.index = 1
+	rt.st.playing, rt.st.stopped = true, false
+	resp, handled := rt.applyQueue(
+		Cmd{Cmd: "queue-remove-tracks"},
+		map[string]any{"track_ids": []any{"2", "3"}})
+	if !handled || resp["removed"] != 2 ||
+		resp["kept_current"] != true ||
+		len(rt.st.queue) != 2 ||
+		rt.st.queue[rt.st.index].ID != "2" {
+		t.Fatalf("remove-tracks: %v queue %+v index %d",
+			resp, rt.st.queue, rt.st.index)
+	}
+	// track_ids arg beats bare track_id; empty falls back
+	ids := trackIDsArg(map[string]any{
+		"track_id":  "1",
+		"track_ids": []any{"2", "", "3"}})
+	if len(ids) != 2 || ids[0] != "2" {
+		t.Fatalf("trackIDsArg: %v", ids)
+	}
+}
