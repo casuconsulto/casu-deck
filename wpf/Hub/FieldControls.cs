@@ -478,7 +478,9 @@ namespace LaplayaWpf.Windows
                 FontSize = fontSize,
                 TextWrapping = TextWrapping.Wrap,
                 SelectionBrush = (Brush)Application.Current
-                    .Resources["Accent"],
+                    .Resources["Selection"],
+                SelectionTextBrush = (Brush)Application.Current
+                    .Resources["SelectionInk"],
                 Padding = new Thickness(0),
             };
         }

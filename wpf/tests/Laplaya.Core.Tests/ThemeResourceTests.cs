@@ -142,6 +142,21 @@ namespace Laplaya.Core.Tests
                 ColorOf("Bg")) > 4.5);
             Assert.True(Contrast(ColorOf("AccentInk"),
                 ColorOf("Accent")) > 4.5);
+            // oz dec 18 13:41 cst: palette selected row
+            // white on light-yellow runtime accent.
+            // selection ground is fixed teal-blue and
+            // both selected text tones contrast it.
+            Assert.True(Contrast(ColorOf("SelectionInk"),
+                ColorOf("Selection")) > 4.5);
+            Assert.True(Contrast(ColorOf("SelectionMuted"),
+                ColorOf("Selection")) > 4.5);
+            Assert.Contains(
+                "hub:SelectionText.Enabled", theme);
+            Assert.DoesNotContain(
+                "IsSelected\" Value=\"True\">\n" +
+                "                            <Setter TargetName=\"Bd\" Property=\"Background\"\n" +
+                "                                    Value=\"{DynamicResource Accent}\"",
+                theme);
             Assert.Contains("x:Key=\"DarkExpander\"", theme);
             var all = File.ReadAllText(Path.Combine(root,
                 "Hub", "OptionsWindow.AllSettings.cs"));

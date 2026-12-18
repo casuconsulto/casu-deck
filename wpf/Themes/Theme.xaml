@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:hub="clr-namespace:LaplayaWpf.Hub">
     <!-- la.playa foundation: near-black, halftone dots, neon green.
          Accent is replaced at runtime from ini [ui] accent, so
          accent-dependent setters use DynamicResource. -->
@@ -11,6 +12,14 @@
     <SolidColorBrush x:Key="Accent" Color="#7CFC9A" />
     <SolidColorBrush x:Key="AccentInk" Color="#06130A" />
     <SolidColorBrush x:Key="Pink" Color="#FF2EC4" />
+    <!-- selection ground: fixed teal-blue, never the
+         runtime accent (oz dec 18 13:41 cst: palette
+         selected row white on light-yellow accent was
+         unreadable). SelectionInk/SelectionMuted both
+         contrast Selection > 4.5. -->
+    <SolidColorBrush x:Key="Selection" Color="#155E75" />
+    <SolidColorBrush x:Key="SelectionInk" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="SelectionMuted" Color="#CBD5E1" />
     <SolidColorBrush x:Key="Line" Color="#2A2A32" />
 
     <!-- deck fonts (oz dec 16 23:03 cst): shuretechmono
@@ -298,7 +307,8 @@
         <Setter Property="Padding" Value="7,5" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="CaretBrush" Value="{DynamicResource Accent}" />
-        <Setter Property="SelectionBrush" Value="{DynamicResource Accent}" />
+        <Setter Property="SelectionBrush" Value="{StaticResource Selection}" />
+        <Setter Property="SelectionTextBrush" Value="{StaticResource SelectionInk}" />
         <!-- single-line fields center; multiline renderers set
              VerticalContentAlignment=Top. the content host
              stretches and gets NO margin: the text editor
@@ -344,7 +354,8 @@
         <Setter Property="Padding" Value="7,5" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="CaretBrush" Value="{DynamicResource Accent}" />
-        <Setter Property="SelectionBrush" Value="{DynamicResource Accent}" />
+        <Setter Property="SelectionBrush" Value="{StaticResource Selection}" />
+        <Setter Property="SelectionTextBrush" Value="{StaticResource SelectionInk}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Template">
             <Setter.Value>
@@ -369,6 +380,7 @@
 
     <Style x:Key="DarkListBoxItem" TargetType="ListBoxItem">
         <Setter Property="Padding" Value="8,4" />
+        <Setter Property="hub:SelectionText.Enabled" Value="True" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
             <Setter.Value>
@@ -385,9 +397,9 @@
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Bd" Property="Background"
-                                    Value="{DynamicResource Accent}" />
+                                    Value="{StaticResource Selection}" />
                             <Setter Property="Foreground"
-                                    Value="{StaticResource AccentInk}" />
+                                    Value="{StaticResource SelectionInk}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -480,8 +492,8 @@
                     <Setter Property="Padding" Value="8,4" />
                     <Style.Triggers>
                         <Trigger Property="IsHighlighted" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource Accent}" />
-                            <Setter Property="Foreground" Value="{StaticResource AccentInk}" />
+                            <Setter Property="Background" Value="{StaticResource Selection}" />
+                            <Setter Property="Foreground" Value="{StaticResource SelectionInk}" />
                         </Trigger>
                     </Style.Triggers>
                 </Style>
@@ -574,6 +586,16 @@
     <!-- debug status tree: stock TreeViewItem foreground
          is system black on the dark panel -->
     <Style TargetType="TreeView">
+        <Style.Resources>
+            <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}"
+                             Color="#155E75" />
+            <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}"
+                             Color="#FFFFFF" />
+            <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}"
+                             Color="#155E75" />
+            <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}"
+                             Color="#FFFFFF" />
+        </Style.Resources>
         <Setter Property="FontFamily" Value="{DynamicResource FontMono}" />
         <Setter Property="Foreground" Value="{StaticResource Ink}" />
         <Setter Property="Background" Value="Transparent" />

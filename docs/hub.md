@@ -1871,3 +1871,16 @@ amended oz dec 18 13:40 cst: no checkmark on shuffle/
 repeat — color indicates state. repeat-all is accent,
 repeat-one is cyan (blue/green split legible under
 protanomaly); repeat-one glyph + tooltip words remain.
+
+## selection contrast (oz dec 18 2026 13:41 cst)
+
+selected rows are fixed teal-blue (`Selection`
+#155E75) with white ink, never the runtime accent —
+palette selected row was white on light-yellow accent,
+unreadable. applies to every list (palette, queue,
+library, irc conversations/users, approvals, audit,
+logs, cast/screenshot results), combo highlight,
+tree selection, and text selection. ink/muted row
+children swap to SelectionInk/SelectionMuted while
+selected and restore on deselect; both contrast the
+selection ground > 4.5.
