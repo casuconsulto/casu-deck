@@ -31,6 +31,13 @@ namespace Laplaya.Core.Tests
             },
             WpfLogPath = @"C:\Users\oz\laplaya\laplaya-wpf.log",
             UpdateLogPath = @"C:\Users\oz\laplaya\laplaya-update.log",
+            WindowsBuild = "26100",
+            WindowsUbr = 6725,
+            WebAuthnApi = 7,
+            PasskeyPlugins = new List<string>
+            {
+                "Bitwarden enabled=1",
+            },
         };
 
         [Fact]
@@ -50,6 +57,10 @@ namespace Laplaya.Core.Tests
             Assert.Contains("\"hotkey_failures\":[", json);
             Assert.Contains("\"wpf_log_path\":", json);
             Assert.Contains("\"update_log_path\":", json);
+            Assert.Contains("\"windows_build\":\"26100\"", json);
+            Assert.Contains("\"windows_ubr\":6725", json);
+            Assert.Contains("\"webauthn_api\":7", json);
+            Assert.Contains("Bitwarden enabled=1", json);
         }
 
         [Fact]
@@ -64,6 +75,11 @@ namespace Laplaya.Core.Tests
             Assert.Single(parsed.HotkeyFailures);
             Assert.Equal(Sample().WpfLogPath, parsed.WpfLogPath);
             Assert.Equal(Sample().UpdateLogPath, parsed.UpdateLogPath);
+            Assert.Equal("26100", parsed.WindowsBuild);
+            Assert.Equal(6725, parsed.WindowsUbr);
+            Assert.Equal(7, parsed.WebAuthnApi);
+            Assert.Equal(new[] { "Bitwarden enabled=1" },
+                parsed.PasskeyPlugins);
             Assert.Equal(
                 new DateTimeOffset(2026, 12, 16, 12, 30, 15, TimeSpan.Zero),
                 parsed.UpdatedAt);

@@ -227,6 +227,9 @@ func TestDiagnosticsShellStateParseAndStale(t *testing.T) {
 			"hotkeys_registered": 20, "hotkeys_total": 21,
 			"hotkey_failures": []string{"ctrl+alt+win+p could not register"},
 			"wpf_log_path":    wpfLog, "update_log_path": updateLog,
+			"windows_build": "26100", "windows_ubr": 6725,
+			"webauthn_api":    7,
+			"passkey_plugins": []string{"Bitwarden enabled=1"},
 		})
 		writeDiagFile(t, h.cfg.CacheDir, shellStateFileName, string(b))
 	}
@@ -241,6 +244,12 @@ func TestDiagnosticsShellStateParseAndStale(t *testing.T) {
 	}
 	if age, ok := sh["age_secs"].(int64); !ok || age < 0 || age > 10 {
 		t.Fatalf("shell age_secs wrong: %v", sh["age_secs"])
+	}
+	pk := sh["passkey"].(map[string]any)
+	if pk["windows_build"] != "26100" || pk["windows_ubr"] != 6725 ||
+		pk["webauthn_api"] != 7 ||
+		len(pk["plugins"].([]string)) != 1 {
+		t.Fatalf("passkey diagnostics wrong: %v", pk)
 	}
 	if failures := sh["hotkey_failures"].([]string); len(failures) != 1 {
 		t.Fatalf("hotkey failures wrong: %v", failures)

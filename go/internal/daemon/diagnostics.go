@@ -163,6 +163,13 @@ type shellStateFile struct {
 	ExePath       string `json:"exe_path"`
 	WpfLogPath    string `json:"wpf_log_path"`
 	UpdateLogPath string `json:"update_log_path"`
+	// passkey provider diagnostics (oz dec 18 2026):
+	// windows build+ubr, webauthn api, plugin
+	// authenticators registered/enabled. names only.
+	WindowsBuild   string   `json:"windows_build"`
+	WindowsUBR     int      `json:"windows_ubr"`
+	WebAuthnAPI    int      `json:"webauthn_api"`
+	PasskeyPlugins []string `json:"passkey_plugins"`
 }
 
 // readShellStateFile: raw shell heartbeat for diagnostics
@@ -233,6 +240,20 @@ func (rt *runtime) readShellState(now time.Time) (
 	// native crash leaves one of these and no log line
 	// beyond the CrashHook fault line.
 	shell["crash_dumps"] = crashDumpNames(sf.WpfLogPath)
+	plugins := sf.PasskeyPlugins
+	if plugins == nil {
+		plugins = []string{}
+	}
+	shell["passkey"] = map[string]any{
+		"windows_build": sf.WindowsBuild,
+		"windows_ubr":   sf.WindowsUBR,
+		"webauthn_api":  sf.WebAuthnAPI,
+		"plugins":       plugins,
+		// plugin passkey managers need 26100.6725+ (24h2)
+		// or 26200.6725+ (25h2); below that bitwarden can
+		// never appear in the picker, attachment or not.
+		"plugin_min_ubr": 6725,
+	}
 	if updated, err := time.Parse(time.RFC3339, sf.UpdatedAt); err == nil {
 		age := int64(now.Sub(updated).Seconds())
 		if age < 0 {

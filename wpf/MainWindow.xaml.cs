@@ -1716,6 +1716,12 @@ namespace LaplayaWpf
                     WpfLogPath = _services.Log.FilePath,
                     UpdateLogPath = _services.Update.UpdateLogPath,
                 };
+                var pk = LaplayaWpf.Services.PasskeyDiagnostics
+                    .Snapshot();
+                state.WindowsBuild = pk.build;
+                state.WindowsUbr = pk.ubr;
+                state.WebAuthnApi = pk.api;
+                state.PasskeyPlugins = pk.plugins;
                 if (synchronous)
                 {
                     try

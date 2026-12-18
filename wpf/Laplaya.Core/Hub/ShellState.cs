@@ -48,6 +48,20 @@ namespace Laplaya.Core
         public string ExePath { get; set; } = "";
         public string WpfLogPath { get; set; } = "";
         public string UpdateLogPath { get; set; } = "";
+        // passkey provider diagnostics (oz dec 18 2026
+        // 13:16 cst: bitwarden still absent from picker on
+        // build 201 attachment-any, windows 26100). the
+        // picker question is unanswerable remotely without:
+        // windows build+ubr (plugin providers need
+        // 26100.6725+ / 26200.6725+), webauthn api version,
+        // and which plugin authenticators windows has
+        // registered/enabled (HKLM\SOFTWARE\Microsoft\FIDO).
+        // names+enabled only, never credential material.
+        public string WindowsBuild { get; set; } = "";
+        public int WindowsUbr { get; set; }
+        public int WebAuthnApi { get; set; }
+        public List<string> PasskeyPlugins { get; set; } =
+            new List<string>();
 
         // daemon timestamps are rfc3339 utc with millis; match
         // so one parser serves every surface.
@@ -59,6 +73,8 @@ namespace Laplaya.Core
         {
             var failures = new JsonArray();
             foreach (var f in HotkeyFailures) failures.Add(f);
+            var plugins = new JsonArray();
+            foreach (var f in PasskeyPlugins) plugins.Add(f);
             var obj = new JsonObject
             {
                 ["version"] = Version,
@@ -74,6 +90,10 @@ namespace Laplaya.Core
                 ["exe_path"] = ExePath,
                 ["wpf_log_path"] = WpfLogPath,
                 ["update_log_path"] = UpdateLogPath,
+                ["windows_build"] = WindowsBuild,
+                ["windows_ubr"] = WindowsUbr,
+                ["webauthn_api"] = WebAuthnApi,
+                ["passkey_plugins"] = plugins,
             };
             // relaxed escaping: the default encoder writes
             // version "0.1.0\u002Bbuild.77" -- valid json, but
@@ -125,11 +145,18 @@ namespace Laplaya.Core
                     ExePath = S("exe_path"),
                     WpfLogPath = S("wpf_log_path"),
                     UpdateLogPath = S("update_log_path"),
+                    WindowsBuild = S("windows_build"),
+                    WindowsUbr = I("windows_ubr"),
+                    WebAuthnApi = I("webauthn_api"),
                 };
                 if (node["hotkey_failures"] is JsonArray arr)
                     foreach (var item in arr)
                         if (item != null)
                             state.HotkeyFailures.Add(item.ToString());
+                if (node["passkey_plugins"] is JsonArray parr)
+                    foreach (var item in parr)
+                        if (item != null)
+                            state.PasskeyPlugins.Add(item.ToString());
                 return state;
             }
             catch { return null; }

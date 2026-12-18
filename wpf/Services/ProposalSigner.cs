@@ -193,6 +193,12 @@ namespace LaplayaWpf.Services
         private static extern uint
             WebAuthNGetApiVersionNumber();
 
+        // for shell-heartbeat passkey diagnostics: which
+        // webauthn api the os actually offers (plugin
+        // providers ride the newer apis).
+        public static uint ApiVersion() =>
+            WebAuthNGetApiVersionNumber();
+
         [DllImport("webauthn.dll", CharSet = CharSet.Unicode)]
         private static extern int
             WebAuthNAuthenticatorGetAssertion(
@@ -346,7 +352,12 @@ namespace LaplayaWpf.Services
                         "passkey assertion failed (" + name +
                         " 0x" + hr.ToString("x8") + ") — is a " +
                         "hello/passkey credential enrolled for " +
-                        rpId + " on this machine?");
+                        rpId + " on this machine? a plugin " +
+                        "provider (bitwarden) only appears for " +
+                        "assertion once a credential for this " +
+                        "rp is enrolled into it and it is " +
+                        "enabled in settings > accounts > " +
+                        "passkeys > advanced options");
                 }
                 try
                 {
