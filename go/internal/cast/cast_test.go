@@ -524,3 +524,24 @@ func TestSendTrackMediaAssistantMissing(t *testing.T) {
 		t.Fatalf("doomed launch fired: %v", fake.requests)
 	}
 }
+
+func TestStalePersistedIPRediscovers(t *testing.T) {
+	_, srv := newFakeRoku(t)
+	svc := NewService(Config{
+		Enabled: true, IP: "127.0.0.1:1",
+	})
+	svc.discover = func(time.Duration) ([]Device, error) {
+		return nil, nil
+	}
+	svc.scan = func() []Device {
+		return []Device{{Base: srv.URL,
+			USN: "TESTSERIAL"}}
+	}
+	res := svc.Remote("ok")
+	if !res.OK {
+		t.Fatalf("rediscovery: %+v", res)
+	}
+	if res.PairedIP != "127.0.0.1" {
+		t.Fatalf("paired ip not updated: %+v", res)
+	}
+}

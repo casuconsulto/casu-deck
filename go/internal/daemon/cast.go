@@ -74,7 +74,9 @@ func castConfigOf(cfg *config.Config) cast.Config {
 		Enabled:          cfg.CastEnabledEffective(),
 		Device:           cfg.CastDevice,
 		IP:               cfg.CastIP,
-		MediaAssistantID: cfg.CastMediaAssistantIDEffective(),
+		// raw, not effective: "" = no explicit override,
+		// so cast-send can name media-assistant-missing
+		MediaAssistantID: cfg.CastMediaAssistantID,
 	}
 }
 

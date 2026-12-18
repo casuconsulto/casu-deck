@@ -76,9 +76,9 @@ type Service struct {
 }
 
 func NewService(cfg Config) *Service {
-	if cfg.MediaAssistantID == "" {
-		cfg.MediaAssistantID = DefaultMediaAssistantID
-	}
+	// MediaAssistantID stays "" unless explicitly
+	// configured (dev sideload): defaulting it made
+	// "not installed" undetectable (oz dec 18)
 	return &Service{
 		cfg: cfg,
 		state: State{Enabled: cfg.Enabled,
@@ -93,9 +93,6 @@ func NewService(cfg Config) *Service {
 func (s *Service) Configure(cfg Config) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if cfg.MediaAssistantID == "" {
-		cfg.MediaAssistantID = DefaultMediaAssistantID
-	}
 	if cfg.IP != s.cfg.IP || cfg.Device != s.cfg.Device {
 		s.client, s.apps = nil, nil
 	}
@@ -153,9 +150,22 @@ func (s *Service) connectLocked() (*Client, error) {
 	}
 	client := NewClient(dev.Base)
 	info, err := client.DeviceInfo()
+	if err != nil && strings.TrimSpace(s.cfg.IP) != "" {
+		// persisted ip went stale (dhcp moved the tv,
+		// oz dec 18: .116:8060 unreachable): the saved
+		// address must not bypass rediscovery forever.
+		// re-run the ladder; success persists the new
+		// ip via Result.PairedIP.
+		if found, ferr := s.findDeviceLocked(false); ferr == nil {
+			dev = found
+			client = NewClient(dev.Base)
+			info, err = client.DeviceInfo()
+		}
+	}
 	if err != nil {
 		return nil, fmt.Errorf(
-			"tv at %s did not answer ecp (%v). check: "+
+			"tv at %s did not answer ecp (%v) and "+
+				"rediscovery found no roku. check: "+
 				"tv on, same network; if it was asleep, "+
 				"%s makes wake-by-ecp reliable",
 			dev.Base, err, FastTVStartPath)
