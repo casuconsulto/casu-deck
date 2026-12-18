@@ -56,7 +56,7 @@ namespace LaplayaWpf.Windows
             };
             foreach (var anchor in AnchorMath.All)
                 AnchorCombo.Items.Add(anchor);
-            Loaded += async (_, _) => await Guard(LoadAsync);
+            Loaded += async (_, _) => await Guard(() => LoadAsync());
         }
 
         private async Task LoadAsync()

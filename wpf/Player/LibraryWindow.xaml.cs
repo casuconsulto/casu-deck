@@ -72,7 +72,7 @@ namespace LaplayaWpf.Windows
             Loaded += async (_, _) =>
             {
                 FilterBox.Focus();
-                await Guard(LoadAsync);
+                await Guard(() => LoadAsync());
             };
         }
 
