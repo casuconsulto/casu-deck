@@ -74,7 +74,7 @@ namespace Laplaya.Core.Tests
             var mid = ToastDrag.SwipeOpacity(95, 380);
             Assert.InRange(mid, 0.7, 0.85);
             Assert.Equal(0.15,
-                ToastDrag.SwipeOpacity(1000, 380));
+                ToastDrag.SwipeOpacity(1000, 380), 10);
             Assert.Equal(
                 ToastDrag.SwipeOpacity(120, 380),
                 ToastDrag.SwipeOpacity(-120, 380));
