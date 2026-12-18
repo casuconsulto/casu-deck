@@ -89,10 +89,11 @@ namespace Laplaya.Wpf.Tests
 
                     // window focused, no text field:
                     // arrow + enter are d-pad/ok
-                    // (win.Focus alone leaves keyboard
-                    // focus in the type box)
-                    Keyboard.ClearFocus();
-                    win.Focus();
+                    // (win.Focus restores the type box
+                    // via focus scope; focus a button,
+                    // like clicking the remote)
+                    Descendants<Button>(win).First()
+                        .Focus();
                     foreach (var (key, want) in new[]
                     {
                         (Key.Up, "up"),
