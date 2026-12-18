@@ -138,3 +138,40 @@ func TestPhoneApprovalConfig(t *testing.T) {
 			cfg, cfg.Warnings)
 	}
 }
+
+func TestCastConfig(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("LAPLAYA_DIR", dir)
+	// defaults: enabled, discovery (no ip/device),
+	// media assistant channel-store id. zero-value
+	// Config literal behaves the same.
+	cfg := Load()
+	if !cfg.CastEnabledEffective() || cfg.CastIP != "" ||
+		cfg.CastDevice != "" ||
+		cfg.CastMediaAssistantIDEffective() != "782875" {
+		t.Fatalf("cast defaults: %+v", cfg)
+	}
+	if !(&Config{}).CastEnabledEffective() {
+		t.Fatal("zero-value config must default cast on")
+	}
+	ini := "[cast]\nenabled=false\ndevice=TESTSERIAL\n" +
+		"ip=192.168.1.50\nmedia_assistant_id=dev\n"
+	if err := writeTestINI(dir, ini); err != nil {
+		t.Fatal(err)
+	}
+	cfg = Load()
+	if cfg.CastEnabledEffective() ||
+		cfg.CastDevice != "TESTSERIAL" ||
+		cfg.CastIP != "192.168.1.50" ||
+		cfg.CastMediaAssistantIDEffective() != "dev" {
+		t.Fatalf("cast ini: %+v", cfg)
+	}
+	// env wins over ini
+	t.Setenv("LAPLAYA_CAST_ENABLED", "true")
+	t.Setenv("LAPLAYA_CAST_IP", "10.0.0.9")
+	cfg = Load()
+	if !cfg.CastEnabledEffective() ||
+		cfg.CastIP != "10.0.0.9" {
+		t.Fatalf("cast env overlay: %+v", cfg)
+	}
+}

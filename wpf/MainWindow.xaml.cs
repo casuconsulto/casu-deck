@@ -279,6 +279,8 @@ namespace LaplayaWpf
                 case "irc": ToggleIrc(); break;
                 case "eq": ShowEq(); break;
                 case "viz": ShowVisualizer("panel"); break;
+                case "cast-youtube": ShowCast("youtube"); break;
+                case "cast-remote": ShowCast("remote"); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
                 case "toggle": ToggleBar(); break;
                 default:
@@ -448,6 +450,24 @@ namespace LaplayaWpf
                             .PrevTooltip(s.Mode);
                     NextBtn.IsEnabled = !(s.Station?.Switching ?? false);
                     PrevBtn.IsEnabled = NextBtn.IsEnabled;
+                    // la.cast chip: shown once a cast
+                    // command has reached a tv (or failed
+                    // trying); label text is the state.
+                    CastChip.Visibility = s.CastKnown
+                        ? Visibility.Visible
+                        : Visibility.Collapsed;
+                    if (s.CastKnown)
+                    {
+                        CastChip.Content = "tv: " +
+                            (s.CastLabel == ""
+                                ? "idle" : s.CastLabel);
+                        CastChip.ToolTip =
+                            (s.CastDevice == ""
+                                ? "tv" : s.CastDevice) +
+                            " -- " + (s.CastError != ""
+                                ? s.CastError : s.CastLast) +
+                            " (click for the remote)";
+                    }
                 }
             }
             finally { _suppressVolumeEvents = false; }
@@ -626,6 +646,22 @@ namespace LaplayaWpf
                     break;
                 case "screenshots-retry":
                     RetryScreenshots();
+                    break;
+                case "cast-youtube": ShowCast("youtube"); break;
+                case "cast-launch": ShowCast("launch"); break;
+                case "cast-remote": ShowCast("remote"); break;
+                case "cast-input": ShowCast("input"); break;
+                case "cast-volume-up":
+                    await SendVerbAsync("cast-volume-up");
+                    break;
+                case "cast-volume-down":
+                    await SendVerbAsync("cast-volume-down");
+                    break;
+                case "cast-mute":
+                    await SendVerbAsync("cast-mute");
+                    break;
+                case "cast-power":
+                    await SendVerbAsync("cast-power");
                     break;
                 case "kill": await KillPlayerAsync(); break;
             }

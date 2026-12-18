@@ -73,11 +73,11 @@ type Config struct {
 	// auto-yes:<default_veto_secs>, default ask).
 	// bus_idle_secs: desktop presence idle threshold
 	// (default 300; presence stale 180s bus-side).
-	ApprovalBusURL          string
+	ApprovalBusURL string
 	// approval history (docs/approval-history.md): api
 	// ledger sync url; empty disables sync, local audit
 	// history still shows.
-	ApprovalHistoryURL string
+	ApprovalHistoryURL      string
 	ApprovalBusIdleSecs     int
 	ApprovalSurfacePolicies map[string]string
 	// ApprovalPolicies: raw policy.<name> values, name and
@@ -151,6 +151,21 @@ type Config struct {
 	ShellWatchdog          bool
 	ShellWatchdogSet       bool
 	ShellWatchdogStaleSecs int
+	// Cast (la.cast, docs/la-cast.md slice 1): [cast]
+	// enabled / device / ip / media_assistant_id, env
+	// LAPLAYA_CAST_* wins. enabled defaults true (zero
+	// value = default, hence the Set flag): cast only
+	// ever acts on an explicit command, discovery runs
+	// on demand, never at boot. device is the persisted
+	// ssdp usn/serial pick among several tvs; ip is the
+	// manual override that bypasses discovery entirely.
+	// media_assistant_id is slice 2's launch target,
+	// carried now so the ini shape is stable.
+	CastEnabled          bool
+	CastEnabledSet       bool
+	CastDevice           string
+	CastIP               string
+	CastMediaAssistantID string
 	// Warnings: invalid values that fell back to defaults;
 	// daemon logs them at startup (honest, never silent).
 	Warnings []string
@@ -275,6 +290,24 @@ func (c *Config) ShellWatchdogEffective() bool {
 		return c.ShellWatchdog
 	}
 	return true
+}
+
+// CastEnabledEffective: default true; only an explicit
+// [cast] enabled=false (ini/env) turns la.cast off.
+func (c *Config) CastEnabledEffective() bool {
+	if c.CastEnabledSet {
+		return c.CastEnabled
+	}
+	return true
+}
+
+// CastMediaAssistantIDEffective: channel-store default,
+// "dev" when sideloaded; empty ini value = default.
+func (c *Config) CastMediaAssistantIDEffective() string {
+	if id := strings.TrimSpace(c.CastMediaAssistantID); id != "" {
+		return id
+	}
+	return "782875"
 }
 
 func (c *Config) ShellWatchdogStaleEffective() int {
@@ -598,6 +631,8 @@ func Load() *Config {
 		"holder_process_split", false)
 	shellWatchdog, shellWatchdogSet := knobBool(
 		"LAPLAYA_SHELL_WATCHDOG", "hub", "shell_watchdog", true)
+	castEnabled, castEnabledSet := knobBool(
+		"LAPLAYA_CAST_ENABLED", "cast", "enabled", true)
 	presentationDefault := strings.ToLower(strings.TrimSpace(
 		getSec("LAPLAYA_APPROVAL_PRESENTATION_DEFAULT",
 			"approval", "presentation_default", "toast")))
@@ -680,6 +715,15 @@ func Load() *Config {
 		ShellWatchdogStaleSecs: knobInt(
 			"LAPLAYA_SHELL_WATCHDOG_STALE_SECS", "hub",
 			"shell_watchdog_stale_secs", 75, 30, 3600),
+		CastEnabled:    castEnabled,
+		CastEnabledSet: castEnabledSet,
+		CastDevice: getSec("LAPLAYA_CAST_DEVICE",
+			"cast", "device", ""),
+		CastIP: getSec("LAPLAYA_CAST_IP",
+			"cast", "ip", ""),
+		CastMediaAssistantID: getSec(
+			"LAPLAYA_CAST_MEDIA_ASSISTANT_ID",
+			"cast", "media_assistant_id", ""),
 		Warnings: warnings,
 		ini:      ini,
 	}

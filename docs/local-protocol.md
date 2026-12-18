@@ -50,6 +50,23 @@ request: `{"cmd": "<verb>", "args": { ... }}`
 | view-action | `{"view_id": s, "button": s, "answers": {...}, "via": s}` | report a button/field submit on an agent-presented view; posts result kind `view` to the api, view stays up |
 | diagnostics | `{"log_lines": n, "audit_limit": n, "errors_only": bool}` optional | response: `{ok, diagnostics}` casu-deck-diagnostics/v1 payload (below); local only, mcp uses `__diagnostics`, remote refused |
 | shutdown | {reason} | daemon exits cleanly, reason logged with uptime |
+| cast-youtube | `{"url": s}` (url or bare 11-char id) | la.cast slice 1 (docs/la-cast.md): play youtube on the roku tv. async; outcome in status.cast/message |
+| cast-launch | `{"name": s}` | launch roku channel by name (query/apps resolve, close matches on unknown). async |
+| cast-remote | `{"key": s}` | tv remote key: up/down/left/right/ok/back/home/play/fwd/rev/replay/info/volume-up/volume-down/mute/power/input/hdmi1-4/tuner/av. async |
+| cast-text | `{"text": s}` | type into a tv keyboard (Lit_ keypresses). async |
+| cast-volume-up / cast-volume-down / cast-mute / cast-power | | tv volume/mute/power. async |
+| cast-input | `{"input": "hdmi1\|hdmi2\|hdmi3\|hdmi4\|tuner\|av"}` optional | switch tv input; absent = input menu. async |
+| cast-status / cast-apps | | read tv truth (device-info/active-app/media-player) / installed channels. async refresh; response carries last known status.cast |
+
+la.cast verbs are async (discovery can take the ssdp window;
+no network on the daemon main loop): the response is
+`{ok, accepted, cast: <last known readout>}` and the outcome
+lands in `status.cast` + `message`. local/palette executes
+directly; mcp-origin cast verbs are approval-carded by
+default (classes cast.launch/cast.control/cast, default ask;
+`[approval] policy.cast=always` ungates, `mode=auto` does
+not). cast-status/cast-apps are mcp read-only. config:
+`[cast] enabled/device/ip/media_assistant_id`.
 
 ## analysis (oz dec 15 2026)
 

@@ -4,7 +4,10 @@ status: spec, 2026-12-18. oz asked whether casu-deck could cast
 to his tv, clarified the center of it — direct mode, send a url
 for one of the songs — then added: la.cast should also be able
 to control YouTube etc if possible. this file is the contract.
-no implementation until oz says go; slices and acceptance below.
+slice 1 built 2026-12-18 on oz's go (ecp client + discovery +
+remote + YouTube launch + palette/window/bar chip; agent lane
+carded by default, oz palette direct; fake-roku tests, device
+proof owed on oz's onn tv). slices 2-4 remain spec.
 
 ## provenance
 

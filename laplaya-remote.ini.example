@@ -175,7 +175,10 @@
 ;   (hub.update, hub.reload, hub.lifecycle, hub,
 ;   player.transport, player.playback, player.queue,
 ;   player.playlist, player.library, player.audio,
-;   player.read, player). exact beats class beats legacy.
+;   player.read, player, cast.launch, cast.control,
+;   cast.read, cast). exact beats class beats legacy.
+;   agent cast is carded by default; policy.cast=always
+;   ungates it (mode=auto does not).
 ;   ask: queue entry, expiry denies. veto: entry with a
 ;   countdown, silence auto-approves at lapse, no vetoes.
 ;   always: no entry, executes, audited. invalid values
@@ -488,6 +491,36 @@
 ;                         ; screenshots-retry unparks
 ; debounce_ms=800         ; file-size-stable window
 
+[cast]
+; la.cast (docs/la-cast.md): roku tv control over ecp
+; (lan http :8060, ssdp discovery). slice 1: youtube
+; launch, channel launch by name, remote keys, volume/
+; mute/power/input. track casting is slice 2. tv side,
+; once: settings > system > advanced system settings >
+; control by mobile apps > network access = enabled
+; (permissive also works). agent-initiated casting is
+; approval-carded by default ([approval]
+; [approval] policy.cast = always ungates; oz palette
+; is direct).
+; enabled=true        ; master switch. cast only acts
+;                       ; on an explicit command;
+;                       ; discovery runs on demand,
+;                       ; never at boot.
+;                       ; env LAPLAYA_CAST_ENABLED
+; device=             ; persisted tv pick among
+;                       ; several rokus: ssdp usn or
+;                       ; serial. empty = the only
+;                       ; tv found; several found +
+;                       ; empty = named error listing
+;                       ; them. env LAPLAYA_CAST_DEVICE
+; ip=                 ; manual tv ip/host/url; set =
+;                       ; discovery bypassed entirely
+;                       ; (client isolation, weird
+;                       ; networks). env LAPLAYA_CAST_IP
+; media_assistant_id=782875 ; slice 2 track-casting
+;                       ; channel id; "dev" if
+;                       ; sideloaded.
+;                       ; env LAPLAYA_CAST_MEDIA_ASSISTANT_ID
 [windows]
 ; (written) per-window always-on-top pins, default pinned:
 ; topmost.bar=1

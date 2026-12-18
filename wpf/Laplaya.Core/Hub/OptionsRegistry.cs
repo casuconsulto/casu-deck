@@ -793,6 +793,29 @@ namespace Laplaya.Core.Hub
                 "file-stable debounce (ms)", "screenshots",
                 "800", DR, "file-size-stable window",
                 0, 60000),
+
+            // ---- la.cast ([cast], docs/la-cast.md) ----
+            B("cast", "enabled", "la.cast enabled",
+                "cast", true, DR,
+                "roku tv control over ecp; cast only " +
+                "acts on an explicit command, discovery " +
+                "on demand. env LAPLAYA_CAST_ENABLED"),
+            T("cast", "device", "tv device (usn/serial)",
+                "cast", "", DR,
+                "persisted pick among several rokus; " +
+                "empty = the only tv found. " +
+                "env LAPLAYA_CAST_DEVICE"),
+            T("cast", "ip", "tv ip (manual override)",
+                "cast", "", DR,
+                "set = discovery bypassed entirely " +
+                "(client isolation, weird networks). " +
+                "env LAPLAYA_CAST_IP"),
+            T("cast", "media_assistant_id",
+                "media assistant channel id", "cast",
+                "782875", DR,
+                "slice 2 track-casting channel; " +
+                "\"dev\" if sideloaded. " +
+                "env LAPLAYA_CAST_MEDIA_ASSISTANT_ID"),
         };
 
         // written/state/secret-managed keys that are NOT

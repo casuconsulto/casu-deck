@@ -201,10 +201,10 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 		return rt.applyExec(c)
 	}
 	switch {
-	case readOnlyCmds[c.Cmd]:
+	case readOnlyCmds[c.Cmd] || castReadOnlyCmds[c.Cmd]:
 		return rt.executeMCP(c, approvalPolicy{Kind: policyAlways,
 			Class: approvalClass(c.Cmd), Source: "read-only"})
-	case !playbackCmds[c.Cmd]:
+	case !playbackCmds[c.Cmd] && !castCmds[c.Cmd]:
 		return false, rt.refuseMCP(c, "command not available via mcp: "+c.Cmd)
 	default:
 		return rt.gateApproval(c)
@@ -519,6 +519,9 @@ func (rt *runtime) describeCmd(c Cmd, a map[string]any) string {
 		}
 		return desc
 	default:
+		if desc, ok := describeCastCmd(c, a); ok {
+			return desc
+		}
 		return "run " + c.Cmd
 	}
 }

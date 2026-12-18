@@ -83,6 +83,17 @@ namespace Laplaya.Core
         // label/current/next), null until first poll.
         public string Mode { get; set; } = "";
         public Player.StationSnapshot? Station { get; set; }
+        // la.cast readout (docs/la-cast.md): tv name +
+        // label (idle/youtube/<channel>/paused/
+        // unreachable), last outcome. bar chip renders
+        // the label text, never color alone. older
+        // daemons: defaults (disabled-looking, hidden).
+        public bool CastEnabled { get; set; }
+        public bool CastKnown { get; set; }
+        public string CastDevice { get; set; } = "";
+        public string CastLabel { get; set; } = "";
+        public string CastLast { get; set; } = "";
+        public string CastError { get; set; } = "";
         public string Message { get; set; } = "";
         // monotonic daemon counters (dec 14 flicker audit):
         // status_seq per write, queue_version per queue change.
@@ -250,6 +261,16 @@ namespace Laplaya.Core
                             GetString(nxt, "artist"));
                     }
                     s.Station = station;
+                }
+                if (r.TryGetProperty("cast", out var cast) &&
+                    cast.ValueKind == JsonValueKind.Object)
+                {
+                    s.CastEnabled = GetBool(cast, "enabled");
+                    s.CastKnown = GetBool(cast, "known");
+                    s.CastDevice = GetString(cast, "device");
+                    s.CastLabel = GetString(cast, "label");
+                    s.CastLast = GetString(cast, "last");
+                    s.CastError = GetString(cast, "error");
                 }
                 if (s.Repeat != "all" && s.Repeat != "one") s.Repeat = "off";
                 return s;

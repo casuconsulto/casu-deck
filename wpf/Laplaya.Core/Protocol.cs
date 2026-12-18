@@ -67,6 +67,23 @@ namespace Laplaya.Core
                 ["mode"] = mode == "stream" ? "stream" : "direct",
             };
 
+        // la.cast verbs (docs/la-cast.md slice 1): daemon
+        // executes async, outcome via status.cast/message.
+        public static JsonObject CastYouTubeArgs(string url) =>
+            new JsonObject { ["url"] = url ?? "" };
+
+        public static JsonObject CastLaunchArgs(string name) =>
+            new JsonObject { ["name"] = name ?? "" };
+
+        public static JsonObject CastRemoteArgs(string key) =>
+            new JsonObject { ["key"] = key ?? "" };
+
+        public static JsonObject CastTextArgs(string text) =>
+            new JsonObject { ["text"] = text ?? "" };
+
+        public static JsonObject CastInputArgs(string input) =>
+            new JsonObject { ["input"] = input ?? "" };
+
         public static JsonObject QueueArgs(string trackId, bool next) =>
             new JsonObject { ["track_id"] = trackId ?? "", ["next"] = next };
 

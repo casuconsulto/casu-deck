@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"laplaya/internal/audio"
+	"laplaya/internal/cast"
 	"laplaya/internal/config"
 	"laplaya/internal/eq"
 	"laplaya/internal/holder"
@@ -337,6 +338,9 @@ type state struct {
 	stationSending  bool
 	stationPolledAt time.Time
 	stationAudio    bool // radio.mp3 deck is the local sound
+	// castState: last la.cast outcome readout (cast.go);
+	// zero Label = no cast command yet this boot.
+	castState cast.State
 	// restoreBootSync: first station advertisement after a
 	// snapshot restore must not rebuild the exact restored
 	// queue/index (oz dec 17 14:04 restart rebuilt queue +
@@ -496,9 +500,13 @@ func statusSnapshot(cfg *config.Config, st *state) map[string]any {
 			"url":       cfg.ApprovalBusURLEffective(),
 		},
 		"hub_actions": hubActionsSnapshot(st),
-		"views":       viewsSnapshot(st),
-		"audit_tail":  auditSnapshot(st, 20),
-		"updated_at":  time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+		// la.cast readout (cast.go): tv name + label
+		// (idle/youtube/<channel>/paused/unreachable),
+		// last outcome/error. bar chip renders label.
+		"cast":       castSnapshot(cfg, st),
+		"views":      viewsSnapshot(st),
+		"audit_tail": auditSnapshot(st, 20),
+		"updated_at": time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
 	}
 	if st.holderConfigHash != "" {
 		// holder/brain readout (holder.go), present only
@@ -663,6 +671,8 @@ type event struct {
 	title      string
 	ids        []string       // playlist track ids
 	bus        map[string]any // card bus event (bus.go)
+	castCmd    string         // la.cast verb (cast.go)
+	castRes    *cast.Result   // la.cast outcome
 	station    map[string]any // radio.json advertisement (station.go)
 	shuffle    bool
 	play       bool
@@ -714,6 +724,9 @@ type runtime struct {
 	// without a server; station.go).
 	stationPoster  func(body map[string]any) (int, map[string]any, error)
 	stationFetcher func() (int, map[string]any, error)
+	// castSvc: la.cast service (cast.go), lazy on first
+	// cast verb so boot never touches the lan for it.
+	castSvc *cast.Service
 }
 
 func (rt *runtime) publishSnap() {
@@ -1260,6 +1273,8 @@ func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *ti
 func (rt *runtime) handleEvent(ev event) {
 	cfg, st := rt.cfg, rt.st
 	switch ev.kind {
+	case "cast":
+		rt.handleCastEvent(ev)
 	case "bus":
 		rt.handleBusEvent(ev.bus)
 	case "bus-state":
@@ -1538,6 +1553,11 @@ func (rt *runtime) applyExec(c Cmd) (bool, map[string]any) {
 		writeStatus(cfg, st)
 		return false, resp
 	}
+	if isCastCmd(c.Cmd) {
+		// la.cast (cast.go): async, outcome via cast
+		// event -> status.cast + message.
+		return false, rt.applyCast(c, a)
+	}
 	switch c.Cmd {
 	case "station-mode":
 		mode, _ := a["mode"].(string)
@@ -1669,6 +1689,15 @@ func (rt *runtime) applyExec(c Cmd) (bool, map[string]any) {
 		cfg.ApprovalPolicies = fresh.ApprovalPolicies
 		cfg.RestoreState, cfg.RestoreStateSet =
 			fresh.RestoreState, fresh.RestoreStateSet
+		cfg.CastEnabled, cfg.CastEnabledSet =
+			fresh.CastEnabled, fresh.CastEnabledSet
+		cfg.CastDevice, cfg.CastIP =
+			fresh.CastDevice, fresh.CastIP
+		cfg.CastMediaAssistantID =
+			fresh.CastMediaAssistantID
+		if rt.castSvc != nil {
+			rt.castSvc.Configure(castConfigOf(cfg))
+		}
 		if fresh.Token != "" && fresh.Token != cfg.Token {
 			cfg.Token = fresh.Token
 			st.authState = ""

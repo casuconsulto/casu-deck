@@ -1,0 +1,86 @@
+using System.Linq;
+using Laplaya.Core;
+using Laplaya.Core.Hub;
+using Xunit;
+
+namespace Laplaya.Core.Tests
+{
+    // la.cast slice 1 surfaces: palette entries, protocol
+    // args, status.cast parse, options rows.
+    public class CastTests
+    {
+        [Fact]
+        public void PaletteFindsCastCommands()
+        {
+            var registry = CommandRegistry.Default();
+            Assert.Equal("cast.youtube",
+                registry.Search("youtube tv")[0].Command.Id);
+            Assert.Contains(registry.Commands,
+                c => c.Id == "cast.remote" &&
+                     c.Module == "cast");
+            Assert.Contains(registry.Commands,
+                c => c.Id == "cast.volume-up");
+            // bindable in settings with zero settings code
+            var rows = registry.BindableDefs();
+            Assert.Contains(rows,
+                r => r.Slug == "cast.youtube");
+        }
+
+        [Fact]
+        public void ProtocolArgsShape()
+        {
+            Assert.Equal(
+                "{\"cmd\":\"cast-youtube\",\"args\":" +
+                "{\"url\":\"https://youtu.be/x\"}}",
+                Protocol.BuildRequest("cast-youtube",
+                    Protocol.CastYouTubeArgs(
+                        "https://youtu.be/x")));
+            Assert.Equal("hdmi2",
+                Protocol.CastInputArgs("hdmi2")["input"]!
+                    .GetValue<string>());
+            Assert.Equal("ok",
+                Protocol.CastRemoteArgs("ok")["key"]!
+                    .GetValue<string>());
+        }
+
+        [Fact]
+        public void StatusParsesCastReadout()
+        {
+            var s = StatusSnapshot.Parse(
+                "{\"ok\":true,\"cast\":{\"enabled\":true," +
+                "\"known\":true,\"device\":\"living room tv\"," +
+                "\"label\":\"youtube\",\"last\":\"cast: " +
+                "youtube x\",\"error\":\"\"}}");
+            Assert.NotNull(s);
+            Assert.True(s!.CastEnabled);
+            Assert.True(s.CastKnown);
+            Assert.Equal("living room tv", s.CastDevice);
+            Assert.Equal("youtube", s.CastLabel);
+            // older daemon without cast: hidden defaults
+            var old = StatusSnapshot.Parse("{\"ok\":true}");
+            Assert.False(old!.CastKnown);
+            Assert.Equal("", old.CastLabel);
+        }
+
+        [Fact]
+        public void OptionsRowsCoverCastSection()
+        {
+            foreach (var key in new[]
+            {
+                "enabled", "device", "ip",
+                "media_assistant_id",
+            })
+            {
+                var def = OptionsRegistry.Find("cast", key);
+                Assert.NotNull(def);
+                Assert.Equal("cast", def!.Group);
+            }
+            Assert.Equal("true",
+                OptionsRegistry.Find("cast", "enabled")!
+                    .Default);
+            Assert.Equal("782875",
+                OptionsRegistry.Find("cast",
+                    "media_assistant_id")!.Default);
+        }
+    }
+}
