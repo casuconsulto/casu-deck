@@ -1449,6 +1449,12 @@ namespace LaplayaWpf
 
         // hub command palette: registry view, dispatch goes
         // through the same path as a keybind (oz dec 15 2026)
+        public void ShowPalette()
+        {
+            if (_palette == null) TogglePalette();
+            else _palette.FocusQuery();
+        }
+
         public void TogglePalette()
         {
             if (_palette != null)
@@ -1460,7 +1466,17 @@ namespace LaplayaWpf
             _palette = new PaletteWindow(
                 Registry, _binds,
                 action => _ = Guard(
-                    () => DispatchActionAsync(action)));
+                    () => DispatchActionAsync(action)),
+                applyBind: async (slug, value) =>
+                {
+                    await _services.Ini.SetManyAsync(new[]
+                        { ("keybinds", slug, value) });
+                    var result = await RebindHotkeysAsync();
+                    return (result, _binds);
+                },
+                suspendHotkeys: SuspendHotkeys,
+                resumeHotkeys: ResumeHotkeysAsync,
+                doubleTapMs: _services.Config.DoubleTapMs);
             Windows.WindowPin.Attach(_palette,
                 _services.Ini, "palette",
                 reserveSpace: true);

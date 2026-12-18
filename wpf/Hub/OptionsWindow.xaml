@@ -298,11 +298,16 @@
                                 Click="ApplyUpdateBtn_Click" />
                     </WrapPanel>
 
-                    <TextBlock Text="hotkeys" Style="{StaticResource HeadingText}"
+                    <TextBlock Text="keybinds" Style="{StaticResource HeadingText}"
                                Margin="0,18,0,2" />
                     <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
-                               Text="click a bind, then press the actual keys (chord, modifier-only like win+alt, or double-tap like double-alt). esc or click outside cancels; backspace clears the override. saving re-registers live." />
-                    <Grid Margin="0,8,0,0">
+                               Text="keybind editing lives in the command palette now (oz dec 18 2026): every command is listed there, expand one to capture or clear its key. this section keeps only the double-tap window." />
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button Content="open command palette"
+                                Style="{StaticResource PrimaryButton}"
+                                Click="OpenPaletteBtn_Click" />
+                    </WrapPanel>
+                    <Grid Margin="0,10,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="250" />
                             <ColumnDefinition Width="1*" />
@@ -314,12 +319,11 @@
                                  Style="{StaticResource DarkTextBox}"
                                  ToolTip="release to second press, 150-1000; default 350" />
                     </Grid>
-                    <StackPanel x:Name="HotkeysPanel" Margin="0,8,0,0" />
                     <WrapPanel Margin="0,10,0,0">
-                        <Button x:Name="SaveHotkeysBtn" Content="save + apply hotkeys"
-                                Style="{StaticResource PrimaryButton}"
-                                Click="SaveHotkeysBtn_Click" />
-                        <Button x:Name="ResetHotkeysBtn" Content="reset defaults"
+                        <Button Content="save double-tap window"
+                                Style="{StaticResource ChipButton}"
+                                Click="SaveDoubleTapBtn_Click" />
+                        <Button Content="reset all keybinds to defaults"
                                 Margin="8,0,0,0" Style="{StaticResource ChipButton}"
                                 Click="ResetHotkeysBtn_Click" />
                     </WrapPanel>

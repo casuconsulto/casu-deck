@@ -134,7 +134,7 @@
 [keybinds]
 ; key overrides, human format, e.g. next=ctrl+win+kp6.
 ; empty value unbinds. all 37 slugs (registry-derived;
-; options > keybinds captures actual presses):
+; command palette captures actual presses, every command bindable):
 ;   next previous toggle stop shuffle repeat mute
 ;   bar daemon keybinds queue options
 ;   sem-toggle sem-previous sem-next sem-volume-up

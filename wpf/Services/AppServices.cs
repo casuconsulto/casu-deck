@@ -21,6 +21,7 @@ namespace LaplayaWpf.Services
         void ShowEq();
         void ShowLogs();
         void ToggleCheatSheet();
+        void ShowPalette();
         void ShowOptions(bool focusAuth = false,
             bool focusFonts = false,
             bool focusDebug = false);
@@ -29,7 +30,7 @@ namespace LaplayaWpf.Services
         bool AppbarOn { get; }
         Task<string> RebindHotkeysAsync();
         // keybind capture editor (oz dec 16 2026): while the
-        // options window listens for actual key presses, the
+        // palette window listens for actual key presses, the
         // global hotkeys (and double-tap hook) stand down so
         // capturing ctrl+alt+win+c does not fire the palette;
         // resume re-registers from ini

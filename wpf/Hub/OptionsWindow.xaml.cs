@@ -28,26 +28,6 @@ namespace LaplayaWpf.Windows
         private readonly bool _focusDebug;
         private bool _debugLoaded;
         private bool _loading = true;
-        // bind rows are text displays, not textareas (oz
-        // dec 16 2026): click a display to capture actual
-        // key presses; specs live in _hotkeySpecs
-        private readonly Dictionary<string, TextBlock> _hotkeyDisplays =
-            new Dictionary<string, TextBlock>();
-        private readonly Dictionary<string, Border> _hotkeyBorders =
-            new Dictionary<string, Border>();
-        private readonly Dictionary<string, string> _hotkeySpecs =
-            new Dictionary<string, string>();
-
-        // keybind capture (oz dec 16 2026 ~01:29 cst): press
-        // the actual keys instead of typing the spec. while
-        // listening, global hotkeys are suspended (capturing
-        // a bound chord must not fire it) and every key event
-        // is swallowed by this window; esc or click outside
-        // cancels, backspace clears the override.
-        private string? _captureSlug;
-        private KeyCaptureSession? _capture;
-        private string _captureOriginal = "";
-        private DispatcherTimer? _captureTimer;
 
         public OptionsWindow(AppServices services, IAppHost host, bool focusAuth = false, bool focusFonts = false, bool focusDebug = false)
         {
@@ -64,33 +44,7 @@ namespace LaplayaWpf.Windows
             };
             PreviewKeyDown += (_, e) =>
             {
-                if (_capture != null)
-                {
-                    FeedCapture(e, isDown: true);
-                    e.Handled = true;
-                    return;
-                }
                 if (e.Key == Key.Escape) { Close(); e.Handled = true; }
-            };
-            PreviewKeyUp += (_, e) =>
-            {
-                if (_capture != null)
-                {
-                    FeedCapture(e, isDown: false);
-                    e.Handled = true;
-                }
-            };
-            PreviewMouseDown += (_, e) =>
-            {
-                // clicking away cancels listening (the click
-                // itself still lands where it was aimed)
-                if (_capture != null &&
-                    !IsCaptureControl(e.OriginalSource as DependencyObject))
-                    CancelCapture();
-            };
-            Closed += (_, _) =>
-            {
-                if (_capture != null) CancelCapture();
             };
             PasscodeBox.KeyDown += async (_, e) =>
             {
@@ -102,7 +56,6 @@ namespace LaplayaWpf.Windows
             };
             foreach (var anchor in AnchorMath.All)
                 AnchorCombo.Items.Add(anchor);
-            BuildHotkeyRows();
             Loaded += async (_, _) => await Guard(LoadAsync);
         }
 
@@ -142,7 +95,7 @@ namespace LaplayaWpf.Windows
                     "rolls back on failure.";
                 ConfigPathText.Text = "config: " + _services.Ini.IniPath;
                 UpdateAuthStatus(cfg);
-                RefreshHotkeyRows(cfg);
+                DoubleTapMsBox.Text = cfg.DoubleTapMs.ToString(CultureInfo.InvariantCulture);
                 BuildBarButtonRows(cfg);
                 BuildFontSelectors(cfg);
                 // debug hidden unless requested (oz dec
@@ -665,288 +618,51 @@ namespace LaplayaWpf.Windows
                 _host.Quit(); // staged updater swaps + relaunches
             });
 
-        // ---- hotkeys ----
+        // ---- keybinds (palette-owned, oz dec 18 2026) ----
 
-        private void BuildHotkeyRows()
-        {
-            foreach (var def in _host.Registry.BindableDefs())
+        private void OpenPaletteBtn_Click(object sender,
+            RoutedEventArgs e) => _host.ShowPalette();
+
+        private async void SaveDoubleTapBtn_Click(object sender,
+            RoutedEventArgs e) => await Guard(async () =>
             {
-                var grid = new Grid { Margin = new Thickness(0, 2, 0, 2) };
-                grid.ColumnDefinitions.Add(new ColumnDefinition
-                    { Width = new GridLength(250) });
-                grid.ColumnDefinitions.Add(new ColumnDefinition
-                    { Width = new GridLength(1, GridUnitType.Star) });
-                var label = new TextBlock
-                {
-                    Text = def.Label + "  [" + def.Slug + "]",
-                    Style = (Style)FindResource("MutedText"),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                };
-                var slug = def.Slug;
-                var display = new TextBlock
-                {
-                    Style = (Style)FindResource("BaseText"),
-                    FontFamily = (FontFamily)FindResource("FontMono"),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                };
-                var border = new Border
-                {
-                    Background = (Brush)FindResource("Panel2"),
-                    BorderBrush = (Brush)FindResource("Line"),
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(8, 5, 8, 5),
-                    Cursor = Cursors.Hand,
-                    Child = display,
-                    ToolTip = (def.Display == ""
-                        ? "unbound by default. "
-                        : "default: " + def.Display + ". ") +
-                        "click, then press the actual keys: chord, " +
-                        "modifier-only (win+alt), or double-tap " +
-                        "(tap alt twice). esc or click outside " +
-                        "cancels, backspace clears the override",
-                };
-                border.MouseLeftButtonDown += (_, e) =>
-                {
-                    if (_captureSlug == slug) CancelCapture();
-                    else StartCapture(slug);
-                    e.Handled = true;
-                };
-                Grid.SetColumn(border, 1);
-                grid.Children.Add(label);
-                grid.Children.Add(border);
-                HotkeysPanel.Children.Add(grid);
-                _hotkeyDisplays[def.Slug] = display;
-                _hotkeyBorders[def.Slug] = border;
-                _hotkeySpecs[def.Slug] = "";
-            }
-        }
-
-        private void SetHotkeySpec(string slug, string spec)
-        {
-            _hotkeySpecs[slug] = spec;
-            if (_hotkeyDisplays.TryGetValue(slug, out var display))
-                display.Text = spec == "" ? "(unbound)" : spec;
-        }
-
-        private void RefreshHotkeyRows(AppConfig cfg)
-        {
-            var registry = _host.Registry;
-            var resolved = registry.ResolveBinds(cfg.KeybindOverrides);
-            foreach (var def in registry.BindableDefs())
-                SetHotkeySpec(def.Slug, "");
-            foreach (var bind in resolved.Binds)
-                SetHotkeySpec(bind.Slug, bind.Display);
-            DoubleTapMsBox.Text = cfg.DoubleTapMs.ToString(
-                CultureInfo.InvariantCulture);
-        }
-
-        // ---- keybind capture ----
-
-        private void StartCapture(string slug)
-        {
-            if (_capture != null) CancelCapture();
-            var display = _hotkeyDisplays[slug];
-            _captureSlug = slug;
-            _captureOriginal = _hotkeySpecs[slug];
-            int windowMs = int.TryParse(DoubleTapMsBox.Text.Trim(),
-                    out var ms)
-                ? ms : DoubleTapDetector.DefaultWindowMs;
-            _capture = new KeyCaptureSession(windowMs);
-            _host.SuspendHotkeys();
-            _hotkeyBorders[slug].BorderBrush =
-                (Brush)FindResource("Accent");
-            display.Text = _capture.Preview;
-            SetStatus("capturing " + slug +
-                ": press a chord, modifier-only combo, or " +
-                "double-tap a key. esc cancels, backspace " +
-                "clears the override. global hotkeys are " +
-                "suspended while listening.");
-            Focus();
-            _captureTimer = new DispatcherTimer
-            {
-                Interval = TimeSpan.FromMilliseconds(30),
-            };
-            _captureTimer.Tick += (_, _) =>
-            {
-                if (_capture == null) return;
-                ApplyCaptureResult(
-                    _capture.Tick(Environment.TickCount64));
-            };
-            _captureTimer.Start();
-        }
-
-        private void FeedCapture(KeyEventArgs e, bool isDown)
-        {
-            if (_capture == null) return;
-            var key = e.Key == Key.System ? e.SystemKey : e.Key;
-            int vk = KeyInterop.VirtualKeyFromKey(key);
-            if (vk == 0) return;
-            ApplyCaptureResult(_capture.Feed(
-                vk, isDown, Environment.TickCount64));
-        }
-
-        private void ApplyCaptureResult(CaptureResult result)
-        {
-            if (_captureSlug == null) return;
-            var slug = _captureSlug;
-            var display = _hotkeyDisplays[slug];
-            switch (result.Outcome)
-            {
-                case CaptureOutcome.Pending:
-                    display.Text = result.Preview;
-                    if (result.Note != "") SetStatus(result.Note);
-                    break;
-                case CaptureOutcome.Rejected:
-                    display.Text = result.Preview;
-                    SetStatus(result.Note);
-                    break;
-                case CaptureOutcome.Cancelled:
-                    EndCapture(restoreOriginal: true);
-                    SetStatus("capture cancelled; " + slug +
-                        " unchanged");
-                    break;
-                case CaptureOutcome.Cleared:
-                    EndCapture(restoreOriginal: false);
-                    SetHotkeySpec(slug, "");
-                    SetStatus(slug + " cleared (blank = " +
-                        "default on save; unbound if it has no " +
-                        "default). save + apply to take effect.");
-                    break;
-                case CaptureOutcome.Captured:
-                    EndCapture(restoreOriginal: false);
-                    SetHotkeySpec(slug, result.Spec);
-                    var notes = new List<string>();
-                    if (result.Note != "") notes.Add(result.Note);
-                    notes.AddRange(CaptureConflicts.Check(
-                        result.Spec, slug, OtherRowSpecs(slug)));
-                    SetStatus(slug + " = " + result.Spec +
-                        (notes.Count > 0
-                            ? "\n" + string.Join("\n", notes)
-                            : "") +
-                        "\nsave + apply to take effect.");
-                    break;
-            }
-        }
-
-        private IEnumerable<(string, string)> OtherRowSpecs(
-            string ownSlug)
-        {
-            foreach (var kv in _hotkeySpecs)
-                if (kv.Key != ownSlug && kv.Value.Trim() != "")
-                    yield return (kv.Key, kv.Value.Trim());
-        }
-
-        private bool IsCaptureControl(DependencyObject? source)
-        {
-            if (_captureSlug == null) return false;
-            var border = _hotkeyBorders[_captureSlug];
-            for (var node = source; node != null;
-                 node = VisualAncestor.ParentOf(node))
-                if (node == border) return true;
-            return false;
-        }
-
-        private void CancelCapture()
-        {
-            if (_capture == null) return;
-            var slug = _captureSlug;
-            EndCapture(restoreOriginal: true);
-            SetStatus("capture cancelled; " + slug + " unchanged");
-        }
-
-        private void EndCapture(bool restoreOriginal)
-        {
-            if (_captureSlug != null)
-            {
-                if (restoreOriginal)
-                    SetHotkeySpec(_captureSlug, _captureOriginal);
-                _hotkeyBorders[_captureSlug].BorderBrush =
-                    (Brush)FindResource("Line");
-            }
-            _capture = null;
-            _captureSlug = null;
-            _captureTimer?.Stop();
-            _captureTimer = null;
-            _ = Guard(async () => await _host.ResumeHotkeysAsync());
-        }
-
-        private async void SaveHotkeysBtn_Click(object sender, RoutedEventArgs e) =>
-            await Guard(SaveHotkeysAsync);
-
-        private async Task SaveHotkeysAsync()
-        {
-            if (_capture != null) CancelCapture();
-            var changes = new List<(string, string, string?)>();
-            var errors = new List<string>();
-            var effective = new List<(string, string)>();
-            foreach (var def in _host.Registry.BindableDefs())
-            {
-                var text = _hotkeySpecs[def.Slug].Trim();
-                var eff = text == "" ? def.Display : text;
-                if (eff != "") effective.Add((def.Slug, eff));
-                if (text == "" ||
-                    string.Equals(text, def.Display, StringComparison.OrdinalIgnoreCase))
-                {
-                    changes.Add(("keybinds", def.Slug, null));
-                    continue;
-                }
-                if (Keybinds.IsNarratorSpec(text))
-                    errors.Add(def.Slug + ": \"" + text +
-                        "\" is ctrl+win+enter (windows narrator), retired");
-                else if (Keybinds.TryParse(text, out _, out _, out var normalized))
-                    changes.Add(("keybinds", def.Slug, normalized));
+                var text = DoubleTapMsBox.Text.Trim();
+                string? value;
+                if (text == "" || text == DoubleTapDetector
+                        .DefaultWindowMs.ToString(
+                            CultureInfo.InvariantCulture))
+                    value = null;
+                else if (int.TryParse(text, out var ms) &&
+                    ms >= DoubleTapDetector.MinWindowMs &&
+                    ms <= DoubleTapDetector.MaxWindowMs)
+                    value = ms.ToString(CultureInfo.InvariantCulture);
                 else
-                    errors.Add(def.Slug + ": cannot parse \"" + text + "\"");
-            }
-            // exact duplicates block save (second registration
-            // would be refused / duplicate double-tap dropped);
-            // chord-vs-double overlap only warns, via rebind
-            foreach (var (slug, spec) in effective)
-                foreach (var note in CaptureConflicts.Check(
-                             spec, slug, effective))
-                    if (CaptureConflicts.IsExactDuplicate(note) &&
-                        !errors.Contains(slug + ": " + note))
-                        errors.Add(slug + ": " + note);
-            var dtText = DoubleTapMsBox.Text.Trim();
-            if (dtText == "" ||
-                dtText == DoubleTapDetector.DefaultWindowMs
-                    .ToString(CultureInfo.InvariantCulture))
-                changes.Add(("keybinds", "double_tap_ms", null));
-            else if (int.TryParse(dtText, out var dtMs) &&
-                dtMs >= DoubleTapDetector.MinWindowMs &&
-                dtMs <= DoubleTapDetector.MaxWindowMs)
-                changes.Add(("keybinds", "double_tap_ms",
-                    dtMs.ToString(CultureInfo.InvariantCulture)));
-            else
-                errors.Add("double_tap_ms: \"" + dtText +
-                    "\" is not " + DoubleTapDetector.MinWindowMs +
-                    "-" + DoubleTapDetector.MaxWindowMs);
-            if (errors.Count > 0)
-            {
-                SetStatus("hotkeys not saved:\n" + string.Join("\n", errors));
-                return;
-            }
-            var cfg = await _services.Ini.SetManyAsync(changes);
-            RefreshHotkeyRows(cfg);
-            var result = await _host.RebindHotkeysAsync();
-            SetStatus("hotkeys saved. " + result);
-        }
+                {
+                    SetStatus("double_tap_ms: \"" + text +
+                        "\" is not " +
+                        DoubleTapDetector.MinWindowMs + "-" +
+                        DoubleTapDetector.MaxWindowMs);
+                    return;
+                }
+                await _services.Ini.SetManyAsync(new[]
+                    { ("keybinds", "double_tap_ms", value) });
+                SetStatus("double-tap window saved. " +
+                    await _host.RebindHotkeysAsync());
+            });
 
-        private async void ResetHotkeysBtn_Click(object sender, RoutedEventArgs e) =>
-            await Guard(async () =>
+        private async void ResetHotkeysBtn_Click(object sender,
+            RoutedEventArgs e) => await Guard(async () =>
             {
                 var changes = new List<(string, string, string?)>();
                 foreach (var def in _host.Registry.BindableDefs())
                     changes.Add(("keybinds", def.Slug, null));
                 changes.Add(("keybinds", "double_tap_ms", null));
                 var cfg = await _services.Ini.SetManyAsync(changes);
-                RefreshHotkeyRows(cfg);
+                DoubleTapMsBox.Text = cfg.DoubleTapMs.ToString(
+                    CultureInfo.InvariantCulture);
                 BuildBarButtonRows(cfg);
-                var result = await _host.RebindHotkeysAsync();
-                SetStatus("hotkeys reset to defaults. " + result);
+                SetStatus("keybinds reset to defaults. " +
+                    await _host.RebindHotkeysAsync());
             });
 
         private void CloseBtn_Click(object sender, RoutedEventArgs e) => Close();
