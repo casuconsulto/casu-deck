@@ -68,6 +68,9 @@ namespace Laplaya.Wpf.Tests
                         (b.ToolTip as string ?? "")
                             .StartsWith("type on the tv"));
                     typeBox.Text = "ozmos";
+                    // focused, as when actually typing:
+                    // unfocused enter is tv ok instead
+                    typeBox.Focus();
                     typeBox.RaiseEvent(new KeyEventArgs(
                         Keyboard.PrimaryDevice,
                         PresentationSource
