@@ -519,7 +519,8 @@
 ;                       ; networks). env LAPLAYA_CAST_IP
 ; layout=             ; opt-in ordered cast popout
 ;                       ; elements csv: pair,omnibox,
-;                       ; channel,remote,volume,inputs.
+;                       ; remote,keyboard,volume,
+;                       ; channel,inputs.
 ;                       ; empty =
 ;                       ; all; pair always first
 ; media_assistant_id=782875 ; slice 2 track-casting

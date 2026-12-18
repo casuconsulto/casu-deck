@@ -107,6 +107,7 @@ var RemoteKeys = map[string]string{
 	"up": "Up", "down": "Down", "left": "Left",
 	"right": "Right", "ok": "Select", "select": "Select",
 	"back": "Back", "home": "Home",
+	"backspace": "Backspace",
 	"play": "Play", "pause": "Play", "play-pause": "Play",
 	"fwd": "Fwd", "forward": "Fwd", "rev": "Rev",
 	"reverse": "Rev", "replay": "InstantReplay",

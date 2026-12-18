@@ -333,7 +333,8 @@ func TestRemoteKeysAndText(t *testing.T) {
 		"up": "Up", "ok": "Select", "back": "Back",
 		"home": "Home", "play": "Play", "fwd": "Fwd",
 		"rev": "Rev", "replay": "InstantReplay",
-		"info": "Info", "volume-up": "VolumeUp",
+		"info": "Info", "backspace": "Backspace",
+		"volume-up": "VolumeUp",
 		"volume_down": "VolumeDown", "mute": "VolumeMute",
 		"power": "Power",
 	} {

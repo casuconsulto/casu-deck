@@ -72,18 +72,22 @@ namespace Laplaya.Core.Tests
             Assert.Equal(CastLayout.Elements,
                 CastLayout.Parse(""));
             // app launcher + hdmi dropdowns bottom
-            // (oz dec 18 13:51 cst)
+            // (oz dec 18 13:51 cst); type-on-tv
+            // keyboard restored under the remote
+            // (oz dec 18 14:24 cst)
             Assert.Equal(
                 new[] { "pair", "omnibox", "remote",
-                    "volume", "channel", "inputs" },
+                    "keyboard", "volume", "channel",
+                    "inputs" },
                 CastLayout.Parse(""));
             Assert.Equal(
                 new[] { "pair", "remote", "volume" },
                 CastLayout.Parse("remote,volume"));
             // redesign: youtube/search merge to omnibox,
-            // library/text gone
+            // library gone, text = restored keyboard
             Assert.Equal(
-                new[] { "pair", "omnibox", "remote" },
+                new[] { "pair", "omnibox", "keyboard",
+                    "remote" },
                 CastLayout.Parse(
                     "youtube,search,library,text,remote"));
             Assert.Equal("192.168.1.50",
@@ -92,6 +96,32 @@ namespace Laplaya.Core.Tests
             Assert.Equal("t1",
                 Protocol.CastSendArgs("t1")["track_id"]!
                     .GetValue<string>());
+        }
+
+        [Fact]
+        public void ArrowsAndEnterAreRemoteNav()
+        {
+            // oz dec 18 14:24 cst: remote focused,
+            // arrows = d-pad, enter = ok
+            Assert.Equal("up",
+                CastRemoteNav.KeyFor("Up"));
+            Assert.Equal("down",
+                CastRemoteNav.KeyFor("Down"));
+            Assert.Equal("left",
+                CastRemoteNav.KeyFor("Left"));
+            Assert.Equal("right",
+                CastRemoteNav.KeyFor("Right"));
+            Assert.Equal("ok",
+                CastRemoteNav.KeyFor("Enter"));
+            Assert.Equal("ok",
+                CastRemoteNav.KeyFor("Return"));
+            Assert.Null(CastRemoteNav.KeyFor("Space"));
+            Assert.Null(CastRemoteNav.KeyFor("Tab"));
+            Assert.Null(CastRemoteNav.KeyFor(""));
+            Assert.Null(CastRemoteNav.KeyFor(null));
+            Assert.Equal("hi there",
+                Protocol.CastTextArgs("hi there")
+                    ["text"]!.GetValue<string>());
         }
 
         [Fact]

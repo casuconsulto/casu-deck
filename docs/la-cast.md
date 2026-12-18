@@ -396,6 +396,21 @@ log test counts, per house rule.
 - status line is transient: outcome/search lines revert
   to the layout hint after 4s instead of sticking.
 
+## keyboard + arrow nav (oz dec 18 14:24 cst)
+
+- type-on-tv keyboard restored under the remote
+  ("type keyboard to tv would be useful to have
+  still"): text field + type button/enter sends
+  cast-text (Lit_ keypresses), ⌫ sends one tv
+  backspace (new remote key `backspace`). layout
+  element `keyboard`; old `text` name maps to it.
+  default order pair,omnibox,remote,keyboard,volume,
+  channel,inputs.
+- while the popout is focused, arrows are the tv
+  d-pad and enter is ok -- except in text fields
+  (omnibox/type/ip), dropdowns, and the results
+  list, where they stay local. esc still closes.
+
 ## open questions for oz
 
 - agent-initiated casting approval-carded? (proposal: yes)

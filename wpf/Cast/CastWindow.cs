@@ -357,9 +357,49 @@ namespace LaplayaWpf.Cast
                 name => SendAsync("cast-launch",
                     Protocol.CastLaunchArgs(name)));
             var remoteSection = new StackPanel();
-            remoteSection.Children.Add(
-                SectionLabel("remote"));
+            remoteSection.Children.Add(SectionLabel(
+                "remote -- arrows + enter drive the tv " +
+                "while this window is focused"));
             remoteSection.Children.Add(remote);
+
+            // type-on-tv keyboard, restored (oz dec 18
+            // 14:24 cst): enter/button types the text
+            // into the tv's keyboard via cast-text
+            // (Lit_ keypresses daemon-side), ⌫ is one
+            // backspace on the tv.
+            var typeBox = Box(
+                "type on the tv; enter sends");
+            async Task TypeAsync()
+            {
+                var text = typeBox.Text;
+                if (text == "") return;
+                typeBox.Text = "";
+                await SendAsync("cast-text",
+                    Protocol.CastTextArgs(text));
+            }
+            typeBox.PreviewKeyDown += async (_, e) =>
+            {
+                if (e.Key == Key.Enter)
+                {
+                    e.Handled = true;
+                    await TypeAsync();
+                }
+            };
+            var keyboardSection = new StackPanel();
+            keyboardSection.Children.Add(
+                SectionLabel("type on tv"));
+            var typeRow = Row(typeBox,
+                Btn("type", TypeAsync));
+            typeRow.Margin = new Thickness(0, 2, 0, 0);
+            keyboardSection.Children.Add(typeRow);
+            var backspace = Btn("\u232b backspace", () =>
+                SendAsync("cast-remote",
+                    Protocol.CastRemoteArgs(
+                        "backspace")));
+            backspace.Margin = new Thickness(0, 6, 0, 0);
+            backspace.HorizontalAlignment =
+                HorizontalAlignment.Left;
+            keyboardSection.Children.Add(backspace);
 
             var sections =
                 new Dictionary<string, UIElement>
@@ -368,6 +408,7 @@ namespace LaplayaWpf.Cast
                 ["omnibox"] = searchSection,
                 ["channel"] = channelSection,
                 ["remote"] = remoteSection,
+                ["keyboard"] = keyboardSection,
                 ["volume"] = volume,
                 ["inputs"] = inputs,
             };
@@ -389,13 +430,27 @@ namespace LaplayaWpf.Cast
                 Child = stack,
             };
 
-            PreviewKeyDown += (_, e) =>
+            PreviewKeyDown += async (_, e) =>
             {
                 if (e.Key == Key.Escape)
                 {
                     Close();
                     e.Handled = true;
+                    return;
                 }
+                // arrows + enter are the tv d-pad/ok
+                // while the remote is focused (oz dec
+                // 18 14:24 cst) -- except where they
+                // mean something local: text fields
+                // (omnibox/type/ip), dropdowns, and
+                // the results list keep theirs.
+                var remoteKey = CastRemoteNav.KeyFor(
+                    e.Key.ToString());
+                if (remoteKey == null ||
+                    LocalKeyFocus()) return;
+                e.Handled = true;
+                await SendAsync("cast-remote",
+                    Protocol.CastRemoteArgs(remoteKey));
             };
             WindowDrag.Attach(this);
         }
@@ -422,6 +477,24 @@ namespace LaplayaWpf.Cast
                     _status.Text = StatusHint;
             };
             _statusTimer.Start();
+        }
+
+        // true when arrows/enter belong to a local
+        // control, not the tv: text editing, dropdown
+        // selection, results-list navigation
+        private static bool LocalKeyFocus()
+        {
+            var el = Keyboard.FocusedElement
+                as DependencyObject;
+            while (el != null)
+            {
+                if (el is TextBox || el is ComboBox ||
+                    el is ListBox)
+                    return true;
+                el = VisualTreeHelper.GetParent(el) ??
+                    LogicalTreeHelper.GetParent(el);
+            }
+            return false;
         }
 
         private void ClampToWorkArea()

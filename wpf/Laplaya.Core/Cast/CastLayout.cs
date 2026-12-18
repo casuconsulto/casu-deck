@@ -17,14 +17,16 @@ namespace Laplaya.Core.Cast
     public static class CastLayout
     {
         // oz dec 18 13:43 cst redesign: remote-shaped,
-        // minimal text -- the only text field is the
-        // youtube omnibox. library songs cast from the
+        // minimal text -- library songs cast from the
         // library right-click menu, current song from
-        // the player icon; no song/channel/type boxes.
+        // the player icon; no song/channel boxes. the
+        // type-on-tv keyboard came back dec 18 14:24
+        // cst ("type keyboard to tv would be useful to
+        // have still"), under the remote.
         public static readonly string[] Elements =
         {
-            "pair", "omnibox", "remote", "volume",
-            "channel", "inputs",
+            "pair", "omnibox", "remote", "keyboard",
+            "volume", "channel", "inputs",
         };
 
         public static IReadOnlyList<string> Parse(
@@ -41,10 +43,12 @@ namespace Laplaya.Core.Cast
                     var name = part.Trim()
                         .ToLowerInvariant();
                     // pre-redesign layouts: youtube/search
-                    // merge into the omnibox; library/text
-                    // are gone (right-click / player icon)
+                    // merge into the omnibox, text is the
+                    // restored keyboard; library is gone
+                    // (right-click / player icon)
                     if (name == "youtube" ||
                         name == "search") name = "omnibox";
+                    if (name == "text") name = "keyboard";
                     if (known.Contains(name) &&
                         seen.Add(name))
                         out_.Add(name);
