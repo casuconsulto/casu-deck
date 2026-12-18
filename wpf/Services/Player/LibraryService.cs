@@ -16,9 +16,14 @@ namespace LaplayaWpf.Services
         public DateTime LoadedAt { get; set; }
     }
 
-    // track library for search: data-cache.json (cache_dir / beside
-    // exe / beside daemon) first, GET {player_base}/data.json as
-    // fallback. cached in memory; refresh forces a re-read.
+    // track library for search/browse (oz dec 18: the m00n
+    // never appeared -- memory cache never expired and disk
+    // cache was preferred even on force). now: memory cache
+    // expires after StaleAfter; force/stale/first load fetch
+    // GET {player_base}/data.json network-first, disk
+    // data-cache.json (cache_dir / beside exe / beside
+    // daemon) only as fallback, stamped with the file's
+    // mtime so old disk data never masquerades as fresh.
     public sealed class LibraryService
     {
         private static readonly HttpClient Http = CreateHttp();
@@ -55,49 +60,60 @@ namespace LaplayaWpf.Services
                     && DateTime.UtcNow - _cached.LoadedAt < StaleAfter)
                     return _cached;
                 var stale = _cached;
-                // force/stale: network first (new ingests), cache
-                // file only as fallback.
-                var url0 = _ini.Current.Web.TrimEnd('/') + "/data.json";
+                // force/stale/first: network first (new
+                // ingests), disk/stale-memory only as fallback.
+                var url = _ini.Current.Web.TrimEnd('/') + "/data.json";
+                string fetchError;
                 try
                 {
-                    var text0 = await Http.GetStringAsync(url0)
+                    var text = await Http.GetStringAsync(url)
                         .ConfigureAwait(false);
-                    var tracks0 = Library.ParseTracks(text0);
-                    if (tracks0.Count > 0)
+                    var tracks = Library.ParseTracks(text);
+                    if (tracks.Count > 0)
                     {
                         _cached = new LibraryResult
                         {
-                            Tracks = tracks0, Source = url0,
+                            Tracks = tracks, Source = url,
                             LoadedAt = DateTime.UtcNow,
                         };
-                        _log.Write("library: " + tracks0.Count
-                            + " tracks from " + url0);
+                        _log.Write("library: " + tracks.Count
+                            + " tracks from " + url);
                         return _cached;
                     }
+                    fetchError = "no tracks parsed from GET " + url;
                 }
                 catch (Exception ex)
                 {
-                    _log.Write("library fetch failed: GET " + url0
-                        + ": " + ex.Message);
-                    if (stale != null && stale.Tracks.Count > 0)
-                        return stale;
+                    fetchError = "library fetch failed: GET " + url
+                        + ": " + ex.Message;
                 }
+                _log.Write(fetchError
+                    + " (falling back to disk/stale cache)");
 
-                var daemonDir = Path.GetDirectoryName(_daemon.ResolveDaemonPath())
-                    ?? _ini.BaseDir;
+                var daemonDir = Path.GetDirectoryName(
+                    _daemon.ResolveDaemonPath()) ?? _ini.BaseDir;
                 var candidates = new[]
                 {
-                    Path.Combine(_ini.Current.CacheDir, "data-cache.json"),
+                    Path.Combine(_ini.Current.CacheDir,
+                        "data-cache.json"),
                     Path.Combine(_ini.BaseDir, "data-cache.json"),
                     Path.Combine(daemonDir, "data-cache.json"),
                 };
-                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var seen = new HashSet<string>(
+                    StringComparer.OrdinalIgnoreCase);
                 foreach (var path in candidates)
                 {
                     if (!seen.Add(path)) continue;
                     try
                     {
                         if (!File.Exists(path)) continue;
+                        // disk only wins over stale memory
+                        // when the daemon synced it more
+                        // recently than we loaded.
+                        var mtime = File.GetLastWriteTimeUtc(path);
+                        if (stale != null && stale.Tracks.Count > 0
+                            && mtime <= stale.LoadedAt)
+                            continue;
                         var text = await File.ReadAllTextAsync(path)
                             .ConfigureAwait(false);
                         var tracks = Library.ParseTracks(text);
@@ -107,36 +123,30 @@ namespace LaplayaWpf.Services
                             {
                                 Tracks = tracks,
                                 Source = path,
-                                LoadedAt = DateTime.UtcNow,
+                                // honest age: expiry counts
+                                // from the daemon's sync, not
+                                // from this fallback read.
+                                LoadedAt = mtime,
                             };
-                            _log.Write("library: " + tracks.Count + " tracks from " + path);
+                            _log.Write("library: " + tracks.Count
+                                + " tracks from " + path);
                             return _cached;
                         }
                     }
                     catch (Exception ex)
                     {
-                        _log.Write("library cache read failed " + path + ": " + ex.Message);
+                        _log.Write("library cache read failed "
+                            + path + ": " + ex.Message);
                     }
                 }
 
-                var url = _ini.Current.Web.TrimEnd('/') + "/data.json";
-                try
+                if (stale != null && stale.Tracks.Count > 0)
+                    return stale;
+                _cached = new LibraryResult
                 {
-                    var text = await Http.GetStringAsync(url).ConfigureAwait(false);
-                    var tracks = Library.ParseTracks(text);
-                    _cached = new LibraryResult { Tracks = tracks, Source = url, LoadedAt = DateTime.UtcNow };
-                    if (tracks.Count == 0)
-                        _cached.Error = "no tracks parsed from GET " + url;
-                    _log.Write("library: " + tracks.Count + " tracks from " + url);
-                    return _cached;
-                }
-                catch (Exception ex)
-                {
-                    var msg = "library fetch failed: GET " + url + ": " + ex.Message;
-                    _log.Write(msg);
-                    _cached = new LibraryResult { Error = msg, Source = url };
-                    return _cached;
-                }
+                    Error = fetchError, Source = url,
+                };
+                return _cached;
             }
             finally { _gate.Release(); }
         }

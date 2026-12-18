@@ -300,7 +300,8 @@ func TestLibraryRefreshDue(t *testing.T) {
 	}
 	if libraryRefreshDue(15, false, now.Add(-time.Minute), now) ||
 		libraryRefreshDue(0, false, now.Add(-time.Hour), now) ||
-		libraryRefreshDue(15, true, now.Add(-time.Hour), now) {
+		libraryRefreshDue(15, true, now.Add(-time.Hour), now) ||
+		libraryRefreshDue(15, true, time.Time{}, now) {
 		t.Fatal("fresh/off/loading must not refresh")
 	}
 	// never synced this boot (fresh cache at startup) is

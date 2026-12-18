@@ -147,7 +147,12 @@ func buildQueueTracks(library map[string]player.Track, source, query string,
 	case "artist":
 		q := renameArtist(strings.ToLower(strings.TrimSpace(query)))
 		for _, t := range all {
-			if q == "" || strings.Contains(strings.ToLower(t.Artist), q) {
+			// fold too: ozmos finds ożmøs, ożmøs finds
+			// any unrenamed ozmos (dec 18 canonical).
+			if q == "" || strings.Contains(
+				strings.ToLower(t.Artist), q) ||
+				strings.Contains(player.FoldSearch(t.Artist),
+					player.FoldSearch(q)) {
 				out = append(out, t)
 			}
 		}
@@ -783,7 +788,7 @@ func (rt *runtime) applyQueue(c Cmd, a map[string]any) (map[string]any, bool) {
 // mine/others key on the slug, names show the display name), so
 // "eraser_pp4l" and
 // "soundcloud · eraser_pp4l" listed the same tracks twice
-// (34 pairs, plus sys:suno == sys:artist:ozmos). listing keeps
+// (34 pairs, plus sys:suno == sys:artist:ożmøs). listing keeps
 // the first playlist per identical track set; suppressed ids
 // still resolve in findSystemPlaylist.
 
@@ -817,17 +822,16 @@ func allSystemPlaylists(library map[string]player.Track) []systemPlaylist {
 	var all, suno, legacy, published, yin, stems []player.Track
 	var scMineTracks, scOtherTracks []player.Track
 	for _, t := range library {
-		// hgc rename (oz dec 17): group under the new name even
-		// if the library map still carries 888hgc, so ids come
-		// out sys:sc:hgc / sys:artist:hgc, name hgc.
+		// artist renames (888hgc dec 17, ozmos -> ożmøs
+		// dec 18): group under the canonical name even if
+		// the library map still carries the old spelling,
+		// so the 576+1 split merges into one playlist.
 		t = normalizeTrackArtist(t)
 		all = append(all, t)
-		// soundcloud grouping key = account slug (888hgc keeps
-		// its dec 17 hgc ids); display name is the label.
-		scKey := t.Account
-		if scKey == "888hgc" {
-			scKey = "hgc"
-		}
+		// soundcloud grouping key = account slug, renamed
+		// slugs keep their canonical ids (888hgc -> hgc,
+		// ozmos -> ożmøs); display name is the label.
+		scKey := renameArtist(t.Account)
 		if scKey == "" {
 			scKey = t.Artist
 		}
@@ -964,7 +968,8 @@ func systemPlaylists(library map[string]player.Track) []systemPlaylist {
 
 func findSystemPlaylist(library map[string]player.Track, id string) *systemPlaylist {
 	// legacy artist ids resolve to the renamed playlist
-	// (oz dec 17: sys:sc:888hgc / sys:artist:888hgc -> hgc).
+	// (888hgc -> hgc dec 17; ozmos -> ożmøs dec 18, so
+	// sys:artist:ozmos still resolves).
 	for prefix, renamed := range artistRenames {
 		for _, kind := range []string{"sys:sc:", "sys:artist:"} {
 			if id == kind+prefix {

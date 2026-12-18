@@ -436,3 +436,57 @@ func TestLibrarySelectionBlock(t *testing.T) {
 		t.Fatalf("trackIDsArg: %v", ids)
 	}
 }
+
+// ozmos -> ożmøs canonical (oz dec 18): ingest rename
+// merges the split spelling into one artist playlist,
+// legacy sys:artist:ozmos resolves, both spellings search.
+func TestArtistRenameOzmosCanonical(t *testing.T) {
+	tracks := parseLibrary([]byte(
+		`[{"id":"suno:1","title":"the m00n","artist":"ozmos","source":"suno"},` +
+			`{"id":"suno:2","title":"two","artist":"ożmøs","source":"suno"},` +
+			`{"id":"suno:3","title":"three","artist":"Ozmos","source":"suno"},` +
+			`{"id":"sc:h1","title":"H1","artist":"888hgc","source":"soundcloud"}]`))
+	for _, tr := range tracks[:3] {
+		if tr.Artist != "ożmøs" {
+			t.Fatalf("ingest kept %q: %+v", tr.Artist, tr)
+		}
+	}
+	if tracks[3].Artist != "hgc" {
+		t.Fatalf("888hgc rename regressed: %+v", tracks[3])
+	}
+	library := map[string]player.Track{}
+	for _, tr := range tracks {
+		library[tr.ID] = tr
+	}
+	// even a library map still carrying ozmos groups canonical
+	library["suno:1"] = player.Track{ID: "suno:1",
+		Title: "the m00n", Artist: "ozmos", Source: "suno"}
+	for _, sp := range systemPlaylists(library) {
+		if strings.Contains(sp.ID, "ozmos") ||
+			sp.Name == "ozmos" {
+			t.Fatalf("listing still ozmos: %s=%s", sp.ID, sp.Name)
+		}
+	}
+	for _, id := range []string{"sys:artist:ożmøs",
+		"sys:artist:ozmos"} {
+		sp := findSystemPlaylist(library, id)
+		if sp == nil || len(sp.Tracks) != 3 || sp.Name != "ożmøs" {
+			t.Fatalf("find %s: %+v", id, sp)
+		}
+		for _, tr := range sp.Tracks {
+			if tr.Artist != "ożmøs" {
+				t.Fatalf("playlist track artist: %+v", tr)
+			}
+		}
+	}
+	for _, q := range []string{"ozmos", "ożmøs"} {
+		if got := buildQueueTracks(library, "search", q,
+			false, 10, nil); len(got) != 3 {
+			t.Fatalf("search %q: %d tracks", q, len(got))
+		}
+		if got := buildQueueTracks(library, "artist", q,
+			false, 10, nil); len(got) != 3 {
+			t.Fatalf("artist build %q: %d tracks", q, len(got))
+		}
+	}
+}

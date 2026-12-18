@@ -442,7 +442,14 @@ func (rt *runtime) buildDiagnostics(args diagnosticsArgs) map[string]any {
 		"api_host":        apiHostOf(cfg.API),
 		"library_tracks":  len(st.library),
 		"library_loading": st.libraryLoading,
-		"audio_error":     st.audioError, "api_error": st.apiError,
+		"library_synced_at": func() string {
+			if st.librarySyncedAt.IsZero() {
+				return ""
+			}
+			return st.librarySyncedAt.UTC().Format(
+				"2006-01-02T15:04:05.000Z")
+		}(),
+		"audio_error": st.audioError, "api_error": st.apiError,
 		"playback_state": playState,
 		"queue_total":    len(st.queue), "queue_index": st.index,
 		"buffering": st.loading || (st.playing && st.buffering),

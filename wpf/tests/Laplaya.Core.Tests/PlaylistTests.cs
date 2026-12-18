@@ -210,6 +210,54 @@ namespace Laplaya.Core.Tests
                 ArtistNames.Fold("A N . K A L \u00d7 B A D"));
         }
 
+        // ozmos -> ożmøs canonical (oz dec 18): ingest
+        // rename merges the split spelling, playlists group
+        // canonical, both spellings search (fold: ż and ø).
+        [Fact]
+        public void ArtistRenameOzmosCanonical()
+        {
+            var tracks = Laplaya.Core.Library.ParseTracks(
+                "[{\"id\":\"suno:1\",\"title\":\"the m00n\"," +
+                "\"artist\":\"ozmos\",\"source\":\"suno\"}," +
+                "{\"id\":\"suno:2\",\"title\":\"two\"," +
+                "\"artist\":\"ożmøs\",\"source\":\"suno\"}," +
+                "{\"id\":\"suno:3\",\"title\":\"three\"," +
+                "\"artist\":\"Ozmos\",\"source\":\"suno\"}," +
+                "{\"id\":\"sc:h1\",\"title\":\"H1\"," +
+                "\"artist\":\"888hgc\",\"source\":\"soundcloud\"}]");
+            Assert.All(tracks.Take(3),
+                t => Assert.Equal("ożmøs", t.Artist));
+            Assert.Equal("hgc", tracks[3].Artist);
+            Assert.Equal("ozmos", ArtistNames.Fold("ożmøs"));
+            Assert.Equal("ozmos", ArtistNames.Fold("OŻMØS"));
+            // grouping canonical even if a track still
+            // carries the old spelling
+            tracks[0].Artist = "ozmos";
+            var lists = Playlists.SystemFromLibrary(tracks);
+            Assert.DoesNotContain(lists,
+                p => p.Id.Contains("ozmos") || p.Name == "ozmos");
+            var groups = LibraryBrowser.Artists(tracks);
+            Assert.Contains(groups,
+                g => g.Artist == "ożmøs" && g.TrackCount == 3);
+            Assert.DoesNotContain(groups,
+                g => g.Artist == "ozmos");
+            tracks[0].Artist = "ożmøs";
+            foreach (var q in new[] { "ozmos", "ożmøs" })
+            {
+                Assert.Equal(3,
+                    Laplaya.Core.Library.Filter(tracks, q).Count);
+                var hits = LibraryBrowser.Artists(tracks, q);
+                Assert.Single(hits);
+                Assert.Equal(3, hits[0].Tracks.Count);
+                var found = UnifiedSearch.Filter(tracks, lists, q);
+                Assert.Equal(3, found.Count(h => !h.IsPlaylist));
+            }
+            Assert.True(QueueFilter.Matches(
+                "the m00n", "ożmøs", "ozmos"));
+            Assert.True(QueueFilter.Matches(
+                "H1", "hgc", "888hgc"));
+        }
+
         [Fact]
         public void QueueKeybindsExist()
         {

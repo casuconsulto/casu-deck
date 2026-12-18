@@ -38,3 +38,31 @@ func TestSearchSlugFoldedName(t *testing.T) {
 		}
 	}
 }
+
+// oz dec 18 2026: canonical ożmøs, ozmos is the search
+// alias -- diacritic fold matches both spellings both
+// ways (ż and ø; ø has no decomposition).
+func TestSearchDiacriticFoldOzmos(t *testing.T) {
+	tracks := []Track{
+		{ID: "1", Title: "the m00n", Artist: "ożmøs"},
+		{ID: "2", Title: "old spelling", Artist: "ozmos"},
+		{ID: "3", Title: "other", Artist: "morbid"},
+	}
+	for _, q := range []string{"ozmos", "ożmøs", "OŻMØS",
+		"m00n ozmos", "m00n ożmøs"} {
+		got := FilterLibrary(tracks, q, 50)
+		want := 2
+		if q[0] == 'm' {
+			want = 1
+		}
+		if len(got) != want {
+			t.Fatalf("query %q: %d tracks %v", q, len(got), got)
+		}
+	}
+	if FoldSearch("ożmøs") != "ozmos" ||
+		FoldSearch("oz\u0307møs") != "ozmos" || // decomposed ż
+		FoldSearch("Björk") != "bjork" {
+		t.Fatalf("fold: %q %q %q", FoldSearch("ożmøs"),
+			FoldSearch("oz\u0307møs"), FoldSearch("Björk"))
+	}
+}

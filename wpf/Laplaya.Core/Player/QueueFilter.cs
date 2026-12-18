@@ -29,7 +29,11 @@ namespace Laplaya.Core
             var hay = (title ?? "") + " " + (artist ?? "");
             foreach (var term in Terms(query))
             {
-                if (!ArtistNames.TermMatches(hay, term))
+                // rename aliases + diacritic fold: 888hgc
+                // finds hgc, ozmos finds ożmøs (dec 18).
+                if (!ArtistNames.TermMatches(hay,
+                        ArtistNames.NormalizeTerm(
+                            term.ToLowerInvariant())))
                     return false;
             }
             return true;

@@ -1975,5 +1975,15 @@ filters and daemon search.
 newly ingested tracks appear without restart: palette
 `player.library-refresh` ("recheck library"), ↻ button in the
 library window, shell library cache stale after 10 mins
-(force/stale fetch data.json network-first), daemon auto-resync
-every `[config] library_refresh_mins` (default 15, 0=off).
+(force/stale fetch data.json network-first, disk cache only
+as fallback stamped by mtime), daemon loads the disk cache
+at startup then always syncs async (dec 18: cache_hours=24
++ stale=false previously meant no startup sync and the
+periodic resync never armed -- 2218 cached vs 2355 api, new
+tracks invisible) and auto-resyncs every
+`[config] library_refresh_mins` (default 15, 0=off).
+canonical artist ożmøs: ingest renames ozmos -> ożmøs
+(888hgc -> hgc likewise), search folds diacritics so both
+spellings match both ways, legacy `sys:artist:ozmos`
+resolves to the canonical playlist. diagnostics/status
+carry `library_synced_at` beside `library_tracks`.

@@ -158,16 +158,23 @@ func libraryCachePath(cfg *config.Config) string {
 	return filepath.Join(cfg.CacheDir, "data-cache.json")
 }
 
-// artistRenames (oz dec 17): 888hgc is hgc now. applied at
-// every ingest (library cache/api, station advertisement,
-// restore snapshot) so library/search/playlists/queue display
-// hgc even from cached or old api data; legacy sys: ids and
-// the 888hgc search term resolve as aliases (queue.go,
-// player.FilterLibrary).
-var artistRenames = map[string]string{"888hgc": "hgc"}
+// artistRenames: 888hgc is hgc (oz dec 17); ozmos is
+// canonical ożmøs (oz dec 18 -- the api split 576+1 across
+// the two spellings, desktop showed neither merge nor the
+// new tracks). applied at every ingest (library cache/api,
+// station advertisement, restore snapshot) so library/
+// search/playlists/queue display the canonical name even
+// from cached or old api data; legacy sys: ids and the old
+// search terms resolve as aliases (queue.go,
+// player.FilterLibrary fold).
+var artistRenames = map[string]string{
+	"888hgc": "hgc",
+	"ozmos":  "ożmøs",
+}
 
 func renameArtist(name string) string {
-	if renamed, ok := artistRenames[name]; ok {
+	if renamed, ok := artistRenames[strings.ToLower(
+		strings.TrimSpace(name))]; ok {
 		return renamed
 	}
 	return name
@@ -484,6 +491,13 @@ func statusSnapshot(cfg *config.Config, st *state) map[string]any {
 		"phase":      st.phase, "health": st.health,
 		"audio_error": st.audioError, "has_token": cfg.Token != "",
 		"library_tracks": len(st.library), "library_loading": st.libraryLoading,
+		"library_synced_at": func() string {
+			if st.librarySyncedAt.IsZero() {
+				return ""
+			}
+			return st.librarySyncedAt.UTC().Format(
+				"2006-01-02T15:04:05.000Z")
+		}(),
 		"loading": st.loading, "startup_ms": st.startupMS,
 		// streaming: buffering = playing but waiting on network
 		// (initial buffer, underrun, seek restart); position
@@ -1100,18 +1114,23 @@ func Run(cfg *config.Config) (code int) {
 	writeStatus(cfg, st)
 	Log(cfg, fmt.Sprintf("startup: protocol listening %s in %s", ln.Addr(), rt.elapsed()))
 
-	// 2. library from local cache synchronously (disk only);
-	// stale/missing syncs async, commands queue meanwhile.
+	// 2. library from local cache synchronously (disk only),
+	// then ALWAYS sync async (oz dec 18: cache_hours=24 +
+	// stale=false meant a fresh-enough cache never synced at
+	// startup, librarySyncedAt stayed zero so the periodic
+	// resync never fired either, and newly ingested tracks
+	// -- "the m00n" -- never appeared: 2218 cached vs 2355
+	// api). cache-first keeps startup instant/offline-safe;
+	// the async sync lands as an event and arms the periodic
+	// library_refresh_mins resync.
 	cacheStart := time.Now()
 	tracks, stale := LoadCachedLibrary(cfg)
 	for _, t := range tracks {
 		st.library[t.ID] = t
 	}
-	Log(cfg, fmt.Sprintf("startup: library cache %d tracks in %s (stale=%v)",
+	Log(cfg, fmt.Sprintf("startup: library cache %d tracks in %s (stale=%v), syncing async",
 		len(tracks), time.Since(cacheStart).Round(time.Millisecond), stale))
-	if stale {
-		rt.requestLibrary()
-	}
+	rt.requestLibrary()
 
 	// 3. health async; failure lands in status api_error.
 	rt.requestHealth()

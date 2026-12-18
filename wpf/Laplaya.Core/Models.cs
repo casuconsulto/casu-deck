@@ -5,18 +5,25 @@ using System.Text.Json;
 
 namespace Laplaya.Core
 {
-    // artist renames (oz dec 17): 888hgc is hgc now. applied at
-    // every ingest (library parse, status snapshot) so library/
-    // search/playlists/queue show hgc even from cached or old
-    // api data; mirrors go daemon renameArtist. the old name
-    // still works as a search term (Library.Filter).
+    // artist renames: 888hgc is hgc (oz dec 17); ozmos is
+    // canonical ożmøs (oz dec 18 -- api split 576+1 across
+    // spellings). applied at every ingest (library parse,
+    // status snapshot) so library/search/playlists/queue
+    // show the canonical name even from cached or old api
+    // data; mirrors go daemon renameArtist. old names still
+    // work as search terms (NormalizeTerm + Fold).
     public static class ArtistNames
     {
-        public static string Normalize(string? name) =>
-            name == "888hgc" ? "hgc" : name ?? "";
+        public static string Normalize(string? name)
+        {
+            var key = (name ?? "").Trim().ToLowerInvariant();
+            return key == "888hgc" ? "hgc"
+                : key == "ozmos" ? "ożmøs"
+                : name ?? "";
+        }
 
         public static string NormalizeTerm(string term) =>
-            term == "888hgc" ? "hgc" : term;
+            Normalize(term);
 
         // untypable display names (oz dec 18 2026 14:58
         // cst): "A N . K A L × B A D" must match typing
@@ -37,6 +44,26 @@ namespace Laplaya.Core
                     System.Globalization.UnicodeCategory
                         .NonSpacingMark)
                     continue;
+                // letters with no FormD decomposition
+                // (oz dec 18: ø in ożmøs must fold to o or
+                // "ozmos" never matches the canonical name;
+                // ż decomposes and is handled above).
+                switch (char.ToLowerInvariant(ch))
+                {
+                    case 'ø': sb.Append('o'); continue;
+                    case 'æ': sb.Append("ae"); continue;
+                    case 'œ': sb.Append("oe"); continue;
+                    case 'ß': sb.Append("ss"); continue;
+                    case 'ð': sb.Append('d'); continue;
+                    case 'þ': sb.Append("th"); continue;
+                    case 'ł': sb.Append('l'); continue;
+                    case 'đ': sb.Append('d'); continue;
+                    case 'ħ': sb.Append('h'); continue;
+                    case 'ı': sb.Append('i'); continue;
+                    case 'ŋ': sb.Append('n'); continue;
+                    case 'ŧ': sb.Append('t'); continue;
+                    case 'ƒ': sb.Append('f'); continue;
+                }
                 if (char.IsLetterOrDigit(ch))
                     sb.Append(char.ToLowerInvariant(ch));
             }

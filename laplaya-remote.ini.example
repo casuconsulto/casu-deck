@@ -37,7 +37,9 @@
 ;                                  ; env LAPLAYA_HEARTBEAT_MS
 ; library_refresh_mins=15          ; auto library resync interval (0=off).
 ;                                  ; env LAPLAYA_LIBRARY_REFRESH_MINS
-; cache_hours=24                   ; library cache refresh age.
+; cache_hours=24                   ; one-shot driver/tui cache age;
+;                                  ; daemon always syncs at startup
+;                                  ; + every library_refresh_mins.
 ;                                  ; env LAPLAYA_CACHE_HOURS
 ; api_timeout_secs=15              ; daemon api http timeout.
 ;                                  ; env LAPLAYA_API_TIMEOUT_SECS

@@ -99,13 +99,15 @@ namespace Laplaya.Core
                 tracks.Where(t => t.Source == "stems"));
             // individual accounts first, plain name (oz dec 17:
             // dedupe buried hgc/morbid under "soundcloud ·").
-            // grouping key = account slug (888hgc keeps hgc ids);
-            // label = display name. pre-backfill tracks without
+            // grouping key = account slug, canonicalized
+            // (888hgc -> hgc, ozmos -> ożmøs dec 18 so the
+            // split spelling merges into one group); label =
+            // display name. pre-backfill tracks without
             // Account fall back to artist-as-slug.
             string Key(Track t) =>
                 t.Source == "soundcloud"
-                    ? (t.Account == "888hgc" ? "hgc"
-                        : t.Account != "" ? t.Account
+                    ? (t.Account != ""
+                        ? ArtistNames.Normalize(t.Account)
                         : ArtistNames.Normalize(t.Artist))
                     : ArtistNames.Normalize(t.Artist);
             string Label(Track t) => ArtistNames.Normalize(t.Artist);

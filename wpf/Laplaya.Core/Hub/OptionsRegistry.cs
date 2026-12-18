@@ -170,7 +170,8 @@ namespace Laplaya.Core.Hub
                 "env LAPLAYA_LIBRARY_REFRESH_MINS", 0, 1440),
             I("config", "cache_hours", "library cache (hours)",
                 "daemon", "24", DR,
-                "library cache refresh age. " +
+                "one-shot driver/tui cache age; daemon " +
+                "always syncs at startup + periodically. " +
                 "env LAPLAYA_CACHE_HOURS", 0, 8760),
             I("config", "api_timeout_secs",
                 "api timeout (secs)", "daemon", "15", DR,
