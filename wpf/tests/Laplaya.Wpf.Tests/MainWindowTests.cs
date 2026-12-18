@@ -51,5 +51,49 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
+        // oz dec 18 13:29 cst: shuffle/repeat underneath the
+        // transport controls as bare icons (no chip/circle,
+        // minimal padding), play smaller than prev/next
+        [Fact]
+        public void TransportModesUnderneathBareIconsPlaySmaller()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var dir = Directory.CreateDirectory(Path.Combine(
+                    Path.GetTempPath(),
+                    "laplaya-wpf-tests-" + Guid.NewGuid().ToString("N")));
+                Environment.SetEnvironmentVariable(
+                    "LAPLAYA_DIR", dir.FullName);
+                var window = new MainWindow(new AppServices());
+
+                var panel = (StackPanel)window.FindName("TransportPanel");
+                var row = (StackPanel)window.FindName("TransportRow");
+                var modes = (StackPanel)window.FindName("ModeRow");
+                Assert.Equal(
+                    System.Windows.Controls.Orientation.Vertical,
+                    panel.Orientation);
+                Assert.Equal(2, panel.Children.Count);
+                Assert.Same(row, panel.Children[0]);
+                Assert.Same(modes, panel.Children[1]);
+
+                var prev = (Button)window.FindName("PrevBtn");
+                var play = (Button)window.FindName("PlayBtn");
+                var next = (Button)window.FindName("NextBtn");
+                Assert.True(play.Width < prev.Width);
+                Assert.True(play.Height < prev.Height);
+                Assert.Equal(prev.Width, next.Width);
+
+                foreach (var name in new[] { "ShuffleToggle", "RepeatToggle" })
+                {
+                    var toggle = (CheckBox)window.FindName(name);
+                    Assert.Same(modes, toggle.Parent);
+                    Assert.Equal(0, toggle.BorderThickness.Left);
+                    Assert.True(toggle.Padding.Left <= 2);
+                    Assert.True(toggle.Padding.Top <= 1);
+                }
+
+                window.Close();
+            });
+        }
     }
 }

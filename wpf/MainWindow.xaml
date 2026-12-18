@@ -57,22 +57,33 @@
             <Border x:Name="Grip" Grid.Column="0" Background="{StaticResource HalftoneAccentBrush}"
                     CornerRadius="12,0,0,12" ToolTip="alt-drag to move (snaps to anchor)" />
 
-            <StackPanel x:Name="TransportPanel" Grid.Column="1" Orientation="Horizontal"
+            <!-- transport (oz dec 18 13:29 cst): prev/play/next
+                 one line, play smaller than prev/next;
+                 shuffle/repeat underneath as bare icons,
+                 no chip/circle padding -->
+            <StackPanel x:Name="TransportPanel" Grid.Column="1" Orientation="Vertical"
                         VerticalAlignment="Center" Margin="8,0,4,0">
-                <Button x:Name="PrevBtn" Content="⏮" ToolTip="previous"
-                        Style="{StaticResource TransportButton}" Click="PrevBtn_Click" />
-                <Button x:Name="PlayBtn" Content="▶" Margin="6,0"
-                        Width="32" Height="32" FontSize="13"
-                        ToolTip="play / pause"
-                        Style="{StaticResource TransportButton}" Click="PlayBtn_Click" />
-                <Button x:Name="NextBtn" Content="⏭" ToolTip="next"
-                        Style="{StaticResource TransportButton}" Click="NextBtn_Click" />
-                <CheckBox x:Name="ShuffleToggle" Content="🔀" Margin="6,0,0,0"
-                          ToolTip="shuffle off" FontSize="13"
-                          Style="{StaticResource ToggleChip}" Click="ShuffleToggle_Click" />
-                <CheckBox x:Name="RepeatToggle" Content="🔁" Margin="4,0,0,0"
-                          ToolTip="repeat off" FontSize="13"
-                          Style="{StaticResource ToggleChip}" Click="RepeatToggle_Click" />
+                <StackPanel x:Name="TransportRow" Orientation="Horizontal"
+                            HorizontalAlignment="Center">
+                    <Button x:Name="PrevBtn" Content="⏮" ToolTip="previous"
+                            Style="{StaticResource TransportButton}" Click="PrevBtn_Click" />
+                    <Button x:Name="PlayBtn" Content="▶" Margin="4,0"
+                            Width="26" Height="26" FontSize="11"
+                            VerticalAlignment="Center"
+                            ToolTip="play / pause"
+                            Style="{StaticResource TransportButton}" Click="PlayBtn_Click" />
+                    <Button x:Name="NextBtn" Content="⏭" ToolTip="next"
+                            Style="{StaticResource TransportButton}" Click="NextBtn_Click" />
+                </StackPanel>
+                <StackPanel x:Name="ModeRow" Orientation="Horizontal"
+                            HorizontalAlignment="Center" Margin="0,1,0,0">
+                    <CheckBox x:Name="ShuffleToggle" Content="🔀"
+                              ToolTip="shuffle off" FontSize="13"
+                              Style="{StaticResource IconToggle}" Click="ShuffleToggle_Click" />
+                    <CheckBox x:Name="RepeatToggle" Content="🔁" Margin="10,0,0,0"
+                              ToolTip="repeat off" FontSize="13"
+                              Style="{StaticResource IconToggle}" Click="RepeatToggle_Click" />
+                </StackPanel>
             </StackPanel>
 
             <Grid x:Name="InfoPanel" Grid.Column="2" VerticalAlignment="Center" Margin="8,0">

@@ -1064,7 +1064,10 @@ namespace LaplayaWpf
 
             var orientation = vertical
                 ? Orientation.Vertical : Orientation.Horizontal;
-            TransportPanel.Orientation = Orientation.Horizontal;
+            // transport is always two stacked rows (oz dec 18
+            // 13:29 cst): prev/play/next, shuffle/repeat icons
+            // underneath — in both strip orientations
+            TransportPanel.Orientation = Orientation.Vertical;
             StationPanel.Orientation = orientation;
             CastPanel.Orientation = orientation;
             VolumePanel.Orientation = orientation;

@@ -1861,3 +1861,11 @@ toward casu-deck eventually replacing the windows taskbar:
 appbar reservation on any edge, then start/launcher, running
 windows, tray/clock surfaces as deck modules. spec only --
 no build authorized beyond the appbar strip itself.
+
+## transport layout (oz dec 18 2026 13:29 cst)
+
+prev/play/next one line with play smaller than prev/next;
+shuffle/repeat sit underneath the transport controls as
+bare icons — no chip/circle chrome, minimal padding.
+state is never color alone (content carries the check /
+repeat-one glyph, tooltips carry the words).

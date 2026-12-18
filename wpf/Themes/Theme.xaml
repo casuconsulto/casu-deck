@@ -200,6 +200,46 @@
         </Setter>
     </Style>
 
+    <!-- bare icon toggle: shuffle/repeat under transport
+         (oz dec 18 13:29 cst) — just the icon, no chip or
+         circle, minimal padding. state is never color
+         alone: content carries ✓ / 🔂 and tooltip words -->
+    <Style x:Key="IconToggle" TargetType="CheckBox">
+        <Setter Property="FontFamily" Value="{DynamicResource FontMono}" />
+        <Setter Property="Foreground" Value="{StaticResource Muted}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="2,0" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <Border Background="Transparent"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Foreground"
+                                    Value="{DynamicResource Accent}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter Property="Foreground"
+                                    Value="{DynamicResource Accent}" />
+                            <Setter Property="FontWeight" Value="Bold" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- plain checkbox for options -->
     <Style x:Key="DarkCheckBox" TargetType="CheckBox">
         <Setter Property="FontFamily" Value="{DynamicResource FontMono}" />
