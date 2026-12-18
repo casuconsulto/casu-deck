@@ -69,7 +69,7 @@ func TestSystemPlaylists(t *testing.T) {
 		"sys:all": 8, "sys:suno": 2, "sys:suno-legacy": 1,
 		"sys:suno-published": 1, "sys:yung-innanet": 1, "sys:stems": 1,
 		"sys:sc:0xdade": 2, "sys:sc:morbid": 1,
-		"sys:sc-others": 3,
+		"sys:sc-others":    3,
 		"sys:artist:vap0r": 1,
 	}
 	// dedupe (oz dec 16): identical track sets list once --

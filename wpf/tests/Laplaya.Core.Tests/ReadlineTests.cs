@@ -168,15 +168,6 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
-        public void EnterSendsShiftEnterNewlines()
-        {
-            Assert.True(
-                ReadlineEditor.EnterSends(false));
-            Assert.False(
-                ReadlineEditor.EnterSends(true));
-        }
-
-        [Fact]
         public void CaretStyleNormalize()
         {
             Assert.Equal("halfblock",

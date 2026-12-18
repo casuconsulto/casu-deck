@@ -21,8 +21,7 @@ namespace LaplayaWpf.Services
         void ShowEq();
         void ShowLogs();
         void ToggleCheatSheet();
-        void ShowOptions(bool focusAuth = false,
-            bool focusFonts = false);
+        void ShowOptions(bool focusAuth = false);
         Task ApplyAnchorAsync(string anchor);
         Task ApplyAppbarAsync(bool on);
         bool AppbarOn { get; }

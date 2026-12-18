@@ -544,14 +544,15 @@ func (rt *runtime) applyQueue(c Cmd, a map[string]any) (map[string]any, bool) {
 // 27 + err0r500 + its-yung-toast (seed strays). pond-added
 // soundcloud is other folks. mirrors _system-playlists.js.
 var scMine = map[string]bool{}
+
 func init() {
 	for _, name := range strings.Fields(
 		"an-kal-x-bad beware-the-microcosm di-sin-terr0r dj-ongakuma " +
-		"doxcat dustemane err0r500 fleye-skeye frumdust its-yung-toast " +
-		"killa-vanilla kybalious legion-pb lofi-blowfly m-avrelivs m0ct " +
-		"magick-johnson noko-sageru oof-x-uwu our-lady-of-beats ozmos-dg " +
-		"ozshaman oztex ozzmotik re-percent-sign syzygy-antithesis " +
-		"trxsmxgistus user-419089251 wachteck") {
+			"doxcat dustemane err0r500 fleye-skeye frumdust its-yung-toast " +
+			"killa-vanilla kybalious legion-pb lofi-blowfly m-avrelivs m0ct " +
+			"magick-johnson noko-sageru oof-x-uwu our-lady-of-beats ozmos-dg " +
+			"ozshaman oztex ozzmotik re-percent-sign syzygy-antithesis " +
+			"trxsmxgistus user-419089251 wachteck") {
 		scMine[name] = true
 	}
 }
