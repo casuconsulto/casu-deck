@@ -336,6 +336,25 @@ of the registry, and keybinds stop being the only way in
   the same entry closes, a different entry refocuses the
   live window in place -- never kill+recreate a visible
   options window (core OptionsToggle decides).
+- **daemon status viewer** (oz dec 18 2026 15:04 cst:
+  entry point "does not actually scroll down to where
+  the daemon status is", and the status "should
+  definitely also be in a thing that can be expanded"
+  as a graphical json tree with a raw option): the
+  status lives in its own collapsed-by-default
+  "daemon status" expander inside options > daemon /
+  debug. the daemon-status entry point expands it and
+  explicitly scrolls the outer options pane so the
+  expander sits at the top after layout and again
+  after the async status fetch populates (minimal
+  BringIntoView on the heading was the bug). inside:
+  filter, expand-all/collapse, copy (pretty json), and
+  a raw-json toggle swapping the graphical tree
+  (kind glyph {} / [] / quotes / # / check-cross as a
+  non-color cue, key column, value/count column,
+  containers expandable, large ones start collapsed)
+  for the exact raw status text in a selectable
+  read-only box.
 - **registration files**: hub commands register in
   `wpf/Laplaya.Core/Hub/HubCommands.cs`, player commands
   in `wpf/Laplaya.Core/Player/PlayerCommands.cs`. a future

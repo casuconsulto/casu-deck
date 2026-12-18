@@ -30,6 +30,24 @@ namespace Laplaya.Core
         public string Label => Key == "" ? Summary
             : Children.Count > 0 ? Key + "  ·  " + Summary
             : Key + ": " + Value;
+
+        // graphical tree row parts (oz dec 18 15:04 cst):
+        // kind glyph is a non-color shape cue, key and
+        // value/summary render as separate columns.
+        public string Glyph => Kind switch
+        {
+            "object" => "{}",
+            "array" => "[]",
+            "string" => "\u201c\u201d",
+            "number" => "#",
+            "bool" => Value == "true" ? "\u2713" : "\u00d7",
+            "null" => "\u2205",
+            _ => "\u00b6",
+        };
+        public string KeyText => Key;
+        public string ValueText => Children.Count > 0
+            ? Summary
+            : Kind == "text" ? "" : Value;
     }
 
     public static class JsonView
@@ -160,6 +178,27 @@ namespace Laplaya.Core
                 Children = self ? n.Children : kids,
                 StartExpanded = true,
             };
+        }
+
+        // expand/collapse every container in place
+        // (daemon status tree toolbar). returns the same
+        // nodes so the window can rebind; StartExpanded
+        // is the container style's binding source.
+        public static List<JsonViewNode> SetExpanded(
+            IEnumerable<JsonViewNode> nodes, bool expanded)
+        {
+            var list = nodes.ToList();
+            foreach (var n in list) SetExpandedNode(n, expanded);
+            return list;
+        }
+
+        private static void SetExpandedNode(
+            JsonViewNode node, bool expanded)
+        {
+            if (node.Children.Count > 0)
+                node.StartExpanded = expanded;
+            foreach (var c in node.Children)
+                SetExpandedNode(c, expanded);
         }
 
         // pretty print for copy: 2-space indent, json lines

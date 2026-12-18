@@ -20,9 +20,9 @@
                         Style="{StaticResource ChipButton}" Click="CloseBtn_Click" />
             </Grid>
 
-            <ScrollViewer Grid.Row="1" Margin="0,8,0,0"
+            <ScrollViewer x:Name="OptionsScroll" Grid.Row="1" Margin="0,8,0,0"
                           VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="0,0,10,0">
+                <StackPanel x:Name="OptionsContent" Margin="0,0,10,0">
 
                     <TextBlock Text="connection" Style="{StaticResource HeadingText}"
                                Margin="0,10,0,6" />
@@ -231,19 +231,43 @@
                                TextWrapping="Wrap" />
                     <TextBlock x:Name="ConfigPathText" Style="{StaticResource MutedText}"
                                TextWrapping="Wrap" Margin="0,2,0,0" />
-                    <!-- structured status viewer (oz dec 16
-                         23:09 cst): sections + counts +
-                         collapsed arrays, never raw json wall -->
+                    <!-- daemon status expandable graphical
+                         json tree + raw toggle (oz dec 18
+                         15:04 cst): collapsed by default,
+                         daemon-status entry point expands
+                         it and scrolls it to the top. -->
+                    <Expander x:Name="DaemonStatusExpander"
+                              Header="daemon status" IsExpanded="False"
+                              Margin="0,10,0,0"
+                              Style="{StaticResource DarkExpander}">
+                    <StackPanel>
                     <Grid Margin="0,6,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBox x:Name="DaemonSearchBox"
                                  Style="{StaticResource DarkTextBox}"
                                  ToolTip="filter status sections"
                                  TextChanged="DaemonSearchBox_TextChanged" />
-                        <Button Grid.Column="1" Content="copy"
+                        <CheckBox x:Name="DaemonRawToggle" Grid.Column="1"
+                                  Content="raw json" Margin="6,0,0,0"
+                                  Style="{StaticResource ToggleChip}"
+                                  ToolTip="toggle between the json tree and the raw status text"
+                                  Checked="DaemonRawToggle_Changed"
+                                  Unchecked="DaemonRawToggle_Changed" />
+                        <Button Grid.Column="2" Content="expand all"
+                                Margin="6,0,0,0"
+                                Style="{StaticResource ChipButton}"
+                                Click="DaemonExpandAllBtn_Click" />
+                        <Button Grid.Column="3" Content="collapse"
+                                Margin="6,0,0,0"
+                                Style="{StaticResource ChipButton}"
+                                Click="DaemonCollapseBtn_Click" />
+                        <Button Grid.Column="4" Content="copy"
                                 Margin="6,0,0,0"
                                 Style="{StaticResource ChipButton}"
                                 Click="DaemonCopyBtn_Click" />
@@ -251,22 +275,53 @@
                     <TreeView x:Name="DaemonStatusTree"
                               Margin="0,6,0,0" MaxHeight="320"
                               Background="Transparent"
-                              BorderThickness="0">
+                              BorderThickness="0"
+                              ScrollViewer.VerticalScrollBarVisibility="Auto"
+                              ScrollViewer.HorizontalScrollBarVisibility="Auto">
                         <TreeView.ItemTemplate>
                             <HierarchicalDataTemplate
                                 ItemsSource="{Binding Children}">
-                                <TextBlock Text="{Binding Label}"
-                                           Style="{StaticResource MutedText}"
-                                           TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Border BorderBrush="{StaticResource Line}"
+                                            BorderThickness="1" CornerRadius="3"
+                                            Padding="3,0" Margin="0,1,6,1"
+                                            MinWidth="24">
+                                        <TextBlock Text="{Binding Glyph}"
+                                                   Style="{StaticResource MutedText}"
+                                                   HorizontalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Text="{Binding KeyText}"
+                                               Foreground="{StaticResource Ink}"
+                                               FontFamily="{DynamicResource FontMono}"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding ValueText}"
+                                               Style="{StaticResource MutedText}"
+                                               Margin="8,0,0,0"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
                             </HierarchicalDataTemplate>
                         </TreeView.ItemTemplate>
                         <TreeView.ItemContainerStyle>
                             <Style TargetType="TreeViewItem">
                                 <Setter Property="IsExpanded"
-                                        Value="{Binding StartExpanded}" />
+                                        Value="{Binding StartExpanded, Mode=TwoWay}" />
+                                <Setter Property="Foreground"
+                                        Value="{StaticResource Ink}" />
                             </Style>
                         </TreeView.ItemContainerStyle>
                     </TreeView>
+                    <TextBox x:Name="DaemonStatusRawBox"
+                             Margin="0,6,0,0" MaxHeight="320"
+                             Visibility="Collapsed" IsReadOnly="True"
+                             AcceptsReturn="True" TextWrapping="NoWrap"
+                             VerticalScrollBarVisibility="Auto"
+                             HorizontalScrollBarVisibility="Auto"
+                             Style="{StaticResource DarkTextBox}"
+                             ToolTip="raw daemon status text (selectable)" />
+                    </StackPanel>
+                    </Expander>
                     <WrapPanel Margin="0,8,0,0">
                         <Button Content="start" Margin="0,0,6,6"
                                 Style="{StaticResource ChipButton}"

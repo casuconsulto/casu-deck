@@ -31,12 +31,30 @@ namespace Laplaya.Core.Tests
         [InlineData("disabled")]
         [InlineData("all settings")]
         [InlineData("keybinds")]
+        [InlineData("daemon status")]
         public void SectionIsCollapsedExpander(string header)
         {
             var xaml = OptionsXaml();
             Assert.Contains(
                 "Header=\"" + header + "\" IsExpanded=\"False\"",
                 xaml);
+        }
+
+        [Fact]
+        public void DaemonStatusHasTreeRawToggleAndScrollTarget()
+        {
+            var xaml = OptionsXaml();
+            Assert.Contains("x:Name=\"OptionsScroll\"", xaml);
+            Assert.Contains(
+                "x:Name=\"DaemonStatusExpander\"", xaml);
+            Assert.Contains("x:Name=\"DaemonStatusTree\"", xaml);
+            Assert.Contains(
+                "x:Name=\"DaemonRawToggle\"", xaml);
+            Assert.Contains(
+                "x:Name=\"DaemonStatusRawBox\"", xaml);
+            Assert.Contains("{Binding Glyph}", xaml);
+            Assert.Contains("{Binding KeyText}", xaml);
+            Assert.Contains("{Binding ValueText}", xaml);
         }
 
         [Fact]

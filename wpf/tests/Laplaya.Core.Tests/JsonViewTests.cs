@@ -49,6 +49,38 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void GraphicalRowPartsCarryKindGlyphKeyValue()
+        {
+            var s = JsonView.Sections(Status);
+            var player = s.First(n => n.Key == "player");
+            Assert.Equal("{}", player.Glyph);
+            Assert.Equal("player", player.KeyText);
+            Assert.Equal("2 fields", player.ValueText);
+            var library = s.First(n => n.Key == "library");
+            Assert.Equal("[]", library.Glyph);
+            Assert.Equal("3 items", library.ValueText);
+            var ok = s.First(n => n.Key == "ok");
+            Assert.Equal("\u2713", ok.Glyph);
+            Assert.Equal("true", ok.ValueText);
+        }
+
+        [Fact]
+        public void SetExpandedRecursesEveryContainer()
+        {
+            var s = JsonView.SetExpanded(
+                JsonView.Sections(Status), true);
+            Assert.All(s.Where(n => n.Children.Count > 0),
+                n => Assert.True(n.StartExpanded));
+            var audit = s.First(n => n.Key == "player")
+                .Children.First(n => n.Key == "audit_tail");
+            Assert.True(audit.StartExpanded);
+            JsonView.SetExpanded(s, false);
+            Assert.False(audit.StartExpanded);
+            Assert.All(s.Where(n => n.Children.Count > 0),
+                n => Assert.False(n.StartExpanded));
+        }
+
+        [Fact]
         public void PrettyIndentsJsonKeepsPlain()
         {
             var p = JsonView.Pretty(Status);

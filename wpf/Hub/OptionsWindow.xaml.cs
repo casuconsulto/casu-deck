@@ -28,6 +28,14 @@ namespace LaplayaWpf.Windows
         private bool _focusDebug;
         private bool _debugLoaded;
         private bool _loading = true;
+        // daemon-status entry point asked to land on the
+        // status expander; consumed after the async status
+        // fetch populates the tree (height settles), not
+        // synchronously before layout (oz dec 18 15:04
+        // cst: BringIntoView on the debug heading did not
+        // actually scroll to the daemon status).
+        private bool _scrollToDaemonStatusPending;
+        private bool _daemonStatusLoaded;
 
         public OptionsWindow(AppServices services, IAppHost host, bool focusAuth = false, bool focusFonts = false, bool focusDebug = false)
         {
@@ -114,7 +122,13 @@ namespace LaplayaWpf.Windows
                 FontsHeading.BringIntoView();
                 BodyFontCombo.Focus();
             }
-            if (_focusDebug) DebugHeading.BringIntoView();
+            if (_focusDebug)
+            {
+                DaemonStatusExpander.IsExpanded = true;
+                _scrollToDaemonStatusPending =
+                    !_daemonStatusLoaded;
+                ScrollToDaemonStatus();
+            }
             if (ShowDebugCheck.IsChecked == true)
                 LoadDebugInfo();
         }
@@ -139,8 +153,11 @@ namespace LaplayaWpf.Windows
                 try { ShowDebugCheck.IsChecked = true; }
                 finally { _loading = wasLoading; }
                 ApplyDebugVisibility();
+                DaemonStatusExpander.IsExpanded = true;
+                _scrollToDaemonStatusPending =
+                    !_daemonStatusLoaded;
                 LoadDebugInfo();
-                DebugHeading.BringIntoView();
+                ScrollToDaemonStatus();
             }
             if (_focusFonts)
             {
@@ -148,6 +165,29 @@ namespace LaplayaWpf.Windows
                 BodyFontCombo.Focus();
             }
             if (_focusAuth) PasscodeBox.Focus();
+        }
+
+        // explicit post-layout scroll: expand first, wait
+        // for the dispatcher to lay out the expanded
+        // debug panel, then set the outer scroll offset
+        // so the daemon status expander sits at the top.
+        // BringIntoView alone requested only minimal
+        // visibility of the heading, before the async
+        // status tree had even populated.
+        private void ScrollToDaemonStatus()
+        {
+            Dispatcher.BeginInvoke(
+                DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (!IsLoaded ||
+                    !DaemonStatusExpander.IsVisible) return;
+                UpdateLayout();
+                var origin = DaemonStatusExpander
+                    .TransformToAncestor(OptionsContent)
+                    .Transform(new Point(0, 0));
+                OptionsScroll.ScrollToVerticalOffset(
+                    Math.Max(0, origin.Y - 8));
+            }));
         }
 
         private void ApplyDebugVisibility() =>
@@ -500,8 +540,45 @@ namespace LaplayaWpf.Windows
         private void ShowDaemonStatus(string status)
         {
             _daemonStatusRaw = status;
+            _daemonStatusLoaded = true;
             DaemonStatusTree.ItemsSource = JsonView.Filter(
                 JsonView.Sections(status), DaemonSearchBox.Text);
+            DaemonStatusRawBox.Text = status;
+            if (_scrollToDaemonStatusPending)
+            {
+                _scrollToDaemonStatusPending = false;
+                ScrollToDaemonStatus();
+            }
+        }
+
+        private void DaemonRawToggle_Changed(
+            object sender, RoutedEventArgs e)
+        {
+            bool raw = DaemonRawToggle.IsChecked == true;
+            DaemonStatusTree.Visibility = raw
+                ? Visibility.Collapsed : Visibility.Visible;
+            DaemonStatusRawBox.Visibility = raw
+                ? Visibility.Visible : Visibility.Collapsed;
+            DaemonSearchBox.IsEnabled = !raw;
+            if (raw) DaemonStatusRawBox.Text = _daemonStatusRaw;
+        }
+
+        private void DaemonExpandAllBtn_Click(
+            object sender, RoutedEventArgs e) =>
+            SetDaemonTreeExpanded(true);
+
+        private void DaemonCollapseBtn_Click(
+            object sender, RoutedEventArgs e) =>
+            SetDaemonTreeExpanded(false);
+
+        private void SetDaemonTreeExpanded(bool expanded)
+        {
+            if (_daemonStatusRaw == "") return;
+            DaemonStatusTree.ItemsSource = JsonView.SetExpanded(
+                JsonView.Filter(
+                    JsonView.Sections(_daemonStatusRaw),
+                    DaemonSearchBox.Text),
+                expanded);
         }
 
         private void DaemonSearchBox_TextChanged(
@@ -528,7 +605,11 @@ namespace LaplayaWpf.Windows
 
         private async void DaemonStatusBtn_Click(object sender, RoutedEventArgs e) =>
             await Guard(async () =>
-                ShowDaemonStatus(await _services.Daemon.StatusTextAsync()));
+            {
+                DaemonStatusExpander.IsExpanded = true;
+                _scrollToDaemonStatusPending = true;
+                ShowDaemonStatus(await _services.Daemon.StatusTextAsync());
+            });
 
         private async void DaemonHealthBtn_Click(object sender, RoutedEventArgs e) =>
             await Guard(async () =>
