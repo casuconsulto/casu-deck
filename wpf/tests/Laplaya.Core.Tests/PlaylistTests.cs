@@ -67,8 +67,9 @@ namespace Laplaya.Core.Tests
                 p => p.Id == "sys:sc:morbid" && p.Name == "Morbid");
             Assert.Contains(lists, p => p.Id == "sys:sc:an-kal-x-bad");
             Assert.Contains(lists, p => p.Id == "sys:sc:hgc");
-            Assert.Equal(1, lists.Single(
-                p => p.Id == "sys:sc-mine").TrackCount);
+            // sc-mine == the individual an-kal-x-bad set here, so
+            // the listing dedupes it; others (2) still lists.
+            Assert.DoesNotContain(lists, p => p.Id == "sys:sc-mine");
             Assert.Equal(2, lists.Single(
                 p => p.Id == "sys:sc-others").TrackCount);
         }

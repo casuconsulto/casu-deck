@@ -116,7 +116,10 @@ func TestSystemPlaylistsDisplayNames(t *testing.T) {
 		"2": {ID: "2", Title: "aphid", Artist: "A N . K A L × B A D", Account: "an-kal-x-bad", Source: "soundcloud"},
 		"3": {ID: "3", Title: "x", Artist: "hgc", Account: "888hgc", Source: "soundcloud"},
 	}
-	lists := systemPlaylists(lib)
+	// allSystemPlaylists, not the listing: sc-mine here is the
+	// same set as the individual an-kal-x-bad playlist, so the
+	// listing dedupes it away (alias still resolves).
+	lists := allSystemPlaylists(lib)
 	byID := map[string]systemPlaylist{}
 	for _, sp := range lists {
 		byID[sp.ID] = sp
