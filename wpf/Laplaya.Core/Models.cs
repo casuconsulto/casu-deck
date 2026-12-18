@@ -402,7 +402,7 @@ namespace Laplaya.Core
             {
                 if (terms.Length > 0)
                 {
-                    var hay = (t.Title + " " + t.Artist).ToLowerInvariant();
+                    var hay = (t.Title + " " + t.Artist + " " + t.Account).ToLowerInvariant(); // slug searchable
                     bool ok = true;
                     foreach (var term in terms)
                     {

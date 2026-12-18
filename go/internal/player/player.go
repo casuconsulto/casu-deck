@@ -56,7 +56,7 @@ func FilterLibrary(tracks []Track, query string, cap int) []Track {
 	}
 	var out []Track
 	for _, t := range tracks {
-		hay := strings.ToLower(t.Title + " " + t.Artist)
+		hay := strings.ToLower(t.Title + " " + t.Artist + " " + t.Account) // slug stays searchable (dec 18)
 		ok := true
 		for _, term := range terms {
 			if !strings.Contains(hay, term) {
