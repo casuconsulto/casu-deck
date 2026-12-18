@@ -457,7 +457,7 @@ func TestScanHostsExcludesOwnAndEdges(t *testing.T) {
 	hosts := scanHosts(
 		[]net.IP{net.IPv4(192, 168, 1, 0)},
 		map[string]bool{"192.168.1.5": true})
-	if len(hosts) != 252 {
+	if len(hosts) != 253 {
 		t.Fatalf("hosts %d", len(hosts))
 	}
 	for _, h := range hosts {

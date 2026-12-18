@@ -115,6 +115,7 @@ namespace LaplayaWpf.Cast
                 Btn("search", SearchAsync));
             _results = new ListBox
             {
+                Foreground = (Brush)FindResource("Ink"),
                 MaxHeight = 300,
                 Margin = new Thickness(0, 6, 0, 0),
                 Background = Brushes.Transparent,
@@ -129,17 +130,25 @@ namespace LaplayaWpf.Cast
                 _results,
                 VirtualizationMode.Recycling);
             _results.ItemTemplate = ResultTemplate();
-            _results.SelectionChanged += async (_, _) =>
-            {
-                if (_results.SelectedItem is
-                        YouTubeResult r)
+            _results.AddHandler(
+                ListBoxItem.PreviewMouseLeftButtonDownEvent,
+                new MouseButtonEventHandler(
+                    async (_, e) =>
                 {
-                    _results.SelectedItem = null;
-                    await SendAsync("cast-youtube",
-                        Protocol.CastYouTubeArgs(
-                            r.VideoId));
-                }
-            };
+                    var item = ItemsControl
+                        .ContainerFromElement(_results,
+                            (DependencyObject)e
+                                .OriginalSource)
+                        as ListBoxItem;
+                    if (item?.DataContext is
+                            YouTubeResult r)
+                    {
+                        e.Handled = true;
+                        await SendAsync("cast-youtube",
+                            Protocol.CastYouTubeArgs(
+                                r.VideoId));
+                    }
+                }));
 
             _channel = Box(
                 "channel name (youtube, netflix, ...); " +
@@ -310,6 +319,7 @@ namespace LaplayaWpf.Cast
                 await FinderAsync();
             _songs = new ListBox
             {
+                Foreground = (Brush)FindResource("Ink"),
                 MaxHeight = 220,
                 Margin = new Thickness(0, 6, 0, 0),
                 Background = Brushes.Transparent,
@@ -318,15 +328,23 @@ namespace LaplayaWpf.Cast
                 HorizontalContentAlignment =
                     HorizontalAlignment.Stretch,
             };
-            _songs.SelectionChanged += async (_, _) =>
-            {
-                if (_songs.SelectedItem is Track t)
+            _songs.AddHandler(
+                ListBoxItem.PreviewMouseLeftButtonDownEvent,
+                new MouseButtonEventHandler(
+                    async (_, e) =>
                 {
-                    _songs.SelectedItem = null;
-                    await SendAsync("cast-send",
-                        Protocol.CastSendArgs(t.Id));
-                }
-            };
+                    var item = ItemsControl
+                        .ContainerFromElement(_songs,
+                            (DependencyObject)e
+                                .OriginalSource)
+                        as ListBoxItem;
+                    if (item?.DataContext is Track t)
+                    {
+                        e.Handled = true;
+                        await SendAsync("cast-send",
+                            Protocol.CastSendArgs(t.Id));
+                    }
+                }));
             var librarySection = new StackPanel();
             librarySection.Children.Add(
                 SectionLabel("library songs"));
@@ -657,6 +675,10 @@ namespace LaplayaWpf.Cast
                 new System.Windows.Data.Binding(
                     nameof(YouTubeResult.Title)));
             title.SetValue(
+                TextBlock.ForegroundProperty,
+                new SolidColorBrush(
+                    Color.FromRgb(0xE8, 0xE8, 0xE8)));
+            title.SetValue(
                 TextBlock.TextWrappingProperty,
                 TextWrapping.Wrap);
             title.SetValue(TextBlock.MaxHeightProperty,
@@ -669,6 +691,10 @@ namespace LaplayaWpf.Cast
             sub.SetBinding(TextBlock.TextProperty,
                 new System.Windows.Data.Binding(
                     nameof(YouTubeResult.Subtitle)));
+            sub.SetValue(
+                TextBlock.ForegroundProperty,
+                new SolidColorBrush(
+                    Color.FromRgb(0xE8, 0xE8, 0xE8)));
             sub.SetValue(TextBlock.FontSizeProperty,
                 11.0);
             sub.SetValue(TextBlock.OpacityProperty, 0.7);
@@ -697,9 +723,9 @@ namespace LaplayaWpf.Cast
                 bmp.DecodePixelWidth = 96;
                 bmp.CreateOptions = System.Windows.Media
                     .Imaging.BitmapCreateOptions
-                    .DelayCreation;
+                    .IgnoreColorProfile;
                 bmp.CacheOption = System.Windows.Media
-                    .Imaging.BitmapCacheOption.OnDemand;
+                    .Imaging.BitmapCacheOption.OnLoad;
                 bmp.EndInit();
                 return bmp;
             }
