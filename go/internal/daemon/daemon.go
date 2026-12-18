@@ -749,8 +749,15 @@ func (rt *runtime) requestHealth() {
 // libraryRefreshDue: auto stale check predicate (oz dec 18).
 func libraryRefreshDue(mins int, loading bool,
 	syncedAt, now time.Time) bool {
-	return mins > 0 && !loading && !syncedAt.IsZero() &&
-		now.Sub(syncedAt) >= time.Duration(mins)*time.Minute
+	// never synced this boot (fresh cache at startup) is
+	// due, not exempt: exempting zero meant the daemon
+	// library drifted behind the shell's forever and new
+	// ingests played as "unknown track" (oz dec 18).
+	// a failed sync still stamps syncedAt, so no spam.
+	return mins > 0 && !loading &&
+		(syncedAt.IsZero() ||
+			now.Sub(syncedAt) >=
+				time.Duration(mins)*time.Minute)
 }
 
 func (rt *runtime) requestLibrary() {

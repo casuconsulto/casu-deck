@@ -300,8 +300,13 @@ func TestLibraryRefreshDue(t *testing.T) {
 	}
 	if libraryRefreshDue(15, false, now.Add(-time.Minute), now) ||
 		libraryRefreshDue(0, false, now.Add(-time.Hour), now) ||
-		libraryRefreshDue(15, true, now.Add(-time.Hour), now) ||
-		libraryRefreshDue(15, false, time.Time{}, now) {
-		t.Fatal("fresh/off/loading/never-synced must not refresh")
+		libraryRefreshDue(15, true, now.Add(-time.Hour), now) {
+		t.Fatal("fresh/off/loading must not refresh")
+	}
+	// never synced this boot (fresh cache at startup) is
+	// due: exempting it let the daemon library drift
+	// behind the shell's forever (oz dec 18 unknown track)
+	if !libraryRefreshDue(15, false, time.Time{}, now) {
+		t.Fatal("never-synced must refresh")
 	}
 }

@@ -443,7 +443,15 @@ func (rt *runtime) castIntercept(c Cmd,
 			rt.castQueueFrom(0)
 			return ok()
 		}
-		id, _ := a["track_id"].(string)
+		// single selection = track_ids[1] (library window
+		// multi-select shape); bare track_id older shape.
+		// reading only track_id made every single play in
+		// cast mode "unknown track" (oz dec 18).
+		ids := trackIDsArg(a)
+		id := ""
+		if len(ids) == 1 {
+			id = ids[0]
+		}
 		for i, t := range st.queue {
 			if t.ID == id {
 				rt.castQueueFrom(i)
@@ -457,8 +465,15 @@ func (rt *runtime) castIntercept(c Cmd,
 			rt.castQueueFrom(st.index + 1)
 			return ok()
 		}
+		// genuinely unknown: shell library may be ahead of
+		// the daemon's (new ingests). resync + name the id
+		// so the retry lands and logs say which track.
+		rt.requestLibrary()
+		Log(rt.cfg, "cast play-track unknown track_id: "+id+
+			" (library resync requested)")
 		return map[string]any{"ok": false,
-			"error": "play-track: unknown track"}, true
+			"error": "play-track: unknown track " + id +
+				" (library resyncing -- try again)"}, true
 	case "stop":
 		st.playing, st.stopped = false, true
 		rt.applyCast(Cmd{Cmd: "cast-remote"},

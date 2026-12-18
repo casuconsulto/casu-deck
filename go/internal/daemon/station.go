@@ -851,7 +851,16 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 				&target, at)
 			return ok()
 		}
-		id, _ := a["track_id"].(string)
+		// single selection arrives as track_ids[1] from the
+		// library window (multi-select shape); bare track_id
+		// is the older single shape. both must work here --
+		// len>1 above is only the block path (oz dec 18:
+		// "track_id required" on every single play).
+		ids := trackIDsArg(a)
+		id := ""
+		if len(ids) == 1 {
+			id = ids[0]
+		}
 		if id == "" {
 			return map[string]any{"ok": false,
 				"error": "play-track: track_id required"}, true
@@ -947,11 +956,19 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 				"selection", st.index)
 			return ok()
 		}
-		id, _ := a["track_id"].(string)
+		ids := trackIDsArg(a)
+		id := ""
+		if len(ids) == 1 {
+			id = ids[0]
+		}
 		t, found := st.library[id]
 		if !found {
+			// shell library can be ahead of the daemon's
+			// (new ingests): resync so the retry lands.
+			rt.requestLibrary()
 			return map[string]any{"ok": false,
-				"error": "queue: unknown track_id " + id}, true
+				"error": "queue: unknown track_id " + id +
+					" (library resyncing -- try again)"}, true
 		}
 		next, _ := a["next"].(bool)
 		action := "queue-add"
