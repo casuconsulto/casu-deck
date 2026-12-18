@@ -21,7 +21,7 @@ namespace Laplaya.Core.Tests
             {
                 "next", "prev", "toggle", "stop", "station-mode", "shuffle",
                 "repeat", "mute", "volume-up", "volume-down",
-                "search", "queue", "library", "pond", "eq",
+                "search", "queue", "library", "library-refresh", "pond", "eq",
                 "options", "fonts", "debug", "logs", "approve-top", "veto-top",
                 "other-focus-top", "audit", "approvals", "bar", "cheatsheet",
                 "daemon", "kill", "palette", "prompt",

@@ -76,10 +76,19 @@ namespace LaplayaWpf.Windows
             };
         }
 
-        private async Task LoadAsync()
+        private async void RefreshBtn_Click(object sender,
+            System.Windows.RoutedEventArgs e) =>
+            await Guard(async () =>
+            {
+                await _services.SendAsync("library-refresh");
+                await LoadAsync(force: true);
+            });
+
+        private async Task LoadAsync(bool force = false)
         {
-            StatusText.Text = "loading library…";
-            var result = await _services.Library.LoadAsync(force: false);
+            StatusText.Text = force ? "rechecking library…"
+                : "loading library…";
+            var result = await _services.Library.LoadAsync(force);
             _library = result.Tracks;
             StatusText.Text = result.Error != ""
                 ? result.Error

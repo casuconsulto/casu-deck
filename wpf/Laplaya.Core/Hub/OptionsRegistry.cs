@@ -163,6 +163,11 @@ namespace Laplaya.Core.Hub
                 "daemon", "5000", DR,
                 "daemon now-playing heartbeat. " +
                 "env LAPLAYA_HEARTBEAT_MS", 50, 3600000),
+            I("config", "library_refresh_mins",
+                "library auto-recheck (mins)", "daemon", "15", DR,
+                "daemon resyncs library this often so new " +
+                "ingests appear (0=off). " +
+                "env LAPLAYA_LIBRARY_REFRESH_MINS", 0, 1440),
             I("config", "cache_hours", "library cache (hours)",
                 "daemon", "24", DR,
                 "library cache refresh age. " +

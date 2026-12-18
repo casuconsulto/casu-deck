@@ -271,6 +271,18 @@ namespace LaplayaWpf
             }
         }
 
+        // recheck library (oz dec 18): daemon resync + shell
+        // force-fetch, so newly ingested tracks are playable
+        // without restarting anything.
+        private async Task RefreshLibraryAsync()
+        {
+            ShowInfo("rechecking library…");
+            await SendVerbAsync("library-refresh");
+            var result = await _services.Library.LoadAsync(force: true);
+            ShowInfo(result.Error != "" ? result.Error
+                : "library: " + result.Tracks.Count + " tracks");
+        }
+
         public void HandleIntent(string intent)
         {
             switch (intent)
@@ -278,6 +290,7 @@ namespace LaplayaWpf
                 case "search": ShowSearch(); break;
                 case "queue": ShowQueue(); break;
                 case "library": ShowLibrary(); break;
+                case "library-refresh": _ = Guard(RefreshLibraryAsync); break;
                 case "pond": ShowPond(); break;
                 case "cheatsheet": ToggleCheatSheet(); break;
                 case "palette": TogglePalette(); break;
@@ -627,6 +640,7 @@ namespace LaplayaWpf
                 case "search": ShowSearch(); break;
                 case "queue": ShowQueue(); break;
                 case "library": ShowLibrary(); break;
+                case "library-refresh": await RefreshLibraryAsync(); break;
                 case "pond": ShowPond(); break;
                 case "eq": ShowEq(); break;
                 case "viz": ShowVisualizer("panel"); break;

@@ -20,6 +20,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <WrapPanel Grid.Column="0" VerticalAlignment="Center">
                     <TextBlock Text="library" Style="{StaticResource HeadingText}"
@@ -36,7 +37,12 @@
                 <TextBlock x:Name="CountText" Grid.Column="1" Style="{StaticResource MutedText}"
                            HorizontalAlignment="Right" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" Margin="12,0,8,0" />
-                <Button Grid.Column="2" Content="×" ToolTip="close (esc)" HorizontalAlignment="Right"
+                <Button x:Name="RefreshBtn" Grid.Column="2" Content="↻ recheck"
+                        ToolTip="fetch newly ingested tracks"
+                        VerticalAlignment="Center" Margin="0,0,6,0"
+                        Style="{StaticResource ChipButton}"
+                        Click="RefreshBtn_Click" />
+                <Button Grid.Column="3" Content="×" ToolTip="close (esc)" HorizontalAlignment="Right"
                         VerticalAlignment="Center" MinWidth="34"
                         Style="{StaticResource ChipButton}" Click="CloseBtn_Click" />
             </Grid>

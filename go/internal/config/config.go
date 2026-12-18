@@ -26,6 +26,7 @@ type Config struct {
 	PollMS       int
 	HeartbeatMS  int
 	CacheHours   int
+	LibraryRefreshMins int
 	ControlPort  int
 	// StreamCache: tee streamed tracks to stream-cache/ in the
 	// background for later local plays. default off -- playback
@@ -652,6 +653,7 @@ func Load() *Config {
 		PollMS:       getInt("LAPLAYA_POLL_MS", "poll_ms", 2000),
 		HeartbeatMS:  getInt("LAPLAYA_HEARTBEAT_MS", "heartbeat_ms", 5000),
 		CacheHours:   getInt("LAPLAYA_CACHE_HOURS", "cache_hours", 24),
+		LibraryRefreshMins: getInt("LAPLAYA_LIBRARY_REFRESH_MINS", "library_refresh_mins", 15),
 		ControlPort:  getInt("LAPLAYA_CONTROL_PORT", "control_port", 47831),
 		StreamCache: os.Getenv("LAPLAYA_STREAM_CACHE") == "1" ||
 			ini[[2]string{"audio", "stream_cache"}] == "1",

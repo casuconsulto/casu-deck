@@ -13,6 +13,7 @@ namespace LaplayaWpf.Services
         public List<Track> Tracks { get; set; } = new List<Track>();
         public string Source { get; set; } = "";
         public string Error { get; set; } = "";
+        public DateTime LoadedAt { get; set; }
     }
 
     // track library for search: data-cache.json (cache_dir / beside
@@ -26,6 +27,10 @@ namespace LaplayaWpf.Services
         private readonly Log _log;
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
         private LibraryResult? _cached;
+        // auto stale check: opening library/search after this
+        // rechecks instead of serving boot-time tracks forever.
+        public static readonly TimeSpan StaleAfter =
+            TimeSpan.FromMinutes(10);
 
         public LibraryService(IniStore ini, DaemonService daemon, Log log)
         {
@@ -46,8 +51,37 @@ namespace LaplayaWpf.Services
             await _gate.WaitAsync().ConfigureAwait(false);
             try
             {
-                if (!force && _cached != null && _cached.Tracks.Count > 0)
+                if (!force && _cached != null && _cached.Tracks.Count > 0
+                    && DateTime.UtcNow - _cached.LoadedAt < StaleAfter)
                     return _cached;
+                var stale = _cached;
+                // force/stale: network first (new ingests), cache
+                // file only as fallback.
+                var url0 = _ini.Current.Web.TrimEnd('/') + "/data.json";
+                try
+                {
+                    var text0 = await Http.GetStringAsync(url0)
+                        .ConfigureAwait(false);
+                    var tracks0 = Library.ParseTracks(text0);
+                    if (tracks0.Count > 0)
+                    {
+                        _cached = new LibraryResult
+                        {
+                            Tracks = tracks0, Source = url0,
+                            LoadedAt = DateTime.UtcNow,
+                        };
+                        _log.Write("library: " + tracks0.Count
+                            + " tracks from " + url0);
+                        return _cached;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _log.Write("library fetch failed: GET " + url0
+                        + ": " + ex.Message);
+                    if (stale != null && stale.Tracks.Count > 0)
+                        return stale;
+                }
 
                 var daemonDir = Path.GetDirectoryName(_daemon.ResolveDaemonPath())
                     ?? _ini.BaseDir;
@@ -73,6 +107,7 @@ namespace LaplayaWpf.Services
                             {
                                 Tracks = tracks,
                                 Source = path,
+                                LoadedAt = DateTime.UtcNow,
                             };
                             _log.Write("library: " + tracks.Count + " tracks from " + path);
                             return _cached;
@@ -89,7 +124,7 @@ namespace LaplayaWpf.Services
                 {
                     var text = await Http.GetStringAsync(url).ConfigureAwait(false);
                     var tracks = Library.ParseTracks(text);
-                    _cached = new LibraryResult { Tracks = tracks, Source = url };
+                    _cached = new LibraryResult { Tracks = tracks, Source = url, LoadedAt = DateTime.UtcNow };
                     if (tracks.Count == 0)
                         _cached.Error = "no tracks parsed from GET " + url;
                     _log.Write("library: " + tracks.Count + " tracks from " + url);

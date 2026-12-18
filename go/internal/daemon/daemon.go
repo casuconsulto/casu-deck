@@ -272,6 +272,7 @@ type state struct {
 	health           string // pending | ok | error
 	audioError       string
 	libraryLoading   bool
+	librarySyncedAt  time.Time
 	loading          bool // stream open in flight (first frame)
 	loadGen          int
 	buffering        bool // active deck waiting on network
@@ -743,6 +744,13 @@ func (rt *runtime) requestHealth() {
 		err := HealthCheck(cfg)
 		rt.events <- event{kind: "health", err: err, dur: time.Since(start)}
 	})
+}
+
+// libraryRefreshDue: auto stale check predicate (oz dec 18).
+func libraryRefreshDue(mins int, loading bool,
+	syncedAt, now time.Time) bool {
+	return mins > 0 && !loading && !syncedAt.IsZero() &&
+		now.Sub(syncedAt) >= time.Duration(mins)*time.Minute
 }
 
 func (rt *runtime) requestLibrary() {
@@ -1257,6 +1265,12 @@ func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *ti
 			st.fading = false
 		}
 	}
+	// auto stale check (oz dec 18): newly ingested tracks
+	// appear without a restart/manual refresh.
+	if libraryRefreshDue(cfg.LibraryRefreshMins,
+		st.libraryLoading, st.librarySyncedAt, now) {
+		rt.requestLibrary()
+	}
 	if now.Sub(*lastHeartbeat) >= time.Duration(cfg.HeartbeatMS)*time.Millisecond {
 		*lastHeartbeat = now
 		rt.requestHeartbeat()
@@ -1311,6 +1325,7 @@ func (rt *runtime) handleEvent(ev event) {
 		}
 	case "library":
 		st.libraryLoading = false
+		st.librarySyncedAt = time.Now()
 		if ev.err != nil {
 			Log(cfg, fmt.Sprintf("library sync failed in %s: %v (keeping %d cached tracks)",
 				ev.dur.Round(time.Millisecond), ev.err, len(st.library)))

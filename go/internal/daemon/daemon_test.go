@@ -292,3 +292,16 @@ func TestWriteFileAtomicFailureKeepsDestination(t *testing.T) {
 		t.Fatal("destination clobbered on failed atomic write")
 	}
 }
+
+func TestLibraryRefreshDue(t *testing.T) {
+	now := time.Now()
+	if !libraryRefreshDue(15, false, now.Add(-16*time.Minute), now) {
+		t.Fatal("stale library should refresh")
+	}
+	if libraryRefreshDue(15, false, now.Add(-time.Minute), now) ||
+		libraryRefreshDue(0, false, now.Add(-time.Hour), now) ||
+		libraryRefreshDue(15, true, now.Add(-time.Hour), now) ||
+		libraryRefreshDue(15, false, time.Time{}, now) {
+		t.Fatal("fresh/off/loading/never-synced must not refresh")
+	}
+}

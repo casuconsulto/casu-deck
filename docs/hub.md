@@ -1902,3 +1902,11 @@ tree selection, and text selection. ink/muted row
 children swap to SelectionInk/SelectionMuted while
 selected and restore on deselect; both contrast the
 selection ground > 4.5.
+
+## library recheck (oz dec 18 2026)
+
+newly ingested tracks appear without restart: palette
+`player.library-refresh` ("recheck library"), ↻ button in the
+library window, shell library cache stale after 10 mins
+(force/stale fetch data.json network-first), daemon auto-resync
+every `[config] library_refresh_mins` (default 15, 0=off).
