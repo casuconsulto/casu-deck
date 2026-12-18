@@ -31,7 +31,21 @@ namespace LaplayaWpf
             _castWindow.FocusSection(focus);
         }
 
+        // general popout toggle, like chat/queue panels:
+        // bar button / palette cast.open / tv chip open
+        // it, repeating closes it.
+        private void ToggleCast()
+        {
+            if (_castWindow != null &&
+                _castWindow.IsVisible)
+            {
+                _castWindow.Close();
+                return;
+            }
+            ShowCast("remote");
+        }
+
         private void CastChip_Click(object sender,
-            RoutedEventArgs e) => ShowCast("remote");
+            RoutedEventArgs e) => ToggleCast();
     }
 }

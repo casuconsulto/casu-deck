@@ -20,7 +20,7 @@ namespace Laplaya.Core.Tests
             Assert.Equal(BarButtons.Defaults, cfg.BarButtonIds);
             Assert.Contains("hub.approvals", cfg.BarButtonIds);
             // la.cast discoverable by default (oz dec 18)
-            Assert.Contains("cast.remote", cfg.BarButtonIds);
+            Assert.Contains("cast.open", cfg.BarButtonIds);
         }
 
         [Fact]
@@ -62,7 +62,7 @@ namespace Laplaya.Core.Tests
             Assert.Equal("find", BarButtons.Label(
                 new CommandDef { Id = "player.search" }));
             Assert.Equal("tv", BarButtons.Label(
-                new CommandDef { Id = "cast.remote" }));
+                new CommandDef { Id = "cast.open" }));
             Assert.Equal("spectrum", BarButtons.Label(
                 new CommandDef { Id = "player.viz-spectrum" }));
         }

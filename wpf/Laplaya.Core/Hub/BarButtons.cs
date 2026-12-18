@@ -25,7 +25,7 @@ namespace Laplaya.Core.Hub
             "player.library",
             "player.queue",
             "player.eq",
-            "cast.remote",
+            "cast.open",
             "hub.options",
             "hub.bar",
         };
@@ -49,7 +49,7 @@ namespace Laplaya.Core.Hub
                 ["hub.audit"] = "audit",
                 ["hub.screenshots"] = "shots",
                 ["player.pond"] = "pond",
-                ["cast.remote"] = "tv",
+                ["cast.open"] = "tv",
                 ["player.viz"] = "viz",
             };
 

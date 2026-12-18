@@ -27,6 +27,13 @@ namespace Laplaya.Core.Cast
         public static IReadOnlyList<CommandDef> All { get; } =
             new[]
         {
+            // general popout, like irc/queue (oz dec 18):
+            // one palette/bar entry opens the whole module
+            C("open", "cast (la.cast tv)",
+                "open the la.cast popout: youtube, " +
+                "channels, remote, inputs, volume",
+                "cast-open",
+                "cast tv roku popout module remote youtube"),
             C("youtube", "cast: youtube on tv",
                 "paste a youtube url/id, play it on the tv",
                 "cast-youtube",

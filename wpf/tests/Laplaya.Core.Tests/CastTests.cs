@@ -15,6 +15,9 @@ namespace Laplaya.Core.Tests
             var registry = CommandRegistry.Default();
             Assert.Equal("cast.youtube",
                 registry.Search("youtube tv")[0].Command.Id);
+            // general popout entry (oz dec 18)
+            Assert.Equal("cast.open",
+                registry.Search("cast")[0].Command.Id);
             Assert.Contains(registry.Commands,
                 c => c.Id == "cast.remote" &&
                      c.Module == "cast");

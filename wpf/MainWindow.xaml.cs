@@ -279,6 +279,7 @@ namespace LaplayaWpf
                 case "irc": ToggleIrc(); break;
                 case "eq": ShowEq(); break;
                 case "viz": ShowVisualizer("panel"); break;
+                case "cast-open": ToggleCast(); break;
                 case "cast-youtube": ShowCast("youtube"); break;
                 case "cast-remote": ShowCast("remote"); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
@@ -653,6 +654,7 @@ namespace LaplayaWpf
                 case "screenshots-retry":
                     RetryScreenshots();
                     break;
+                case "cast-open": ToggleCast(); break;
                 case "cast-youtube": ShowCast("youtube"); break;
                 case "cast-launch": ShowCast("launch"); break;
                 case "cast-remote": ShowCast("remote"); break;
