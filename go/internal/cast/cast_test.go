@@ -514,11 +514,8 @@ func TestSendTrackMediaAssistantMissing(t *testing.T) {
 		AudioURL: "https://tunes.casuconsulto.click/a.mp3",
 	})
 	if res.OK || !strings.Contains(res.Message,
-		"not installed") {
+		"no media receiver") {
 		t.Fatalf("missing: %+v", res)
-	}
-	if res.State.Label != "media assistant missing" {
-		t.Fatalf("label: %+v", res.State)
 	}
 	if fake.count("POST /launch/") != 0 {
 		t.Fatalf("doomed launch fired: %v", fake.requests)

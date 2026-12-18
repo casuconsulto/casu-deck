@@ -413,3 +413,45 @@ log test counts, per house rule.
 - network access levels: https://support.roku.com/en-ca/article/can-my-roku-streaming-device-be-controlled-using-an-app
 - YouTube channel/deep-link behavior (secondary, device-verify
   in slice 1): https://github.com/jacob-meacham/roku-deeplink-spec
+
+## no-install fallback: dlna pull (oz dec 18 14:10 cst)
+
+the tv is shared; installing media assistant is not
+oz's unilateral call. research verdict: roku has no
+push-a-url api without a receiver channel, and is not
+a dlna renderer (no AVTransport SetAVTransportURI --
+dlna on roku is pull-only, inside Roku Media Player).
+alternatives weighed:
+
+- **dlna server + Roku Media Player (shipped)**:
+  daemon serves a tiny upnp MediaServer
+  (`la.cast (casu-deck)`, ssdp + ContentDirectory
+  Browse, res = the track's audio_url, tv fetches it
+  directly). Roku Media Player is preinstalled on
+  some tvs and browses dlna servers; when query/apps
+  shows it and media assistant is absent, cast-send
+  publishes the track, launches the player, and oz
+  picks audio > la.cast > track once (star > set
+  favorite dlna server = one-step after). pull model,
+  honest manual step, zero installs when the player
+  is already there. windows firewall prompt on first
+  bind is named in the message.
+- **media assistant / web video caster receiver**:
+  both are channel installs; same social cost.
+- **sideloaded dev channel**: developer mode on a
+  shared tv, strictly worse.
+- **airplay**: onn roku tvs are airplay-2 receivers,
+  but a windows sender needs fairplay-era auth;
+  not a small honest slice.
+- **miracast mirroring (win+k)**: works today, whole
+  screen + laptop audio path, not url sharing.
+- **youtube**: already the video path; songs only if
+  they exist there.
+
+fallback chain in cast-send: media assistant
+installed -> launch with url (push). else Roku Media
+Player installed -> dlna publish + launch (pull).
+else named error listing the options, no doomed
+launch. queue-as-container (publish the whole queue,
+player advances folder-style) is the named follow-up
+once single-track device proof lands.

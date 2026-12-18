@@ -73,6 +73,9 @@ type Service struct {
 	lastScanFail time.Time
 	// now is injectable for cache-expiry tests.
 	now func() time.Time
+	// dlna is the lazy media-server fallback when
+	// media assistant is absent (shared tv).
+	dlna *dlnaServer
 }
 
 func NewService(cfg Config) *Service {
@@ -330,7 +333,7 @@ func (s *Service) finishLocked(label, msg string,
 			s.state.Label = "network access limited"
 		}
 		if _, ok := err.(*NotInstalledError); ok {
-			s.state.Label = "media assistant missing"
+			s.state.Label = err.(*NotInstalledError).Name + " missing"
 		}
 		s.state.Error = err.Error()
 		s.state.Last = err.Error()

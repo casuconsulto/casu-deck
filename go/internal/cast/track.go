@@ -69,8 +69,11 @@ func (s *Service) SendTrack(t Track) Result {
 	// a configured id (dev sideload) still launches.
 	if err != nil || (hint &&
 		s.cfg.MediaAssistantID == "") {
-		return s.finishLocked("", "", nil,
-			&NotInstalledError{Name: "media assistant"})
+		// shared tv, no install (oz dec 18 14:10
+		// cst): fall back to dlna pull via Roku
+		// Media Player when that channel is
+		// already on the tv.
+		return s.sendTrackDLNALocked(client, t)
 	}
 	if hint && s.cfg.MediaAssistantID != "" {
 		app.ID = s.cfg.MediaAssistantID
@@ -103,4 +106,48 @@ func (s *Service) SendTrack(t Track) Result {
 		"track_id": t.ID, "channel_id": app.ID,
 		"format": format,
 	}, nil)
+}
+
+// sendTrackDLNALocked is the no-install fallback:
+// publish the track on the daemon dlna server and
+// launch Roku Media Player (only when query/apps
+// shows it -- hint ids never launch). roku is not a
+// dlna renderer, so there is no push-to-play; oz
+// picks la.cast > the track once in the player
+// (favorite-server makes later casts land there).
+func (s *Service) sendTrackDLNALocked(
+	client *Client, t Track) Result {
+	app, hint, err := s.resolveChannelLocked(
+		"Roku Media Player")
+	if err != nil || hint {
+		return s.finishLocked("", "", nil, fmt.Errorf(
+			"no media receiver on the tv: media "+
+				"assistant and roku media player are "+
+				"both absent, and roku has no "+
+				"push-a-url api or dlna renderer. "+
+				"options: install either channel, "+
+				"mirror the laptop (win+k), or cast "+
+				"youtube instead"))
+	}
+	if s.dlna == nil {
+		s.dlna = newDLNAServer()
+	}
+	if err := s.dlna.start(); err != nil {
+		return s.finishLocked("", "", nil, err)
+	}
+	s.dlna.publish([]Track{t})
+	if err := client.Launch(app.ID, nil); err != nil {
+		return s.finishLocked("", "", nil, err)
+	}
+	msg := "cast: " + t.Title + " published to " +
+		dlnaFriendlyName + "; pick it in roku media " +
+		"player on " + s.tvNameLocked() +
+		" (audio > la.cast; star > set favorite " +
+		"dlna server makes this one-step next time; " +
+		"allow the windows firewall prompt if asked)"
+	return s.finishLocked("music (dlna)", msg,
+		map[string]any{
+			"track_id": t.ID, "channel_id": app.ID,
+			"via": "dlna", "dlna_base": s.dlna.base,
+		}, nil)
 }

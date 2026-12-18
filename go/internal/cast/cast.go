@@ -36,8 +36,9 @@ const FastTVStartPath = "settings > system > power > " +
 // always labeled as a hint in the result. resolution by
 // name from query/apps is the source of truth.
 var knownChannelIDs = map[string]string{
-	"youtube":         "837",
-	"media assistant": "782875",
+	"youtube":           "837",
+	"media assistant":   "782875",
+	"roku media player": "2213",
 }
 
 // DefaultMediaAssistantID is the channel-store id slice 2
