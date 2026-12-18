@@ -202,8 +202,11 @@
 
     <!-- bare icon toggle: shuffle/repeat under transport
          (oz dec 18 13:29 cst) — just the icon, no chip or
-         circle, minimal padding. state is never color
-         alone: content carries ✓ / 🔂 and tooltip words -->
+         circle, minimal padding. oz dec 18 13:40 cst:
+         no checkmark, color indicates state; repeat
+         all = accent, repeat one = cyan (blue/green
+         split stays legible under protanomaly), 🔂
+         glyph + tooltip words remain as backup -->
     <Style x:Key="IconToggle" TargetType="CheckBox">
         <Setter Property="FontFamily" Value="{DynamicResource FontMono}" />
         <Setter Property="Foreground" Value="{StaticResource Muted}" />
@@ -229,6 +232,13 @@
                         <Trigger Property="IsChecked" Value="True">
                             <Setter Property="Foreground"
                                     Value="{DynamicResource Accent}" />
+                            <Setter Property="FontWeight" Value="Bold" />
+                        </Trigger>
+                        <!-- repeat-one gets its own color (oz dec 18
+                             13:40 cst); Tag carries the mode -->
+                        <Trigger Property="Tag" Value="one">
+                            <Setter Property="Foreground"
+                                    Value="#4CC9F0" />
                             <Setter Property="FontWeight" Value="Bold" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">

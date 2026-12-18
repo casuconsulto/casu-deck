@@ -432,7 +432,7 @@ namespace LaplayaWpf
                     if (_shuffleGate.AcceptStatus(s.Shuffle, DateTime.Now))
                     {
                         ShuffleToggle.IsChecked = s.Shuffle;
-                        ShuffleToggle.Content = s.Shuffle ? "🔀✓" : "🔀";
+                        ShuffleToggle.Content = "🔀";
                         ShortcutTooltip.Apply(ShuffleToggle,
                             "shuffle " + (s.Shuffle ? "on" : "off"),
                             "shuffle", _binds);
@@ -440,6 +440,7 @@ namespace LaplayaWpf
                     if (_repeatGate.AcceptStatus(s.Repeat, DateTime.Now))
                     {
                         RepeatToggle.IsChecked = s.Repeat != "off";
+                        RepeatToggle.Tag = s.Repeat;
                         RepeatToggle.Content = s.Repeat == "one"
                             ? "🔂" : "🔁";
                         ShortcutTooltip.Apply(RepeatToggle,
@@ -797,7 +798,7 @@ namespace LaplayaWpf
         {
             bool on = ShuffleToggle.IsChecked == true;
             _shuffleGate.NoteLocal(on, DateTime.Now);
-            ShuffleToggle.Content = on ? "🔀✓" : "🔀";
+            ShuffleToggle.Content = "🔀";
             ShowInfo("shuffle " + (on ? "on" : "off"));
             await Guard(() => SendVerbAsync("shuffle",
                 Protocol.ShuffleArgs(on)));
@@ -819,6 +820,7 @@ namespace LaplayaWpf
                     : current == "all" ? "one" : "off";
                 _repeatGate.NoteLocal(next, DateTime.Now);
                 RepeatToggle.IsChecked = next != "off";
+                RepeatToggle.Tag = next;
                 RepeatToggle.Content = next == "one"
                     ? "🔂" : "🔁";
                 ShowInfo("repeat " + next);

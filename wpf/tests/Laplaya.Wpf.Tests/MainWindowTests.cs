@@ -47,6 +47,24 @@ namespace Laplaya.Wpf.Tests
                 Assert.NotNull(inFlight);
                 Assert.Equal(false, inFlight.GetValue(window));
 
+                var shuffle = (CheckBox)window.FindName("ShuffleToggle");
+                Assert.Equal("🔀", shuffle.Content);
+                var repeat = (CheckBox)window.FindName("RepeatToggle");
+                repeat.Tag = "one";
+                repeat.IsChecked = true;
+                repeat.ApplyTemplate();
+                var oneBrush = repeat.Foreground as
+                    System.Windows.Media.SolidColorBrush;
+                Assert.NotNull(oneBrush);
+                Assert.Equal(
+                    System.Windows.Media.Color.FromRgb(0x4C, 0xC9, 0xF0),
+                    oneBrush!.Color);
+                repeat.Tag = "all";
+                var allBrush = repeat.Foreground as
+                    System.Windows.Media.SolidColorBrush;
+                Assert.NotNull(allBrush);
+                Assert.NotEqual(oneBrush.Color, allBrush!.Color);
+
                 window.Close();
             });
         }
@@ -91,6 +109,24 @@ namespace Laplaya.Wpf.Tests
                     Assert.True(toggle.Padding.Left <= 2);
                     Assert.True(toggle.Padding.Top <= 1);
                 }
+
+                var shuffle = (CheckBox)window.FindName("ShuffleToggle");
+                Assert.Equal("🔀", shuffle.Content);
+                var repeat = (CheckBox)window.FindName("RepeatToggle");
+                repeat.Tag = "one";
+                repeat.IsChecked = true;
+                repeat.ApplyTemplate();
+                var oneBrush = repeat.Foreground as
+                    System.Windows.Media.SolidColorBrush;
+                Assert.NotNull(oneBrush);
+                Assert.Equal(
+                    System.Windows.Media.Color.FromRgb(0x4C, 0xC9, 0xF0),
+                    oneBrush!.Color);
+                repeat.Tag = "all";
+                var allBrush = repeat.Foreground as
+                    System.Windows.Media.SolidColorBrush;
+                Assert.NotNull(allBrush);
+                Assert.NotEqual(oneBrush.Color, allBrush!.Color);
 
                 window.Close();
             });
