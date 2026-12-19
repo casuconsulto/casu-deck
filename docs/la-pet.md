@@ -1,6 +1,10 @@
 # la.pet — desktop tacitus pet
 
-status: slice 1 built 2026-12-19. oz 2026-12-19 ~13:42
+status: slices 1-2 built 2026-12-19 (slice 2 oz
+2026-12-19 13:57 cst "also slice 2", plus same-hour
+addenda: toy chase + larger toy, idle liveliness,
+act stacking, jet emphasis; keyboard pet captured
+as slice 3 design only). oz 2026-12-19 ~13:42
 cst (via dashboard chat): desktop version of the web
 tacitus pet implementing all the same things the web
 version does. full web parity is the target; this spec
@@ -110,13 +114,47 @@ the end.
   (3) embedded webview cookie read (fragile, last).
   clicks/scars progression would need its own field in
   any of those; today progression is per-surface.
-- action probability editor: web has a nested
-  expandable pane, 38 sliders 0-300%, reset-all, only
-  changed values persist. slice 1 ships the same data
-  model (`action_weights` id=pct csv in options,
-  0 disables, 100 pruned, unknown ids dropped) with a
-  text row; the slider editor pane is slice 2. honest
-  stopgap, named here so it does not fossilize.
+- action probability editor (slice 2 built): nested
+  expandable pane in the pet options group, 38
+  sliders 0-300% step 10 with % readout (`*` =
+  changed, text not colour), filter field, reset-all,
+  capped scroll, only changed values persist to
+  `action_weights` (100 pruned, unknown dropped).
+  0 disables everywhere except explicit manual
+  `pet.poke` (palette/keybind; body clicks are not
+  manual, web manual-api parity). slice 1 text-row
+  stopgap removed, registry row kept for parity.
+- act stacking (oz dec 19 14:02 cst, desktop
+  divergence from web single-act): clicking never
+  interrupts a running act. concurrent acts compose
+  (offsets/rotation sum, scale multiplies, droop/amp
+  max, overlays layer, shape/glyph morph = last in
+  stack), each own clock, expired drop out, same act
+  refreshes. cap `[pet] act_stack_cap` default 5
+  (tacitus inference, labeled). exclusive kinds run
+  alone and clear the stack: explode (body is glyphs
+  in flight), scatter (whole-cloud fling + scar),
+  nap (sleep state), melt (whole-form reform).
+  poke flinch is an impulse layered over anything.
+  idle/wander sampling may add under the cap.
+- idle ungating (oz dec 19 14:00-14:01 cst:
+  "click gating serves a different purpose on the
+  desktop version"): idle/wander/autonomous pools
+  ignore `minClicks` entirely; battery, cooldowns,
+  and the probability editor still govern. click
+  ladder remains for click-triggered acts. purpose
+  detail pending oz, no doctrine invented here.
+  mechanism verified: fresh desktop idle pool was 4
+  effective acts (shape-moon/nap/zoom-chase/
+  constellation; explode + hub inert in slice 1),
+  chase-weighted, so he read as sitting +
+  occasionally chasing. after: 21-act idle pool at
+  clicks=0, idle chance retuned in core
+  (`IdleChance`, neutral ~0.32 per 4s check),
+  simulated mean act gap in the 12-45s band at
+  defaults (test-pinned), chase no longer majority.
+  spin is a full turn now (slice 1 envelope read as
+  sitting), hop/wave amplitudes raised.
 
 ## battery (privacy + behaviour)
 
@@ -183,10 +221,14 @@ foreground process -> scope + modifiers.
   palette drawn as alpha rects (web perf lesson:
   block glyph text is the slow path). frame work is
   bounded ~400 glyph draws worst case.
-- jet trail (slice 2): cap 90 particles, rate cap
-  80/s, adaptive shedding on frame time (>25ms half,
-  >40ms quarter) ported in core `EmissionRate`;
-  renderer must batch, no per-particle layout.
+- jet trail (slice 2 built): cap `[pet]
+  particle_cap` 90, rate cap 80/s, adaptive shedding
+  on frame time (>25ms half, >40ms quarter) in core
+  `EmissionRate`; one batched OnRender in the shared
+  particle window, no per-particle layout, blocks
+  palette alpha rects. explode glyphs (~frame size)
+  draw in the same window; particle window hidden
+  when nothing lives.
 - idle cost: hidden pet = timers stopped. shown but
   still (reduced motion) = no frame timer work beyond
   redraw on poke/settings/battery. battery poll is
@@ -212,44 +254,47 @@ web feature -> desktop equivalent -> slice.
 |---|---|---|
 | glyph-cloud body, density field, hash cells | petcanvas 28x28 grid, same field shape | 1 |
 | eye holes carved, gaze cursor | eye holes + global cursor gaze, smoothed | 1 |
-| gaze toy priority (toy moving) | toy is slice 2, gaze cursor-only until then | 2 |
+| gaze toy priority (toy moving) | toy wins gaze while dragging/moving, cursor otherwise | 2 built |
 | blink (battery blink rate) | blink period 240/blink | 1 |
 | poke flinch, click ladder 3/5/8/13/21/34 | poke + persisted clicks, minclicks gates | 1 |
 | 5 quick pokes scatter + scars (cap 12, orbiting) | same, persisted scars | 1 |
-| 5 quick pokes floating = explode-teleport | sample outclick until explode renderer | 2 |
+| 5 quick pokes floating = explode-teleport | guaranteed explode (editor 0 blocks, manual wins) | 2 built |
 | 38-entry registry, affinity-weighted sampling | ported registry + sampler, multiplicative affinity | 1 |
 | act rendering: hop/wave/spin/nap/yawn/hiccup/scatter/echo/melt/shrink/loop/dive/flinch | transform/density approximations per kind | 1 |
 | glyph acts ♥/★/♪, shape masks heart/star/moon/spiral | glyph overlay + shape mask morph | 1 |
 | sparkle burst, constellation, glyph-rain, nap z | overlays | 1 |
-| toy-fling / hub-toy-showoff (toy acts) | sampled, renders as hop-class motion; real toy slice 2 | 2 |
+| toy-fling / hub-toy-showoff (toy acts) | real toy fling; hub-toy-showoff eligible on desktop (scope=hub, tacitus call) | 2 built |
 | chase/comet float acts | chase burst movement | 1 |
-| idle acts (4s check, 20s quiet, energy/pace chance) | same timings/chance; cursor motion does not reset idle on desktop (global cursor moves constantly; web mousemove is page-scoped) | 1 |
+| idle acts (4s check, 20s quiet, energy/pace chance) | timings kept, chance retuned + pool ungated by clicks (oz dec 19, above); cursor motion does not reset idle on desktop | 1, retuned 2 |
 | follow modes off/sometimes/wander("always")/follow("always follow") | same values + labels in options | 1 |
 | chase probability/speed/cooldown, float size sliders | same keys/ranges, live | 1 |
 | wander decisions chase/play/rest/roam, battery-tilted | ported decision + targets, work-area bounds | 1 |
 | scroll-follow + scroll intensity | no page scroll on desktop; candidate: wheel-over-pet / foreground scroll detection. settings keys kept for parity, act disabled until designed | 3 |
-| explode actual frame glyphs, radial scatter, reassemble elsewhere, no fade | core plan/step ported from web pure functions; renderer needs fullscreen glyph-particle window | 2 |
-| explode-idle spontaneous | same, with explode renderer | 2 |
-| jet-stream trail: gravity, bounce viewport/panes, density + speed threshold | core emission rate ported; renderer + window-rect panes slice 2 | 2 |
-| glyph physics off/bounce/full, page-element rects, wobble | desktop panes = visible window rects (foreground + deck windows), innermost-wins; full = wobble is web-dom only, desktop full = bounce + impact sparkle (cannot bend other apps' windows) | 2 |
+| explode actual frame glyphs, radial scatter, reassemble elsewhere, no fade | core plan/step ported slice 2 (slice 1 spec wrongly claimed already ported; only EmissionRate was) + fullscreen click-through particle window, frame snapshot from petcanvas, body hidden whole act, final reassembled frame then same-tick restore | 2 built |
+| explode-idle spontaneous | idle pool (weight 0.25, cooldown 0) + wander pool force-included, teleport excluded there (web) | 2 built |
+| jet-stream trail: gravity, bounce viewport/panes, density + speed threshold | shared particle window, density 100 / threshold 3 defaults (desktop retune from web 5, inference: ordinary chase/wander must visibly shed), cap `[pet] particle_cap` 90, 80/s, shedding >25ms half >40ms quarter | 2 built |
+| glyph physics off/bounce/full, page-element rects, wobble | desktop panes = visible top-level window rects via EnumWindows (rects+hwnd only, titles never read), innermost-wins, pass-through pane under pet; full = bounce + impact sparkle (cannot wobble other apps) | 2 built |
 | glyph palettes: theme/ascii/blocks/braille/binary/hex/katakana/runes/symbols/custom + 16 gigglebitch exact | all 26 options, exact ramps, custom sanitize | 1 |
 | theme palette = per-theme ramp (24 themes) | theme resolves to full-ascii until deck themes land (themes spec); named gap | 3 |
 | glyph rotation 0-200% | band rotation ported | 1 |
-| action probability editor 0-300%, reset, only-changed persist | data model + text row slice 1, slider pane slice 2 | 2 |
+| action probability editor 0-300%, reset, only-changed persist | 38-slider expandable pane + filter + reset-all, only-changed persist | 2 built |
 | settings pane (schema-driven, expandable) | options pet group expandable, registry rows | 1 |
 | settings persistence cookie/localstorage | ini [pet], same keys/defaults; no shared store (named gap) | 1 |
 | battery behaviour, staleness, mood, failure neutral | ported 1:1, same url, 5 min poll | 1 |
 | per-page entries (6) | per-app scope design above | 3 |
 | page click triggers (22% page pool), empty-click tap pool | desktop: click on pet only; global click hooks are invasive, not planned without oz ask | - |
 | theme-responsive features (24 themes: toy/glyphs/motion/accessory) | deck themes spec owns palettes; pet consumes when it lands | 3 |
-| toys per theme, drag/throw physics | one desktop toy (stray glyph) with drag/throw in pet window bounds | 2 |
+| toys per theme, drag/throw physics | one desktop stray-glyph toy, larger (`toy_size_px` 56 default, oz: never gets lost), own grabbable overlay window (particles stay click-through), drag/throw in work area, present whenever pet is out, idle sparkle, `pet.toy` recall + auto-recover if it leaves the work area; thrown toy may be chased (`toy_chase_probability` 65 default, battery-tilted, catch = play beat then return) | 2 built |
 | guide states setstate idle/listening/thinking/speaking/error/builder + caption | deck prompt/voice surfaces could drive it; no desktop host yet | 3 |
 | keyboard poke (enter/space focused) | pet never takes focus; palette pet.poke + bindable keybind instead | 1 |
 | reduced motion still frame | [pet] reduced_motion setting | 1 |
 | hidden tab pause | hidden pet stops timers; fullscreen hide | 1 |
 | placeholder holding home layout while floating | home spot is just a position; no layout to hold | - |
 | egg (trackist konami/clicks), theme-selector easter egg | web-host specific | - |
-| dataset debug attrs | [ui] show_debug-gated log lines only, debug hidden by default | 2 |
+| single running act (web) | desktop acts stack/compose, cap `act_stack_cap` 5, exclusive explode/scatter/nap/melt (oz dec 19 divergence) | 2 built |
+| minClicks gates idle pool (web) | desktop autonomous pools ungated, click ladder kept for click acts (oz dec 19 ruling) | 2 built |
+| keyboard transform while typing (oz dec 19 idea) | slice 3 design below, not built | 3 |
+| dataset debug attrs | [ui] show_debug-gated log lines only (act/mode/battery/particles/toy), hidden default, no titles ever | 2 built |
 
 ## slices + acceptance
 
@@ -266,23 +311,76 @@ change applies live; passkey picker opens uncovered
 with pet out; fullscreen app hides pet; tray check
 state matches.
 
-### slice 2
+### slice 2 (built 2026-12-19)
 
-explode renderer (fullscreen particle window, actual
-frame glyphs), jet trail + window-rect panes, toy +
-toy gaze, action probability slider editor, debug
-attrs behind show_debug. acceptance: explode has no
-fade seam and reassembles elsewhere; trail sheds
-under load; editor 0 disables an act everywhere
-except explicit manual trigger.
+explode renderer (fullscreen virtual-screen-union
+particle window, click-through always via
+WS_EX_TRANSPARENT, topmost named exception, ceremony
+drop + fullscreen-hide cover it, reduced motion =
+no explode; actual frame glyphs radial-scatter and
+reassemble elsewhere in the work area, ~3400ms
+registry duration, no fade seam), jet trail +
+window-rect panes + full-physics impact sparkle,
+toy + toy gaze + thrown-toy chase, action
+probability slider editor, debug attrs behind
+show_debug, act stacking, idle ungating/retune.
+acceptance (oz device checks owed): 5 quick pokes
+floating explode-teleports with no fade seam and
+reassembles elsewhere; explode-idle fires on its
+own occasionally; trail visibly sheds on ordinary
+chase/wander at defaults and bounces off windows;
+toy drag/throw/chase/catch, recall finds it; editor
+0 disables an act everywhere except manual pet.poke;
+clicking during an act stacks instead of
+interrupting; idle acts land every ~15-40s at
+clicks=0; passkey picker uncovered with particles
+out; fullscreen hides pet + particles + toy.
 
 ### slice 3
 
 per-app scopes/modifiers, scroll-follow desktop
 design, theme palette from deck themes, guide states
 from prompt/voice, settings sync endpoint if oz
-wants it. acceptance per design above; privacy:
-titles never logged/uploaded, verified by log audit.
+wants it, keyboard pet (below). acceptance per
+design above; privacy: titles never
+logged/uploaded, verified by log audit.
+
+## keyboard pet (design only, oz dec 19 14:01 cst)
+
+"occasionally while typing the pet would transform
+into a representation of a keyboard and animate
+which keys you are pressing." not built, no hook
+code this slice.
+
+- shape: while typing, occasionally (probability +
+  cooldown, battery-tilted like other acts) he
+  morphs into a glyph-rendered keyboard; pressed
+  keys animate that frame (press depth + glyph
+  change + glow, never colour-only); returns to pet
+  form after typing idle. layout follows oz's actual
+  keyboard if configurable: `[pet] keyboard_layout`
+  config value (default generic qwerty; nothing
+  hardcoded as doctrine, layout is data).
+- privacy hard lines (a global keyboard hook is
+  keylogger-shaped, design must say so plainly):
+  local-only render state; no buffer, no history,
+  no log, no persistence, no transmission, ever;
+  key identity used only to light the keycap that
+  frame and then dropped. opt-in setting default
+  off (tacitus call, oz can flip), visible indicator
+  while active, auto-off during passkey ceremony /
+  auth surfaces and fullscreen, best-effort
+  password-field exclusion named as imperfect (no
+  reliable cross-app signal exists). audit test/log
+  check that no key data lands in logs or state is
+  part of acceptance, not an afterthought.
+- hook options: WH_KEYBOARD_LL (sees every key,
+  must return fast or windows drops the hook,
+  highest keylogger resemblance) vs raw input
+  (WM_INPUT, less invasive shape, still global key
+  identity, registration + message pump needed).
+  perf/security tradeoff decided with oz before any
+  implementation.
 
 ## open questions
 
@@ -295,6 +393,12 @@ titles never logged/uploaded, verified by log audit.
 - bar button for pet.toggle in defaults, or palette/
   tray enough? (eligible either way; not in defaults
   slice 1)
+- click gating purpose on desktop beyond the dec 19
+  ungating ruling (oz detail pending)?
+- keyboard pet: hook mechanism + opt-in default
+  (above)?
+- toy present whenever pet is out: right default,
+  or acts-only? (shipped present + toy_enabled)
 
 ## inventory drift notes (web, 2026-12-19)
 
