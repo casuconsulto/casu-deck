@@ -137,8 +137,10 @@ namespace Laplaya.Core.Tests
                 Assert.NotNull(act);
                 Assert.True(act!.MinClicks <= 0);
             }
+            // click pool at 0 clicks is flinch +
+            // zoom-chase; zero both = empty pool
             ctx.Weights = new Dictionary<string, double>
-                { ["flinch"] = 0 };
+                { ["flinch"] = 0, ["zoom-chase"] = 0 };
             Assert.Null(PetBehaviors.Sample(ctx, () => 0));
         }
 
