@@ -184,10 +184,13 @@ namespace Laplaya.Core.Tests
                     y > 0.30 && Math.Abs(x) < 0.25) <
                 Mass(rest, (x, y) =>
                     y > 0.30 && Math.Abs(x) < 0.25));
+            // wider than rest on the tail-free side
+            // (right side loses the upright tail to
+            // the wrap, by design)
             Assert.True(Mass(loaf, (x, y) =>
-                    Math.Abs(x) > 0.32 && y > 0) >
+                    x < -0.32 && y > 0) >
                 Mass(rest, (x, y) =>
-                    Math.Abs(x) > 0.32 && y > 0));
+                    x < -0.32 && y > 0));
             // stretch: longer than rest, paw reaches
             var stretch = PetForms.PoseFor(
                 "cat-stretch", 0.5);

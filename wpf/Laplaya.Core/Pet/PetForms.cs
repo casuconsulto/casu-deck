@@ -104,7 +104,7 @@ namespace Laplaya.Core.Pet
                     // front, ears soften
                     pose.PawLScale = 1 - env;
                     pose.PawRScale = 1 - env;
-                    pose.BodyScaleX = 1 + 0.16 * env;
+                    pose.BodyScaleX = 1 + 0.28 * env;
                     pose.BodyScaleY = 1 - 0.20 * env;
                     pose.TailWrap = env;
                     pose.EarScale = 1 - 0.25 * env;
