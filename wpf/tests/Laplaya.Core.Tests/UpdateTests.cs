@@ -16,7 +16,7 @@ namespace Laplaya.Core.Tests
             Assert.NotNull(info);
             Assert.Equal(123, info!.Build);
             Assert.Equal("ab12", info.ZipSha256);
-            Assert.Contains("build 123", info.Describe());
+            Assert.Contains("snapshot 123", info.Describe());
         }
 
         [Fact]

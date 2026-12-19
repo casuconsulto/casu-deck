@@ -6,10 +6,11 @@ namespace Laplaya.Core
     // self-update (oz dec 14 2026: redownload/extract/kill/copy/
     // relaunch every build is pain). ci publishes a rolling
     // `edge` github release: casu-deck.zip + version.json +
-    // sha256. version identity is the ci run number ("build"),
-    // embedded in the wpf assembly informational version as
-    // 0.1.0+build.<n>.<sha>. pure logic here, io in
-    // Services/UpdateService.cs.
+    // sha256. the ci run number is only the feed snapshot id
+    // (top-level "build"/"snapshot"); each component owns its
+    // version + build counter (ComponentVersion.cs,
+    // docs/module-feed.md per-artifact versioning). pure
+    // logic here, io in Services/UpdateService.cs.
     // app identity (oz dec 16 22:38 cst): the wpf shell is
     // casu-deck; laplaya-wpf is the legacy exe name kept as
     // a transition alias (tiny forwarder stub in the zip,
@@ -124,30 +125,31 @@ namespace Laplaya.Core
             catch { return null; }
         }
 
+        // snapshot, never "build": the global number is the
+        // feed snapshot id, not any component's version.
         public string Describe() =>
-            "build " + Build +
+            "snapshot " + Build +
             (Sha == "" ? "" : " (" + Sha + ")") +
             (PublishedAt == "" ? "" : ", " + PublishedAt);
     }
 
     public static class UpdateMath
     {
-        // "0.1.0+build.123.abc1234" -> 123. anything else
-        // (dev builds, pre-updater installs) -> 0, so any
-        // published build counts as newer exactly once.
-        public static int ParseBuild(string? informationalVersion)
-        {
-            if (string.IsNullOrEmpty(informationalVersion)) return 0;
-            var plus = informationalVersion.IndexOf('+');
-            if (plus < 0) return 0;
-            foreach (var part in informationalVersion
-                         .Substring(plus + 1).Split('.'))
-            {
-                // parts: build, <n>, <sha>
-                if (int.TryParse(part, out var n) && n > 0) return n;
-            }
-            return 0;
-        }
+        // freshness identity of an installed shell stamp:
+        // "0.1.206+build.206.abc.snapshot.273" -> 273 (the
+        // feed snapshot it shipped in); legacy
+        // "0.1.0+build.123.abc1234" -> 123 (build WAS the
+        // snapshot pre-scheme). dev/unstamped -> 0, so any
+        // published snapshot counts as newer exactly once.
+        public static int ParseBuild(string? informationalVersion) =>
+            ComponentVersion.Parse(informationalVersion)
+                .Freshness;
+
+        // the component's own build counter:
+        // "0.3.8+build.8.abc" -> 8. 0 when unstamped.
+        public static int ParseComponentBuild(
+            string? informationalVersion) =>
+            ComponentVersion.Parse(informationalVersion).Build;
 
         public static bool IsNewer(int currentBuild, UpdateInfo? info) =>
             info != null && info.Build > currentBuild;

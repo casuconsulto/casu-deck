@@ -60,7 +60,12 @@ namespace LaplayaWpf.Windows
                     (state.LastGoodVersion == ""
                         ? "; no last-good stashed yet"
                         : "; last-good v" +
-                          state.LastGoodVersion) +
+                          Laplaya.Core.ComponentVersion
+                              .DisplayOf(
+                                  state.LastGoodVersion)) +
+                    (state.HistoryUrl == ""
+                        ? ""
+                        : "; history " + state.HistoryUrl) +
                     (state.Sha256 == ""
                         ? ""
                         : "; sha256 " +

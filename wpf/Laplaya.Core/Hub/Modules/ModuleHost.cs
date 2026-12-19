@@ -96,6 +96,10 @@ namespace Laplaya.Core.Hub.Modules
         {
             public string Id { get; set; } = "";
             public string Version { get; set; } = "";
+            // module's own build counter + history pointer
+            // (per-artifact versioning; never the snapshot)
+            public int Build { get; set; }
+            public string HistoryUrl { get; set; } = "";
             public int Generation { get; set; }
             // active | failed | zombie-present is listed
             // separately; failed = known, none loaded
@@ -109,7 +113,8 @@ namespace Laplaya.Core.Hub.Modules
                 new List<int>();
 
             public string Describe() =>
-                Id + " v" + (Version == "" ? "?" : Version) +
+                Id + " v" +
+                ComponentVersion.DisplayOf(Version) +
                 " gen " + Generation + " " + State +
                 (Source == "" ? "" : " (" + Source + ")") +
                 (ZombieGenerations.Count > 0
@@ -130,7 +135,9 @@ namespace Laplaya.Core.Hub.Modules
             public bool RolledBack { get; set; }
 
             public string Describe() => Ok
-                ? ModuleId + " v" + Version + " gen " +
+                ? ModuleId + " v" +
+                  ComponentVersion.DisplayOf(Version) +
+                  " gen " +
                   Generation + " active (" + Source + ")" +
                   (RolledBack ? " [rolled back]" : "")
                 : ModuleId + " load failed: " + Error;
@@ -739,7 +746,8 @@ namespace Laplaya.Core.Hub.Modules
 
                 RotateStash(staged);
                 _options.Log("module " + id + " v" +
-                    manifest.Version + " gen " +
+                    ComponentVersion.DisplayOf(
+                        manifest.Version) + " gen " +
                     staged.Number + " active (" +
                     staged.Source + ", sha256 " +
                     manifest.Sha256.Substring(0, 12) +
@@ -822,6 +830,8 @@ namespace Laplaya.Core.Hub.Modules
             {
                 Id = manifest.Id,
                 Version = manifest.Version,
+                Build = manifest.Build,
+                HistoryUrl = manifest.HistoryUrl,
                 ContractVersion = manifest.ContractVersion,
                 Assembly = manifest.Assembly,
                 EntryType = manifest.EntryType,
@@ -1370,6 +1380,8 @@ namespace Laplaya.Core.Hub.Modules
                 _states[gen.Id] = state;
             }
             state.Version = gen.Manifest.Version;
+            state.Build = gen.Manifest.Build;
+            state.HistoryUrl = gen.Manifest.HistoryUrl;
             state.Generation = gen.Number;
             state.State = "active";
             state.Source = gen.Source;
@@ -1411,6 +1423,8 @@ namespace Laplaya.Core.Hub.Modules
         {
             Id = s.Id,
             Version = s.Version,
+            Build = s.Build,
+            HistoryUrl = s.HistoryUrl,
             Generation = s.Generation,
             State = s.State,
             Source = s.Source,

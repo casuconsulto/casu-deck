@@ -283,27 +283,15 @@ consumed at startup.
   keep meaning and dispatch names the dead module.
 - **per-artifact versioning** (oz ruling dec 19 2026
   15:27 cst: "la.pet is totally not on build 272; each
-  artifact should have its own build history"): every
-  artifact version is `<semver base>+<artifact>.<commit
-  count over the artifact's paths>.<sha7>` -- la.pet
-  `1.0.0+pet.<n>.<sha7>` (paths `modules/la.pet`,
-  `wpf/Pet`, `wpf/MainWindow.Pet.cs` pre-extraction
-  homes; at the tier 2 landing commit that was
-  `1.0.0+pet.5.361664a`), shell
-  `0.1.0+shell.<wpf count>.<sha7>`, daemon
-  `0.1.0+daemon.<go count>.<sha7>`. counts computed at
-  build (csproj git exec / ci ldflags; checkout
-  fetch-depth 0), unstamped builds read `<artifact>.dev`,
-  never a deck number. module manifest + options +
-  diagnostics `shell.modules` carry the module's own
-  version; generation (host swap count) is shown
-  separately and is not a version. feed component
-  `version` is per-artifact (module = its module.json
-  version); component/top-level `build` remains the
-  deck release train that published them, and the
-  shell informational version keeps `build.<n>` for
-  update identity. diagnostics also carry
-  `shell.artifact_version` + `daemon.artifact_version`.
+  artifact should have its own build history"): scheme
+  in docs/module-feed.md -- each artifact's version is
+  `<epoch>.<own input-commit count>` stamped
+  `+build.<n>.<input-sha>` with a history pointer
+  (la.pet `0.3.<n>`, shell/daemon `0.1.<n>` at adoption);
+  the global build is only the feed snapshot id, never
+  a component version in ui/diagnostics/manifest.
+  generation (host swap count) is shown separately and
+  is not a version.
 - **staged trees are not candidates** (oz bug dec 19
   2026): `modules/la.pet.staged-272` was scanned as a
   module, refused by directory name, and toasted

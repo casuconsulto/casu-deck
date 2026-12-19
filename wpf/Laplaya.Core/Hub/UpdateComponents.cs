@@ -36,8 +36,16 @@ namespace Laplaya.Core
         public string Id { get; set; } = "";
         // "daemon" | "shell" | "module"
         public string Kind { get; set; } = "";
+        // the component's OWN version + build counter
+        // (per-artifact versioning, ComponentVersion.cs):
+        // build counts only commits touching this
+        // component's inputs, never the feed snapshot.
         public string Version { get; set; } = "";
         public int Build { get; set; }
+        // this artifact's own build history: path-filtered
+        // commit log url + the input paths behind it.
+        public string HistoryUrl { get; set; } = "";
+        public List<string> HistoryPaths { get; set; } = new();
         public string ArtifactName { get; set; } = "";
         // mirror primary, github fallback (same contract
         // as the whole-zip zip_urls).
@@ -96,6 +104,7 @@ namespace Laplaya.Core
                     Id = S("id").Trim(),
                     Kind = S("kind").Trim().ToLowerInvariant(),
                     Version = S("version"),
+                    HistoryUrl = S("history_url"),
                     ArtifactName = S("artifact_name"),
                     ArtifactSha256 = S("artifact_sha256")
                         .Trim().ToLowerInvariant(),
@@ -118,6 +127,14 @@ namespace Laplaya.Core
                         var s = u?.GetValue<string>() ?? "";
                         if (s != "" && !c.ArtifactUrls.Contains(s))
                             c.ArtifactUrls.Add(s);
+                    }
+                if (o["history_paths"] is JsonArray hpaths)
+                    foreach (var hp in hpaths)
+                    {
+                        var s2 = hp?.GetValue<string>() ?? "";
+                        if (s2 != "" &&
+                            !c.HistoryPaths.Contains(s2))
+                            c.HistoryPaths.Add(s2);
                     }
                 var single = S("artifact_url");
                 if (single != "" && !c.ArtifactUrls.Contains(single))
@@ -216,6 +233,13 @@ namespace Laplaya.Core
                 return "module id must be module:<id>";
             if (c.Kind != "module" && c.Id != c.Kind)
                 return "id must equal kind for daemon/shell";
+            if (c.HistoryUrl != "" &&
+                (!Uri.TryCreate(c.HistoryUrl,
+                     UriKind.Absolute, out var huri) ||
+                 (huri.Scheme != Uri.UriSchemeHttps &&
+                  huri.Scheme != Uri.UriSchemeHttp)))
+                return "history url not http(s): " +
+                    c.HistoryUrl;
             if (c.ArtifactUrls.Count == 0)
                 return "no artifact urls";
             foreach (var u in c.ArtifactUrls)
@@ -510,7 +534,10 @@ namespace Laplaya.Core
     public sealed class PendingModuleSwap
     {
         public string ModuleId { get; set; } = "";
+        // the module's own build counter (per-artifact
+        // versioning); Snapshot is feed provenance only.
         public int Build { get; set; }
+        public int Snapshot { get; set; }
         public string Version { get; set; } = "";
         // staged tree dir name under the modules dir
         // ("la.pet.staged-213"), never an absolute path --
@@ -523,6 +550,7 @@ namespace Laplaya.Core
         {
             ["module_id"] = ModuleId,
             ["build"] = Build,
+            ["snapshot"] = Snapshot,
             ["version"] = Version,
             ["staged_dir"] = StagedDir,
             ["artifact_sha256"] = ArtifactSha256,
@@ -544,10 +572,22 @@ namespace Laplaya.Core
                     try { build = b.GetValue<int>(); }
                     catch { int.TryParse(b.ToString(), out build); }
                 }
+                int snapshot = 0;
+                var sn = o["snapshot"];
+                if (sn != null)
+                {
+                    try { snapshot = sn.GetValue<int>(); }
+                    catch
+                    {
+                        int.TryParse(sn.ToString(),
+                            out snapshot);
+                    }
+                }
                 var m = new PendingModuleSwap
                 {
                     ModuleId = S("module_id"),
                     Build = build,
+                    Snapshot = snapshot,
                     Version = S("version"),
                     StagedDir = S("staged_dir"),
                     ArtifactSha256 = S("artifact_sha256"),

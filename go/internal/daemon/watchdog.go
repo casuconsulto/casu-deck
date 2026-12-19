@@ -267,7 +267,7 @@ func (rt *runtime) shellWatchdogRelaunch(now time.Time,
 	n := len(rt.watchdog.restarts)
 	rt.watchdog.mu.Unlock()
 	Log(rt.cfg, fmt.Sprintf(
-		"shell watchdog: relaunched shell (build %d heartbeat stale, relaunch %d/%d in %s)",
+		"shell watchdog: relaunched shell (snapshot %d heartbeat stale, relaunch %d/%d in %s)",
 		sf.Build, n, shellWatchdogMaxRestart, shellWatchdogWindow))
 }
 

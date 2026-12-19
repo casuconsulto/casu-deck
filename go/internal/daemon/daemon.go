@@ -1686,7 +1686,9 @@ func (rt *runtime) applyExec(c Cmd) (bool, map[string]any) {
 		case "__holder-health":
 			return false, map[string]any{
 				"ok": true, "version": "go-daemon",
-				"protocol":     holder.ProtocolVersion,
+				"component_version": Version,
+				"component_build":   componentBuildOf(Version),
+				"protocol":          holder.ProtocolVersion,
 				"config_hash":  holder.ConfigHash(cfg),
 				"state_schema": holder.StateSchemaVersion,
 			}

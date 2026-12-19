@@ -221,8 +221,9 @@ func TestDiagnosticsShellStateParseAndStale(t *testing.T) {
 		"[t] update applied\n")
 	shell := func(updated time.Time) {
 		b, _ := json.Marshal(map[string]any{
-			"version": "0.1.0+build.77.abc", "build": 77, "pid": 4242,
-			"artifact_version": "0.1.0+shell.256.abc1234",
+			"version": "0.1.206+build.206.abc.snapshot.273",
+			"build": 273, "snapshot": 273, "component_build": 206,
+			"pid": 4242,
 			"started_at":         "2026-12-16T05:00:00.000Z",
 			"updated_at":         updated.UTC().Format(time.RFC3339),
 			"hotkeys_registered": 20, "hotkeys_total": 21,
@@ -232,7 +233,9 @@ func TestDiagnosticsShellStateParseAndStale(t *testing.T) {
 			"webauthn_api":    7,
 			"passkey_plugins": []string{"Bitwarden enabled=1"},
 			"modules": []map[string]any{{
-				"id": "la.pet", "version": "1.0.0+pet.5.361664a",
+				"id": "la.pet",
+				"version": "0.3.8+build.8.abc", "build": 8,
+				"history_url": "https://example/commits/main/modules/la.pet",
 				"generation": 3, "state": "active",
 				"source": "bundled", "last_error": "",
 				"zombie_generations": []int{1},
@@ -245,7 +248,8 @@ func TestDiagnosticsShellStateParseAndStale(t *testing.T) {
 	p := diagPayload(t, resp)
 	sh := p["shell"].(map[string]any)
 	if sh["present"] != true || sh["stale"] != false ||
-		sh["build"] != 77 || sh["pid"] != 4242 ||
+		sh["snapshot"] != 273 || sh["component_build"] != 206 ||
+		sh["pid"] != 4242 ||
 		sh["hotkeys_registered"] != 20 || sh["hotkeys_total"] != 21 {
 		t.Fatalf("shell section wrong: %v", sh)
 	}
@@ -258,15 +262,11 @@ func TestDiagnosticsShellStateParseAndStale(t *testing.T) {
 		len(pk["plugins"].([]string)) != 1 {
 		t.Fatalf("passkey diagnostics wrong: %v", pk)
 	}
-	if sh["artifact_version"] != "0.1.0+shell.256.abc1234" {
-		t.Fatalf("shell artifact_version wrong: %v", sh["artifact_version"])
-	}
-	if p["daemon"].(map[string]any)["artifact_version"] != ArtifactVersion {
-		t.Fatalf("daemon artifact_version wrong: %v", p["daemon"])
-	}
 	mods := sh["modules"].([]map[string]any)
 	if len(mods) != 1 || mods[0]["id"] != "la.pet" ||
-		mods[0]["version"] != "1.0.0+pet.5.361664a" ||
+		mods[0]["build"] != 8 ||
+		mods[0]["history_url"] !=
+			"https://example/commits/main/modules/la.pet" ||
 		mods[0]["generation"] != 3 ||
 		mods[0]["state"] != "active" ||
 		mods[0]["source"] != "bundled" ||

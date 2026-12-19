@@ -33,6 +33,14 @@
          EmbeddedResource stream -->
     <ApplicationIcon>casu-deck.ico</ApplicationIcon>
     <RootNamespace>LaplayaWpf</RootNamespace>
+    <!-- la.pet's own stamp defaults (dev); ci overrides
+         via -p:LaPetSemver/-p:LaPetVersion/-p:LaPetBuild/
+         -p:LaPetHistoryUrl. defined before the project
+         reference below consumes them. -->
+    <LaPetSemver>0.3.0</LaPetSemver>
+    <LaPetVersion>0.3.0</LaPetVersion>
+    <LaPetBuild>0</LaPetBuild>
+    <LaPetHistoryUrl></LaPetHistoryUrl>
     <!-- per-monitor dpi: anchored bar must land on the real
          work-area edge at any scaling -->
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -52,8 +60,16 @@
          can bundle the artifact, but NOT referenced:
          shell code must never name module types, or the
          collectible generation pins forever (tier 2) -->
+    <!-- per-artifact versioning: the module build must
+         NOT inherit the shell's Version/InformationalVersion
+         globals (that is how la.pet ended up stamped with
+         the deck build). strip them and pass the module's
+         own stamp; ci sets LaPet* properties from
+         deploy/component_versions.py, defaults are dev. -->
     <ProjectReference Include="..\modules\la.pet\CasuDeck.LaPet.csproj"
-                      ReferenceOutputAssembly="false" />
+                      ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion"
+                      Properties="Version=$(LaPetSemver);InformationalVersion=$(LaPetVersion);ModuleVersion=$(LaPetVersion);ModuleBuild=$(LaPetBuild);ModuleHistoryUrl=$(LaPetHistoryUrl)" />
     <PackageReference Include="Microsoft.Web.WebView2"
                       Version="1.0.2903.40" />
   </ItemGroup>
@@ -106,76 +122,17 @@
   <!-- bundled la.pet artifact (hot-swap tier 2): copy
        the module dll into modules/la.pet/ beside the
        exe and generate module.json with its sha256.
-       version must match PetModule.Version +
-       CasuDeck.LaPet.csproj Version; the host refuses
-       drift by name, and ci packaging checks the
-       manifest hash against the shipped dll. a
-       modules_dir drop shadows this bundled fallback;
-       last-good stashes beside it at runtime. -->
+       LaPetVersion is la.pet's OWN stamp (per-artifact
+       versioning, docs/module-feed.md), set by ci from
+       deploy/component_versions.py; dev default here.
+       PetModule.Version reads the same stamp off the
+       assembly; the host refuses drift by name, and ci
+       packaging checks the manifest hash against the
+       shipped dll. a modules_dir drop shadows this
+       bundled fallback; last-good stashes beside it. -->
   <PropertyGroup>
-    <!-- la.pet artifact version, computed identically
-         to modules/la.pet/CasuDeck.LaPet.csproj (oz
-         ruling dec 19 2026: pet is not on the deck
-         build); dev fallback matches the module's -->
-    <LaPetVersion>1.0.0+pet.dev</LaPetVersion>
     <LaPetDll>$(MSBuildProjectDirectory)\..\modules\la.pet\bin\$(Configuration)\CasuDeck.LaPet.dll</LaPetDll>
   </PropertyGroup>
-  <!-- shell artifact version (oz ruling dec 19 2026:
-       each artifact its own build history): semver
-       base + shell.<commit count over wpf/>.<sha7>,
-       stamped as assembly metadata. the deck build
-       number stays the release-train/update identity
-       in informational version; it is not the shell
-       artifact version and never a module version. -->
-  <PropertyGroup>
-    <ShellArtifactVersion>0.1.0+shell.dev</ShellArtifactVersion>
-  </PropertyGroup>
-  <Target Name="ComputeShellArtifactVersion"
-          BeforeTargets="GenerateAssemblyInfo">
-    <Exec Command="git rev-list --count HEAD -- wpf"
-          WorkingDirectory="$(MSBuildProjectDirectory)/.."
-          ConsoleToMSBuild="true" ContinueOnError="true"
-          IgnoreExitCode="true">
-      <Output TaskParameter="ConsoleOutput"
-              PropertyName="ShellCommitCount" />
-    </Exec>
-    <Exec Command="git rev-parse --short=7 HEAD"
-          WorkingDirectory="$(MSBuildProjectDirectory)/.."
-          ConsoleToMSBuild="true" ContinueOnError="true"
-          IgnoreExitCode="true">
-      <Output TaskParameter="ConsoleOutput"
-              PropertyName="ShellSha7" />
-    </Exec>
-    <PropertyGroup Condition="'$(ShellCommitCount)' != '' and '$(ShellSha7)' != ''">
-      <ShellArtifactVersion>0.1.0+shell.$(ShellCommitCount.Trim()).$(ShellSha7.Trim())</ShellArtifactVersion>
-    </PropertyGroup>
-    <ItemGroup>
-      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
-        <_Parameter1>artifact_version</_Parameter1>
-        <_Parameter2>$(ShellArtifactVersion)</_Parameter2>
-      </AssemblyAttribute>
-    </ItemGroup>
-  </Target>
-  <Target Name="ComputeLaPetBundleVersion"
-          BeforeTargets="BundleLaPetModule;BundleLaPetModulePublish">
-    <Exec Command="git rev-list --count HEAD -- modules/la.pet wpf/Pet wpf/MainWindow.Pet.cs"
-          WorkingDirectory="$(MSBuildProjectDirectory)/.."
-          ConsoleToMSBuild="true" ContinueOnError="true"
-          IgnoreExitCode="true">
-      <Output TaskParameter="ConsoleOutput"
-              PropertyName="LaPetCommitCount" />
-    </Exec>
-    <Exec Command="git rev-parse --short=7 HEAD"
-          WorkingDirectory="$(MSBuildProjectDirectory)/.."
-          ConsoleToMSBuild="true" ContinueOnError="true"
-          IgnoreExitCode="true">
-      <Output TaskParameter="ConsoleOutput"
-              PropertyName="LaPetSha7" />
-    </Exec>
-    <PropertyGroup Condition="'$(LaPetCommitCount)' != '' and '$(LaPetSha7)' != ''">
-      <LaPetVersion>1.0.0+pet.$(LaPetCommitCount.Trim()).$(LaPetSha7.Trim())</LaPetVersion>
-    </PropertyGroup>
-  </Target>
   <Target Name="BundleLaPetModule" AfterTargets="Build"
           Condition="Exists('$(LaPetDll)')">
     <GetFileHash Files="$(LaPetDll)" Algorithm="SHA256">
@@ -186,7 +143,7 @@
           DestinationFolder="$(OutDir)modules\la.pet" />
     <WriteLinesToFile
         File="$(OutDir)modules\la.pet\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetVersion)&quot;,&quot;contract_version&quot;:1,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$(LaPetSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetVersion)&quot;,&quot;build&quot;:$(LaPetBuild),&quot;history_url&quot;:&quot;$(LaPetHistoryUrl)&quot;,&quot;contract_version&quot;:1,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$(LaPetSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
   <Target Name="BundleLaPetModulePublish"
@@ -200,7 +157,7 @@
           DestinationFolder="$(PublishDir)modules\la.pet" />
     <WriteLinesToFile
         File="$(PublishDir)modules\la.pet\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetVersion)&quot;,&quot;contract_version&quot;:1,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$(LaPetSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetVersion)&quot;,&quot;build&quot;:$(LaPetBuild),&quot;history_url&quot;:&quot;$(LaPetHistoryUrl)&quot;,&quot;contract_version&quot;:1,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$(LaPetSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

@@ -25,13 +25,15 @@ namespace Laplaya.Core
     {
         public const string FileName = "casu-deck-shell.json";
 
+        // shell's own informational version stamp
+        // (per-artifact versioning). Build is legacy-named
+        // feed snapshot (watchdog/old daemon compat);
+        // ComponentBuild is the shell's own counter.
+        // diagnostics presents snapshot + component_build,
+        // never the snapshot as the shell's build.
         public string Version { get; set; } = "";
         public int Build { get; set; }
-        // shell artifact's own version (per-artifact
-        // history, oz ruling dec 19 2026):
-        // 0.1.0+shell.<wpf commit count>.<sha7>. Version/
-        // Build above stay the deck release train.
-        public string ArtifactVersion { get; set; } = "";
+        public int ComponentBuild { get; set; }
         public int Pid { get; set; }
         public DateTimeOffset StartedAt { get; set; }
         public DateTimeOffset UpdatedAt { get; set; }
@@ -80,6 +82,9 @@ namespace Laplaya.Core
         {
             public string Id { get; set; } = "";
             public string Version { get; set; } = "";
+            // module's own build counter + history pointer
+            public int Build { get; set; }
+            public string HistoryUrl { get; set; } = "";
             public int Generation { get; set; }
             public string State { get; set; } = "";
             public string Source { get; set; } = "";
@@ -110,6 +115,8 @@ namespace Laplaya.Core
                 {
                     ["id"] = m.Id,
                     ["version"] = m.Version,
+                    ["build"] = m.Build,
+                    ["history_url"] = m.HistoryUrl,
                     ["generation"] = m.Generation,
                     ["state"] = m.State,
                     ["source"] = m.Source,
@@ -121,7 +128,8 @@ namespace Laplaya.Core
             {
                 ["version"] = Version,
                 ["build"] = Build,
-                ["artifact_version"] = ArtifactVersion,
+                ["snapshot"] = Build,
+                ["component_build"] = ComponentBuild,
                 ["pid"] = Pid,
                 ["started_at"] = Stamp(StartedAt),
                 ["updated_at"] = Stamp(UpdatedAt),
@@ -176,9 +184,9 @@ namespace Laplaya.Core
                 var state = new ShellState
                 {
                     Version = S("version"),
-                    Build = I("build"),
-                    ArtifactVersion =
-                        S("artifact_version"),
+                    Build = I("snapshot") > 0
+                        ? I("snapshot") : I("build"),
+                    ComponentBuild = I("component_build"),
                     Pid = I("pid"),
                     StartedAt = T("started_at"),
                     UpdatedAt = T("updated_at"),
@@ -213,10 +221,18 @@ namespace Laplaya.Core
                         {
                             Id = MS("id"),
                             Version = MS("version"),
+                            HistoryUrl = MS("history_url"),
                             State = MS("state"),
                             Source = MS("source"),
                             LastError = MS("last_error"),
                         };
+                        try
+                        {
+                            entry.Build =
+                                mo["build"]
+                                    ?.GetValue<int>() ?? 0;
+                        }
+                        catch { }
                         try
                         {
                             entry.Generation =

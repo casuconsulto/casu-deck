@@ -736,12 +736,13 @@ namespace LaplayaWpf.Windows
                             _services.Update.CurrentDescribe;
                         return;
                     }
-                    if (UpdateMath.IsNewer(UpdateService.CurrentBuild, info))
+                    if (UpdateMath.IsNewer(UpdateService.CurrentSnapshot, info))
                     {
                         _pendingUpdate = info;
                         ApplyUpdateBtn.IsEnabled = true;
                         ApplyUpdateBtn.Content =
-                            "update to build " + info.Build + " + restart";
+                            "update to snapshot " + info.Build +
+                            " + restart";
                         UpdateStatusText.Text = "update available: " +
                             info.Describe() + " (current: " +
                             _services.Update.CurrentDescribe + ")";

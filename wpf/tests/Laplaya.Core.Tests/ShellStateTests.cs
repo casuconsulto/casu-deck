@@ -15,8 +15,12 @@ namespace Laplaya.Core.Tests
     {
         private static ShellState Sample() => new ShellState
         {
-            Version = "0.1.0+build.77.abc1234",
-            Build = 77,
+            // shell's own stamp; Build = feed snapshot,
+            // ComponentBuild = shell's own counter
+            Version =
+                "0.1.206+build.206.abc1234.snapshot.273",
+            Build = 273,
+            ComponentBuild = 206,
             Pid = 4242,
             StartedAt = new DateTimeOffset(2026, 12, 16, 5, 0, 0,
                 TimeSpan.Zero),
@@ -38,14 +42,32 @@ namespace Laplaya.Core.Tests
             {
                 "Bitwarden enabled=1",
             },
+            Modules = new List<ShellState.ModuleStateEntry>
+            {
+                new ShellState.ModuleStateEntry
+                {
+                    Id = "la.pet",
+                    Version = "0.3.8+build.8.abc1234",
+                    Build = 8,
+                    HistoryUrl =
+                        "https://example/commits/main/modules/la.pet",
+                    Generation = 3,
+                    State = "active",
+                    Source = "bundled",
+                },
+            },
         };
 
         [Fact]
         public void SerializesDaemonContractShape()
         {
             var json = Sample().ToJson();
-            Assert.Contains("\"version\":\"0.1.0+build.77.abc1234\"", json);
-            Assert.Contains("\"build\":77", json);
+            Assert.Contains(
+                "\"version\":\"0.1.206+build.206.abc1234.snapshot.273\"",
+                json);
+            Assert.Contains("\"build\":273", json);
+            Assert.Contains("\"snapshot\":273", json);
+            Assert.Contains("\"component_build\":206", json);
             Assert.Contains("\"pid\":4242", json);
             Assert.Contains("\"started_at\":\"2026-12-16T05:00:00.000Z\"",
                 json);
@@ -68,7 +90,8 @@ namespace Laplaya.Core.Tests
         {
             var parsed = ShellState.Parse(Sample().ToJson());
             Assert.NotNull(parsed);
-            Assert.Equal(77, parsed!.Build);
+            Assert.Equal(273, parsed!.Build);
+            Assert.Equal(206, parsed.ComponentBuild);
             Assert.Equal(4242, parsed.Pid);
             Assert.Equal(20, parsed.HotkeysRegistered);
             Assert.Equal(21, parsed.HotkeysTotal);
@@ -80,6 +103,11 @@ namespace Laplaya.Core.Tests
             Assert.Equal(7, parsed.WebAuthnApi);
             Assert.Equal(new[] { "Bitwarden enabled=1" },
                 parsed.PasskeyPlugins);
+            var mod = Assert.Single(parsed.Modules);
+            Assert.Equal("la.pet", mod.Id);
+            Assert.Equal(8, mod.Build);
+            Assert.Contains("/commits/main/modules/la.pet",
+                mod.HistoryUrl);
             Assert.Equal(
                 new DateTimeOffset(2026, 12, 16, 12, 30, 15, TimeSpan.Zero),
                 parsed.UpdatedAt);
@@ -100,14 +128,14 @@ namespace Laplaya.Core.Tests
                     path);
                 var parsed = ShellState.Parse(File.ReadAllText(path));
                 Assert.NotNull(parsed);
-                Assert.Equal(77, parsed!.Build);
+                Assert.Equal(273, parsed!.Build);
                 // no tmp litter left behind
                 Assert.Empty(Directory.GetFiles(dir.FullName, "*.tmp"));
                 // overwrite in place (the ~60s refresh) works
                 var next = Sample();
-                next.Build = 78;
+                next.Build = 274;
                 ShellState.WriteAtomic(dir.FullName, next);
-                Assert.Equal(78,
+                Assert.Equal(274,
                     ShellState.Parse(File.ReadAllText(path))!.Build);
             }
             finally

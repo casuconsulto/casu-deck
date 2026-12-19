@@ -16,7 +16,9 @@ namespace Laplaya.Core.Hub.Modules
     //   {
     //     "schema": "casu-deck-module/v1",
     //     "id": "la.pet",
-    //     "version": "1.0.0",
+    //     "version": "0.3.8+build.8.abc1234",
+    //     "build": 8,
+    //     "history_url": "https://github.com/.../commits/main/modules/la.pet",
     //     "contract_version": 1,
     //     "assembly": "CasuDeck.LaPet.dll",
     //     "entry_type": "CasuDeck.LaPet.PetModule",
@@ -36,7 +38,14 @@ namespace Laplaya.Core.Hub.Modules
         public const string FileName = "module.json";
 
         public string Id { get; set; } = "";
+        // module's own version stamp (per-artifact
+        // versioning); Build = its own counter,
+        // HistoryUrl = its path-filtered commit log.
+        // both optional: pre-scheme manifests parse with
+        // build derived from the version stamp if present.
         public string Version { get; set; } = "";
+        public int Build { get; set; }
+        public string HistoryUrl { get; set; } = "";
         public int ContractVersion { get; set; }
         public string Assembly { get; set; } = "";
         public string EntryType { get; set; } = "";
@@ -55,6 +64,8 @@ namespace Laplaya.Core.Hub.Modules
                 ["schema"] = Schema,
                 ["id"] = Id,
                 ["version"] = Version,
+                ["build"] = Build,
+                ["history_url"] = HistoryUrl,
                 ["contract_version"] = ContractVersion,
                 ["assembly"] = Assembly,
                 ["entry_type"] = EntryType,
@@ -100,12 +111,21 @@ namespace Laplaya.Core.Hub.Modules
             {
                 Id = S("id"),
                 Version = S("version"),
+                HistoryUrl = S("history_url"),
                 Assembly = S("assembly"),
                 EntryType = S("entry_type"),
                 Sha256 = S("sha256").ToLowerInvariant(),
                 Dir = dir,
                 ManifestPath = manifestPath,
             };
+            try
+            {
+                m.Build = obj["build"]?.GetValue<int>() ?? 0;
+            }
+            catch { m.Build = 0; }
+            if (m.Build <= 0)
+                m.Build = ComponentVersion.Parse(m.Version)
+                    .Build;
             try
             {
                 m.ContractVersion =

@@ -1107,7 +1107,7 @@ namespace LaplayaWpf
             // resolve by hash, in DownloadAndApplyAsync).
             if (!info.HasComponents &&
                 !UpdateMath.IsNewer(
-                    LaplayaWpf.Services.UpdateService.CurrentBuild,
+                    LaplayaWpf.Services.UpdateService.CurrentSnapshot,
                     info))
             {
                 var detail = "already current: " +

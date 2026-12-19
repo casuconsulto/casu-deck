@@ -1856,9 +1856,9 @@ namespace LaplayaWpf
                 var state = new ShellState
                 {
                     Version = UpdateService.CurrentVersion,
-                    Build = UpdateService.CurrentBuild,
-                    ArtifactVersion =
-                        UpdateService.ArtifactVersion,
+                    Build = UpdateService.CurrentSnapshot,
+                    ComponentBuild =
+                        UpdateService.CurrentComponentBuild,
                     Pid = Environment.ProcessId,
                     StartedAt = _shellStartedAt,
                     UpdatedAt = DateTimeOffset.Now,
@@ -1883,6 +1883,8 @@ namespace LaplayaWpf
                     {
                         Id = m.Id,
                         Version = m.Version,
+                        Build = m.Build,
+                        HistoryUrl = m.HistoryUrl,
                         Generation = m.Generation,
                         State = m.State,
                         Source = m.Source,
@@ -1997,7 +1999,7 @@ namespace LaplayaWpf
                 return;
             }
             if (!Laplaya.Core.UpdateMath.IsNewer(
-                    UpdateService.CurrentBuild, info))
+                    UpdateService.CurrentSnapshot, info))
             {
                 ShowInfo("up to date: " +
                     _services.Update.CurrentDescribe);

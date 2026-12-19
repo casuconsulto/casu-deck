@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -111,20 +110,15 @@ namespace LaplayaWpf.Services
                 .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "dev";
 
-        public static int CurrentBuild =>
+        // feed snapshot this shell shipped in (freshness
+        // gate only, never displayed as the shell version)
+        public static int CurrentSnapshot =>
             UpdateMath.ParseBuild(CurrentVersion);
 
-        // shell artifact's own version (oz ruling dec
-        // 19 2026): 0.1.0+shell.<wpf commit count>.<sha7>
-        // stamped at build; CurrentVersion/CurrentBuild
-        // remain the deck release train for updates.
-        public static string ArtifactVersion =>
-            typeof(UpdateService).Assembly
-                .GetCustomAttributes<
-                    AssemblyMetadataAttribute>()
-                .FirstOrDefault(a =>
-                    a.Key == "artifact_version")?.Value
-                ?? "0.1.0+shell.dev";
+        // the shell's own build counter (per-artifact
+        // versioning, docs/module-feed.md)
+        public static int CurrentComponentBuild =>
+            UpdateMath.ParseComponentBuild(CurrentVersion);
 
         // where ApplyUpdateMain logs (target = exe dir); the
         // shell state file hands this to the daemon so
@@ -132,10 +126,14 @@ namespace LaplayaWpf.Services
         public string UpdateLogPath =>
             Path.Combine(_exeDir, "laplaya-update.log");
 
+        // "shell 0.1.206 (build 206)" -- the shell's own
+        // version; the snapshot stays out of the display.
         public string CurrentDescribe =>
-            CurrentBuild > 0
-                ? "build " + CurrentBuild + " (" + CurrentVersion + ")"
-                : "dev / pre-updater build (" + CurrentVersion + ")";
+            CurrentComponentBuild > 0
+                ? "shell " +
+                  ComponentVersion.DisplayOf(CurrentVersion)
+                : "dev / pre-updater shell (" +
+                  CurrentVersion + ")";
 
         // sweep %TEMP%\casu-deck-update-<build> staging
         // dirs (oz dec 16 23:43 cst: builds 120-143 all
@@ -368,7 +366,7 @@ namespace LaplayaWpf.Services
                                     break;
                                 case UpdateMath.FreshVerdict
                                     .AdoptReset:
-                                    _log.Write("update: build " +
+                                    _log.Write("update: snapshot " +
                                         fresh!.Build +
                                         " published mid-download; " +
                                         "restarting download");
@@ -1171,8 +1169,10 @@ namespace LaplayaWpf.Services
             var moduleId = component.ModuleId;
             var modulesDir = ModulesDirPath;
             Directory.CreateDirectory(modulesDir);
+            // staged dir + marker carry the module's own
+            // build, not the feed snapshot
             var stagedName = PendingModuleSwap
-                .StagedDirName(moduleId, info.Build);
+                .StagedDirName(moduleId, component.Build);
             var target = Path.Combine(modulesDir,
                 stagedName);
             if (Directory.Exists(target))
@@ -1224,7 +1224,8 @@ namespace LaplayaWpf.Services
             var marker = new PendingModuleSwap
             {
                 ModuleId = moduleId,
-                Build = info.Build,
+                Build = component.Build,
+                Snapshot = info.Build,
                 Version = component.Version,
                 StagedDir = stagedName,
                 ArtifactSha256 = component.ArtifactSha256,

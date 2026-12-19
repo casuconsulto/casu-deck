@@ -222,7 +222,9 @@ namespace Laplaya.Core.Tests
             "\"manifest_version\":2," +
             "\"components\":[" +
             "{\"id\":\"daemon\",\"kind\":\"daemon\"," +
-            "\"version\":\"0.1.0+build.200.abc1234\",\"build\":200," +
+            "\"version\":\"0.1.71+build.71.abc1234\",\"build\":71," +
+            "\"history_url\":\"https://github.example/o/r/commits/main/go\"," +
+            "\"history_paths\":[\"go\"]," +
             "\"artifact_name\":\"casu-deck-daemon.zip\"," +
             "\"artifact_urls\":[\"https://up.example/deck/casu-deck-daemon-200.zip\"," +
             "\"https://github.example/casu-deck-daemon.zip\"]," +
@@ -232,7 +234,9 @@ namespace Laplaya.Core.Tests
             "\"artifact_path\":\"laplaya.exe\",\"sha256\":\"" +
             H('a') + "\",\"size\":10}]}," +
             "{\"id\":\"module:la.pet\",\"kind\":\"module\"," +
-            "\"version\":\"0.1.0+build.200.abc1234\",\"build\":200," +
+            "\"version\":\"0.3.8+build.8.abc1234\",\"build\":8," +
+            "\"history_url\":\"https://github.example/o/r/commits/main/modules/la.pet\"," +
+            "\"history_paths\":[\"modules/la.pet\",\"wpf/Pet\"]," +
             "\"artifact_name\":\"casu-deck-module-la.pet.zip\"," +
             "\"artifact_urls\":[\"https://up.example/deck/m-200.zip\"]," +
             "\"artifact_sha256\":\"" + H('f') + "\"," +
@@ -256,13 +260,38 @@ namespace Laplaya.Core.Tests
             Assert.True(info.HasComponents);
             Assert.Equal(2, info.Components.Count);
             Assert.Empty(info.ComponentErrors);
+            // per-artifact versions: daemon build 71 and
+            // la.pet build 8 inside snapshot 200 -- the
+            // snapshot is not any component's build
+            Assert.Equal(71, info.Components[0].Build);
+            Assert.Contains("/commits/main/go",
+                info.Components[0].HistoryUrl);
             var module = info.Components[1];
+            Assert.Equal(8, module.Build);
+            Assert.Equal("0.3.8+build.8.abc1234",
+                module.Version);
+            Assert.Contains("/commits/main/modules/la.pet",
+                module.HistoryUrl);
+            Assert.Equal(2, module.HistoryPaths.Count);
             Assert.True(module.IsModule);
             Assert.Equal("la.pet", module.ModuleId);
             Assert.Equal("LaPet.dll",
                 module.Files[0].ArtifactPath);
             Assert.Equal("modules/la.pet/LaPet.dll",
                 module.Files[0].Path);
+        }
+
+        [Fact]
+        public void RefusesNonHttpHistoryUrl()
+        {
+            var json = V2Json().Replace(
+                "https://github.example/o/r/commits/main/go",
+                "file:///etc/passwd");
+            var info = UpdateInfo.Parse(json);
+            Assert.NotNull(info);
+            Assert.Single(info!.Components); // module survives
+            Assert.Contains("history url",
+                info.ComponentErrors[0]);
         }
 
         [Fact]
@@ -390,14 +419,16 @@ namespace Laplaya.Core.Tests
             var marker = new PendingModuleSwap
             {
                 ModuleId = "la.pet",
-                Build = 200,
-                Version = "0.1.0+build.200.abc1234",
+                // module's own build; snapshot is provenance
+                Build = 8,
+                Snapshot = 273,
+                Version = "0.3.8+build.8.abc1234",
                 StagedDir = PendingModuleSwap
-                    .StagedDirName("la.pet", 200),
+                    .StagedDirName("la.pet", 8),
                 ArtifactSha256 = H('f'),
                 StagedAt = "2026-12-19T20:00:00Z",
             };
-            Assert.Equal("la.pet.staged-200",
+            Assert.Equal("la.pet.staged-8",
                 marker.StagedDir);
             Assert.Equal("la.pet.pending.json",
                 PendingModuleSwap.MarkerName("la.pet"));
@@ -405,7 +436,8 @@ namespace Laplaya.Core.Tests
                 marker.ToJson());
             Assert.NotNull(parsed);
             Assert.Equal("la.pet", parsed!.ModuleId);
-            Assert.Equal(200, parsed.Build);
+            Assert.Equal(8, parsed.Build);
+            Assert.Equal(273, parsed.Snapshot);
             Assert.Equal(marker.StagedDir, parsed.StagedDir);
             Assert.Null(PendingModuleSwap.Parse("{}"));
             Assert.Null(PendingModuleSwap.Parse("nope"));

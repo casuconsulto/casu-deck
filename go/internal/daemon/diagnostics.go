@@ -147,12 +147,14 @@ func (rt *runtime) refuseDiagnostics(c Cmd, reason string) map[string]any {
 // are consumed here to tail those logs; they are never
 // echoed into the payload (paths carry the user name).
 type shellStateFile struct {
-	Version           string   `json:"version"`
+	Version string `json:"version"`
+	// Build is the legacy-named feed snapshot; Snapshot is
+	// the same number under its honest name.
+	// ComponentBuild is the shell's own build counter
+	// (per-artifact versioning, docs/module-feed.md).
 	Build             int      `json:"build"`
-	// ArtifactVersion: shell artifact's own history
-	// (0.1.0+shell.<wpf commit count>.<sha7>, oz ruling
-	// dec 19 2026); Version/Build stay the deck train.
-	ArtifactVersion   string   `json:"artifact_version"`
+	Snapshot          int      `json:"snapshot"`
+	ComponentBuild    int      `json:"component_build"`
 	PID               int      `json:"pid"`
 	StartedAt         string   `json:"started_at"`
 	UpdatedAt         string   `json:"updated_at"`
@@ -181,8 +183,11 @@ type shellStateFile struct {
 }
 
 type shellModuleState struct {
-	ID                string `json:"id"`
-	Version           string `json:"version"`
+	ID      string `json:"id"`
+	Version string `json:"version"`
+	// module's own build counter + history pointer
+	Build             int    `json:"build"`
+	HistoryURL        string `json:"history_url"`
 	Generation        int    `json:"generation"`
 	State             string `json:"state"`
 	Source            string `json:"source"`
@@ -212,7 +217,7 @@ func (rt *runtime) readShellState(now time.Time) (
 	shell map[string]any, wpfLogPath, updateLogPath string) {
 	shell = map[string]any{
 		"present": false, "stale": false, "age_secs": nil,
-		"version": "", "build": 0, "artifact_version": "",
+		"version": "", "snapshot": 0, "component_build": 0,
 		"pid": 0, "started_at": "",
 		"updated_at":         "",
 		"hotkeys_registered": 0, "hotkeys_total": 0,
@@ -241,8 +246,18 @@ func (rt *runtime) readShellState(now time.Time) (
 	}
 	shell["present"] = true
 	shell["version"] = sf.Version
-	shell["build"] = sf.Build
-	shell["artifact_version"] = sf.ArtifactVersion
+	// snapshot, never "build": the global number is the
+	// feed snapshot id, not the shell's version.
+	snapshot := sf.Snapshot
+	if snapshot == 0 {
+		snapshot = sf.Build
+	}
+	shell["snapshot"] = snapshot
+	componentBuild := sf.ComponentBuild
+	if componentBuild == 0 {
+		componentBuild = componentBuildOf(sf.Version)
+	}
+	shell["component_build"] = componentBuild
 	shell["pid"] = sf.PID
 	shell["started_at"] = sf.StartedAt
 	shell["updated_at"] = sf.UpdatedAt
@@ -267,8 +282,13 @@ func (rt *runtime) readShellState(now time.Time) (
 		if zombies == nil {
 			zombies = []int{}
 		}
+		modBuild := m.Build
+		if modBuild == 0 {
+			modBuild = componentBuildOf(m.Version)
+		}
 		modules = append(modules, map[string]any{
 			"id": m.ID, "version": m.Version,
+			"build": modBuild, "history_url": m.HistoryURL,
 			"generation": m.Generation, "state": m.State,
 			"source": m.Source, "last_error": m.LastError,
 			"zombie_generations": zombies,
@@ -467,10 +487,10 @@ func (rt *runtime) buildDiagnostics(args diagnosticsArgs) map[string]any {
 		})
 	}
 	daemon := map[string]any{
-		// daemon artifact's own history (oz ruling dec
-		// 19 2026): 0.1.0+daemon.<go commit count>.<sha7>,
-		// stamped by ci ldflags; dev fallback unstamped.
-		"artifact_version": ArtifactVersion,
+		// daemon's own per-artifact version + build +
+		// history (version.go); never the feed snapshot.
+		"version": Version, "build": componentBuildOf(Version),
+		"history_url": HistoryURL,
 		"pid": os.Getpid(), "boot_id": st.bootID,
 		"boot_reason": st.bootReason,
 		"started_at":  started.UTC().Format("2006-01-02T15:04:05.000Z"),

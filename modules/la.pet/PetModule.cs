@@ -23,24 +23,17 @@ namespace CasuDeck.LaPet
     public sealed class PetModule : ICasuModule
     {
         public string Id => "la.pet";
-        // la.pet's OWN artifact version (oz ruling dec
-        // 19 2026: la.pet is not on the deck build):
-        // <semver base>+pet.<commit count over pet
-        // paths>.<sha7>, stamped into the assembly
-        // informational version by the csproj and into
-        // module.json by the same computation; host
-        // refuses drift between them. generation (host
-        // swap count) is a different number, shown
-        // separately. dev fallback when unstamped.
-        public string Version { get; } =
+        // the module's own version stamp, read from the
+        // assembly ci stamped (per-artifact versioning,
+        // docs/module-feed.md): 0.3.<pet-input-commits>
+        // +build.<n>.<input-sha>. never the deck snapshot.
+        // module.json is generated from the same stamp;
+        // the host refuses drift between the two.
+        public string Version =>
             typeof(PetModule).Assembly
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
-                ?.InformationalVersion
-                is { Length: > 0 } v &&
-            v.Contains("+pet.")
-                ? v
-                : "1.0.0+pet.dev";
+                ?.InformationalVersion ?? "0.3.0";
         public int ContractVersion =>
             CasuDeck.Contracts.ContractVersion.Current;
 

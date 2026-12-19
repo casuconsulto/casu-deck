@@ -11,10 +11,14 @@ on:
       - "laplaya-remote.ini.example"
       - "README.md"
       - "docs/**"
+      - "deploy/component-versions.json"
+      - "deploy/component_versions.py"
   pull_request:
     paths:
       - "wpf/**"
       - "modules/**"
+      - "deploy/component-versions.json"
+      - "deploy/component_versions.py"
       - ".github/workflows/build-wpf.yml"
   workflow_dispatch:
 
@@ -25,9 +29,10 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      # fetch-depth 0: per-artifact versions count
-      # commits over each artifact's paths (oz ruling
-      # dec 19 2026); a shallow checkout counts 1.
+      # fetch-depth 0: per-artifact build counters count
+      # input-touching commits over full history
+      # (deploy/component_versions.py); a shallow clone
+      # would count 1 for everything.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -38,6 +43,22 @@ jobs:
         with:
           go-version: "1.25"
           cache-dependency-path: go/go.sum
+      - name: compute per-artifact versions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # each artifact (daemon/shell/module:<id>) owns
+          # its version + build counter: semver
+          # <base>.<input-commit-count>, stamped
+          # +build.<n>.<input-sha>. the ci run number is
+          # only the feed snapshot id (docs/module-feed.md
+          # per-artifact versioning; oz dec 19 2026).
+          python deploy/test_component_versions.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python deploy/component_versions.py `
+            --snapshot $env:GITHUB_RUN_NUMBER `
+            --out component-versions.out.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: test core (protocol parsing etc)
         shell: pwsh
         run: |
@@ -62,16 +83,23 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # build identity for the self-updater: ci run number,
-          # embedded as 0.1.0+build.<n>.<sha7>
-          $sha7 = $env:GITHUB_SHA.Substring(0, 7)
-          $infoVer = "0.1.0+build.$env:GITHUB_RUN_NUMBER.$sha7"
-          Write-Host "informational version: $infoVer"
+          # per-artifact stamps (docs/module-feed.md): the
+          # shell carries its OWN version/build; the ci run
+          # number rides only as .snapshot.<n> for updater
+          # freshness. la.pet's stamp passes through LaPet*
+          # properties so the bundled module never inherits
+          # the shell stamp (csproj strips the globals).
+          $cv = Get-Content component-versions.out.json -Raw | ConvertFrom-Json
+          $shellVer = $cv.components.shell
+          $petVer = $cv.components.'module:la.pet'
+          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
           $proj = Get-ChildItem wpf -Filter *.csproj | Select-Object -First 1
           dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:DebugType=none -p:DebugSymbols=false `
-            -p:Version=0.1.0 -p:InformationalVersion=$infoVer `
+            -p:Version=$($shellVer.semver) -p:InformationalVersion=$($shellVer.stamp) `
+            -p:LaPetSemver=$($petVer.semver) -p:LaPetVersion=$($petVer.stamp) `
+            -p:LaPetBuild=$($petVer.build) -p:LaPetHistoryUrl=$($petVer.history_url) `
             -o dist-wpf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe casu-deck.exe }
@@ -94,13 +122,13 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $sha7 = $env:GITHUB_SHA.Substring(0, 7)
-          $daemonCount = (git rev-list --count HEAD -- go).Trim()
-          $daemonVer = "0.1.0+daemon.$daemonCount.$sha7"
-          Write-Host "daemon artifact version: $daemonVer"
+          $cv = Get-Content component-versions.out.json -Raw | ConvertFrom-Json
+          $daemonVer = $cv.components.daemon
+          Write-Host "daemon $($daemonVer.stamp)"
           Push-Location go
           $env:CGO_ENABLED = "0"; $env:GOOS = "windows"; $env:GOARCH = "amd64"
-          go build -trimpath -ldflags "-s -w -X laplaya/internal/daemon.ArtifactVersion=$daemonVer" -o ../dist-wpf/laplaya.exe .
+          $ld = "-s -w -X laplaya/internal/daemon.Version=$($daemonVer.stamp) -X laplaya/internal/daemon.HistoryURL=$($daemonVer.history_url)"
+          go build -trimpath -ldflags $ld -o ../dist-wpf/laplaya.exe .
           $goExit = $LASTEXITCODE
           Pop-Location
           if ($goExit -ne 0) { exit $goExit }
@@ -125,10 +153,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # per-artifact versioning (oz ruling dec 19
-          # 2026): modules stamp their OWN version from
-          # their commit history in their csproj; ci must
-          # not overwrite it with the deck build.
+          $cv = Get-Content component-versions.out.json -Raw | ConvertFrom-Json
           $projects = @()
           if (Test-Path modules) {
             $projects = @(Get-ChildItem modules -Directory |
@@ -147,10 +172,15 @@ jobs:
             Write-Host "module components: no modules/* projects on this base; manifest ships daemon+shell only (activates when module extraction lands)"
           }
           foreach ($m in $projects) {
-            Write-Host "module component: $($m.Id) from $($m.Project)"
+            $mv = $cv.components."module:$($m.Id)"
+            if (-not $mv) { throw "no computed version for module:$($m.Id)" }
+            Write-Host "module component: $($m.Id) $($mv.stamp) from $($m.Project)"
             dotnet publish $m.Project -c Release -r win-x64 `
               --self-contained false `
               -p:DebugType=none -p:DebugSymbols=false `
+              -p:Version=$($mv.semver) -p:InformationalVersion=$($mv.stamp) `
+              -p:ModuleVersion=$($mv.stamp) -p:ModuleBuild=$($mv.build) `
+              -p:ModuleHistoryUrl=$($mv.history_url) `
               -o "dist-modules/$($m.Id)"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             Remove-Item "dist-modules/$($m.Id)/*.xml", "dist-modules/$($m.Id)/*.pdb" -ErrorAction SilentlyContinue
@@ -196,7 +226,10 @@ jobs:
           $petHash = (Get-FileHash dist-wpf/modules/la.pet/CasuDeck.LaPet.dll -Algorithm SHA256).Hash.ToLower()
           if ($petManifest.sha256 -ne $petHash) { throw "la.pet manifest sha256 $($petManifest.sha256) != dll $petHash" }
           if ($petManifest.id -ne 'la.pet') { throw "la.pet manifest id wrong: $($petManifest.id)" }
-          if ($petManifest.version -notmatch '^1\.0\.0\+pet\.\d+\.[0-9a-f]{7}$') { throw "la.pet version not its own artifact history: $($petManifest.version)" }
+          $cv = Get-Content component-versions.out.json -Raw | ConvertFrom-Json
+          $petVer = $cv.components.'module:la.pet'
+          if ($petManifest.version -ne $petVer.stamp) { throw "la.pet manifest version $($petManifest.version) != computed $($petVer.stamp)" }
+          if ($petManifest.build -ne $petVer.build) { throw "la.pet manifest build $($petManifest.build) != computed $($petVer.build)" }
           Write-Host "packaging ok: modules/la.pet v$($petManifest.version) sha256 verified"
           $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
           if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
@@ -217,7 +250,10 @@ jobs:
           # mirror 404s and the client falls back honestly.
           $mirror = "https://up.casuconsulto.click/deck"
           $ghBase = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/edge"
-          $ver = "0.1.0+build.$build.$sha7"
+          # top-level version names the snapshot only; each
+          # component entry carries its own version/build/
+          # history (per-artifact versioning).
+          $ver = "0.0.0+snapshot.$build.$sha7"
           function FileEntry($root, $file, $installPrefix) {
             $rel = [IO.Path]::GetRelativePath($root, $file.FullName).Replace('\','/')
             [ordered]@{
@@ -227,22 +263,17 @@ jobs:
               size = $file.Length
             }
           }
-          # per-artifact versions (oz ruling dec 19
-          # 2026): component version is the artifact's
-          # own history; build stays the deck release
-          # train that published it.
-          $daemonCount = (git rev-list --count HEAD -- go).Trim()
-          $shellCount = (git rev-list --count HEAD -- wpf).Trim()
-          $daemonVer = "0.1.0+daemon.$daemonCount.$sha7"
-          $shellVer = "0.1.0+shell.$shellCount.$sha7"
-          Write-Host "artifact versions: daemon $daemonVer shell $shellVer deck $ver"
-          function Component($id, $kind, $asset, $mirrorName, $files, $compVer) {
+          function Component($id, $kind, $asset, $mirrorName, $files) {
+            $compVer = $cv.components.$id
+            if (-not $compVer) { throw "no computed version for component $id" }
             Compress-Archive -Path $files.Src -DestinationPath $asset -Force
             [ordered]@{
               id = $id
               kind = $kind
-              version = $compVer
-              build = $build
+              version = $compVer.version
+              build = $compVer.build
+              history_url = $compVer.history_url
+              history_paths = @($compVer.inputs)
               artifact_name = $asset
               artifact_urls = @("$mirror/$mirrorName", "$ghBase/$asset")
               artifact_sha256 = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower()
@@ -257,11 +288,11 @@ jobs:
             (Component 'daemon' 'daemon' 'casu-deck-daemon.zip' "casu-deck-daemon-$build.zip" @{
               Src = $daemonFiles.FullName
               Entries = @($daemonFiles | ForEach-Object { FileEntry $distRoot $_ '' })
-            } $daemonVer),
+            }),
             (Component 'shell' 'shell' 'casu-deck-shell.zip' "casu-deck-shell-$build.zip" @{
               Src = $shellFiles.FullName
               Entries = @($shellFiles | ForEach-Object { FileEntry $distRoot $_ '' })
-            } $shellVer)
+            })
           )
           $moduleAssets = @()
           if (Test-Path dist-modules) {
@@ -270,19 +301,10 @@ jobs:
               $asset = "casu-deck-module-$id.zip"
               $files = @(Get-ChildItem -Recurse $dir.FullName -File)
               if ($files.Count -eq 0) { throw "module $id published no files" }
-              # module version = its own manifest version
-              # (e.g. la.pet 1.0.0+pet.<count>.<sha7>),
-              # never the deck build
-              $modVer = $ver
-              $modManifest = Join-Path $dir.FullName 'module.json'
-              if (Test-Path $modManifest) {
-                $modVer = (Get-Content $modManifest -Raw | ConvertFrom-Json).version
-              }
               $components += (Component "module:$id" 'module' $asset "casu-deck-module-$id-$build.zip" @{
                 Src = "$($dir.FullName)/*"
                 Entries = @($files | ForEach-Object { FileEntry $dir.FullName $_ "modules/$id/" })
-              } $modVer)
-              Write-Host "component module:$id version $modVer"
+              })
               $moduleAssets += $asset
               Write-Host "component module:$id -> $asset ($($files.Count) files)"
             }
@@ -291,7 +313,11 @@ jobs:
             Write-Host "components: daemon+shell only (no modules/* projects yet)"
           }
           $version = [ordered]@{
+            # build = feed snapshot id (v1 compat name);
+            # snapshot says what it is. neither is any
+            # component's version.
             build = $build
+            snapshot = $build
             version = $ver
             sha = $sha7
             # box mirror primary: oz's machine dies
@@ -318,7 +344,7 @@ jobs:
           gh release delete edge --yes --cleanup-tag 2>$null
           gh release create edge @assets `
             --prerelease `
-            --title "casu-deck edge build $build ($sha7)" `
+            --title "casu-deck edge snapshot $build ($sha7)" `
             --notes "rolling build for the in-app one-click updater (options > updates, or tray > check for updates). manual install: unzip, run casu-deck.exe beside laplaya.exe (laplaya-wpf.exe alias included for the rename transition); keep your laplaya-remote.ini."
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # publish verification: every uploaded asset

@@ -73,12 +73,13 @@ namespace Laplaya.Wpf.Tests
         public void PetVersionIsItsOwnArtifactHistory()
         {
             // oz ruling dec 19 2026: la.pet is not on the
-            // deck build. version = semver base +
-            // pet.<commit count>.<sha7> (or pet.dev
-            // unstamped), never a deck build number.
+            // deck build. version is its own semver epoch
+            // 0.3.<pet-input-commit-count> stamped
+            // +build.<n>.<input-sha> by ci (dev builds read
+            // the 0.3.0 default), never a deck snapshot.
             var version = new PetModule().Version;
-            Assert.StartsWith("1.0.0+pet.", version);
-            Assert.DoesNotContain("+build.", version);
+            Assert.StartsWith("0.3.", version);
+            Assert.DoesNotContain("snapshot", version);
         }
 
         [Fact]
