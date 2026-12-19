@@ -1119,7 +1119,7 @@ namespace LaplayaWpf
             }
             var reported = false;
             var result = await _services.Update.DownloadAndApplyAsync(
-                info, msg => ShowInfo(msg),
+                info, msg => ShowUpdateProgress(msg),
                 beforeRestart: async () =>
                 {
                     // ui state flush while everything is
@@ -1146,6 +1146,7 @@ namespace LaplayaWpf
                         phase: "applying");
                 },
                 moduleOnly: moduleOnly);
+            ClearUpdateProgress();
             if (result.Error != "")
             {
                 if (!reported)

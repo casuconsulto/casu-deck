@@ -767,11 +767,16 @@ namespace LaplayaWpf.Windows
                 CheckUpdateBtn.IsEnabled = false;
                 var result = await _services.Update.DownloadAndApplyAsync(
                     _pendingUpdate,
-                    msg => Dispatcher.InvokeAsync(() =>
+                    msg =>
                     {
-                        UpdateStatusText.Text = msg;
-                        SetStatus(msg);
-                    }));
+                        _host.ShowUpdateProgress(msg);
+                        Dispatcher.InvokeAsync(() =>
+                        {
+                            UpdateStatusText.Text = msg;
+                            SetStatus(msg);
+                        });
+                    });
+                _host.ClearUpdateProgress();
                 if (result.Error != "")
                 {
                     UpdateStatusText.Text = result.Error;

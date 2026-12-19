@@ -61,6 +61,8 @@ namespace Laplaya.Wpf.Tests
             public void RollbackModule(string id = "la.pet") { }
             public void ShowError(string message) { }
             public void ShowInfo(string message) { }
+            public void ShowUpdateProgress(string message) { }
+            public void ClearUpdateProgress() { }
             public void Quit() { }
         }
 

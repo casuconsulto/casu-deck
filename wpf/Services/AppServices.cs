@@ -56,6 +56,11 @@ namespace LaplayaWpf.Services
         void RollbackModule(string id = "la.pet");
         void ShowError(string message);
         void ShowInfo(string message);
+        // update/download progress: toast + app-bar
+        // subtitle under the now-playing title (oz
+        // dec 19), cleared at apply end
+        void ShowUpdateProgress(string message);
+        void ClearUpdateProgress();
         void Quit();
     }
 

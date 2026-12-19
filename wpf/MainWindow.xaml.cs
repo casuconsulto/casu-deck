@@ -84,6 +84,12 @@ namespace LaplayaWpf
         private string _flashText = "";
         private bool _flashIsError;
         private DateTime _flashUntil = DateTime.MinValue;
+        // live update/download progress for the app-bar
+        // subtitle (oz dec 19): same progress callback as
+        // the toast, held for the whole apply instead of
+        // expiring with the 5s flash.
+        private readonly Laplaya.Core.UpdateProgressState
+            _updateProgress = new();
 
         private readonly CancellationTokenSource _pollCts =
             new CancellationTokenSource();
@@ -550,6 +556,18 @@ namespace LaplayaWpf
 
         private void UpdateSubtitle()
         {
+            var updateLine = _updateProgress.SubtitleOverride(
+                _flashIsError,
+                DateTime.Now < _flashUntil && _flashText != "");
+            if (updateLine != null)
+            {
+                SubtitleText.Text = updateLine;
+                SubtitleText.ToolTip = updateLine;
+                SubtitleText.Foreground =
+                    (Brush)FindResource("Accent");
+                return;
+            }
+            SubtitleText.ToolTip = null;
             if (DateTime.Now < _flashUntil && _flashText != "")
             {
                 SubtitleText.Text = _flashText;
@@ -1998,6 +2016,34 @@ namespace LaplayaWpf
             UpdateSubtitle();
         }
 
+        // update progress feeds toast/flash AND the app-bar
+        // subtitle from the one progress callback; the
+        // subtitle state holds until ClearUpdateProgress
+        // at apply end, then the normal subtitle returns.
+        public void ShowUpdateProgress(string message)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.InvokeAsync(
+                    () => ShowUpdateProgress(message));
+                return;
+            }
+            _updateProgress.Report(
+                Laplaya.Core.Hub.ToastText.ForFlash(message));
+            ShowInfo(message);
+        }
+
+        public void ClearUpdateProgress()
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.InvokeAsync(ClearUpdateProgress);
+                return;
+            }
+            _updateProgress.Clear();
+            UpdateSubtitle();
+        }
+
         // ctrl+alt+win+x: kill means kill, no confirm. daemon
         // down (shutdown verb, then process kill), then wpf exits.
         // quit (tray/menu) stays ui-only.
@@ -2049,7 +2095,8 @@ namespace LaplayaWpf
                 MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes) return;
             var result = await _services.Update.DownloadAndApplyAsync(
-                info, msg => ShowInfo(msg));
+                info, msg => ShowUpdateProgress(msg));
+            ClearUpdateProgress();
             if (result.Error != "")
             {
                 ShowError(result.Error);

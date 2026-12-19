@@ -282,4 +282,39 @@ namespace Laplaya.Core
             return true;
         }
     }
+
+    // app-bar download progress (oz dec 19 2026: not just
+    // the toast -- the display in the app bar underneath
+    // the now-playing song name should show it too). the
+    // flash subtitle expires in 5s, so a slow download
+    // reverted to artist/time between percent ticks; this
+    // state holds the latest progress line for the whole
+    // apply, fed by the same progress callback as the
+    // toast (one counter, two surfaces), and clears when
+    // the apply ends so the normal subtitle returns.
+    public sealed class UpdateProgressState
+    {
+        public string Text { get; private set; } = "";
+        public bool Active => Text != "";
+
+        public void Report(string line)
+        {
+            if (!string.IsNullOrWhiteSpace(line))
+                Text = line.Trim();
+        }
+
+        public void Clear() => Text = "";
+
+        // subtitle precedence: live update progress holds
+        // the line; an error flash still breaks through;
+        // info flash and the normal now-playing subtitle
+        // wait underneath.
+        public string? SubtitleOverride(bool flashIsError,
+            bool flashActive)
+        {
+            if (!Active) return null;
+            if (flashActive && flashIsError) return null;
+            return Text;
+        }
+    }
 }

@@ -108,6 +108,40 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void BarSubtitleHoldsDownloadProgress()
+        {
+            // oz dec 19: progress also in the app bar under
+            // the now-playing title, held for the whole
+            // apply (flash expires in 5s), normal subtitle
+            // returns after clear
+            var state = new UpdateProgressState();
+            Assert.False(state.Active);
+            Assert.Null(state.SubtitleOverride(
+                flashIsError: false, flashActive: false));
+            state.Report(UpdateMath.DownloadProgress(
+                "module:la.pet", 15141, 30282,
+                source: "mirror"));
+            Assert.True(state.Active);
+            var line = state.SubtitleOverride(
+                flashIsError: false, flashActive: true);
+            Assert.Contains("module:la.pet", line);
+            Assert.Contains("50%", line);
+            Assert.Contains("14.8 kb / 29.6 kb", line);
+            // later ticks replace, blank never clears
+            state.Report("verifying sha256…");
+            state.Report("  ");
+            Assert.Equal("verifying sha256…",
+                state.SubtitleOverride(false, false));
+            // error flash breaks through, info does not
+            Assert.Null(state.SubtitleOverride(
+                flashIsError: true, flashActive: true));
+            state.Clear();
+            Assert.False(state.Active);
+            Assert.Null(state.SubtitleOverride(
+                flashIsError: false, flashActive: false));
+        }
+
+        [Fact]
         public void UnstampedAndDev()
         {
             Assert.Equal(0, ComponentVersion.Parse("dev")
