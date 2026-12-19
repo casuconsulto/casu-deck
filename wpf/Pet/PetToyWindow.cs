@@ -122,12 +122,16 @@ namespace LaplayaWpf.Pet
     // ring so it reads as an object (shape cue, not
     // colour-only), subtle idle sparkle + bob so it
     // stays findable at rest on a busy desktop.
+    // carried = double ring (shape cue, never
+    // colour-only) + denser glyph churn in the shell;
+    // shrunk = same ring/sparkle at floor size.
     public sealed class PetToyCanvas : FrameworkElement
     {
         public string Glyph = "*";
         public double Hue = 140;
         public double Time;
         public bool Settled = true;
+        public bool Carried;
 
         protected override void OnRender(
             DrawingContext dc)
@@ -152,6 +156,13 @@ namespace LaplayaWpf.Pet
                 size * 0.045));
             dc.DrawEllipse(null, pen, new Point(cx, cy),
                 r, r);
+            if (Carried)
+                // in his mouth: second inner ring
+                dc.DrawEllipse(null,
+                    new Pen(brush, Math.Max(1.5,
+                        size * 0.03)),
+                    new Point(cx, cy), r * 0.76,
+                    r * 0.76);
             var face = new Typeface(
                 new FontFamily("Consolas"),
                 FontStyles.Normal, FontWeights.Bold,

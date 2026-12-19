@@ -26,12 +26,16 @@ namespace LaplayaWpf.Pet
     // poke / click ladder. glyph cloud + eye holes +
     // gaze, battery behaviour, follow modes
     // off/sometimes/wander/follow, idle acts, sampled
-    // acts from the 38-entry registry, stacked/
+    // acts from the 39-entry registry, stacked/
     // composing (oz dec 19). slice 2: explode actual-
     // frame-glyph renderer + jet trail + window-rect
     // panes in the shared click-through particle
     // window, stray-glyph toy (drag/throw/chase),
     // idle pool ungated by clicks (oz ruling).
+    // toy follow-up (oz dec 19 14:26 cst): carry
+    // state (seek/pickup/carry/drop near mouse, home,
+    // or mid-wander; user grab always wins) + unused
+    // shrink / used expand, core PetToyCarry.cs.
     public sealed class PetWindow : Window
     {
         private static readonly HttpClient Http =
@@ -69,6 +73,10 @@ namespace LaplayaWpf.Pet
         private bool _toyChasing;
         private DateTime _toyChaseUntil =
             DateTime.MinValue;
+        // carry is state under the act stack, never a
+        // stack slot; scale is shrink/expand progress
+        private readonly PetToyCarry _carry = new();
+        private readonly PetToyScale _toyScale = new();
         private readonly List<EmissionParticle> _trail =
             new();
         private readonly List<EmissionParticle>
@@ -144,6 +152,13 @@ namespace LaplayaWpf.Pet
             _stack.Acts;
         public bool Exploding => _explode != null;
         public PetToy Toy => _toy;
+        public PetToyCarry Carry => _carry;
+        // current rendered toy size: config size times
+        // shrink/expand scale (floor keeps ring +
+        // sparkle, so it never gets lost)
+        private double EffectiveToySizePx =>
+            _settings.ToySizePx *
+            _toyScale.Scale(_settings.ToyShrinkFloorPct);
         public int TrailCount => _trail.Count;
         public bool Floating => _floating;
 
@@ -152,7 +167,12 @@ namespace LaplayaWpf.Pet
             var wasEnabled = _settings.Enabled;
             _settings = settings.Clone();
             _stack.Cap = _settings.ActStackCap;
-            _toy.Radius = _settings.ToySizePx / 2;
+            _toy.Radius = EffectiveToySizePx / 2;
+            // live toggles end a carry sanely: toy off
+            // or reduced motion drops it in place
+            if (!_settings.ToyEnabled ||
+                _settings.ReducedMotion)
+                DropToy("settings");
             ApplySize();
             if (!_settings.Enabled)
             {
@@ -317,6 +337,14 @@ namespace LaplayaWpf.Pet
         {
             if (Exploding) return; // he is glyphs now
             _lastInteract = DateTime.UtcNow;
+            // poke while carrying may make him drop it
+            // (sampled, config %); the poke itself and
+            // any act it samples still proceed
+            if (_carry.Carrying && _rng.NextDouble() <
+                PetToyCarry.PokeDropChance(
+                    _settings
+                        .ToyCarryPokeDropProbability))
+                DropToy("poke");
             // flinch impulse layers over any stack,
             // never cancels a running act (oz dec 19)
             _pokeAmp = 30;
@@ -386,6 +414,15 @@ namespace LaplayaWpf.Pet
             // running so clicks add variety, not dupes
             foreach (var inst in _stack.Acts)
                 disabled.Add(inst.Behavior.Id);
+            // carry cannot start without the toy, under
+            // reduced motion, mid-carry/seek, while the
+            // user holds the toy, or under an exclusive
+            // act; do not waste the sample on it
+            if (!_settings.ToyEnabled ||
+                _settings.ReducedMotion || _carry.Active ||
+                _toy.Dragging || _stack.HasExclusive ||
+                Exploding)
+                disabled.Add("toy-carry");
             if (extraDisabled != null)
                 disabled.AddRange(extraDisabled);
             // oz dec 19 ruling: idle/wander/autonomous
@@ -432,9 +469,20 @@ namespace LaplayaWpf.Pet
             {
                 if (_settings.ReducedMotion ||
                     Exploding) return;
+                DropToy("explode");
                 StartExplode(act);
                 return;
             }
+            if (act.Kind == "toy-carry")
+            {
+                // state, not a stack slot: seek + carry
+                // ride under whatever acts stack later
+                BeginToySeek(act);
+                return;
+            }
+            // exclusive kinds own the body: drop first
+            if (PetToyCarry.ShouldDropFor(act))
+                DropToy(act.Id);
             var dur = act.DurMs;
             if (act.Kind is "chase" or "comet")
                 dur = (int)(act.DurMs * 100 /
@@ -654,7 +702,8 @@ namespace LaplayaWpf.Pet
             var (mx, my) = CursorDips();
             var gazeTargetX = mx;
             var gazeTargetY = my;
-            if (_toy.Visible && _toy.Moving)
+            if (_toy.Visible && _toy.Moving &&
+                !_carry.Carrying)
             {
                 gazeTargetX = _toy.X;
                 gazeTargetY = _toy.Y;
@@ -696,7 +745,8 @@ namespace LaplayaWpf.Pet
             var size = Width;
             var mode = _settings.ChaseMode;
             var wantFloat = mode is "wander" or "follow" ||
-                now < _chaseUntil || _toyChasing;
+                now < _chaseUntil || _toyChasing ||
+                _carry.Active;
             if (wantFloat && !_floating)
             {
                 _floating = true;
@@ -739,6 +789,41 @@ namespace LaplayaWpf.Pet
                     wa.Top + size / 2 + 2,
                     wa.Bottom - size / 2 - 2);
                 speed = Math.Max(speed, 130);
+            }
+            else if (_carry.Seeking)
+            {
+                // fetch the toy itself, land above it
+                desiredX = PetMath.Clamp(_toy.X,
+                    wa.Left + size / 2 + 2,
+                    wa.Right - size / 2 - 2);
+                desiredY = PetMath.Clamp(
+                    _toy.Y - size * 0.25,
+                    wa.Top + size / 2 + 2,
+                    wa.Bottom - size / 2 - 2);
+                speed = Math.Max(speed, 130);
+            }
+            else if (_carry.Carrying &&
+                     _carry.Outcome ==
+                         PetToyDropOutcome.Mouse)
+            {
+                // fetch delivery: carry it to the cursor
+                (desiredX, desiredY) = ChaseTarget(
+                    mx, my, wa, size);
+            }
+            else if (_carry.Carrying &&
+                     _carry.Outcome ==
+                         PetToyDropOutcome.Home)
+            {
+                desiredX = _homeX;
+                desiredY = _homeY;
+            }
+            else if (_carry.Carrying)
+            {
+                // mid-wander carry: roam target picked
+                // at pickup, drop there or on the clock
+                desiredX = _carry.DestX;
+                desiredY = _carry.DestY;
+                speed *= 0.55;
             }
             else if (mode == "follow")
             {
@@ -829,9 +914,13 @@ namespace LaplayaWpf.Pet
                 // web wanderPlay: outclick pool +
                 // explode-idle force-included at its low
                 // weight, explode-teleport excluded;
-                // autonomous = minClicks ignored (oz)
+                // autonomous = minClicks ignored (oz).
+                // toy-carry force-included too: wander
+                // skips the idle check, so this is its
+                // sampled entry while roaming
                 var act = Sample("outclick",
-                    alsoInclude: new[] { "explode-idle" },
+                    alsoInclude: new[]
+                        { "explode-idle", "toy-carry" },
                     extraDisabled: new[]
                         { "explode-teleport" });
                 if (act != null) StartAct(act);
@@ -934,9 +1023,17 @@ namespace LaplayaWpf.Pet
                 " explode=" + (_explode?.Count ?? 0) +
                 " toy=" + (_toy.Visible
                     ? (_toy.Dragging ? "drag"
+                        : _carry.Carrying
+                            ? "carry:" + _carry.Outcome
+                        : _carry.Seeking ? "seek"
                         : _toy.Moving ? "moving"
                         : "rest") +
-                      (_toyChasing ? "+chased" : "")
+                      (_toyChasing ? "+chased" : "") +
+                      " scale=" + _toyScale.Scale(
+                          _settings.ToyShrinkFloorPct)
+                          .ToString("0.00",
+                              CultureInfo
+                                  .InvariantCulture)
                     : "hidden"));
         }
 
@@ -1202,17 +1299,28 @@ namespace LaplayaWpf.Pet
         // pet; leaving the work area (monitor change)
         // auto-recovers beside the pet. web has no toy
         // toggle; toy_enabled is the desktop one.
+        // follow-up (oz dec 19 14:26 cst): he can pick
+        // it up and carry it (sampled toy-carry act or
+        // after a catch), dropping near the mouse / at
+        // home / mid-wander; user grab wins instantly;
+        // unused it shrinks to the config floor and
+        // expands on any use (core PetToyCarry.cs).
         private void SyncToyWindow()
         {
             var want = _settings.Enabled &&
                 _settings.ToyEnabled && IsVisible &&
                 !_hiddenForFullscreen;
             _toy.Visible = want;
-            _toy.Radius = _settings.ToySizePx / 2;
+            _toy.Radius = EffectiveToySizePx / 2;
             if (!want)
             {
                 _toyWindow?.Hide();
                 _toyChasing = false;
+                // disabled ends a carry; fullscreen hide
+                // only pauses it (frame timers stop)
+                if (!_settings.Enabled ||
+                    !_settings.ToyEnabled)
+                    _carry.Release();
                 return;
             }
             if (!_toyPlaced)
@@ -1232,6 +1340,11 @@ namespace LaplayaWpf.Pet
                     (_, _) => _toyWindow = null;
                 _toyWindow.DragStarted += () =>
                 {
+                    // user wins: grabbing the toy out of
+                    // his mouth releases the carry/seek
+                    // immediately, no tug-of-war
+                    _carry.Release();
+                    _toyScale.Use();
                     _toy.Dragging = true;
                     _toy.Vx = _toy.Vy = 0;
                     _lastInteract = DateTime.UtcNow;
@@ -1239,7 +1352,7 @@ namespace LaplayaWpf.Pet
                 _toyWindow.Thrown += OnToyThrown;
             }
             _toyWindow.Place(_toy.X, _toy.Y,
-                _settings.ToySizePx);
+                EffectiveToySizePx);
             if (!_toyWindow.IsVisible) _toyWindow.Show();
             _toyWindow.Canvas.InvalidateVisual();
         }
@@ -1247,6 +1360,11 @@ namespace LaplayaWpf.Pet
         public void RecallToy()
         {
             if (!_settings.ToyEnabled) return;
+            // explicit recall wins over a carry/seek and
+            // counts as use: it expands back to full
+            _carry.Release();
+            _toyScale.Use();
+            _toy.Radius = EffectiveToySizePx / 2;
             var wa = WorkArea();
             _toy.X = PetMath.Clamp(
                 _cx + Width * 0.85,
@@ -1278,6 +1396,7 @@ namespace LaplayaWpf.Pet
             double moved)
         {
             _toy.Dragging = false;
+            _toyScale.Use();
             _lastInteract = DateTime.UtcNow;
             if (_toyWindow != null)
             {
@@ -1322,9 +1441,102 @@ namespace LaplayaWpf.Pet
                 _settings.ReducedMotion) return;
             if (!_toy.Visible) SyncToyWindow();
             if (!_toy.Visible) return;
+            // flinging out of a carry: release, then the
+            // fling velocity is the whole story. pet
+            // attention counts as use (expand).
+            if (_carry.Carrying) _carry.Release();
+            _toyScale.Use();
             // web toy act velocity, desktop scale
             _toy.Vx = (_rng.NextDouble() - 0.5) * 900;
             _toy.Vy = -560 - _rng.NextDouble() * 280;
+        }
+
+        // sampled toy-carry act: go fetch the toy.
+        // guards mirror Sample's disable list (manual
+        // paths and races included); cooldown/last-act
+        // only consumed when the seek actually starts.
+        private void BeginToySeek(PetBehavior act)
+        {
+            if (!_settings.ToyEnabled ||
+                _settings.ReducedMotion || _carry.Active ||
+                _toy.Dragging || _stack.HasExclusive ||
+                Exploding) return;
+            if (!_toy.Visible) SyncToyWindow();
+            if (!_toy.Visible) return;
+            if (!_carry.BeginSeek(
+                    _settings.ToyCarrySeekSecs)) return;
+            _toyScale.Use();
+            _floating = true;
+            ApplySize();
+            _lastActId = act.Id;
+            _lastRun[act.Id] = DateTimeOffset.UtcNow
+                .ToUnixTimeMilliseconds();
+            DebugLog("toy seek (carry act)");
+            _canvas.InvalidateVisual();
+        }
+
+        // pickup (seek arrival or catch): sample the
+        // drop outcome + carry duration from config,
+        // wander outcome gets a roam destination now.
+        private void PickupToy()
+        {
+            var outcome = PetToyCarry.PickOutcome(
+                _rng.NextDouble(),
+                _settings.ToyCarryDropMouseWeight,
+                _settings.ToyCarryDropHomeWeight,
+                _settings.ToyCarryDropWanderWeight);
+            var secs = PetToyCarry.CarryDuration(
+                _rng.NextDouble(),
+                _settings.ToyCarryMinSecs,
+                _settings.ToyCarryMaxSecs);
+            if (!_carry.Pickup(outcome, secs)) return;
+            var wa = WorkArea();
+            var (dx, dy) = PetMotion.WanderTarget(
+                _rng.NextDouble(), _rng.NextDouble(),
+                wa.Width, wa.Height, Width,
+                _cx - wa.Left, _cy - wa.Top);
+            _carry.DestX = dx + wa.Left;
+            _carry.DestY = dy + wa.Top;
+            _toy.Vx = _toy.Vy = 0;
+            _toyScale.Use();
+            _floating = true;
+            ApplySize();
+            SpawnImpactSparkle(_toy.X, _toy.Y);
+            DebugLog("toy picked up, carry outcome=" +
+                outcome + " secs=" + secs.ToString("0.0",
+                    CultureInfo.InvariantCulture));
+        }
+
+        // end a carry/seek. a carried toy drops where
+        // it rides with a little of the swing left in
+        // it, then ordinary toy physics settles it;
+        // cancelling a seek drops nothing. the drop
+        // itself is a use: shrink grace starts now.
+        private void DropToy(string reason)
+        {
+            var was = _carry.Release();
+            if (was == PetToyCarryPhase.None) return;
+            if (was == PetToyCarryPhase.Seeking)
+            {
+                DebugLog("toy seek cancelled: " +
+                    reason);
+                return;
+            }
+            var wa = WorkArea();
+            _toy.X = PetMath.Clamp(_toy.X,
+                wa.Left + _toy.Radius,
+                wa.Right - _toy.Radius);
+            _toy.Y = PetMath.Clamp(_toy.Y,
+                wa.Top + _toy.Radius,
+                wa.Bottom - _toy.Radius);
+            _toy.Vx = _carry.CarryVx * 0.35;
+            _toy.Vy = Math.Max(
+                _carry.CarryVy * 0.2, 30);
+            if (_settings.ReducedMotion)
+                _toy.Vx = _toy.Vy = 0;
+            _toyScale.Use();
+            SpawnImpactSparkle(_toy.X, _toy.Y);
+            DebugLog("toy dropped: " + reason);
         }
 
         private void StepToy(double dtSec)
@@ -1334,35 +1546,117 @@ namespace LaplayaWpf.Pet
             var wa = WorkArea();
             var bounds = new PetRect(wa.Left, wa.Top,
                 wa.Width, wa.Height);
+            // shrink/expand: use = held, chased, sought,
+            // carried, or still in play motion. timers
+            // pause while hidden/fullscreen (frame does
+            // not run), so stepping aside never shrinks.
+            var inUse = _toy.Dragging || _toyChasing ||
+                _carry.Active ||
+                (!_carry.Carrying && _toy.Moving);
+            _toyScale.Step(dtSec,
+                _settings.ToyShrinkFloorPct,
+                _settings.ToyShrinkAfterSecs,
+                _settings.ToyShrinkSecs,
+                _settings.ToyExpandMs / 1000,
+                _settings.ReducedMotion, inUse);
+            _toy.Radius = EffectiveToySizePx / 2;
             if (_toy.Dragging)
             {
                 _toy.X = _toyWindow.Left +
                     _toyWindow.Width / 2;
                 _toy.Y = _toyWindow.Top +
                     _toyWindow.Height / 2;
+                _toyWindow.Place(_toy.X, _toy.Y,
+                    EffectiveToySizePx);
+            }
+            else if (_carry.Carrying)
+            {
+                // rides at the mouth/edge anchor with
+                // spring lag/swing; pet movement (wander/
+                // chase/home/mouse delivery) is MoveStep
+                _carry.StepCarried(_toy, _cx, _cy, Width,
+                    _vx * 60, dtSec, bounds);
+                var expired = _carry.StepTimers(dtSec);
+                var (mx, my) = CursorDips();
+                var arrived = _carry.ArrivalArmed &&
+                    _carry.Outcome switch
+                    {
+                        PetToyDropOutcome.Mouse =>
+                            Math.Sqrt(
+                                Math.Pow(_cx - mx, 2) +
+                                Math.Pow(_cy - my, 2)) <
+                            Width * 0.95,
+                        PetToyDropOutcome.Home =>
+                            Math.Sqrt(
+                                Math.Pow(_cx - _homeX, 2) +
+                                Math.Pow(_cy - _homeY, 2)) <
+                            Width * 0.85,
+                        _ => Math.Sqrt(
+                                Math.Pow(_cx -
+                                    _carry.DestX, 2) +
+                                Math.Pow(_cy -
+                                    _carry.DestY, 2)) <
+                            Width * 0.7,
+                    };
+                if (expired || arrived)
+                    DropToy(expired ? "carry clock"
+                        : "arrived " + _carry.Outcome);
+                _toyWindow.Place(_toy.X, _toy.Y,
+                    EffectiveToySizePx);
             }
             else if (!_settings.ReducedMotion)
             {
                 _toy.Step(dtSec, bounds);
                 _toyWindow.Place(_toy.X, _toy.Y,
-                    _settings.ToySizePx);
+                    EffectiveToySizePx);
+                if (_carry.Seeking)
+                {
+                    var expired =
+                        _carry.StepTimers(dtSec);
+                    var dist = Math.Sqrt(
+                        Math.Pow(_cx - _toy.X, 2) +
+                        Math.Pow(_cy - _toy.Y, 2));
+                    if (dist < Width * 0.75 &&
+                        _toy.Speed < 320 &&
+                        !_toy.Dragging)
+                        PickupToy();
+                    else if (expired)
+                        DropToy("seek timeout");
+                }
+            }
+            else
+            {
+                // reduced motion: no toy motion, but a
+                // shrink/expand resize still lands
+                _toyWindow.Place(_toy.X, _toy.Y,
+                    EffectiveToySizePx);
             }
             var ramp = PetPalettes.Ramp(_settings)
                 .Replace(" ", "");
             if (ramp.Length > 0)
+                // glyph churn: the ball is a bunch of
+                // characters switching around (oz); a
+                // little denser while carried
                 _toyWindow.Canvas.Glyph = ramp[
-                    (int)(_time / 20) % ramp.Length]
+                    (int)(_time / (_carry.Carrying
+                        ? 7 : 20)) % ramp.Length]
                     .ToString();
             _toyWindow.Canvas.Hue =
                 (_time * 0.6) % 360;
             _toyWindow.Canvas.Time = _time;
-            _toyWindow.Canvas.Settled = !_toy.Moving;
+            _toyWindow.Canvas.Carried = _carry.Carrying;
+            _toyWindow.Canvas.Settled = !_toy.Moving ||
+                _carry.Carrying;
             _toyWindow.Canvas.InvalidateVisual();
 
             // catch/fetch outcome: pet reaches the toy
             // while it is slow or settled -> play beat
-            // (hop + sparkle + small re-fling sometimes),
-            // then return home unless wander/follow
+            // (hop + sparkle), then sometimes he picks
+            // it up and carries it (toy_carry_chance,
+            // battery-tilted, editor-scaled; editor 0 =
+            // never), else a small re-fling sometimes.
+            // then return home unless wander/follow --
+            // carrying keeps him out (wantFloat).
             if (_toyChasing)
             {
                 var dist = Math.Sqrt(
@@ -1376,11 +1670,26 @@ namespace LaplayaWpf.Pet
                     _toyChasing = false;
                     if (caught)
                     {
+                        _toyScale.Use();
                         StartAct(PetBehaviors.ById(
                             "hop-burst"), manual: true);
                         SpawnImpactSparkle(_toy.X,
                             _toy.Y);
-                        if (_rng.NextDouble() < 0.5 &&
+                        var editorWeight = _settings
+                            .ActionWeights.TryGetValue(
+                                "toy-carry", out var w)
+                            ? w : 100;
+                        var carryChance = PetToyCarry
+                            .AfterCatchChance(
+                                _settings.ToyCarryChance,
+                                editorWeight, _batt);
+                        if (!_settings.ReducedMotion &&
+                            !_stack.HasExclusive &&
+                            !_carry.Active &&
+                            _rng.NextDouble() <
+                                carryChance)
+                            PickupToy();
+                        else if (_rng.NextDouble() < 0.5 &&
                             !_settings.ReducedMotion)
                         {
                             _toy.Vx = (_rng.NextDouble()
@@ -1390,8 +1699,9 @@ namespace LaplayaWpf.Pet
                         }
                         DebugLog("toy caught, play beat");
                     }
-                    if (_settings.ChaseMode is "off" or
-                        "sometimes")
+                    if (!_carry.Active &&
+                        _settings.ChaseMode is "off" or
+                            "sometimes")
                         _chaseUntil = DateTime.UtcNow +
                             TimeSpan.FromMilliseconds(
                                 1200);
