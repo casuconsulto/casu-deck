@@ -142,7 +142,7 @@ namespace CasuDeck.LaPet
         private string SetFollowMode(string mode)
         {
             var normalized =
-                PetSettings.NormalizeChaseMode(mode);
+                PetSettingsResolver.NormalizeChaseMode(mode);
             _ = _host!.SetIniValuesAsync(new[]
             {
                 new ModuleIniWrite

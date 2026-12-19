@@ -46,6 +46,9 @@ namespace Laplaya.Core.Hub
         public string Help { get; init; } = "";
         public double? Min { get; init; }
         public double? Max { get; init; }
+        // slider/stepper increment; null derives
+        // (int 1, double range/100) in the row
+        public double? Step { get; init; }
 
         public bool IsPattern => Key.Contains("*");
     }

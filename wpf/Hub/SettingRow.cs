@@ -1,5 +1,7 @@
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
+using System.Windows.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -45,13 +47,16 @@ namespace LaplayaWpf.Windows
     // from is not a save.
     public sealed class SettingRow : StackPanel
     {
-        public const double RowHeight = 32;
-        public const double ControlWidth = 210;
-        public const double BadgeWidth = 68;
+        public const double RowHeight = 38;
+        public const double ControlWidth = 196;
+        public const double BadgeWidth = 54;
         public const double ColumnGap = 8;
         public const double RightPadding = 12;
 
         public TextBlock Label { get; }
+        public TextBlock DefaultText { get; }
+        public Slider? ValueSlider { get; private set; }
+        public Button? ResetButton { get; private set; }
         public FrameworkElement Control { get; }
         public TextBlock Badge { get; }
         public TextBlock ErrorText { get; }
@@ -71,13 +76,14 @@ namespace LaplayaWpf.Windows
         // error line (collapsed) underneath.
         private SettingRow(string labelText, string? labelTip,
             FrameworkElement control, string badgeText,
-            string? badgeTip, Func<string, object?>? find)
+            string? badgeTip, Func<string, object?>? find,
+            string defaultText = "")
         {
             _find = find ?? (key =>
                 Application.Current?.TryFindResource(key));
             var grid = new Grid
             {
-                Height = RowHeight,
+                MinHeight = RowHeight,
                 Margin = new Thickness(0, 1, RightPadding, 1),
             };
             grid.ColumnDefinitions.Add(new ColumnDefinition
@@ -87,17 +93,38 @@ namespace LaplayaWpf.Windows
             grid.ColumnDefinitions.Add(new ColumnDefinition
                 { Width = new GridLength(BadgeWidth) });
 
+            // labels wrap, never silently truncate
+            // (oz dec 19 screenshot: "scroll intens..");
+            // default value rides muted under the label
+            // so every row shows what unset means
             Label = new TextBlock
             {
                 Text = labelText,
                 Style = StyleOf("MutedText"),
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                TextWrapping = TextWrapping.NoWrap,
-                Margin = new Thickness(0, 0, ColumnGap, 0),
+                TextTrimming = TextTrimming.None,
+                TextWrapping = TextWrapping.Wrap,
                 ToolTip = labelTip,
             };
-            grid.Children.Add(Label);
+            DefaultText = new TextBlock
+            {
+                Text = defaultText,
+                Style = StyleOf("MutedText"),
+                FontSize = 10,
+                Opacity = 0.75,
+                TextWrapping = TextWrapping.Wrap,
+                Visibility = defaultText == ""
+                    ? Visibility.Collapsed
+                    : Visibility.Visible,
+            };
+            var labelStack = new StackPanel
+            {
+                VerticalAlignment =
+                    VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, ColumnGap, 0),
+            };
+            labelStack.Children.Add(Label);
+            labelStack.Children.Add(DefaultText);
+            grid.Children.Add(labelStack);
 
             Control = control;
             control.VerticalAlignment =
@@ -227,7 +254,8 @@ namespace LaplayaWpf.Windows
                 row.ShowError(await save(value));
 
             FrameworkElement control;
-            Button? set = null, clear = null;
+            Button? set = null, clear = null, reset = null;
+            Slider? slider = null;
             TextBox? input = null;
             PasswordBox? secret = null;
             switch (def.Kind)
@@ -278,6 +306,154 @@ namespace LaplayaWpf.Windows
                     control = combo;
                     break;
                 }
+
+                case OptionKind.Int:
+                case OptionKind.Double:
+                {
+                    // slider + value box showing the
+                    // effective value (oz dec 19: empty
+                    // box meaning default is banned).
+                    // range/step from the def, derived
+                    // only where the def omits them.
+                    bool isInt = def.Kind == OptionKind.Int;
+                    double ParseOr(string v, double fb) =>
+                        double.TryParse(v,
+                            NumberStyles.Float,
+                            CultureInfo.InvariantCulture,
+                            out var x) ? x : fb;
+                    var defVal = ParseOr(def.Default, 0);
+                    var current = raw.Trim() == ""
+                        ? defVal : ParseOr(raw, defVal);
+                    var lo = def.Min ?? Math.Min(0, defVal);
+                    var hi = def.Max ?? Math.Max(
+                        lo + (isInt ? 100 : 1),
+                        defVal == 0 ? (isInt ? 100 : 1)
+                            : defVal * 2);
+                    if (hi <= lo) hi = lo + 1;
+                    current = Math.Max(lo,
+                        Math.Min(hi, current));
+                    var step = def.Step ??
+                        (isInt ? 1 : (hi - lo) / 100);
+                    string Fmt(double v) => isInt
+                        ? Math.Round(v).ToString(
+                            CultureInfo.InvariantCulture)
+                        : v.ToString("0.###",
+                            CultureInfo.InvariantCulture);
+                    slider = new Slider
+                    {
+                        Style = S("DarkSlider"),
+                        Minimum = lo,
+                        Maximum = hi,
+                        Value = current,
+                        TickFrequency = step,
+                        SmallChange = step,
+                        LargeChange = step * 10,
+                        IsSnapToTickEnabled = isInt,
+                        VerticalAlignment =
+                            VerticalAlignment.Center,
+                        ToolTip = "default " + Fmt(defVal),
+                    };
+                    input = new TextBox
+                    {
+                        Style = S("DarkTextBox"),
+                        Text = Fmt(current),
+                        Width = 52,
+                        Margin = new Thickness(6, 0, 0, 0),
+                        ToolTip = "current value; " +
+                            "default " + Fmt(defVal),
+                    };
+                    reset = new Button
+                    {
+                        Content = "\u21ba",
+                        ToolTip = "reset to default " +
+                            Fmt(defVal),
+                    };
+                    var sl = slider;
+                    var box = input;
+                    var suppress = false;
+                    var debounce = new DispatcherTimer
+                    {
+                        Interval = TimeSpan
+                            .FromMilliseconds(300),
+                    };
+                    debounce.Tick += async (_, _) =>
+                    {
+                        debounce.Stop();
+                        await Save(Fmt(sl.Value));
+                    };
+                    sl.ValueChanged += (_, _) =>
+                    {
+                        if (suppress) return;
+                        box.Text = Fmt(sl.Value);
+                        debounce.Stop();
+                        debounce.Start();
+                    };
+                    async Task SaveBox()
+                    {
+                        if (!double.TryParse(box.Text,
+                                NumberStyles.Float,
+                                CultureInfo
+                                    .InvariantCulture,
+                                out var v))
+                        {
+                            row.ShowError(
+                                "expected a number");
+                            return;
+                        }
+                        v = Math.Max(lo, Math.Min(hi, v));
+                        suppress = true;
+                        sl.Value = v;
+                        box.Text = Fmt(v);
+                        suppress = false;
+                        await Save(Fmt(v));
+                    }
+                    box.KeyDown += async (_, e) =>
+                    {
+                        if (e.Key == Key.Enter)
+                        {
+                            e.Handled = true;
+                            await SaveBox();
+                        }
+                        else if (e.Key == Key.Up ||
+                                 e.Key == Key.Down)
+                        {
+                            e.Handled = true;
+                            var d = e.Key == Key.Up
+                                ? step : -step;
+                            sl.Value = Math.Max(lo,
+                                Math.Min(hi,
+                                    sl.Value + d));
+                        }
+                    };
+                    reset.Click += async (_, _) =>
+                    {
+                        suppress = true;
+                        sl.Value = defVal;
+                        box.Text = Fmt(defVal);
+                        suppress = false;
+                        await Save(Fmt(defVal));
+                    };
+                    var grid = new Grid();
+                    grid.ColumnDefinitions.Add(
+                        new ColumnDefinition
+                        {
+                            Width = new GridLength(1,
+                                GridUnitType.Star),
+                        });
+                    grid.ColumnDefinitions.Add(
+                        new ColumnDefinition
+                        { Width = GridLength.Auto });
+                    grid.ColumnDefinitions.Add(
+                        new ColumnDefinition
+                        { Width = GridLength.Auto });
+                    grid.Children.Add(sl);
+                    Grid.SetColumn(box, 1);
+                    grid.Children.Add(box);
+                    Grid.SetColumn(reset, 2);
+                    grid.Children.Add(reset);
+                    control = grid;
+                    break;
+                }
                 case OptionKind.Secret:
                 {
                     secret = new PasswordBox
@@ -325,11 +501,12 @@ namespace LaplayaWpf.Windows
                     input = new TextBox
                     {
                         Style = S("DarkTextBox"),
-                        Text = raw,
+                        // effective value, never empty-
+                        // meaning-default (oz dec 19)
+                        Text = raw != "" ? raw : def.Default,
                         ToolTip = def.Default != ""
-                            ? "blank = default (" +
-                              def.Default + ")"
-                            : "blank = unset",
+                            ? "default: " + def.Default
+                            : "no default",
                     };
                     var box = input;
                     set = new Button { Content = "set" };
@@ -343,18 +520,40 @@ namespace LaplayaWpf.Windows
                     };
                     set.Click += async (_, _) =>
                         await SaveText();
-                    control = InputWithButtons(input, set);
+                    if (def.Default != "")
+                    {
+                        reset = new Button
+                        {
+                            Content = "\u21ba",
+                            ToolTip = "reset to default " +
+                                def.Default,
+                        };
+                        var rbox = input;
+                        reset.Click += async (_, _) =>
+                        {
+                            rbox.Text = def.Default;
+                            await Save(def.Default);
+                        };
+                        control = InputWithButtons(input,
+                            set, reset);
+                    }
+                    else
+                        control = InputWithButtons(input,
+                            set);
                     break;
                 }
             }
 
             var (badgeText, badgeTip) = BadgeFor(def.Apply);
             row = new SettingRow(def.Label, LabelTip(def),
-                control, badgeText, badgeTip, lookup);
+                control, badgeText, badgeTip, lookup,
+                def.Default != ""
+                    ? "default " + def.Default : "");
             // inline buttons get the row's chip styling
             // (built bare above so the shell could own
             // resource lookup)
-            foreach (var button in new[] { set, clear })
+            foreach (var button in
+                     new[] { set, clear, reset })
             {
                 if (button == null) continue;
                 button.Style = row.StyleOf("ChipButton");
@@ -365,6 +564,8 @@ namespace LaplayaWpf.Windows
             }
             row.SetButton = set;
             row.ClearButton = clear;
+            row.ResetButton = reset;
+            row.ValueSlider = slider;
             row.InputBox = input;
             row.SecretBox = secret;
             return row;

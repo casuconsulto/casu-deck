@@ -437,7 +437,7 @@ namespace Laplaya.Wpf.Tests
                     foreach (var row in rows)
                     {
                         // one consistent line, no wrap
-                        Assert.True(row.ActualHeight <= 36,
+                        Assert.True(row.ActualHeight <= 56,
                             "row height " +
                             row.ActualHeight);
                         // badge inside the right padding,
@@ -462,12 +462,12 @@ namespace Laplaya.Wpf.Tests
                         var grid = (Grid)row.Children[0];
                         Assert.True(grid.ColumnDefinitions[0]
                             .Width.IsStar);
-                        Assert.Equal(
-                            TextTrimming.CharacterEllipsis,
+                        // labels wrap, never truncate
+                        // (oz dec 19 screenshot)
+                        Assert.Equal(TextTrimming.None,
                             row.Label.TextTrimming);
-                        Assert.True(row.Label.ActualWidth <
-                            210, "label shrank: " +
-                            row.Label.ActualWidth);
+                        Assert.Equal(TextWrapping.Wrap,
+                            row.Label.TextWrapping);
                         Assert.Contains("[pet] some_key",
                             row.Label.ToolTip.ToString());
                         // set button on the input's line
@@ -491,6 +491,55 @@ namespace Laplaya.Wpf.Tests
                                 Right(row.Control, row) + 0.5);
                         }
                     }
+                }
+                finally { win.Close(); }
+            });
+        }
+
+        [Fact]
+        public void NumericSliderValueDefaultReset()
+        {
+            WpfTestHost.Run(() =>
+            {
+                string? saved = null;
+                var def = new OptionDef
+                {
+                    Section = "pet",
+                    Key = "scroll_intensity",
+                    Label = "scroll intensity %",
+                    Group = "pet",
+                    Kind = OptionKind.Int,
+                    Default = "100",
+                    Apply = OptionApply.Live,
+                    Min = 0, Max = 200,
+                };
+                // empty raw = effective default shown,
+                // never an empty box (oz dec 19)
+                var row = SettingRow.ForOption(def, "",
+                    v => { saved = v; return Task
+                        .FromResult<string?>(null); });
+                var (win, _) = Host(row);
+                try
+                {
+                    Assert.NotNull(row.ValueSlider);
+                    Assert.Equal(100,
+                        row.ValueSlider!.Value);
+                    Assert.Equal("100", row.InputBox!.Text);
+                    Assert.Equal("default 100",
+                        row.DefaultText.Text);
+                    Assert.NotNull(row.ResetButton);
+                    // longest pet label not truncated
+                    Assert.Equal(TextTrimming.None,
+                        row.Label.TextTrimming);
+                    row.ValueSlider.Value = 150;
+                    Assert.Equal("150", row.InputBox.Text);
+                    row.ResetButton!.RaiseEvent(
+                        new RoutedEventArgs(
+                            Button.ClickEvent));
+                    win.Dispatcher.Invoke(() => { },
+                        DispatcherPriority.Background);
+                    Assert.Equal("100", saved);
+                    Assert.Equal("100", row.InputBox.Text);
                 }
                 finally { win.Close(); }
             });
@@ -521,7 +570,7 @@ namespace Laplaya.Wpf.Tests
             WpfTestHost.Run(() =>
             {
                 var row = SettingRow.ForOption(
-                    Def(OptionKind.Int), "1",
+                    Def(OptionKind.Text), "1",
                     v => Task.FromResult<string?>(
                         v == "bad" ? "not a number" : null));
                 var (win, _) = Host(row);
