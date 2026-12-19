@@ -40,7 +40,7 @@ namespace Laplaya.Core.Tests
                 "cast-youtube", "cast-search", "cast-launch",
                 "cast-remote",
                 "cast-input", "cast-volume-up",
-                "pet-toggle", "pet-settings", "pet-poke",
+                "pet-toggle", "pet-settings", "pet-poke", "pet-toy",
                 "cast-volume-down", "cast-mute", "cast-power",
             };
 
