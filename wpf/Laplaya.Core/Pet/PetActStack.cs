@@ -187,6 +187,7 @@ namespace Laplaya.Core.Pet
                         amp = Math.Max(amp, env * 0.8);
                         break;
                     case "toy":
+                    case "toy-carry":
                         oy += -Math.Sin(Math.PI * p) *
                             size * 0.10;
                         break;

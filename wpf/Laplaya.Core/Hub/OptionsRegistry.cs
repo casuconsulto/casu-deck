@@ -931,6 +931,70 @@ namespace Laplaya.Core.Hub
                 Live,
                 "chance he chases a thrown toy, " +
                 "battery-tilted; not always", 0, 100),
+            I("pet", "toy_carry_chance",
+                "toy carry chance %", "pet", "45", Live,
+                "after catching a thrown toy, chance he " +
+                "picks it up and carries it instead of " +
+                "re-flinging; battery-tilted, scaled by " +
+                "the toy-carry action probability " +
+                "(0 there = never carries). defaults " +
+                "are tacitus inference", 0, 100),
+            I("pet", "toy_carry_min_secs",
+                "toy carry min (secs)", "pet", "8", Live,
+                "shortest carry before a timed drop",
+                2, 120),
+            I("pet", "toy_carry_max_secs",
+                "toy carry max (secs)", "pet", "22", Live,
+                "longest carry before a timed drop",
+                2, 180),
+            I("pet", "toy_carry_seek_secs",
+                "toy carry seek (secs)", "pet", "20",
+                Live,
+                "how long the sampled toy-carry act " +
+                "hunts for the toy before giving up",
+                3, 120),
+            I("pet", "toy_carry_drop_mouse_weight",
+                "toy drop near mouse weight", "pet",
+                "45", Live,
+                "relative weight: carry ends by " +
+                "delivering the toy near the cursor " +
+                "(fetch)", 0, 100),
+            I("pet", "toy_carry_drop_home_weight",
+                "toy drop at home weight", "pet", "25",
+                Live,
+                "relative weight: carry ends by " +
+                "taking the toy home", 0, 100),
+            I("pet", "toy_carry_drop_wander_weight",
+                "toy drop mid-wander weight", "pet",
+                "30", Live,
+                "relative weight: carry ends dropped " +
+                "wherever the wander took him; all " +
+                "three weights 0 = wander", 0, 100),
+            I("pet", "toy_carry_poke_drop_probability",
+                "toy poke drop probability %", "pet",
+                "50", Live,
+                "click-poking him while he carries may " +
+                "make him drop the toy", 0, 100),
+            I("pet", "toy_shrink_floor_pct",
+                "toy shrink floor %", "pet", "40", Live,
+                "unused toy shrinks to this % of toy " +
+                "size (ring + sparkle stay, never " +
+                "lost); 100 = never shrinks", 10, 100),
+            I("pet", "toy_shrink_after_secs",
+                "toy shrink after (secs)", "pet", "90",
+                Live,
+                "unused grace before shrinking starts",
+                0, 3600),
+            I("pet", "toy_shrink_secs",
+                "toy shrink over (secs)", "pet", "180",
+                Live,
+                "time to shrink from full size to " +
+                "the floor", 5, 3600),
+            I("pet", "toy_expand_ms",
+                "toy expand (ms)", "pet", "800", Live,
+                "expand back to full size on use " +
+                "(grab/throw/chase/carry/recall); " +
+                "0 = instant", 0, 5000),
             I("pet", "act_stack_cap",
                 "act stack cap", "pet", "5", Live,
                 "acts stack/compose instead of " +

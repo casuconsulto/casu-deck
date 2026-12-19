@@ -571,6 +571,23 @@
 ; toy_size_px=56       ; larger than web, never lost
 ; toy_chase_probability=65 ; thrown-toy chase chance %,
 ;                       ; battery-tilted
+; toy_carry_chance=45  ; after-catch pickup chance %,
+;                       ; battery-tilted, scaled by
+;                       ; toy-carry action probability
+;                       ; (carry defaults tacitus
+;                       ; inference, oz dec 19)
+; toy_carry_min_secs=8 ; carry duration range
+; toy_carry_max_secs=22
+; toy_carry_seek_secs=20 ; sampled carry act hunt limit
+; toy_carry_drop_mouse_weight=45 ; drop outcome weights
+; toy_carry_drop_home_weight=25  ; (relative; fetch /
+; toy_carry_drop_wander_weight=30 ; home / mid-wander)
+; toy_carry_poke_drop_probability=50 ; poke may drop it
+; toy_shrink_floor_pct=40 ; unused toy shrinks to this
+;                       ; % of toy_size_px (100 = off)
+; toy_shrink_after_secs=90 ; unused grace before shrink
+; toy_shrink_secs=180  ; shrink window to the floor
+; toy_expand_ms=800    ; expand on use (0 = instant)
 ; act_stack_cap=5      ; concurrent stacked acts
 ;                       ; (default tacitus inference)
 ; battery=true         ; behaviour follows cads state

@@ -65,6 +65,30 @@ namespace Laplaya.Core.Pet
         public bool ToyEnabled = true;
         public double ToySizePx = 56;
         public double ToyChaseProbability = 65;
+        // toy carry + shrink (oz dec 19 14:26 cst:
+        // pick up / carry / drop near the mouse;
+        // shrink unused, expand on use). every value
+        // is config + an options row; defaults are
+        // tacitus inference, labeled in docs/la-pet.md.
+        // after-catch pickup chance % (sampled
+        // toy-carry act is the other entry point,
+        // editor-weighted); drop outcome weights are
+        // relative, normalized at sample time.
+        public double ToyCarryChance = 45;
+        public double ToyCarryMinSecs = 8;
+        public double ToyCarryMaxSecs = 22;
+        public double ToyCarrySeekSecs = 20;
+        public double ToyCarryDropMouseWeight = 45;
+        public double ToyCarryDropHomeWeight = 25;
+        public double ToyCarryDropWanderWeight = 30;
+        public double ToyCarryPokeDropProbability = 50;
+        // shrink: floor % of toy_size_px after the
+        // grace, over the shrink window; expand back
+        // over toy_expand_ms on any use.
+        public double ToyShrinkFloorPct = 40;
+        public double ToyShrinkAfterSecs = 90;
+        public double ToyShrinkSecs = 180;
+        public double ToyExpandMs = 800;
         public int ParticleCap = 90;
         // act stacking (oz dec 19 14:02 cst: clicking
         // must not interrupt running animations, acts
@@ -106,6 +130,22 @@ namespace Laplaya.Core.Pet
             ToyEnabled = ToyEnabled,
             ToySizePx = ToySizePx,
             ToyChaseProbability = ToyChaseProbability,
+            ToyCarryChance = ToyCarryChance,
+            ToyCarryMinSecs = ToyCarryMinSecs,
+            ToyCarryMaxSecs = ToyCarryMaxSecs,
+            ToyCarrySeekSecs = ToyCarrySeekSecs,
+            ToyCarryDropMouseWeight =
+                ToyCarryDropMouseWeight,
+            ToyCarryDropHomeWeight =
+                ToyCarryDropHomeWeight,
+            ToyCarryDropWanderWeight =
+                ToyCarryDropWanderWeight,
+            ToyCarryPokeDropProbability =
+                ToyCarryPokeDropProbability,
+            ToyShrinkFloorPct = ToyShrinkFloorPct,
+            ToyShrinkAfterSecs = ToyShrinkAfterSecs,
+            ToyShrinkSecs = ToyShrinkSecs,
+            ToyExpandMs = ToyExpandMs,
             ParticleCap = ParticleCap,
             ActStackCap = ActStackCap,
         };
@@ -278,6 +318,19 @@ namespace Laplaya.Core.Pet
                 ["battery_poll_mins"] = (1, 120),
                 ["toy_size_px"] = (32, 128),
                 ["toy_chase_probability"] = (0, 100),
+                ["toy_carry_chance"] = (0, 100),
+                ["toy_carry_min_secs"] = (2, 120),
+                ["toy_carry_max_secs"] = (2, 180),
+                ["toy_carry_seek_secs"] = (3, 120),
+                ["toy_carry_drop_mouse_weight"] = (0, 100),
+                ["toy_carry_drop_home_weight"] = (0, 100),
+                ["toy_carry_drop_wander_weight"] = (0, 100),
+                ["toy_carry_poke_drop_probability"] =
+                    (0, 100),
+                ["toy_shrink_floor_pct"] = (10, 100),
+                ["toy_shrink_after_secs"] = (0, 3600),
+                ["toy_shrink_secs"] = (5, 3600),
+                ["toy_expand_ms"] = (0, 5000),
                 ["particle_cap"] = (10, 300),
                 ["act_stack_cap"] = (1, 10),
             };
@@ -421,6 +474,40 @@ namespace Laplaya.Core.Pet
             s.ToyChaseProbability = Num(
                 "toy_chase_probability",
                 s.ToyChaseProbability);
+            s.ToyCarryChance = Num("toy_carry_chance",
+                s.ToyCarryChance);
+            s.ToyCarryMinSecs = Num(
+                "toy_carry_min_secs", s.ToyCarryMinSecs);
+            s.ToyCarryMaxSecs = Num(
+                "toy_carry_max_secs", s.ToyCarryMaxSecs);
+            // swapped range still means a range
+            if (s.ToyCarryMaxSecs < s.ToyCarryMinSecs)
+                s.ToyCarryMaxSecs = s.ToyCarryMinSecs;
+            s.ToyCarrySeekSecs = Num(
+                "toy_carry_seek_secs",
+                s.ToyCarrySeekSecs);
+            s.ToyCarryDropMouseWeight = Num(
+                "toy_carry_drop_mouse_weight",
+                s.ToyCarryDropMouseWeight);
+            s.ToyCarryDropHomeWeight = Num(
+                "toy_carry_drop_home_weight",
+                s.ToyCarryDropHomeWeight);
+            s.ToyCarryDropWanderWeight = Num(
+                "toy_carry_drop_wander_weight",
+                s.ToyCarryDropWanderWeight);
+            s.ToyCarryPokeDropProbability = Num(
+                "toy_carry_poke_drop_probability",
+                s.ToyCarryPokeDropProbability);
+            s.ToyShrinkFloorPct = Num(
+                "toy_shrink_floor_pct",
+                s.ToyShrinkFloorPct);
+            s.ToyShrinkAfterSecs = Num(
+                "toy_shrink_after_secs",
+                s.ToyShrinkAfterSecs);
+            s.ToyShrinkSecs = Num("toy_shrink_secs",
+                s.ToyShrinkSecs);
+            s.ToyExpandMs = Num("toy_expand_ms",
+                s.ToyExpandMs);
             s.ParticleCap = (int)Num("particle_cap",
                 s.ParticleCap);
             s.ActStackCap = (int)Num("act_stack_cap",

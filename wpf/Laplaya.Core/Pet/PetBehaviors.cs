@@ -5,8 +5,9 @@ using System.Linq;
 namespace Laplaya.Core.Pet
 {
     // living behaviours registry, ported as data from
-    // web pet.js BEHAVIORS (38 entries, oz dec 18
-    // 2026): click progression, idle autonomy, chase /
+    // web pet.js BEHAVIORS (38 web entries, oz dec 18
+    // 2026; +1 desktop-invented toy-carry dec 19):
+    // click progression, idle autonomy, chase /
     // scroll easter eggs, glyph forms + cloud shapes,
     // per-page entries, out-of-cage set. desktop maps
     // pages[] to per-app scopes in a later slice
@@ -111,6 +112,16 @@ namespace Laplaya.Core.Pet
             B("hiccup", "hiccup", new[] { "click", "idle" }, 8, 0.9, 60000, 900, new Dictionary<string, double> { ["agitation"] = 1, ["jitter"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
             B("dash-checkin-perk", "hop", new[] { "page", "idle" }, 0, 1.2, 90000, 1400, new Dictionary<string, double> { ["energy"] = 1 }, glyph: "", shape: "", pages: new[] { "dashboard" }, outOfCage: false, invented: false),
             B("hub-toy-showoff", "toy", new[] { "idle" }, 0, 1.1, 90000, 2200, new Dictionary<string, double> { ["energy"] = 1 }, glyph: "", shape: "", pages: new[] { "hub" }, outOfCage: false, invented: false),
+            // desktop-invented (oz dec 19 14:26 cst):
+            // fetch + carry the toy, drop near mouse /
+            // home / mid-wander. own entry (not a
+            // toy-fling extension) so the probability
+            // editor weights/disables carry separately
+            // from flinging; kind toy-carry is state,
+            // not an act-stack slot (PetToyCarry).
+            // minClicks 13 = mid-ladder for click pool;
+            // autonomous pools ignore it (oz ruling).
+            B("toy-carry", "toy-carry", new[] { "idle", "click" }, 13, 1.1, 90000, 14000, new Dictionary<string, double> { ["energy"] = 1, ["pace"] = 1, ["calm"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
             B("trackist-note", "glyph", new[] { "click", "idle", "page" }, 0, 1.6, 45000, 2600, new Dictionary<string, double> { ["sparkle"] = 1 }, glyph: "♪", shape: "", pages: new[] { "trackist" }, outOfCage: false, invented: false),
             B("giggle-glitch-burst", "scatter", new[] { "page", "click" }, 0, 1.4, 60000, 1500, new Dictionary<string, double> { ["glitch"] = 2 }, glyph: "", shape: "", pages: new[] { "gigglebitch" }, outOfCage: false, invented: false),
             B("kinesys-waveform", "shape", new[] { "page", "idle" }, 0, 1.4, 75000, 3400, new Dictionary<string, double> { ["energy"] = 1 }, glyph: "", shape: "spiral", pages: new[] { "kinesys" }, outOfCage: false, invented: false),
