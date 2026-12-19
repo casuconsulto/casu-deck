@@ -1,0 +1,432 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace Laplaya.Core.Pet
+{
+    // pet settings: same keys/defaults/ranges as web
+    // PET_SETTINGS_DEFAULTS (themes pet.js, oz dec 18
+    // 2026) so the two surfaces mean the same thing by
+    // the same names; desktop adds enabled/size/battery
+    // switches. web persists in the casu-components
+    // cookie + localStorage mirror; desktop persists
+    // [pet] ini -- no shared store exists today, sync
+    // is a named gap in docs/la-pet.md, not faked.
+    public sealed class PetSettings
+    {
+        // desktop-only
+        public bool Enabled = true;
+        public bool Battery = true;
+        public string BatteryUrl =
+            "https://api.casuconsulto.click/cads/latest.json";
+        public int BatteryPollMins = 5;
+        public double SizePx = 150;
+        public bool ReducedMotion;
+        public bool HideOnFullscreen = true;
+        public int Clicks;
+        public int Scars;
+        public double? PosX;
+        public double? PosY;
+
+        // web-parity keys (camelCase in web, snake_case
+        // in ini; values identical)
+        public string ChaseMode = "sometimes";
+        public double ChaseProbability = 50;
+        public double ChaseSpeed = 100;
+        public double ChaseCooldownSec = 25;
+        public double FloatSize = 100;
+        public bool ScrollFollow = true;
+        public double ScrollIntensity = 100;
+        public bool IdleActs = true;
+        public double IdleIntensity = 100;
+        public string GlyphPalette = "theme";
+        public string GlyphPaletteCustom = "";
+        public double GlyphRotation = 50;
+        public double GlyphEmission = 100;
+        public double GlyphEmissionThreshold = 5;
+        public string GlyphPhysics = "bounce";
+        // per-act weight multipliers, percent; only
+        // non-default ( != 100 ) entries persist, 0
+        // disables an act (oz dec 18 19:14)
+        public Dictionary<string, double> ActionWeights =
+            new();
+
+        public PetSettings Clone() => new()
+        {
+            Enabled = Enabled,
+            Battery = Battery,
+            BatteryUrl = BatteryUrl,
+            BatteryPollMins = BatteryPollMins,
+            SizePx = SizePx,
+            ReducedMotion = ReducedMotion,
+            HideOnFullscreen = HideOnFullscreen,
+            Clicks = Clicks,
+            Scars = Scars,
+            PosX = PosX,
+            PosY = PosY,
+            ChaseMode = ChaseMode,
+            ChaseProbability = ChaseProbability,
+            ChaseSpeed = ChaseSpeed,
+            ChaseCooldownSec = ChaseCooldownSec,
+            FloatSize = FloatSize,
+            ScrollFollow = ScrollFollow,
+            ScrollIntensity = ScrollIntensity,
+            IdleActs = IdleActs,
+            IdleIntensity = IdleIntensity,
+            GlyphPalette = GlyphPalette,
+            GlyphPaletteCustom = GlyphPaletteCustom,
+            GlyphRotation = GlyphRotation,
+            GlyphEmission = GlyphEmission,
+            GlyphEmissionThreshold = GlyphEmissionThreshold,
+            GlyphPhysics = GlyphPhysics,
+            ActionWeights =
+                new Dictionary<string, double>(
+                    ActionWeights),
+        };
+    }
+
+    public static class PetPalettes
+    {
+        // full printable ascii ordered by measured ink
+        // coverage (web FULL ramp; hub identity)
+        public const string Full =
+            " `.'_-,~:^\";!/\\*|><r+)(?=c[]lvL7%zx}{Ttfis1JYjCuno2IywF4a53eVkXhS$PZAmG#9E6UpqbdK80OH&DNRWgQ@MB";
+
+        // density-ordered ramps, space = void. theme is
+        // absent: it means the deck theme ramp (hub
+        // identity = Full until deck themes land).
+        // gigglebitch 16 imported exact (oz dec 18).
+        public static readonly IReadOnlyDictionary<
+            string, string> All =
+            new Dictionary<string, string>
+            {
+                ["full-ascii"] = Full,
+                ["blocks"] = " ░▒▓█",
+                ["braille"] = " ⠁⠉⠙⠚⠜⠞⠦⠧⠇⠏⠟⠿",
+                ["binary"] = " 01",
+                ["hex"] = " .0123456789ABCDEF",
+                ["katakana"] =
+                    " ・:ﾊﾐﾋｰｳｼﾅﾓﾆｻﾜﾂｵﾘｱﾎﾃﾏｹﾒｴｶｷﾑﾕﾗｾﾈｽﾀﾇﾍ",
+                ["runes"] =
+                    " ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛋᛏᛒᛖᛗᛚᛜᛞᛟ",
+                ["symbols"] = " .·:✦✧★♥♠♣◆●■",
+                ["dense"] = " .:-=+*#%@",
+                ["sparse"] = "  ..::##@@",
+                ["brutal"] = " .#",
+                ["matrix"] = " .01",
+                ["baroque"] = " .·:;!|/\\(){}[]~@",
+                ["wet_socks"] = "  ~",
+                ["liturgical"] = " .:;coO0@",
+                ["meat_printer"] = " ░▒▓█",
+                ["aphasia"] = "  ..??!!",
+                ["low_tide"] = "  ,.~≈≋@",
+                ["braille_fog"] = " ⠁⠃⠇⠧⠷⠿",
+                ["debt"] = "  .i1$€£",
+                ["static_litany"] = "  .:lILX#",
+                ["moth_ball"] = "  .oO0@",
+                ["phoneme_soup"] = "  əɪʊæɔŋʃ",
+                ["wet_socks_2"] = "   ~~~≈≈≋Ω",
+            };
+
+        public static string[] Choices()
+        {
+            var list = new List<string> { "theme" };
+            list.AddRange(All.Keys);
+            list.Add("custom");
+            return list.ToArray();
+        }
+
+        // sanitize a custom ramp: strip
+        // whitespace/control, dedupe keeping order,
+        // cap 64, void first. <2 usable = null.
+        public static string? SanitizeRamp(string? raw)
+        {
+            if (raw == null) return null;
+            var seen = new HashSet<char>();
+            var outChars = new List<char>();
+            foreach (var ch in raw)
+            {
+                if (outChars.Count >= 64) break;
+                if (ch <= ' ' || ch == '\x7f' ||
+                    seen.Contains(ch)) continue;
+                seen.Add(ch);
+                outChars.Add(ch);
+            }
+            return outChars.Count >= 2
+                ? " " + new string(outChars.ToArray())
+                : null;
+        }
+
+        // theme palette resolves to full-ascii until
+        // deck themes land (docs/la-pet.md slice 3)
+        public static string Ramp(PetSettings settings) =>
+            Ramp(settings, Full);
+
+        public static string Ramp(PetSettings settings,
+            string themeRamp)
+        {
+            if (settings.GlyphPalette == "custom")
+                return SanitizeRamp(
+                    settings.GlyphPaletteCustom) ??
+                    themeRamp;
+            return All.TryGetValue(settings.GlyphPalette,
+                out var ramp) ? ramp : themeRamp;
+        }
+
+        // block glyphs render as alpha rects, not text
+        // (web perf lesson dec 18: font-fallback +
+        // full-ink rasters per cell per frame)
+        public static double? BlockDensity(char ch) =>
+            ch switch
+            {
+                '░' => 0.28,
+                '▒' => 0.52,
+                '▓' => 0.76,
+                '█' => 1.0,
+                _ => null,
+            };
+
+        // glyph rotation: each cell cycles within a
+        // density band, phase per cell, period 240
+        // frames at 100%. rate 0 = identity.
+        public static int RotatedLevel(string ramp,
+            int level, int gx, int gy, double t,
+            double rate)
+        {
+            var n = ramp.Length;
+            if (rate <= 0 || n <= 2 || level <= 0)
+                return level;
+            var band = Math.Max(1,
+                (int)Math.Round((n - 1) / 4.0));
+            var pos = (t * rate / 100 / 240 +
+                PetMath.Hash(gx, gy, 77)) % 1;
+            if (pos < 0) pos += 1;
+            var tri = 1 - Math.Abs(2 * pos - 1);
+            var off = (int)Math.Round((tri * 2 - 1) * band);
+            return Math.Max(1,
+                Math.Min(n - 1, level + off));
+        }
+    }
+
+    public static class PetMath
+    {
+        public static double Clamp(double x, double lo,
+            double hi) => Math.Max(lo, Math.Min(hi, x));
+
+        public static double Clamp01(double x) =>
+            Clamp(x, 0, 1);
+
+        // web hash(): integer hash -> 0..1
+        public static double Hash(int x, int y, int s)
+        {
+            unchecked
+            {
+                var n = x * 374761393 + y * 668265263 +
+                    s * 974634211;
+                n = (n ^ (n >> 13)) * 1274126177;
+                return ((n ^ (n >> 16)) & 0xffffffffL) /
+                    4294967296.0;
+            }
+        }
+    }
+
+    // ini [pet] <-> settings, normalize with web
+    // legacy migration + range clamping. unknown keys
+    // ignored; invalid values fall back + warn.
+    public static class PetSettingsResolver
+    {
+        public static readonly IReadOnlyDictionary<
+            string, (double Lo, double Hi)> Ranges =
+            new Dictionary<string, (double, double)>
+            {
+                ["chase_probability"] = (0, 100),
+                ["chase_speed"] = (25, 200),
+                ["chase_cooldown_sec"] = (0, 120),
+                ["float_size"] = (50, 150),
+                ["scroll_intensity"] = (0, 200),
+                ["idle_intensity"] = (0, 200),
+                ["glyph_rotation"] = (0, 200),
+                ["glyph_emission"] = (0, 200),
+                ["glyph_emission_threshold"] = (0, 20),
+                ["size_px"] = (64, 400),
+                ["battery_poll_mins"] = (1, 120),
+            };
+
+        public static string NormalizeChaseMode(
+            string? raw, bool? legacyZoomChase = null)
+        {
+            var v = (raw ?? "").Trim().ToLowerInvariant();
+            if (v == "" && legacyZoomChase != null)
+                return legacyZoomChase.Value
+                    ? "sometimes" : "off";
+            return v switch
+            {
+                "probability" => "sometimes",
+                // legacy always meant follow (web)
+                "always" => "follow",
+                "off" or "sometimes" or "wander" or
+                    "follow" => v,
+                _ => "sometimes",
+            };
+        }
+
+        public static PetSettings Resolve(
+            IReadOnlyDictionary<string, string> section,
+            List<string>? warnings = null)
+        {
+            var s = new PetSettings();
+            string Get(string key) =>
+                section.TryGetValue(key, out var v)
+                    ? v.Trim() : "";
+            bool Bool(string key, bool fallback)
+            {
+                var raw = Get(key);
+                if (raw == "") return fallback;
+                return raw.ToLowerInvariant() switch
+                {
+                    "true" or "1" or "yes" or "on" => true,
+                    "false" or "0" or "no" or "off" => false,
+                    _ => WarnBool(key, raw, fallback),
+                };
+            }
+            bool WarnBool(string key, string raw,
+                bool fallback)
+            {
+                warnings?.Add("config: invalid [pet] " +
+                    key + " '" + raw + "', using " +
+                    fallback.ToString().ToLowerInvariant());
+                return fallback;
+            }
+            double Num(string key, double fallback)
+            {
+                var raw = Get(key);
+                if (raw == "") return fallback;
+                if (!double.TryParse(raw,
+                        NumberStyles.Float,
+                        CultureInfo.InvariantCulture,
+                        out var v) || !double.IsFinite(v))
+                {
+                    warnings?.Add("config: invalid [pet] " +
+                        key + " '" + raw + "', using " +
+                        fallback.ToString(
+                            CultureInfo.InvariantCulture));
+                    return fallback;
+                }
+                if (Ranges.TryGetValue(key, out var range))
+                    v = PetMath.Clamp(v, range.Lo, range.Hi);
+                return v;
+            }
+
+            s.Enabled = Bool("enabled", s.Enabled);
+            s.Battery = Bool("battery", s.Battery);
+            var url = Get("battery_url");
+            if (url != "") s.BatteryUrl = url;
+            s.BatteryPollMins =
+                (int)Num("battery_poll_mins",
+                    s.BatteryPollMins);
+            s.SizePx = Num("size_px", s.SizePx);
+            s.ReducedMotion = Bool("reduced_motion",
+                s.ReducedMotion);
+            s.HideOnFullscreen = Bool(
+                "hide_on_fullscreen", s.HideOnFullscreen);
+            s.Clicks = Math.Max(0,
+                (int)Num("clicks", 0));
+            s.Scars = Math.Max(0, (int)Num("scars", 0));
+            if (Get("pos_x") != "")
+                s.PosX = Num("pos_x", 0);
+            if (Get("pos_y") != "")
+                s.PosY = Num("pos_y", 0);
+
+            bool? legacy = null;
+            var zoomRaw = Get("zoom_chase");
+            if (zoomRaw != "")
+                legacy = Bool("zoom_chase", true);
+            s.ChaseMode = NormalizeChaseMode(
+                Get("chase_mode"), legacy);
+            s.ChaseProbability = Num("chase_probability",
+                s.ChaseProbability);
+            s.ChaseSpeed = Num("chase_speed", s.ChaseSpeed);
+            s.ChaseCooldownSec = Num("chase_cooldown_sec",
+                s.ChaseCooldownSec);
+            s.FloatSize = Num("float_size", s.FloatSize);
+            s.ScrollFollow = Bool("scroll_follow",
+                s.ScrollFollow);
+            s.ScrollIntensity = Num("scroll_intensity",
+                s.ScrollIntensity);
+            s.IdleActs = Bool("idle_acts", s.IdleActs);
+            s.IdleIntensity = Num("idle_intensity",
+                s.IdleIntensity);
+            var palette = Get("glyph_palette")
+                .ToLowerInvariant();
+            if (palette == "theme" || palette == "custom" ||
+                PetPalettes.All.ContainsKey(palette))
+                s.GlyphPalette = palette;
+            else if (palette != "")
+                warnings?.Add("config: invalid [pet] " +
+                    "glyph_palette '" + palette +
+                    "', using theme");
+            var custom = Get("glyph_palette_custom");
+            if (custom.Length > 64)
+                custom = custom.Substring(0, 64);
+            s.GlyphPaletteCustom = custom;
+            s.GlyphRotation = Num("glyph_rotation",
+                s.GlyphRotation);
+            s.GlyphEmission = Num("glyph_emission",
+                s.GlyphEmission);
+            s.GlyphEmissionThreshold = Num(
+                "glyph_emission_threshold",
+                s.GlyphEmissionThreshold);
+            var physics = Get("glyph_physics")
+                .ToLowerInvariant();
+            if (physics is "off" or "bounce" or "full")
+                s.GlyphPhysics = physics;
+            // action_weights: id=pct,id=pct; known ids
+            // only, clamped 0-300, 100 pruned
+            s.ActionWeights = ParseActionWeights(
+                Get("action_weights"));
+            return s;
+        }
+
+        public static Dictionary<string, double>
+            ParseActionWeights(string? raw)
+        {
+            var outv = new Dictionary<string, double>();
+            if (string.IsNullOrWhiteSpace(raw))
+                return outv;
+            var known = new HashSet<string>();
+            foreach (var b in PetBehaviors.All)
+                known.Add(b.Id);
+            foreach (var part in raw.Split(','))
+            {
+                var kv = part.Split('=');
+                if (kv.Length != 2) continue;
+                var id = kv[0].Trim();
+                if (!known.Contains(id)) continue;
+                if (!double.TryParse(kv[1].Trim(),
+                        NumberStyles.Float,
+                        CultureInfo.InvariantCulture,
+                        out var mult) ||
+                    !double.IsFinite(mult)) continue;
+                mult = Math.Round(
+                    PetMath.Clamp(mult, 0, 300));
+                if (mult != 100) outv[id] = mult;
+            }
+            return outv;
+        }
+
+        public static string FormatActionWeights(
+            IReadOnlyDictionary<string, double> weights)
+        {
+            var parts = new List<string>();
+            foreach (var b in PetBehaviors.All)
+                if (weights.TryGetValue(b.Id, out var v) &&
+                    v != 100)
+                    parts.Add(b.Id + "=" +
+                        Math.Round(PetMath.Clamp(v, 0, 300))
+                            .ToString(
+                                CultureInfo
+                                    .InvariantCulture));
+            return string.Join(",", parts);
+        }
+    }
+}

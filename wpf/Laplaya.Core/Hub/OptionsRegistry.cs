@@ -829,6 +829,107 @@ namespace Laplaya.Core.Hub
                 "slice 2 track-casting channel; " +
                 "\"dev\" if sideloaded. " +
                 "env LAPLAYA_CAST_MEDIA_ASSISTANT_ID"),
+
+            // ---- la.pet ([pet], docs/la-pet.md) ----
+            // keys/defaults mirror web pet settings;
+            // group renders as one expandable pane in
+            // all-settings (oz expandable pattern)
+            B("pet", "enabled", "la.pet enabled",
+                "pet", true, Live,
+                "desktop tacitus pet overlay; palette " +
+                "pet.toggle shows/hides"),
+            E("pet", "chase_mode", "follow mode",
+                "pet", "sometimes", Live,
+                "off = stays home; sometimes = chase " +
+                "bursts by probability; wander = always " +
+                "out roaming; follow = always follow " +
+                "the cursor",
+                "off", "sometimes", "wander", "follow"),
+            I("pet", "chase_probability",
+                "chase probability %", "pet", "50", Live,
+                "sometimes mode: chance an eligible " +
+                "trigger starts a chase burst", 0, 100),
+            I("pet", "chase_speed", "chase speed %",
+                "pet", "100", Live,
+                "follow/wander movement speed", 25, 200),
+            I("pet", "chase_cooldown_sec",
+                "chase cooldown (secs)", "pet", "25",
+                Live, "minimum gap between chase bursts",
+                0, 120),
+            I("pet", "float_size", "float size %",
+                "pet", "100", Live,
+                "size while out wandering/following",
+                50, 150),
+            I("pet", "size_px", "pet size (px)",
+                "pet", "150", Live,
+                "home size of the glyph cloud", 64, 400),
+            B("pet", "idle_acts", "idle acts",
+                "pet", true, Live,
+                "autonomous acts when left alone"),
+            I("pet", "idle_intensity",
+                "idle intensity %", "pet", "100", Live,
+                "idle act frequency", 0, 200),
+            B("pet", "scroll_follow", "scroll follow",
+                "pet", true, Live,
+                "desktop: foreground-window scroll " +
+                "bursts (slice 2); stored now for " +
+                "web parity"),
+            I("pet", "scroll_intensity",
+                "scroll intensity %", "pet", "100", Live,
+                "scroll-follow sensitivity", 0, 200),
+            E("pet", "glyph_palette", "glyph palette",
+                "pet", "theme", Live,
+                "density ramp he is made of; custom " +
+                "uses glyph_palette_custom",
+                Pet.PetPalettes.Choices()),
+            T("pet", "glyph_palette_custom",
+                "custom glyph ramp", "pet", "", Live,
+                "light -> dense characters, as typed"),
+            I("pet", "glyph_rotation",
+                "glyph rotation %", "pet", "50", Live,
+                "texture churn within density bands; " +
+                "0 = static assignment", 0, 200),
+            I("pet", "glyph_emission",
+                "jet trail density %", "pet", "100",
+                Live,
+                "glyphs shed while moving fast " +
+                "(renderer slice 2)", 0, 200),
+            I("pet", "glyph_emission_threshold",
+                "jet trail speed threshold", "pet", "5",
+                Live, "px/frame before shedding starts",
+                0, 20),
+            E("pet", "glyph_physics", "glyph physics",
+                "pet", "bounce", Live,
+                "off = culled at edges; bounce = work " +
+                "area + window edges physical; full = " +
+                "bounce + wobble (slice 2)",
+                "off", "bounce", "full"),
+            T("pet", "action_weights",
+                "action probabilities", "pet", "", Live,
+                "per-act percent, id=pct csv; 0 " +
+                "disables, 300 triples, absent = 100. " +
+                "editor pane is slice 2"),
+            B("pet", "battery", "battery behaviour",
+                "pet", true, Live,
+                "behaviour follows the cads battery " +
+                "state (public latest.json)"),
+            T("pet", "battery_url", "battery url",
+                "pet",
+                "https://api.casuconsulto.click" +
+                "/cads/latest.json", Live,
+                "effective-state json the pet reads"),
+            I("pet", "battery_poll_mins",
+                "battery poll (mins)", "pet", "5", Live,
+                "how often the battery state refreshes",
+                1, 120),
+            B("pet", "reduced_motion", "reduced motion",
+                "pet", false, Live,
+                "still frame; acts become still forms, " +
+                "no wander/follow motion"),
+            B("pet", "hide_on_fullscreen",
+                "hide on fullscreen", "pet", true, Live,
+                "step aside while a fullscreen app " +
+                "owns the screen"),
         };
 
         // written/state/secret-managed keys that are NOT
@@ -884,6 +985,18 @@ namespace Laplaya.Core.Hub
                 "keybind slugs; captured as actual " +
                 "presses in the command palette, not " +
                 "free text (double_tap_ms is a def)"),
+            ("pet", "clicks",
+                "written click-ladder total; poking " +
+                "the pet advances it"),
+            ("pet", "scars",
+                "written stray-glyph count from " +
+                "scatter acts"),
+            ("pet", "pos_x",
+                "written pet home position; drag the " +
+                "pet to move it"),
+            ("pet", "pos_y",
+                "written pet home position; drag the " +
+                "pet to move it"),
         };
 
         public static IReadOnlyList<string> Groups =>

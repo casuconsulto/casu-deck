@@ -531,6 +531,47 @@
 ;                       ; channel id; "dev" if
 ;                       ; sideloaded.
 ;                       ; env LAPLAYA_CAST_MEDIA_ASSISTANT_ID
+[pet]
+; la.pet (docs/la-pet.md): desktop tacitus pet overlay.
+; keys/defaults mirror the web pet settings (themes
+; pet.js) so both surfaces mean the same by the same
+; names; no shared settings store exists yet (web =
+; casu-components cookie, desktop = this ini).
+; enabled=true        ; master switch; palette
+;                       ; pet.toggle / tray shows/hides
+; chase_mode=sometimes ; off | sometimes | wander
+;                       ; ("always") | follow
+;                       ; ("always follow")
+; chase_probability=50 ; sometimes: chase burst chance %
+; chase_speed=100      ; follow/wander speed %
+; chase_cooldown_sec=25 ; min gap between chase bursts
+; float_size=100       ; size % while out wandering
+; size_px=150          ; home glyph-cloud size
+; idle_acts=true       ; autonomous acts when left alone
+; idle_intensity=100   ; idle act frequency %
+; scroll_follow=true   ; web parity; desktop renderer
+;                       ; is slice 2
+; scroll_intensity=100
+; glyph_palette=theme  ; theme | full-ascii | blocks |
+;                       ; braille | binary | hex |
+;                       ; katakana | runes | symbols |
+;                       ; gigglebitch 16 | custom
+; glyph_palette_custom= ; light -> dense chars as typed
+; glyph_rotation=50    ; texture churn %; 0 = static
+; glyph_emission=100   ; jet trail density % (slice 2)
+; glyph_emission_threshold=5 ; px/frame before shedding
+; glyph_physics=bounce ; off | bounce | full (slice 2)
+; action_weights=      ; per-act percent csv id=pct;
+;                       ; 0 disables, 300 triples
+; battery=true         ; behaviour follows cads state
+; battery_url=https://api.casuconsulto.click/cads/latest.json
+; battery_poll_mins=5
+; reduced_motion=false ; still frame, no float motion
+; hide_on_fullscreen=true ; step aside for fullscreen apps
+; clicks=0             ; (written) click-ladder total
+; scars=0              ; (written) stray-glyph count
+; pos_x=               ; (written) home position, dips
+; pos_y=
 [windows]
 ; (written) per-window always-on-top pins; default pinned only
 ; irc/prompt/palette (dec 18 2026), everything else unpinned:

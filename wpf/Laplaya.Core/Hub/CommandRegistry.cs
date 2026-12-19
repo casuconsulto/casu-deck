@@ -88,7 +88,8 @@ namespace Laplaya.Core.Hub
         // manifest-declared functions generate the rest.
         public static IReadOnlyList<CommandDef> CodeCommands { get; } =
             HubCommands.All.Concat(Player.PlayerCommands.All)
-                .Concat(Cast.CastCommands.All).ToList();
+                .Concat(Cast.CastCommands.All)
+                .Concat(Pet.PetCommands.All).ToList();
 
         // actions a manifest function may bind: every
         // code-registered dispatch action, plus "prompt"

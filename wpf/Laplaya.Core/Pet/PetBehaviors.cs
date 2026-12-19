@@ -1,0 +1,386 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Laplaya.Core.Pet
+{
+    // living behaviours registry, ported as data from
+    // web pet.js BEHAVIORS (38 entries, oz dec 18
+    // 2026): click progression, idle autonomy, chase /
+    // scroll easter eggs, glyph forms + cloud shapes,
+    // per-page entries, out-of-cage set. desktop maps
+    // pages[] to per-app scopes in a later slice
+    // (docs/la-pet.md); sampling rules are identical.
+    public sealed class PetBehavior
+    {
+        public string Id = "";
+        public string Kind = "";
+        public string Glyph = "";
+        public string Shape = "";
+        public string[] Pages = Array.Empty<string>();
+        public string[] Triggers = Array.Empty<string>();
+        public int MinClicks;
+        public double Weight;
+        public int CooldownMs;
+        public int DurMs;
+        public Dictionary<string, double> Affinity =
+            new();
+        public bool OutOfCage;
+        public bool Invented;
+    }
+
+    public sealed class PetSampleContext
+    {
+        public string Trigger = "";
+        public int Clicks;
+        public string Page = "";
+        public bool OutOfCage;
+        public BatteryParams? Batt;
+        public IReadOnlyDictionary<string, long> LastRun =
+            new Dictionary<string, long>();
+        public long NowMs;
+        public string Exclude = "";
+        public IReadOnlyCollection<string> Disabled =
+            Array.Empty<string>();
+        public IReadOnlyDictionary<string, double> Weights =
+            new Dictionary<string, double>();
+        public IReadOnlyCollection<string> AlsoInclude =
+            Array.Empty<string>();
+    }
+
+    public static class PetBehaviors
+    {
+        private static PetBehavior B(string id, string kind,
+            string[] triggers, int minClicks, double weight,
+            int cooldown, int dur,
+            Dictionary<string, double> affinity,
+            string glyph = "", string shape = "",
+            string[]? pages = null, bool outOfCage = false,
+            bool invented = false) => new()
+            {
+                Id = id,
+                Kind = kind,
+                Triggers = triggers,
+                MinClicks = minClicks,
+                Weight = weight,
+                CooldownMs = cooldown,
+                DurMs = dur,
+                Affinity = affinity,
+                Glyph = glyph,
+                Shape = shape,
+                Pages = pages ?? Array.Empty<string>(),
+                OutOfCage = outOfCage,
+                Invented = invented,
+            };
+
+        public static readonly IReadOnlyList<PetBehavior>
+            All = new List<PetBehavior>
+        {
+            B("flinch", "flinch", new[] { "click" }, 0, 3, 0, 500, new Dictionary<string, double>(), glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("hop-burst", "hop", new[] { "click", "idle", "page" }, 3, 2, 20000, 1400, new Dictionary<string, double> { ["hop"] = 3, ["energy"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("scatter", "scatter", new[] { "click" }, 5, 1, 45000, 1500, new Dictionary<string, double> { ["agitation"] = 2, ["glitch"] = 2 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("glyph-heart", "glyph", new[] { "click", "idle" }, 8, 1.4, 60000, 2600, new Dictionary<string, double> { ["calm"] = 2, ["sparkle"] = 1 }, glyph: "♥", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("glyph-star", "glyph", new[] { "click", "idle" }, 8, 1.4, 60000, 2600, new Dictionary<string, double> { ["sparkle"] = 3 }, glyph: "★", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("glyph-note", "glyph", new[] { "click", "idle", "page" }, 13, 1.2, 60000, 2600, new Dictionary<string, double> { ["energy"] = 1, ["sparkle"] = 1 }, glyph: "♪", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("shape-heart", "shape", new[] { "click", "idle" }, 13, 1.2, 90000, 3400, new Dictionary<string, double> { ["calm"] = 2 }, glyph: "", shape: "heart", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("shape-star", "shape", new[] { "click", "idle" }, 13, 1.2, 90000, 3400, new Dictionary<string, double> { ["sparkle"] = 2, ["energy"] = 1 }, glyph: "", shape: "star", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("shape-moon", "shape", new[] { "idle" }, 0, 1, 120000, 3800, new Dictionary<string, double> { ["droop"] = 2, ["calm"] = 1 }, glyph: "", shape: "moon", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("shape-spiral", "shape", new[] { "click", "idle" }, 21, 1, 90000, 3400, new Dictionary<string, double> { ["glitch"] = 2, ["agitation"] = 1 }, glyph: "", shape: "spiral", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("spin", "spin", new[] { "click", "idle" }, 21, 1, 60000, 1800, new Dictionary<string, double> { ["energy"] = 2, ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("toy-fling", "toy", new[] { "idle", "click" }, 34, 1.1, 75000, 2200, new Dictionary<string, double> { ["energy"] = 2, ["pace"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("nap", "nap", new[] { "idle" }, 0, 1, 180000, 5200, new Dictionary<string, double> { ["droop"] = 3 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("sparkle-burst", "sparkle", new[] { "click", "idle", "page" }, 3, 1.3, 40000, 2000, new Dictionary<string, double> { ["sparkle"] = 3 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("wave", "wave", new[] { "click", "page" }, 3, 1.4, 30000, 1600, new Dictionary<string, double> { ["calm"] = 1, ["energy"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("zoom-chase", "chase", new[] { "click", "tap", "idle" }, 0, 1.6, 25000, 4600, new Dictionary<string, double> { ["energy"] = 2, ["pace"] = 2 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("scroll-follow", "scroll", new[] { "scroll" }, 0, 1, 90000, 9000, new Dictionary<string, double> { ["pace"] = 1, ["energy"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("glance-page", "wave", new[] { "page" }, 0, 1, 45000, 1200, new Dictionary<string, double>(), glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("echo-ghost", "echo", new[] { "idle", "click" }, 13, 0.9, 90000, 3000, new Dictionary<string, double> { ["glitch"] = 1, ["calm"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("melt-reform", "melt", new[] { "idle", "click" }, 21, 0.9, 120000, 3600, new Dictionary<string, double> { ["droop"] = 2, ["softness"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("constellation", "constellation", new[] { "idle" }, 0, 0.9, 150000, 4200, new Dictionary<string, double> { ["sparkle"] = 2, ["calm"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("comet", "comet", new[] { "idle", "tap" }, 21, 0.7, 120000, 2400, new Dictionary<string, double> { ["energy"] = 2, ["sparkle"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("yawn", "yawn", new[] { "idle", "click" }, 5, 1, 90000, 2200, new Dictionary<string, double> { ["droop"] = 2 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("hiccup", "hiccup", new[] { "click", "idle" }, 8, 0.9, 60000, 900, new Dictionary<string, double> { ["agitation"] = 1, ["jitter"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("dash-checkin-perk", "hop", new[] { "page", "idle" }, 0, 1.2, 90000, 1400, new Dictionary<string, double> { ["energy"] = 1 }, glyph: "", shape: "", pages: new[] { "dashboard" }, outOfCage: false, invented: false),
+            B("hub-toy-showoff", "toy", new[] { "idle" }, 0, 1.1, 90000, 2200, new Dictionary<string, double> { ["energy"] = 1 }, glyph: "", shape: "", pages: new[] { "hub" }, outOfCage: false, invented: false),
+            B("trackist-note", "glyph", new[] { "click", "idle", "page" }, 0, 1.6, 45000, 2600, new Dictionary<string, double> { ["sparkle"] = 1 }, glyph: "♪", shape: "", pages: new[] { "trackist" }, outOfCage: false, invented: false),
+            B("giggle-glitch-burst", "scatter", new[] { "page", "click" }, 0, 1.4, 60000, 1500, new Dictionary<string, double> { ["glitch"] = 2 }, glyph: "", shape: "", pages: new[] { "gigglebitch" }, outOfCage: false, invented: false),
+            B("kinesys-waveform", "shape", new[] { "page", "idle" }, 0, 1.4, 75000, 3400, new Dictionary<string, double> { ["energy"] = 1 }, glyph: "", shape: "spiral", pages: new[] { "kinesys" }, outOfCage: false, invented: false),
+            B("builder-think", "constellation", new[] { "page" }, 0, 1.2, 60000, 3000, new Dictionary<string, double> { ["sparkle"] = 1 }, glyph: "", shape: "", pages: new[] { "gigglebitch", "kinesys" }, outOfCage: false, invented: false),
+            B("explode-teleport", "explode", new[] { "outclick" }, 0, 1.5, 20000, 3400, new Dictionary<string, double> { ["glitch"] = 2, ["energy"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: true, invented: false),
+            B("explode-idle", "explode", new[] { "idle" }, 0, 0.25, 0, 3400, new Dictionary<string, double> { ["glitch"] = 2, ["energy"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("barrel-roll", "spin", new[] { "outclick" }, 0, 1.3, 8000, 1400, new Dictionary<string, double> { ["energy"] = 2 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: true, invented: false),
+            B("orbit-loop", "loop", new[] { "outclick" }, 3, 1.2, 12000, 2200, new Dictionary<string, double> { ["pace"] = 2, ["energy"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: true, invented: false),
+            B("dive-swoop", "dive", new[] { "outclick" }, 3, 1.2, 12000, 1800, new Dictionary<string, double> { ["energy"] = 1, ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: true, invented: false),
+            B("shrink-peek", "shrink", new[] { "outclick" }, 5, 1, 15000, 1600, new Dictionary<string, double> { ["calm"] = 1, ["jitter"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: true, invented: false),
+            B("glyph-rain", "rain", new[] { "outclick" }, 8, 1, 20000, 2400, new Dictionary<string, double> { ["sparkle"] = 2 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: true, invented: false),
+            B("split-echo", "echo", new[] { "outclick" }, 13, 0.9, 20000, 2200, new Dictionary<string, double> { ["glitch"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: true, invented: false),
+        };
+
+        public static PetBehavior? ById(string id) =>
+            All.FirstOrDefault(b => b.Id == id);
+
+        // click progression ladder: total clicks unlock
+        // deeper behaviours (0/3/5/8/13/21/34)
+        public static int ClickTier(int totalClicks)
+        {
+            var tiers = new[] { 0, 3, 5, 8, 13, 21, 34 };
+            var tier = 0;
+            for (var i = 0; i < tiers.Length; i++)
+                if (totalClicks >= tiers[i]) tier = i;
+            return tier;
+        }
+
+        // behaviour ids a settings object disables:
+        // wander/follow disable sampled chase/scroll/
+        // comet acts (already out); off/sometimes gate
+        // scroll by its own switch/intensity.
+        public static List<string> DisabledBehaviors(
+            PetSettings settings)
+        {
+            var off = new List<string>();
+            if (settings.ChaseMode != "sometimes")
+                off.Add("zoom-chase");
+            if (settings.ChaseMode is "wander" or "follow")
+            {
+                off.Add("scroll-follow");
+                off.Add("comet");
+            }
+            else if (!settings.ScrollFollow ||
+                     settings.ScrollIntensity <= 0)
+                off.Add("scroll-follow");
+            return off;
+        }
+
+        // weighted sample; deterministic given rng.
+        // battery affinity multiplies weight:
+        // w * (1 + sum(affinity[k] * batt[k])).
+        // ctx.Weights = per-act probability editor
+        // percent, 0 disables. AlsoInclude force-admits
+        // past trigger/outOfCage scoping only.
+        public static PetBehavior? Sample(
+            PetSampleContext ctx, Func<double> rng)
+        {
+            var pool = new List<PetBehavior>();
+            foreach (var b in All)
+            {
+                var forced =
+                    ctx.AlsoInclude.Contains(b.Id);
+                if (!forced)
+                {
+                    if (!b.Triggers.Contains(ctx.Trigger))
+                        continue;
+                    if (b.OutOfCage != ctx.OutOfCage)
+                        continue;
+                }
+                if (ctx.Clicks < b.MinClicks) continue;
+                if (b.Pages.Length > 0 &&
+                    !b.Pages.Contains(ctx.Page)) continue;
+                if (ctx.Exclude != "" &&
+                    b.Id == ctx.Exclude) continue;
+                if (ctx.Disabled.Contains(b.Id)) continue;
+                if (ctx.Weights.TryGetValue(b.Id,
+                        out var mult) && !(mult > 0))
+                    continue;
+                if (ctx.LastRun.TryGetValue(b.Id,
+                        out var last) &&
+                    ctx.NowMs - last < b.CooldownMs)
+                    continue;
+                pool.Add(b);
+            }
+            if (pool.Count == 0) return null;
+            var weights = pool.Select(b =>
+            {
+                var w = b.Weight;
+                if (ctx.Weights.TryGetValue(b.Id, out var m))
+                    w *= Math.Max(0, m) / 100;
+                if (ctx.Batt != null)
+                    foreach (var pair in b.Affinity)
+                        w *= 1 + pair.Value *
+                            ctx.Batt.Get(pair.Key);
+                return w;
+            }).ToList();
+            var total = weights.Sum();
+            var roll = rng() * total;
+            for (var i = 0; i < pool.Count; i++)
+            {
+                roll -= weights[i];
+                if (roll <= 0) return pool[i];
+            }
+            return pool[pool.Count - 1];
+        }
+
+        // cloud shape masks: nx,ny in -1..1 -> density
+        // 0..1. shape carries the read, never colour
+        // alone (protanomaly).
+        public static double ShapeDensity(string shape,
+            double nx, double ny)
+        {
+            var r = Math.Sqrt(nx * nx + ny * ny);
+            switch (shape)
+            {
+                case "heart":
+                {
+                    var x = nx * 1.15;
+                    var y = -ny * 1.15 + 0.25;
+                    var q = Math.Pow(
+                        x * x + y * y - 0.55, 3) -
+                        x * x * y * y * y;
+                    return PetMath.Clamp01(0.5 - q * 2.2);
+                }
+                case "star":
+                {
+                    var ang = Math.Atan2(ny, nx);
+                    var starR = 0.55 +
+                        0.38 * Math.Cos(ang * 5);
+                    return PetMath.Clamp01(
+                        (starR - r) * 3 + 0.5);
+                }
+                case "moon":
+                {
+                    var outer = PetMath.Clamp01(
+                        (0.85 - r) * 3 + 0.5);
+                    var cut = Math.Sqrt(
+                        (nx - 0.42) * (nx - 0.42) +
+                        (ny + 0.18) * (ny + 0.18));
+                    return outer * PetMath.Clamp01(
+                        (cut - 0.62) * 3 + 0.5);
+                }
+                case "spiral":
+                {
+                    var a2 = Math.Atan2(ny, nx);
+                    var band = Math.Abs(
+                        ((r * 2.6 - a2 / (Math.PI * 2)) % 1
+                            + 1) % 1 - 0.5);
+                    return PetMath.Clamp01(
+                            (0.5 - band) * 2.4) *
+                        PetMath.Clamp01((1 - r) * 2);
+                }
+                default:
+                    return PetMath.Clamp01(1 - r);
+            }
+        }
+    }
+
+    // free-float movement math (web chaseDesired /
+    // wanderDecision / wanderTarget / floatStep).
+    // desktop view = work area of the pet's monitor;
+    // coordinates are window-centre dips.
+    public static class PetMotion
+    {
+        public static (double X, double Y) ChaseDesired(
+            double px, double py, double viewW,
+            double viewH, double size)
+        {
+            var off = size * 0.62;
+            var x = px + off;
+            var y = py + off * 0.72;
+            if (x > viewW - size / 2 - 8) x = px - off;
+            if (y > viewH - size / 2 - 8)
+                y = py - off * 0.72;
+            return (
+                PetMath.Clamp(x, size / 2 + 4,
+                    Math.Max(size / 2 + 4,
+                        viewW - size / 2 - 4)),
+                PetMath.Clamp(y, size / 2 + 4,
+                    Math.Max(size / 2 + 4,
+                        viewH - size / 2 - 4)));
+        }
+
+        public static string WanderDecision(double roll,
+            bool hasMouse, BatteryParams? batt)
+        {
+            var energy = batt?.Energy ?? 0.5;
+            var pace = batt?.Pace ?? 0;
+            var droop = batt?.Droop ?? 0;
+            var chaseW = hasMouse
+                ? 0.16 + 0.22 * energy + 0.12 * pace : 0;
+            var playW = 0.08 + 0.14 * energy;
+            var restW = Math.Max(0.04,
+                0.16 + 0.3 * droop - 0.1 * energy);
+            var roamW = Math.Max(0.2,
+                1 - chaseW - playW - restW);
+            var total = chaseW + playW + restW + roamW;
+            var r = PetMath.Clamp(roll, 0, 0.999999) *
+                total;
+            if (r < chaseW) return "chase";
+            if (r < chaseW + playW) return "play";
+            if (r < chaseW + playW + restW) return "rest";
+            return "roam";
+        }
+
+        public static (double X, double Y) WanderTarget(
+            double rx, double ry, double viewW,
+            double viewH, double size, double posX,
+            double posY)
+        {
+            var m = size / 2 + 10;
+            var x = m + PetMath.Clamp(rx, 0, 1) *
+                Math.Max(0, viewW - 2 * m);
+            var y = m + PetMath.Clamp(ry, 0, 1) *
+                Math.Max(0, viewH - 2 * m);
+            var dx = x - posX;
+            var dy = y - posY;
+            if (Math.Sqrt(dx * dx + dy * dy) < size * 1.6)
+            {
+                x = PetMath.Clamp(viewW - x, m,
+                    Math.Max(m, viewW - m));
+                y = PetMath.Clamp(viewH - y, m,
+                    Math.Max(m, viewH - m));
+            }
+            return (x, y);
+        }
+
+        // one spring step toward desired; dt in 60fps
+        // frame units, speedPct = chaseSpeed setting
+        public static (double X, double Y, double Vx,
+            double Vy) FloatStep(double x, double y,
+            double vx, double vy, double desiredX,
+            double desiredY, double speedPct, double dt)
+        {
+            dt = PetMath.Clamp(dt, 0.25, 3);
+            var speed = PetMath.Clamp(speedPct, 25, 200) /
+                100;
+            var k = 0.055 * speed;
+            var damp = Math.Pow(0.80, dt);
+            vx = (vx + (desiredX - x) * k * dt) * damp;
+            vy = (vy + (desiredY - y) * k * dt) * damp;
+            var maxV = 30 * speed;
+            var sp = Math.Sqrt(vx * vx + vy * vy);
+            if (sp > maxV)
+            {
+                vx *= maxV / sp;
+                vy *= maxV / sp;
+            }
+            return (x + vx * dt, y + vy * dt, vx, vy);
+        }
+
+        public static double ScrollThreshold(
+            double intensity) =>
+            intensity <= 0
+                ? double.PositiveInfinity
+                : Math.Max(4, Math.Round(
+                    14 * 100 / intensity));
+
+        // emission budget (jet trail, slice 2 renderer;
+        // core ported now): threshold + rate cap +
+        // adaptive shedding on slow frames
+        public const int EmissionCap = 90;
+
+        public static double EmissionRate(
+            double speedPxFrame, double intensity,
+            double frameMs, double? threshold)
+        {
+            if (intensity <= 0) return 0;
+            var thr = threshold == null ||
+                    !double.IsFinite(threshold.Value)
+                ? 5
+                : PetMath.Clamp(threshold.Value, 0, 20);
+            var over = Math.Max(0, speedPxFrame - thr);
+            var rate = Math.Min(80, over * 7) *
+                intensity / 100;
+            if (frameMs > 40) rate *= 0.25;
+            else if (frameMs > 25) rate *= 0.5;
+            return rate;
+        }
+    }
+}

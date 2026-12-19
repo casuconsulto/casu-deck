@@ -10,6 +10,7 @@ namespace Laplaya.Core.Tests
         [InlineData("prompt")]
         [InlineData("palette")]
         [InlineData("cast")]
+        [InlineData("pet")]
         public void TransientSurfacesDefaultPinned(string key)
             => Assert.True(WindowTopmost.DefaultPinned(key));
 

@@ -201,6 +201,9 @@ namespace LaplayaWpf
                 Audit = ToggleAudit,
                 Approvals = ToggleApprovalsQueue,
                 Irc = ToggleIrc,
+                Pet = TogglePet,
+                IsPetOut = () =>
+                    _services.Config.Pet.Enabled,
                 Screenshots = ShowScreenshots,
                 ScreenshotsPause = () => _ = Guard(
                     ToggleScreenshotsPauseAsync),
@@ -216,6 +219,7 @@ namespace LaplayaWpf
                 Kill = () => _ = Guard(KillPlayerAsync),
             }, _services.Log, () => _services.Config);
             InitScreenshots();
+            ShowPetIfEnabled();
 
             var hwnd = new WindowInteropHelper(this).EnsureHandle();
             _hwnd = hwnd;
@@ -331,6 +335,8 @@ namespace LaplayaWpf
                     _ = Guard(() => SendVerbAsync("station-mode",
                         Protocol.StationModeArgs("cast"))); break;
                 case "cast-remote": ShowCast("remote"); break;
+                case "pet-toggle": TogglePet(); break;
+                case "pet-poke": PokePet(); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
                 case "toggle": ToggleBar(); break;
                 default:
@@ -736,6 +742,9 @@ namespace LaplayaWpf
                 case "cast-power":
                     await SendVerbAsync("cast-power");
                     break;
+                case "pet-toggle": TogglePet(); break;
+                case "pet-settings": ShowOptions(); break;
+                case "pet-poke": PokePet(); break;
                 case "kill": await KillPlayerAsync(); break;
             }
         }
@@ -1349,6 +1358,7 @@ namespace LaplayaWpf
             Windows.WindowPin.SetPinned(this,
                 cfg.AlwaysOnTop, persist: true);
             RebuildBarButtons();
+            RefreshPetFromConfig();
             if (!IsMouseOver) ApplyIdleOpacity();
             else Opacity = 1.0;
         }

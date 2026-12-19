@@ -55,6 +55,9 @@ namespace LaplayaWpf.Services
             public Action Audit { get; set; } = () => { };
             public Action Approvals { get; set; } = () => { };
             public Action Irc { get; set; } = () => { };
+            public Action Pet { get; set; } = () => { };
+            public Func<bool> IsPetOut
+                { get; set; } = () => false;
             public Action Screenshots { get; set; } =
                 () => { };
             public Action ScreenshotsPause { get; set; } =
@@ -123,6 +126,32 @@ namespace LaplayaWpf.Services
             _menu.Items.Add(_approvalsItem);
             Add("mcp audit + views", cb.Audit);
             Add("irc (la.irc)", cb.Irc);
+            var petItem = new ToolStripMenuItem(
+                "pet (la.pet)")
+            {
+                BackColor =
+                    Color.FromArgb(18, 18, 22),
+                ForeColor =
+                    Color.FromArgb(232, 232, 232),
+                CheckOnClick = false,
+            };
+            petItem.Click += (_, _) =>
+            {
+                try { cb.Pet(); }
+                catch (Exception ex)
+                {
+                    log.Error("tray pet", ex);
+                }
+            };
+            _menu.Items.Add(petItem);
+            _menu.Opening += (_, _) =>
+            {
+                try
+                {
+                    petItem.Checked = cb.IsPetOut();
+                }
+                catch { }
+            };
             Add("screenshots search", cb.Screenshots);
             var screenshotsPauseItem =
                 new ToolStripMenuItem(

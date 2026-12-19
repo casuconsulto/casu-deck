@@ -1,0 +1,484 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Media;
+using Laplaya.Core.Pet;
+
+namespace LaplayaWpf.Pet
+{
+    // glyph-cloud renderer. radial density field, ramp
+    // glyph per cell, eye holes carved toward gaze,
+    // rainbow hue modulated by battery brightness /
+    // saturation / droop / jitter / glitch / sparkle.
+    // blocks palette = alpha rects (web perf lesson).
+    // brush + formatted-text caches keep a 30fps frame
+    // inside budget; cols capped so glyph count stays
+    // bounded at any size.
+    public sealed class PetCanvas : FrameworkElement
+    {
+        public PetWindow? Pet { get; set; }
+
+        private static readonly Typeface Face = new(
+            new FontFamily("Consolas"),
+            FontStyles.Normal, FontWeights.Normal,
+            FontStretches.Normal);
+        private readonly Dictionary<int, Brush> _brushes =
+            new();
+        private readonly Dictionary<string, FormattedText>
+            _glyphs = new();
+        private double _glyphFontPx = -1;
+
+        private Brush BrushFor(double hue, double sat,
+            double light, double alpha)
+        {
+            var key = ((int)(hue / 6) % 60) * 100000 +
+                (int)(sat * 20) * 1000 +
+                (int)(light * 20) * 10 +
+                (int)(alpha * 9);
+            if (_brushes.TryGetValue(key, out var hit))
+                return hit;
+            var (r, g, b) = Hsl(hue, sat, light);
+            var brush = new SolidColorBrush(Color.FromArgb(
+                (byte)(PetMath.Clamp01(alpha) * 255),
+                r, g, b));
+            brush.Freeze();
+            if (_brushes.Count > 512) _brushes.Clear();
+            _brushes[key] = brush;
+            return brush;
+        }
+
+        private static (byte R, byte G, byte B) Hsl(
+            double h, double s, double l)
+        {
+            h = ((h % 360) + 360) % 360 / 60;
+            var c = (1 - Math.Abs(2 * l - 1)) * s;
+            var x = c * (1 - Math.Abs(h % 2 - 1));
+            var m = l - c / 2;
+            var (r, g, b) = h switch
+            {
+                < 1 => (c, x, 0.0),
+                < 2 => (x, c, 0.0),
+                < 3 => (0.0, c, x),
+                < 4 => (0.0, x, c),
+                < 5 => (x, 0.0, c),
+                _ => (c, 0.0, x),
+            };
+            return ((byte)((r + m) * 255),
+                (byte)((g + m) * 255),
+                (byte)((b + m) * 255));
+        }
+
+        private FormattedText Glyph(string ch, double px,
+            Brush brush)
+        {
+            if (Math.Abs(px - _glyphFontPx) > 0.5)
+            {
+                _glyphs.Clear();
+                _glyphFontPx = px;
+            }
+            var key = ch + "|" +
+                brush.GetHashCode().ToString(
+                    CultureInfo.InvariantCulture);
+            if (_glyphs.TryGetValue(key, out var hit))
+                return hit;
+            var text = new FormattedText(ch,
+                CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight, Face, px,
+                brush, 1.0);
+            if (_glyphs.Count > 1024) _glyphs.Clear();
+            _glyphs[key] = text;
+            return text;
+        }
+
+        protected override void OnRender(
+            DrawingContext dc)
+        {
+            base.OnRender(dc);
+            if (Pet == null || ActualWidth < 8) return;
+            var settings = Pet.Settings;
+            var batt = Pet.Batt;
+            var size = Math.Min(ActualWidth, ActualHeight);
+            var cx = ActualWidth / 2;
+            var cy = ActualHeight / 2;
+            var time = Pet.Time;
+            var act = Pet.Act;
+            var progress = Pet.ActProgress;
+            var env = act == null ? 0 :
+                Math.Sin(Math.PI * progress);
+
+            // near-invisible body ellipse: hit area for
+            // poke/drag; corners stay click-through
+            dc.DrawEllipse(
+                new SolidColorBrush(
+                    Color.FromArgb(1, 0, 0, 0)), null,
+                new Point(cx, cy), size * 0.46,
+                size * 0.46);
+
+            var offsetY = 0.0;
+            var offsetX = 0.0;
+            var scale = 1.0;
+            var rotate = 0.0;
+            var amp = Pet.PokeAmp / 30;
+            var droop = batt.Droop;
+            var ghostAlpha = 0.0;
+            if (act != null)
+            {
+                switch (act.Kind)
+                {
+                    case "hop":
+                        offsetY = -Math.Sin(
+                            Math.PI * progress) *
+                            size * 0.16;
+                        break;
+                    case "wave":
+                        offsetX = Math.Sin(
+                            progress * Math.PI * 4) *
+                            size * 0.05 * env;
+                        break;
+                    case "spin":
+                        rotate = env * 360;
+                        break;
+                    case "nap":
+                    case "yawn":
+                        droop = Math.Max(droop, env);
+                        break;
+                    case "hiccup":
+                        if (progress is > 0.45 and < 0.6)
+                            offsetY = -size * 0.07;
+                        break;
+                    case "scatter":
+                        amp = Math.Max(amp, env);
+                        break;
+                    case "echo":
+                        ghostAlpha = 0.35 * env;
+                        break;
+                    case "melt":
+                        offsetY = env * size * 0.08;
+                        scale = 1 + env * 0.12;
+                        break;
+                    case "shrink":
+                        scale = 1 - 0.72 * env;
+                        break;
+                    case "loop":
+                        offsetX = Math.Cos(
+                            progress * Math.PI * 2) *
+                            size * 0.3;
+                        offsetY = Math.Sin(
+                            progress * Math.PI * 2) *
+                            size * 0.22;
+                        break;
+                    case "dive":
+                        offsetY = Math.Sin(
+                            Math.PI * progress) *
+                            size * 0.5;
+                        break;
+                    case "flinch":
+                        amp = Math.Max(amp, env * 0.8);
+                        break;
+                }
+            }
+            // battery hop + pace sway + droop sink
+            if (batt.Hop > 0)
+                offsetY -= Math.Abs(Math.Sin(time / 18)) *
+                    batt.Hop * size * 0.05;
+            offsetX += Math.Sin(time / 22) * batt.Pace *
+                size * 0.04;
+            offsetY += droop * size * 0.05;
+
+            dc.PushTransform(new TranslateTransform(
+                cx + offsetX, cy + offsetY));
+            if (rotate != 0)
+                dc.PushTransform(
+                    new RotateTransform(rotate));
+            dc.PushTransform(new ScaleTransform(
+                scale, scale));
+            DrawCloud(dc, settings, batt, size, time,
+                amp, droop, act, env, alpha: 1);
+            if (ghostAlpha > 0)
+            {
+                dc.PushTransform(new TranslateTransform(
+                    size * 0.14, -size * 0.05));
+                DrawCloud(dc, settings, batt, size, time,
+                    amp, droop, act, env, ghostAlpha);
+                dc.Pop();
+            }
+            dc.Pop();
+            if (rotate != 0) dc.Pop();
+            dc.Pop();
+
+            // act overlays outside the cloud transform
+            if (act?.Kind == "sparkle")
+                DrawSparkles(dc, size, time, env,
+                    count: 22);
+            else if (batt.Sparkle > 0.15)
+                DrawSparkles(dc, size, time,
+                    batt.Sparkle, count: 10);
+            if (act?.Kind == "constellation")
+                DrawConstellation(dc, size, env);
+            if (act?.Kind == "rain")
+                DrawRain(dc, settings, size, progress);
+            if (act?.Kind == "nap")
+                DrawNapZ(dc, size, progress);
+            DrawScars(dc, settings, size, time);
+        }
+
+        private void DrawCloud(DrawingContext dc,
+            PetSettings settings, BatteryParams batt,
+            double size, double time, double amp,
+            double droop, PetBehavior? act, double env,
+            double alpha)
+        {
+            var ramp = PetPalettes.Ramp(settings);
+            var blocks = settings.GlyphPalette is
+                "blocks" or "meat_printer";
+            var cols = 28;
+            var cell = size / cols;
+            var fontPx = cell * 1.15;
+            var edge = 0.36 - droop * 0.05 +
+                amp * 0.05;
+            var (gazeX, gazeY) = Pet!.Gaze;
+            var blinkPeriod = 240 /
+                Math.Max(0.2, batt.Blink);
+            var blink = (time % blinkPeriod) <
+                blinkPeriod * 0.04 ||
+                act?.Kind is "nap";
+            var eyeL = (-0.085 + gazeX * 0.03,
+                -0.04 + gazeY * 0.03);
+            var eyeR = (0.075 + gazeX * 0.03,
+                -0.04 + gazeY * 0.03);
+            var shape = act?.Kind == "shape"
+                ? act.Shape : null;
+            var glyphAct = act?.Kind == "glyph"
+                ? act.Glyph : null;
+
+            for (var row = 0; row < cols; row++)
+            {
+                for (var col = 0; col < cols; col++)
+                {
+                    var nx = (col + 0.5) / cols - 0.5;
+                    var ny = (row + 0.5) / cols - 0.5;
+                    var dist = Math.Sqrt(nx * nx +
+                        ny * ny);
+                    var wobble = Math.Sin(time / 9 +
+                        Math.Atan2(ny, nx) * 3) * 0.012 *
+                        (1 + batt.Jitter * 3);
+                    double density;
+                    if (shape != null)
+                    {
+                        var mask = PetBehaviors
+                            .ShapeDensity(shape,
+                                nx / 0.42, ny / 0.42);
+                        var cloud = PetMath.Clamp01(
+                            (edge + wobble - dist) /
+                            0.18);
+                        density = cloud * (1 - env) +
+                            mask * env;
+                    }
+                    else
+                    {
+                        density = PetMath.Clamp01(
+                            (edge + wobble - dist) /
+                            0.18);
+                    }
+                    if (density <= 0.02) continue;
+                    var hash = PetMath.Hash(col, row,
+                        settings.GlyphRotation > 0
+                            ? (int)(time / 7) : 0);
+                    if (hash > density * 1.15) continue;
+                    // eye holes
+                    if (!blink && shape == null &&
+                        (Near(nx, ny, eyeL) ||
+                         Near(nx, ny, eyeR)))
+                        continue;
+                    var level = density *
+                        (0.75 + hash * 0.45) +
+                        amp * hash * 0.4;
+                    if (glyphAct != null &&
+                        density > 0.45 && env > 0.3)
+                    {
+                        DrawCell(dc, glyphAct, col, row,
+                            cell, fontPx, nx, ny, size,
+                            time, batt, alpha, blocks:
+                            false);
+                        continue;
+                    }
+                    var baseLevel = (int)Math.Round(
+                        PetMath.Clamp01(level) *
+                        (ramp.Length - 1));
+                    var idx = PetPalettes.RotatedLevel(
+                        ramp, baseLevel, col, row,
+                        time, settings.GlyphRotation);
+                    if (idx <= 0) continue;
+                    var ch = ramp[idx].ToString();
+                    if (ch == " ") continue;
+                    DrawCell(dc, ch, col, row, cell,
+                        fontPx, nx, ny, size, time, batt,
+                        alpha, blocks);
+                }
+            }
+        }
+
+        private static bool Near(double nx, double ny,
+            (double X, double Y) eye)
+        {
+            var dx = nx - eye.X;
+            var dy = ny - eye.Y;
+            return dx * dx + dy * dy < 0.0016;
+        }
+
+        private void DrawCell(DrawingContext dc,
+            string ch, int col, int row, double cell,
+            double fontPx, double nx, double ny,
+            double size, double time,
+            BatteryParams batt, double alpha,
+            bool blocks)
+        {
+            var x = (col + 0.5) * cell - size / 2;
+            var y = (row + 0.5) * cell - size / 2;
+            // glitch tear: rows jump sideways
+            if (batt.Glitch > 0.3 &&
+                PetMath.Hash(row, (int)(time / 5), 7) <
+                    batt.Glitch * 0.2)
+                x += (PetMath.Hash(row, 3, 9) - 0.5) *
+                    size * 0.12 * batt.Glitch;
+            var hue = (nx + 0.5) * 300 + time * 0.6 +
+                (ny + 0.5) * 60;
+            var sat = PetMath.Clamp01(0.85 *
+                batt.Saturation);
+            var light = PetMath.Clamp(
+                0.62 * batt.Brightness, 0.15, 0.85);
+            var brush = BrushFor(hue, sat, light, alpha);
+            if (blocks && ch.Length == 1 &&
+                PetPalettes.BlockDensity(ch[0]) is
+                    { } density)
+            {
+                var a = BrushFor(hue, sat, light,
+                    alpha * density);
+                dc.DrawRectangle(a, null, new Rect(
+                    x - cell / 2, y - cell / 2,
+                    cell, cell));
+                return;
+            }
+            var text = Glyph(ch, fontPx, brush);
+            dc.DrawText(text, new Point(
+                x - text.Width / 2,
+                y - text.Height / 2));
+        }
+
+        private void DrawSparkles(DrawingContext dc,
+            double size, double time, double strength,
+            int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var h1 = PetMath.Hash(i, 11, 3);
+                var h2 = PetMath.Hash(i, 17, 5);
+                var rise = ((time / 40 + h2) % 1);
+                var x = ActualWidth / 2 +
+                    (h1 - 0.5) * size * 1.1;
+                var y = ActualHeight / 2 +
+                    (0.4 - rise) * size;
+                var brush = BrushFor(50 + h1 * 40, 0.9,
+                    0.75, strength * (1 - rise));
+                var text = Glyph(i % 2 == 0 ? "*" : "+",
+                    size * 0.09, brush);
+                dc.DrawText(text, new Point(x, y));
+            }
+        }
+
+        private void DrawConstellation(
+            DrawingContext dc, double size, double env)
+        {
+            var points = new List<Point>();
+            for (var i = 0; i < 9; i++)
+            {
+                var h1 = PetMath.Hash(i, 23, 7);
+                var h2 = PetMath.Hash(i, 29, 13);
+                points.Add(new Point(
+                    ActualWidth / 2 +
+                        (h1 - 0.5) * size * 1.2,
+                    ActualHeight / 2 +
+                        (h2 - 0.5) * size * 1.2));
+            }
+            var pen = new Pen(BrushFor(210, 0.7, 0.8,
+                0.7 * env), 1);
+            for (var i = 1; i < points.Count; i++)
+                dc.DrawLine(pen, points[i - 1],
+                    points[i]);
+            foreach (var p in points)
+            {
+                var text = Glyph("*", size * 0.1,
+                    BrushFor(210, 0.7, 0.85, env));
+                dc.DrawText(text, p);
+            }
+        }
+
+        private void DrawRain(DrawingContext dc,
+            PetSettings settings, double size,
+            double progress)
+        {
+            var ramp = PetPalettes.Ramp(settings);
+            for (var i = 0; i < 40; i++)
+            {
+                var h1 = PetMath.Hash(i, 31, 7);
+                var h2 = PetMath.Hash(i, 37, 11);
+                var fall = (progress * 1.4 + h2) % 1;
+                var x = ActualWidth / 2 +
+                    (h1 - 0.5) * size * 1.3;
+                var y = fall * ActualHeight;
+                var idx = 1 + (int)(h1 *
+                    (ramp.Length - 1));
+                var ch = ramp[Math.Min(idx,
+                    ramp.Length - 1)].ToString();
+                if (ch == " ") continue;
+                var text = Glyph(ch, size * 0.08,
+                    BrushFor(h1 * 360, 0.8, 0.7,
+                        0.9 * (1 - fall)));
+                dc.DrawText(text, new Point(x, y));
+            }
+        }
+
+        private void DrawNapZ(DrawingContext dc,
+            double size, double progress)
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                var rise = (progress + i * 0.3) % 1;
+                var text = Glyph(i % 2 == 0 ? "z" : "Z",
+                    size * (0.08 + rise * 0.06),
+                    BrushFor(240, 0.6, 0.8,
+                        0.9 * (1 - rise)));
+                dc.DrawText(text, new Point(
+                    ActualWidth / 2 + size * 0.3 +
+                        rise * size * 0.15,
+                    ActualHeight / 2 - size * 0.3 -
+                        rise * size * 0.3));
+            }
+        }
+
+        private void DrawScars(DrawingContext dc,
+            PetSettings settings, double size,
+            double time)
+        {
+            var scars = Math.Min(12, settings.Scars);
+            var ramp = PetPalettes.Ramp(settings);
+            for (var i = 0; i < scars; i++)
+            {
+                var angle = time / 60 + i *
+                    (Math.PI * 2 / Math.Max(1, scars));
+                var x = ActualWidth / 2 +
+                    Math.Cos(angle) * size * 0.52;
+                var y = ActualHeight / 2 +
+                    Math.Sin(angle) * size * 0.52;
+                var idx = Math.Max(1, ramp.Length / 2);
+                var ch = ramp[idx].ToString();
+                if (ch == " ") ch = "*";
+                var text = Glyph(ch, size * 0.07,
+                    BrushFor(i * 47 % 360, 0.8, 0.7,
+                        0.85));
+                dc.DrawText(text, new Point(x, y));
+            }
+        }
+    }
+}
