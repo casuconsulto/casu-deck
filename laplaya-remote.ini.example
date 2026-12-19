@@ -629,6 +629,30 @@
 ;                       ; cat acts morph to cat form so they
 ;                       ; read; default tacitus inference)
 ; form_linger_secs=25  ; cat form hold after a cat act (auto)
+; keyboard_transform=false ; opt-in, default off: occasionally
+;                       ; while typing he becomes a glyph
+;                       ; keyboard, pressed caps animate,
+;                       ; typing idle returns him to cat.
+;                       ; shell raw-input observer, local
+;                       ; render only: no key buffer/
+;                       ; history/log/storage/transmission
+;                       ; ever; badge while observing;
+;                       ; auto-off passkey ceremony +
+;                       ; fullscreen; password-field
+;                       ; exclusion best-effort, imperfect
+;                       ; (docs/la-pet.md)
+; keyboard_layout=qwerty ; qwerty|dvorak|colemak|qwertz|azerty
+; keyboard_probability=50 ; per typing burst %, battery-tilted,
+;                       ; scaled by keyboard-transform action
+;                       ; probability (defaults tacitus
+;                       ; inference, oz dec 19)
+; keyboard_cooldown_sec=75 ; min gap between transforms
+; keyboard_idle_sec=4   ; typing idle returns him to cat
+; keyboard_max_sec=60   ; longest one transform
+; keyboard_burst_keys=6 ; fresh presses = typing burst
+; keyboard_burst_window_ms=2500 ; burst window (timing/count only)
+; keyboard_morph_ms=450 ; cat <-> keyboard morph
+; keyboard_press_ms=350 ; cap lit tail if key-up missed
 ; battery=true         ; behaviour follows cads state
 ; battery_url=https://api.casuconsulto.click/cads/latest.json
 ; battery_poll_mins=5

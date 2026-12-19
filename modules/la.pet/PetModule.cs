@@ -25,7 +25,7 @@ namespace CasuDeck.LaPet
         public string Id => "la.pet";
         // the module's own version stamp, read from the
         // assembly ci stamped (per-artifact versioning,
-        // docs/module-feed.md): 0.3.<pet-input-commits>
+        // docs/module-feed.md): 0.4.<pet-input-commits>
         // +build.<n>.<input-sha>. never the deck snapshot.
         // module.json is generated from the same stamp;
         // the host refuses drift between the two.
@@ -33,7 +33,7 @@ namespace CasuDeck.LaPet
             typeof(PetModule).Assembly
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
-                ?.InformationalVersion ?? "0.3.0";
+                ?.InformationalVersion ?? "0.4.0";
         public int ContractVersion =>
             CasuDeck.Contracts.ContractVersion.Current;
 
@@ -63,6 +63,7 @@ namespace CasuDeck.LaPet
                 Help = o.Help,
                 Min = o.Min,
                 Max = o.Max,
+                Step = o.Step,
                 Choices = o.Choices,
             }).ToList();
 

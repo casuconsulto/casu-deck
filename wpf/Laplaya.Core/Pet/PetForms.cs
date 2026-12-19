@@ -39,6 +39,7 @@ namespace Laplaya.Core.Pet
         public const string Cat = "cat";
         public const string Any = "any";
         public const string Viz = "viz";
+        public const string Keyboard = "keyboard";
 
         // sampling weight factor for form affinity:
         // matching form boosts, mismatched cat act in

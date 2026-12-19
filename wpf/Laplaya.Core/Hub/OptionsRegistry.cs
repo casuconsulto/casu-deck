@@ -64,12 +64,13 @@ namespace Laplaya.Core.Hub
             string label, string group, OptionKind kind,
             string def, OptionApply apply, string help,
             double? min = null, double? max = null,
-            string[]? choices = null) => new OptionDef
+            string[]? choices = null,
+            double? step = null) => new OptionDef
             {
                 Section = section, Key = key, Label = label,
                 Group = group, Kind = kind, Default = def,
                 Apply = apply, Help = help, Min = min,
-                Max = max,
+                Max = max, Step = step,
                 Choices = choices ?? Array.Empty<string>(),
             };
 
@@ -82,16 +83,18 @@ namespace Laplaya.Core.Hub
         private static OptionDef I(string s, string k,
             string label, string g, string def,
             OptionApply a, string help,
-            double? min = null, double? max = null) =>
+            double? min = null, double? max = null,
+            double? step = null) =>
             D(s, k, label, g, OptionKind.Int, def, a, help,
-                min, max);
+                min, max, step: step);
 
         private static OptionDef F(string s, string k,
             string label, string g, string def,
             OptionApply a, string help,
-            double? min = null, double? max = null) =>
+            double? min = null, double? max = null,
+            double? step = null) =>
             D(s, k, label, g, OptionKind.Double, def, a,
-                help, min, max);
+                help, min, max, step: step);
 
         private static OptionDef T(string s, string k,
             string label, string g, string def,
@@ -1090,6 +1093,86 @@ namespace Laplaya.Core.Hub
                 "a cat behaviour before melting back " +
                 "to cloud (auto mode; default is " +
                 "tacitus inference)", 0, 600),
+            // keyboard transform (oz dec 19): opt-in,
+            // default off. help names the privacy
+            // shape plainly, incl. the imperfect
+            // password-field exclusion.
+            B("pet", "keyboard_transform",
+                "keyboard transform (opt-in)",
+                "pet", false, Live,
+                "occasionally while typing he becomes " +
+                "a glyph keyboard and pressed keys " +
+                "animate; typing idle returns him to " +
+                "cat. off = no key observation at " +
+                "all. on = shell raw-input observer " +
+                "lights keycaps locally only: no key " +
+                "buffer, history, log, storage, or " +
+                "transmission, ever. badge shows " +
+                "while observing; auto-off during " +
+                "passkey ceremony and fullscreen. " +
+                "password fields: classic password " +
+                "controls are excluded best-effort, " +
+                "browser/custom fields cannot be " +
+                "detected reliably -- imperfect, " +
+                "named here and in docs/la-pet.md"),
+            E("pet", "keyboard_layout",
+                "keyboard layout", "pet", "qwerty",
+                Live,
+                "keycap labels follow this layout; " +
+                "board shape is a generic 15-unit " +
+                "keyboard, layout is data",
+                Pet.PetKeyboardLayouts.Choices),
+            I("pet", "keyboard_probability",
+                "keyboard transform probability %",
+                "pet", "50", Live,
+                "chance per typing burst he " +
+                "transforms; battery-tilted, scaled " +
+                "by the keyboard-transform action " +
+                "probability (0 there = never). " +
+                "defaults are tacitus inference",
+                0, 100, step: 5),
+            I("pet", "keyboard_cooldown_sec",
+                "keyboard cooldown (secs)", "pet",
+                "75", Live,
+                "minimum gap after returning to cat " +
+                "before the next transform",
+                0, 600, step: 5),
+            I("pet", "keyboard_idle_sec",
+                "keyboard typing idle (secs)", "pet",
+                "4", Live,
+                "no typing for this long returns " +
+                "him to cat form", 1, 30, step: 1),
+            I("pet", "keyboard_max_sec",
+                "keyboard max duration (secs)",
+                "pet", "60", Live,
+                "longest one transform lasts even " +
+                "while typing continues",
+                5, 600, step: 5),
+            I("pet", "keyboard_burst_keys",
+                "keyboard burst keys", "pet", "6",
+                Live,
+                "fresh key presses inside the burst " +
+                "window that count as typing " +
+                "(timing/count only, no content)",
+                2, 30, step: 1),
+            I("pet", "keyboard_burst_window_ms",
+                "keyboard burst window (ms)", "pet",
+                "2500", Live,
+                "window the burst keys must land in",
+                500, 10000, step: 250),
+            I("pet", "keyboard_morph_ms",
+                "keyboard morph (ms)", "pet", "450",
+                Live,
+                "cat <-> keyboard morph time; " +
+                "reduced motion cuts instantly",
+                0, 2000, step: 50),
+            I("pet", "keyboard_press_ms",
+                "keyboard press tail (ms)", "pet",
+                "350", Live,
+                "how long a cap stays lit if its " +
+                "key-up is missed; identity is " +
+                "dropped after this, always",
+                50, 2000, step: 50),
             B("pet", "battery", "battery behaviour",
                 "pet", true, Live,
                 "behaviour follows the cads battery " +

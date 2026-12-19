@@ -125,6 +125,26 @@ namespace Laplaya.Core.Pet
         // formLingerSecs.
         public string FormPreference = "auto";
         public double FormLingerSecs = 25;
+        // keyboard transform (oz dec 19 14:01 cst
+        // idea, built 16:18 cst): occasionally while
+        // typing he becomes a glyph keyboard, pressed
+        // caps animate, typing idle returns him to
+        // cat. OPT-IN, default off: a global key
+        // observer is keylogger-shaped, so it never
+        // runs unasked (docs/la-pet.md privacy hard
+        // lines). layout is config data, default
+        // generic qwerty. defaults tacitus inference,
+        // labeled in spec/options.
+        public bool KeyboardTransform;
+        public string KeyboardLayout = "qwerty";
+        public double KeyboardProbability = 50;
+        public double KeyboardCooldownSec = 75;
+        public double KeyboardIdleSec = 4;
+        public double KeyboardMaxSec = 60;
+        public int KeyboardBurstKeys = 6;
+        public double KeyboardBurstWindowMs = 2500;
+        public double KeyboardMorphMs = 450;
+        public double KeyboardPressMs = 350;
 
         public PetSettings Clone() => new()
         {
@@ -186,6 +206,17 @@ namespace Laplaya.Core.Pet
             AudioIntensity = AudioIntensity,
             FormPreference = FormPreference,
             FormLingerSecs = FormLingerSecs,
+            KeyboardTransform = KeyboardTransform,
+            KeyboardLayout = KeyboardLayout,
+            KeyboardProbability = KeyboardProbability,
+            KeyboardCooldownSec = KeyboardCooldownSec,
+            KeyboardIdleSec = KeyboardIdleSec,
+            KeyboardMaxSec = KeyboardMaxSec,
+            KeyboardBurstKeys = KeyboardBurstKeys,
+            KeyboardBurstWindowMs =
+                KeyboardBurstWindowMs,
+            KeyboardMorphMs = KeyboardMorphMs,
+            KeyboardPressMs = KeyboardPressMs,
         };
     }
 
@@ -374,6 +405,15 @@ namespace Laplaya.Core.Pet
                 ["toy_catch_window_ms"] = (50, 2000),
                 ["toy_catch_min_speed"] = (0, 2000),
                 ["particle_cap"] = (10, 300),
+                ["keyboard_probability"] = (0, 100),
+                ["keyboard_cooldown_sec"] = (0, 600),
+                ["keyboard_idle_sec"] = (1, 30),
+                ["keyboard_max_sec"] = (5, 600),
+                ["keyboard_burst_keys"] = (2, 30),
+                ["keyboard_burst_window_ms"] =
+                    (500, 10000),
+                ["keyboard_morph_ms"] = (0, 2000),
+                ["keyboard_press_ms"] = (50, 2000),
                 ["act_stack_cap"] = (1, 10),
                 ["audio_intensity"] = (0, 200),
                 ["form_linger_secs"] = (0, 600),
@@ -582,6 +622,44 @@ namespace Laplaya.Core.Pet
                     "', using auto");
             s.FormLingerSecs = Num("form_linger_secs",
                 s.FormLingerSecs);
+            // keyboard transform: opt-in default off;
+            // unknown layout falls back to generic
+            // qwerty with a warning, never a crash
+            s.KeyboardTransform = Bool(
+                "keyboard_transform",
+                s.KeyboardTransform);
+            var layoutRaw = Get("keyboard_layout");
+            s.KeyboardLayout =
+                PetKeyboardLayouts.Normalize(layoutRaw);
+            if (layoutRaw != "" &&
+                s.KeyboardLayout !=
+                    layoutRaw.ToLowerInvariant())
+                warnings?.Add("config: invalid [pet] " +
+                    "keyboard_layout '" + layoutRaw +
+                    "', using qwerty");
+            s.KeyboardProbability = Num(
+                "keyboard_probability",
+                s.KeyboardProbability);
+            s.KeyboardCooldownSec = Num(
+                "keyboard_cooldown_sec",
+                s.KeyboardCooldownSec);
+            s.KeyboardIdleSec = Num(
+                "keyboard_idle_sec",
+                s.KeyboardIdleSec);
+            s.KeyboardMaxSec = Num(
+                "keyboard_max_sec", s.KeyboardMaxSec);
+            s.KeyboardBurstKeys = (int)Num(
+                "keyboard_burst_keys",
+                s.KeyboardBurstKeys);
+            s.KeyboardBurstWindowMs = Num(
+                "keyboard_burst_window_ms",
+                s.KeyboardBurstWindowMs);
+            s.KeyboardMorphMs = Num(
+                "keyboard_morph_ms",
+                s.KeyboardMorphMs);
+            s.KeyboardPressMs = Num(
+                "keyboard_press_ms",
+                s.KeyboardPressMs);
             return s;
         }
 

@@ -93,6 +93,11 @@ namespace Laplaya.Core.Tests
             public IDisposable SubscribeAudio(
                 Action<CasuDeck.Contracts.AudioBandsFrame> cb) =>
                 new NoopDisposable();
+            public bool CeremonyActive => false;
+            public IDisposable SubscribeKeycaps(
+                Action<CasuDeck.Contracts.KeycapEvent> cb,
+                Action<bool> ceremony) =>
+                new NoopDisposable();
             private sealed class NoopDisposable :
                 IDisposable
             {

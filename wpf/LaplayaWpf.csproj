@@ -152,7 +152,7 @@
           DestinationFolder="$(OutDir)modules\la.pet" />
     <WriteLinesToFile
         File="$(OutDir)modules\la.pet\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetVersion)&quot;,&quot;build&quot;:$(LaPetBuild),&quot;history_url&quot;:&quot;$(LaPetHistoryUrl)&quot;,&quot;contract_version&quot;:1,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$(LaPetSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetVersion)&quot;,&quot;build&quot;:$(LaPetBuild),&quot;history_url&quot;:&quot;$(LaPetHistoryUrl)&quot;,&quot;contract_version&quot;:2,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$(LaPetSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
   <Target Name="BundleLaPetModulePublish"
@@ -166,7 +166,7 @@
           DestinationFolder="$(PublishDir)modules\la.pet" />
     <WriteLinesToFile
         File="$(PublishDir)modules\la.pet\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetVersion)&quot;,&quot;build&quot;:$(LaPetBuild),&quot;history_url&quot;:&quot;$(LaPetHistoryUrl)&quot;,&quot;contract_version&quot;:1,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$(LaPetSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetVersion)&quot;,&quot;build&quot;:$(LaPetBuild),&quot;history_url&quot;:&quot;$(LaPetHistoryUrl)&quot;,&quot;contract_version&quot;:2,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$(LaPetSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

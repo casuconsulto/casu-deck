@@ -193,6 +193,27 @@ namespace Laplaya.Core.Pet
             B("viz-scope", "viz-scope", new[] { "audio" }, 0, 0.9, 90000, 8000, new Dictionary<string, double> { ["energy"] = 1, ["pace"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Viz),
             B("viz-spectrogram", "viz-spectrogram", new[] { "audio" }, 0, 0.8, 120000, 9000, new Dictionary<string, double> { ["calm"] = 1, ["sparkle"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Viz),
             B("viz-waveform", "viz-waveform", new[] { "audio" }, 0, 0.9, 90000, 8000, new Dictionary<string, double> { ["energy"] = 1, ["calm"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Viz),
+            // keyboard transform (oz dec 19 14:01 cst,
+            // built 16:18 cst): occasionally while
+            // typing he becomes a glyph keyboard,
+            // pressed caps animate, typing idle
+            // returns him to cat. reactive, never
+            // sampled: the "typing" trigger matches
+            // no sampling pool, the entry exists so
+            // the probability editor weights/disables
+            // it (0 = never transforms, exactly; the
+            // opt-in [pet] keyboard_transform switch
+            // still owns whether keys are observed at
+            // all). kind keyboard is state under the
+            // act stack like toy-carry, not a stack
+            // slot (PetKeyboard.cs): non-exclusive
+            // acts compose over the board, exclusive
+            // acts (explode/scatter/nap/melt/cat-curl)
+            // end it, viz/shape morphs yield to it
+            // while typing. cooldown/dur here are
+            // nominal; [pet] keyboard_* config owns
+            // the real probability/cooldown/idle.
+            B("keyboard-transform", "keyboard", new[] { "typing" }, 0, 1.0, 75000, 10000, new Dictionary<string, double> { ["energy"] = 1, ["pace"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Keyboard),
             B("trackist-note", "glyph", new[] { "click", "idle", "page" }, 0, 1.6, 45000, 2600, new Dictionary<string, double> { ["sparkle"] = 1 }, glyph: "♪", shape: "", pages: new[] { "trackist" }, outOfCage: false, invented: false),
             B("giggle-glitch-burst", "scatter", new[] { "page", "click" }, 0, 1.4, 60000, 1500, new Dictionary<string, double> { ["glitch"] = 2 }, glyph: "", shape: "", pages: new[] { "gigglebitch" }, outOfCage: false, invented: false),
             B("kinesys-waveform", "shape", new[] { "page", "idle" }, 0, 1.4, 75000, 3400, new Dictionary<string, double> { ["energy"] = 1 }, glyph: "", shape: "spiral", pages: new[] { "kinesys" }, outOfCage: false, invented: false),

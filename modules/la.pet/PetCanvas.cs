@@ -42,6 +42,10 @@ namespace CasuDeck.LaPet
         private double _audioBright;
         public IReadOnlyList<PetFrameGlyph> FrameGlyphs =>
             _frameGlyphs;
+        // main cloud pass captures frame glyphs for
+        // explode even while keyboard morph fades it
+        // (alpha < 1 then); ghost pass never captures
+        private bool _captureFrame;
 
         private Brush BrushFor(double hue, double sat,
             double light, double alpha)
@@ -156,15 +160,24 @@ namespace CasuDeck.LaPet
             _snapScale = scale; _snapRotDeg = rotate;
             _frameGlyphs = new List<PetFrameGlyph>();
 
+            // keyboard transform morph (oz dec 19):
+            // cloud fades/shrinks as the board forms;
+            // board drawn after, same act offset, so
+            // stacked acts compose over both forms
+            var kbEnv = Pet.Keyboard.Envelope;
             dc.PushTransform(new TranslateTransform(
                 cx + offsetX, cy + offsetY));
             if (rotate != 0)
                 dc.PushTransform(
                     new RotateTransform(rotate));
             dc.PushTransform(new ScaleTransform(
-                scale, scale));
+                scale * (1 - 0.18 * kbEnv),
+                scale * (1 - 0.18 * kbEnv)));
+            _captureFrame = true;
             DrawCloud(dc, settings, batt, size, time,
-                amp, droop, acts, nowMs, alpha: 1);
+                amp, droop, acts, nowMs,
+                alpha: 1 - kbEnv * 0.88);
+            _captureFrame = false;
             if (ghostAlpha > 0)
             {
                 dc.PushTransform(new TranslateTransform(
@@ -176,6 +189,18 @@ namespace CasuDeck.LaPet
             dc.Pop();
             if (rotate != 0) dc.Pop();
             dc.Pop();
+            if (kbEnv > 0.001)
+                DrawKeyboard(dc, settings, batt, size,
+                    time, kbEnv, nowMs,
+                    cx + offsetX, cy + offsetY,
+                    rotate);
+            // observer badge: visible while keycaps
+            // are being observed (opt-in on), small +
+            // static, shape not colour. the board
+            // itself is the indicator while formed.
+            if (Pet.KeyboardIndicatorVisible &&
+                kbEnv < 0.5)
+                DrawKeyboardBadge(dc, size, batt);
 
             // act overlays layer per stacked act
             var anySparkle = false;
@@ -213,6 +238,159 @@ namespace CasuDeck.LaPet
                 DrawSparkles(dc, size, time,
                     batt.Sparkle, count: 10);
             DrawScars(dc, settings, size, time);
+        }
+
+        // glyph keyboard form: caps are outlined
+        // cells with layout labels; pressed cap =
+        // press depth (travels down) + denser fill +
+        // underline bar + label shift. shape/motion/
+        // density carry it, never colour alone
+        // (protanomaly). reduced motion: no travel,
+        // fill + bar only. eye holes persist above
+        // the board -- he is still in there.
+        private void DrawKeyboard(DrawingContext dc,
+            PetSettings settings, BatteryParams batt,
+            double size, double time, double env,
+            long nowMs, double cx, double cy,
+            double rotate)
+        {
+            var boardW = size * 0.97;
+            var unit = boardW /
+                PetKeyboardLayouts.BoardUnits;
+            var rowH = unit * 0.92;
+            var boardH = rowH *
+                PetKeyboardLayouts.BoardRows;
+            var morphScale = settings.ReducedMotion
+                ? 1 : 0.82 + 0.18 * env;
+            dc.PushTransform(new TranslateTransform(
+                cx, cy));
+            if (rotate != 0)
+                dc.PushTransform(
+                    new RotateTransform(rotate));
+            dc.PushTransform(new ScaleTransform(
+                morphScale, morphScale));
+            var x0 = -boardW / 2;
+            var y0 = -boardH / 2 + size * 0.07;
+            var sat = PetMath.Clamp01(0.85 *
+                batt.Saturation);
+            var light = PetMath.Clamp(
+                0.62 * batt.Brightness, 0.15, 0.85);
+            // slab under the caps
+            dc.DrawRoundedRectangle(
+                BrushFor(260, sat * 0.5, 0.16,
+                    0.42 * env),
+                new Pen(BrushFor(260, sat, light,
+                    0.55 * env), 1),
+                new Rect(x0 - unit * 0.12,
+                    y0 - unit * 0.12,
+                    boardW + unit * 0.24,
+                    boardH + unit * 0.24),
+                unit * 0.3, unit * 0.3);
+            // eyes above the board, gaze-tracked
+            var (gazeX, gazeY) = Pet!.Gaze;
+            foreach (var side in new[] { -1, 1 })
+            {
+                var ex = side * size * 0.13 +
+                    gazeX * size * 0.02;
+                var ey = y0 - size * 0.13 +
+                    gazeY * size * 0.015;
+                dc.DrawEllipse(
+                    BrushFor(260, sat, light,
+                        0.9 * env),
+                    null, new Point(ex, ey),
+                    size * 0.028, size * 0.038);
+            }
+            var gap = unit * 0.10;
+            foreach (var cap in PetKeyboardLayouts
+                         .Caps(settings.KeyboardLayout))
+            {
+                var pressed = Pet.Keyboard.IsPressed(
+                    cap.Scan, cap.Extended, nowMs);
+                var depth = pressed &&
+                        !settings.ReducedMotion
+                    ? unit * 0.16 : 0;
+                var x = x0 + cap.X * unit + gap / 2;
+                var y = y0 + cap.Row * rowH + gap / 2 +
+                    depth;
+                var w = cap.Width * unit - gap;
+                var h = rowH - gap;
+                var hue = cap.X /
+                    PetKeyboardLayouts.BoardUnits *
+                    300 + time * 0.6 + cap.Row * 18;
+                var fill = BrushFor(hue, sat,
+                    pressed ? Math.Min(0.85,
+                        light + 0.18) : light,
+                    (pressed ? 0.88 : 0.30) * env);
+                var pen = new Pen(BrushFor(hue, sat,
+                    light, 0.75 * env),
+                    pressed ? 1.8 : 1.0);
+                dc.DrawRoundedRectangle(fill, pen,
+                    new Rect(x, y, w, h),
+                    unit * 0.14, unit * 0.14);
+                // label: glyph text, sized to the cap
+                var label = cap.Label;
+                var px = Math.Min(unit * 0.46,
+                    w * 0.94 /
+                        Math.Max(1, label.Length *
+                            0.62));
+                if (px >= 4)
+                {
+                    var brush = BrushFor(hue, sat,
+                        pressed ? 0.12 : 0.92,
+                        0.95 * env);
+                    var text = Glyph(label, px, brush);
+                    dc.DrawText(text, new Point(
+                        x + (w - text.Width) / 2,
+                        y + (h - text.Height) / 2));
+                }
+                if (pressed)
+                {
+                    // underline bar: non-colour press
+                    // cue that survives any palette
+                    dc.DrawRectangle(
+                        BrushFor(hue, sat, 0.95,
+                            0.95 * env),
+                        null, new Rect(
+                            x + w * 0.18,
+                            y + h - unit * 0.14,
+                            w * 0.64, unit * 0.07));
+                }
+            }
+            dc.Pop();
+            if (rotate != 0) dc.Pop();
+            dc.Pop();
+        }
+
+        // small static badge, bottom-right: mini
+        // board outline + cap dots. visible = keys
+        // are being observed right now.
+        private void DrawKeyboardBadge(
+            DrawingContext dc, double size,
+            BatteryParams batt)
+        {
+            var w = size * 0.20;
+            var h = size * 0.13;
+            var x = ActualWidth - w - size * 0.03;
+            var y = ActualHeight - h - size * 0.03;
+            var sat = PetMath.Clamp01(0.85 *
+                batt.Saturation);
+            var light = PetMath.Clamp(
+                0.62 * batt.Brightness, 0.15, 0.85);
+            dc.DrawRoundedRectangle(
+                BrushFor(260, sat * 0.5, 0.16, 0.45),
+                new Pen(BrushFor(260, sat, light,
+                    0.65), 1),
+                new Rect(x, y, w, h),
+                h * 0.25, h * 0.25);
+            for (var r = 0; r < 2; r++)
+                for (var c = 0; c < 3; c++)
+                    dc.DrawRectangle(
+                        BrushFor(200 + c * 40, sat,
+                            light, 0.85),
+                        null, new Rect(
+                            x + w * (0.14 + c * 0.28),
+                            y + h * (0.20 + r * 0.38),
+                            w * 0.18, h * 0.24));
         }
 
         private void DrawCloud(DrawingContext dc,
@@ -457,7 +635,7 @@ namespace CasuDeck.LaPet
                     ? (intensity - 0.5) * 0.3 : 0),
                 0.15, 0.92);
             var brush = BrushFor(hue, sat, light, alpha);
-            if (alpha >= 0.999)
+            if (_captureFrame)
             {
                 // frame snapshot for explode: apply the
                 // same act transform the cloud is under

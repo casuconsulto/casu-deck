@@ -58,6 +58,45 @@ namespace LaplayaWpf.Services
             }
         }
 
+        // ceremony state (oz dec 19 2026 keyboard
+        // transform): the drop/restore pair below is
+        // the shell's one passkey-ceremony signal.
+        // depth-counted (login + signing can overlap
+        // in principle), set before the picker opens
+        // and cleared on restore, so keycap forwarding
+        // stops before any credential surface is up.
+        // handlers may fire off the ui thread (login
+        // arrives ConfigureAwait(false)); consumers
+        // marshal. the gate flag itself is volatile
+        // and flips synchronously either way.
+        private static int _ceremonyDepth;
+        public static bool CeremonyActive =>
+            System.Threading.Volatile.Read(
+                ref _ceremonyDepth) > 0;
+        public static event Action<bool>?
+            CeremonyChanged;
+
+        private static void CeremonyEnter()
+        {
+            if (System.Threading.Interlocked
+                    .Increment(ref _ceremonyDepth) == 1)
+                CeremonyChanged?.Invoke(true);
+        }
+
+        private static void CeremonyExit()
+        {
+            var depth = System.Threading.Interlocked
+                .Decrement(ref _ceremonyDepth);
+            if (depth < 0)
+            {
+                System.Threading.Interlocked.Exchange(
+                    ref _ceremonyDepth, 0);
+                depth = 0;
+            }
+            if (depth == 0)
+                CeremonyChanged?.Invoke(false);
+        }
+
         // passkey ceremony topmost drop/restore (oz dec 18
         // 2026 13:00 cst: topmost deck windows bury the
         // windows passkey picker). dec 19 2026: the drop
@@ -74,6 +113,9 @@ namespace LaplayaWpf.Services
         public static async Task<List<Window>>
             DropTopmostAsync()
         {
+            // ceremony gate first, before any window
+            // moves or the picker can appear
+            CeremonyEnter();
             var dropped = new List<Window>();
             var app = Application.Current;
             if (app == null) return dropped;
@@ -108,6 +150,7 @@ namespace LaplayaWpf.Services
         public static void RestoreTopmost(
             IEnumerable<Window> dropped)
         {
+            CeremonyExit();
             foreach (var w in dropped)
                 w.Dispatcher.BeginInvoke(new Action(() =>
                 {

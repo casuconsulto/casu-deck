@@ -79,6 +79,11 @@ namespace LaplayaWpf.Services
         // reactivity); poller runs only while a
         // module subscribes
         public AudioBandPublisher Audio { get; }
+        // host keycap observer for modules (pet
+        // keyboard transform, opt-in); raw input
+        // registers only while a module subscribes,
+        // ceremony/password gates inside
+        public KeycapObserver Keycaps { get; }
 
         // live eq state, loaded from [audio] eq_json, edited by
         // the eq popup / options, sent to the daemon on change
@@ -115,6 +120,7 @@ namespace LaplayaWpf.Services
             Update = new UpdateService(ExeDir, Daemon, Log,
                 () => Ini.Current, Protocol);
             Audio = new AudioBandPublisher(this);
+            Keycaps = new KeycapObserver(Log);
         }
 
         public async Task InitializeAsync()

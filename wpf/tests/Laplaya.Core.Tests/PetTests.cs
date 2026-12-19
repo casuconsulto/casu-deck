@@ -108,12 +108,13 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
-        public void RegistryIs55WithLadder()
+        public void RegistryIs56WithLadder()
         {
             // 38 web-ported + toy-carry + toy-catch
-            // + 11 cat acts + 4 viz forms (oz dec 19)
-            Assert.Equal(55, PetBehaviors.All.Count);
-            Assert.Equal(55, PetBehaviors.All
+            // + 11 cat acts + 4 viz forms +
+            // keyboard-transform (oz dec 19)
+            Assert.Equal(56, PetBehaviors.All.Count);
+            Assert.Equal(56, PetBehaviors.All
                 .Select(b => b.Id).Distinct().Count());
             Assert.Equal(0, PetBehaviors.ClickTier(0));
             Assert.Equal(1, PetBehaviors.ClickTier(4));

@@ -138,6 +138,33 @@ namespace LaplayaWpf.Services
             return _audioSub;
         }
 
+        public bool CeremonyActive =>
+            _services.Keycaps.CeremonyActive;
+
+        private IDisposable? _keycapSub;
+
+        public IDisposable SubscribeKeycaps(
+            Action<KeycapEvent> onKeycap,
+            Action<bool> onCeremonyChanged)
+        {
+            if (Refuse("keycap subscription"))
+                return new DeadHandle("keycaps");
+            // generation-scoped like audio: drain
+            // disposes, dead generation never called,
+            // observer unregisters with last subscriber
+            _keycapSub = _services.Keycaps.Subscribe(
+                ev =>
+                {
+                    if (!_drained) onKeycap(ev);
+                },
+                active =>
+                {
+                    if (!_drained)
+                        onCeremonyChanged(active);
+                });
+            return _keycapSub;
+        }
+
         public void ShowInfo(string message)
         {
             if (!Refuse("info")) _showInfo(message);
@@ -153,6 +180,8 @@ namespace LaplayaWpf.Services
             _drained = true;
             _audioSub?.Dispose();
             _audioSub = null;
+            _keycapSub?.Dispose();
+            _keycapSub = null;
             _windows.UnregisterGeneration(ModuleId,
                 Generation);
         }

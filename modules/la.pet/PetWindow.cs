@@ -37,6 +37,11 @@ namespace CasuDeck.LaPet
     // state (seek/pickup/carry/drop near mouse, home,
     // or mid-wander; user grab always wins) + unused
     // shrink / used expand, core PetToyCarry.cs.
+    // keyboard transform (oz dec 19 14:01 cst,
+    // built 16:18 cst): opt-in glyph keyboard while
+    // typing, core PetKeyboard.cs + shell raw-input
+    // observer via contracts; privacy hard lines in
+    // docs/la-pet.md.
     // mid-flight catch (oz dec 19 14:44 cst): ball
     // thrown directly at him may be caught before it
     // settles, core PetToyCatch.cs; miss bonks off.
@@ -139,6 +144,11 @@ namespace CasuDeck.LaPet
             new();
         private double _pokeAmp;
         private bool _hiddenForFullscreen;
+        // fullscreen app owns the screen (shell
+        // probe), tracked even when hide_on_fullscreen
+        // is off: keyboard transform auto-offs either
+        // way (privacy gate, not just visibility)
+        private bool _fullscreenNow;
         private bool _dragging;
         private Point _dragStart;
         private double _dragHomeX, _dragHomeY;
@@ -153,6 +163,16 @@ namespace CasuDeck.LaPet
         // polling stops with the last listener.
         private readonly PetAudioMapper _audio = new();
         private IDisposable? _audioSub;
+        // keyboard transform (oz dec 19 14:01 cst,
+        // built 16:18 cst): state machine in core
+        // (PetKeyboard.cs), keycap events via host
+        // contracts only while the opt-in setting is
+        // on + pet shown + not fullscreen-hidden.
+        // no subscription = shell observer
+        // unregistered = no key observation at all.
+        private readonly PetKeyboardTransform
+            _keyboard = new();
+        private IDisposable? _keycapSub;
         private DateTime _lastAudioCheck =
             DateTime.MinValue;
         private double _audioSparkleAcc;
@@ -251,6 +271,13 @@ namespace CasuDeck.LaPet
         public int TrailCount => _trail.Count;
         public bool Floating => _floating;
         public PetAudioMapper Audio => _audio;
+        public PetKeyboardTransform Keyboard =>
+            _keyboard;
+        // badge shows only while actually subscribed
+        // (observer live) and no ceremony/fullscreen
+        public bool KeyboardIndicatorVisible =>
+            _keycapSub != null &&
+            _keyboard.IndicatorVisible;
         public bool AudioActive =>
             _settings.AudioReactive &&
             _audio.Current.Active;
@@ -273,6 +300,14 @@ namespace CasuDeck.LaPet
             // the catch act too (ball passes through)
             if (EditorWeight("toy-catch") <= 0)
                 DisarmCatch();
+            // keyboard opt-in off / editor 0 ends any
+            // transform now and drops pressed caps;
+            // subscription sync below unregisters the
+            // shell observer when opt-in is off
+            if (!_settings.KeyboardTransform ||
+                EditorWeight("keyboard-transform") <= 0)
+                _keyboard.Reset();
+            SyncKeyboardGates();
             ApplySize();
             if (!_settings.HideOnFullscreen &&
                 _hiddenForFullscreen)
@@ -291,6 +326,7 @@ namespace CasuDeck.LaPet
             }
             if (!wasEnabled && !IsVisible) ShowPet();
             SyncAudioSubscription();
+            SyncKeyboardSubscription();
             SyncToyWindow();
             _canvas.InvalidateVisual();
         }
@@ -319,6 +355,120 @@ namespace CasuDeck.LaPet
             }
         }
 
+        private PetKeyboardConfig KeyboardConfig =>
+            new(_settings.KeyboardProbability,
+                _settings.KeyboardCooldownSec,
+                _settings.KeyboardIdleSec,
+                _settings.KeyboardMaxSec,
+                _settings.KeyboardBurstKeys,
+                _settings.KeyboardBurstWindowMs,
+                _settings.KeyboardMorphMs,
+                _settings.KeyboardPressMs);
+
+        private void SyncKeyboardGates()
+        {
+            _keyboard.OptIn =
+                _settings.KeyboardTransform &&
+                _settings.Enabled;
+            _keyboard.Ceremony = _host.CeremonyActive;
+            _keyboard.Fullscreen =
+                _hiddenForFullscreen || _fullscreenNow;
+            _keyboard.ExclusiveAct =
+                _stack.HasExclusive || Exploding ||
+                _carry.Active;
+            _keyboard.ReducedMotion =
+                _settings.ReducedMotion;
+            _keyboard.EditorWeightPct =
+                EditorWeight("keyboard-transform");
+            _keyboard.Batt = _batt;
+        }
+
+        private void SyncKeyboardSubscription()
+        {
+            var want = _settings.Enabled &&
+                _settings.KeyboardTransform &&
+                IsVisible && !_hiddenForFullscreen &&
+                !_fullscreenNow && !_closed;
+            if (want && _keycapSub == null)
+            {
+                _keycapSub = _host.SubscribeKeycaps(
+                    OnKeycap, OnCeremonyChanged);
+                _host.Log("la.pet keyboard transform " +
+                    "observing (opt-in on; badge " +
+                    "shown; no key data logged/" +
+                    "stored)");
+            }
+            else if (!want && _keycapSub != null)
+            {
+                _keycapSub.Dispose();
+                _keycapSub = null;
+                _keyboard.Reset();
+            }
+            SyncKeyboardGates();
+        }
+
+        // keycap event: identity lights that cap
+        // this frame and is dropped by the state
+        // machine on key-up/press-tail/end. nothing
+        // here logs or persists key data; transition
+        // strings are fixed vocabulary.
+        private void OnKeycap(KeycapEvent ev)
+        {
+            if (_closed) return;
+            SyncKeyboardGates();
+            var scan = ev.ScanCode;
+            var extended = ev.Extended;
+            if (scan == 0)
+            {
+                var fallback = PetKeyboardLayouts
+                    .ScanForVirtualKey(ev.VirtualKey);
+                if (fallback == null) return;
+                scan = fallback.Value.Scan;
+                extended = fallback.Value.Extended;
+            }
+            var transition = _keyboard.FeedKeycap(
+                scan, extended, ev.Down,
+                DateTimeOffset.UtcNow
+                    .ToUnixTimeMilliseconds(),
+                KeyboardConfig, _rng.NextDouble);
+            if (transition != null)
+            {
+                if (_keyboard.Active)
+                {
+                    // keyboard form wins morphs: viz/
+                    // shape acts yield while typing
+                    foreach (var inst in _stack.Acts
+                                 .ToList())
+                        if (inst.Behavior.Kind
+                                .StartsWith("viz-") ||
+                            inst.Behavior.Kind ==
+                                "shape")
+                            _stack.Remove(
+                                inst.Behavior.Id);
+                    _lastActId = "keyboard-transform";
+                    _lastRun["keyboard-transform"] =
+                        DateTimeOffset.UtcNow
+                            .ToUnixTimeMilliseconds();
+                }
+                DebugLog(transition);
+            }
+            _canvas.InvalidateVisual();
+        }
+
+        private void OnCeremonyChanged(bool active)
+        {
+            // shell already stopped forwarding; end
+            // the form immediately, drop pressed caps
+            _keyboard.Ceremony = active;
+            if (active && _keyboard.Active)
+            {
+                _keyboard.Reset();
+                DebugLog("keyboard transform off " +
+                    "(passkey ceremony)");
+            }
+            _canvas.InvalidateVisual();
+        }
+
         public void ShowPet()
         {
             if (!_placed) PlaceHome();
@@ -327,6 +477,7 @@ namespace CasuDeck.LaPet
             _frame.Start();
             _slow.Start();
             SyncAudioSubscription();
+            SyncKeyboardSubscription();
             _ = FetchBatteryAsync(force: true);
             _canvas.InvalidateVisual();
         }
@@ -338,6 +489,9 @@ namespace CasuDeck.LaPet
             _slow.Stop();
             _audioSub?.Dispose();
             _audioSub = null;
+            _keycapSub?.Dispose();
+            _keycapSub = null;
+            _keyboard.Reset();
             Hide();
             _toyWindow?.Hide();
             _particles?.Hide();
@@ -355,6 +509,9 @@ namespace CasuDeck.LaPet
             _slow.Stop();
             _audioSub?.Dispose();
             _audioSub = null;
+            _keycapSub?.Dispose();
+            _keycapSub = null;
+            _keyboard.Reset();
             try { _toyWindow?.Close(); } catch { }
             try { _particles?.Close(); } catch { }
             try { Close(); } catch { }
@@ -660,6 +817,11 @@ namespace CasuDeck.LaPet
             if (Exploding)
                 return "pet is glyphs right now; " +
                     "preview after reassembly";
+            if (act.Kind == "keyboard" &&
+                (_host.CeremonyActive ||
+                 _fullscreenNow))
+                return actId + " unavailable during " +
+                    "passkey ceremony / fullscreen";
             bool needsToy = act.Kind is "toy"
                 or "toy-carry" or "cat-knock";
             if (needsToy && !_settings.ToyEnabled)
@@ -738,6 +900,14 @@ namespace CasuDeck.LaPet
                       "cat-poke-cursor", "cat-curious",
                       "cat-zoomies", "cat-knock-toy" })
                     disabled.Add(id);
+            // keyboard form owns the morph while
+            // typing: viz/shape/glyph morphs yield,
+            // other acts still stack/compose over it
+            if (_keyboard.FormVisible)
+                foreach (var b in PetBehaviors.All)
+                    if (b.Kind.StartsWith("viz-") ||
+                        b.Kind is "shape" or "glyph")
+                        disabled.Add(b.Id);
             if (extraDisabled != null)
                 disabled.AddRange(extraDisabled);
             // oz dec 19 ruling: idle/wander/autonomous
@@ -787,7 +957,50 @@ namespace CasuDeck.LaPet
                 if (_settings.ReducedMotion ||
                     Exploding) return;
                 DropToy("explode");
+                if (_keyboard.Active)
+                {
+                    _keyboard.Reset();
+                    DebugLog("keyboard transform " +
+                        "off (explode)");
+                }
                 StartExplode(act);
+                return;
+            }
+            // exclusive acts own the body: keyboard
+            // form ends first (named interaction);
+            // viz/shape morphs yield while typing
+            if (PetActStack.IsExclusive(act) &&
+                _keyboard.Active)
+            {
+                _keyboard.Reset();
+                DebugLog("keyboard transform off " +
+                    "(exclusive act)");
+            }
+            if (_keyboard.FormVisible &&
+                (act.Kind.StartsWith("viz-") ||
+                 act.Kind is "shape" or "glyph"))
+                return;
+            if (act.Kind == "keyboard")
+            {
+                // manual preview only (never sampled):
+                // board by explicit trigger, no key
+                // observation; ceremony/fullscreen
+                // refuse inside ForcePreview
+                if (!manual) return;
+                SyncKeyboardGates();
+                var preview = _keyboard.ForcePreview(
+                    DateTimeOffset.UtcNow
+                        .ToUnixTimeMilliseconds(),
+                    KeyboardConfig, act.DurMs);
+                if (preview != null)
+                {
+                    _lastActId = act.Id;
+                    _lastRun[act.Id] =
+                        DateTimeOffset.UtcNow
+                            .ToUnixTimeMilliseconds();
+                    DebugLog(preview);
+                    _canvas.InvalidateVisual();
+                }
                 return;
             }
             if (act.Kind == "toy-carry")
@@ -1063,6 +1276,13 @@ namespace CasuDeck.LaPet
                 _formBlend + PetMath.Clamp(
                     formTarget - _formBlend,
                     -formStep, formStep), 0, 1);
+            SyncKeyboardGates();
+            var kbTransition = _keyboard.Tick(
+                DateTimeOffset.UtcNow
+                    .ToUnixTimeMilliseconds(),
+                KeyboardConfig);
+            if (kbTransition != null)
+                DebugLog(kbTransition);
 
             // gaze priority (web oz dec 17): toy while
             // it moves, cursor otherwise
@@ -1454,10 +1674,25 @@ namespace CasuDeck.LaPet
         private void OnFullscreenChanged(bool fullscreen)
         {
             if (_closed) return;
-            if (!_settings.HideOnFullscreen) return;
+            _fullscreenNow = fullscreen;
+            if (fullscreen && _keyboard.Active)
+            {
+                _keyboard.Reset();
+                DebugLog("keyboard transform off " +
+                    "(fullscreen)");
+            }
+            if (!_settings.HideOnFullscreen)
+            {
+                // pet stays out, keyboard still
+                // auto-offs: unsubscribe while a
+                // fullscreen app owns the screen
+                SyncKeyboardSubscription();
+                return;
+            }
             if (fullscreen && !_hiddenForFullscreen)
             {
                 _hiddenForFullscreen = true;
+                SyncKeyboardSubscription();
                 Hide();
                 _toyWindow?.Hide();
                 _particles?.Hide();
@@ -1469,10 +1704,15 @@ namespace CasuDeck.LaPet
                 {
                     Show();
                     SyncToyWindow();
+                    SyncKeyboardSubscription();
                     if (_explode != null ||
                         _trail.Count > 0)
                         EnsureParticles().Show();
                 }
+            }
+            else
+            {
+                SyncKeyboardSubscription();
             }
         }
 
@@ -1576,6 +1816,8 @@ namespace CasuDeck.LaPet
                 " droop=" + _batt.Droop.ToString(
                     "0.00",
                     CultureInfo.InvariantCulture) +
+                // keyboard phase only, never key data
+                " keyboard=" + _keyboard.Phase +
                 " trail=" + _trail.Count +
                 " sparkles=" + _sparkles.Count +
                 " explode=" + (_explode?.Count ?? 0) +

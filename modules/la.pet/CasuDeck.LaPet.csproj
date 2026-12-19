@@ -31,12 +31,12 @@
     <LangVersion>12</LangVersion>
     <AssemblyName>CasuDeck.LaPet</AssemblyName>
     <RootNamespace>CasuDeck.LaPet</RootNamespace>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
     <!-- module identity stamp for module.json; ci
          overrides with the computed per-artifact stamp
          (command-line global property wins over this
          dev default) -->
-    <ModuleVersion>0.3.0</ModuleVersion>
+    <ModuleVersion>0.4.0</ModuleVersion>
     <ModuleBuild>0</ModuleBuild>
     <ModuleHistoryUrl></ModuleHistoryUrl>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
@@ -77,7 +77,7 @@
     </GetFileHash>
     <WriteLinesToFile
         File="$(PublishDir)module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:1,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaPetDllSha256)').ToLowerInvariant())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:2,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaPetDllSha256)').ToLowerInvariant())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

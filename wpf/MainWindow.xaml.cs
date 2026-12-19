@@ -239,6 +239,12 @@ namespace LaplayaWpf
             _hotkeys = new HotkeyManager(hwnd,
                 bind => _ = Guard(() => DispatchActionAsync(bind.Action)),
                 _services.Log);
+            // keycap observer (pet keyboard transform,
+            // opt-in): attaches to the bar handle;
+            // raw input registers only while a module
+            // subscribes, which the pet does only
+            // under [pet] keyboard_transform=true
+            _services.Keycaps.Attach(hwnd);
             await RebindHotkeysAsync();
             WriteShellState(force: true); // startup shell state
 
@@ -2135,6 +2141,8 @@ namespace LaplayaWpf
             try { _ghost?.Close(); } catch { }
             try { _appBar?.Dispose(); } catch { }
             try { _hotkeys?.Dispose(); } catch { }
+            try { _services.Keycaps.Dispose(); }
+            catch { }
             DisposeScreenshots();
             try { DrainModules(); } catch { }
             try { _tray?.Dispose(); } catch { }

@@ -176,12 +176,16 @@ consumed at startup.
   initialize / snapshot capture+restore as json string /
   activate / config-changed / execute / drain / dispose),
   `IModuleHostContext` (ini read/write, log, options
-  request, window registration), `ModuleWindowDescriptor`
-  + handle. contract version is an integer
-  (`ContractVersion.Current`, host accepts
-  `[MinSupported, Current]`), checked in the manifest
-  and again on the constructed module; refusal names
-  both numbers.
+  request, window registration, host subscriptions:
+  audio bands + keycap events/ceremony state),
+  `ModuleWindowDescriptor` + handle. contract version
+  is an integer (`ContractVersion.Current` = 2 since
+  dec 19 2026 subscriptions, host accepts
+  `[MinSupported, Current]` = 1..2), checked in the
+  manifest and again on the constructed module;
+  refusal names both numbers. a v2 module on a v1
+  shell is refused at the manifest gate, last-good
+  generation keeps running.
 - **module host** (`Laplaya.Core/Hub/Modules/ModuleHost.cs`,
   pure core, ui-thread affinity is the caller's):
   one collectible `AssemblyLoadContext` per generation;
@@ -212,7 +216,7 @@ consumed at startup.
 - **manifest format** (`module.json` beside the dll,
   the feed lane's contract):
   `{"schema":"casu-deck-module/v1","id":"la.pet",
-  "version":"1.0.0","contract_version":1,
+  "version":"1.0.0","contract_version":2,
   "assembly":"CasuDeck.LaPet.dll",
   "entry_type":"CasuDeck.LaPet.PetModule",
   "sha256":"<hex sha256 of the assembly>"}`.

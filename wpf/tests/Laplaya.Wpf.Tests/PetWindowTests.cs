@@ -37,14 +37,25 @@ namespace Laplaya.Wpf.Tests
             public string CacheDir => "";
             public List<string> Registered { get; } =
                 new List<string>();
-            public void Log(string message) { }
+            public Dictionary<string, string> PetIni
+                { get; } = new Dictionary<string, string>();
+            public List<string> Logs { get; } =
+                new List<string>();
+            public Action<KeycapEvent>? KeycapCallback;
+            public Action<bool>? CeremonyCallback;
+            public int KeycapSubscriptions;
+            public bool Ceremony;
+            public void Log(string message) =>
+                Logs.Add(message);
             public void LogError(string message,
                 Exception? error) { }
             public string? GetIniValue(string section,
                 string key) => null;
             public IReadOnlyDictionary<string, string>
                 GetIniSection(string section) =>
-                new Dictionary<string, string>();
+                section == "pet"
+                    ? PetIni
+                    : new Dictionary<string, string>();
             public Task SetIniValuesAsync(
                 IReadOnlyList<ModuleIniWrite> writes) =>
                 Task.CompletedTask;
@@ -66,6 +77,16 @@ namespace Laplaya.Wpf.Tests
             public IDisposable SubscribeAudio(
                 Action<CasuDeck.Contracts.AudioBandsFrame> cb) =>
                 new NoopDisposable();
+            public bool CeremonyActive => Ceremony;
+            public IDisposable SubscribeKeycaps(
+                Action<KeycapEvent> cb,
+                Action<bool> ceremony)
+            {
+                KeycapCallback = cb;
+                CeremonyCallback = ceremony;
+                KeycapSubscriptions++;
+                return new NoopDisposable();
+            }
             private sealed class NoopDisposable :
                 IDisposable
             {
@@ -89,11 +110,11 @@ namespace Laplaya.Wpf.Tests
         {
             // oz ruling dec 19 2026: la.pet is not on the
             // deck build. version is its own semver epoch
-            // 0.3.<pet-input-commit-count> stamped
+            // 0.4.<pet-input-commit-count> stamped
             // +build.<n>.<input-sha> by ci (dev builds read
-            // the 0.3.0 default), never a deck snapshot.
+            // the 0.4.0 default), never a deck snapshot.
             var version = new PetModule().Version;
-            Assert.StartsWith("0.3.", version);
+            Assert.StartsWith("0.4.", version);
             Assert.DoesNotContain("snapshot", version);
         }
 
@@ -258,6 +279,84 @@ namespace Laplaya.Wpf.Tests
                         dispatched);
                 }
                 finally { palette.Close(); }
+            });
+        }
+
+        // keyboard transform (oz dec 19): opt-in
+        // default off = no subscription at all (shell
+        // observer unregistered, no key observation);
+        // opt-in on = subscribe + badge; a typing
+        // burst transforms; ceremony ends it and
+        // kills the badge; logs carry no key data.
+        [Fact]
+        public void KeyboardOptInBurstCeremony()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                var win = new PetWindow(host);
+                try
+                {
+                    win.ShowPet();
+                    Assert.Equal(0,
+                        host.KeycapSubscriptions);
+                    Assert.False(
+                        win.KeyboardIndicatorVisible);
+                    Assert.False(win.Keyboard.Active);
+
+                    // opt in at probability 100
+                    var on = win.Settings.Clone();
+                    on.KeyboardTransform = true;
+                    on.KeyboardProbability = 100;
+                    win.ApplySettings(on);
+                    Assert.Equal(1,
+                        host.KeycapSubscriptions);
+                    Assert.True(
+                        win.KeyboardIndicatorVisible);
+                    Assert.NotNull(host.KeycapCallback);
+
+                    // typing burst: 6 fresh key-downs
+                    foreach (var scan in new[]
+                        { 0x23, 0x16, 0x31, 0x14,
+                          0x12, 0x13 })
+                        host.KeycapCallback!(
+                            new KeycapEvent
+                            {
+                                ScanCode = scan,
+                                Down = true,
+                            });
+                    Assert.True(win.Keyboard.Active);
+
+                    // ceremony: form ends, badge dies
+                    host.Ceremony = true;
+                    host.CeremonyCallback!(true);
+                    Assert.False(win.Keyboard.Active);
+                    Assert.False(
+                        win.KeyboardIndicatorVisible);
+                    host.Ceremony = false;
+                    host.CeremonyCallback!(false);
+                    Assert.True(
+                        win.KeyboardIndicatorVisible);
+
+                    // opt back out: reset, no badge
+                    var off = win.Settings.Clone();
+                    off.KeyboardTransform = false;
+                    win.ApplySettings(off);
+                    Assert.False(
+                        win.KeyboardIndicatorVisible);
+                    Assert.False(win.Keyboard.Active);
+
+                    // no log line carries key identity
+                    foreach (var line in host.Logs)
+                    {
+                        Assert.DoesNotContain("0x23",
+                            line);
+                        Assert.DoesNotContain("35",
+                            line.Replace(
+                                "keyboard", ""));
+                    }
+                }
+                finally { win.ClosePet(); }
             });
         }
     }

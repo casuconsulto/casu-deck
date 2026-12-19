@@ -20,9 +20,18 @@ namespace CasuDeck.Contracts
     // module) with an honest refusal naming both numbers.
     // bump Current only for breaking shape changes; the
     // host accepts [MinSupported, Current].
+    // v2 (oz dec 19 2026): host subscriptions --
+    // SubscribeAudio (audio reactivity) +
+    // SubscribeKeycaps/CeremonyActive (keyboard
+    // transform). additive for the shell, but a v2
+    // module calling them on a v1 shell would die with
+    // a missing method mid-activation, so the manifest
+    // gate refuses it by name instead and the last-good
+    // generation keeps running until the shell updates.
+    // v1 modules still load: MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 1;
+        public const int Current = 2;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -73,6 +82,9 @@ namespace CasuDeck.Contracts
         public string Help { get; set; } = "";
         public double? Min { get; set; }
         public double? Max { get; set; }
+        // slider/stepper increment; null derives
+        // in the row (int 1, double range/100)
+        public double? Step { get; set; }
         public string[] Choices { get; set; } =
             Array.Empty<string>();
     }
@@ -144,6 +156,29 @@ namespace CasuDeck.Contracts
             Array.Empty<double>();
     }
 
+    // one physical keycap press/release the host
+    // observer forwards to subscribed modules (oz
+    // dec 19 2026 keyboard transform). scan code
+    // (set 1) + extended flag is the position
+    // identity; virtual key rides along as fallback.
+    // privacy contract, binding on host + consumer:
+    // local render state only -- no buffer, history,
+    // log, persistence, or transmission of key data
+    // ever; identity lights that keycap that frame
+    // and is dropped. the host observer exists only
+    // while a module subscribes (the pet subscribes
+    // only under its opt-in setting, default off),
+    // stops forwarding during the passkey ceremony,
+    // and best-effort excludes password fields
+    // (imperfect, named in docs/la-pet.md).
+    public sealed class KeycapEvent
+    {
+        public int ScanCode { get; set; }
+        public bool Extended { get; set; }
+        public int VirtualKey { get; set; }
+        public bool Down { get; set; }
+    }
+
     // what the shell lends a module generation. every
     // member is shell-owned and generation-scoped: the
     // context is dropped with the generation, and calls
@@ -202,6 +237,24 @@ namespace CasuDeck.Contracts
         // decay instead of snapping.
         IDisposable SubscribeAudio(
             Action<AudioBandsFrame> onFrame);
+
+        // passkey ceremony (windows hello / picker)
+        // is up right now. shell-owned: the same
+        // drop/restore that clears topmost sets it.
+        bool CeremonyActive { get; }
+
+        // subscribe to physical keycap events (ui
+        // thread) + ceremony changes. dispose
+        // unsubscribes; the host raw-input observer
+        // unregisters when the last subscriber
+        // leaves, so no subscription = no key
+        // observation anywhere in the shell.
+        // onCeremonyChanged(true) means forwarding
+        // has already stopped; consumers end any
+        // key-driven form immediately.
+        IDisposable SubscribeKeycaps(
+            Action<KeycapEvent> onKeycap,
+            Action<bool> onCeremonyChanged);
 
         void ShowInfo(string message);
         void ShowError(string message);

@@ -4,7 +4,8 @@ status: slices 1-2 built 2026-12-19 (slice 2 oz
 2026-12-19 13:57 cst "also slice 2", plus same-hour
 addenda: toy chase + larger toy, idle liveliness,
 act stacking, jet emphasis; keyboard pet captured
-as slice 3 design only). toy follow-up built
+as slice 3 design, built same day 16:18 cst --
+section below). toy follow-up built
 2026-12-19 (oz 14:26 cst: pick up / carry / drop
 near the mouse + shrink unused, expand on use;
 section below). oz 2026-12-19 ~13:42
@@ -479,7 +480,7 @@ web feature -> desktop equivalent -> slice.
 | egg (trackist konami/clicks), theme-selector easter egg | web-host specific | - |
 | single running act (web) | desktop acts stack/compose, cap `act_stack_cap` 5, exclusive explode/scatter/nap/melt (oz dec 19 divergence) | 2 built |
 | minClicks gates idle pool (web) | desktop autonomous pools ungated, click ladder kept for click acts (oz dec 19 ruling) | 2 built |
-| keyboard transform while typing (oz dec 19 idea) | slice 3 design below, not built | 3 |
+| keyboard transform while typing (oz dec 19 idea) | opt-in glyph keyboard, raw-input observer in shell, keycaps via contracts, badge + ceremony/fullscreen auto-off; section below | built |
 | toy mid-flight catch (desktop, oz dec 19 14:44 cst; no web equivalent yet) | direct throw read ballistically (`toy_catch_window_ms` 450, radius 55% of size, min speed 320); verdict `toy_catch_probability` 70 battery-tilted + toy-catch editor weight (0 = act off, pass-through); catch lunges into the shared catch outcome (hop/sparkle/carry/re-fling), miss bonks off + flinch then chase may follow; user grab wins, reduced motion no lunge (defaults tacitus inference, all config) | follow-up built |
 | limbs / hands / arms (oz dec 19 14:44 cst) | design only, later iteration below; no code | later |
 | cat behaviours (oz dec 19 14:46 cst) | pet mostly cat (glitch cat), dog toy features stay; cat act set in registry, section below; web relayed separately, shared ids mirror | follow-up built |
@@ -532,7 +533,8 @@ out; fullscreen hides pet + particles + toy.
 per-app scopes/modifiers, scroll-follow desktop
 design, theme palette from deck themes, guide states
 from prompt/voice, settings sync endpoint if oz
-wants it, keyboard pet (below). acceptance per
+wants it. keyboard pet built ahead of the rest of
+slice 3 (oz 16:18 cst, below). acceptance per
 design above; privacy: titles never
 logged/uploaded, verified by log audit.
 
@@ -626,42 +628,129 @@ glyph field and with his own flair to it".
   occasionally morphs and re-forms; editor viz-*
   0 disables forms; audio_reactive off = still.
 
-## keyboard pet (design only, oz dec 19 14:01 cst)
+## keyboard pet (built, oz dec 19 14:01 cst idea, 16:18 cst go)
 
 "occasionally while typing the pet would transform
 into a representation of a keyboard and animate
-which keys you are pressing." not built, no hook
-code this slice.
+which keys you are pressing." oz 16:18 cst wants to
+see it happen; built same day. la.pet epoch 0.4.
 
-- shape: while typing, occasionally (probability +
-  cooldown, battery-tilted like other acts) he
-  morphs into a glyph-rendered keyboard; pressed
-  keys animate that frame (press depth + glyph
-  change + glow, never colour-only); returns to pet
-  form after typing idle. layout follows oz's actual
-  keyboard if configurable: `[pet] keyboard_layout`
-  config value (default generic qwerty; nothing
-  hardcoded as doctrine, layout is data).
-- privacy hard lines (a global keyboard hook is
-  keylogger-shaped, design must say so plainly):
-  local-only render state; no buffer, no history,
-  no log, no persistence, no transmission, ever;
-  key identity used only to light the keycap that
-  frame and then dropped. opt-in setting default
-  off (tacitus call, oz can flip), visible indicator
-  while active, auto-off during passkey ceremony /
-  auth surfaces and fullscreen, best-effort
-  password-field exclusion named as imperfect (no
-  reliable cross-app signal exists). audit test/log
-  check that no key data lands in logs or state is
-  part of acceptance, not an afterthought.
-- hook options: WH_KEYBOARD_LL (sees every key,
-  must return fast or windows drops the hook,
-  highest keylogger resemblance) vs raw input
-  (WM_INPUT, less invasive shape, still global key
-  identity, registration + message pump needed).
-  perf/security tradeoff decided with oz before any
-  implementation.
+- shape: a typing burst (default 6 fresh key-downs
+  in 2500ms, timing/count only) rolls
+  `keyboard_probability` (default 50%, battery-
+  tilted energy/pace up droop down, scaled by the
+  keyboard-transform action-probability editor
+  weight, 0 = never exactly). a failed roll needs
+  a fresh burst after the window, never a re-roll
+  per keystroke. morph `keyboard_morph_ms` 450
+  into a glyph keyboard: generic 15-unit board,
+  61 caps, layout labels from `[pet]
+  keyboard_layout` (qwerty default; dvorak /
+  colemak / qwertz / azerty data, nothing hardcoded
+  as doctrine). pressed cap that frame: press
+  depth travel + denser fill + underline bar +
+  label shift -- shape/motion/density, never
+  colour-only (protanomaly). eye holes persist
+  above the board. typing idle
+  `keyboard_idle_sec` 4 returns him to cat;
+  `keyboard_max_sec` 60 caps one transform even
+  while typing; `keyboard_cooldown_sec` 75 between
+  transforms. defaults tacitus inference, labeled
+  options/ini; every value config with a live
+  slider/stepper row (current + default shown,
+  registry range/step).
+- stacking: state under the act stack like
+  toy-carry, registry act `keyboard-transform`
+  (56 entries; trigger typing matches no sampling
+  pool, entry exists for the editor). non-exclusive
+  acts compose over the board; exclusive acts
+  (explode/scatter/nap/melt/cat-curl) end it first;
+  viz/shape/glyph morphs yield while typing;
+  carrying/seeking blocks it. reduced motion:
+  instant form, no morph, no press travel (fill +
+  bar only).
+- mechanism, decided: raw input (WM_INPUT +
+  RIDEV_INPUTSINK) in the shell
+  (`KeycapObserver`, the keybinds-module-to-be
+  seam), NOT extending the double-tap
+  WH_KEYBOARD_LL hook. justification: an ll hook
+  sits synchronously in the system input chain --
+  every keystroke waits for our callback, a slow
+  callback delays typing everywhere, windows
+  silently removes hooks past LowLevelHooksTimeout,
+  and the shape can suppress keys (highest
+  keylogger resemblance, av/edr bait). raw input
+  is a post-dispatch copy on our own window queue:
+  it cannot delay, alter, or swallow input; worst
+  failure is missed events, typing untouched.
+  registration is explicit and removed the moment
+  the last subscriber leaves. perf: one wm_input
+  per key event only while subscribed, fixed-struct
+  parse into a reused buffer, no per-key
+  allocation in the observer. still global key
+  identity -- said plainly; the privacy shape is
+  in what never happens with it.
+- contracts: `KeycapEvent` (scan + extended +
+  virtual key + down) via
+  `IModuleHostContext.SubscribeKeycaps` +
+  `CeremonyActive`, generation-scoped like audio.
+  contract v2 (audio + keycap subscriptions);
+  v1 modules still load, a v2 module on a v1 shell
+  is refused by name at the manifest gate and the
+  last-good generation keeps running. module
+  settings rows now carry step as well as range.
+- privacy hard lines, binding as designed:
+  opt-in `[pet] keyboard_transform` default OFF;
+  off = pet never subscribes = shell observer
+  unregistered = no key observation anywhere.
+  local render state only: no buffer, history,
+  log, persistence, or transmission of key data
+  ever; identity lights that keycap that frame
+  and is dropped on key-up, press tail
+  (`keyboard_press_ms` 350), transform end, or
+  reset -- morph-out shows an unlit board, never
+  the last keys. burst detection is timestamps/
+  count only, cleared when the burst resolves.
+  snapshot schema carries no keyboard state.
+  visible indicator: small static mini-board badge
+  on the cat while observing (the board itself
+  while formed), shape not colour, not annoying.
+  auto-off: passkey ceremony (shell ceremony gate
+  flips before the picker opens, forwarding stops,
+  form ends, badge dies; secure desktop never
+  reaches raw input), fullscreen (unsubscribes
+  even when hide_on_fullscreen is off), pet
+  hidden/disabled, editor 0. injected/synthetic
+  events dropped best-effort (no device handle).
+  password fields: classic win32 password edits
+  (es_password / password class) excluded
+  best-effort; browser/custom-rendered fields
+  expose no reliable cross-app signal and are NOT
+  reliably excluded -- imperfect, named in the
+  settings help, ini example, and here.
+- audit, part of acceptance: core tests feed a
+  known sequence and assert none of it appears in
+  transitions, the machine audit description, or
+  pressed state after end; source scan asserts no
+  key-identity-to-log/ini/file/network shape in
+  observer, machine, or consumer, and no keyboard
+  state in the snapshot schema. log lines are
+  subscribe/unsubscribe/gate/phase only.
+- preview: palette pet.preview.keyboard-transform
+  forces the board by explicit trigger with no key
+  observation (opt-in still owns typing); ceremony/
+  fullscreen refuse by name. form affinity
+  PetForms.Keyboard alongside viz.
+- acceptance (oz device): options > pet >
+  keyboard transform (opt-in) on -- badge appears
+  on the cat; type a burst in any app -- he
+  occasionally becomes the keyboard, pressed caps
+  dip/fill/bar; stop typing ~4s -- back to cat;
+  open a passkey ceremony -- badge/form die before
+  the picker; fullscreen app -- same; turn the
+  setting off -- badge gone, observer
+  unregistered (log line). layout row switches
+  cap labels live.
 
 ## limbs / hands / arms (design only, later iteration, oz dec 19 14:44 cst)
 
@@ -989,8 +1078,9 @@ visibly register"
   slice 1)
 - click gating purpose on desktop beyond the dec 19
   ungating ruling (oz detail pending)?
-- keyboard pet: hook mechanism + opt-in default
-  (above)?
+- keyboard pet defaults (probability/cooldown/
+  burst) + badge feel on device? mechanism decided
+  raw input, opt-in default off (built, above).
 - toy present whenever pet is out: right default,
   or acts-only? (shipped present + toy_enabled)
 - limbs: window growth vs reach clamp at full
