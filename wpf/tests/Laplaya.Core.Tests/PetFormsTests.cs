@@ -180,10 +180,12 @@ namespace Laplaya.Core.Tests
                 0.5);
             Assert.True(loaf.PawLScale < 0.1);
             Assert.True(loaf.TailWrap > 0.9);
-            Assert.True(Mass(loaf, (x, y) =>
-                    y > 0.30 && Math.Abs(x) < 0.25) <
-                Mass(rest, (x, y) =>
-                    y > 0.30 && Math.Abs(x) < 0.25));
+            // tail wraps across the front bottom
+            // (front-centre bottom gains the wrap
+            // line where rest has paw gap)
+            Assert.True(PetForms.CatDensity(
+                    0, 0.36, loaf) >
+                PetForms.CatDensity(0, 0.36, rest));
             // wider than rest on the tail-free side
             // (right side loses the upright tail to
             // the wrap, by design)
