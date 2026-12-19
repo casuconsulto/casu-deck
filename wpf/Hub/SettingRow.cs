@@ -242,8 +242,10 @@ namespace LaplayaWpf.Windows
                             : IsTruthy(raw),
                         VerticalAlignment =
                             VerticalAlignment.Center,
+                        // stretches to the control column;
+                        // the box itself sits at its left
                         HorizontalAlignment =
-                            HorizontalAlignment.Left,
+                            HorizontalAlignment.Stretch,
                     };
                     check.Checked += async (_, _) =>
                         await Save("true");

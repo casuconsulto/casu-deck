@@ -180,7 +180,6 @@
                              ToolTip="search settings (editor, caret, policy, screenshots…)"
                              TextChanged="AllSettingsSearch_TextChanged" />
                     <ScrollViewer x:Name="AllSettingsScroll" MaxHeight="340" VerticalScrollBarVisibility="Auto">
-                        <!-- right margin: group borders clear the inner scrollbar; rows add their own right padding inside -->
                         <StackPanel x:Name="AllSettingsPanel" Margin="0,0,6,0" />
                     </ScrollViewer>
                     </StackPanel>
