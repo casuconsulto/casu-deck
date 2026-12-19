@@ -287,6 +287,14 @@ namespace Laplaya.Core.Hub.Modules
             }
             Probe(_options.ModulesDir, "modules_dir");
             Probe(_options.BundledDir, "bundled");
+            // the artifact that was actually running last
+            // (rotate-stash current): initial load must
+            // recover it when modules_dir/bundled hold a
+            // broken drop -- dec 19 2026 the pet stayed
+            // down with a good stash on disk because only
+            // last-good (previous-previous) was a
+            // candidate and it did not exist yet.
+            Probe(CurrentStashDir, "stash-current");
             Probe(LastGoodDir, "last-good");
             return found;
         }
@@ -297,19 +305,33 @@ namespace Laplaya.Core.Hub.Modules
         // time, so the whole generations tree is sweepable.
         private void SweepGenerationDirs()
         {
-            try
+            // per-dir, skip-locked: during an overlap
+            // handoff the old shell still maps its
+            // generation dlls, and one locked dir must
+            // not abort the sweep (or, worse, the load
+            // that follows). locked orphans retry at the
+            // next start; generation dirs are unique per
+            // process+attempt now, so a survivor never
+            // collides with a live load.
+            var root = Path.Combine(
+                _options.ModulesDir, ".stash",
+                "generations");
+            if (!Directory.Exists(root)) return;
+            foreach (var dir in
+                     Directory.EnumerateDirectories(root))
             {
-                var root = Path.Combine(
-                    _options.ModulesDir, ".stash",
-                    "generations");
-                if (Directory.Exists(root))
-                    Directory.Delete(root,
+                try
+                {
+                    Directory.Delete(dir,
                         recursive: true);
-            }
-            catch (Exception ex)
-            {
-                _options.Log("module generation dir " +
-                    "sweep failed: " + ex.Message);
+                }
+                catch (Exception ex)
+                {
+                    _options.Log("module generation " +
+                        "dir sweep skipped " +
+                        Path.GetFileName(dir) + ": " +
+                        ex.Message);
+                }
             }
         }
 
@@ -442,6 +464,14 @@ namespace Laplaya.Core.Hub.Modules
         // proof). failure keeps the running generation.
         public LoadResult Reload(string id)
         {
+            // recovery path: nothing running (failed
+            // state) means reload walks every candidate
+            // like initial load -- modules_dir, bundled,
+            // stash-current, last-good -- instead of
+            // dying on the first broken drop again.
+            // module.reload is how oz/the palette brings
+            // a down pet back without a restart.
+            if (!IsLoaded(id)) return LoadInitial(id);
             var candidates = CandidatesFor(id);
             foreach (var (candidate, error) in candidates)
             {
@@ -525,6 +555,32 @@ namespace Laplaya.Core.Hub.Modules
         // next start + hash-diff see it installed.
         public LoadResult ReloadFrom(string id, string dir,
             string source = "feed-staged")
+        {
+            var result = ReloadFromCore(id, dir, source);
+            if (result.Ok || IsLoaded(id)) return result;
+            // nothing running and the staged artifact
+            // refused: recover from the candidate list
+            // (bundled/stash-current/last-good) so the
+            // module comes back now, not at next start.
+            // RolledBack + Error carry the staged refusal
+            // so the caller does not promote the staged
+            // tree or clear its marker.
+            _options.Log("module " + id + " " + source +
+                " swap failed with nothing running (" +
+                result.Error + "); recovering from " +
+                "fallback candidates");
+            var back = LoadInitial(id);
+            if (back.Ok)
+            {
+                back.RolledBack = true;
+                back.Error = result.Error;
+                return back;
+            }
+            return result;
+        }
+
+        private LoadResult ReloadFromCore(string id,
+            string dir, string source)
         {
             var path = Path.Combine(dir,
                 ModuleManifest.FileName);
@@ -807,17 +863,26 @@ namespace Laplaya.Core.Hub.Modules
             // Generation.LoadDir): hash was verified
             // against the source; copy then re-verify so
             // the bytes loaded are the bytes checked.
+            // unique per process + attempt: generation
+            // numbers reset per shell, and during an
+            // overlap handoff the old shell still maps
+            // its gen<n> dll -- a deterministic name made
+            // the new shell copy over a locked file and
+            // the pet died on "access denied" (dec 19
+            // 2026 snapshot 275). never delete/reuse an
+            // existing generation dir.
             var loadDir = Path.Combine(
                 _options.ModulesDir, ".stash",
                 "generations",
                 manifest.Id + "-gen" + number + "-" +
                 manifest.Sha256.Substring(0,
-                    Math.Min(8, manifest.Sha256.Length)));
+                    Math.Min(8, manifest.Sha256.Length)) +
+                "-p" + System.Diagnostics.Process
+                    .GetCurrentProcess().Id +
+                "-" + Guid.NewGuid().ToString("N")
+                    .Substring(0, 8));
             try
             {
-                if (Directory.Exists(loadDir))
-                    Directory.Delete(loadDir,
-                        recursive: true);
                 CopyArtifactDir(manifest.Dir, loadDir);
             }
             catch (Exception ex)
@@ -912,8 +977,34 @@ namespace Laplaya.Core.Hub.Modules
         {
             if (manifest.EntryType != "")
             {
-                var named = assembly.GetType(
-                    manifest.EntryType, throwOnError: false);
+                // throwOnError: true on purpose. with
+                // false, a type that EXISTS but whose
+                // shared-dependency resolution refuses
+                // (assembly-version skew, dec 19 2026:
+                // module refs stamped 0.3.9 vs shell-
+                // loaded 0.1.208) also returns null and
+                // the refusal masqueraded as "entry type
+                // not found". name the real reason.
+                Type? named;
+                try
+                {
+                    named = assembly.GetType(
+                        manifest.EntryType,
+                        throwOnError: true);
+                }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException(
+                        "entry type '" +
+                        manifest.EntryType + "' in " +
+                        manifest.Assembly +
+                        " failed to load: " +
+                        Unwrap(ex) +
+                        (ex.InnerException != null
+                            ? " (" + Unwrap(
+                                ex.InnerException) + ")"
+                            : ""));
+                }
                 if (named == null)
                     throw new InvalidOperationException(
                         "entry type '" + manifest.EntryType +
@@ -1343,20 +1434,46 @@ namespace Laplaya.Core.Hub.Modules
             }
         }
 
+        // artifact copy discipline: payload first,
+        // module.json LAST (a manifest must never land
+        // pointing at a half-copied dll), each file
+        // retried briefly on lock contention (overlap
+        // shells, unload-verify deletes racing us).
+        // callers hash-verify the copy before loading.
         private static void CopyArtifactDir(string srcDir,
             string dstDir)
         {
             Directory.CreateDirectory(dstDir);
-            foreach (var file in
-                     Directory.EnumerateFiles(srcDir))
+            var files = Directory.EnumerateFiles(srcDir)
+                .Where(f => !Path.GetFileName(f).EndsWith(
+                    ".bak",
+                    StringComparison.OrdinalIgnoreCase))
+                .OrderBy(f => string.Equals(
+                    Path.GetFileName(f),
+                    ModuleManifest.FileName,
+                    StringComparison.OrdinalIgnoreCase)
+                    ? 1 : 0)
+                .ToList();
+            foreach (var file in files)
             {
-                var name = Path.GetFileName(file);
-                if (name.EndsWith(".bak",
-                        StringComparison.OrdinalIgnoreCase))
-                    continue;
-                File.Copy(file,
-                    Path.Combine(dstDir, name),
-                    overwrite: true);
+                var dst = Path.Combine(dstDir,
+                    Path.GetFileName(file));
+                for (int attempt = 1; ; attempt++)
+                {
+                    try
+                    {
+                        File.Copy(file, dst,
+                            overwrite: true);
+                        break;
+                    }
+                    catch (Exception ex) when (
+                        (ex is IOException ||
+                         ex is UnauthorizedAccessException)
+                        && attempt < 5)
+                    {
+                        Thread.Sleep(200 * attempt);
+                    }
+                }
             }
         }
 

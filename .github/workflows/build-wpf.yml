@@ -226,6 +226,7 @@ jobs:
           $petHash = (Get-FileHash dist-wpf/modules/la.pet/CasuDeck.LaPet.dll -Algorithm SHA256).Hash.ToLower()
           if ($petManifest.sha256 -ne $petHash) { throw "la.pet manifest sha256 $($petManifest.sha256) != dll $petHash" }
           if ($petManifest.id -ne 'la.pet') { throw "la.pet manifest id wrong: $($petManifest.id)" }
+          if ($petManifest.entry_type -ne 'CasuDeck.LaPet.PetModule') { throw "la.pet manifest entry_type wrong: $($petManifest.entry_type)" }
           $cv = Get-Content component-versions.out.json -Raw | ConvertFrom-Json
           $petVer = $cv.components.'module:la.pet'
           if ($petManifest.version -ne $petVer.stamp) { throw "la.pet manifest version $($petManifest.version) != computed $($petVer.stamp)" }

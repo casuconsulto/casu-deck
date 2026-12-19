@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Net.Http;
 using System.Text.Json.Nodes;
 using System.Reflection;
@@ -10,6 +11,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Laplaya.Core;
+using Laplaya.Core.Hub.Modules;
 
 namespace LaplayaWpf.Services
 {
@@ -1175,22 +1177,76 @@ namespace LaplayaWpf.Services
                 .StagedDirName(moduleId, component.Build);
             var target = Path.Combine(modulesDir,
                 stagedName);
-            if (Directory.Exists(target))
-                Directory.Delete(target, recursive: true);
-            Directory.CreateDirectory(target);
-            foreach (var f in component.Files)
+            // build the staged tree beside its final
+            // name, manifest last, hash-verify, then
+            // rename into place: a pending marker (or a
+            // second shell) must never observe a
+            // half-copied staged tree, and deleting a
+            // previous staged tree in place races the
+            // shell that may be loading from it.
+            var tmpTarget = target + ".tmp-" +
+                Guid.NewGuid().ToString("N")
+                    .Substring(0, 8);
+            Directory.CreateDirectory(tmpTarget);
+            foreach (var f in component.Files
+                         .OrderBy(f => string.Equals(
+                             Path.GetFileName(
+                                 f.ArtifactPath),
+                             ModuleManifest.FileName,
+                             StringComparison
+                                 .OrdinalIgnoreCase)
+                             ? 1 : 0))
             {
                 // artifact-relative tree under the staged
                 // dir: modules/<id>.staged-<build>/<files>
                 var src = Path.Combine(stagedDir,
                     f.ArtifactPath.Replace('/',
                         Path.DirectorySeparatorChar));
-                var dst = Path.Combine(target,
+                var dst = Path.Combine(tmpTarget,
                     f.ArtifactPath.Replace('/',
                         Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(
                     Path.GetDirectoryName(dst)!);
                 File.Copy(src, dst, overwrite: true);
+            }
+            var stagedManifestPath = Path.Combine(
+                tmpTarget, ModuleManifest.FileName);
+            if (File.Exists(stagedManifestPath) &&
+                ModuleManifest.TryParse(
+                    File.ReadAllText(stagedManifestPath),
+                    tmpTarget, stagedManifestPath,
+                    out var sm, out _) && sm != null &&
+                !sm.VerifyHash(out var stagedError))
+            {
+                _log.Write("module " + moduleId +
+                    " staged tree refused: " + stagedError);
+                try
+                {
+                    Directory.Delete(tmpTarget,
+                        recursive: true);
+                }
+                catch { }
+                return "module " + moduleId +
+                    " staging refused: " + stagedError;
+            }
+            try
+            {
+                if (Directory.Exists(target))
+                    Directory.Delete(target,
+                        recursive: true);
+                Directory.Move(tmpTarget, target);
+            }
+            catch (Exception ex)
+            {
+                // previous staged tree locked (a shell is
+                // loading from it): keep the verified
+                // tmp tree as the staged dir under its
+                // own name; marker/trigger carry it.
+                _log.Write("module " + moduleId +
+                    " staged rename failed (" + ex.Message +
+                    "); staging at " + tmpTarget);
+                stagedName = Path.GetFileName(tmpTarget);
+                target = tmpTarget;
             }
             if (ModuleSwapTrigger != null)
             {

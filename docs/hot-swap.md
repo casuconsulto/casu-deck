@@ -318,6 +318,81 @@ consumed at startup.
   fullscreen hide, zombie absence in diagnostics) is
   oz's check after install.
 
+- **entry-type / generation-copy incident** (snapshot
+  275, dec 19 2026 15:41 cst): pet went down
+  `state=failed gen0`, error "entry type
+  'CasuDeck.LaPet.PetModule' not found" -- the type was
+  present and the artifact hash-verified. root cause:
+  per-artifact ci stamps pass `-p:Version=<stamp>` as a
+  global property, which leaked into the shared
+  contracts/core builds, so the module recorded
+  references `CasuDeck.Contracts/Laplaya.Core 0.3.9`
+  against a shell that had loaded `0.1.208`; dependency
+  resolution refused and `GetType(throwOnError: false)`
+  reported a present type as missing. fixes, all
+  test-pinned: shared assembly identity pinned
+  (`AssemblyVersion 0.1.0.0` in contracts + core, at or
+  below every installed shell so a module-only swap
+  recovers on the current install; bump only with a
+  `contract_version` bump, shell+module together),
+  module references strip `Version`/
+  `InformationalVersion` globals, entry resolution
+  throws with the real load reason, generation dirs
+  unique per process+attempt (overlap shells no longer
+  copy over a mapped dll; sweep skips locked dirs),
+  artifact copies payload-first/manifest-last with lock
+  retry + hash verify before load/promote/stage-rename,
+  staged trees built beside their final name and
+  renamed in. recovery: initial load and
+  `module.reload`-when-down walk modules_dir -> bundled
+  -> stash-current -> last-good; a refused feed swap
+  with nothing running recovers on a fallback
+  generation (`RolledBack`) without promoting the
+  refused tree or clearing its pending marker, so the
+  pet comes back immediately and the staged artifact
+  retries at next start/feed.
+
+### module boundary ruling (oz dec 19 2026 15:43 cst)
+
+folded after the entry fix above; sequence starts only
+once the host is proven and the bug is fixed on oz's
+machine.
+
+- **boundary rule**: a surface with its own window /
+  interface is its own module. headless services are
+  modules too -- no graphical shell required; contracts
+  must support a module that registers commands,
+  settings, and lifecycle hooks and never opens a
+  window (window registration stays optional, never a
+  host assumption).
+- **keybinds first** (early, before the windowed
+  surfaces): the keybind service as a headless module --
+  `RegisterHotKey` chords, double-alt / double-tap
+  detection, and the rebind registry. generation swap
+  unregisters the old generation's chords before
+  registering the new one's, so a swap never
+  self-collides with win32 error 1409; overlap-shell
+  handoff interacts the same way (the 15:41 cst 1409
+  burst was the new shell registering while the old
+  shell still held every chord -- transient, recovered
+  to 38/38, but the module swap must not reproduce it
+  in-process).
+- **inventory, in sequence after keybinds**: pet
+  (done, tier 2), irc, approvals, palette, prompt,
+  options, library, cast, screenshots, search, themes,
+  toasts. each surface extracts behind the same host
+  contract: own artifact, own per-artifact version +
+  build counter + history (docs/module-feed.md), own
+  generation/last-good/rollback, commands + settings
+  rows declared by the module, state snapshot across
+  generations where the surface has live state.
+- **per-artifact version each**: no module rides the
+  deck snapshot number; a module-only change ships as a
+  module-only feed component and swaps without a shell
+  restart, and the shared-identity pin above is what
+  makes that safe across shell generations.
+
+
 ## tier 3 -- go daemon handoff (holder/brain)
 
 go has no windows plugin story worth having; the daemon swaps

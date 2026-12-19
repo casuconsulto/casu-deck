@@ -155,7 +155,9 @@ namespace Laplaya.Core.Tests
         private string Stage(string root, string version,
             Action<string>? knobs = null,
             int contractVersion = 1,
-            string? shaOverride = null)
+            string? shaOverride = null,
+            string entryType =
+                "TestModule.FixtureModule")
         {
             var dir = Path.Combine(root, "test.mod");
             Directory.CreateDirectory(dir);
@@ -179,7 +181,7 @@ namespace Laplaya.Core.Tests
                 Version = version,
                 ContractVersion = contractVersion,
                 Assembly = "TestModule.dll",
-                EntryType = "TestModule.FixtureModule",
+                EntryType = entryType,
                 Sha256 = shaOverride ??
                     ModuleManifest.Sha256OfFile(dll),
             };
@@ -483,6 +485,120 @@ namespace Laplaya.Core.Tests
             Assert.Contains("skipping other.mod", LogText);
             Assert.Equal("pong v1.0.0 count 1", Ping(host));
             host.DrainAll();
+        }
+
+
+        [Fact]
+        public void SharedAssemblyIdentityPinned()
+        {
+            // dec 19 2026 entry bug: per-artifact
+            // -p:Version leaked into contracts/core, the
+            // module recorded refs 0.3.9 against a shell
+            // that loaded 0.1.208, and a present entry
+            // type reported "not found". shared assembly
+            // identity is pinned at/below installed
+            // shells; stamps ride informational only.
+            Assert.Equal(new Version(0, 1, 0, 0),
+                typeof(ICasuModule).Assembly
+                    .GetName().Version);
+            Assert.Equal(new Version(0, 1, 0, 0),
+                typeof(ModuleHost).Assembly
+                    .GetName().Version);
+        }
+
+        [Fact]
+        public void BadEntryTypeNamedAndFallbackRecovers()
+        {
+            // staged artifact with a bogus entry type,
+            // nothing running: ReloadFrom recovers on
+            // the bundled fallback, RolledBack set, the
+            // staged refusal named in Error (caller
+            // keeps staged tree + marker).
+            Stage(_bundledDir, "1.0.0");
+            var stagedRoot = Path.Combine(_root,
+                "staged");
+            var bad = Stage(stagedRoot, "2.0.0",
+                entryType: "TestModule.NoSuchType");
+            var host = NewHost();
+            var result = host.ReloadFrom("test.mod",
+                bad, "feed-staged");
+            Assert.True(result.Ok, result.Error);
+            Assert.True(result.RolledBack);
+            Assert.Equal("bundled", result.Source);
+            Assert.Contains("NoSuchType", result.Error);
+            Assert.Equal("pong v1.0.0 count 1",
+                Ping(host));
+            var state = Assert.Single(host.States());
+            Assert.Equal("active", state.State);
+            host.DrainAll();
+        }
+
+        [Fact]
+        public void ReloadWhenDownWalksCandidates()
+        {
+            // module.reload recovery: broken modules_dir
+            // drop, good bundled -- reload with nothing
+            // running walks candidates instead of dying
+            // on the first refusal.
+            Stage(_modulesDir, "2.0.0",
+                entryType: "TestModule.NoSuchType");
+            Stage(_bundledDir, "1.0.0");
+            var host = NewHost();
+            var result = host.Reload("test.mod");
+            Assert.True(result.Ok, result.Error);
+            Assert.Equal("bundled", result.Source);
+            Assert.Equal("pong v1.0.0 count 1",
+                Ping(host));
+            host.DrainAll();
+        }
+
+        [Fact]
+        public void StashCurrentRecoversInitialLoad()
+        {
+            // gen1 runs + stashes current; a broken drop
+            // lands in modules_dir; next shell (new host)
+            // initial load recovers the stash-current
+            // artifact instead of staying failed.
+            Stage(_modulesDir, "1.0.0");
+            var host = NewHost();
+            Assert.True(
+                host.LoadInitial("test.mod").Ok);
+            Assert.Equal("pong v1.0.0 count 1",
+                Ping(host));
+            host.DrainAll();
+
+            Stage(_modulesDir, "2.0.0",
+                entryType: "TestModule.NoSuchType");
+            var host2 = NewHost();
+            var result = host2.LoadInitial("test.mod");
+            Assert.True(result.Ok, result.Error);
+            Assert.Equal("stash-current", result.Source);
+            Assert.Equal("pong v1.0.0 count 1",
+                Ping(host2));
+            host2.DrainAll();
+        }
+
+        [Fact]
+        public void OverlapHostsShareModulesDir()
+        {
+            // overlap handoff: two shells, same modules
+            // dir, both generation 1 of the same
+            // artifact. generation dirs are unique per
+            // process+attempt, so the second load does
+            // not copy over the first shell's mapped dll.
+            Stage(_modulesDir, "1.0.0");
+            var host1 = NewHost();
+            var host2 = NewHost();
+            Assert.True(
+                host1.LoadInitial("test.mod").Ok);
+            var second = host2.LoadInitial("test.mod");
+            Assert.True(second.Ok, second.Error);
+            Assert.Equal("pong v1.0.0 count 1",
+                Ping(host1));
+            Assert.Equal("pong v1.0.0 count 1",
+                Ping(host2));
+            host1.DrainAll();
+            host2.DrainAll();
         }
 
         [Fact]

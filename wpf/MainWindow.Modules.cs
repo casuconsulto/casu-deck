@@ -302,6 +302,23 @@ namespace LaplayaWpf
                     " (running generation kept)");
                 return false;
             }
+            if (result.RolledBack)
+            {
+                // staged artifact refused; a fallback
+                // generation is running again. do NOT
+                // promote the refused tree or clear the
+                // marker -- the feed/next start retries
+                // the staged artifact, pet stays up on
+                // the fallback meanwhile.
+                _services.Log.Write("module " + moduleId +
+                    " feed swap refused (" + result.Error +
+                    "); recovered on " + result.Source +
+                    " v" + result.Version +
+                    ", staged tree + marker kept");
+                WriteShellState(force: true);
+                _options?.RefreshModules();
+                return false;
+            }
             PromoteStagedModule(moduleId, stagedDir);
             WriteShellState(force: true);
             _options?.RefreshModules();
@@ -321,10 +338,20 @@ namespace LaplayaWpf
                 var target = Path.Combine(_modulesDir,
                     moduleId);
                 Directory.CreateDirectory(target);
+                // payload first, module.json last: the
+                // installed manifest must never point at
+                // a half-copied dll if promotion dies
+                // mid-copy.
                 foreach (var file in
                          Directory.EnumerateFiles(
                              stagedDir, "*",
-                             SearchOption.AllDirectories))
+                             SearchOption.AllDirectories)
+                         .OrderBy(f => string.Equals(
+                             Path.GetFileName(f),
+                             ModuleManifest.FileName,
+                             StringComparison
+                                 .OrdinalIgnoreCase)
+                             ? 1 : 0))
                 {
                     var rel = file.Substring(
                         stagedDir.Length)
@@ -350,6 +377,27 @@ namespace LaplayaWpf
                         File.Copy(file, dst,
                             overwrite: true);
                     }
+                }
+                // verify the promoted tree before
+                // dropping staged + marker: a promotion
+                // that hash-fails keeps both, so the
+                // next start retries instead of booting
+                // a corrupt install with no marker.
+                var promotedManifest = Path.Combine(
+                    target, ModuleManifest.FileName);
+                if (File.Exists(promotedManifest) &&
+                    ModuleManifest.TryParse(
+                        File.ReadAllText(
+                            promotedManifest),
+                        target, promotedManifest,
+                        out var pm, out _) && pm != null &&
+                    !pm.VerifyHash(out var promoteError))
+                {
+                    _services.Log.Write("module " +
+                        moduleId + " promotion verify " +
+                        "failed (" + promoteError +
+                        "); staged tree + marker kept");
+                    return;
                 }
                 try
                 {
