@@ -77,5 +77,11 @@ namespace Laplaya.Core.Pet
                 "the pet (it never stays lost)",
                 "pet-toy", "pet toy recall fetch stray"),
         };
+
+        // declared after Base: static initializers run
+        // in textual order
+        public static IReadOnlyList<CommandDef> All
+            { get; } = Base.Concat(PreviewActCommands())
+                .ToList();
     }
 }
