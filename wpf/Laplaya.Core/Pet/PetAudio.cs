@@ -94,7 +94,7 @@ namespace Laplaya.Core.Pet
             if (_lastFrame != DateTime.MinValue &&
                 (now - _lastFrame).TotalSeconds > 0.6)
             {
-                var k = Math.Pow(0.05, dtSec);
+                var k = Math.Pow(0.01, dtSec);
                 _bass *= k; _mids *= k;
                 _highs *= k; _level *= k;
                 Current.Bass = _bass;
