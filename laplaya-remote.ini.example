@@ -549,8 +549,8 @@
 ; size_px=150          ; home glyph-cloud size
 ; idle_acts=true       ; autonomous acts when left alone
 ; idle_intensity=100   ; idle act frequency %
-; scroll_follow=true   ; web parity; desktop renderer
-;                       ; is slice 2
+; scroll_follow=true   ; web parity; desktop design
+;                       ; is slice 3
 ; scroll_intensity=100
 ; glyph_palette=theme  ; theme | full-ascii | blocks |
 ;                       ; braille | binary | hex |
@@ -558,11 +558,21 @@
 ;                       ; gigglebitch 16 | custom
 ; glyph_palette_custom= ; light -> dense chars as typed
 ; glyph_rotation=50    ; texture churn %; 0 = static
-; glyph_emission=100   ; jet trail density % (slice 2)
-; glyph_emission_threshold=5 ; px/frame before shedding
-; glyph_physics=bounce ; off | bounce | full (slice 2)
+; glyph_emission=100   ; jet trail density %; 0 = off
+; glyph_emission_threshold=3 ; px/frame before shedding
+;                       ; (desktop 3, web 5)
+; glyph_physics=bounce ; off | bounce | full
+;                       ; (full = bounce + impact sparkle)
+; particle_cap=90      ; max live trail glyphs
 ; action_weights=      ; per-act percent csv id=pct;
-;                       ; 0 disables, 300 triples
+;                       ; 0 disables, 300 triples;
+;                       ; edited via options sliders
+; toy_enabled=true     ; stray-glyph toy drag/throw
+; toy_size_px=56       ; larger than web, never lost
+; toy_chase_probability=65 ; thrown-toy chase chance %,
+;                       ; battery-tilted
+; act_stack_cap=5      ; concurrent stacked acts
+;                       ; (default tacitus inference)
 ; battery=true         ; behaviour follows cads state
 ; battery_url=https://api.casuconsulto.click/cads/latest.json
 ; battery_poll_mins=5

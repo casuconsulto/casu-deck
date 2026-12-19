@@ -3,7 +3,10 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Linq;
+using System.Windows.Threading;
 using Laplaya.Core.Hub;
+using Laplaya.Core.Pet;
 using LaplayaWpf.Services;
 
 namespace LaplayaWpf.Windows
@@ -46,6 +49,11 @@ namespace LaplayaWpf.Windows
                     if (def.Group != group) continue;
                     if (def.Key.EndsWith(".*"))
                         BuildPatternRows(def, panel, expander);
+                    else if (def.Section == "pet" &&
+                             def.Key == "action_weights")
+                        panel.Children.Add(
+                            BuildActionWeightsEditor(
+                                def, expander));
                     else
                         panel.Children.Add(
                             BuildSettingRow(def, expander));
@@ -243,6 +251,213 @@ namespace LaplayaWpf.Windows
                  def.Section + " " + def.Key + " " +
                  def.Help).ToLowerInvariant()));
             return grid;
+        }
+
+
+        // action probability editor (oz dec 18 19:14,
+        // slice 2): nested expandable pane, 38 sliders
+        // 0-300% with % readout, filter field,
+        // reset-all, only changed values persist (100
+        // pruned, unknown dropped -- core
+        // FormatActionWeights). 0 disables everywhere
+        // except explicit manual pet.poke. replaces
+        // the slice 1 text-row stopgap; the registry
+        // row remains for parity/search. pane scrolls
+        // capped like other options panes, nothing
+        // clipped. live-apply via SaveSettingAsync ->
+        // RefreshFromConfig -> RefreshPetFromConfig.
+        private FrameworkElement BuildActionWeightsEditor(
+            OptionDef def, Expander group)
+        {
+            var weights = PetSettingsResolver
+                .ParseActionWeights(RawValue(def));
+            var sliders = new Dictionary<string, Slider>();
+            var readouts = new Dictionary<string,
+                TextBlock>();
+            var rows = new List<(FrameworkElement Row,
+                string Search)>();
+            var loading = true;
+            DispatcherTimer? saveTimer = null;
+
+            void ScheduleSave()
+            {
+                if (loading) return;
+                saveTimer ??= new DispatcherTimer
+                {
+                    Interval = TimeSpan
+                        .FromMilliseconds(400),
+                };
+                saveTimer.Stop();
+                saveTimer.Tick -= SaveTick;
+                saveTimer.Tick += SaveTick;
+                saveTimer.Start();
+            }
+            async void SaveTick(object? sender,
+                EventArgs e)
+            {
+                saveTimer?.Stop();
+                var current = sliders.ToDictionary(
+                    kv => kv.Key, kv => kv.Value.Value);
+                var text = PetSettingsResolver
+                    .FormatActionWeights(current);
+                await Guard(() => SaveSettingAsync(def,
+                    text == "" ? null : text));
+            }
+            void RefreshReadout(string id)
+            {
+                var v = (int)Math.Round(
+                    sliders[id].Value);
+                // changed marker is text, never
+                // colour-only (protanomaly)
+                readouts[id].Text = v + "%" +
+                    (v != 100 ? " *" : "");
+            }
+
+            var inner = new StackPanel();
+            var topRow = new DockPanel
+            {
+                Margin = new Thickness(0, 2, 0, 6),
+            };
+            var reset = new Button
+            {
+                Content = "reset all",
+                Style = (Style)FindResource(
+                    "ChipButton"),
+                Margin = new Thickness(6, 0, 0, 0),
+            };
+            DockPanel.SetDock(reset, Dock.Right);
+            var filter = new TextBox
+            {
+                Style = (Style)FindResource(
+                    "DarkTextBox"),
+                ToolTip = "filter actions",
+            };
+            topRow.Children.Add(reset);
+            topRow.Children.Add(filter);
+            inner.Children.Add(topRow);
+            inner.Children.Add(new TextBlock
+            {
+                Text = "100% = default weight, " +
+                    "0% = never (except manual " +
+                    "pet.poke), 300% = triple. " +
+                    "* = changed, only changed " +
+                    "values persist.",
+                Style = (Style)FindResource("MutedText"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 6),
+            });
+            var listPanel = new StackPanel();
+            foreach (var act in PetBehaviors.All)
+            {
+                var grid = new Grid
+                {
+                    Margin = new Thickness(0, 2, 0, 2),
+                };
+                grid.ColumnDefinitions.Add(
+                    new ColumnDefinition
+                    { Width = new GridLength(150) });
+                grid.ColumnDefinitions.Add(
+                    new ColumnDefinition
+                    {
+                        Width = new GridLength(1,
+                            GridUnitType.Star),
+                    });
+                grid.ColumnDefinitions.Add(
+                    new ColumnDefinition
+                    { Width = new GridLength(64) });
+                var label = new TextBlock
+                {
+                    Text = act.Id == "explode-idle"
+                        ? "explode on his own"
+                        : act.Id.Replace("-", " "),
+                    Style = (Style)FindResource(
+                        "MutedText"),
+                    VerticalAlignment =
+                        VerticalAlignment.Center,
+                    ToolTip = act.Id + " (registry " +
+                        "weight " + act.Weight + ")",
+                };
+                grid.Children.Add(label);
+                var slider = new Slider
+                {
+                    Style = (Style)FindResource(
+                        "DarkSlider"),
+                    Minimum = 0,
+                    Maximum = 300,
+                    TickFrequency = 10,
+                    IsSnapToTickEnabled = true,
+                    SmallChange = 10,
+                    LargeChange = 50,
+                    Value = weights.TryGetValue(act.Id,
+                        out var w) ? w : 100,
+                    VerticalAlignment =
+                        VerticalAlignment.Center,
+                };
+                Grid.SetColumn(slider, 1);
+                grid.Children.Add(slider);
+                var readout = new TextBlock
+                {
+                    Style = (Style)FindResource(
+                        "MutedText"),
+                    Margin = new Thickness(8, 0, 0, 0),
+                    VerticalAlignment =
+                        VerticalAlignment.Center,
+                };
+                Grid.SetColumn(readout, 2);
+                grid.Children.Add(readout);
+                sliders[act.Id] = slider;
+                readouts[act.Id] = readout;
+                RefreshReadout(act.Id);
+                var id = act.Id;
+                slider.ValueChanged += (_, _) =>
+                {
+                    RefreshReadout(id);
+                    ScheduleSave();
+                };
+                listPanel.Children.Add(grid);
+                rows.Add((grid, (act.Id + " " +
+                    label.Text).ToLowerInvariant()));
+            }
+            inner.Children.Add(new ScrollViewer
+            {
+                MaxHeight = 320,
+                VerticalScrollBarVisibility =
+                    ScrollBarVisibility.Auto,
+                Content = listPanel,
+            });
+            filter.TextChanged += (_, _) =>
+            {
+                var q = filter.Text.Trim()
+                    .ToLowerInvariant();
+                foreach (var (row, search) in rows)
+                    row.Visibility = q == "" ||
+                        search.Contains(q)
+                        ? Visibility.Visible
+                        : Visibility.Collapsed;
+            };
+            reset.Click += (_, _) =>
+            {
+                foreach (var slider in sliders.Values)
+                    slider.Value = 100;
+                ScheduleSave();
+            };
+            loading = false;
+            var expander = new Expander
+            {
+                Header = def.Label,
+                IsExpanded = false,
+                Margin = new Thickness(0, 4, 0, 0),
+                Style = (Style)FindResource(
+                    "DarkExpander"),
+                Content = inner,
+                ToolTip = "[pet] action_weights\n" +
+                    def.Help,
+            };
+            _allSettingRows.Add((expander, group,
+                "pet action probabilities weights " +
+                string.Join(" ", PetBehaviors.All
+                    .Select(b => b.Id))));
+            return expander;
         }
 
         private void BuildPatternRows(OptionDef def,

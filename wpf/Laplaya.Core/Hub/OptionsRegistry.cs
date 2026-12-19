@@ -892,23 +892,50 @@ namespace Laplaya.Core.Hub
             I("pet", "glyph_emission",
                 "jet trail density %", "pet", "100",
                 Live,
-                "glyphs shed while moving fast " +
-                "(renderer slice 2)", 0, 200),
+                "glyphs shed opposite travel while " +
+                "moving fast; 0 = off", 0, 200),
             I("pet", "glyph_emission_threshold",
-                "jet trail speed threshold", "pet", "5",
-                Live, "px/frame before shedding starts",
+                "jet trail speed threshold", "pet", "3",
+                Live,
+                "px/frame before shedding starts " +
+                "(desktop default 3, web 5: ordinary " +
+                "chase/wander must visibly shed)",
                 0, 20),
             E("pet", "glyph_physics", "glyph physics",
                 "pet", "bounce", Live,
                 "off = culled at edges; bounce = work " +
-                "area + window edges physical; full = " +
-                "bounce + wobble (slice 2)",
+                "area + window rects physical; full = " +
+                "bounce + impact sparkle (desktop " +
+                "cannot wobble other apps' windows)",
                 "off", "bounce", "full"),
+            I("pet", "particle_cap",
+                "jet trail particle cap", "pet", "90",
+                Live,
+                "max live trail glyphs; frame rate " +
+                "shedding also applies", 10, 300),
             T("pet", "action_weights",
                 "action probabilities", "pet", "", Live,
-                "per-act percent, id=pct csv; 0 " +
-                "disables, 300 triples, absent = 100. " +
-                "editor pane is slice 2"),
+                "per-act percent sliders below; 0 " +
+                "disables, 300 triples, absent = 100, " +
+                "only changed values persist"),
+            B("pet", "toy_enabled", "toy enabled",
+                "pet", true, Live,
+                "stray-glyph toy: drag it, throw it, " +
+                "he may chase it; pet.toy recalls it"),
+            I("pet", "toy_size_px", "toy size (px)",
+                "pet", "56", Live,
+                "larger than the web toy so it never " +
+                "gets lost on the desktop", 32, 128),
+            I("pet", "toy_chase_probability",
+                "toy chase probability %", "pet", "65",
+                Live,
+                "chance he chases a thrown toy, " +
+                "battery-tilted; not always", 0, 100),
+            I("pet", "act_stack_cap",
+                "act stack cap", "pet", "5", Live,
+                "acts stack/compose instead of " +
+                "interrupting; max concurrent acts " +
+                "(default is tacitus inference)", 1, 10),
             B("pet", "battery", "battery behaviour",
                 "pet", true, Live,
                 "behaviour follows the cads battery " +
