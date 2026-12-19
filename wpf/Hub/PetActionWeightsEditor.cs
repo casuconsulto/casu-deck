@@ -82,7 +82,8 @@ namespace LaplayaWpf.Windows
         var inner = new StackPanel();
         var topRow = new DockPanel
         {
-            Margin = new Thickness(0, 2, 0, 6),
+            Margin = new Thickness(0, 2,
+                SettingRow.RightPadding, 6),
         };
         var reset = new Button
         {
@@ -108,14 +109,16 @@ namespace LaplayaWpf.Windows
                 "values persist.",
             Style = style("MutedText"),
             TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 6),
+            Margin = new Thickness(0, 0,
+                SettingRow.RightPadding, 6),
         });
         var listPanel = new StackPanel();
         foreach (var act in PetBehaviors.All)
         {
             var grid = new Grid
             {
-                Margin = new Thickness(0, 2, 0, 2),
+                Margin = new Thickness(0, 2,
+                    SettingRow.RightPadding, 2),
             };
             grid.ColumnDefinitions.Add(
                 new ColumnDefinition

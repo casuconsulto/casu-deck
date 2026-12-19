@@ -115,12 +115,12 @@
                              TextChanged="BarButtonsFilter_TextChanged" />
                     <TextBlock Text="enabled" Style="{StaticResource MutedText}" Margin="0,6,0,0" />
                     <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="BarButtonsPanel" />
+                        <StackPanel x:Name="BarButtonsPanel" Margin="0,0,6,0" />
                     </ScrollViewer>
                     <Expander Header="disabled" IsExpanded="False" Margin="0,8,0,0"
                               Style="{StaticResource DarkExpander}">
                         <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
-                            <StackPanel x:Name="DisabledBarButtonsPanel" />
+                            <StackPanel x:Name="DisabledBarButtonsPanel" Margin="0,0,6,0" />
                         </ScrollViewer>
                     </Expander>
                     <WrapPanel Margin="0,8,0,0">
@@ -180,7 +180,8 @@
                              ToolTip="search settings (editor, caret, policy, screenshots…)"
                              TextChanged="AllSettingsSearch_TextChanged" />
                     <ScrollViewer x:Name="AllSettingsScroll" MaxHeight="340" VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="AllSettingsPanel" />
+                        <!-- right margin: group borders clear the inner scrollbar; rows add their own right padding inside -->
+                        <StackPanel x:Name="AllSettingsPanel" Margin="0,0,6,0" />
                     </ScrollViewer>
                     </StackPanel>
                     </Expander>
@@ -374,7 +375,7 @@
                     <Expander Header="keybinds" IsExpanded="False" Margin="0,18,0,0"
                               Style="{StaticResource DarkExpander}">
                     <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
+                    <StackPanel Margin="0,0,12,0">
                     <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
                                Text="keybind editing lives in the command palette now (oz dec 18 2026): every command is listed there, expand one to capture or clear its key. this section keeps only the double-tap window." />
                     <WrapPanel Margin="0,8,0,0">
@@ -389,7 +390,9 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="double-tap window (ms)  [double_tap_ms]"
                                    Style="{StaticResource MutedText}"
-                                   VerticalAlignment="Center" />
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip="double-tap window (ms)  [double_tap_ms]" />
                         <TextBox x:Name="DoubleTapMsBox" Grid.Column="1"
                                  Style="{StaticResource DarkTextBox}"
                                  ToolTip="release to second press, 150-1000; default 350" />

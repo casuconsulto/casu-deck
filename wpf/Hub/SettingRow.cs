@@ -1,0 +1,441 @@
+using System;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Laplaya.Core.Hub;
+
+namespace LaplayaWpf.Windows
+{
+    // one setting, one line (oz dec 19 2026 screenshot:
+    // "things should be on one line and shouldn't be
+    // right up against the right border" -- the old row
+    // was label 210 fixed | star control | auto badge,
+    // with text/secret controls in a WrapPanel, so at
+    // the ~460px row width left by the 600px window
+    // minus border padding, two nested expanders
+    // (padding 8 + content indent 16 each), and the
+    // inner scrollbar, "set" wrapped under the input
+    // and the badge sat flush on / clipped by the
+    // border).
+    //
+    // shape now: label star (truncates with ellipsis,
+    // full text in the tooltip) | control 210 fixed |
+    // badge 68 fixed, 8px gaps, 12px right padding
+    // inside the row so nothing touches the border or
+    // scrollbar. at 460px the label gets ~162px and
+    // is the only thing that ever shrinks; control and
+    // badge never move. every kind is the same 32px
+    // line. text/secret inputs fill the control column
+    // minus their inline buttons in a grid -- no wrap
+    // panel anywhere, so the buttons cannot drop to a
+    // second line.
+    //
+    // reusable outside the options dialog (pet/theme
+    // views later): the host supplies the def, the raw
+    // ini value, and a save callback returning a
+    // validation error string or null on success.
+    // resources resolve through the passed lookup, or
+    // Application.Current when none is passed. a save
+    // error shows inline under this row only (the host
+    // keeps its own status line too); success clears
+    // it. text saves on enter or the set button, never
+    // on focus loss -- a half-typed value tabbed away
+    // from is not a save.
+    public sealed class SettingRow : StackPanel
+    {
+        public const double RowHeight = 32;
+        public const double ControlWidth = 210;
+        public const double BadgeWidth = 68;
+        public const double ColumnGap = 8;
+        public const double RightPadding = 12;
+
+        public TextBlock Label { get; }
+        public FrameworkElement Control { get; }
+        public TextBlock Badge { get; }
+        public TextBlock ErrorText { get; }
+        // inline affordances, for tests/hosts; null for
+        // kinds without them
+        public Button? SetButton { get; private set; }
+        public Button? ClearButton { get; private set; }
+        public TextBox? InputBox { get; private set; }
+        public PasswordBox? SecretBox { get; private set; }
+
+        private readonly Func<string, object?> _find;
+
+        private Style? StyleOf(string key) =>
+            _find(key) as Style;
+
+        // shell: label | control | badge on one line,
+        // error line (collapsed) underneath.
+        private SettingRow(string labelText, string? labelTip,
+            FrameworkElement control, string badgeText,
+            string? badgeTip, Func<string, object?>? find)
+        {
+            _find = find ?? (key =>
+                Application.Current?.TryFindResource(key));
+            var grid = new Grid
+            {
+                Height = RowHeight,
+                Margin = new Thickness(0, 1, RightPadding, 1),
+            };
+            grid.ColumnDefinitions.Add(new ColumnDefinition
+                { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition
+                { Width = new GridLength(ControlWidth) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition
+                { Width = new GridLength(BadgeWidth) });
+
+            Label = new TextBlock
+            {
+                Text = labelText,
+                Style = StyleOf("MutedText"),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.NoWrap,
+                Margin = new Thickness(0, 0, ColumnGap, 0),
+                ToolTip = labelTip,
+            };
+            grid.Children.Add(Label);
+
+            Control = control;
+            control.VerticalAlignment =
+                VerticalAlignment.Center;
+            Grid.SetColumn(control, 1);
+            grid.Children.Add(control);
+
+            Badge = new TextBlock
+            {
+                Text = badgeText,
+                Style = StyleOf("MutedText"),
+                FontSize = 10,
+                Margin = new Thickness(ColumnGap, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.NoWrap,
+                ToolTip = badgeTip,
+            };
+            Grid.SetColumn(Badge, 2);
+            grid.Children.Add(Badge);
+            Children.Add(grid);
+
+            ErrorText = new TextBlock
+            {
+                Style = StyleOf("MutedText"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, RightPadding, 4),
+                Visibility = Visibility.Collapsed,
+            };
+            // error is words, never colour-only
+            // (protanomaly); pink is decoration on top
+            if (_find("Pink") is Brush pink)
+                ErrorText.Foreground = pink;
+            Children.Add(ErrorText);
+        }
+
+        public void ShowError(string? error)
+        {
+            if (string.IsNullOrEmpty(error))
+            {
+                ErrorText.Text = "";
+                ErrorText.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                ErrorText.Text = "error: " + error;
+                ErrorText.Visibility = Visibility.Visible;
+            }
+        }
+
+        // input fills the control column minus the
+        // inline buttons, same line by construction
+        private static Grid InputWithButtons(
+            FrameworkElement input, params Button[] buttons)
+        {
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition
+                { Width = new GridLength(1, GridUnitType.Star) });
+            foreach (var _ in buttons)
+                grid.ColumnDefinitions.Add(new ColumnDefinition
+                    { Width = GridLength.Auto });
+            input.VerticalAlignment = VerticalAlignment.Center;
+            grid.Children.Add(input);
+            for (var i = 0; i < buttons.Length; i++)
+            {
+                Grid.SetColumn(buttons[i], i + 1);
+                grid.Children.Add(buttons[i]);
+            }
+            return grid;
+        }
+
+        public static (string Text, string Tip) BadgeFor(
+            OptionApply apply) => apply switch
+        {
+            OptionApply.Live => ("live",
+                "applies live, no restart"),
+            OptionApply.DaemonReload => ("reload",
+                "daemon reload: saved to ini, daemon " +
+                "re-reads config now"),
+            _ => ("restart",
+                "saved to ini; restart to apply"),
+        };
+
+        private static string LabelTip(OptionDef def) =>
+            def.Label + "\n[" + def.Section + "] " + def.Key +
+            (def.Default != ""
+                ? "\ndefault: " + def.Default : "") +
+            (def.Help != "" ? "\n" + def.Help : "");
+
+        private static bool IsTruthy(string raw)
+        {
+            var v = (raw ?? "").Trim().ToLowerInvariant();
+            return v == "1" || v == "true" || v == "yes" ||
+                   v == "on";
+        }
+
+        private static string? MatchChoice(
+            OptionDef def, string raw)
+        {
+            foreach (var choice in def.Choices)
+                if (string.Equals(choice, raw.Trim(),
+                        StringComparison.OrdinalIgnoreCase))
+                    return choice;
+            return null;
+        }
+
+        // save(value) persists; value null = clear/unset.
+        // returns a validation error or null. notify, if
+        // given, mirrors row-local complaints (empty
+        // secret) to the host status line.
+        public static SettingRow ForOption(OptionDef def,
+            string raw,
+            Func<string?, Task<string?>> save,
+            Func<string, object?>? find = null,
+            Action<string>? notify = null)
+        {
+            // control is built after the shell exists for
+            // styles, but the shell needs the control:
+            // build with a placeholder, swap in. simpler:
+            // resolve styles through the same lookup here.
+            var lookup = find ?? (key =>
+                Application.Current?.TryFindResource(key));
+            Style? S(string key) => lookup(key) as Style;
+
+            SettingRow row = null!;
+            async Task Save(string? value) =>
+                row.ShowError(await save(value));
+
+            FrameworkElement control;
+            Button? set = null, clear = null;
+            TextBox? input = null;
+            PasswordBox? secret = null;
+            switch (def.Kind)
+            {
+                case OptionKind.Bool:
+                {
+                    var check = new CheckBox
+                    {
+                        Style = S("DarkCheckBox"),
+                        IsChecked = raw == ""
+                            ? IsTruthy(def.Default)
+                            : IsTruthy(raw),
+                        VerticalAlignment =
+                            VerticalAlignment.Center,
+                        HorizontalAlignment =
+                            HorizontalAlignment.Left,
+                    };
+                    check.Checked += async (_, _) =>
+                        await Save("true");
+                    check.Unchecked += async (_, _) =>
+                        await Save("false");
+                    control = check;
+                    break;
+                }
+                case OptionKind.Enum:
+                {
+                    var combo = new ComboBox
+                    {
+                        Style = S("DarkComboBox"),
+                        HorizontalAlignment =
+                            HorizontalAlignment.Stretch,
+                        VerticalAlignment =
+                            VerticalAlignment.Center,
+                    };
+                    foreach (var choice in def.Choices)
+                        combo.Items.Add(choice);
+                    // selection set before the handler is
+                    // attached: building the row never saves
+                    combo.SelectedItem =
+                        MatchChoice(def, raw) ?? def.Default;
+                    combo.SelectionChanged += async (_, _) =>
+                    {
+                        if (combo.SelectedItem is string picked)
+                            await Save(picked);
+                    };
+                    control = combo;
+                    break;
+                }
+                case OptionKind.Secret:
+                {
+                    secret = new PasswordBox
+                    {
+                        Style = S("DarkPasswordBox"),
+                        ToolTip = raw != ""
+                            ? "set (hidden). type to replace."
+                            : "not set. type to set.",
+                    };
+                    var box = secret;
+                    set = new Button
+                    {
+                        Content = raw != "" ? "replace" : "set",
+                    };
+                    clear = new Button { Content = "clear" };
+                    set.Click += async (_, _) =>
+                    {
+                        if (box.Password == "")
+                        {
+                            row.ShowError(
+                                "empty, nothing saved");
+                            notify?.Invoke(def.Label +
+                                ": empty, nothing saved");
+                            return;
+                        }
+                        var error = await save(box.Password);
+                        row.ShowError(error);
+                        if (error == null) box.Clear();
+                    };
+                    secret.KeyDown += async (_, e) =>
+                    {
+                        if (e.Key != Key.Enter) return;
+                        e.Handled = true;
+                        set.RaiseEvent(new RoutedEventArgs(
+                            Button.ClickEvent));
+                    };
+                    clear.Click += async (_, _) =>
+                        await Save(null);
+                    control = InputWithButtons(secret,
+                        set, clear);
+                    break;
+                }
+                default:
+                {
+                    input = new TextBox
+                    {
+                        Style = S("DarkTextBox"),
+                        Text = raw,
+                        ToolTip = def.Default != ""
+                            ? "blank = default (" +
+                              def.Default + ")"
+                            : "blank = unset",
+                    };
+                    var box = input;
+                    set = new Button { Content = "set" };
+                    async Task SaveText() =>
+                        await Save(box.Text.Trim());
+                    input.KeyDown += async (_, e) =>
+                    {
+                        if (e.Key != Key.Enter) return;
+                        e.Handled = true;
+                        await SaveText();
+                    };
+                    set.Click += async (_, _) =>
+                        await SaveText();
+                    control = InputWithButtons(input, set);
+                    break;
+                }
+            }
+
+            var (badgeText, badgeTip) = BadgeFor(def.Apply);
+            row = new SettingRow(def.Label, LabelTip(def),
+                control, badgeText, badgeTip, lookup);
+            // inline buttons get the row's chip styling
+            // (built bare above so the shell could own
+            // resource lookup)
+            foreach (var button in new[] { set, clear })
+            {
+                if (button == null) continue;
+                button.Style = row.StyleOf("ChipButton");
+                button.Padding = new Thickness(6, 3, 6, 3);
+                button.Margin = new Thickness(6, 0, 0, 0);
+                button.VerticalAlignment =
+                    VerticalAlignment.Center;
+            }
+            row.SetButton = set;
+            row.ClearButton = clear;
+            row.InputBox = input;
+            row.SecretBox = secret;
+            return row;
+        }
+
+        // pattern add-new row (policy.* etc): same
+        // one-line grid, badge column reserved empty so
+        // the control column lines up with real rows.
+        // add(name, value) returns an error or null.
+        public static SettingRow PatternAdd(OptionDef def,
+            string prefix,
+            Func<string, string, Task<string?>> add,
+            Func<string, object?>? find = null)
+        {
+            var lookup = find ?? (key =>
+                Application.Current?.TryFindResource(key));
+            Style? S(string key) => lookup(key) as Style;
+
+            var nameBox = new TextBox
+            {
+                Style = S("DarkTextBox"),
+                ToolTip = "name after " + prefix +
+                    " (e.g. hub.lifecycle)",
+            };
+            var valueBox = new TextBox
+            {
+                Style = S("DarkTextBox"),
+                Margin = new Thickness(6, 0, 0, 0),
+                ToolTip = def.Default,
+            };
+            var addButton = new Button { Content = "add" };
+            var control = new Grid();
+            control.ColumnDefinitions.Add(new ColumnDefinition
+                { Width = new GridLength(1, GridUnitType.Star) });
+            control.ColumnDefinitions.Add(new ColumnDefinition
+                { Width = new GridLength(1, GridUnitType.Star) });
+            control.ColumnDefinitions.Add(new ColumnDefinition
+                { Width = GridLength.Auto });
+            nameBox.VerticalAlignment =
+                VerticalAlignment.Center;
+            valueBox.VerticalAlignment =
+                VerticalAlignment.Center;
+            Grid.SetColumn(valueBox, 1);
+            Grid.SetColumn(addButton, 2);
+            control.Children.Add(nameBox);
+            control.Children.Add(valueBox);
+            control.Children.Add(addButton);
+
+            var row = new SettingRow(def.Label + " (add)",
+                def.Label + " (add)\n[" + def.Section +
+                "] " + def.Key +
+                (def.Help != "" ? "\n" + def.Help : ""),
+                control, "", null, lookup);
+            addButton.Style = row.StyleOf("ChipButton");
+            addButton.Padding = new Thickness(6, 3, 6, 3);
+            addButton.Margin = new Thickness(6, 0, 0, 0);
+            addButton.VerticalAlignment =
+                VerticalAlignment.Center;
+            row.SetButton = addButton;
+            row.InputBox = nameBox;
+            addButton.Click += async (_, _) =>
+            {
+                var name = nameBox.Text.Trim();
+                var value = valueBox.Text.Trim();
+                if (name == "" || value == "")
+                {
+                    row.ShowError(
+                        "name and value both needed");
+                    return;
+                }
+                row.ShowError(await add(name, value));
+            };
+            return row;
+        }
+    }
+}

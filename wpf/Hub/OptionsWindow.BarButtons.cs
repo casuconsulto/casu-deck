@@ -41,20 +41,56 @@ namespace LaplayaWpf.Windows
                 var isOn = selected.Any(id =>
                     string.Equals(id, cmd.Id,
                         StringComparison.OrdinalIgnoreCase));
-                var row = new StackPanel
+                // grid, not a horizontal stack: a stack
+                // measures the checkbox at infinite width,
+                // so long "label · id -- title" content
+                // clipped flush at the right border (same
+                // class as the all-settings rows, dec 19).
+                // star column + ellipsis + right padding;
+                // full text in the tooltip.
+                var rowText = BarButtons.Label(cmd) +
+                    "  ·  " + cmd.Id + " -- " + cmd.Title;
+                var row = new Grid
                 {
-                    Orientation = Orientation.Horizontal,
-                    Margin = new Thickness(0, 2, 0, 0),
+                    Margin = new Thickness(0, 2,
+                        SettingRow.RightPadding, 0),
                     Opacity = isOn ? 1.0 : 0.45,
                 };
+                row.ColumnDefinitions.Add(new ColumnDefinition
+                    { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition
+                    { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition
+                    { Width = new GridLength(1,
+                        GridUnitType.Star) });
                 var box = new CheckBox
                 {
-                    Content = BarButtons.Label(cmd) + "  ·  " +
-                        cmd.Id + " -- " + cmd.Title,
+                    ToolTip = rowText,
                     IsChecked = isOn,
                     Style = (Style)FindResource("DarkCheckBox"),
                     VerticalAlignment = VerticalAlignment.Center,
                 };
+                // label beside the box, not checkbox
+                // content: the checkbox template's
+                // horizontal stack measures content at
+                // infinite width, so ellipsis inside it
+                // would never engage. star column here
+                // truncates for real; click toggles.
+                var label = new TextBlock
+                {
+                    Text = rowText,
+                    Style = (Style)FindResource("MutedText"),
+                    FontSize = 12,
+                    TextTrimming =
+                        TextTrimming.CharacterEllipsis,
+                    TextWrapping = TextWrapping.NoWrap,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(7, 0, 0, 0),
+                    ToolTip = rowText,
+                    Cursor = Cursors.Hand,
+                };
+                label.MouseLeftButtonDown += (_, _) =>
+                    box.IsChecked = box.IsChecked != true;
                 var grip = new TextBlock
                 {
                     Text = "⠿",
@@ -87,8 +123,11 @@ namespace LaplayaWpf.Windows
                     BarRowToggled(row, grip, true);
                 box.Unchecked += (_, _) =>
                     BarRowToggled(row, grip, false);
+                Grid.SetColumn(box, 1);
+                Grid.SetColumn(label, 2);
                 row.Children.Add(grip);
                 row.Children.Add(box);
+                row.Children.Add(label);
                 row.Tag = cmd.Id;
                 (isOn ? BarButtonsPanel : DisabledBarButtonsPanel).Children.Add(row);
                 _barRows.Add((cmd.Id, box));
@@ -99,7 +138,7 @@ namespace LaplayaWpf.Windows
             object sender, DragEventArgs e)
         {
             if (!e.Data.GetDataPresent("bar-row")) return;
-            var row = (StackPanel)e.Data.GetData("bar-row");
+            var row = (FrameworkElement)e.Data.GetData("bar-row");
             var y = e.GetPosition(BarButtonsPanel).Y;
             var enabledCount = BarButtonsPanel.Children.Count;
             var target = Math.Max(0, enabledCount - 1);
@@ -127,7 +166,7 @@ namespace LaplayaWpf.Windows
         // into alphabetical disabled section. faded =
         // disabled, full = enabled.
         private void BarRowToggled(
-            StackPanel row, TextBlock grip, bool on)
+            FrameworkElement row, TextBlock grip, bool on)
         {
             row.Opacity = on ? 1.0 : 0.45;
             grip.Visibility = on
@@ -145,8 +184,8 @@ namespace LaplayaWpf.Windows
         private void ResortBarRows()
         {
             var rows = BarButtonsPanel.Children
-                .Cast<StackPanel>().ToList();
-            bool IsOn(StackPanel r) => _barRows
+                .Cast<FrameworkElement>().ToList();
+            bool IsOn(FrameworkElement r) => _barRows
                 .FirstOrDefault(x => x.Id == (string)r.Tag)
                 .Box?.IsChecked == true;
             var ordered = rows.Where(IsOn)
@@ -167,11 +206,13 @@ namespace LaplayaWpf.Windows
                 .Trim().ToLowerInvariant();
             foreach (var panel in new[]
                 { BarButtonsPanel, DisabledBarButtonsPanel })
-                foreach (StackPanel row in panel.Children)
+                foreach (FrameworkElement row in panel.Children)
                 {
-                    var text = string.Join(" ", row.Children
-                        .OfType<CheckBox>()
-                        .Select(b => b.Content?.ToString() ?? ""))
+                    var text = string.Join(" ",
+                        ((row as Panel)?.Children
+                            .OfType<TextBlock>()
+                            .Select(t => t.Text) ??
+                            Enumerable.Empty<string>()))
                         .ToLowerInvariant();
                     row.Visibility = q == "" || text.Contains(q)
                         ? Visibility.Visible
@@ -187,7 +228,7 @@ namespace LaplayaWpf.Windows
                 foreach (UIElement child in
                     BarButtonsPanel.Children)
                 {
-                    if (child is StackPanel row &&
+                    if (child is FrameworkElement row &&
                         row.Tag is string id)
                     {
                         var entry = _barRows.FirstOrDefault(

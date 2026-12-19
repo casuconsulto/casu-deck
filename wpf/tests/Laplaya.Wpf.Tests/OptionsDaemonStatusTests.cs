@@ -340,4 +340,209 @@ namespace Laplaya.Wpf.Tests
             });
         }
         }
+
+    // oz dec 19 2026 screenshot: all-settings rows
+    // wrapped "set" under the input and clipped the
+    // live badge at the right border. rows are one
+    // line now: label star+ellipsis | control 210 |
+    // badge 68, 12px right padding, at the ~470px row
+    // width the nested expanders leave in the 600px
+    // window. (folded into this file: new wpf test
+    // files hit the WpfTestHost unresolved trap.)
+    public sealed class SettingRowTests
+    {
+        private static OptionDef Def(OptionKind kind,
+            OptionApply apply = OptionApply.Live) =>
+            new OptionDef
+            {
+                Section = "pet",
+                Key = "some_key",
+                Label = "a fairly long setting label " +
+                    "that will not fit",
+                Group = "pet",
+                Kind = kind,
+                Default = kind == OptionKind.Bool
+                    ? "true" : "dflt",
+                Apply = apply,
+                Help = "help text",
+                Choices = new[] { "alpha", "beta" },
+            };
+
+        private static (Window Win, StackPanel Host) Host(
+            params SettingRow[] rows)
+        {
+            var host = new StackPanel { Width = 470 };
+            foreach (var row in rows) host.Children.Add(row);
+            var win = new Window
+            {
+                Width = 500,
+                Height = 400,
+                Content = host,
+                ShowInTaskbar = false,
+            };
+            win.Show();
+            win.UpdateLayout();
+            return (win, host);
+        }
+
+        private static double Right(FrameworkElement el,
+            FrameworkElement ancestor) =>
+            el.TransformToAncestor(ancestor)
+                .Transform(new Point(0, 0)).X +
+            el.ActualWidth;
+
+        private static double Top(FrameworkElement el,
+            FrameworkElement ancestor) =>
+            el.TransformToAncestor(ancestor)
+                .Transform(new Point(0, 0)).Y;
+
+        [Fact]
+        public void EveryKindOneLineAt470()
+        {
+            WpfTestHost.Run(() =>
+            {
+                Task<string?> Save(string? v) =>
+                    Task.FromResult<string?>(null);
+                var rows = new[]
+                {
+                    SettingRow.ForOption(
+                        Def(OptionKind.Bool), "true", Save),
+                    SettingRow.ForOption(
+                        Def(OptionKind.Int), "42", Save),
+                    SettingRow.ForOption(
+                        Def(OptionKind.Double), "1.5", Save),
+                    SettingRow.ForOption(
+                        Def(OptionKind.Enum), "beta", Save),
+                    SettingRow.ForOption(
+                        Def(OptionKind.Text), "hello", Save),
+                    SettingRow.ForOption(
+                        Def(OptionKind.Secret), "x", Save),
+                    SettingRow.PatternAdd(
+                        Def(OptionKind.Text), "policy.",
+                        (n, v) => Task.FromResult<string?>(
+                            null)),
+                };
+                var (win, _) = Host(rows);
+                try
+                {
+                    foreach (var row in rows)
+                    {
+                        // one consistent line, no wrap
+                        Assert.True(row.ActualHeight <= 36,
+                            "row height " +
+                            row.ActualHeight);
+                        // badge inside the right padding,
+                        // control left of badge, both
+                        // inside the row
+                        Assert.True(
+                            Right(row.Badge, row) <=
+                                470 - SettingRow
+                                    .RightPadding + 0.5,
+                            "badge right " +
+                            Right(row.Badge, row));
+                        Assert.True(
+                            Right(row.Control, row) <=
+                                470 - SettingRow.BadgeWidth -
+                                SettingRow.RightPadding + 0.5,
+                            "control right " +
+                            Right(row.Control, row));
+                        Assert.Equal(SettingRow.ControlWidth,
+                            row.Control.ActualWidth, 1);
+                        // label is the star column and
+                        // truncates instead of pushing
+                        var grid = (Grid)row.Children[0];
+                        Assert.True(grid.ColumnDefinitions[0]
+                            .Width.IsStar);
+                        Assert.Equal(
+                            TextTrimming.CharacterEllipsis,
+                            row.Label.TextTrimming);
+                        Assert.True(row.Label.ActualWidth <
+                            210, "label shrank: " +
+                            row.Label.ActualWidth);
+                        Assert.Contains("[pet] some_key",
+                            row.Label.ToolTip.ToString());
+                        // set button on the input's line
+                        if (row.SetButton != null &&
+                            row.InputBox != null)
+                            Assert.True(Math.Abs(
+                                Top(row.SetButton, row) -
+                                Top(row.InputBox, row)) < 4,
+                                "set button wrapped");
+                        if (row.SecretBox != null)
+                        {
+                            Assert.True(Math.Abs(
+                                Top(row.SetButton!, row) -
+                                Top(row.SecretBox, row)) < 4);
+                            Assert.True(Math.Abs(
+                                Top(row.ClearButton!, row) -
+                                Top(row.SecretBox, row)) < 4);
+                            Assert.True(
+                                Right(row.ClearButton!,
+                                    row) <=
+                                Right(row.Control, row) + 0.5);
+                        }
+                    }
+                }
+                finally { win.Close(); }
+            });
+        }
+
+        [Fact]
+        public void BadgeShortTextFullTooltip()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var row = SettingRow.ForOption(
+                    Def(OptionKind.Text,
+                        OptionApply.DaemonReload),
+                    "", v => Task.FromResult<string?>(null));
+                Assert.Equal("reload", row.Badge.Text);
+                Assert.Contains("daemon reload",
+                    row.Badge.ToolTip.ToString());
+                Assert.Equal("live", SettingRow.BadgeFor(
+                    OptionApply.Live).Text);
+                Assert.Equal("restart", SettingRow.BadgeFor(
+                    OptionApply.Restart).Text);
+            });
+        }
+
+        [Fact]
+        public void ValidationErrorInlineAndClears()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var row = SettingRow.ForOption(
+                    Def(OptionKind.Int), "1",
+                    v => Task.FromResult<string?>(
+                        v == "bad" ? "not a number" : null));
+                var (win, _) = Host(row);
+                try
+                {
+                    Assert.Equal(Visibility.Collapsed,
+                        row.ErrorText.Visibility);
+                    row.InputBox!.Text = "bad";
+                    row.SetButton!.RaiseEvent(
+                        new RoutedEventArgs(
+                            Button.ClickEvent));
+                    win.Dispatcher.Invoke(() => { },
+                        DispatcherPriority.Background);
+                    win.UpdateLayout();
+                    Assert.Equal(Visibility.Visible,
+                        row.ErrorText.Visibility);
+                    Assert.Contains("not a number",
+                        row.ErrorText.Text);
+                    row.InputBox.Text = "7";
+                    row.SetButton.RaiseEvent(
+                        new RoutedEventArgs(
+                            Button.ClickEvent));
+                    win.Dispatcher.Invoke(() => { },
+                        DispatcherPriority.Background);
+                    win.UpdateLayout();
+                    Assert.Equal(Visibility.Collapsed,
+                        row.ErrorText.Visibility);
+                }
+                finally { win.Close(); }
+            });
+        }
+    }
 }
