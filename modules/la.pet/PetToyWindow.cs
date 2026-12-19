@@ -32,6 +32,9 @@ namespace CasuDeck.LaPet
         public event Action<double, double, double>?
             Thrown;
         public event Action? DragStarted;
+        // right-click toy = same pet menu (oz dec 19);
+        // never starts a grab/throw
+        public event Action? RightClicked;
 
         public PetToyWindow()
         {
@@ -46,6 +49,16 @@ namespace CasuDeck.LaPet
             Focusable = false;
             Content = _canvas;
             MouseLeftButtonDown += OnDown;
+            MouseRightButtonDown += (_, e) =>
+            {
+                var p = e.GetPosition(this);
+                var dx = p.X - Width / 2;
+                var dy = p.Y - Height / 2;
+                if (dx * dx + dy * dy >
+                    Math.Pow(Width * 0.48, 2)) return;
+                e.Handled = true;
+                RightClicked?.Invoke();
+            };
             MouseMove += OnMove;
             MouseLeftButtonUp += OnUp;
         }

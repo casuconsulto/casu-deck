@@ -74,6 +74,12 @@ namespace CasuDeck.LaPet
         {
             _host = host;
             _pet = new PetWindow(host);
+            // right-click menu routes through the same
+            // command actions as palette/keybinds, so
+            // pet.settings destination can move (theme
+            // view later) without menu changes
+            _pet.CommandRouter =
+                action => ExecuteCommand(action);
         }
 
         public void Activate()
@@ -124,10 +130,32 @@ namespace CasuDeck.LaPet
                     _pet.RecallToy();
                     return "la.pet toy recalled";
                 default:
+                    if (action.StartsWith("pet-follow-"))
+                        return SetFollowMode(action
+                            .Substring("pet-follow-".Length));
                     throw new InvalidOperationException(
                         "unknown la.pet action '" + action +
                         "'");
             }
+        }
+
+        private string SetFollowMode(string mode)
+        {
+            var normalized =
+                PetSettings.NormalizeChaseMode(mode);
+            _ = _host!.SetIniValuesAsync(new[]
+            {
+                new ModuleIniWrite
+                {
+                    Section = "pet", Key = "chase_mode",
+                    Value = normalized,
+                },
+            });
+            var settings = _pet!.Settings.Clone();
+            settings.ChaseMode = normalized;
+            _pet.ApplySettings(settings);
+            return "la.pet follow: " +
+                PetContextMenu.FollowLabel(normalized);
         }
 
         private string Toggle()

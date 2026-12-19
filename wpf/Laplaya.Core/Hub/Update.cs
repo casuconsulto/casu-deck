@@ -207,6 +207,61 @@ namespace Laplaya.Core
             return FreshVerdict.Keep;
         }
 
+        // download progress line (oz dec 19 2026: the
+        // downloading notification should track current /
+        // total like the old full-build download did --
+        // per-component artifacts are small, integer mb
+        // read 0/0, so units scale kb/mb with one decimal).
+        // source names the mirror actually serving this
+        // attempt; resumed offset is honest bytes already
+        // on disk, never a fake restart at zero.
+        public static string HumanBytes(long bytes)
+        {
+            if (bytes < 1024) return bytes + " b";
+            if (bytes < 1024 * 1024)
+                return (bytes / 1024.0).ToString("0.#",
+                    System.Globalization.CultureInfo
+                        .InvariantCulture) + " kb";
+            return (bytes / 1048576.0).ToString("0.#",
+                System.Globalization.CultureInfo
+                    .InvariantCulture) + " mb";
+        }
+
+        public static string DownloadSourceLabel(string url)
+        {
+            try
+            {
+                var host = new System.Uri(url).Host;
+                if (host.Contains("github")) return "github";
+                if (host.StartsWith("up.")) return "mirror";
+                return host;
+            }
+            catch { return ""; }
+        }
+
+        public static string DownloadProgress(
+            string what, long done, long expected,
+            int attempt = 1, string source = "",
+            bool resumed = false)
+        {
+            var line = "downloading " + what + "… ";
+            if (expected > 0)
+            {
+                var pct = System.Math.Min(100,
+                    done * 100 / expected);
+                line += pct + "% (" + HumanBytes(done) +
+                    " / " + HumanBytes(expected) + ")";
+            }
+            else line += HumanBytes(done) + " / ?";
+            if (resumed && done > 0)
+                line += " resumed";
+            if (attempt > 1)
+                line += " attempt " + attempt;
+            if (source != "")
+                line += " via " + source;
+            return line;
+        }
+
         public static bool Sha256Matches(string expectedHex, string actualHex) =>
             expectedHex != "" &&
             string.Equals(expectedHex.Trim(), actualHex.Trim(),

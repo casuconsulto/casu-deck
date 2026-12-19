@@ -345,6 +345,40 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void ContextMenuRoutesThroughCommands()
+        {
+            // oz dec 19: right-click pet -> pet options.
+            // every item is a pet command action, settings
+            // included, so destination can move later
+            var menu = PetContextMenu.Build("wander");
+            var actions = menu.Select(m => m.Action)
+                .ToList();
+            Assert.Contains("pet-settings", actions);
+            Assert.Contains("pet-poke", actions);
+            Assert.Contains("pet-toy", actions);
+            Assert.Contains("pet-toggle", actions);
+            var follow = menu.Single(
+                m => m.Label == "follow mode");
+            Assert.Equal(4, follow.Children.Count);
+            Assert.Contains(follow.Children,
+                c => c.Action == "pet-follow-wander" &&
+                     c.Checked);
+            Assert.Equal(1, follow.Children.Count(
+                c => c.Checked));
+            // every leaf action is a known command or a
+            // follow-mode action the module handles
+            var known = PetCommands.All
+                .Select(c => c.Action).ToHashSet();
+            foreach (var item in menu
+                         .SelectMany(m => m.Children
+                             .Append(m))
+                         .Where(m => m.Action != ""))
+                Assert.True(known.Contains(item.Action) ||
+                    item.Action.StartsWith("pet-follow-"),
+                    item.Action);
+        }
+
+        [Fact]
         public void OptionsCoverPetGroup()
         {
             var pet = OptionsRegistry.All

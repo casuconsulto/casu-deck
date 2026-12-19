@@ -12,6 +12,11 @@
        itself is the evergreen one on the machine, with a
        browser fallback when it is missing. -->
   <PropertyGroup>
+    <!-- stamp is the per-artifact version exactly;
+         sdk must not append .<full-source-sha> or the
+         assembly stamp diverges from module.json /
+         version.json (oz dec 19 2026) -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>

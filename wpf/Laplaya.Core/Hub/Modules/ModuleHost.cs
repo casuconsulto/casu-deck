@@ -937,7 +937,8 @@ namespace Laplaya.Core.Hub.Modules
                         "module id '" + module.Id +
                         "' does not match manifest id '" +
                         manifest.Id + "'");
-                if (module.Version != manifest.Version)
+                if (!ComponentVersion.StampsMatch(
+                        module.Version, manifest.Version))
                     throw new InvalidOperationException(
                         "module version '" + module.Version +
                         "' does not match manifest " +

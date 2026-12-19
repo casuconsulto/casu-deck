@@ -18,6 +18,11 @@
        reads the assembly stamp, module.json is generated
        from $(ModuleVersion), host refuses drift. -->
   <PropertyGroup>
+    <!-- stamp is the per-artifact version exactly;
+         sdk must not append .<full-source-sha> or the
+         assembly stamp diverges from module.json /
+         version.json (oz dec 19 2026) -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>

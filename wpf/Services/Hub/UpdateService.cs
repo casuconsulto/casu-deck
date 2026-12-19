@@ -420,17 +420,33 @@ namespace LaplayaWpf.Services
                             FileAccess.Write, FileShare.None);
                         var buf = new byte[81920];
                         int n;
+                        long lastPct = -1;
+                        progress(UpdateMath.DownloadProgress(
+                            info.Describe(), done, expected,
+                            attempt,
+                            UpdateMath.DownloadSourceLabel(
+                                zipUrl), resumed));
                         while ((n = await src.ReadAsync(buf)
                                    .ConfigureAwait(false)) > 0)
                         {
                             await dst.WriteAsync(buf.AsMemory(0, n))
                                 .ConfigureAwait(false);
                             done += n;
-                            if (expected > 0)
-                                progress("downloading… " +
-                                    (done * 100 / expected) + "% (" +
-                                    done / 1048576 + "/" +
-                                    expected / 1048576 + " mb)");
+                            var pct = expected > 0
+                                ? done * 100 / expected : -1;
+                            if (pct != lastPct ||
+                                done == expected)
+                            {
+                                lastPct = pct;
+                                progress(UpdateMath
+                                    .DownloadProgress(
+                                        info.Describe(), done,
+                                        expected, attempt,
+                                        UpdateMath
+                                            .DownloadSourceLabel(
+                                                zipUrl),
+                                        resumed));
+                            }
                         }
                         if (expected <= 0 ||
                             UpdateMath.DownloadComplete(done, expected))
@@ -452,7 +468,11 @@ namespace LaplayaWpf.Services
                         (expected > 0 ? expected.ToString() : "?") +
                         " bytes (" + lastError + "); resuming");
                     progress("download interrupted at " +
-                        done / 1048576 + " mb; resuming…");
+                        UpdateMath.HumanBytes(done) +
+                        (expected > 0
+                            ? " / " +
+                              UpdateMath.HumanBytes(expected)
+                            : "") + "; resuming…");
                     await Task.Delay(1000 * attempt)
                         .ConfigureAwait(false);
                 }
@@ -949,8 +969,10 @@ namespace LaplayaWpf.Services
                     attempt);
                 try
                 {
-                    progress("downloading " + component.Id +
-                        " (" + info.Describe() + ")…");
+                    progress(UpdateMath.DownloadProgress(
+                        component.Id, done, expected, attempt,
+                        UpdateMath.DownloadSourceLabel(url),
+                        done > 0));
                     using var req = new HttpRequestMessage(
                         HttpMethod.Get, url);
                     if (done > 0)
@@ -987,6 +1009,11 @@ namespace LaplayaWpf.Services
                         FileAccess.Write, FileShare.None);
                     var buf = new byte[81920];
                     int n;
+                    long lastPct = -1;
+                    progress(UpdateMath.DownloadProgress(
+                        component.Id, done, expected, attempt,
+                        UpdateMath.DownloadSourceLabel(url),
+                        resumed));
                     while ((n = await src.ReadAsync(buf)
                                .ConfigureAwait(false)) > 0)
                     {
@@ -994,6 +1021,24 @@ namespace LaplayaWpf.Services
                             buf.AsMemory(0, n))
                             .ConfigureAwait(false);
                         done += n;
+                        // live current/total in the
+                        // downloading notification, throttled
+                        // to percent changes (oz dec 19)
+                        var pct = expected > 0
+                            ? done * 100 / expected : -1;
+                        if (pct != lastPct ||
+                            done == expected)
+                        {
+                            lastPct = pct;
+                            progress(UpdateMath
+                                .DownloadProgress(
+                                    component.Id, done,
+                                    expected, attempt,
+                                    UpdateMath
+                                        .DownloadSourceLabel(
+                                            url),
+                                    resumed));
+                        }
                     }
                     if (expected <= 0 ||
                         UpdateMath.DownloadComplete(
@@ -1018,6 +1063,13 @@ namespace LaplayaWpf.Services
                     (expected > 0
                         ? expected.ToString() : "?") +
                     " (" + lastError + "); resuming");
+                progress("download interrupted at " +
+                    UpdateMath.HumanBytes(done) +
+                    (expected > 0
+                        ? " / " +
+                          UpdateMath.HumanBytes(expected)
+                        : "") + " (" + component.Id +
+                    "); resuming…");
                 await Task.Delay(1000 * attempt)
                     .ConfigureAwait(false);
             }

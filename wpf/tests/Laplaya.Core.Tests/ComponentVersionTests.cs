@@ -64,6 +64,50 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void SdkSourceRevisionSuffixMatchesManifest()
+        {
+            // oz dec 19: assembly stamp carried sdk-appended
+            // .<full-sha>, manifest did not; host refused
+            // the new pet and fell back to 1.0.0
+            var full = "204d340" + new string('a', 33);
+            var assembly = "0.3.11+build.11.204d340." + full;
+            var manifest = "0.3.11+build.11.204d340";
+            Assert.Equal(manifest,
+                ComponentVersion.NormalizeStamp(assembly));
+            Assert.True(ComponentVersion.StampsMatch(
+                assembly, manifest));
+            Assert.True(ComponentVersion.StampsMatch(
+                manifest, assembly));
+            // drift still refused
+            Assert.False(ComponentVersion.StampsMatch(
+                "0.3.12+build.12.204d340", manifest));
+            Assert.False(ComponentVersion.StampsMatch(
+                "0.3.11+build.11.fffffff", manifest));
+            Assert.False(ComponentVersion.StampsMatch(
+                "", manifest));
+        }
+
+        [Fact]
+        public void DownloadProgressCurrentTotal()
+        {
+            var line = UpdateMath.DownloadProgress(
+                "module:la.pet", 15141, 30282, attempt: 2,
+                source: "github", resumed: true);
+            Assert.Contains("module:la.pet", line);
+            Assert.Contains("50%", line);
+            Assert.Contains("14.8 kb / 29.6 kb", line);
+            Assert.Contains("resumed", line);
+            Assert.Contains("attempt 2", line);
+            Assert.Contains("via github", line);
+            Assert.Equal("mirror",
+                UpdateMath.DownloadSourceLabel(
+                    "https://up.casuconsulto.click/deck/x.zip"));
+            Assert.Contains("0 b / 29.6 kb",
+                UpdateMath.DownloadProgress(
+                    "module:la.pet", 0, 30282));
+        }
+
+        [Fact]
         public void UnstampedAndDev()
         {
             Assert.Equal(0, ComponentVersion.Parse("dev")

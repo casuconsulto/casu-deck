@@ -164,6 +164,7 @@ namespace CasuDeck.LaPet
             ApplySize();
             _canvas.Pet = this;
             MouseLeftButtonDown += OnMouseDown;
+            MouseRightButtonDown += OnRightMouseDown;
             MouseMove += OnMouseMove;
             MouseLeftButtonUp += OnMouseUp;
             _frame = new DispatcherTimer
@@ -205,6 +206,10 @@ namespace CasuDeck.LaPet
                 _host.GetIniValue("ui", "show_debug"),
                 "true", StringComparison.OrdinalIgnoreCase)
             || _host.GetIniValue("ui", "show_debug") == "1";
+
+        // right-click menu command routing, set by
+        // PetModule to ExecuteCommand (oz dec 19)
+        public System.Action<string>? CommandRouter;
 
         public PetSettings Settings => _settings;
         public BatteryParams Batt => _batt;
@@ -286,6 +291,7 @@ namespace CasuDeck.LaPet
 
         public void HidePet()
         {
+            if (_menu != null) _menu.IsOpen = false;
             _frame.Stop();
             _slow.Stop();
             Hide();
@@ -396,6 +402,72 @@ namespace CasuDeck.LaPet
         {
             Left = _cx - Width / 2;
             Top = _cy - Height / 2;
+        }
+
+        // ---- right-click menu (oz dec 19 2026) ----
+        // body ellipse only, same hit area as poke;
+        // right-click never pokes, never drops a carry.
+        // items route through pet command actions.
+        // menu is a popup, not a deck window: it closes
+        // on any click elsewhere (StaysOpen false) and
+        // on fullscreen hide, so it cannot sit over a
+        // passkey picker; ceremony drop still covers
+        // the pet window itself.
+        private ContextMenu? _menu;
+
+        private bool InBody(Point p)
+        {
+            var dx = p.X - Width / 2;
+            var dy = p.Y - Height / 2;
+            return dx * dx + dy * dy <=
+                Math.Pow(Width * 0.46, 2);
+        }
+
+        private void OnRightMouseDown(object sender,
+            MouseButtonEventArgs e)
+        {
+            if (_dragging || !InBody(e.GetPosition(this)))
+                return;
+            e.Handled = true;
+            ShowContextMenu(this);
+        }
+
+        internal void ShowContextMenu(
+            FrameworkElement target)
+        {
+            _menu?.SetValue(
+                ContextMenu.IsOpenProperty, false);
+            var menu = new ContextMenu
+            {
+                PlacementTarget = target,
+                StaysOpen = false,
+            };
+            foreach (var item in PetContextMenu.Build(
+                         _settings.ChaseMode))
+                menu.Items.Add(MenuItemFor(item));
+            _menu = menu;
+            menu.IsOpen = true;
+        }
+
+        private MenuItem MenuItemFor(PetMenuItem item)
+        {
+            var mi = new MenuItem
+            {
+                Header = item.Label,
+                IsChecked = item.Checked,
+            };
+            if (item.Children.Count > 0)
+            {
+                foreach (var child in item.Children)
+                    mi.Items.Add(MenuItemFor(child));
+            }
+            else
+            {
+                var action = item.Action;
+                mi.Click += (_, _) =>
+                    CommandRouter?.Invoke(action);
+            }
+            return mi;
         }
 
         // ---- input: drag home, click = poke ----
@@ -1666,6 +1738,8 @@ namespace CasuDeck.LaPet
             if (_toyWindow == null)
             {
                 _toyWindow = new PetToyWindow();
+                _toyWindow.RightClicked += () =>
+                    ShowContextMenu(_toyWindow);
                 _toyHandle = _host.RegisterWindow(
                     _toyWindow,
                     new ModuleWindowDescriptor
