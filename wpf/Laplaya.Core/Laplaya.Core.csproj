@@ -12,7 +12,7 @@
          from per-artifact stamps (oz dec 19 2026 entry
          bug): ci passes -p:Version=<artifact stamp> as a
          global property, which otherwise leaks into this
-         shared assembly -- the la.pet publish stamped
+         shared assembly - the la.pet publish stamped
          contracts/core refs 0.3.9 while the shell loaded
          0.1.208, type resolution refused, and GetType
          reported a present PetModule as "not found".
