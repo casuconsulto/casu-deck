@@ -216,9 +216,9 @@ namespace Laplaya.Core.Tests
                 PetForms.CatDensity(0, 0.04, rest));
             // flick: tail tip moves side to side
             Assert.True(PetForms.PoseFor("cat-flick",
-                1.0 / 12).TailFlick > 0.05);
+                5.0 / 12).TailFlick > 0.05);
             Assert.True(PetForms.PoseFor("cat-flick",
-                3.0 / 12).TailFlick < -0.05);
+                7.0 / 12).TailFlick < -0.05);
         }
 
         [Fact]
