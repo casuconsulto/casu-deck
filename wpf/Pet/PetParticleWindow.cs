@@ -1,0 +1,240 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using Laplaya.Core.Pet;
+
+namespace LaplayaWpf.Pet
+{
+    // shared fullscreen glyph-particle window (slice
+    // 2): explode glyphs + jet trail + impact sparkle
+    // draw here, batched in one OnRender, no
+    // per-particle layout. covers the virtual-screen
+    // union (all monitors), transparent, topmost
+    // (same named pet exception as the body; passkey
+    // ceremony drop enumerates Application.Current
+    // .Windows, so a shown particle window is dropped
+    // + restored with every deck window), and
+    // click-through ALWAYS: WS_EX_TRANSPARENT +
+    // WS_EX_NOACTIVATE + IsHitTestVisible=false, so
+    // particles never eat a click. shown only while
+    // particles live; hidden = zero idle cost.
+    public sealed class PetParticleWindow : Window
+    {
+        private readonly PetParticleCanvas _canvas =
+            new();
+
+        public PetParticleWindow()
+        {
+            Title = "la.pet particles";
+            WindowStyle = WindowStyle.None;
+            AllowsTransparency = true;
+            Background = Brushes.Transparent;
+            ResizeMode = ResizeMode.NoResize;
+            Topmost = true;
+            ShowInTaskbar = false;
+            ShowActivated = false;
+            Focusable = false;
+            IsHitTestVisible = false;
+            Content = _canvas;
+            PlaceOverVirtualScreen();
+            SourceInitialized += (_, _) =>
+                ApplyClickThrough();
+        }
+
+        public PetParticleCanvas Canvas => _canvas;
+
+        public void PlaceOverVirtualScreen()
+        {
+            Left = SystemParameters.VirtualScreenLeft;
+            Top = SystemParameters.VirtualScreenTop;
+            Width = SystemParameters.VirtualScreenWidth;
+            Height = SystemParameters.VirtualScreenHeight;
+        }
+
+        // ex-style bits actually on the hwnd (wpf test
+        // pins click-through; 0 before source init)
+        public int ExStyle
+        {
+            get
+            {
+                var hwnd = new WindowInteropHelper(this)
+                    .Handle;
+                return hwnd == IntPtr.Zero ? 0 :
+                    GetWindowLong(hwnd, GwlExStyle);
+            }
+        }
+
+        public const int WsExTransparent = 0x20;
+        public const int WsExNoActivate = 0x08000000;
+        private const int GwlExStyle = -20;
+
+        private void ApplyClickThrough()
+        {
+            var hwnd = new WindowInteropHelper(this)
+                .Handle;
+            if (hwnd == IntPtr.Zero) return;
+            var style = GetWindowLong(hwnd, GwlExStyle);
+            SetWindowLong(hwnd, GwlExStyle, style |
+                WsExTransparent | WsExNoActivate);
+        }
+
+        [DllImport("user32.dll")]
+        private static extern int GetWindowLong(
+            IntPtr hWnd, int nIndex);
+        [DllImport("user32.dll")]
+        private static extern int SetWindowLong(
+            IntPtr hWnd, int nIndex, int dwNewLong);
+    }
+
+    // batched particle renderer. coordinates are
+    // global dips; canvas subtracts the window origin
+    // (virtual-screen left/top, may be negative).
+    // blocks palette = alpha rects, never text (web
+    // perf lesson). brush/text caches quantized.
+    public sealed class PetParticleCanvas :
+        FrameworkElement
+    {
+        public List<ExplodeParticle> Explode = new();
+        public List<EmissionParticle> Trail = new();
+        public List<EmissionParticle> Sparkles = new();
+        public double OriginX, OriginY;
+
+        private static readonly Typeface Face = new(
+            new FontFamily("Consolas"),
+            FontStyles.Normal, FontWeights.Bold,
+            FontStretches.Normal);
+        private readonly Dictionary<int, Brush> _brushes =
+            new();
+        private readonly Dictionary<string, FormattedText>
+            _glyphs = new();
+
+        internal static (byte R, byte G, byte B) Hsl(
+            double h, double s, double l)
+        {
+            h = ((h % 360) + 360) % 360 / 60;
+            var c = (1 - Math.Abs(2 * l - 1)) * s;
+            var x = c * (1 - Math.Abs(h % 2 - 1));
+            var m = l - c / 2;
+            var (r, g, b) = h switch
+            {
+                < 1 => (c, x, 0.0),
+                < 2 => (x, c, 0.0),
+                < 3 => (0.0, c, x),
+                < 4 => (0.0, x, c),
+                < 5 => (x, 0.0, c),
+                _ => (c, 0.0, x),
+            };
+            return ((byte)((r + m) * 255),
+                (byte)((g + m) * 255),
+                (byte)((b + m) * 255));
+        }
+
+        internal Brush BrushFor(double hue, double sat,
+            double light, double alpha)
+        {
+            var key = ((int)(hue / 6) % 60) * 100000 +
+                (int)(sat * 20) * 1000 +
+                (int)(light * 20) * 10 +
+                (int)(PetMath.Clamp01(alpha) * 9);
+            if (_brushes.TryGetValue(key, out var hit))
+                return hit;
+            var (r, g, b) = Hsl(hue, sat, light);
+            var brush = new SolidColorBrush(
+                Color.FromArgb(
+                    (byte)(PetMath.Clamp01(alpha) * 255),
+                    r, g, b));
+            brush.Freeze();
+            if (_brushes.Count > 512) _brushes.Clear();
+            _brushes[key] = brush;
+            return brush;
+        }
+
+        internal FormattedText Glyph(string ch, double px,
+            Brush brush)
+        {
+            px = Math.Max(6, Math.Round(px));
+            var key = ch + "|" + px + "|" +
+                brush.GetHashCode().ToString(
+                    CultureInfo.InvariantCulture);
+            if (_glyphs.TryGetValue(key, out var hit))
+                return hit;
+            var text = new FormattedText(ch,
+                CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight, Face, px,
+                brush, 1.0);
+            if (_glyphs.Count > 1024) _glyphs.Clear();
+            _glyphs[key] = text;
+            return text;
+        }
+
+        private void DrawGlyph(DrawingContext dc,
+            string ch, double x, double y, double rot,
+            double fontPx, bool block, Brush brush,
+            double alpha)
+        {
+            var lx = x - OriginX;
+            var ly = y - OriginY;
+            if (rot != 0)
+            {
+                dc.PushTransform(new RotateTransform(
+                    rot * 180 / Math.PI, lx, ly));
+            }
+            if (block && ch.Length == 1 &&
+                PetPalettes.BlockDensity(ch[0]) is
+                    { } density)
+            {
+                var a = new SolidColorBrush(
+                    Color.FromArgb(
+                        (byte)(PetMath.Clamp01(
+                            alpha * density) * 255),
+                        ((SolidColorBrush)brush).Color.R,
+                        ((SolidColorBrush)brush).Color.G,
+                        ((SolidColorBrush)brush).Color.B));
+                var w = fontPx * 0.94;
+                dc.DrawRectangle(a, null, new Rect(
+                    lx - w / 2, ly - w / 2, w, w));
+            }
+            else
+            {
+                var text = Glyph(ch, fontPx, brush);
+                dc.DrawText(text, new Point(
+                    lx - text.Width / 2,
+                    ly - text.Height / 2));
+            }
+            if (rot != 0) dc.Pop();
+        }
+
+        protected override void OnRender(
+            DrawingContext dc)
+        {
+            base.OnRender(dc);
+            foreach (var p in Trail)
+            {
+                var alpha = Math.Min(0.95, p.Life * 1.5);
+                DrawGlyph(dc, p.Ch, p.X, p.Y, p.Rot,
+                    p.FontPx, p.Block,
+                    BrushFor(p.Hue, p.Sat, p.Light,
+                        alpha), alpha);
+            }
+            foreach (var p in Sparkles)
+            {
+                var alpha = Math.Min(1, p.Life * 2.5);
+                DrawGlyph(dc, p.Ch, p.X, p.Y, p.Rot,
+                    p.FontPx, false,
+                    BrushFor(p.Hue, p.Sat, p.Light,
+                        alpha), alpha);
+            }
+            // explode last (he is the foreground); alpha
+            // is the frame glyph's own, never faded
+            foreach (var p in Explode)
+                DrawGlyph(dc, p.Ch, p.X, p.Y, p.Rot,
+                    p.FontPx, p.Block,
+                    BrushFor(p.Hue, p.Sat, p.Light,
+                        p.Alpha), p.Alpha);
+        }
+    }
+}

@@ -337,6 +337,7 @@ namespace LaplayaWpf
                 case "cast-remote": ShowCast("remote"); break;
                 case "pet-toggle": TogglePet(); break;
                 case "pet-poke": PokePet(); break;
+                case "pet-toy": RecallPetToy(); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
                 case "toggle": ToggleBar(); break;
                 default:
@@ -745,6 +746,7 @@ namespace LaplayaWpf
                 case "pet-toggle": TogglePet(); break;
                 case "pet-settings": ShowOptions(focusPet: true); break;
                 case "pet-poke": PokePet(); break;
+                case "pet-toy": RecallPetToy(); break;
                 case "kill": await KillPlayerAsync(); break;
             }
         }

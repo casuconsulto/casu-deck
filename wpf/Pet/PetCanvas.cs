@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using Laplaya.Core.Pet;
@@ -28,6 +29,16 @@ namespace LaplayaWpf.Pet
         private readonly Dictionary<string, FormattedText>
             _glyphs = new();
         private double _glyphFontPx = -1;
+
+        // actual last rendered frame glyphs (slice 2
+        // explode bursts THESE, oz dec 18): captured
+        // during the main cloud pass, offsets from pet
+        // centre including act transform.
+        private List<PetFrameGlyph> _frameGlyphs = new();
+        private double _snapOx, _snapOy, _snapScale = 1,
+            _snapRotDeg;
+        public IReadOnlyList<PetFrameGlyph> FrameGlyphs =>
+            _frameGlyphs;
 
         private Brush BrushFor(double hue, double sat,
             double light, double alpha)
@@ -102,82 +113,20 @@ namespace LaplayaWpf.Pet
             var cx = ActualWidth / 2;
             var cy = ActualHeight / 2;
             var time = Pet.Time;
-            var act = Pet.Act;
-            var progress = Pet.ActProgress;
-            var env = act == null ? 0 :
-                Math.Sin(Math.PI * progress);
-
-            // near-invisible body ellipse: hit area for
-            // poke/drag; corners stay click-through
-            dc.DrawEllipse(
-                new SolidColorBrush(
-                    Color.FromArgb(1, 0, 0, 0)), null,
-                new Point(cx, cy), size * 0.46,
-                size * 0.46);
-
-            var offsetY = 0.0;
-            var offsetX = 0.0;
-            var scale = 1.0;
-            var rotate = 0.0;
-            var amp = Pet.PokeAmp / 30;
-            var droop = batt.Droop;
-            var ghostAlpha = 0.0;
-            if (act != null)
-            {
-                switch (act.Kind)
-                {
-                    case "hop":
-                        offsetY = -Math.Sin(
-                            Math.PI * progress) *
-                            size * 0.16;
-                        break;
-                    case "wave":
-                        offsetX = Math.Sin(
-                            progress * Math.PI * 4) *
-                            size * 0.05 * env;
-                        break;
-                    case "spin":
-                        rotate = env * 360;
-                        break;
-                    case "nap":
-                    case "yawn":
-                        droop = Math.Max(droop, env);
-                        break;
-                    case "hiccup":
-                        if (progress is > 0.45 and < 0.6)
-                            offsetY = -size * 0.07;
-                        break;
-                    case "scatter":
-                        amp = Math.Max(amp, env);
-                        break;
-                    case "echo":
-                        ghostAlpha = 0.35 * env;
-                        break;
-                    case "melt":
-                        offsetY = env * size * 0.08;
-                        scale = 1 + env * 0.12;
-                        break;
-                    case "shrink":
-                        scale = 1 - 0.72 * env;
-                        break;
-                    case "loop":
-                        offsetX = Math.Cos(
-                            progress * Math.PI * 2) *
-                            size * 0.3;
-                        offsetY = Math.Sin(
-                            progress * Math.PI * 2) *
-                            size * 0.22;
-                        break;
-                    case "dive":
-                        offsetY = Math.Sin(
-                            Math.PI * progress) *
-                            size * 0.5;
-                        break;
-                    case "flinch":
-                        amp = Math.Max(amp, env * 0.8);
-                        break;
-                }
-            }
+            var acts = Pet.Acts;
+            var nowMs = DateTimeOffset.UtcNow
+                .ToUnixTimeMilliseconds();
+            // stacked acts compose (oz dec 19): offsets
+            // sum, rotation sums, scale multiplies
+            var xf = PetActCompose.Compose(acts, nowMs,
+                size, Pet.PokeAmp / 30, batt.Droop);
+            var offsetX = xf.OffsetX;
+            var offsetY = xf.OffsetY;
+            var scale = xf.Scale;
+            var rotate = xf.RotateDeg;
+            var amp = xf.Amp;
+            var droop = xf.Droop;
+            var ghostAlpha = xf.GhostAlpha;
             // battery hop + pace sway + droop sink
             if (batt.Hop > 0)
                 offsetY -= Math.Abs(Math.Sin(time / 18)) *
@@ -185,6 +134,9 @@ namespace LaplayaWpf.Pet
             offsetX += Math.Sin(time / 22) * batt.Pace *
                 size * 0.04;
             offsetY += droop * size * 0.05;
+            _snapOx = offsetX; _snapOy = offsetY;
+            _snapScale = scale; _snapRotDeg = rotate;
+            _frameGlyphs = new List<PetFrameGlyph>();
 
             dc.PushTransform(new TranslateTransform(
                 cx + offsetX, cy + offsetY));
@@ -194,40 +146,56 @@ namespace LaplayaWpf.Pet
             dc.PushTransform(new ScaleTransform(
                 scale, scale));
             DrawCloud(dc, settings, batt, size, time,
-                amp, droop, act, env, alpha: 1);
+                amp, droop, acts, nowMs, alpha: 1);
             if (ghostAlpha > 0)
             {
                 dc.PushTransform(new TranslateTransform(
                     size * 0.14, -size * 0.05));
                 DrawCloud(dc, settings, batt, size, time,
-                    amp, droop, act, env, ghostAlpha);
+                    amp, droop, acts, nowMs, ghostAlpha);
                 dc.Pop();
             }
             dc.Pop();
             if (rotate != 0) dc.Pop();
             dc.Pop();
 
-            // act overlays outside the cloud transform
-            if (act?.Kind == "sparkle")
-                DrawSparkles(dc, size, time, env,
-                    count: 22);
-            else if (batt.Sparkle > 0.15)
+            // act overlays layer per stacked act
+            var anySparkle = false;
+            foreach (var inst in acts)
+            {
+                var env = inst.Envelope(nowMs);
+                var progress = inst.Progress(nowMs);
+                switch (inst.Behavior.Kind)
+                {
+                    case "sparkle":
+                        anySparkle = true;
+                        DrawSparkles(dc, size, time, env,
+                            count: 22);
+                        break;
+                    case "constellation":
+                        DrawConstellation(dc, size, env);
+                        break;
+                    case "rain":
+                        DrawRain(dc, settings, size,
+                            progress);
+                        break;
+                    case "nap":
+                        DrawNapZ(dc, size, progress);
+                        break;
+                }
+            }
+            if (!anySparkle && batt.Sparkle > 0.15)
                 DrawSparkles(dc, size, time,
                     batt.Sparkle, count: 10);
-            if (act?.Kind == "constellation")
-                DrawConstellation(dc, size, env);
-            if (act?.Kind == "rain")
-                DrawRain(dc, settings, size, progress);
-            if (act?.Kind == "nap")
-                DrawNapZ(dc, size, progress);
             DrawScars(dc, settings, size, time);
         }
 
         private void DrawCloud(DrawingContext dc,
             PetSettings settings, BatteryParams batt,
             double size, double time, double amp,
-            double droop, PetBehavior? act, double env,
-            double alpha)
+            double droop,
+            IReadOnlyList<PetActInstance> acts,
+            long nowMs, double alpha)
         {
             var ramp = PetPalettes.Ramp(settings);
             var blocks = settings.GlyphPalette is
@@ -242,15 +210,24 @@ namespace LaplayaWpf.Pet
                 Math.Max(0.2, batt.Blink);
             var blink = (time % blinkPeriod) <
                 blinkPeriod * 0.04 ||
-                act?.Kind is "nap";
+                acts.Any(a =>
+                    a.Behavior.Kind == "nap");
             var eyeL = (-0.085 + gazeX * 0.03,
                 -0.04 + gazeY * 0.03);
             var eyeR = (0.075 + gazeX * 0.03,
                 -0.04 + gazeY * 0.03);
-            var shape = act?.Kind == "shape"
-                ? act.Shape : null;
-            var glyphAct = act?.Kind == "glyph"
-                ? act.Glyph : null;
+            // last shape/glyph act in the stack wins
+            // the morph; transforms still compose
+            var shapeInst = acts.LastOrDefault(a =>
+                a.Behavior.Kind == "shape");
+            var shape = shapeInst?.Behavior.Shape;
+            var env = shapeInst?.Envelope(nowMs) ?? 0;
+            var glyphInst = acts.LastOrDefault(a =>
+                a.Behavior.Kind == "glyph");
+            var glyphAct = glyphInst?.Behavior.Glyph;
+            if (glyphInst != null)
+                env = Math.Max(env,
+                    glyphInst.Envelope(nowMs));
 
             for (var row = 0; row < cols; row++)
             {
@@ -349,6 +326,26 @@ namespace LaplayaWpf.Pet
             var light = PetMath.Clamp(
                 0.62 * batt.Brightness, 0.15, 0.85);
             var brush = BrushFor(hue, sat, light, alpha);
+            if (alpha >= 0.999)
+            {
+                // frame snapshot for explode: apply the
+                // same act transform the cloud is under
+                var rad = _snapRotDeg * Math.PI / 180;
+                var sx = x * _snapScale;
+                var sy = y * _snapScale;
+                _frameGlyphs.Add(new PetFrameGlyph
+                {
+                    Ch = ch,
+                    Dx = _snapOx + sx * Math.Cos(rad) -
+                        sy * Math.Sin(rad),
+                    Dy = _snapOy + sx * Math.Sin(rad) +
+                        sy * Math.Cos(rad),
+                    Hue = hue, Sat = sat, Light = light,
+                    Alpha = 1,
+                    FontPx = fontPx * _snapScale,
+                    Block = blocks,
+                });
+            }
             if (blocks && ch.Length == 1 &&
                 PetPalettes.BlockDensity(ch[0]) is
                     { } density)

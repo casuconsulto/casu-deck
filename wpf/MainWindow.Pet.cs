@@ -51,7 +51,22 @@ namespace LaplayaWpf
             }
             var pet = EnsurePet();
             if (!pet.IsVisible) pet.ShowPet();
-            pet.Poke();
+            // explicit manual trigger: editor 0
+            // does not disable pet.poke
+            pet.Poke(manual: true);
+        }
+
+        public void RecallPetToy()
+        {
+            if (!_services.Config.Pet.Enabled)
+            {
+                TogglePet();
+                return;
+            }
+            var pet = EnsurePet();
+            if (!pet.IsVisible) pet.ShowPet();
+            pet.RecallToy();
+            ShowInfo("la.pet toy recalled");
         }
 
         // live-apply from RefreshFromConfig: options

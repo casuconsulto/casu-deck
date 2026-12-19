@@ -15,7 +15,7 @@ using LaplayaWpf.Services;
 
 namespace LaplayaWpf.Pet
 {
-    // la.pet slice 1 (docs/la-pet.md): desktop tacitus
+    // la.pet slices 1-2 (docs/la-pet.md): desktop tacitus
     // pet overlay. transparent, topmost (explicit oz
     // exception dec 19 2026; passkey ceremony drop
     // enumerates Application.Current.Windows so this
@@ -26,8 +26,12 @@ namespace LaplayaWpf.Pet
     // poke / click ladder. glyph cloud + eye holes +
     // gaze, battery behaviour, follow modes
     // off/sometimes/wander/follow, idle acts, sampled
-    // acts from the 38-entry registry. explode + jet
-    // trail renderers are slice 2 (core math ported).
+    // acts from the 38-entry registry, stacked/
+    // composing (oz dec 19). slice 2: explode actual-
+    // frame-glyph renderer + jet trail + window-rect
+    // panes in the shared click-through particle
+    // window, stray-glyph toy (drag/throw/chase),
+    // idle pool ungated by clicks (oz ruling).
     public sealed class PetWindow : Window
     {
         private static readonly HttpClient Http =
@@ -56,8 +60,32 @@ namespace LaplayaWpf.Pet
         private DateTime _lastChase = DateTime.MinValue;
         private bool _floating;
 
-        private PetBehavior? _act;
-        private DateTime _actStart;
+        private readonly PetActStack _stack = new();
+        // slice 2 overlays + particle state
+        private PetParticleWindow? _particles;
+        private PetToyWindow? _toyWindow;
+        private readonly PetToy _toy = new();
+        private bool _toyPlaced;
+        private bool _toyChasing;
+        private DateTime _toyChaseUntil =
+            DateTime.MinValue;
+        private readonly List<EmissionParticle> _trail =
+            new();
+        private readonly List<EmissionParticle>
+            _sparkles = new();
+        private double _emissionAcc;
+        private List<PhysicsRect> _panes = new();
+        private DateTime _panesAt = DateTime.MinValue;
+        // explode state: elapsed accumulates in Frame
+        // so fullscreen-hide pauses instead of expiring
+        private List<ExplodeParticle>? _explode;
+        private double _explodeElapsed;
+        private double _explodeDurSec;
+        private double _explodeDestX, _explodeDestY;
+        private bool _explodeFinalPainted;
+        private bool _explodeReturnHome;
+        private DateTime _lastDebugLog =
+            DateTime.MinValue;
         private readonly Dictionary<string, long> _lastRun =
             new();
         private string _lastActId = "";
@@ -112,16 +140,19 @@ namespace LaplayaWpf.Pet
         public double Time => _time;
         public double PokeAmp => _pokeAmp;
         public (double X, double Y) Gaze => (_gazeX, _gazeY);
-        public PetBehavior? Act => _act;
-        public double ActProgress => _act == null ? 0 :
-            Math.Min(1, (DateTime.UtcNow - _actStart)
-                .TotalMilliseconds / _act.DurMs);
+        public IReadOnlyList<PetActInstance> Acts =>
+            _stack.Acts;
+        public bool Exploding => _explode != null;
+        public PetToy Toy => _toy;
+        public int TrailCount => _trail.Count;
         public bool Floating => _floating;
 
         public void ApplySettings(PetSettings settings)
         {
             var wasEnabled = _settings.Enabled;
             _settings = settings.Clone();
+            _stack.Cap = _settings.ActStackCap;
+            _toy.Radius = _settings.ToySizePx / 2;
             ApplySize();
             if (!_settings.Enabled)
             {
@@ -129,6 +160,7 @@ namespace LaplayaWpf.Pet
                 return;
             }
             if (!wasEnabled && !IsVisible) ShowPet();
+            SyncToyWindow();
             _canvas.InvalidateVisual();
         }
 
@@ -145,6 +177,7 @@ namespace LaplayaWpf.Pet
         {
             if (!_placed) PlaceHome();
             Show();
+            SyncToyWindow();
             _frame.Start();
             _slow.Start();
             _ = FetchBatteryAsync(force: true);
@@ -156,6 +189,8 @@ namespace LaplayaWpf.Pet
             _frame.Stop();
             _slow.Stop();
             Hide();
+            _toyWindow?.Hide();
+            _particles?.Hide();
         }
 
         private Rect WorkArea()
@@ -274,9 +309,16 @@ namespace LaplayaWpf.Pet
             });
         }
 
-        public void Poke()
+        // manual=true is the explicit palette/keybind
+        // pet.poke trigger: the one path the action
+        // editor's 0 does not disable (web manual api
+        // parity). body clicks are not manual.
+        public void Poke(bool manual = false)
         {
+            if (Exploding) return; // he is glyphs now
             _lastInteract = DateTime.UtcNow;
+            // flinch impulse layers over any stack,
+            // never cancels a running act (oz dec 19)
             _pokeAmp = 30;
             _settings.Clicks++;
             var now = DateTime.UtcNow;
@@ -287,19 +329,28 @@ namespace LaplayaWpf.Pet
             if (_recentPokes.Count >= 5)
             {
                 _recentPokes.Clear();
-                // five quick pokes: scatter at home;
-                // floating explode is slice 2, sample
-                // outclick set until then
+                if (_floating &&
+                    !_settings.ReducedMotion)
+                {
+                    // five quick pokes floating =
+                    // explode-teleport guaranteed (web),
+                    // unless editor-zeroed (manual wins)
+                    StartAct(PetBehaviors.ById(
+                        "explode-teleport"), manual);
+                    return;
+                }
                 if (!_floating)
                 {
-                    StartAct(PetBehaviors.ById("scatter"));
+                    StartAct(PetBehaviors.ById(
+                        "scatter"), manual);
                     return;
                 }
             }
             var act = Sample(_floating
                 ? "outclick" : "click");
-            if (act != null) StartAct(act);
-            else StartAct(PetBehaviors.ById("flinch"));
+            if (act != null) StartAct(act, manual);
+            else StartAct(PetBehaviors.ById("flinch"),
+                manual);
             MaybeChaseBurst();
             _canvas.InvalidateVisual();
         }
@@ -318,26 +369,41 @@ namespace LaplayaWpf.Pet
         }
 
         private PetBehavior? Sample(string trigger,
-            string[]? alsoInclude = null)
+            string[]? alsoInclude = null,
+            string[]? extraDisabled = null)
         {
             var disabled = PetBehaviors
                 .DisabledBehaviors(_settings);
-            // explode renderers land slice 2; never
-            // sample an act the shell cannot show
-            disabled.Add("explode-teleport");
-            disabled.Add("explode-idle");
             disabled.Add("scroll-follow");
-            var weights =
-                new Dictionary<string, double>(
-                    _settings.ActionWeights);
-            // chase cooldown setting overrides registry
-            // zoom-chase cooldown (web parity): emulate
-            // via lastRun gate below in MaybeChaseBurst
+            if (_settings.ReducedMotion)
+            {
+                // reduced motion = no explode, no trail,
+                // no throw motion (web still frame)
+                disabled.Add("explode-teleport");
+                disabled.Add("explode-idle");
+            }
+            // stacked acts: sample something not already
+            // running so clicks add variety, not dupes
+            foreach (var inst in _stack.Acts)
+                disabled.Add(inst.Behavior.Id);
+            if (extraDisabled != null)
+                disabled.AddRange(extraDisabled);
+            // oz dec 19 ruling: idle/wander/autonomous
+            // pools ignore minClicks entirely; the
+            // click ladder gates click-triggered acts.
+            var autonomous = trigger == "idle" ||
+                alsoInclude != null;
             return PetBehaviors.Sample(
                 new PetSampleContext
                 {
                     Trigger = trigger,
                     Clicks = _settings.Clicks,
+                    // desktop scope = "hub" (tacitus
+                    // call, spec-labeled): makes
+                    // hub-toy-showoff eligible now the
+                    // toy exists; it is the only hub-
+                    // scoped entry in the registry
+                    Page = "hub",
                     OutOfCage = _floating,
                     Batt = _batt,
                     LastRun = _lastRun,
@@ -345,17 +411,38 @@ namespace LaplayaWpf.Pet
                         .ToUnixTimeMilliseconds(),
                     Exclude = _lastActId,
                     Disabled = disabled,
-                    Weights = weights,
+                    Weights = new Dictionary<string,
+                        double>(_settings.ActionWeights),
                     AlsoInclude = alsoInclude ??
                         Array.Empty<string>(),
+                    IgnoreMinClicks = autonomous,
                 }, _rng.NextDouble);
         }
 
-        private void StartAct(PetBehavior? act)
+        private void StartAct(PetBehavior? act,
+            bool manual = false)
         {
             if (act == null) return;
-            _act = act;
-            _actStart = DateTime.UtcNow;
+            // editor zero disables everywhere except
+            // explicit manual trigger (web startAct)
+            if (!manual && _settings.ActionWeights
+                    .TryGetValue(act.Id, out var w) &&
+                w == 0) return;
+            if (act.Kind == "explode")
+            {
+                if (_settings.ReducedMotion ||
+                    Exploding) return;
+                StartExplode(act);
+                return;
+            }
+            var dur = act.DurMs;
+            if (act.Kind is "chase" or "comet")
+                dur = (int)(act.DurMs * 100 /
+                    Math.Max(25, _settings.ChaseSpeed));
+            var inst = _stack.Add(act,
+                DateTimeOffset.UtcNow
+                    .ToUnixTimeMilliseconds(), dur);
+            if (inst == null) return; // exclusive owns
             _lastActId = act.Id;
             _lastRun[act.Id] = DateTimeOffset.UtcNow
                 .ToUnixTimeMilliseconds();
@@ -365,11 +452,150 @@ namespace LaplayaWpf.Pet
                     _settings.Scars + 1);
                 PersistClicks();
             }
-            if (act.Kind == "chase" || act.Kind == "comet")
+            if (act.Kind is "chase" or "comet")
                 BeginChase(TimeSpan.FromMilliseconds(
-                    act.DurMs * 100 /
-                    Math.Max(25, _settings.ChaseSpeed)));
+                    dur));
+            if (act.Kind == "toy") FlingToyFromAct();
+            DebugLog("act " + act.Id + " stack=" +
+                _stack.Count);
             _canvas.InvalidateVisual();
+        }
+
+        // ---- explode (slice 2) ----
+
+        private PetParticleWindow EnsureParticles()
+        {
+            if (_particles == null)
+            {
+                _particles = new PetParticleWindow();
+                _particles.Closed +=
+                    (_, _) => _particles = null;
+            }
+            _particles.PlaceOverVirtualScreen();
+            _particles.Canvas.OriginX = _particles.Left;
+            _particles.Canvas.OriginY = _particles.Top;
+            return _particles;
+        }
+
+        private void StartExplode(PetBehavior act)
+        {
+            var wa = WorkArea();
+            var view = new PetRect(wa.Left, wa.Top,
+                wa.Width, wa.Height);
+            var glyphs = _canvas.FrameGlyphs;
+            if (glyphs.Count == 0)
+            {
+                // never rendered yet: force a frame so
+                // the burst is still his actual glyphs
+                _canvas.InvalidateVisual();
+                UpdateLayout();
+                glyphs = _canvas.FrameGlyphs;
+            }
+            if (glyphs.Count == 0) return;
+            var (destX, destY) = PetExplode.Destination(
+                _cx, _cy, view, Width, _rng.NextDouble);
+            _explodeDestX = destX;
+            _explodeDestY = destY;
+            _explode = PetExplode.Plan(_cx, _cy,
+                destX, destY, view, glyphs,
+                _rng.NextDouble);
+            _explodeElapsed = 0;
+            _explodeDurSec = act.DurMs / 1000.0;
+            _explodeFinalPainted = false;
+            // idle explode from home: reassemble
+            // elsewhere, hover, then float back (web);
+            // wander/follow stay out
+            _explodeReturnHome = !_floating &&
+                _settings.ChaseMode is "off" or
+                    "sometimes";
+            _stack.Clear();
+            _stack.Add(act, DateTimeOffset.UtcNow
+                .ToUnixTimeMilliseconds());
+            _lastActId = act.Id;
+            _lastRun[act.Id] = DateTimeOffset.UtcNow
+                .ToUnixTimeMilliseconds();
+            _floating = true;
+            ApplySize();
+            _vx = _vy = 0;
+            // no fade seam: particle window shows the
+            // exact frame glyphs at their drawn spots
+            // first, body hides in the same tick
+            var win = EnsureParticles();
+            win.Canvas.Explode = _explode;
+            win.Show();
+            win.Canvas.InvalidateVisual();
+            _canvas.Visibility = Visibility.Hidden;
+            IsHitTestVisible = false;
+            DebugLog("explode " + act.Id + " glyphs=" +
+                _explode.Count);
+        }
+
+        private void StepExplode(double dtSec)
+        {
+            if (_explode == null) return;
+            _explodeElapsed += dtSec;
+            var wa = WorkArea();
+            var view = new PetRect(wa.Left, wa.Top,
+                wa.Width, wa.Height);
+            if (_explodeElapsed >= _explodeDurSec)
+            {
+                if (!_explodeFinalPainted)
+                {
+                    // one real frame of fully reassembled
+                    // glyphs before the body returns
+                    foreach (var p in _explode)
+                    {
+                        p.Landed = true;
+                        p.X = p.SlotX; p.Y = p.SlotY;
+                        p.Rot = 0;
+                    }
+                    _explodeFinalPainted = true;
+                    _particles?.Canvas.InvalidateVisual();
+                    return;
+                }
+                FinishExplode();
+                return;
+            }
+            var steps = Math.Max(1,
+                (int)Math.Ceiling(dtSec / 0.008));
+            for (var i = 0; i < steps; i++)
+                foreach (var p in _explode)
+                    PetExplode.Step(p, _explodeElapsed,
+                        dtSec / steps, view);
+            _particles?.Canvas.InvalidateVisual();
+        }
+
+        private void FinishExplode()
+        {
+            // body restored exactly where the glyphs
+            // reassembled, same tick the particle canvas
+            // clears: no fade, no jump (oz dec 18)
+            _cx = _explodeDestX;
+            _cy = _explodeDestY;
+            _vx = _vy = 0;
+            SyncWindowPos();
+            _explode = null;
+            if (_particles != null)
+            {
+                _particles.Canvas.Explode =
+                    new List<ExplodeParticle>();
+                if (_trail.Count == 0 &&
+                    _sparkles.Count == 0)
+                    _particles.Hide();
+            }
+            _canvas.Visibility = Visibility.Visible;
+            IsHitTestVisible = true;
+            _stack.Remove("explode-teleport");
+            _stack.Remove("explode-idle");
+            if (_explodeReturnHome)
+                _chaseUntil = DateTime.UtcNow +
+                    TimeSpan.FromMilliseconds(900);
+            else if (_settings.ChaseMode == "sometimes")
+                _chaseUntil = DateTime.UtcNow +
+                    TimeSpan.FromMilliseconds(2500);
+            _explodeReturnHome = false;
+            _canvas.InvalidateVisual();
+            DebugLog("explode done, reassembled");
         }
 
         // ---- follow / wander ----
@@ -414,36 +640,51 @@ namespace LaplayaWpf.Pet
             if (_hiddenForFullscreen) return;
             var dtFrames = PetMath.Clamp(dtMs / 16.7,
                 0.25, 3);
-            _time += dtFrames * _batt.Speed;
+            var dtSec = Math.Min(0.05, dtMs / 1000);
+            if (!Exploding)
+                _time += dtFrames * _batt.Speed;
             if (_pokeAmp > 0)
                 _pokeAmp = Math.Max(0,
                     _pokeAmp - dtFrames * 1.4);
+            _stack.Prune(DateTimeOffset.UtcNow
+                .ToUnixTimeMilliseconds());
 
-            // gaze: cursor, smoothed (toy is slice 2)
+            // gaze priority (web oz dec 17): toy while
+            // it moves, cursor otherwise
             var (mx, my) = CursorDips();
-            var gdx = mx - _cx;
-            var gdy = my - _cy;
+            var gazeTargetX = mx;
+            var gazeTargetY = my;
+            if (_toy.Visible && _toy.Moving)
+            {
+                gazeTargetX = _toy.X;
+                gazeTargetY = _toy.Y;
+            }
+            var gdx = gazeTargetX - _cx;
+            var gdy = gazeTargetY - _cy;
             var glen = Math.Max(1,
                 Math.Sqrt(gdx * gdx + gdy * gdy));
             var gx = PetMath.Clamp(gdx / glen, -1, 1);
             var gy = PetMath.Clamp(gdy / glen, -1, 1);
             _gazeX += (gx - _gazeX) * 0.12;
             _gazeY += (gy - _gazeY) * 0.12;
-            if (Math.Abs(gdx) + Math.Abs(gdy) > 2 &&
+            if (Math.Abs(mx - _cx) > 2 &&
                 _lastCursorX != mx)
-            {
                 _lastCursorX = mx;
-                // cursor motion alone does not reset
-                // idle on desktop (web mousemove does;
-                // global cursor moves constantly here)
+            // cursor motion alone does not reset idle
+            // on desktop (global cursor moves constantly)
+
+            if (Exploding)
+            {
+                StepExplode(dtSec);
             }
-
-            if (_act != null && ActProgress >= 1)
-                _act = null;
-
-            if (!_settings.ReducedMotion && !_dragging)
+            else if (!_settings.ReducedMotion &&
+                     !_dragging)
+            {
                 MoveStep(now, mx, my, dtFrames);
-            _canvas.InvalidateVisual();
+            }
+            StepToy(dtSec);
+            StepTrail(dtSec, dtMs);
+            if (!Exploding) _canvas.InvalidateVisual();
         }
 
         private double _lastCursorX;
@@ -455,7 +696,7 @@ namespace LaplayaWpf.Pet
             var size = Width;
             var mode = _settings.ChaseMode;
             var wantFloat = mode is "wander" or "follow" ||
-                now < _chaseUntil;
+                now < _chaseUntil || _toyChasing;
             if (wantFloat && !_floating)
             {
                 _floating = true;
@@ -486,7 +727,20 @@ namespace LaplayaWpf.Pet
 
             double desiredX, desiredY;
             var speed = _settings.ChaseSpeed;
-            if (mode == "follow")
+            if (_toyChasing)
+            {
+                // fetch: head for the toy itself, a
+                // little above it so he lands on it
+                desiredX = PetMath.Clamp(_toy.X,
+                    wa.Left + size / 2 + 2,
+                    wa.Right - size / 2 - 2);
+                desiredY = PetMath.Clamp(
+                    _toy.Y - size * 0.25,
+                    wa.Top + size / 2 + 2,
+                    wa.Bottom - size / 2 - 2);
+                speed = Math.Max(speed, 130);
+            }
+            else if (mode == "follow")
             {
                 (desiredX, desiredY) = ChaseTarget(
                     mx, my, wa, size);
@@ -569,9 +823,17 @@ namespace LaplayaWpf.Pet
                 _desiredX = x + wa.Left;
                 _desiredY = y + wa.Top;
             }
-            else if (decision == "play" && _act == null)
+            else if (decision == "play" &&
+                     _stack.Count < _settings.ActStackCap)
             {
-                var act = Sample("outclick");
+                // web wanderPlay: outclick pool +
+                // explode-idle force-included at its low
+                // weight, explode-teleport excluded;
+                // autonomous = minClicks ignored (oz)
+                var act = Sample("outclick",
+                    alsoInclude: new[] { "explode-idle" },
+                    extraDisabled: new[]
+                        { "explode-teleport" });
                 if (act != null) StartAct(act);
             }
         }
@@ -588,32 +850,94 @@ namespace LaplayaWpf.Pet
                 {
                     _hiddenForFullscreen = true;
                     Hide();
+                    _toyWindow?.Hide();
+                    _particles?.Hide();
                 }
                 else if (!fs && _hiddenForFullscreen)
                 {
                     _hiddenForFullscreen = false;
-                    if (_settings.Enabled) Show();
+                    if (_settings.Enabled)
+                    {
+                        Show();
+                        SyncToyWindow();
+                        if (_explode != null ||
+                            _trail.Count > 0)
+                            EnsureParticles().Show();
+                    }
                 }
             }
+            if (_hiddenForFullscreen) return;
             if (_settings.Battery &&
                 (now - _lastBatteryFetch).TotalMinutes >=
                     _settings.BatteryPollMins)
                 _ = FetchBatteryAsync(force: false);
+            RecoverToyIfLost();
+            DebugStateTick(now);
 
             if (!_settings.IdleActs ||
-                _settings.ReducedMotion || _act != null)
+                _settings.ReducedMotion || Exploding)
+                return;
+            // follow/wander have their own autonomy
+            // (web idle interval excludes them too)
+            if (_settings.ChaseMode is "follow" or
+                "wander") return;
+            // stacked acts: idle may add under the cap
+            // instead of waiting for an empty stage
+            if (_stack.Count >= _settings.ActStackCap)
                 return;
             if ((now - _lastIdleCheck).TotalSeconds < 4)
                 return;
             _lastIdleCheck = now;
             if ((now - _lastInteract).TotalSeconds < 20)
                 return;
-            var chance = (0.10 + 0.25 * _batt.Energy +
-                0.15 * _batt.Pace) *
-                _settings.IdleIntensity / 100;
+            var chance = PetMotion.IdleChance(_batt,
+                _settings.IdleIntensity);
             if (_rng.NextDouble() > chance) return;
             var act = Sample("idle");
             if (act != null) StartAct(act);
+        }
+
+        // debug attrs (slice 2): pet state lines only
+        // behind [ui] show_debug, hidden by default.
+        // act/mode/battery params/particle counts/toy
+        // state; foreground titles are never read, so
+        // they can never be logged.
+        private void DebugLog(string message)
+        {
+            if (!_services.Config.ShowDebug) return;
+            _services.Log.Write("pet " + message);
+        }
+
+        private void DebugStateTick(DateTime now)
+        {
+            if (!_services.Config.ShowDebug) return;
+            if ((now - _lastDebugLog).TotalSeconds < 5)
+                return;
+            _lastDebugLog = now;
+            var acts = string.Join("+",
+                System.Linq.Enumerable.Select(
+                    _stack.Acts, a => a.Behavior.Id));
+            DebugLog("state mode=" +
+                _settings.ChaseMode + " floating=" +
+                _floating + " acts=[" + acts + "]" +
+                " mood=" + _batt.Mood +
+                " energy=" + _batt.Energy.ToString(
+                    "0.00",
+                    CultureInfo.InvariantCulture) +
+                " pace=" + _batt.Pace.ToString("0.00",
+                    CultureInfo.InvariantCulture) +
+                " droop=" + _batt.Droop.ToString(
+                    "0.00",
+                    CultureInfo.InvariantCulture) +
+                " trail=" + _trail.Count +
+                " sparkles=" + _sparkles.Count +
+                " explode=" + (_explode?.Count ?? 0) +
+                " toy=" + (_toy.Visible
+                    ? (_toy.Dragging ? "drag"
+                        : _toy.Moving ? "moving"
+                        : "rest") +
+                      (_toyChasing ? "+chased" : "")
+                    : "hidden"));
         }
 
         private async Task FetchBatteryAsync(bool force)
@@ -649,6 +973,430 @@ namespace LaplayaWpf.Pet
                     ex.Message);
             }
             finally { _batteryFetching = false; }
+        }
+
+        // ---- jet trail (slice 2) ----
+
+        // fast movement sheds glyphs opposite travel,
+        // gravity + bounce (web emissionFrame). density
+        // + speed-threshold settings live-wired; caps:
+        // particle_cap particles, 80/s rate, adaptive
+        // shedding in core EmissionRate. reduced
+        // motion = off. glyph = current palette glyphs.
+        private void StepTrail(double dtSec, double dtMs)
+        {
+            var wa = WorkArea();
+            var view = new PetRect(wa.Left, wa.Top,
+                wa.Width, wa.Height);
+            if (_floating && !Exploding &&
+                !_settings.ReducedMotion &&
+                _settings.GlyphEmission > 0)
+            {
+                var speed = Math.Sqrt(_vx * _vx +
+                    _vy * _vy); // dip/frame at 60fps
+                var rate = PetMotion.EmissionRate(speed,
+                    _settings.GlyphEmission, dtMs,
+                    _settings.GlyphEmissionThreshold);
+                _emissionAcc += rate * dtSec;
+                var ramp = PetPalettes.Ramp(_settings)
+                    .Replace(" ", "");
+                if (ramp.Length == 0) ramp = "*#@";
+                var panes = SamplePanes();
+                while (_emissionAcc >= 1 &&
+                       _trail.Count <
+                           _settings.ParticleCap)
+                {
+                    _emissionAcc -= 1;
+                    var ux = speed > 0 ? _vx / speed : 0;
+                    var uy = speed > 0 ? _vy / speed : 0;
+                    var spread = (_rng.NextDouble() -
+                        0.5) * 0.9;
+                    var cosS = Math.Cos(spread);
+                    var sinS = Math.Sin(spread);
+                    // jet velocity opposite travel, ~40%
+                    // of his speed (dip/frame -> dip/s)
+                    var jet = speed * 60 * (0.30 +
+                        _rng.NextDouble() * 0.25);
+                    var sx = _cx - ux * Width * 0.30 +
+                        (_rng.NextDouble() - 0.5) *
+                        Width * 0.22;
+                    var sy = _cy - uy * Width * 0.30 +
+                        (_rng.NextDouble() - 0.5) *
+                        Width * 0.22;
+                    var ch = ramp[_rng.Next(ramp.Length)]
+                        .ToString();
+                    _trail.Add(new EmissionParticle
+                    {
+                        Ch = ch,
+                        Block = ch.Length == 1 &&
+                            PetPalettes.BlockDensity(
+                                ch[0]) != null,
+                        X = sx, Y = sy,
+                        PassId = PetEmission.PassPaneAt(
+                            panes, sx, sy),
+                        Vx = (-ux * cosS + uy * sinS) *
+                                jet +
+                            (_rng.NextDouble() - 0.5) *
+                                40,
+                        Vy = (-uy * cosS - ux * sinS) *
+                                jet +
+                            (_rng.NextDouble() - 0.5) *
+                                40,
+                        Hue = _rng.NextDouble() * 360,
+                        FontPx = 11 +
+                            _rng.NextDouble() * 13,
+                        Spin = (_rng.NextDouble() - 0.5)
+                            * 7,
+                        Life = 0.65 +
+                            _rng.NextDouble() * 0.45,
+                    });
+                }
+                if (_emissionAcc > 2) _emissionAcc = 2;
+            }
+            if (_trail.Count == 0 && _sparkles.Count == 0)
+            {
+                if (_explode == null)
+                    _particles?.Hide();
+                return;
+            }
+            var rects = _settings.GlyphPhysics == "off"
+                ? null : SamplePanes();
+            for (var i = _trail.Count - 1; i >= 0; i--)
+            {
+                var part = _trail[i];
+                var alive = PetEmission.Step(part, dtSec,
+                    view, rects, _settings.GlyphPhysics);
+                // full desktop physics = bounce + impact
+                // sparkle (cannot wobble other apps'
+                // windows; spec-named divergence)
+                if (alive && part.Hit is { } hit &&
+                    _settings.GlyphPhysics == "full" &&
+                    hit.Impact > 140)
+                    SpawnImpactSparkle(hit.X, hit.Y);
+                if (!alive) _trail.RemoveAt(i);
+            }
+            for (var i = _sparkles.Count - 1; i >= 0; i--)
+            {
+                var part = _sparkles[i];
+                if (!PetEmission.Step(part, dtSec, view,
+                        null, "off"))
+                    _sparkles.RemoveAt(i);
+            }
+            var win = EnsureParticles();
+            win.Canvas.Trail = _trail;
+            win.Canvas.Sparkles = _sparkles;
+            if (!win.IsVisible &&
+                !_hiddenForFullscreen) win.Show();
+            win.Canvas.InvalidateVisual();
+        }
+
+        private void SpawnImpactSparkle(double x,
+            double y)
+        {
+            for (var i = 0; i < 4 &&
+                 _sparkles.Count < 60; i++)
+            {
+                var ang = _rng.NextDouble() *
+                    Math.PI * 2;
+                var sp = 60 + _rng.NextDouble() * 160;
+                _sparkles.Add(new EmissionParticle
+                {
+                    Ch = i % 2 == 0 ? "*" : "+",
+                    X = x, Y = y,
+                    Vx = Math.Cos(ang) * sp,
+                    Vy = Math.Sin(ang) * sp - 60,
+                    Hue = 40 + _rng.NextDouble() * 40,
+                    FontPx = 10 + _rng.NextDouble() * 8,
+                    Spin = (_rng.NextDouble() - 0.5) * 8,
+                    Life = 0.35 + _rng.NextDouble() * 0.3,
+                });
+            }
+        }
+
+        // window-rect panes: visible top-level windows
+        // via EnumWindows, rects + hwnd only -- titles
+        // are never read or logged (privacy). throttled
+        // 600ms, innermost-wins in core, own pet windows
+        // excluded. foreground + deck windows are in
+        // the set by construction (all visible windows).
+        private List<PhysicsRect> SamplePanes()
+        {
+            var now = DateTime.UtcNow;
+            if ((now - _panesAt).TotalMilliseconds < 600)
+                return _panes;
+            _panesAt = now;
+            if (_settings.GlyphPhysics == "off")
+            {
+                _panes = new List<PhysicsRect>();
+                return _panes;
+            }
+            var own = new HashSet<IntPtr>();
+            foreach (Window w in
+                     Application.Current.Windows)
+            {
+                var h = new WindowInteropHelper(w).Handle;
+                if (h != IntPtr.Zero) own.Add(h);
+            }
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var found = new List<PhysicsRect>();
+            try
+            {
+                EnumWindows((hwnd, _) =>
+                {
+                    if (found.Count >= 220) return false;
+                    if (own.Contains(hwnd)) return true;
+                    if (!IsWindowVisible(hwnd)) return true;
+                    if (IsIconic(hwnd)) return true;
+                    // cloaked (other virtual desktop /
+                    // suspended uwp) = not a pane
+                    if (DwmGetWindowAttribute(hwnd, 14,
+                            out int cloaked, 4) == 0 &&
+                        cloaked != 0) return true;
+                    if (!GetWindowRect(hwnd, out var r))
+                        return true;
+                    var w = (r.Right - r.Left) /
+                        dpi.DpiScaleX;
+                    var h = (r.Bottom - r.Top) /
+                        dpi.DpiScaleY;
+                    if (w < 72 || h < 36) return true;
+                    found.Add(new PhysicsRect
+                    {
+                        Id = hwnd.ToInt64(),
+                        X = r.Left / dpi.DpiScaleX,
+                        Y = r.Top / dpi.DpiScaleY,
+                        W = w, H = h,
+                    });
+                    return true;
+                }, IntPtr.Zero);
+            }
+            catch { /* panes are decoration; no panes
+                       on probe failure, trail still
+                       bounces off the work area */ }
+            _panes = PetEmission.SelectRects(found, 64);
+            return _panes;
+        }
+
+        private delegate bool EnumWindowsProc(
+            IntPtr hWnd, IntPtr lParam);
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(
+            EnumWindowsProc callback, IntPtr lParam);
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(
+            IntPtr hWnd);
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(
+            IntPtr hWnd);
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmGetWindowAttribute(
+            IntPtr hWnd, int attr, out int value,
+            int size);
+
+        // ---- toy (slice 2 + oz dec 19 chase) ----
+
+        // visibility design: toy present whenever the
+        // pet is out and toy_enabled -- larger than web
+        // (toy_size_px, default 56), ring + idle
+        // sparkle so it never gets lost; rests where it
+        // lands; pet.toy recall brings it beside the
+        // pet; leaving the work area (monitor change)
+        // auto-recovers beside the pet. web has no toy
+        // toggle; toy_enabled is the desktop one.
+        private void SyncToyWindow()
+        {
+            var want = _settings.Enabled &&
+                _settings.ToyEnabled && IsVisible &&
+                !_hiddenForFullscreen;
+            _toy.Visible = want;
+            _toy.Radius = _settings.ToySizePx / 2;
+            if (!want)
+            {
+                _toyWindow?.Hide();
+                _toyChasing = false;
+                return;
+            }
+            if (!_toyPlaced)
+            {
+                var wa = WorkArea();
+                _toy.X = PetMath.Clamp(
+                    _homeX - Width * 0.9,
+                    wa.Left + _toy.Radius,
+                    wa.Right - _toy.Radius);
+                _toy.Y = wa.Bottom - _toy.Radius;
+                _toyPlaced = true;
+            }
+            if (_toyWindow == null)
+            {
+                _toyWindow = new PetToyWindow();
+                _toyWindow.Closed +=
+                    (_, _) => _toyWindow = null;
+                _toyWindow.DragStarted += () =>
+                {
+                    _toy.Dragging = true;
+                    _toy.Vx = _toy.Vy = 0;
+                    _lastInteract = DateTime.UtcNow;
+                };
+                _toyWindow.Thrown += OnToyThrown;
+            }
+            _toyWindow.Place(_toy.X, _toy.Y,
+                _settings.ToySizePx);
+            if (!_toyWindow.IsVisible) _toyWindow.Show();
+            _toyWindow.Canvas.InvalidateVisual();
+        }
+
+        public void RecallToy()
+        {
+            if (!_settings.ToyEnabled) return;
+            var wa = WorkArea();
+            _toy.X = PetMath.Clamp(
+                _cx + Width * 0.85,
+                wa.Left + _toy.Radius,
+                wa.Right - _toy.Radius);
+            _toy.Y = PetMath.Clamp(_cy + Width * 0.3,
+                wa.Top + _toy.Radius,
+                wa.Bottom - _toy.Radius);
+            _toy.Vx = _toy.Vy = 0;
+            _toyPlaced = true;
+            _toy.Visible = true;
+            SyncToyWindow();
+            SpawnImpactSparkle(_toy.X, _toy.Y);
+            DebugLog("toy recalled");
+        }
+
+        private void RecoverToyIfLost()
+        {
+            if (!_toy.Visible || _toy.Dragging) return;
+            var wa = WorkArea();
+            if (_toy.X < wa.Left - 40 ||
+                _toy.X > wa.Right + 40 ||
+                _toy.Y < wa.Top - 40 ||
+                _toy.Y > wa.Bottom + 40)
+                RecallToy();
+        }
+
+        private void OnToyThrown(double vx, double vy,
+            double moved)
+        {
+            _toy.Dragging = false;
+            _lastInteract = DateTime.UtcNow;
+            if (_toyWindow != null)
+            {
+                _toy.X = _toyWindow.Left +
+                    _toyWindow.Width / 2;
+                _toy.Y = _toyWindow.Top +
+                    _toyWindow.Height / 2;
+            }
+            if (_settings.ReducedMotion)
+            {
+                // drag still places it; no throw motion
+                _toy.Vx = _toy.Vy = 0;
+                SyncToyWindow();
+                return;
+            }
+            _toy.Vx = vx;
+            _toy.Vy = vy;
+            // thrown toy: pet may choose to chase it
+            // (oz dec 19), probability knob +
+            // battery tilt, never always
+            var thrown = Math.Sqrt(vx * vx + vy * vy) >
+                260 && moved > 24;
+            if (thrown && _rng.NextDouble() <
+                PetToy.ChaseChance(
+                    _settings.ToyChaseProbability,
+                    _batt))
+            {
+                _toyChasing = true;
+                _toyChaseUntil = DateTime.UtcNow +
+                    TimeSpan.FromSeconds(9);
+                _floating = true;
+                ApplySize();
+                DebugLog("toy thrown, pet chases");
+            }
+            else if (thrown)
+                DebugLog("toy thrown, pet watches");
+        }
+
+        private void FlingToyFromAct()
+        {
+            if (!_settings.ToyEnabled ||
+                _settings.ReducedMotion) return;
+            if (!_toy.Visible) SyncToyWindow();
+            if (!_toy.Visible) return;
+            // web toy act velocity, desktop scale
+            _toy.Vx = (_rng.NextDouble() - 0.5) * 900;
+            _toy.Vy = -560 - _rng.NextDouble() * 280;
+        }
+
+        private void StepToy(double dtSec)
+        {
+            if (!_toy.Visible || _toyWindow == null)
+                return;
+            var wa = WorkArea();
+            var bounds = new PetRect(wa.Left, wa.Top,
+                wa.Width, wa.Height);
+            if (_toy.Dragging)
+            {
+                _toy.X = _toyWindow.Left +
+                    _toyWindow.Width / 2;
+                _toy.Y = _toyWindow.Top +
+                    _toyWindow.Height / 2;
+            }
+            else if (!_settings.ReducedMotion)
+            {
+                _toy.Step(dtSec, bounds);
+                _toyWindow.Place(_toy.X, _toy.Y,
+                    _settings.ToySizePx);
+            }
+            var ramp = PetPalettes.Ramp(_settings)
+                .Replace(" ", "");
+            if (ramp.Length > 0)
+                _toyWindow.Canvas.Glyph = ramp[
+                    (int)(_time / 20) % ramp.Length]
+                    .ToString();
+            _toyWindow.Canvas.Hue =
+                (_time * 0.6) % 360;
+            _toyWindow.Canvas.Time = _time;
+            _toyWindow.Canvas.Settled = !_toy.Moving;
+            _toyWindow.Canvas.InvalidateVisual();
+
+            // catch/fetch outcome: pet reaches the toy
+            // while it is slow or settled -> play beat
+            // (hop + sparkle + small re-fling sometimes),
+            // then return home unless wander/follow
+            if (_toyChasing)
+            {
+                var dist = Math.Sqrt(
+                    Math.Pow(_cx - _toy.X, 2) +
+                    Math.Pow(_cy - _toy.Y, 2));
+                var caught = dist < Width * 0.75 &&
+                    _toy.Speed < 320;
+                if (caught ||
+                    DateTime.UtcNow > _toyChaseUntil)
+                {
+                    _toyChasing = false;
+                    if (caught)
+                    {
+                        StartAct(PetBehaviors.ById(
+                            "hop-burst"), manual: true);
+                        SpawnImpactSparkle(_toy.X,
+                            _toy.Y);
+                        if (_rng.NextDouble() < 0.5 &&
+                            !_settings.ReducedMotion)
+                        {
+                            _toy.Vx = (_rng.NextDouble()
+                                - 0.5) * 500;
+                            _toy.Vy = -420 -
+                                _rng.NextDouble() * 200;
+                        }
+                        DebugLog("toy caught, play beat");
+                    }
+                    if (_settings.ChaseMode is "off" or
+                        "sometimes")
+                        _chaseUntil = DateTime.UtcNow +
+                            TimeSpan.FromMilliseconds(
+                                1200);
+                }
+            }
         }
 
         // ---- fullscreen probe (same shape as
