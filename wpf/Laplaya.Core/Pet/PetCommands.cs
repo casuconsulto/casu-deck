@@ -46,10 +46,6 @@ namespace Laplaya.Core.Pet
                     " " + string.Join(" ", b.Triggers),
             });
 
-        public static IReadOnlyList<CommandDef> All
-            { get; } = Base.Concat(PreviewActCommands())
-                .ToList();
-
         private static IReadOnlyList<CommandDef> Base
             { get; } = new[]
         {

@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using CasuDeck.Contracts;
 using CasuDeck.LaPet;
+using Laplaya.Core;
 using Laplaya.Core.Hub;
 using Laplaya.Core.Pet;
 using LaplayaWpf.Hub;
