@@ -168,6 +168,32 @@ namespace Laplaya.Core.Pet
             return a[i] * (1 - f) + a[j] * f;
         }
 
+        // spectrogram intensity encoding (oz dec 19
+        // 16:30 cst: "reads odd in ascii... it is
+        // color coded so it needs to work with that
+        // in mind"; protanomaly: nothing by colour
+        // alone). magnitude -> glyph weight class,
+        // legible monochrome; colour is secondary
+        // reinforcement only, applied canvas-side.
+        // thresholds widen at the top: spectrum
+        // magnitudes bunch high, equal steps would
+        // saturate everything to @.
+        public const string IntensityRamp = " .:+#%@";
+        private static readonly double[] ClassEdges =
+            { 0.03, 0.12, 0.28, 0.45, 0.65, 0.85 };
+
+        // 0 = void .. 6 = hottest. monotonic.
+        public static int IntensityClass(double mag)
+        {
+            var c = 0;
+            foreach (var e in ClassEdges)
+                if (mag >= e) c++;
+            return c;
+        }
+
+        public static char IntensityGlyph(double mag) =>
+            IntensityRamp[IntensityClass(mag)];
+
         // nx,ny in -0.5..0.5 cell centres
         public static double Density(string mode,
             double nx, double ny, PetAudioParams p,
@@ -209,12 +235,13 @@ namespace Laplaya.Core.Pet
                 case "spectrogram":
                 {
                     if (gram.Count == 0) return 0;
-                    var col = (int)(u *
-                        (gram.Count - 1));
-                    var spec = gram[Math.Min(col,
-                        gram.Count - 1)];
-                    // top = high freq (viz gram axis)
-                    return At(spec, v);
+                    // history left(old)->right(new),
+                    // one column per gram frame
+                    var col = Math.Min(gram.Count - 1,
+                        (int)(u * gram.Count));
+                    // top = high freq; spectrum bins
+                    // are log bands daemon-side
+                    return At(gram[col], v);
                 }
                 default:
                     return 0;

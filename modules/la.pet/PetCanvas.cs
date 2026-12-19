@@ -282,6 +282,7 @@ namespace CasuDeck.LaPet
                         Math.Atan2(ny, nx) * 3) * 0.012 *
                         (1 + batt.Jitter * 3);
                     double density;
+                    var vizField = -1.0;
                     if (vizMode != null &&
                         Pet.AudioActive)
                     {
@@ -289,6 +290,7 @@ namespace CasuDeck.LaPet
                             vizMode, nx, ny,
                             Pet.Audio.Current,
                             Pet.Audio.Gram);
+                        vizField = field;
                         var cloud = PetMath.Clamp01(
                             (edge + wobble - dist) /
                             0.18);
@@ -312,14 +314,24 @@ namespace CasuDeck.LaPet
                             (edge + wobble - dist) /
                             0.18);
                     }
-                    density = PetMath.Clamp01(
-                        density + _audioDensity);
+                    // viz forms past morph midpoint
+                    // render deterministically: hash
+                    // cull + rotation noise scrambled
+                    // magnitude (oz dec 19 spectrogram
+                    // read odd); shape/intensity must
+                    // read monochrome, colour second.
+                    var vizSolid = vizField >= 0 &&
+                        vizEnv > 0.5;
+                    if (!vizSolid)
+                        density = PetMath.Clamp01(
+                            density + _audioDensity);
                     if (density <= 0.02) continue;
                     var hash = PetMath.Hash(col, row,
                         settings.GlyphRotation > 0
                             ? (int)(time / 7 *
                                 _audioChurn) : 0);
-                    if (hash > density * 1.15) continue;
+                    if (!vizSolid &&
+                        hash > density * 1.15) continue;
                     // eye holes
                     if (!blink &&
                         (shape == null ||
@@ -339,12 +351,38 @@ namespace CasuDeck.LaPet
                             false);
                         continue;
                     }
-                    var baseLevel = (int)Math.Round(
-                        PetMath.Clamp01(level) *
-                        (ramp.Length - 1));
-                    var idx = PetPalettes.RotatedLevel(
-                        ramp, baseLevel, col, row,
-                        time, settings.GlyphRotation);
+                    if (vizSolid &&
+                        vizMode == "spectrogram")
+                    {
+                        // canonical intensity ramp:
+                        // glyph weight IS magnitude,
+                        // palette-independent so short
+                        // ramps can't collapse classes
+                        var g = PetVizField
+                            .IntensityGlyph(vizField);
+                        if (g == ' ') continue;
+                        DrawCell(dc, g.ToString(),
+                            col, row, cell, fontPx,
+                            nx, ny, size, time, batt,
+                            alpha, blocks: false,
+                            intensity: PetVizField
+                                .IntensityClass(
+                                    vizField) / 6.0);
+                        continue;
+                    }
+                    var baseLevel = vizSolid
+                        ? (int)Math.Round(
+                            PetMath.Clamp01(vizField) *
+                            (ramp.Length - 1))
+                        : (int)Math.Round(
+                            PetMath.Clamp01(level) *
+                            (ramp.Length - 1));
+                    var idx = vizSolid
+                        ? baseLevel
+                        : PetPalettes.RotatedLevel(
+                            ramp, baseLevel, col, row,
+                            time,
+                            settings.GlyphRotation);
                     if (idx <= 0) continue;
                     var ch = ramp[idx].ToString();
                     if (ch == " ") continue;
@@ -368,7 +406,7 @@ namespace CasuDeck.LaPet
             double fontPx, double nx, double ny,
             double size, double time,
             BatteryParams batt, double alpha,
-            bool blocks)
+            bool blocks, double intensity = -1)
         {
             var x = (col + 0.5) * cell - size / 2;
             var y = (row + 0.5) * cell - size / 2;
@@ -378,13 +416,21 @@ namespace CasuDeck.LaPet
                     batt.Glitch * 0.2)
                 x += (PetMath.Hash(row, 3, 9) - 0.5) *
                     size * 0.12 * batt.Glitch;
-            var hue = (nx + 0.5) * 300 + time * 0.6 +
-                (ny + 0.5) * 60;
+            // intensity >= 0: hue/light reinforce
+            // glyph-weight class (cool->hot), never
+            // carry the read alone
+            var hue = intensity >= 0
+                ? 250 - 250 * intensity
+                : (nx + 0.5) * 300 + time * 0.6 +
+                    (ny + 0.5) * 60;
             var sat = PetMath.Clamp01(0.85 *
                 batt.Saturation);
             var light = PetMath.Clamp(
                 0.62 * batt.Brightness +
-                _audioBright, 0.15, 0.92);
+                _audioBright +
+                (intensity >= 0
+                    ? (intensity - 0.5) * 0.3 : 0),
+                0.15, 0.92);
             var brush = BrushFor(hue, sat, light, alpha);
             if (alpha >= 0.999)
             {

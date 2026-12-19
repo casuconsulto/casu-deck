@@ -135,6 +135,61 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void SpectrogramGlyphEncodingMonochrome()
+        {
+            // oz dec 19: spectrogram is colour-coded
+            // in la.playa; in glyphs magnitude must
+            // read as glyph weight, colour secondary
+            // (protanomaly). distinct magnitude
+            // bands -> distinct glyph classes,
+            // monotonic, legible with no colour.
+            double[] mags =
+                { 0, 0.05, 0.2, 0.35, 0.55, 0.75, 0.95 };
+            var glyphs = "";
+            var prev = -1;
+            foreach (var mag in mags)
+            {
+                var c = PetVizField
+                    .IntensityClass(mag);
+                Assert.True(c > prev);
+                prev = c;
+                glyphs += PetVizField
+                    .IntensityGlyph(mag);
+            }
+            Assert.Equal(" .:+#%@", glyphs);
+            // monochrome fixture: gram history with
+            // a hot low band + quiet high band
+            // renders ordered classes bottom>top
+            var gram = new List<double[]>();
+            for (int i = 0; i < 28; i++)
+            {
+                var spec = new double[64];
+                for (int b = 0; b < 64; b++)
+                    spec[b] = b < 8 ? 0.9 :
+                        b < 24 ? 0.4 : 0.05;
+                gram.Add(spec);
+            }
+            var p = new PetAudioParams();
+            char Cell(double ny) =>
+                PetVizField.IntensityGlyph(
+                    PetVizField.Density(
+                        "spectrogram", 0, ny, p, gram));
+            Assert.Equal('@', Cell(0.45));
+            Assert.Equal('+', Cell(0));
+            Assert.Equal('.', Cell(-0.45));
+            // history axis: newer column right
+            var g2 = new List<double[]>
+            {
+                new double[] { 0, 0 },
+                new double[] { 1, 1 },
+            };
+            Assert.Equal(0, PetVizField.Density(
+                "spectrogram", -0.49, 0, p, g2));
+            Assert.Equal(1, PetVizField.Density(
+                "spectrogram", 0.49, 0, p, g2));
+        }
+
+        [Fact]
         public void VizActsRegistryEditorWeighted()
         {
             foreach (var mode in PetVizField.Modes)

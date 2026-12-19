@@ -598,6 +598,23 @@ glyph field and with his own flair to it".
   battery + scars still apply, then re-forms.
   stacking: shape-class morph, last morph wins,
   transforms compose; exclusive acts clear it.
+- spectrogram encoding (oz dec 19 16:30 cst,
+  "reads odd in ascii... it is color coded"):
+  magnitude reads as glyph weight, colour is
+  secondary reinforcement only (protanomaly,
+  nothing by colour alone). canonical ramp
+  " .:+#%@" (void..hottest, widening thresholds
+  0.03/0.12/0.28/0.45/0.65/0.85), palette-
+  independent so short ramps can't collapse
+  classes; hue/light reinforce class cool->hot.
+  viz forms past morph midpoint render
+  deterministically -- no hash cull, no glyph
+  rotation noise -- spectrum/scope/waveform are
+  shape-carried and get the same deterministic
+  treatment. history left(old)->right(new),
+  top = high freq (log bands). monochrome
+  fixture test pins distinct bands -> distinct
+  glyphs; eye holes persist over the field.
 - acceptance (oz device): play music, bob/sparkle/
   churn track it; pause decays to normal; viz form
   occasionally morphs and re-forms; editor viz-*
