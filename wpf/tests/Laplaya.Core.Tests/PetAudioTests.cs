@@ -190,6 +190,20 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void VizFormAnchorsLocomotion()
+        {
+            Assert.True(PetVizField.Anchors(
+                new[] { "viz-spectrum" }));
+            Assert.True(PetVizField.Anchors(
+                new[] { "cat-zoomies",
+                    "viz-spectrogram" }));
+            Assert.False(PetVizField.Anchors(
+                new[] { "cat-zoomies", "toy-carry" }));
+            Assert.False(PetVizField.Anchors(
+                Array.Empty<string>()));
+        }
+
+        [Fact]
         public void VizActsRegistryEditorWeighted()
         {
             foreach (var mode in PetVizField.Modes)

@@ -1123,6 +1123,18 @@ namespace CasuDeck.LaPet
         private void MoveStep(DateTime now, double mx,
             double my, double dtFrames)
         {
+            // viz anchor (oz dec 19 16:31 cst):
+            // spectrum doesn't fly around. hold
+            // position, bleed velocity, keep float
+            // state/size; drag still moves anchor
+            // (OnMouseMove writes _cx/_cy directly).
+            if (PetVizField.Anchors(_stack.Acts
+                    .Select(a => a.Behavior.Kind)))
+            {
+                _vx *= 0.8; _vy *= 0.8;
+                if (!_dragging) SyncWindowPos();
+                return;
+            }
             var wa = WorkArea();
             var size = Width;
             var mode = _settings.ChaseMode;

@@ -194,6 +194,23 @@ namespace Laplaya.Core.Pet
         public static char IntensityGlyph(double mag) =>
             IntensityRamp[IntensityClass(mag)];
 
+        // viz anchor (oz dec 19 16:31 cst: "when he
+        // is doing a visualization thing he probably
+        // shouldn't move around... weird to see a
+        // spectrum flying around"). any viz form
+        // active = locomotion suspended in place;
+        // internal bob/churn animation stays. user
+        // drag moves the anchor (form continues
+        // there) -- grabbing him is intent, not a
+        // cancel. re-form resumes movement.
+        public static bool Anchors(
+            IEnumerable<string> actKinds)
+        {
+            foreach (var k in actKinds)
+                if (k.StartsWith("viz-")) return true;
+            return false;
+        }
+
         // nx,ny in -0.5..0.5 cell centres
         public static double Density(string mode,
             double nx, double ny, PetAudioParams p,

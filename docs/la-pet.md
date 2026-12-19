@@ -615,6 +615,12 @@ glyph field and with his own flair to it".
   top = high freq (log bands). monochrome
   fixture test pins distinct bands -> distinct
   glyphs; eye holes persist over the field.
+- viz anchor (oz dec 19 16:31 cst): viz form
+  active = locomotion suspended in place
+  (follow/wander/chase/toy/cursor targets don't
+  drag the form; internal bob/churn stays).
+  user drag moves the anchor, form continues
+  there. re-form resumes movement.
 - acceptance (oz device): play music, bob/sparkle/
   churn track it; pause decays to normal; viz form
   occasionally morphs and re-forms; editor viz-*
