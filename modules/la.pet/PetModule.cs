@@ -16,6 +16,10 @@ namespace CasuDeck.LaPet
     // (PetCommands / OptionsRegistry pet group) so there
     // is one source of truth; behaviour lives in
     // PetWindow, unchanged from the compiled-in shape.
+    // selective ci (dec 19 2026): a commit touching only
+    // modules/la.pet rebuilds + republishes just this
+    // module artifact; shell/daemon carry hash-verified
+    // from the previous edge release (docs/module-feed.md).
     // state persists in ini [pet] (enabled, clicks,
     // scars, home pos) through the host context; the
     // snapshot carries live toy/floating/visibility
