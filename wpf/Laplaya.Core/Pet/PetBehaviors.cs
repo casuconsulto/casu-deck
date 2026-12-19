@@ -163,6 +163,24 @@ namespace Laplaya.Core.Pet
             B("cat-stare", "cat-stare", new[] { "idle" }, 0, 0.7, 160000, 4200, new Dictionary<string, double> { ["calm"] = 1, ["glitch"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
             B("cat-knock-toy", "cat-knock", new[] { "idle" }, 0, 0.8, 110000, 2200, new Dictionary<string, double> { ["energy"] = 2, ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
             B("cat-sleep-curl", "cat-curl", new[] { "idle" }, 0, 0.7, 240000, 7500, new Dictionary<string, double> { ["droop"] = 3, ["calm"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            // audio visualizer forms (oz dec 19 16:17
+            // cst: turn into la.playa visualizers as a
+            // glyph field with his own flair). modes
+            // mirror VisualizerWindow.Modes spectrum /
+            // scope / spectrogram / waveform; sampled
+            // only from the "audio" pool while music
+            // plays (PetWindow slow tick), editor
+            // weights/disables each. kind viz-<mode>
+            // morphs the density field; eye holes,
+            // palette, battery persist over it.
+            // stacking: viz is a shape-class morph --
+            // last morph in stack wins, transforms
+            // compose; exclusive acts (explode/scatter/
+            // nap/melt) clear it like any act.
+            B("viz-spectrum", "viz-spectrum", new[] { "audio" }, 0, 1.0, 90000, 8000, new Dictionary<string, double> { ["energy"] = 2, ["sparkle"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("viz-scope", "viz-scope", new[] { "audio" }, 0, 0.9, 90000, 8000, new Dictionary<string, double> { ["energy"] = 1, ["pace"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("viz-spectrogram", "viz-spectrogram", new[] { "audio" }, 0, 0.8, 120000, 9000, new Dictionary<string, double> { ["calm"] = 1, ["sparkle"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("viz-waveform", "viz-waveform", new[] { "audio" }, 0, 0.9, 90000, 8000, new Dictionary<string, double> { ["energy"] = 1, ["calm"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
             B("trackist-note", "glyph", new[] { "click", "idle", "page" }, 0, 1.6, 45000, 2600, new Dictionary<string, double> { ["sparkle"] = 1 }, glyph: "♪", shape: "", pages: new[] { "trackist" }, outOfCage: false, invented: false),
             B("giggle-glitch-burst", "scatter", new[] { "page", "click" }, 0, 1.4, 60000, 1500, new Dictionary<string, double> { ["glitch"] = 2 }, glyph: "", shape: "", pages: new[] { "gigglebitch" }, outOfCage: false, invented: false),
             B("kinesys-waveform", "shape", new[] { "page", "idle" }, 0, 1.4, 75000, 3400, new Dictionary<string, double> { ["energy"] = 1 }, glyph: "", shape: "spiral", pages: new[] { "kinesys" }, outOfCage: false, invented: false),

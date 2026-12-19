@@ -37,6 +37,9 @@ namespace CasuDeck.LaPet
         private List<PetFrameGlyph> _frameGlyphs = new();
         private double _snapOx, _snapOy, _snapScale = 1,
             _snapRotDeg;
+        private double _audioChurn = 1;
+        private double _audioDensity;
+        private double _audioBright;
         public IReadOnlyList<PetFrameGlyph> FrameGlyphs =>
             _frameGlyphs;
 
@@ -127,6 +130,21 @@ namespace CasuDeck.LaPet
             var amp = xf.Amp;
             var droop = xf.Droop;
             var ghostAlpha = xf.GhostAlpha;
+            // audio reactivity (oz dec 19): bass bob
+            // + beat hop compose over battery motion
+            var audio = Pet.AudioActive
+                ? Pet.Audio.Map(
+                    settings.AudioIntensity / 100,
+                    settings.ReducedMotion, size)
+                : (BobPx: 0.0, HopPx: 0.0, Churn: 1.0,
+                    Density: 0.0, Sparkle: 0.0,
+                    Brightness: 0.0);
+            _audioChurn = audio.Churn;
+            _audioDensity = audio.Density;
+            _audioBright = audio.Brightness;
+            offsetY -= audio.BobPx *
+                Math.Abs(Math.Sin(time / 6)) +
+                audio.HopPx;
             // battery hop + pace sway + droop sink
             if (batt.Hop > 0)
                 offsetY -= Math.Abs(Math.Sin(time / 18)) *
@@ -236,6 +254,15 @@ namespace CasuDeck.LaPet
                 a.Behavior.Kind == "shape");
             var shape = shapeInst?.Behavior.Shape;
             var env = shapeInst?.Envelope(nowMs) ?? 0;
+            // visualizer form (oz dec 19 16:17):
+            // last viz act morphs the field; eye
+            // holes persist (flair), palette/battery
+            // still apply below
+            var vizInst = acts.LastOrDefault(a =>
+                a.Behavior.Kind.StartsWith("viz-"));
+            var vizMode = vizInst?.Behavior.Kind
+                .Substring(4);
+            var vizEnv = vizInst?.Envelope(nowMs) ?? 0;
             var glyphInst = acts.LastOrDefault(a =>
                 a.Behavior.Kind == "glyph");
             var glyphAct = glyphInst?.Behavior.Glyph;
@@ -255,7 +282,20 @@ namespace CasuDeck.LaPet
                         Math.Atan2(ny, nx) * 3) * 0.012 *
                         (1 + batt.Jitter * 3);
                     double density;
-                    if (shape != null)
+                    if (vizMode != null &&
+                        Pet.AudioActive)
+                    {
+                        var field = PetVizField.Density(
+                            vizMode, nx, ny,
+                            Pet.Audio.Current,
+                            Pet.Audio.Gram);
+                        var cloud = PetMath.Clamp01(
+                            (edge + wobble - dist) /
+                            0.18);
+                        density = cloud * (1 - vizEnv) +
+                            field * vizEnv;
+                    }
+                    else if (shape != null)
                     {
                         var mask = PetBehaviors
                             .ShapeDensity(shape,
@@ -272,13 +312,18 @@ namespace CasuDeck.LaPet
                             (edge + wobble - dist) /
                             0.18);
                     }
+                    density = PetMath.Clamp01(
+                        density + _audioDensity);
                     if (density <= 0.02) continue;
                     var hash = PetMath.Hash(col, row,
                         settings.GlyphRotation > 0
-                            ? (int)(time / 7) : 0);
+                            ? (int)(time / 7 *
+                                _audioChurn) : 0);
                     if (hash > density * 1.15) continue;
                     // eye holes
-                    if (!blink && shape == null &&
+                    if (!blink &&
+                        (shape == null ||
+                         vizMode != null) &&
                         (Near(nx, ny, eyeL) ||
                          Near(nx, ny, eyeR)))
                         continue;
@@ -338,7 +383,8 @@ namespace CasuDeck.LaPet
             var sat = PetMath.Clamp01(0.85 *
                 batt.Saturation);
             var light = PetMath.Clamp(
-                0.62 * batt.Brightness, 0.15, 0.85);
+                0.62 * batt.Brightness +
+                _audioBright, 0.15, 0.92);
             var brush = BrushFor(hue, sat, light, alpha);
             if (alpha >= 0.999)
             {

@@ -108,6 +108,13 @@ namespace Laplaya.Core.Pet
         // stack/compose). cap default 5 is tacitus
         // inference, labeled as such in spec/options.
         public int ActStackCap = 5;
+        // audio reactivity (oz dec 19 16:16 cst):
+        // la.playa source now, system-wide later.
+        // shared web names audioReactive /
+        // audioIntensity. defaults tacitus
+        // inference, labeled in spec/options.
+        public bool AudioReactive = true;
+        public double AudioIntensity = 100;
 
         public PetSettings Clone() => new()
         {
@@ -165,6 +172,8 @@ namespace Laplaya.Core.Pet
             ToyCatchMinSpeed = ToyCatchMinSpeed,
             ParticleCap = ParticleCap,
             ActStackCap = ActStackCap,
+            AudioReactive = AudioReactive,
+            AudioIntensity = AudioIntensity,
         };
     }
 
@@ -354,6 +363,7 @@ namespace Laplaya.Core.Pet
                 ["toy_catch_min_speed"] = (0, 2000),
                 ["particle_cap"] = (10, 300),
                 ["act_stack_cap"] = (1, 10),
+                ["audio_intensity"] = (0, 200),
             };
 
         public static string NormalizeChaseMode(
@@ -545,6 +555,10 @@ namespace Laplaya.Core.Pet
                 s.ParticleCap);
             s.ActStackCap = (int)Num("act_stack_cap",
                 s.ActStackCap);
+            s.AudioReactive = Bool("audio_reactive",
+                s.AudioReactive);
+            s.AudioIntensity = Num("audio_intensity",
+                s.AudioIntensity);
             return s;
         }
 

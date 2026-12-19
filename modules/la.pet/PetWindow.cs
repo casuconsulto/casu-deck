@@ -27,7 +27,7 @@ namespace CasuDeck.LaPet
     // poke / click ladder. glyph cloud + eye holes +
     // gaze, battery behaviour, follow modes
     // off/sometimes/wander/follow, idle acts, sampled
-    // acts from the 51-entry registry, stacked/
+    // acts from the 55-entry registry, stacked/
     // composing (oz dec 19). slice 2: explode actual-
     // frame-glyph renderer + jet trail + window-rect
     // panes in the shared click-through particle
@@ -146,6 +146,16 @@ namespace CasuDeck.LaPet
         private double _gazeX, _gazeY;
         private double _time;
         private DateTime _lastFrame = DateTime.UtcNow;
+        // audio reactivity (oz dec 19 16:16 cst):
+        // host publishes la.playa bands via contracts;
+        // subscription lives only while shown +
+        // enabled + audio_reactive, so analysis
+        // polling stops with the last listener.
+        private readonly PetAudioMapper _audio = new();
+        private IDisposable? _audioSub;
+        private DateTime _lastAudioCheck =
+            DateTime.MinValue;
+        private double _audioSparkleAcc;
 
         public PetWindow(IModuleHostContext host)
         {
@@ -229,6 +239,10 @@ namespace CasuDeck.LaPet
             _toyScale.Scale(_settings.ToyShrinkFloorPct);
         public int TrailCount => _trail.Count;
         public bool Floating => _floating;
+        public PetAudioMapper Audio => _audio;
+        public bool AudioActive =>
+            _settings.AudioReactive &&
+            _audio.Current.Active;
 
         public void ApplySettings(PetSettings settings)
         {
@@ -265,6 +279,7 @@ namespace CasuDeck.LaPet
                 return;
             }
             if (!wasEnabled && !IsVisible) ShowPet();
+            SyncAudioSubscription();
             SyncToyWindow();
             _canvas.InvalidateVisual();
         }
@@ -278,6 +293,21 @@ namespace CasuDeck.LaPet
             Height = size;
         }
 
+        private void SyncAudioSubscription()
+        {
+            var want = _settings.Enabled &&
+                _settings.AudioReactive && IsVisible &&
+                !_closed;
+            if (want && _audioSub == null)
+                _audioSub = _host.SubscribeAudio(f =>
+                    _audio.Push(f, DateTime.UtcNow));
+            else if (!want && _audioSub != null)
+            {
+                _audioSub.Dispose();
+                _audioSub = null;
+            }
+        }
+
         public void ShowPet()
         {
             if (!_placed) PlaceHome();
@@ -285,6 +315,7 @@ namespace CasuDeck.LaPet
             SyncToyWindow();
             _frame.Start();
             _slow.Start();
+            SyncAudioSubscription();
             _ = FetchBatteryAsync(force: true);
             _canvas.InvalidateVisual();
         }
@@ -294,6 +325,8 @@ namespace CasuDeck.LaPet
             if (_menu != null) _menu.IsOpen = false;
             _frame.Stop();
             _slow.Stop();
+            _audioSub?.Dispose();
+            _audioSub = null;
             Hide();
             _toyWindow?.Hide();
             _particles?.Hide();
@@ -309,6 +342,8 @@ namespace CasuDeck.LaPet
             _closed = true;
             _frame.Stop();
             _slow.Stop();
+            _audioSub?.Dispose();
+            _audioSub = null;
             try { _toyWindow?.Close(); } catch { }
             try { _particles?.Close(); } catch { }
             try { Close(); } catch { }
@@ -660,6 +695,7 @@ namespace CasuDeck.LaPet
             // pools ignore minClicks entirely; the
             // click ladder gates click-triggered acts.
             var autonomous = trigger == "idle" ||
+                trigger == "audio" ||
                 alsoInclude != null;
             return PetBehaviors.Sample(
                 new PetSampleContext
@@ -988,6 +1024,26 @@ namespace CasuDeck.LaPet
                      !_dragging)
             {
                 MoveStep(now, mx, my, dtFrames);
+            }
+            _audio.Tick(now, dtSec);
+            if (AudioActive && !Exploding)
+            {
+                // highs -> sparkle rate (cap shared
+                // with impact sparkles)
+                var map = _audio.Map(
+                    _settings.AudioIntensity / 100,
+                    _settings.ReducedMotion, Width);
+                _audioSparkleAcc +=
+                    map.Sparkle * dtSec * 6;
+                while (_audioSparkleAcc >= 1)
+                {
+                    _audioSparkleAcc -= 1;
+                    SpawnImpactSparkle(
+                        _cx + (_rng.NextDouble() - 0.5) *
+                            Width * 0.7,
+                        _cy + (_rng.NextDouble() - 0.5) *
+                            Width * 0.7);
+                }
             }
             StepToy(dtSec);
             StepTrail(dtSec, dtMs);
@@ -1360,6 +1416,7 @@ namespace CasuDeck.LaPet
                 _ = FetchBatteryAsync(force: false);
             RecoverToyIfLost();
             DebugStateTick(now);
+            AudioVizTick(now);
 
             if (!_settings.IdleActs ||
                 _settings.ReducedMotion || Exploding)
@@ -1381,6 +1438,25 @@ namespace CasuDeck.LaPet
                 _settings.IdleIntensity);
             if (_rng.NextDouble() > chance) return;
             var act = Sample("idle");
+            if (act != null) StartAct(act);
+        }
+
+        // visualizer-form acts (oz dec 19 16:17
+        // cst): while music plays, occasionally
+        // morph into a la.playa visualizer glyph
+        // field, then re-form. sampled from the
+        // audio pool only; editor weights apply.
+        private void AudioVizTick(DateTime now)
+        {
+            if (!AudioActive || Exploding ||
+                _stack.HasExclusive) return;
+            if (_stack.Acts.Any(a => a.Behavior.Kind
+                    .StartsWith("viz-"))) return;
+            if ((now - _lastAudioCheck)
+                    .TotalSeconds < 10) return;
+            _lastAudioCheck = now;
+            if (_rng.NextDouble() > 0.3) return;
+            var act = Sample("audio");
             if (act != null) StartAct(act);
         }
 

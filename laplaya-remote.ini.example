@@ -622,6 +622,9 @@
 ; toy_catch_min_speed=320 ; slower = settled catch
 ; act_stack_cap=5      ; concurrent stacked acts
 ;                       ; (default tacitus inference)
+; audio_reactive=true  ; bob/churn/sparkle + visualizer
+;                       ; forms follow la.playa playback
+; audio_intensity=100  ; 0..200, default tacitus inference
 ; battery=true         ; behaviour follows cads state
 ; battery_url=https://api.casuconsulto.click/cads/latest.json
 ; battery_poll_mins=5

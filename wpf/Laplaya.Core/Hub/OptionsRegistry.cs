@@ -1061,6 +1061,19 @@ namespace Laplaya.Core.Hub
                 "acts stack/compose instead of " +
                 "interrupting; max concurrent acts " +
                 "(default is tacitus inference)", 1, 10),
+            B("pet", "audio_reactive",
+                "audio reactive", "pet", true, Live,
+                "bobbing, glyph churn, sparkle and " +
+                "visualizer forms follow la.playa " +
+                "playback (post-eq analysis); pause " +
+                "decays to normal pet"),
+            I("pet", "audio_intensity",
+                "audio intensity %", "pet", "100",
+                Live,
+                "how hard the music moves him; " +
+                "0 = still, 200 = double " +
+                "(default is tacitus inference)",
+                0, 200),
             B("pet", "battery", "battery behaviour",
                 "pet", true, Live,
                 "behaviour follows the cads battery " +

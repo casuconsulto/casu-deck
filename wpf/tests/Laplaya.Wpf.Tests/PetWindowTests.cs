@@ -56,6 +56,14 @@ namespace Laplaya.Wpf.Tests
             }
             public void RequestOptions(string focusGroup)
                 { }
+            public IDisposable SubscribeAudio(
+                Action<CasuDeck.Contracts.AudioBandsFrame> cb) =>
+                new NoopDisposable();
+            private sealed class NoopDisposable :
+                IDisposable
+            {
+                public void Dispose() { }
+            }
             public void ShowInfo(string message) { }
             public void ShowError(string message) { }
             private sealed class DeadHandle :

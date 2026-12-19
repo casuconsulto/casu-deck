@@ -111,6 +111,24 @@ namespace LaplayaWpf.Services
             _requestOptions(focusGroup);
         }
 
+        private IDisposable? _audioSub;
+
+        public IDisposable SubscribeAudio(
+            Action<AudioBandsFrame> onFrame)
+        {
+            if (Refuse("audio subscription"))
+                return new DeadHandle("audio");
+            // generation-scoped: drain disposes the
+            // subscription so a dead generation is
+            // never called and cannot pin itself
+            _audioSub = _services.Audio.Subscribe(
+                frame =>
+                {
+                    if (!_drained) onFrame(frame);
+                });
+            return _audioSub;
+        }
+
         public void ShowInfo(string message)
         {
             if (!Refuse("info")) _showInfo(message);
@@ -124,6 +142,8 @@ namespace LaplayaWpf.Services
         public void Dispose()
         {
             _drained = true;
+            _audioSub?.Dispose();
+            _audioSub = null;
             _windows.UnregisterGeneration(ModuleId,
                 Generation);
         }

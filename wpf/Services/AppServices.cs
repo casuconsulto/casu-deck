@@ -70,6 +70,10 @@ namespace LaplayaWpf.Services
         public LibraryService Library { get; }
         public AuthService Auth { get; }
         public UpdateService Update { get; }
+        // host audio bands for modules (pet audio
+        // reactivity); poller runs only while a
+        // module subscribes
+        public AudioBandPublisher Audio { get; }
 
         // live eq state, loaded from [audio] eq_json, edited by
         // the eq popup / options, sent to the daemon on change
@@ -105,6 +109,7 @@ namespace LaplayaWpf.Services
             Auth = new AuthService(Log);
             Update = new UpdateService(ExeDir, Daemon, Log,
                 () => Ini.Current, Protocol);
+            Audio = new AudioBandPublisher(this);
         }
 
         public async Task InitializeAsync()

@@ -118,6 +118,32 @@ namespace CasuDeck.Contracts
         public string? Value { get; set; }
     }
 
+    // one audio-analysis frame the host publishes to
+    // subscribed modules (oz dec 19 16:16 cst: pet
+    // audio reactivity, la.playa source now,
+    // system-wide loopback later behind this same
+    // seam -- source swaps, frame shape does not).
+    // bands are 0..1 energies; spectrum/scope/wave
+    // are downsampled render arrays (spectrum 0..1
+    // ratios log-freq, scope -1..1, wave peak
+    // envelope 0..1). local analysis only: nothing
+    // here is stored or transmitted by the host.
+    public sealed class AudioBandsFrame
+    {
+        public bool Playing { get; set; }
+        public string Source { get; set; } = "";
+        public double Bass { get; set; }
+        public double Mids { get; set; }
+        public double Highs { get; set; }
+        public double Level { get; set; }
+        public double[] Spectrum { get; set; } =
+            Array.Empty<double>();
+        public double[] Scope { get; set; } =
+            Array.Empty<double>();
+        public double[] Wave { get; set; } =
+            Array.Empty<double>();
+    }
+
     // what the shell lends a module generation. every
     // member is shell-owned and generation-scoped: the
     // context is dropped with the generation, and calls
@@ -161,6 +187,15 @@ namespace CasuDeck.Contracts
         // settings group (pet.settings). unknown groups
         // open plain options.
         void RequestOptions(string focusGroup);
+
+        // subscribe to host audio bands (~20fps cap,
+        // ui thread). dispose unsubscribes; the host
+        // stops analysis polling when the last
+        // subscriber leaves. frames keep arriving
+        // while paused (Playing=false) so consumers
+        // decay instead of snapping.
+        IDisposable SubscribeAudio(
+            Action<AudioBandsFrame> onFrame);
 
         void ShowInfo(string message);
         void ShowError(string message);

@@ -483,6 +483,8 @@ web feature -> desktop equivalent -> slice.
 | toy mid-flight catch (desktop, oz dec 19 14:44 cst; no web equivalent yet) | direct throw read ballistically (`toy_catch_window_ms` 450, radius 55% of size, min speed 320); verdict `toy_catch_probability` 70 battery-tilted + toy-catch editor weight (0 = act off, pass-through); catch lunges into the shared catch outcome (hop/sparkle/carry/re-fling), miss bonks off + flinch then chase may follow; user grab wins, reduced motion no lunge (defaults tacitus inference, all config) | follow-up built |
 | limbs / hands / arms (oz dec 19 14:44 cst) | design only, later iteration below; no code | later |
 | cat behaviours (oz dec 19 14:46 cst) | pet mostly cat (glitch cat), dog toy features stay; cat act set in registry, section below; web relayed separately, shared ids mirror | follow-up built |
+| audio reactivity (oz dec 19 16:16 cst) | la.playa post-eq analysis bands via host contracts seam; bass bob, mids churn/density, highs sparkle, beat hop, level brightness; pause decays; web parity relayed, shared names audioReactive/audioIntensity | follow-up built |
+| visualizer forms (oz dec 19 16:17 cst) | viz-spectrum/scope/spectrogram/waveform glyph-field acts mirroring la.playa modes, eye holes + palette + battery persist, editor-weighted, audio pool only | follow-up built |
 | dataset debug attrs | [ui] show_debug-gated log lines only (act/mode/battery/particles/toy), hidden default, no titles ever | 2 built |
 
 ## slices + acceptance
@@ -533,6 +535,73 @@ from prompt/voice, settings sync endpoint if oz
 wants it, keyboard pet (below). acceptance per
 design above; privacy: titles never
 logged/uploaded, verified by log audit.
+
+## audio reactivity + visualizer forms (built)
+
+oz 2026-12-19 16:16 cst: "having audio reactivity
+be a mode in the pet, so when im listening to music
+the bobbing and the colors and other things can
+animate based off of what sounds being played are
+doing"; source ruling 16:17: "system wide
+eventually, but la.playa for now is fine". 16:17
+addendum: "maybe one of the behaviors you can do
+can have him turn into different audio visualizers
+like the different visualizers in la.playa, but as a
+glyph field and with his own flair to it".
+
+- data path, no second fft: daemon analysis tap
+  (go/internal/audio, post-eq actual output,
+  direct + stream both ride the mixer tap) ->
+  shell AnalysisPoller (existing, eq/visualizer) ->
+  AudioBandPublisher (refcounted, ~20fps cap,
+  bands 64 scope 128, polling only while a module
+  subscribes) -> contracts AudioBandsFrame via
+  IModuleHostContext.SubscribeAudio -> la.pet
+  PetAudioMapper (core, pure). module boundary is
+  the seam: system-wide later swaps the publisher
+  source (wasapi loopback, local analysis only,
+  nothing stored/transmitted, opt-in) behind the
+  same frame shape; pet code does not change.
+- bands: bass <250hz, mids 250-4k, highs >4k mean
+  spectrum ratio; level from rms. smoothing fast
+  attack / slower decay; beat = bass onset impulse
+  decaying. pause/silence/mute: frames keep
+  arriving playing=false, params decay to normal
+  pet, never snap; stale frames (>0.6s) decay too.
+- mapping (defaults tacitus inference, labeled
+  options/ini): bass -> bob amplitude, mids ->
+  glyph churn + density, highs -> sparkle rate,
+  beat -> hop impulse, level -> brightness.
+  motion/density carry the read; colour is never
+  the only channel (protanomaly). battery mood
+  composes underneath, audio modulates on top.
+- settings: `[pet] audio_reactive` default true,
+  `audio_intensity` 0-200 default 100, live rows
+  with slider/current/default. shared web names
+  audioReactive / audioIntensity (bidirectional
+  parity relayed to dashboard).
+- reduced motion: no bob/hop (vestibular part),
+  churn/density/sparkle at reduced strength --
+  texture, not travel. justify-or-change on oz
+  device feel.
+- visualizer forms: registry acts viz-spectrum /
+  viz-scope / viz-spectrogram / viz-waveform
+  (modes mirror VisualizerWindow.Modes; mixer /
+  panel / 343 are window layouts, not forms).
+  sampled only from the audio pool while music
+  plays (10s check, 30% roll, cooldowns 90-120s,
+  dur 8-9s, editor-weighted, 0 disables). glyph
+  field density from PetVizField (core, pure):
+  spectrum silhouette bars + peak cap, scope trace,
+  waveform envelope, spectrogram history columns.
+  eye holes persist over the field, palette +
+  battery + scars still apply, then re-forms.
+  stacking: shape-class morph, last morph wins,
+  transforms compose; exclusive acts clear it.
+- acceptance (oz device): play music, bob/sparkle/
+  churn track it; pause decays to normal; viz form
+  occasionally morphs and re-forms; editor viz-*
+  0 disables forms; audio_reactive off = still.
 
 ## keyboard pet (design only, oz dec 19 14:01 cst)
 
