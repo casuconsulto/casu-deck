@@ -13,14 +13,21 @@ on:
       - "docs/**"
       - "deploy/component-versions.json"
       - "deploy/component_versions.py"
+      - "deploy/select_components.py"
   pull_request:
     paths:
       - "wpf/**"
       - "modules/**"
       - "deploy/component-versions.json"
       - "deploy/component_versions.py"
+      - "deploy/select_components.py"
       - ".github/workflows/build-wpf.yml"
   workflow_dispatch:
+    inputs:
+      simulate_paths:
+        description: "dry-run selective ci: comma-separated changed paths; selection + carry-over verification only, nothing builds or publishes"
+        required: false
+        default: ""
 
 permissions:
   contents: write # rolling `edge` release for the self-updater
@@ -59,7 +66,107 @@ jobs:
             --snapshot $env:GITHUB_RUN_NUMBER `
             --out component-versions.out.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # selective per-component builds (docs/module-feed.md;
+      # oz dec 19 2026): a pet-only push builds only
+      # module:la.pet (39kb) instead of shell (72mb) +
+      # daemon + module. unselected components carry from
+      # the previous edge release, hash-verified against
+      # its manifest; any carry failure falls back to
+      # building everything. pr + plain dispatch build all
+      # (validation / manual rebuild escape hatch);
+      # dispatch with simulate_paths is a dry run.
+      - name: select components to build
+        id: select
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIMULATE_PATHS: ${{ inputs.simulate_paths }}
+          EVENT_BEFORE: ${{ github.event.before }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python deploy/test_select_components.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $moduleIds = @()
+          if (Test-Path modules) {
+            $moduleIds = @(Get-ChildItem modules -Directory | ForEach-Object { $_.Name })
+          }
+          $dry = $false
+          if ($env:SIMULATE_PATHS) {
+            $dry = $true
+            $env:SIMULATE_PATHS -split ',' | ForEach-Object { $_.Trim() } |
+              Where-Object { $_ } | Set-Content changed.txt
+            Write-Host "simulate_paths dry run: $(Get-Content changed.txt -Raw)"
+          } elseif ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:EVENT_BEFORE -and
+                    $env:EVENT_BEFORE -notmatch '^0+$') {
+            git cat-file -e "$env:EVENT_BEFORE^{commit}" 2>$null
+            if ($LASTEXITCODE -eq 0) {
+              git diff --name-only $env:EVENT_BEFORE $env:GITHUB_SHA |
+                Set-Content changed.txt
+            } else {
+              Write-Host "before commit $env:EVENT_BEFORE not in history; building all"
+              ".github/workflows/build-wpf.yml" | Set-Content changed.txt
+            }
+          } else {
+            Write-Host "event $($env:GITHUB_EVENT_NAME): building all"
+            ".github/workflows/build-wpf.yml" | Set-Content changed.txt
+          }
+          Get-Content changed.txt | ForEach-Object { Write-Host "changed: $_" }
+          python deploy/select_components.py --changed-file changed.txt `
+            --modules ($moduleIds -join ',') | Set-Content selection.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $sel = Get-Content selection.json -Raw | ConvertFrom-Json
+          Write-Host "selection: build=[$($sel.build -join ', ')] carry=[$($sel.carry -join ', ')]"
+          # carry-over: previous edge manifest + carried
+          # assets, hash-verified. any failure -> build all
+          # (never publish a manifest merged from unverified
+          # carry). only on main push / simulate; pr builds
+          # all anyway so carry is empty there.
+          if (@($sel.carry).Count -gt 0) {
+            $carryOk = $true
+            New-Item -ItemType Directory -Force prev-release | Out-Null
+            gh release download edge --pattern version.json --dir prev-release --clobber 2>$null
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path prev-release/version.json)) {
+              Write-Host "carry: no previous edge version.json; building all"
+              $carryOk = $false
+            } else {
+              $prev = Get-Content prev-release/version.json -Raw | ConvertFrom-Json
+              foreach ($cid in @($sel.carry)) {
+                $entry = $prev.components | Where-Object { $_.id -eq $cid } | Select-Object -First 1
+                if (-not $entry) {
+                  Write-Host "carry: previous manifest has no $cid; building all"
+                  $carryOk = $false; break
+                }
+                gh release download edge --pattern $entry.artifact_name --dir prev-release --clobber
+                if ($LASTEXITCODE -ne 0) {
+                  Write-Host "carry: download $($entry.artifact_name) failed; building all"
+                  $carryOk = $false; break
+                }
+                $f = "prev-release/$($entry.artifact_name)"
+                $hash = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+                if ($hash -ne $entry.artifact_sha256 -or (Get-Item $f).Length -ne $entry.artifact_size) {
+                  Write-Host "carry: $cid artifact hash/size mismatch vs previous manifest; building all"
+                  $carryOk = $false; break
+                }
+                Write-Host "carry verified: $cid $($entry.version) $($entry.artifact_name) sha256 ok"
+              }
+            }
+            if (-not $carryOk) {
+              python deploy/select_components.py --all `
+                --modules ($moduleIds -join ',') | Set-Content selection.json
+              $sel = Get-Content selection.json -Raw | ConvertFrom-Json
+              Write-Host "selection after carry fallback: build=[$($sel.build -join ', ')]"
+            }
+          }
+          $buildModules = @($sel.build | Where-Object { $_ -like 'module:*' } |
+            ForEach-Object { $_.Substring(7) })
+          "build_daemon=$($sel.build -contains 'daemon')" >> $env:GITHUB_OUTPUT
+          "build_shell=$($sel.build -contains 'shell')" >> $env:GITHUB_OUTPUT
+          "build_modules=$($buildModules -join ',')" >> $env:GITHUB_OUTPUT
+          "dry=$dry" >> $env:GITHUB_OUTPUT
+          Write-Host "outputs: daemon=$($sel.build -contains 'daemon') shell=$($sel.build -contains 'shell') modules=[$($buildModules -join ',')] dry=$dry"
       - name: test core (protocol parsing etc)
+        if: steps.select.outputs.dry != 'True' && (steps.select.outputs.build_shell == 'True' || steps.select.outputs.build_modules != '')
         shell: pwsh
         run: |
           # pwsh does not fail the step on a native command's
@@ -80,6 +187,7 @@ jobs:
           }
           if ($failed -gt 0) { exit 1 }
       - name: publish wpf client (self-contained single file)
+        if: steps.select.outputs.dry != 'True' && steps.select.outputs.build_shell == 'True'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -119,6 +227,7 @@ jobs:
           if ($aliasExit -ne 0) { exit $aliasExit }
           Get-ChildItem dist-wpf
       - name: bundle go daemon beside wpf client
+        if: steps.select.outputs.dry != 'True' && steps.select.outputs.build_daemon == 'True'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -135,9 +244,16 @@ jobs:
           # zip trim: xml doc files + pdbs are dead weight
           # in the update zip (~1mb compressed)
           Remove-Item dist-wpf/*.xml, dist-wpf/*.pdb -ErrorAction SilentlyContinue
-          Copy-Item laplaya-remote.ini.example, README.md dist-wpf/
-          Copy-Item -Recurse docs dist-wpf/docs
           Get-ChildItem dist-wpf
+      - name: whole-zip content (ini, readme, docs)
+        if: steps.select.outputs.dry != 'True'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force dist-wpf | Out-Null
+          Copy-Item laplaya-remote.ini.example, README.md dist-wpf/
+          if (Test-Path dist-wpf/docs) { Remove-Item -Recurse -Force dist-wpf/docs }
+          Copy-Item -Recurse docs dist-wpf/docs
       # per-component feed (docs/module-feed.md): module
       # assemblies ship as their own artifacts so a
       # module-only change swaps without daemon/shell.
@@ -150,7 +266,10 @@ jobs:
       # when the module extraction lane lands projects
       # there -- named honestly in the log either way.
       - name: build module components (modules/* discovery)
+        if: steps.select.outputs.dry != 'True' && steps.select.outputs.build_modules != ''
         shell: pwsh
+        env:
+          BUILD_MODULES: ${{ steps.select.outputs.build_modules }}
         run: |
           $ErrorActionPreference = 'Stop'
           $cv = Get-Content component-versions.out.json -Raw | ConvertFrom-Json
@@ -171,7 +290,12 @@ jobs:
           if ($projects.Count -eq 0) {
             Write-Host "module components: no modules/* projects on this base; manifest ships daemon+shell only (activates when module extraction lands)"
           }
+          $selected = $env:BUILD_MODULES -split ','
           foreach ($m in $projects) {
+            if ($selected -notcontains $m.Id) {
+              Write-Host "module component: $($m.Id) not selected (carried or unchanged); skipping build"
+              continue
+            }
             $mv = $cv.components."module:$($m.Id)"
             if (-not $mv) { throw "no computed version for module:$($m.Id)" }
             Write-Host "module component: $($m.Id) $($mv.stamp) from $($m.Project)"
@@ -188,7 +312,30 @@ jobs:
             Copy-Item -Recurse -Force "dist-modules/$($m.Id)/*" "dist-wpf/modules/$($m.Id)/"
             Get-ChildItem -Recurse "dist-modules/$($m.Id)"
           }
+      - name: carry over unselected components
+        if: steps.select.outputs.dry != 'True'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sel = Get-Content selection.json -Raw | ConvertFrom-Json
+          if (@($sel.carry).Count -eq 0) { Write-Host "carry: none, building everything selected"; exit 0 }
+          $prev = Get-Content prev-release/version.json -Raw | ConvertFrom-Json
+          New-Item -ItemType Directory -Force dist-wpf | Out-Null
+          foreach ($cid in @($sel.carry)) {
+            $entry = $prev.components | Where-Object { $_.id -eq $cid } | Select-Object -First 1
+            $zip = "prev-release/$($entry.artifact_name)"
+            if ($cid -eq 'shell' -or $cid -eq 'daemon') {
+              Expand-Archive $zip -DestinationPath dist-wpf -Force
+            } elseif ($cid -like 'module:*') {
+              $mid = $cid.Substring(7)
+              Expand-Archive $zip -DestinationPath "dist-modules/$mid" -Force
+              New-Item -ItemType Directory -Force "dist-wpf/modules/$mid" | Out-Null
+              Copy-Item -Recurse -Force "dist-modules/$mid/*" "dist-wpf/modules/$mid/"
+            }
+            Write-Host "carried $cid $($entry.version) into dist (not rebuilt)"
+          }
       - uses: actions/upload-artifact@v4
+        if: steps.select.outputs.dry != 'True'
         with:
           name: casu-deck
           path: dist-wpf/
@@ -199,7 +346,7 @@ jobs:
       # alias stub) + version.json (build,
       # sha, zip url, zip sha256 the updater verifies).
       - name: publish rolling edge release (self-update source)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.select.outputs.dry != 'True'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -264,7 +411,38 @@ jobs:
               size = $file.Length
             }
           }
+          # selective ci: a carried component reuses the
+          # previous release's artifact zip byte-for-byte and
+          # its manifest entry verbatim (mirror url snapshot
+          # name aside) -- merged manifest, hash-verified at
+          # carry time, never re-zipped into a new hash.
+          $sel = Get-Content selection.json -Raw | ConvertFrom-Json
+          $prevManifest = $null
+          if (Test-Path prev-release/version.json) {
+            $prevManifest = Get-Content prev-release/version.json -Raw | ConvertFrom-Json
+          }
           function Component($id, $kind, $asset, $mirrorName, $files) {
+            if (@($sel.carry) -contains $id) {
+              $entry = $prevManifest.components | Where-Object { $_.id -eq $id } | Select-Object -First 1
+              if (-not $entry) { throw "carry $id missing from previous manifest" }
+              Copy-Item "prev-release/$($entry.artifact_name)" $asset -Force
+              $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower()
+              if ($hash -ne $entry.artifact_sha256) { throw "carry $id artifact hash drift" }
+              Write-Host "component $id carried $($entry.version) (not rebuilt, artifact reused)"
+              return [ordered]@{
+                id = $entry.id
+                kind = $entry.kind
+                version = $entry.version
+                build = $entry.build
+                history_url = $entry.history_url
+                history_paths = @($entry.history_paths)
+                artifact_name = $asset
+                artifact_urls = @("$mirror/$mirrorName", "$ghBase/$asset")
+                artifact_sha256 = $entry.artifact_sha256
+                artifact_size = $entry.artifact_size
+                files = @($entry.files)
+              }
+            }
             $compVer = $cv.components.$id
             if (-not $compVer) { throw "no computed version for component $id" }
             Compress-Archive -Path $files.Src -DestinationPath $asset -Force

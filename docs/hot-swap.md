@@ -22,7 +22,14 @@ move); the lanes met same day: la.pet lives at
 modules/la.pet/ (feed ci discovery), the host wires
 the feed's ModuleSwapTrigger seam + consumes pending
 markers, one shared [hub] modules_dir tree. device
-proof owed.
+proof owed. selective per-component ci builds dec 19
+2026 (oz: build/download only the changed module):
+path-filtered monorepo ci, explicit dependency graph,
+hash-verified carry-over from the previous edge release
+-- docs/module-feed.md selective ci section. module
+boundary rule (oz dec 19): own window/interface = own
+module; headless services (keybinds first) are modules
+too, contracts must not require a window.
 oz, dec 16 2026 22:41 cst: update-in-place / hot-swap roadmap
 wanted very soon. the tier shape below is tacitus framing
 for that direction, unratified in detail; oz rulings are

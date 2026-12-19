@@ -242,6 +242,49 @@ contract rules:
   to components.
 - `modules/**` joins the workflow path triggers.
 
+### selective per-component builds (dec 19 2026)
+
+oz: build only the submodule that changed, download only
+that -- the monorepo answer is path-filtered ci, not
+subrepos (contracts changes stay atomic across shell +
+modules, one feed manifest, cross-module refactors stay
+one commit). `deploy/select_components.py` maps changed
+paths to components over an explicit dependency graph:
+daemon <- `go/**` (tests excluded), shell <- `wpf/**`
+(tests excluded), module:<id> <- `modules/<id>/**` +
+shared `wpf/CasuDeck.Contracts/**` + `wpf/Laplaya.Core/**`
+(contracts/core rebuild shell and every module);
+versioning/packaging/workflow changes and unknown paths
+build everything (fail safe); docs/readme/ini repack the
+whole zip only. unit tests:
+`deploy/test_select_components.py`, run in ci.
+
+unselected components carry from the previous edge
+release: manifest + artifact zips downloaded and
+sha256/size-verified against the previous manifest before
+anything builds; any carry failure falls back to building
+everything -- a merged manifest is never published from
+unverified carry. carried artifacts reuse the previous
+zip byte-for-byte and their manifest entries verbatim
+(mirror url snapshot name aside), so file hashes and
+artifact hashes stay stable and clients hash-diff them as
+current. the whole zip is always repacked from built +
+carried files (packaging, not building) so v1 updaters
+stay coherent; snapshot still bumps per publish, and a
+carried shell keeps its older `.snapshot.<n>` stamp --
+freshness is the manifest snapshot, identity is the
+component version, hash-current is the truth. a
+module-only publish is downloadable/swappable through
+the module.update path (and hub_update plan) with no
+shell/daemon download. pr and plain workflow_dispatch
+build everything; dispatch with `simulate_paths` is a
+dry run (selection + carry verification, nothing builds
+or publishes) for evidence without a fake commit.
+remaining whole-build cases: contracts/core changes
+(shell + all modules), versioning/workflow changes,
+unknown paths, missing/unverifiable previous release,
+pr/dispatch validation.
+
 ## client apply (shell)
 
 decision logic is pure core
