@@ -332,6 +332,11 @@ namespace Laplaya.Core.Pet
     // dip/second units inside the work area.
     public sealed class PetToy
     {
+        // shared with the mid-flight catch trajectory
+        // read (PetToyCatch) so prediction and physics
+        // can never drift apart
+        public const double Gravity = 1400;
+
         public double X, Y, Vx, Vy;
         public bool Dragging;
         public bool Visible;
@@ -347,7 +352,7 @@ namespace Laplaya.Core.Pet
         public void Step(double dt, PetRect bounds)
         {
             if (Dragging || !Visible) return;
-            Vy += 1400 * dt;
+            Vy += Gravity * dt;
             X += Vx * dt; Y += Vy * dt;
             var r = Radius;
             if (X < bounds.X + r)

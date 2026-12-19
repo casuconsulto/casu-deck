@@ -20,7 +20,7 @@ namespace LaplayaWpf.Windows
     public static class PetActionWeightsEditor
     {
     // action probability editor (oz dec 18 19:14,
-    // slice 2): nested expandable pane, 39 sliders
+    // slice 2): nested expandable pane, 51 sliders
     // 0-300% with % readout, filter field,
     // reset-all, only changed values persist (100
     // pruned, unknown dropped -- core

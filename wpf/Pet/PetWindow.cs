@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -26,7 +27,7 @@ namespace LaplayaWpf.Pet
     // poke / click ladder. glyph cloud + eye holes +
     // gaze, battery behaviour, follow modes
     // off/sometimes/wander/follow, idle acts, sampled
-    // acts from the 39-entry registry, stacked/
+    // acts from the 51-entry registry, stacked/
     // composing (oz dec 19). slice 2: explode actual-
     // frame-glyph renderer + jet trail + window-rect
     // panes in the shared click-through particle
@@ -36,6 +37,9 @@ namespace LaplayaWpf.Pet
     // state (seek/pickup/carry/drop near mouse, home,
     // or mid-wander; user grab always wins) + unused
     // shrink / used expand, core PetToyCarry.cs.
+    // mid-flight catch (oz dec 19 14:44 cst): ball
+    // thrown directly at him may be caught before it
+    // settles, core PetToyCatch.cs; miss bonks off.
     public sealed class PetWindow : Window
     {
         private static readonly HttpClient Http =
@@ -77,6 +81,22 @@ namespace LaplayaWpf.Pet
         // stack slot; scale is shrink/expand progress
         private readonly PetToyCarry _carry = new();
         private readonly PetToyScale _toyScale = new();
+        // mid-flight catch: armed by a user throw,
+        // verdict rolled once at the first trajectory
+        // read that crosses him, resolved on contact
+        private bool _catchArmed;
+        private PetToyCatchVerdict _catchVerdict =
+            PetToyCatchVerdict.None;
+        private DateTime _catchArmUntil =
+            DateTime.MinValue;
+        // cat acts (oz dec 19 14:46 cst): zoomies
+        // dart target, knock-toy bat latch, poke
+        // tap sparkle latch
+        private double _zoomX, _zoomY;
+        private DateTime _zoomUntil =
+            DateTime.MinValue;
+        private bool _catKnockBatted;
+        private int _catPokeTap = -1;
         private readonly List<EmissionParticle> _trail =
             new();
         private readonly List<EmissionParticle>
@@ -172,7 +192,14 @@ namespace LaplayaWpf.Pet
             // or reduced motion drops it in place
             if (!_settings.ToyEnabled ||
                 _settings.ReducedMotion)
+            {
                 DropToy("settings");
+                DisarmCatch();
+            }
+            // editor 0 live-applied mid-flight ends
+            // the catch act too (ball passes through)
+            if (EditorWeight("toy-catch") <= 0)
+                DisarmCatch();
             ApplySize();
             if (!_settings.Enabled)
             {
@@ -423,6 +450,18 @@ namespace LaplayaWpf.Pet
                 _toy.Dragging || _stack.HasExclusive ||
                 Exploding)
                 disabled.Add("toy-carry");
+            // cat-knock-toy needs a toy he is not
+            // holding and the user is not holding
+            if (!_settings.ToyEnabled ||
+                _settings.ReducedMotion ||
+                _carry.Carrying || _toy.Dragging)
+                disabled.Add("cat-knock-toy");
+            if (_settings.ReducedMotion)
+                foreach (var id in new[]
+                    { "cat-rub-cursor",
+                      "cat-poke-cursor", "cat-curious",
+                      "cat-zoomies", "cat-knock-toy" })
+                    disabled.Add(id);
             if (extraDisabled != null)
                 disabled.AddRange(extraDisabled);
             // oz dec 19 ruling: idle/wander/autonomous
@@ -504,6 +543,19 @@ namespace LaplayaWpf.Pet
                 BeginChase(TimeSpan.FromMilliseconds(
                     dur));
             if (act.Kind == "toy") FlingToyFromAct();
+            if (act.Kind.StartsWith("cat-"))
+            {
+                // cat acts play out where they happen
+                // (cursor/toy/in place), then he drifts
+                // home in sometimes/off modes
+                _floating = true;
+                ApplySize();
+                _chaseUntil = DateTime.UtcNow +
+                    TimeSpan.FromMilliseconds(dur + 1200);
+                _catKnockBatted = false;
+                _catPokeTap = -1;
+                _zoomUntil = DateTime.MinValue;
+            }
             DebugLog("act " + act.Id + " stack=" +
                 _stack.Count);
             _canvas.InvalidateVisual();
@@ -746,7 +798,11 @@ namespace LaplayaWpf.Pet
             var mode = _settings.ChaseMode;
             var wantFloat = mode is "wander" or "follow" ||
                 now < _chaseUntil || _toyChasing ||
-                _carry.Active;
+                _carry.Active ||
+                (_catchArmed && _catchVerdict ==
+                    PetToyCatchVerdict.Catch) ||
+                _stack.Acts.Any(a => a.Behavior.Kind
+                    .StartsWith("cat-"));
             if (wantFloat && !_floating)
             {
                 _floating = true;
@@ -777,7 +833,20 @@ namespace LaplayaWpf.Pet
 
             double desiredX, desiredY;
             var speed = _settings.ChaseSpeed;
-            if (_toyChasing)
+            if (_catchArmed && _catchVerdict ==
+                    PetToyCatchVerdict.Catch)
+            {
+                // catch lunge: meet the ball where it
+                // is headed, not where it was thrown
+                desiredX = PetMath.Clamp(_toy.X,
+                    wa.Left + size / 2 + 2,
+                    wa.Right - size / 2 - 2);
+                desiredY = PetMath.Clamp(_toy.Y,
+                    wa.Top + size / 2 + 2,
+                    wa.Bottom - size / 2 - 2);
+                speed = Math.Max(speed, 150);
+            }
+            else if (_toyChasing)
             {
                 // fetch: head for the toy itself, a
                 // little above it so he lands on it
@@ -825,6 +894,13 @@ namespace LaplayaWpf.Pet
                 desiredY = _carry.DestY;
                 speed *= 0.55;
             }
+            else if (CatMovementTarget(now, mx, my, wa,
+                         size, out desiredX,
+                         out desiredY,
+                         out var catSpeed))
+            {
+                speed = catSpeed;
+            }
             else if (mode == "follow")
             {
                 (desiredX, desiredY) = ChaseTarget(
@@ -870,6 +946,117 @@ namespace LaplayaWpf.Pet
                 wa.Bottom - size / 2 - 2);
             _vx = nvx; _vy = nvy;
             SyncWindowPos();
+        }
+
+        // cat act movement (oz dec 19 14:46 cst):
+        // cursor acts run up to the mouse, knock runs
+        // to the toy, zoomies darts, the rest sit
+        // where they are. returns false when no cat
+        // act is running. poke sparkle at the cursor
+        // is visual only -- oz's actual cursor is
+        // never moved, ever.
+        private bool CatMovementTarget(DateTime now,
+            double mx, double my, Rect wa, double size,
+            out double desiredX, out double desiredY,
+            out double speed)
+        {
+            desiredX = _cx;
+            desiredY = _cy;
+            speed = _settings.ChaseSpeed;
+            var inst = _stack.Acts.LastOrDefault(a =>
+                a.Behavior.Kind.StartsWith("cat-"));
+            if (inst == null) return false;
+            var p = inst.Progress(DateTimeOffset
+                .UtcNow.ToUnixTimeMilliseconds());
+            double ClampX(double x) => PetMath.Clamp(x,
+                wa.Left + size / 2 + 2,
+                wa.Right - size / 2 - 2);
+            double ClampY(double y) => PetMath.Clamp(y,
+                wa.Top + size / 2 + 2,
+                wa.Bottom - size / 2 - 2);
+            switch (inst.Behavior.Kind)
+            {
+                case "cat-rub":
+                    // cheek-rub arc around the cursor
+                    var a = p * Math.PI * 2;
+                    desiredX = ClampX(mx +
+                        Math.Cos(a) * size * 0.55);
+                    desiredY = ClampY(my +
+                        Math.Sin(a) * size * 0.38);
+                    speed = Math.Max(speed, 125);
+                    break;
+                case "cat-poke":
+                    // stop a paw's length short, bat
+                    // taps sparkle at the cursor
+                    var dx = _cx - mx;
+                    var dy = _cy - my;
+                    var len = Math.Max(1,
+                        Math.Sqrt(dx * dx + dy * dy));
+                    desiredX = ClampX(mx +
+                        dx / len * size * 0.72);
+                    desiredY = ClampY(my +
+                        dy / len * size * 0.72);
+                    speed = Math.Max(speed, 135);
+                    var tap = (int)(p * 3);
+                    if (tap != _catPokeTap && p > 0.15)
+                    {
+                        _catPokeTap = tap;
+                        SpawnImpactSparkle(mx, my);
+                    }
+                    break;
+                case "cat-curious":
+                    // approach, inspect from a distance,
+                    // retreat home at the end
+                    var cdx = _cx - mx;
+                    var cdy = _cy - my;
+                    var clen = Math.Max(1, Math.Sqrt(
+                        cdx * cdx + cdy * cdy));
+                    if (p < 0.75)
+                    {
+                        desiredX = ClampX(mx +
+                            cdx / clen * size * 1.05);
+                        desiredY = ClampY(my +
+                            cdy / clen * size * 1.05);
+                    }
+                    else
+                    {
+                        desiredX = _homeX;
+                        desiredY = _homeY;
+                    }
+                    speed = Math.Max(speed, 110);
+                    break;
+                case "cat-zoomies":
+                    if (now >= _zoomUntil)
+                    {
+                        _zoomUntil = now +
+                            TimeSpan.FromMilliseconds(
+                                450);
+                        _zoomX = ClampX(_cx +
+                            (_rng.NextDouble() - 0.5) *
+                                800);
+                        _zoomY = ClampY(_cy +
+                            (_rng.NextDouble() - 0.5) *
+                                500);
+                    }
+                    desiredX = _zoomX;
+                    desiredY = _zoomY;
+                    speed = Math.Max(speed, 230);
+                    break;
+                case "cat-knock":
+                    desiredX = ClampX(_toy.X);
+                    desiredY = ClampY(_toy.Y -
+                        size * 0.2);
+                    speed = Math.Max(speed, 140);
+                    break;
+                default:
+                    // knead/loaf/stretch/flick/stare/
+                    // curl: sit where he is
+                    desiredX = _cx;
+                    desiredY = _cy;
+                    speed *= 0.3;
+                    break;
+            }
+            return true;
         }
 
         private (double X, double Y) ChaseTarget(
@@ -1029,6 +1216,9 @@ namespace LaplayaWpf.Pet
                         : _toy.Moving ? "moving"
                         : "rest") +
                       (_toyChasing ? "+chased" : "") +
+                      (_catchArmed
+                          ? "+catch:" + _catchVerdict
+                          : "") +
                       " scale=" + _toyScale.Scale(
                           _settings.ToyShrinkFloorPct)
                           .ToString("0.00",
@@ -1316,6 +1506,7 @@ namespace LaplayaWpf.Pet
             {
                 _toyWindow?.Hide();
                 _toyChasing = false;
+                DisarmCatch();
                 // disabled ends a carry; fullscreen hide
                 // only pauses it (frame timers stop)
                 if (!_settings.Enabled ||
@@ -1344,6 +1535,7 @@ namespace LaplayaWpf.Pet
                     // his mouth releases the carry/seek
                     // immediately, no tug-of-war
                     _carry.Release();
+                    DisarmCatch();
                     _toyScale.Use();
                     _toy.Dragging = true;
                     _toy.Vx = _toy.Vy = 0;
@@ -1357,12 +1549,23 @@ namespace LaplayaWpf.Pet
             _toyWindow.Canvas.InvalidateVisual();
         }
 
+        private double EditorWeight(string id) =>
+            _settings.ActionWeights.TryGetValue(id,
+                out var w) ? w : 100;
+
+        private void DisarmCatch()
+        {
+            _catchArmed = false;
+            _catchVerdict = PetToyCatchVerdict.None;
+        }
+
         public void RecallToy()
         {
             if (!_settings.ToyEnabled) return;
             // explicit recall wins over a carry/seek and
             // counts as use: it expands back to full
             _carry.Release();
+            DisarmCatch();
             _toyScale.Use();
             _toy.Radius = EffectiveToySizePx / 2;
             var wa = WorkArea();
@@ -1414,6 +1617,27 @@ namespace LaplayaWpf.Pet
             }
             _toy.Vx = vx;
             _toy.Vy = vy;
+            // mid-flight catch (oz dec 19 14:44 cst):
+            // arm on every real throw; the verdict
+            // rolls in StepToy at the first trajectory
+            // read that crosses him, so a throw aimed
+            // elsewhere never rolls it. editor 0 /
+            // exclusive / reduced motion never arm.
+            var speed = Math.Sqrt(vx * vx + vy * vy);
+            if (speed > 260 && moved > 24 &&
+                PetToyCatch.Eligible(
+                    _settings.ToyEnabled,
+                    _toy.Dragging, _carry.Carrying,
+                    _stack.HasExclusive || Exploding,
+                    _settings.ReducedMotion,
+                    EditorWeight("toy-catch")))
+            {
+                _catchArmed = true;
+                _catchVerdict =
+                    PetToyCatchVerdict.None;
+                _catchArmUntil = DateTime.UtcNow +
+                    TimeSpan.FromSeconds(3);
+            }
             // thrown toy: pet may choose to chase it
             // (oz dec 19), probability knob +
             // battery tilt, never always
@@ -1539,6 +1763,153 @@ namespace LaplayaWpf.Pet
             DebugLog("toy dropped: " + reason);
         }
 
+        // catch play beat, shared by the settled
+        // catch and the mid-flight catch: hop +
+        // sparkle, then sometimes he picks it up and
+        // carries it (toy_carry_chance, battery-
+        // tilted, editor-scaled; editor 0 = never),
+        // else a small re-fling sometimes. a
+        // mid-flight catch with neither outcome drops
+        // the ball at his feet -- a caught ball does
+        // not keep flying through him.
+        private void CatchOutcome(bool midFlight)
+        {
+            _toyScale.Use();
+            StartAct(PetBehaviors.ById("hop-burst"),
+                manual: true);
+            SpawnImpactSparkle(_toy.X, _toy.Y);
+            var carryChance = PetToyCarry
+                .AfterCatchChance(
+                    _settings.ToyCarryChance,
+                    EditorWeight("toy-carry"), _batt);
+            if (!_settings.ReducedMotion &&
+                !_stack.HasExclusive &&
+                !_carry.Active &&
+                _rng.NextDouble() < carryChance)
+                PickupToy();
+            else if (_rng.NextDouble() < 0.5 &&
+                !_settings.ReducedMotion)
+            {
+                _toy.Vx = (_rng.NextDouble() - 0.5) *
+                    500;
+                _toy.Vy = -420 -
+                    _rng.NextDouble() * 200;
+            }
+            else if (midFlight)
+            {
+                _toy.Vx = (_rng.NextDouble() - 0.5) *
+                    120;
+                _toy.Vy = 30;
+            }
+            DebugLog(midFlight
+                ? "toy caught mid-flight, play beat"
+                : "toy caught, play beat");
+        }
+
+        // one armed direct throw, resolved per frame:
+        // verdict rolls at the first trajectory read
+        // crossing him (aimed elsewhere = never
+        // rolls), contact inside the catch radius
+        // resolves catch vs bonk-off miss. expiry /
+        // slowing under the min speed hands the ball
+        // back to the settled catch untouched.
+        private void ResolveCatchStep()
+        {
+            if (_settings.ReducedMotion ||
+                DateTime.UtcNow > _catchArmUntil)
+            {
+                DisarmCatch();
+                return;
+            }
+            var radius = Width *
+                _settings.ToyCatchRadiusPct / 100;
+            var dist = Math.Sqrt(
+                Math.Pow(_cx - _toy.X, 2) +
+                Math.Pow(_cy - _toy.Y, 2));
+            if (_catchVerdict ==
+                    PetToyCatchVerdict.None &&
+                _toy.Speed >=
+                    _settings.ToyCatchMinSpeed &&
+                PetToyCatch.TrajectoryHits(
+                    _toy.X, _toy.Y, _toy.Vx, _toy.Vy,
+                    _cx, _cy, radius,
+                    _settings.ToyCatchWindowMs / 1000,
+                    out _, out _))
+            {
+                var chance = PetToyCatch.CatchChance(
+                    _settings.ToyCatchProbability,
+                    EditorWeight("toy-catch"), _batt,
+                    _toy.Speed);
+                _catchVerdict = PetToyCatch.Decide(
+                    _rng.NextDouble(), chance);
+                DebugLog("toy thrown at pet, catch " +
+                    "verdict=" + _catchVerdict +
+                    " chance=" + chance.ToString(
+                        "0.00",
+                        CultureInfo.InvariantCulture));
+                if (_catchVerdict ==
+                        PetToyCatchVerdict.Catch)
+                {
+                    _floating = true;
+                    ApplySize();
+                    StartAct(PetBehaviors.ById(
+                        "toy-catch"));
+                }
+            }
+            if (_catchVerdict !=
+                    PetToyCatchVerdict.None &&
+                dist <= radius)
+            {
+                var verdict = _catchVerdict;
+                DisarmCatch();
+                if (verdict ==
+                        PetToyCatchVerdict.Catch)
+                {
+                    _toyChasing = false;
+                    CatchOutcome(midFlight: true);
+                    if (!_carry.Active &&
+                        _settings.ChaseMode is "off" or
+                            "sometimes")
+                        _chaseUntil = DateTime.UtcNow +
+                            TimeSpan.FromMilliseconds(
+                                1200);
+                }
+                else
+                {
+                    // miss: bonk off the cloud, flinch,
+                    // then the ordinary chase/fetch may
+                    // still follow the bounced ball
+                    (_toy.Vx, _toy.Vy) =
+                        PetToyCatch.BounceOff(
+                            _toy.Vx, _toy.Vy,
+                            _toy.X, _toy.Y, _cx, _cy,
+                            0.55);
+                    StartAct(PetBehaviors.ById(
+                        "flinch"));
+                    SpawnImpactSparkle(_toy.X, _toy.Y);
+                    DebugLog("toy catch missed, bonk");
+                    if (!_toyChasing &&
+                        _rng.NextDouble() <
+                            PetToy.ChaseChance(
+                                _settings
+                                    .ToyChaseProbability,
+                                _batt))
+                    {
+                        _toyChasing = true;
+                        _toyChaseUntil =
+                            DateTime.UtcNow +
+                            TimeSpan.FromSeconds(9);
+                        _floating = true;
+                        ApplySize();
+                    }
+                }
+                return;
+            }
+            if (_toy.Speed <
+                _settings.ToyCatchMinSpeed)
+                DisarmCatch();
+        }
+
         private void StepToy(double dtSec)
         {
             if (!_toy.Visible || _toyWindow == null)
@@ -1631,6 +2002,31 @@ namespace LaplayaWpf.Pet
                 _toyWindow.Place(_toy.X, _toy.Y,
                     EffectiveToySizePx);
             }
+            // mid-flight catch resolves against the
+            // toy's fresh position; user drag / carry
+            // branches above already won if they apply
+            if (_catchArmed && !_toy.Dragging &&
+                !_carry.Carrying)
+                ResolveCatchStep();
+            // cat-knock-toy: bat it off whatever it
+            // was sitting on, once, when he arrives
+            if (!_catKnockBatted &&
+                _stack.HasKind("cat-knock") &&
+                !_toy.Dragging && !_carry.Carrying &&
+                !_settings.ReducedMotion &&
+                Math.Sqrt(Math.Pow(_cx - _toy.X, 2) +
+                    Math.Pow(_cy - _toy.Y, 2)) <
+                    Width * 0.85)
+            {
+                _catKnockBatted = true;
+                _toyScale.Use();
+                _toy.Vx = (_toy.X >= _cx ? 1 : -1) *
+                    (260 + _rng.NextDouble() * 220);
+                _toy.Vy = -240 -
+                    _rng.NextDouble() * 160;
+                SpawnImpactSparkle(_toy.X, _toy.Y);
+                DebugLog("cat knock: toy batted");
+            }
             var ramp = PetPalettes.Ramp(_settings)
                 .Replace(" ", "");
             if (ramp.Length > 0)
@@ -1669,36 +2065,7 @@ namespace LaplayaWpf.Pet
                 {
                     _toyChasing = false;
                     if (caught)
-                    {
-                        _toyScale.Use();
-                        StartAct(PetBehaviors.ById(
-                            "hop-burst"), manual: true);
-                        SpawnImpactSparkle(_toy.X,
-                            _toy.Y);
-                        var editorWeight = _settings
-                            .ActionWeights.TryGetValue(
-                                "toy-carry", out var w)
-                            ? w : 100;
-                        var carryChance = PetToyCarry
-                            .AfterCatchChance(
-                                _settings.ToyCarryChance,
-                                editorWeight, _batt);
-                        if (!_settings.ReducedMotion &&
-                            !_stack.HasExclusive &&
-                            !_carry.Active &&
-                            _rng.NextDouble() <
-                                carryChance)
-                            PickupToy();
-                        else if (_rng.NextDouble() < 0.5 &&
-                            !_settings.ReducedMotion)
-                        {
-                            _toy.Vx = (_rng.NextDouble()
-                                - 0.5) * 500;
-                            _toy.Vy = -420 -
-                                _rng.NextDouble() * 200;
-                        }
-                        DebugLog("toy caught, play beat");
-                    }
+                        CatchOutcome(midFlight: false);
                     if (!_carry.Active &&
                         _settings.ChaseMode is "off" or
                             "sometimes")

@@ -39,7 +39,10 @@ namespace Laplaya.Core.Pet
     public sealed class PetActStack
     {
         public static readonly string[] ExclusiveKinds =
-            { "explode", "scatter", "nap", "melt" };
+            { "explode", "scatter", "nap", "melt",
+              // sleep curl is a sleep state like nap
+              // (cat acts, oz dec 19 14:46 cst)
+              "cat-curl" };
 
         public static bool IsExclusive(PetBehavior b) =>
             ExclusiveKinds.Contains(b.Kind);
@@ -188,8 +191,88 @@ namespace Laplaya.Core.Pet
                         break;
                     case "toy":
                     case "toy-carry":
+                    case "toy-catch":
                         oy += -Math.Sin(Math.PI * p) *
                             size * 0.10;
+                        break;
+                    // cat acts (oz dec 19 14:46 cst):
+                    // shape/motion only, never colour.
+                    // movement (run up to cursor/toy)
+                    // is the shell's; these compose
+                    // over it like every act.
+                    case "cat-rub":
+                        // cheek-rub sway + purr shiver
+                        ox += Math.Sin(p * Math.PI * 4) *
+                            size * 0.08 * env;
+                        rot += Math.Sin(p * Math.PI * 4) *
+                            8 * env;
+                        amp = Math.Max(amp, 0.18 * env);
+                        break;
+                    case "cat-poke":
+                        // bat taps: three quick dips
+                        oy += Math.Pow(Math.Max(0,
+                            Math.Sin(p * Math.PI * 3)),
+                            3) * size * 0.10 * env;
+                        break;
+                    case "cat-curious":
+                        // head tilt + sniff bob
+                        rot += Math.Sin(p * Math.PI * 2) *
+                            11 * env;
+                        oy += Math.Sin(p * Math.PI * 6) *
+                            size * 0.02 * env;
+                        break;
+                    case "cat-knead":
+                        // biscuit paws: alternating
+                        // press squash
+                        var press = Math.Abs(
+                            Math.Sin(p * Math.PI * 4));
+                        oy += press * size * 0.05 * env;
+                        scale *= 1 - 0.05 * press * env;
+                        break;
+                    case "cat-loaf":
+                        // settle compact, slow blink is
+                        // the canvas's
+                        scale *= 1 - 0.18 * env;
+                        oy += env * size * 0.06;
+                        droop = Math.Max(droop,
+                            0.5 * env);
+                        break;
+                    case "cat-stretch":
+                        scale *= 1 + 0.16 * env;
+                        oy += -env * size * 0.08;
+                        rot += Math.Sin(Math.PI * p) * 6;
+                        break;
+                    case "cat-flick":
+                        // tail-flick equivalent: quick
+                        // side flicks of the whole cloud
+                        ox += Math.Sin(p * Math.PI * 6) *
+                            size * 0.05 * env;
+                        rot += Math.Sin(p * Math.PI * 6) *
+                            12 * env;
+                        break;
+                    case "cat-zoomies":
+                        amp = Math.Max(amp, 0.6 * env);
+                        oy += -Math.Abs(Math.Sin(
+                            p * Math.PI * 4)) *
+                            size * 0.10 * env;
+                        break;
+                    case "cat-stare":
+                        // stillness is the act; slight
+                        // swell so it reads deliberate
+                        scale *= 1 + 0.03 * env;
+                        break;
+                    case "cat-knock":
+                        // one big bat swing mid-act
+                        ox += Math.Sin(p * Math.PI) *
+                            size * 0.14 * env;
+                        rot += Math.Sin(p * Math.PI) *
+                            10 * env;
+                        break;
+                    case "cat-curl":
+                        scale *= 1 - 0.25 * env;
+                        oy += env * size * 0.07;
+                        rot += 15 * env;
+                        droop = Math.Max(droop, env);
                         break;
                 }
             }

@@ -180,7 +180,14 @@ namespace LaplayaWpf.Pet
                             progress);
                         break;
                     case "nap":
+                    case "cat-curl":
                         DrawNapZ(dc, size, progress);
+                        break;
+                    case "cat-rub":
+                        // purr sparkle, shape/motion
+                        // carry the rub itself
+                        DrawSparkles(dc, size, time, env,
+                            count: 8);
                         break;
                 }
             }
@@ -208,10 +215,17 @@ namespace LaplayaWpf.Pet
             var (gazeX, gazeY) = Pet!.Gaze;
             var blinkPeriod = 240 /
                 Math.Max(0.2, batt.Blink);
+            var loaf = acts.LastOrDefault(a =>
+                a.Behavior.Kind == "cat-loaf");
             var blink = (time % blinkPeriod) <
                 blinkPeriod * 0.04 ||
                 acts.Any(a =>
-                    a.Behavior.Kind == "nap");
+                    a.Behavior.Kind is "nap" or
+                        "cat-curl") ||
+                // loaf slow blink: long closed phases
+                (loaf != null &&
+                    loaf.Progress(nowMs) * 3 % 1 <
+                        0.22);
             var eyeL = (-0.085 + gazeX * 0.03,
                 -0.04 + gazeY * 0.03);
             var eyeR = (0.075 + gazeX * 0.03,

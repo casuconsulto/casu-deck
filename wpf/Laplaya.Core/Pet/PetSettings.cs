@@ -89,6 +89,19 @@ namespace Laplaya.Core.Pet
         public double ToyShrinkAfterSecs = 90;
         public double ToyShrinkSecs = 180;
         public double ToyExpandMs = 800;
+        // mid-flight catch (oz dec 19 14:44 cst:
+        // thrown directly at him, catch it before it
+        // settles). probability % per direct throw,
+        // battery-tilted + editor-weighted (toy-catch
+        // act, 0 = act off); radius = % of pet size
+        // the trajectory must cross; window = how
+        // far ahead the trajectory is read; min speed
+        // = below this the settled catch owns it.
+        // defaults tacitus inference, labeled in spec.
+        public double ToyCatchProbability = 70;
+        public double ToyCatchRadiusPct = 55;
+        public double ToyCatchWindowMs = 450;
+        public double ToyCatchMinSpeed = 320;
         public int ParticleCap = 90;
         // act stacking (oz dec 19 14:02 cst: clicking
         // must not interrupt running animations, acts
@@ -146,6 +159,10 @@ namespace Laplaya.Core.Pet
             ToyShrinkAfterSecs = ToyShrinkAfterSecs,
             ToyShrinkSecs = ToyShrinkSecs,
             ToyExpandMs = ToyExpandMs,
+            ToyCatchProbability = ToyCatchProbability,
+            ToyCatchRadiusPct = ToyCatchRadiusPct,
+            ToyCatchWindowMs = ToyCatchWindowMs,
+            ToyCatchMinSpeed = ToyCatchMinSpeed,
             ParticleCap = ParticleCap,
             ActStackCap = ActStackCap,
         };
@@ -331,6 +348,10 @@ namespace Laplaya.Core.Pet
                 ["toy_shrink_after_secs"] = (0, 3600),
                 ["toy_shrink_secs"] = (5, 3600),
                 ["toy_expand_ms"] = (0, 5000),
+                ["toy_catch_probability"] = (0, 100),
+                ["toy_catch_radius_pct"] = (10, 150),
+                ["toy_catch_window_ms"] = (50, 2000),
+                ["toy_catch_min_speed"] = (0, 2000),
                 ["particle_cap"] = (10, 300),
                 ["act_stack_cap"] = (1, 10),
             };
@@ -508,6 +529,18 @@ namespace Laplaya.Core.Pet
                 s.ToyShrinkSecs);
             s.ToyExpandMs = Num("toy_expand_ms",
                 s.ToyExpandMs);
+            s.ToyCatchProbability = Num(
+                "toy_catch_probability",
+                s.ToyCatchProbability);
+            s.ToyCatchRadiusPct = Num(
+                "toy_catch_radius_pct",
+                s.ToyCatchRadiusPct);
+            s.ToyCatchWindowMs = Num(
+                "toy_catch_window_ms",
+                s.ToyCatchWindowMs);
+            s.ToyCatchMinSpeed = Num(
+                "toy_catch_min_speed",
+                s.ToyCatchMinSpeed);
             s.ParticleCap = (int)Num("particle_cap",
                 s.ParticleCap);
             s.ActStackCap = (int)Num("act_stack_cap",

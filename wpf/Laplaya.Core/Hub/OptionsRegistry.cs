@@ -995,6 +995,35 @@ namespace Laplaya.Core.Hub
                 "expand back to full size on use " +
                 "(grab/throw/chase/carry/recall); " +
                 "0 = instant", 0, 5000),
+            I("pet", "toy_catch_probability",
+                "toy catch probability %", "pet", "70",
+                Live,
+                "ball thrown directly at him: chance " +
+                "he catches it mid-flight instead of " +
+                "waiting for it to settle; battery-" +
+                "tilted, scaled by the toy-catch action " +
+                "probability (0 there = act off, ball " +
+                "passes through; 0 here = always misses, " +
+                "ball bonks off him). defaults are " +
+                "tacitus inference", 0, 100),
+            I("pet", "toy_catch_radius_pct",
+                "toy catch radius (% of pet size)",
+                "pet", "55", Live,
+                "how close the thrown ball's path must " +
+                "cross his centre to count as thrown " +
+                "directly at him", 10, 150),
+            I("pet", "toy_catch_window_ms",
+                "toy catch window (ms)", "pet", "450",
+                Live,
+                "how far ahead the ball's trajectory " +
+                "is read when deciding a direct throw",
+                50, 2000),
+            I("pet", "toy_catch_min_speed",
+                "toy catch min speed (dip/s)", "pet",
+                "320", Live,
+                "below this speed the settled catch " +
+                "owns it; mid-flight catch is for balls " +
+                "still moving fast", 0, 2000),
             I("pet", "act_stack_cap",
                 "act stack cap", "pet", "5", Live,
                 "acts stack/compose instead of " +

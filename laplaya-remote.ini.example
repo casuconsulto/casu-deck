@@ -588,6 +588,16 @@
 ; toy_shrink_after_secs=90 ; unused grace before shrink
 ; toy_shrink_secs=180  ; shrink window to the floor
 ; toy_expand_ms=800    ; expand on use (0 = instant)
+; toy_catch_probability=70 ; direct-throw mid-flight
+;                       ; catch chance %, battery-
+;                       ; tilted, scaled by toy-catch
+;                       ; action probability (0 there
+;                       ; = act off; catch defaults
+;                       ; tacitus inference, oz dec 19)
+; toy_catch_radius_pct=55 ; trajectory must cross
+;                       ; this % of pet size
+; toy_catch_window_ms=450 ; trajectory read-ahead
+; toy_catch_min_speed=320 ; slower = settled catch
 ; act_stack_cap=5      ; concurrent stacked acts
 ;                       ; (default tacitus inference)
 ; battery=true         ; behaviour follows cads state

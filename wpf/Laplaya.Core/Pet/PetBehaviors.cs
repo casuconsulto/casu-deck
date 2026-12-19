@@ -6,7 +6,8 @@ namespace Laplaya.Core.Pet
 {
     // living behaviours registry, ported as data from
     // web pet.js BEHAVIORS (38 web entries, oz dec 18
-    // 2026; +1 desktop-invented toy-carry dec 19):
+    // 2026; +13 desktop-invented toy-carry/toy-catch
+    // + 11 cat acts dec 19):
     // click progression, idle autonomy, chase /
     // scroll easter eggs, glyph forms + cloud shapes,
     // per-page entries, out-of-cage set. desktop maps
@@ -122,6 +123,46 @@ namespace Laplaya.Core.Pet
             // minClicks 13 = mid-ladder for click pool;
             // autonomous pools ignore it (oz ruling).
             B("toy-carry", "toy-carry", new[] { "idle", "click" }, 13, 1.1, 90000, 14000, new Dictionary<string, double> { ["energy"] = 1, ["pace"] = 1, ["calm"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            // desktop-invented (oz dec 19 14:44 cst):
+            // catch a ball thrown directly at him
+            // mid-flight instead of waiting for it to
+            // settle. reactive, never sampled: the
+            // "toy" trigger matches no sampling pool,
+            // the entry exists so the probability
+            // editor weights/disables the catch
+            // separately from fling/carry (0 = act
+            // off, ball passes through). kind
+            // toy-catch is the lunge transform;
+            // outcome shared with the settled catch
+            // (PetToyCatch.cs + PetWindow).
+            B("toy-catch", "toy-catch", new[] { "toy" }, 0, 1.1, 0, 900, new Dictionary<string, double> { ["energy"] = 2, ["pace"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            // cat behaviours (oz dec 19 14:46 cst:
+            // "ideally i think of the pet mostly as a
+            // cat because of how tacitus is a glitch
+            // cat. but it obviously has dog like
+            // features with the toy and everything...
+            // a lot of the pet's behaviors can be
+            // inspired by cat type behaviors").
+            // desktop-invented, ids are the mirror
+            // names for web adoption (web registry has
+            // no cat acts yet, verified pet.js dec 19;
+            // relayed to the dashboard chat separately).
+            // cursor acts run up to the mouse; poke is
+            // visual only, never moves oz's cursor.
+            // long cooldowns + modest weights keep the
+            // idle pool from turning into a cat-only
+            // show; editor weights/disables each.
+            B("cat-rub-cursor", "cat-rub", new[] { "idle" }, 0, 1.0, 120000, 3400, new Dictionary<string, double> { ["calm"] = 2, ["sparkle"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("cat-poke-cursor", "cat-poke", new[] { "idle" }, 0, 0.9, 90000, 2000, new Dictionary<string, double> { ["energy"] = 1, ["pace"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("cat-curious", "cat-curious", new[] { "idle" }, 0, 0.9, 100000, 3800, new Dictionary<string, double> { ["calm"] = 1, ["sparkle"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("cat-knead", "cat-knead", new[] { "idle", "click" }, 3, 0.9, 140000, 3200, new Dictionary<string, double> { ["calm"] = 2, ["softness"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("cat-loaf", "cat-loaf", new[] { "idle" }, 0, 0.8, 180000, 6500, new Dictionary<string, double> { ["calm"] = 2, ["droop"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("cat-stretch", "cat-stretch", new[] { "idle", "click" }, 5, 0.9, 120000, 2600, new Dictionary<string, double> { ["droop"] = 1, ["energy"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("cat-tail-flick", "cat-flick", new[] { "idle", "click" }, 3, 0.8, 60000, 1300, new Dictionary<string, double> { ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("cat-zoomies", "cat-zoomies", new[] { "idle" }, 0, 0.7, 150000, 2800, new Dictionary<string, double> { ["energy"] = 3, ["pace"] = 2 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("cat-stare", "cat-stare", new[] { "idle" }, 0, 0.7, 160000, 4200, new Dictionary<string, double> { ["calm"] = 1, ["glitch"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("cat-knock-toy", "cat-knock", new[] { "idle" }, 0, 0.8, 110000, 2200, new Dictionary<string, double> { ["energy"] = 2, ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
+            B("cat-sleep-curl", "cat-curl", new[] { "idle" }, 0, 0.7, 240000, 7500, new Dictionary<string, double> { ["droop"] = 3, ["calm"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true),
             B("trackist-note", "glyph", new[] { "click", "idle", "page" }, 0, 1.6, 45000, 2600, new Dictionary<string, double> { ["sparkle"] = 1 }, glyph: "♪", shape: "", pages: new[] { "trackist" }, outOfCage: false, invented: false),
             B("giggle-glitch-burst", "scatter", new[] { "page", "click" }, 0, 1.4, 60000, 1500, new Dictionary<string, double> { ["glitch"] = 2 }, glyph: "", shape: "", pages: new[] { "gigglebitch" }, outOfCage: false, invented: false),
             B("kinesys-waveform", "shape", new[] { "page", "idle" }, 0, 1.4, 75000, 3400, new Dictionary<string, double> { ["energy"] = 1 }, glyph: "", shape: "spiral", pages: new[] { "kinesys" }, outOfCage: false, invented: false),
