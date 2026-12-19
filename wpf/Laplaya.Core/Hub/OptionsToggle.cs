@@ -9,7 +9,7 @@ namespace Laplaya.Core.Hub
     // true toggle per entry point: same focus again
     // closes, different focus refocuses the live window
     // in place (no kill/recreate), plain options toggles.
-    public enum OptionsFocus { None, Auth, Fonts, Debug }
+    public enum OptionsFocus { None, Auth, Fonts, Debug, Pet }
 
     public enum OptionsToggleAction { Show, Refocus, Close }
 

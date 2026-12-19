@@ -34,7 +34,8 @@ namespace Laplaya.Wpf.Tests
             public void ShowPalette() { }
             public void ShowOptions(bool focusAuth = false,
                 bool focusFonts = false,
-                bool focusDebug = false) { }
+                bool focusDebug = false,
+                bool focusPet = false) { }
             public Task ApplyAnchorAsync(string anchor) =>
                 Task.CompletedTask;
             public Task ApplyAppbarAsync(bool on) =>
@@ -121,6 +122,65 @@ namespace Laplaya.Wpf.Tests
                 Assert.Equal(Visibility.Visible, tree.Visibility);
                 Assert.Equal(Visibility.Collapsed,
                     raw.Visibility);
+                window.Close();
+            });
+        }
+
+        // oz dec 19 13:57 cst: palette pet.settings did
+        // nothing useful -- plain ShowOptions, pet group
+        // collapsed inside collapsed all-settings.
+        [Fact]
+        public void FocusPetExpandsAllSettingsAndPetGroup()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var dir = Directory.CreateDirectory(Path.Combine(
+                    Path.GetTempPath(),
+                    "laplaya-wpf-tests-" +
+                    Guid.NewGuid().ToString("N")));
+                Environment.SetEnvironmentVariable(
+                    "LAPLAYA_DIR", dir.FullName);
+                var window = new OptionsWindow(
+                    new AppServices(), new StubHost());
+                window.Show();
+                window.UpdateLayout();
+                // build all-settings synchronously (the
+                // async load path does the same, then
+                // consumes _focusPet)
+                typeof(OptionsWindow).GetMethod(
+                    "BuildAllSettings",
+                    BindingFlags.Instance |
+                    BindingFlags.NonPublic)!.Invoke(window,
+                    Array.Empty<object>());
+                window.UpdateLayout();
+
+                var all = (Expander)window.FindName(
+                    "AllSettingsExpander");
+                Assert.False(all.IsExpanded);
+
+                window.FocusSection(false, false, false,
+                    focusPet: true);
+                window.Dispatcher.Invoke(
+                    () => { }, DispatcherPriority.Background);
+                window.UpdateLayout();
+
+                Assert.True(all.IsExpanded);
+                var panel = (StackPanel)window.FindName(
+                    "AllSettingsPanel");
+                Expander? pet = null;
+                foreach (var child in panel.Children)
+                    if (child is Expander e &&
+                        (e.Header as string) == "pet")
+                        pet = e;
+                Assert.NotNull(pet);
+                Assert.True(pet!.IsExpanded);
+                Assert.Equal(Visibility.Visible,
+                    pet.Visibility);
+                var inner = (ScrollViewer)window.FindName(
+                    "AllSettingsScroll");
+                Assert.True(inner.VerticalOffset > 0,
+                    "inner offset " +
+                    inner.VerticalOffset);
                 window.Close();
             });
         }

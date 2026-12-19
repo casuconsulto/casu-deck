@@ -21,6 +21,10 @@ namespace Laplaya.Core.Tests
             Assert.Equal(OptionsToggleAction.Close,
                 OptionsToggle.Decide(true,
                     OptionsFocus.Auth, OptionsFocus.Auth));
+            // pet settings pressed twice (oz dec 19 13:57)
+            Assert.Equal(OptionsToggleAction.Close,
+                OptionsToggle.Decide(true,
+                    OptionsFocus.Pet, OptionsFocus.Pet));
         }
 
         [Fact]
@@ -45,6 +49,12 @@ namespace Laplaya.Core.Tests
             Assert.Equal(OptionsToggleAction.Refocus,
                 OptionsToggle.Decide(true,
                     OptionsFocus.Debug, OptionsFocus.Fonts));
+            Assert.Equal(OptionsToggleAction.Refocus,
+                OptionsToggle.Decide(true,
+                    OptionsFocus.Fonts, OptionsFocus.Pet));
+            Assert.Equal(OptionsToggleAction.Refocus,
+                OptionsToggle.Decide(true,
+                    OptionsFocus.Pet, OptionsFocus.Debug));
         }
 
         [Fact]

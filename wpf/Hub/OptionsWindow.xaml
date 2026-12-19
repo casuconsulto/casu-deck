@@ -166,7 +166,7 @@
                                    VerticalAlignment="Center" />
                     </WrapPanel>
 
-                    <Expander Header="all settings" IsExpanded="False" Margin="0,18,0,0"
+                    <Expander x:Name="AllSettingsExpander" Header="all settings" IsExpanded="False" Margin="0,18,0,0"
                               Style="{StaticResource DarkExpander}">
                     <StackPanel>
                     <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
@@ -179,7 +179,7 @@
                              Margin="0,4,0,4"
                              ToolTip="search settings (editor, caret, policy, screenshots…)"
                              TextChanged="AllSettingsSearch_TextChanged" />
-                    <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="AllSettingsScroll" MaxHeight="340" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="AllSettingsPanel" />
                     </ScrollViewer>
                     </StackPanel>

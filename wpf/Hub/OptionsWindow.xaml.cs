@@ -26,6 +26,7 @@ namespace LaplayaWpf.Windows
         private bool _focusAuth;
         private bool _focusFonts;
         private bool _focusDebug;
+        private bool _focusPet;
         private bool _debugLoaded;
         private bool _loading = true;
         // daemon-status entry point asked to land on the
@@ -37,7 +38,7 @@ namespace LaplayaWpf.Windows
         private bool _scrollToDaemonStatusPending;
         private bool _daemonStatusLoaded;
 
-        public OptionsWindow(AppServices services, IAppHost host, bool focusAuth = false, bool focusFonts = false, bool focusDebug = false)
+        public OptionsWindow(AppServices services, IAppHost host, bool focusAuth = false, bool focusFonts = false, bool focusDebug = false, bool focusPet = false)
         {
             InitializeComponent();
             WindowDrag.Attach(this);
@@ -46,6 +47,7 @@ namespace LaplayaWpf.Windows
             _focusAuth = focusAuth;
             _focusFonts = focusFonts;
             _focusDebug = focusDebug;
+            _focusPet = focusPet;
             Header.MouseLeftButtonDown += (_, e) =>
             {
                 if (e.ButtonState == MouseButtonState.Pressed) DragMove();
@@ -129,6 +131,7 @@ namespace LaplayaWpf.Windows
                     !_daemonStatusLoaded;
                 ScrollToDaemonStatus();
             }
+            if (_focusPet) FocusPetGroup();
             if (ShowDebugCheck.IsChecked == true)
                 LoadDebugInfo();
         }
@@ -141,11 +144,13 @@ namespace LaplayaWpf.Windows
         // keeps the checkbox handler from persisting
         // show_debug to ini.
         public void FocusSection(bool focusAuth,
-            bool focusFonts, bool focusDebug)
+            bool focusFonts, bool focusDebug,
+            bool focusPet = false)
         {
             _focusAuth = focusAuth;
             _focusFonts = focusFonts;
             _focusDebug = focusDebug;
+            _focusPet = focusPet;
             if (_focusDebug)
             {
                 bool wasLoading = _loading;
@@ -165,6 +170,49 @@ namespace LaplayaWpf.Windows
                 BodyFontCombo.Focus();
             }
             if (_focusAuth) PasscodeBox.Focus();
+            // pet group lives inside all-settings; if the
+            // async load has not built it yet, LoadAsync
+            // consumes _focusPet after BuildAllSettings
+            if (_focusPet && _allSettingsBuilt)
+                FocusPetGroup();
+        }
+
+        // pet settings entry (oz dec 19 13:57 cst: palette
+        // pet.settings opened plain options, pet group
+        // collapsed/buried in all-settings, looked like
+        // nothing happened): expand all-settings + pet
+        // group, clear any search filter hiding rows,
+        // scroll both panes post-layout so the pet
+        // heading lands at the top of the inner pane.
+        private void FocusPetGroup()
+        {
+            if (AllSettingsSearchBox.Text != "")
+                AllSettingsSearchBox.Text = "";
+            AllSettingsExpander.IsExpanded = true;
+            if (_petGroupExpander != null)
+                _petGroupExpander.IsExpanded = true;
+            Dispatcher.BeginInvoke(
+                DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (!IsLoaded) return;
+                UpdateLayout();
+                var outer = AllSettingsExpander
+                    .TransformToAncestor(OptionsContent)
+                    .Transform(new Point(0, 0));
+                OptionsScroll.ScrollToVerticalOffset(
+                    Math.Max(0, outer.Y - 8));
+                if (_petGroupExpander != null &&
+                    _petGroupExpander.IsVisible)
+                {
+                    var inner = _petGroupExpander
+                        .TransformToAncestor(
+                            AllSettingsPanel)
+                        .Transform(new Point(0, 0));
+                    AllSettingsScroll
+                        .ScrollToVerticalOffset(
+                            Math.Max(0, inner.Y - 8));
+                }
+            }));
         }
 
         // explicit post-layout scroll: expand first, wait

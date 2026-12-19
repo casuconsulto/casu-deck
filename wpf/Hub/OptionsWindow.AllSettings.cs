@@ -22,6 +22,7 @@ namespace LaplayaWpf.Windows
             string Search)> _allSettingRows =
             new List<(FrameworkElement, Expander, string)>();
         private bool _allSettingsBuilt;
+        private Expander? _petGroupExpander;
 
         private void BuildAllSettings()
         {
@@ -49,6 +50,8 @@ namespace LaplayaWpf.Windows
                         panel.Children.Add(
                             BuildSettingRow(def, expander));
                 }
+                if (group == "pet")
+                    _petGroupExpander = expander;
                 AllSettingsPanel.Children.Add(expander);
             }
         }

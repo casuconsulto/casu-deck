@@ -743,7 +743,7 @@ namespace LaplayaWpf
                     await SendVerbAsync("cast-power");
                     break;
                 case "pet-toggle": TogglePet(); break;
-                case "pet-settings": ShowOptions(); break;
+                case "pet-settings": ShowOptions(focusPet: true); break;
                 case "pet-poke": PokePet(); break;
                 case "kill": await KillPlayerAsync(); break;
             }
@@ -1681,11 +1681,13 @@ namespace LaplayaWpf
 
         public void ShowOptions(bool focusAuth = false,
             bool focusFonts = false,
-            bool focusDebug = false)
+            bool focusDebug = false,
+            bool focusPet = false)
         {
             var requested = focusAuth ? OptionsFocus.Auth
                 : focusFonts ? OptionsFocus.Fonts
                 : focusDebug ? OptionsFocus.Debug
+                : focusPet ? OptionsFocus.Pet
                 : OptionsFocus.None;
             // true toggle per entry point (core
             // OptionsToggle): same focus again closes,
@@ -1702,7 +1704,8 @@ namespace LaplayaWpf
             if (_options == null)
             {
                 _options = new OptionsWindow(_services, this,
-                    focusAuth, focusFonts, focusDebug);
+                    focusAuth, focusFonts, focusDebug,
+                    focusPet);
                 Windows.WindowPin.Attach(_options, _services.Ini, "options");
                 var created = _options;
                 created.Closed += (_, _) =>
@@ -1719,7 +1722,7 @@ namespace LaplayaWpf
             else if (requested != OptionsFocus.None)
             {
                 _options.FocusSection(focusAuth, focusFonts,
-                    focusDebug);
+                    focusDebug, focusPet);
             }
             _optionsFocus = requested;
             Services.TransientFocus.BringToFront(
