@@ -73,8 +73,11 @@ namespace Laplaya.Core.Tests
                 Assert.True(at > 0, panel);
                 var before = xaml.Substring(
                     Math.Max(0, at - 200), Math.Min(200, at));
-                Assert.Contains("ScrollViewer MaxHeight=",
-                    before);
+                // attribute order free: named scroll
+                // viewers (AllSettingsScroll, pet focus)
+                // carry x:Name before MaxHeight
+                Assert.Matches(
+                    "ScrollViewer[^>]*MaxHeight=", before);
             }
         }
     }
