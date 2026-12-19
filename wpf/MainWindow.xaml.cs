@@ -283,9 +283,18 @@ namespace LaplayaWpf
         {
             ShowInfo("rechecking library…");
             await SendVerbAsync("library-refresh");
-            var result = await _services.Library.LoadAsync(force: true);
+            // outcome-reporting caller: await the shared
+            // refresh to completion (windows paint cache
+            // instantly instead, dec 19 swr)
+            var result = await _services.Library.RefreshAsync();
             ShowInfo(result.Error != "" ? result.Error
-                : "library: " + result.Tracks.Count + " tracks");
+                : result.RefreshError != ""
+                    ? "library refresh failed, " +
+                      result.Tracks.Count +
+                      " cached tracks: " +
+                      result.RefreshError
+                    : "library: " + result.Tracks.Count +
+                      " tracks");
         }
 
         public void HandleIntent(string intent)

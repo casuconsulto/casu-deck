@@ -91,8 +91,17 @@ namespace LaplayaWpf.Windows
                 HealthText.Text = "no oz token -- authenticate in options";
                 StatusText.Text = "pond needs the oz token (see options)";
             }
-            // library stats (local listing, no pond auth needed)
-            var lib = await _services.Library.LoadAsync(force: false);
+            // library stats (local listing, no pond auth
+            // needed); cached paints instantly, background
+            // refresh repaints stats when it lands (dec 19)
+            var lib = await _services.Library.LoadAsync(
+                force: false, fresh =>
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (gen == _refreshGen)
+                            StatsList.ItemsSource =
+                                PondStats.Lines(fresh.Tracks);
+                    })));
             if (gen != _refreshGen) return;
             StatsList.ItemsSource = PondStats.Lines(lib.Tracks);
             // pond health + queue
@@ -185,7 +194,8 @@ namespace LaplayaWpf.Windows
             // window reloads the listing + counts. player data
             // itself refreshes via live pond merge server-side.
             var error = await _services.SendAsync("library-refresh");
-            var lib = await _services.Library.LoadAsync(force: true);
+            // outcome-reporting: await refresh completion
+            var lib = await _services.Library.RefreshAsync();
             StatsList.ItemsSource = PondStats.Lines(lib.Tracks);
             StatusText.Text = error != ""
                 ? error

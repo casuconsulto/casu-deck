@@ -52,22 +52,35 @@ namespace LaplayaWpf.Windows
             };
         }
 
+        private LibrarySnapshot? _lastSnapshot;
+
+        // stale-while-revalidate (oz dec 19): cached
+        // library paints + filters instantly; background
+        // refresh and the playlists api fetch land after
+        // and repaint, neither blocks first paint.
         private async Task LoadLibraryAsync(bool force)
         {
             int gen = ++_loadGen;
             try
             {
-                StatusText.Text = "loading library…";
-                var result = await _services.Library.LoadAsync(force);
+                if (_library.Count == 0)
+                    StatusText.Text =
+                        "loading library from " +
+                        _services.Library.SourceUrl + "…";
+                else if (force)
+                    StatusText.Text = "rechecking library…";
+                var result = await _services.Library
+                    .LoadAsync(force, fresh =>
+                        Dispatcher.BeginInvoke(new Action(
+                            () =>
+                            {
+                                if (gen != _loadGen) return;
+                                ApplyLibrary(fresh);
+                                _ = LoadPlaylistsAsync(gen);
+                            })));
                 if (gen != _loadGen) return; // newer load owns the ui
-                _library = result.Tracks;
-                await LoadPlaylistsAsync();
-                if (gen != _loadGen) return;
-                StatusText.Text = result.Error != ""
-                    ? result.Error
-                    : _library.Count + " tracks · " + _playlists.Count +
-                      " playlists · " + result.Source;
-                ScheduleFilter(immediate: true);
+                ApplyLibrary(result);
+                await LoadPlaylistsAsync(gen);
             }
             catch (Exception ex)
             {
@@ -76,9 +89,29 @@ namespace LaplayaWpf.Windows
             }
         }
 
+        private void ApplyLibrary(LibrarySnapshot result)
+        {
+            _lastSnapshot = result;
+            _library = result.Tracks;
+            RenderStatus();
+            ScheduleFilter(immediate: true);
+        }
+
+        private void RenderStatus()
+        {
+            if (_lastSnapshot == null) return;
+            var line = _lastSnapshot.StatusLine(
+                DateTime.UtcNow);
+            if (_playlists.Count > 0 &&
+                _lastSnapshot.HasTracks)
+                line += " · " + _playlists.Count +
+                    " playlists";
+            StatusText.Text = line;
+        }
+
         // system playlists from library groupings + user
         // playlists from the api, merged/deduped like queue window
-        private async Task LoadPlaylistsAsync()
+        private async Task LoadPlaylistsAsync(int gen)
         {
             var system = Playlists.SystemFromLibrary(_library);
             try
@@ -87,14 +120,18 @@ namespace LaplayaWpf.Windows
                     { Timeout = TimeSpan.FromSeconds(8) };
                 var json = await http.GetStringAsync(
                     _services.Config.Api + "/playlists");
+                if (gen != _loadGen) return;
                 _playlists = Playlists.Merge(system,
                     Playlists.ParseList(json));
             }
             catch (Exception ex)
             {
                 _services.Log.Error("search playlists fetch", ex);
+                if (gen != _loadGen) return;
                 _playlists = system; // system lists still searchable
             }
+            RenderStatus();
+            ScheduleFilter(immediate: true);
         }
 
         private void ScheduleFilter(bool immediate = false)
@@ -114,10 +151,26 @@ namespace LaplayaWpf.Windows
                     await Dispatcher.InvokeAsync(() =>
                     {
                         if (cts.IsCancellationRequested) return;
+                        // keep selection across repaints
+                        // (refresh/playlists landing) by
+                        // track/playlist id when still shown
+                        var keep = Selected;
+                        string keepId = keep == null ? ""
+                            : keep.IsPlaylist
+                                ? "pl:" + keep.Playlist!.Id
+                                : "tr:" + keep.Track!.Id;
                         ResultsList.ItemsSource = results;
                         CountText.Text = results.Count +
                             (results.Count >= 200 ? "+ shown" : " shown");
-                        if (results.Count > 0) ResultsList.SelectedIndex = 0;
+                        int idx = keepId == "" ? -1
+                            : results.FindIndex(h =>
+                                (h.IsPlaylist
+                                    ? "pl:" + h.Playlist!.Id
+                                    : "tr:" + h.Track!.Id)
+                                == keepId);
+                        if (results.Count > 0)
+                            ResultsList.SelectedIndex =
+                                idx >= 0 ? idx : 0;
                     });
                 }
                 catch (OperationCanceledException) { }

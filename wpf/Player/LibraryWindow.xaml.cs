@@ -89,15 +89,36 @@ namespace LaplayaWpf.Windows
                 await LoadAsync(force: true);
             });
 
+        private int _loadGen;
+
+        // stale-while-revalidate (oz dec 19): cached list
+        // paints instantly, background refresh repaints
+        // when it lands; force keeps the current list
+        // visible while rechecking, never blanks it.
         private async Task LoadAsync(bool force = false)
         {
-            StatusText.Text = force ? "rechecking library…"
-                : "loading library…";
-            var result = await _services.Library.LoadAsync(force);
+            int gen = ++_loadGen;
+            if (_library.Count == 0)
+                StatusText.Text = "loading library from " +
+                    _services.Library.SourceUrl + "…";
+            else if (force)
+                StatusText.Text = "rechecking library…";
+            var result = await _services.Library.LoadAsync(
+                force, fresh => Dispatcher.BeginInvoke(
+                    new Action(() =>
+                    {
+                        if (gen == _loadGen)
+                            ApplyLibrary(fresh);
+                    })));
+            if (gen != _loadGen) return;
+            ApplyLibrary(result);
+        }
+
+        private void ApplyLibrary(LibrarySnapshot result)
+        {
             _library = result.Tracks;
-            StatusText.Text = result.Error != ""
-                ? result.Error
-                : _library.Count + " tracks · " + result.Source;
+            StatusText.Text =
+                result.StatusLine(DateTime.UtcNow);
             ScheduleFilter(immediate: true);
         }
 
@@ -117,9 +138,21 @@ namespace LaplayaWpf.Windows
                     await Dispatcher.InvokeAsync(() =>
                     {
                         if (cts.IsCancellationRequested) return;
+                        // preserve the selected artist across
+                        // repaints (background refresh landing
+                        // must not yank the list to the top);
+                        // track multi-selection already
+                        // survives by id in the selection
+                        // handler.
+                        var keepArtist = SelectedArtist?.Artist;
                         ArtistList.ItemsSource = artists;
                         CountText.Text = artists.Count + " artists";
-                        if (artists.Count > 0) ArtistList.SelectedIndex = 0;
+                        int idx = keepArtist == null ? -1
+                            : artists.FindIndex(a =>
+                                a.Artist == keepArtist);
+                        if (artists.Count > 0)
+                            ArtistList.SelectedIndex =
+                                idx >= 0 ? idx : 0;
                     });
                 }
                 catch (OperationCanceledException) { }
