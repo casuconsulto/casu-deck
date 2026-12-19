@@ -42,6 +42,10 @@ namespace LaplayaWpf.Windows
         {
             InitializeComponent();
             WindowDrag.Attach(this);
+            // inner capped panes (bar buttons, all settings,
+            // daemon tree, keybinds) must not eat the wheel
+            // at their boundaries (oz dec 19 2026)
+            NestedWheel.Attach(OptionsScroll);
             _services = services;
             _host = host;
             _focusAuth = focusAuth;
