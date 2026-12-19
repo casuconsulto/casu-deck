@@ -65,11 +65,15 @@
          globals (that is how la.pet ended up stamped with
          the deck build). strip them and pass the module's
          own stamp; ci sets LaPet* properties from
-         deploy/component_versions.py, defaults are dev. -->
+         deploy/component_versions.py, defaults are dev.
+         own obj/bin too: this instance's properties differ
+         from a direct la.pet reference (tests), and two
+         parallel builds into one obj dir lock the dll
+         (ci snapshot 274). -->
     <ProjectReference Include="..\modules\la.pet\CasuDeck.LaPet.csproj"
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
-                      Properties="Version=$(LaPetSemver);InformationalVersion=$(LaPetVersion);ModuleVersion=$(LaPetVersion);ModuleBuild=$(LaPetBuild);ModuleHistoryUrl=$(LaPetHistoryUrl)" />
+                      Properties="Version=$(LaPetSemver);InformationalVersion=$(LaPetVersion);ModuleVersion=$(LaPetVersion);ModuleBuild=$(LaPetBuild);ModuleHistoryUrl=$(LaPetHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
     <PackageReference Include="Microsoft.Web.WebView2"
                       Version="1.0.2903.40" />
   </ItemGroup>
@@ -131,7 +135,7 @@
        shipped dll. a modules_dir drop shadows this
        bundled fallback; last-good stashes beside it. -->
   <PropertyGroup>
-    <LaPetDll>$(MSBuildProjectDirectory)\..\modules\la.pet\bin\$(Configuration)\CasuDeck.LaPet.dll</LaPetDll>
+    <LaPetDll>$(MSBuildProjectDirectory)\..\modules\la.pet\bin\shell-bundle\CasuDeck.LaPet.dll</LaPetDll>
   </PropertyGroup>
   <Target Name="BundleLaPetModule" AfterTargets="Build"
           Condition="Exists('$(LaPetDll)')">
