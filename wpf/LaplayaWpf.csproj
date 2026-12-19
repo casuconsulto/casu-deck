@@ -47,6 +47,13 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="Laplaya.Core\Laplaya.Core.csproj" />
+    <ProjectReference Include="CasuDeck.Contracts\CasuDeck.Contracts.csproj" />
+    <!-- la.pet module: built as a dependency so publish
+         can bundle the artifact, but NOT referenced:
+         shell code must never name module types, or the
+         collectible generation pins forever (tier 2) -->
+    <ProjectReference Include="..\modules\la.pet\CasuDeck.LaPet.csproj"
+                      ReferenceOutputAssembly="false" />
     <PackageReference Include="Microsoft.Web.WebView2"
                       Version="1.0.2903.40" />
   </ItemGroup>
@@ -74,14 +81,66 @@
        of this project's default globs -->
   <ItemGroup>
     <Compile Remove="Laplaya.Core\**\*.cs" />
+    <Compile Remove="CasuDeck.Contracts\**\*.cs" />
+    <Compile Remove="Modules\**\*.cs" />
     <Compile Remove="tests\**\*.cs" />
     <Page Remove="Laplaya.Core\**\*.xaml" />
+    <Page Remove="CasuDeck.Contracts\**\*.xaml" />
+    <Page Remove="Modules\**\*.xaml" />
     <Page Remove="tests\**\*.xaml" />
     <ApplicationDefinition Remove="Laplaya.Core\**\*.xaml" />
+    <ApplicationDefinition Remove="CasuDeck.Contracts\**\*.xaml" />
+    <ApplicationDefinition Remove="Modules\**\*.xaml" />
     <ApplicationDefinition Remove="tests\**\*.xaml" />
     <None Remove="Laplaya.Core\**\*" />
+    <None Remove="CasuDeck.Contracts\**\*" />
+    <None Remove="Modules\**\*" />
     <None Remove="tests\**\*" />
     <Content Remove="Laplaya.Core\**\*" />
+    <Content Remove="CasuDeck.Contracts\**\*" />
+    <Content Remove="Modules\**\*" />
     <Content Remove="tests\**\*" />
   </ItemGroup>
+
+
+  <!-- bundled la.pet artifact (hot-swap tier 2): copy
+       the module dll into modules/la.pet/ beside the
+       exe and generate module.json with its sha256.
+       version must match PetModule.Version +
+       CasuDeck.LaPet.csproj Version; the host refuses
+       drift by name, and ci packaging checks the
+       manifest hash against the shipped dll. a
+       modules_dir drop shadows this bundled fallback;
+       last-good stashes beside it at runtime. -->
+  <PropertyGroup>
+    <LaPetVersion>1.0.0</LaPetVersion>
+    <LaPetDll>$(MSBuildProjectDirectory)\..\modules\la.pet\bin\$(Configuration)\CasuDeck.LaPet.dll</LaPetDll>
+  </PropertyGroup>
+  <Target Name="BundleLaPetModule" AfterTargets="Build"
+          Condition="Exists('$(LaPetDll)')">
+    <GetFileHash Files="$(LaPetDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaPetSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(OutDir)modules\la.pet" />
+    <Copy SourceFiles="$(LaPetDll)"
+          DestinationFolder="$(OutDir)modules\la.pet" />
+    <WriteLinesToFile
+        File="$(OutDir)modules\la.pet\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetVersion)&quot;,&quot;contract_version&quot;:1,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$(LaPetSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <Target Name="BundleLaPetModulePublish"
+          AfterTargets="Publish"
+          Condition="Exists('$(LaPetDll)') And '$(PublishDir)' != ''">
+    <GetFileHash Files="$(LaPetDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaPetSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(PublishDir)modules\la.pet" />
+    <Copy SourceFiles="$(LaPetDll)"
+          DestinationFolder="$(PublishDir)modules\la.pet" />
+    <WriteLinesToFile
+        File="$(PublishDir)modules\la.pet\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetVersion)&quot;,&quot;contract_version&quot;:1,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$(LaPetSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
 </Project>

@@ -1,6 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using System.Windows;
-using LaplayaWpf.Pet;
-using LaplayaWpf.Services;
+using CasuDeck.Contracts;
+using CasuDeck.LaPet;
 using Xunit;
 
 namespace Laplaya.Wpf.Tests
@@ -14,13 +17,66 @@ namespace Laplaya.Wpf.Tests
     // enumeration like every other deck window.
     public sealed class PetWindowTests
     {
+        // tier 2: pet windows live in the la.pet module
+        // assembly and take the host context, not shell
+        // services. fake context records registrations
+        // (shell topmost/ceremony/fullscreen tracking).
+        private sealed class FakeHost :
+            IModuleHostContext
+        {
+            public string ModuleId => "la.pet";
+            public int Generation => 1;
+            public string Source => "bundled";
+            public string ModuleDir => "";
+            public string InstallDir => "";
+            public string CacheDir => "";
+            public List<string> Registered { get; } =
+                new List<string>();
+            public void Log(string message) { }
+            public void LogError(string message,
+                Exception? error) { }
+            public string? GetIniValue(string section,
+                string key) => null;
+            public IReadOnlyDictionary<string, string>
+                GetIniSection(string section) =>
+                new Dictionary<string, string>();
+            public Task SetIniValuesAsync(
+                IReadOnlyList<ModuleIniWrite> writes) =>
+                Task.CompletedTask;
+            public IModuleWindowHandle RegisterWindow(
+                object window,
+                ModuleWindowDescriptor descriptor,
+                Action<bool>? onFullscreenChanged = null)
+            {
+                Registered.Add(descriptor.Key);
+                // shell applies the topmost ask
+                if (window is Window w)
+                    w.Topmost = descriptor.DefaultPinned;
+                return new DeadHandle(descriptor.Key);
+            }
+            public void RequestOptions(string focusGroup)
+                { }
+            public void ShowInfo(string message) { }
+            public void ShowError(string message) { }
+            private sealed class DeadHandle :
+                IModuleWindowHandle
+            {
+                public DeadHandle(string key) => Key = key;
+                public string Key { get; }
+                public bool IsFullscreenHidden => false;
+                public void SetPinned(bool pinned) { }
+                public void Dispose() { }
+            }
+        }
+
         [Fact]
         public void OverlayDefaults()
         {
             WpfTestHost.Run(() =>
             {
-                var services = new AppServices();
-                var win = new PetWindow(services);
+                var host = new FakeHost();
+                var win = new PetWindow(host);
+                Assert.Contains("pet", host.Registered);
                 try
                 {
                     Assert.True(win.Topmost);
@@ -38,7 +94,7 @@ namespace Laplaya.Wpf.Tests
                             enumerated = true;
                     Assert.True(enumerated);
                 }
-                finally { win.Close(); }
+                finally { win.ClosePet(); }
             });
         }
 

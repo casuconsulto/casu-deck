@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -38,8 +39,10 @@ namespace LaplayaWpf
         private PaletteWindow? _palette;
         private PromptWindow? _prompt;
         private ManifestService? _manifests;
+        // composed whole per read (shell + manifest +
+        // loaded modules); see MainWindow.Modules.cs
         public CommandRegistry Registry =>
-            _manifests?.Registry ?? CommandRegistry.Default();
+            ComposeRegistry();
         private OptionsWindow? _options;
         // last options focus entry point (auth/fonts/debug
         // via daemon status etc): repeating it toggles
@@ -219,7 +222,7 @@ namespace LaplayaWpf
                 Kill = () => _ = Guard(KillPlayerAsync),
             }, _services.Log, () => _services.Config);
             InitScreenshots();
-            ShowPetIfEnabled();
+            InitModules();
 
             var hwnd = new WindowInteropHelper(this).EnsureHandle();
             _hwnd = hwnd;
@@ -744,9 +747,24 @@ namespace LaplayaWpf
                     await SendVerbAsync("cast-power");
                     break;
                 case "pet-toggle": TogglePet(); break;
-                case "pet-settings": ShowOptions(focusPet: true); break;
+                case "pet-settings":
+                    // settings stay reachable (ini-backed)
+                    // even when the module generation is
+                    // down; the module path is preferred
+                    if (_moduleHost != null &&
+                        _moduleHost.OwnsAction(
+                            "pet-settings"))
+                        ExecuteModuleAction(
+                            "pet-settings");
+                    else
+                        ShowOptions(focusPet: true);
+                    break;
                 case "pet-poke": PokePet(); break;
                 case "pet-toy": RecallPetToy(); break;
+                case "module-list": ShowModuleList(); break;
+                case "module-reload": ReloadModule(); break;
+                case "module-rollback":
+                    RollbackModule(); break;
                 case "kill": await KillPlayerAsync(); break;
             }
         }
@@ -1858,6 +1876,18 @@ namespace LaplayaWpf
                 state.WindowsUbr = pk.ubr;
                 state.WebAuthnApi = pk.api;
                 state.PasskeyPlugins = pk.plugins;
+                state.Modules = ModuleStates().Select(m =>
+                    new ShellState.ModuleStateEntry
+                    {
+                        Id = m.Id,
+                        Version = m.Version,
+                        Generation = m.Generation,
+                        State = m.State,
+                        Source = m.Source,
+                        LastError = m.LastError,
+                        ZombieGenerations =
+                            m.ZombieGenerations,
+                    }).ToList();
                 if (synchronous)
                 {
                     try
@@ -2020,6 +2050,7 @@ namespace LaplayaWpf
             try { _appBar?.Dispose(); } catch { }
             try { _hotkeys?.Dispose(); } catch { }
             DisposeScreenshots();
+            try { DrainModules(); } catch { }
             try { _tray?.Dispose(); } catch { }
             Application.Current.Shutdown();
         }

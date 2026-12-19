@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Text.Json.Nodes;
+using CasuDeck.Contracts;
+
+namespace TestModule
+{
+    // tier 2 fixture: ping counter carried in the
+    // snapshot, version/contract/command-set/failure
+    // knobs as files beside the dll.
+    public sealed class FixtureModule : ICasuModule
+    {
+        private static string Dir =>
+            Path.GetDirectoryName(
+                Assembly.GetExecutingAssembly().Location)
+            ?? "";
+
+        private static string Knob(string name,
+            string fallback)
+        {
+            var path = Path.Combine(Dir, name);
+            return File.Exists(path)
+                ? File.ReadAllText(path).Trim()
+                : fallback;
+        }
+
+        // knobs cached at construction: a real module
+        // reports code constants; staging the next
+        // generation's files must not mutate the running
+        // one's identity.
+        private readonly string _version =
+            Knob("version.txt", "1.0.0");
+        private readonly int _contract =
+            int.TryParse(Knob("contract.txt", ""),
+                out var v)
+                ? v
+                : CasuDeck.Contracts.ContractVersion
+                    .Current;
+        private readonly bool _extra = File.Exists(
+            Path.Combine(Dir, "extra.txt"));
+        private readonly bool _failActivate = File.Exists(
+            Path.Combine(Dir, "fail-activate.txt"));
+
+        public string Id => "test.mod";
+        public string Version => _version;
+        public int ContractVersion => _contract;
+
+        public IReadOnlyList<ModuleCommandDescriptor>
+            Commands
+        {
+            get
+            {
+                var commands = new List<
+                    ModuleCommandDescriptor>
+                {
+                    new ModuleCommandDescriptor
+                    {
+                        Id = "test.ping",
+                        Module = "test",
+                        Title = "test ping",
+                        Description = "fixture ping",
+                        Action = "test-ping",
+                        Keywords = "test fixture",
+                    },
+                };
+                if (_extra)
+                    commands.Add(
+                        new ModuleCommandDescriptor
+                        {
+                            Id = "test.extra",
+                            Module = "test",
+                            Title = "test extra",
+                            Description =
+                                "fixture extra command",
+                            Action = "test-extra",
+                            Keywords = "test fixture",
+                        });
+                return commands;
+            }
+        }
+
+        public IReadOnlyList<ModuleSettingsRowDescriptor>
+            SettingsRows { get; } = new[]
+        {
+            new ModuleSettingsRowDescriptor
+            {
+                Section = "test", Key = "knob",
+                Label = "test knob", Group = "test",
+                Kind = "int", Default = "1",
+                Help = "fixture row", Min = 0, Max = 10,
+            },
+        };
+
+        private IModuleHostContext? _host;
+        private int _count;
+
+        public void Initialize(IModuleHostContext host)
+        {
+            _host = host;
+            host.Log("fixture initialized v" + Version +
+                " gen " + host.Generation);
+        }
+
+        public string? CaptureSnapshot() =>
+            new JsonObject { ["count"] = _count }
+                .ToJsonString();
+
+        public void RestoreSnapshot(string? snapshotJson)
+        {
+            if (string.IsNullOrWhiteSpace(snapshotJson))
+                return;
+            var obj = JsonNode.Parse(snapshotJson)
+                as JsonObject;
+            _count = obj?["count"]?.GetValue<int>() ?? 0;
+            _host?.Log("fixture restored count " + _count);
+        }
+
+        public void Activate()
+        {
+            if (_failActivate)
+                throw new InvalidOperationException(
+                    "fixture activate failure (knob)");
+            _host?.Log("fixture activated v" + Version);
+        }
+
+        public void OnConfigChanged() =>
+            _host?.Log("fixture config changed");
+
+        public string? ExecuteCommand(string action)
+        {
+            switch (action)
+            {
+                case "test-ping":
+                    _count++;
+                    return "pong v" + Version +
+                        " count " + _count;
+                case "test-extra":
+                    return "extra v" + Version;
+                default:
+                    throw new InvalidOperationException(
+                        "unknown fixture action " + action);
+            }
+        }
+
+        public void Drain() =>
+            _host?.Log("fixture drained v" + Version);
+
+        public void Dispose() { }
+    }
+}

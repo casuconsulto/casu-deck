@@ -9,6 +9,10 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Laplaya.Core", "Laplaya.Cor
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Laplaya.Core.Tests", "tests\Laplaya.Core.Tests\Laplaya.Core.Tests.csproj", "{FE63EDF2-0138-401A-941C-97CECD6CC712}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CasuDeck.Contracts", "CasuDeck.Contracts\CasuDeck.Contracts.csproj", "{686A2E08-9ED3-44C2-A210-7E02AD473E39}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CasuDeck.LaPet", "..\modules\la.pet\CasuDeck.LaPet.csproj", "{12F70A38-F925-4A01-B830-BC8DA90BAC92}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -28,5 +32,13 @@ Global
 		{FE63EDF2-0138-4013-ABD4-19EE944E16EC}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{FE63EDF2-0138-4013-ABD4-19EE944E16EC}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{FE63EDF2-0138-4013-ABD4-19EE944E16EC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{686A2E08-9ED3-44C2-A210-7E02AD473E39}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{686A2E08-9ED3-44C2-A210-7E02AD473E39}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{686A2E08-9ED3-44C2-A210-7E02AD473E39}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{686A2E08-9ED3-44C2-A210-7E02AD473E39}.Release|Any CPU.Build.0 = Release|Any CPU
+		{12F70A38-F925-4A01-B830-BC8DA90BAC92}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{12F70A38-F925-4A01-B830-BC8DA90BAC92}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{12F70A38-F925-4A01-B830-BC8DA90BAC92}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{12F70A38-F925-4A01-B830-BC8DA90BAC92}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

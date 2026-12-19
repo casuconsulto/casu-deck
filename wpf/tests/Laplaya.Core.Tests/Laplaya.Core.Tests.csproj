@@ -16,6 +16,10 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Laplaya.Core\Laplaya.Core.csproj" />
+    <!-- tier 2 fixture module: built, never referenced
+         (ModuleHostTests stages + loads it collectibly) -->
+    <ProjectReference Include="..\fixtures\TestModule\TestModule.csproj"
+                      ReferenceOutputAssembly="false" />
   </ItemGroup>
   <!-- layout render contract fixtures: copies of bownser
        go/state/fixtures/layout/*.json (daemon repo is the

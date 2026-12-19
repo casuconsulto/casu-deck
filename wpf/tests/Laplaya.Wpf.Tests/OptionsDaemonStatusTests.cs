@@ -50,6 +50,15 @@ namespace Laplaya.Wpf.Tests
             public void ApplyFonts(string bodyChain,
                 string emphasisChain) { }
             public void RefreshFromConfig() { }
+            public System.Collections.Generic.IReadOnlyList<
+                Laplaya.Core.Hub.Modules.ModuleHost.ModuleState>
+                ModuleStates() =>
+                new System.Collections.Generic.List<
+                    Laplaya.Core.Hub.Modules.ModuleHost
+                        .ModuleState>();
+            public bool ModulesEnabled => true;
+            public void ReloadModule(string id = "la.pet") { }
+            public void RollbackModule(string id = "la.pet") { }
             public void ShowError(string message) { }
             public void ShowInfo(string message) { }
             public void Quit() { }

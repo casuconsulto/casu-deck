@@ -41,6 +41,7 @@ namespace Laplaya.Core.Tests
                 "cast-remote",
                 "cast-input", "cast-volume-up",
                 "pet-toggle", "pet-settings", "pet-poke", "pet-toy",
+                "module-list", "module-reload", "module-rollback",
                 "cast-volume-down", "cast-mute", "cast-power",
             };
 

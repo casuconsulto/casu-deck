@@ -11,10 +11,10 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using CasuDeck.Contracts;
 using Laplaya.Core.Pet;
-using LaplayaWpf.Services;
 
-namespace LaplayaWpf.Pet
+namespace CasuDeck.LaPet
 {
     // la.pet slices 1-2 (docs/la-pet.md): desktop tacitus
     // pet overlay. transparent, topmost (explicit oz
@@ -40,12 +40,28 @@ namespace LaplayaWpf.Pet
     // mid-flight catch (oz dec 19 14:44 cst): ball
     // thrown directly at him may be caught before it
     // settles, core PetToyCatch.cs; miss bonks off.
+    // hot-swap tier 2 (oz go dec 19 2026): this window
+    // lives in the la.pet module assembly, loaded in a
+    // collectible context; shell services arrive only
+    // through IModuleHostContext (ini, log, window
+    // registration). topmost/ceremony/fullscreen are
+    // shell-owned via RegisterWindow -- the ceremony
+    // drop clears registered module windows explicitly,
+    // fullscreen arrives as a callback. behaviour is
+    // unchanged from the compiled-in shape.
     public sealed class PetWindow : Window
     {
-        private static readonly HttpClient Http =
+        // instance, not static: a static HttpClient's
+        // handler timers can root the collectible load
+        // context past unload (zombie generation).
+        private readonly HttpClient _http =
             new() { Timeout = TimeSpan.FromSeconds(10) };
 
-        private readonly AppServices _services;
+        private readonly IModuleHostContext _host;
+        private IModuleWindowHandle? _windowHandle;
+        private IModuleWindowHandle? _toyHandle;
+        private IModuleWindowHandle? _particleHandle;
+        private bool _closed;
         private readonly PetCanvas _canvas = new();
         private readonly DispatcherTimer _frame;
         private readonly DispatcherTimer _slow;
@@ -131,10 +147,10 @@ namespace LaplayaWpf.Pet
         private double _time;
         private DateTime _lastFrame = DateTime.UtcNow;
 
-        public PetWindow(AppServices services)
+        public PetWindow(IModuleHostContext host)
         {
-            _services = services;
-            _settings = services.Config.Pet.Clone();
+            _host = host;
+            _settings = ResolveSettings(host);
             Title = "la.pet";
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
@@ -161,7 +177,34 @@ namespace LaplayaWpf.Pet
                 Interval = TimeSpan.FromSeconds(1),
             };
             _slow.Tick += (_, _) => SlowTick();
+            // shell owns topmost (named pet exception),
+            // ceremony drop, fullscreen tracking
+            _windowHandle = _host.RegisterWindow(this,
+                new ModuleWindowDescriptor
+                {
+                    Key = "pet",
+                    Title = "la.pet",
+                    DefaultPinned = true,
+                    HideOnFullscreen = true,
+                    ClickThrough = true,
+                }, OnFullscreenChanged);
         }
+
+        internal static PetSettings ResolveSettings(
+            IModuleHostContext host)
+        {
+            var warnings = new List<string>();
+            var settings = PetSettingsResolver.Resolve(
+                host.GetIniSection("pet"), warnings);
+            foreach (var w in warnings) host.Log(w);
+            return settings;
+        }
+
+        private bool ShowDebug =>
+            string.Equals(
+                _host.GetIniValue("ui", "show_debug"),
+                "true", StringComparison.OrdinalIgnoreCase)
+            || _host.GetIniValue("ui", "show_debug") == "1";
 
         public PetSettings Settings => _settings;
         public BatteryParams Batt => _batt;
@@ -201,6 +244,16 @@ namespace LaplayaWpf.Pet
             if (EditorWeight("toy-catch") <= 0)
                 DisarmCatch();
             ApplySize();
+            if (!_settings.HideOnFullscreen &&
+                _hiddenForFullscreen)
+            {
+                // setting turned off mid-fullscreen-hide:
+                // come back now, the callback will not
+                // fire a restore we would honour
+                _hiddenForFullscreen = false;
+                if (_settings.Enabled && !IsVisible)
+                    Show();
+            }
             if (!_settings.Enabled)
             {
                 HidePet();
@@ -238,6 +291,61 @@ namespace LaplayaWpf.Pet
             Hide();
             _toyWindow?.Hide();
             _particles?.Hide();
+        }
+
+        // generation drain (tier 2): stop timers, close
+        // every window, unregister from the shell, drop
+        // the http client. after this the module holds
+        // no root the shell can see; unload verifies.
+        public void ClosePet()
+        {
+            if (_closed) return;
+            _closed = true;
+            _frame.Stop();
+            _slow.Stop();
+            try { _toyWindow?.Close(); } catch { }
+            try { _particles?.Close(); } catch { }
+            try { Close(); } catch { }
+            _toyHandle?.Dispose();
+            _particleHandle?.Dispose();
+            _windowHandle?.Dispose();
+            _toyHandle = null;
+            _particleHandle = null;
+            _windowHandle = null;
+            _http.Dispose();
+        }
+
+        // snapshot handoff state (tier 2): live bits ini
+        // does not carry -- toy position/placed, floating,
+        // visibility. clicks/scars/home ride ini already
+        // and are re-read by the new generation; they are
+        // included so a swap mid-poke loses nothing.
+        public (double HomeX, double HomeY, bool Placed,
+            bool ToyPlaced) SnapshotState =>
+            (_homeX, _homeY, _placed, _toyPlaced);
+
+        public void RestoreState(double homeX, double homeY,
+            bool floating, bool toyPlaced,
+            double toyX, double toyY)
+        {
+            _homeX = homeX;
+            _homeY = homeY;
+            _cx = homeX;
+            _cy = homeY;
+            _desiredX = homeX;
+            _desiredY = homeY;
+            _placed = true;
+            _floating = floating;
+            _toyPlaced = toyPlaced;
+            if (toyPlaced)
+            {
+                _toy.X = toyX;
+                _toy.Y = toyY;
+                _toy.Vx = 0;
+                _toy.Vy = 0;
+            }
+            ApplySize();
+            SyncWindowPos();
         }
 
         private Rect WorkArea()
@@ -345,14 +453,20 @@ namespace LaplayaWpf.Pet
 
         private void PersistHome()
         {
-            _ = _services.Ini.SetManyAsync(new[]
+            _ = _host.SetIniValuesAsync(new[]
             {
-                ("pet", "pos_x",
-                    (string?)_homeX.ToString("0",
-                        CultureInfo.InvariantCulture)),
-                ("pet", "pos_y",
-                    (string?)_homeY.ToString("0",
-                        CultureInfo.InvariantCulture)),
+                new ModuleIniWrite
+                {
+                    Section = "pet", Key = "pos_x",
+                    Value = _homeX.ToString("0",
+                        CultureInfo.InvariantCulture),
+                },
+                new ModuleIniWrite
+                {
+                    Section = "pet", Key = "pos_y",
+                    Value = _homeY.ToString("0",
+                        CultureInfo.InvariantCulture),
+                },
             });
         }
 
@@ -412,14 +526,20 @@ namespace LaplayaWpf.Pet
 
         private void PersistClicks()
         {
-            _ = _services.Ini.SetManyAsync(new[]
+            _ = _host.SetIniValuesAsync(new[]
             {
-                ("pet", "clicks",
-                    (string?)_settings.Clicks.ToString(
-                        CultureInfo.InvariantCulture)),
-                ("pet", "scars",
-                    (string?)_settings.Scars.ToString(
-                        CultureInfo.InvariantCulture)),
+                new ModuleIniWrite
+                {
+                    Section = "pet", Key = "clicks",
+                    Value = _settings.Clicks.ToString(
+                        CultureInfo.InvariantCulture),
+                },
+                new ModuleIniWrite
+                {
+                    Section = "pet", Key = "scars",
+                    Value = _settings.Scars.ToString(
+                        CultureInfo.InvariantCulture),
+                },
             });
         }
 
@@ -568,8 +688,22 @@ namespace LaplayaWpf.Pet
             if (_particles == null)
             {
                 _particles = new PetParticleWindow();
-                _particles.Closed +=
-                    (_, _) => _particles = null;
+                _particleHandle = _host.RegisterWindow(
+                    _particles,
+                    new ModuleWindowDescriptor
+                    {
+                        Key = "pet-particles",
+                        Title = "la.pet particles",
+                        DefaultPinned = true,
+                        HideOnFullscreen = false,
+                        ClickThrough = true,
+                    });
+                _particles.Closed += (_, _) =>
+                {
+                    _particles = null;
+                    _particleHandle?.Dispose();
+                    _particleHandle = null;
+                };
             }
             _particles.PlaceOverVirtualScreen();
             _particles.Canvas.OriginX = _particles.Left;
@@ -1114,34 +1248,39 @@ namespace LaplayaWpf.Pet
             }
         }
 
-        // ---- slow tick: idle acts, battery, fullscreen
+        // fullscreen tracking is shell-owned (tier 2):
+        // the shell probe calls this on change; the pet
+        // only reacts. hide_on_fullscreen off = ignore.
+        private void OnFullscreenChanged(bool fullscreen)
+        {
+            if (_closed) return;
+            if (!_settings.HideOnFullscreen) return;
+            if (fullscreen && !_hiddenForFullscreen)
+            {
+                _hiddenForFullscreen = true;
+                Hide();
+                _toyWindow?.Hide();
+                _particles?.Hide();
+            }
+            else if (!fullscreen && _hiddenForFullscreen)
+            {
+                _hiddenForFullscreen = false;
+                if (_settings.Enabled)
+                {
+                    Show();
+                    SyncToyWindow();
+                    if (_explode != null ||
+                        _trail.Count > 0)
+                        EnsureParticles().Show();
+                }
+            }
+        }
+
+        // ---- slow tick: idle acts, battery
 
         private void SlowTick()
         {
             var now = DateTime.UtcNow;
-            if (_settings.HideOnFullscreen)
-            {
-                var fs = ForegroundIsFullscreen();
-                if (fs && !_hiddenForFullscreen)
-                {
-                    _hiddenForFullscreen = true;
-                    Hide();
-                    _toyWindow?.Hide();
-                    _particles?.Hide();
-                }
-                else if (!fs && _hiddenForFullscreen)
-                {
-                    _hiddenForFullscreen = false;
-                    if (_settings.Enabled)
-                    {
-                        Show();
-                        SyncToyWindow();
-                        if (_explode != null ||
-                            _trail.Count > 0)
-                            EnsureParticles().Show();
-                    }
-                }
-            }
             if (_hiddenForFullscreen) return;
             if (_settings.Battery &&
                 (now - _lastBatteryFetch).TotalMinutes >=
@@ -1180,13 +1319,13 @@ namespace LaplayaWpf.Pet
         // they can never be logged.
         private void DebugLog(string message)
         {
-            if (!_services.Config.ShowDebug) return;
-            _services.Log.Write("pet " + message);
+            if (!ShowDebug) return;
+            _host.Log("pet " + message);
         }
 
         private void DebugStateTick(DateTime now)
         {
-            if (!_services.Config.ShowDebug) return;
+            if (!ShowDebug) return;
             if ((now - _lastDebugLog).TotalSeconds < 5)
                 return;
             _lastDebugLog = now;
@@ -1238,7 +1377,7 @@ namespace LaplayaWpf.Pet
             _lastBatteryFetch = DateTime.UtcNow;
             try
             {
-                var json = await Http.GetStringAsync(
+                var json = await _http.GetStringAsync(
                     _settings.BatteryUrl)
                     .ConfigureAwait(false);
                 var (vector, ages) = PetBattery.Normalize(
@@ -1255,7 +1394,7 @@ namespace LaplayaWpf.Pet
             {
                 // failure = keep previous (neutral if
                 // never loaded); never fake, never block
-                _services.Log.Write(
+                _host.Log(
                     "pet battery fetch failed: " +
                     ex.Message);
             }
@@ -1527,8 +1666,22 @@ namespace LaplayaWpf.Pet
             if (_toyWindow == null)
             {
                 _toyWindow = new PetToyWindow();
-                _toyWindow.Closed +=
-                    (_, _) => _toyWindow = null;
+                _toyHandle = _host.RegisterWindow(
+                    _toyWindow,
+                    new ModuleWindowDescriptor
+                    {
+                        Key = "pet-toy",
+                        Title = "la.pet toy",
+                        DefaultPinned = true,
+                        HideOnFullscreen = false,
+                        ClickThrough = false,
+                    });
+                _toyWindow.Closed += (_, _) =>
+                {
+                    _toyWindow = null;
+                    _toyHandle?.Dispose();
+                    _toyHandle = null;
+                };
                 _toyWindow.DragStarted += () =>
                 {
                     // user wins: grabbing the toy out of
@@ -2076,21 +2229,12 @@ namespace LaplayaWpf.Pet
             }
         }
 
-        // ---- fullscreen probe (same shape as
-        // approvals card respect-fullscreen) ----
+        // ---- native helpers (panes + cursor; the
+        // fullscreen probe moved to the shell, tier 2) --
 
-        [DllImport("user32.dll")]
-        private static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")]
         private static extern bool GetWindowRect(
             IntPtr hWnd, out NativeRect rect);
-        [DllImport("user32.dll")]
-        private static extern IntPtr MonitorFromWindow(
-            IntPtr hWnd, uint flags);
-        [DllImport("user32.dll",
-            CharSet = CharSet.Auto)]
-        private static extern bool GetMonitorInfo(
-            IntPtr hMon, ref NativeMonitorInfo info);
         [DllImport("user32.dll")]
         private static extern bool GetCursorPos(
             out NativePoint point);
@@ -2105,48 +2249,6 @@ namespace LaplayaWpf.Pet
         private struct NativePoint
         {
             public int X, Y;
-        }
-
-        [StructLayout(LayoutKind.Sequential,
-            CharSet = CharSet.Auto)]
-        private struct NativeMonitorInfo
-        {
-            public int Size;
-            public NativeRect Monitor;
-            public NativeRect Work;
-            public uint Flags;
-        }
-
-        private bool ForegroundIsFullscreen()
-        {
-            try
-            {
-                var fg = GetForegroundWindow();
-                if (fg == IntPtr.Zero) return false;
-                foreach (Window w in
-                    Application.Current.Windows)
-                {
-                    var helper =
-                        new WindowInteropHelper(w);
-                    if (helper.Handle == fg) return false;
-                }
-                if (!GetWindowRect(fg, out var rect))
-                    return false;
-                var mon = MonitorFromWindow(fg, 2);
-                var info = new NativeMonitorInfo
-                {
-                    Size = Marshal.SizeOf<
-                        NativeMonitorInfo>(),
-                };
-                if (mon == IntPtr.Zero ||
-                    !GetMonitorInfo(mon, ref info))
-                    return false;
-                return rect.Left <= info.Monitor.Left &&
-                    rect.Top <= info.Monitor.Top &&
-                    rect.Right >= info.Monitor.Right &&
-                    rect.Bottom >= info.Monitor.Bottom;
-            }
-            catch { return false; }
         }
     }
 }

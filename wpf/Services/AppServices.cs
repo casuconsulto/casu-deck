@@ -46,6 +46,14 @@ namespace LaplayaWpf.Services
         // live command registry: code commands + manifest-
         // generated commands, swapped whole on hot reload
         CommandRegistry Registry { get; }
+        // hot-swap tier 2 module management (options
+        // debug section): state rows + reload/rollback
+        System.Collections.Generic.IReadOnlyList<
+            Laplaya.Core.Hub.Modules.ModuleHost.ModuleState>
+            ModuleStates();
+        bool ModulesEnabled { get; }
+        void ReloadModule(string id = "la.pet");
+        void RollbackModule(string id = "la.pet");
         void ShowError(string message);
         void ShowInfo(string message);
         void Quit();

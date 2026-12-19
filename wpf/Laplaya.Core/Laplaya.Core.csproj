@@ -14,6 +14,11 @@
        hot-reload from disk (or the ini override dir). one
        source file, two carriers, no drift. -->
   <ItemGroup>
+    <!-- hot-swap tier 2: core hosts modules against the
+         contract assembly (default load context) -->
+    <ProjectReference Include="..\CasuDeck.Contracts\CasuDeck.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Include="..\manifests\hub-prompt.manifest.json"
                       LogicalName="Laplaya.Core.manifests.hub-prompt.manifest.json" />
   </ItemGroup>

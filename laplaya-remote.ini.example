@@ -299,9 +299,12 @@
 ;   daemon/shell/module components download + swap.
 ;   false forces the whole-zip update.
 ;   env LAPLAYA_UPDATE_COMPONENT_FEED
-; modules_dir=modules     ; where module:<id> components
-;   install/stage, relative to the exe dir (absolute
-;   honored). env LAPLAYA_MODULES_DIR
+; modules_dir=modules     ; the one module tree: tier 2
+;   host loads <modules_dir>/<id>/module.json + dll
+;   (sha256-verified), component feed installs/stages
+;   module:<id> there. relative to the exe dir
+;   (absolute honored); default = bundled tree.
+;   env LAPLAYA_MODULES_DIR
 ; start_on_login=true     ; start casu-deck at windows
 ;   login (HKCU Run key "casu-deck", reconciled on shell
 ;   start + options toggle, preserved across updates;
@@ -315,6 +318,12 @@
 ;   dead/hung (shell writes ~15s). crash-loop cap is
 ;   3 relaunches per 10min. env
 ;   LAPLAYA_SHELL_WATCHDOG_STALE_SECS
+; modules_enabled=true     ; tier 2 kill switch: false
+;   = no module loads (la.pet absent, named in
+;   log/options). env LAPLAYA_MODULES_ENABLED
+; module_unload_timeout_secs=10 ; weakref unload verify
+;   budget per generation; past it the generation is a
+;   named zombie. env LAPLAYA_MODULE_UNLOAD_TIMEOUT_SECS
 ; holder_enabled=false    ; holder/brain seam (docs/
 ;   hot-swap.md): daemon takes holder+brain roles.
 ;   env LAPLAYA_HOLDER_ENABLED

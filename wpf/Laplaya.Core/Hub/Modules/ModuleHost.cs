@@ -1,0 +1,1455 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
+using System.Threading;
+using System.Threading.Tasks;
+using CasuDeck.Contracts;
+
+namespace Laplaya.Core.Hub.Modules
+{
+    // hot-swap tier 2 module host (docs/hot-swap.md, oz
+    // go dec 19 2026): one collectible AssemblyLoadContext
+    // per module generation. load beside old, health-check
+    // (construct + shadow command registry), snapshot
+    // handoff, atomic command cutover, drain + dispose
+    // old, unload, weak-reference verify. unload failure
+    // is a first-class outcome: zombie generation named
+    // in log + state, new generation keeps running, next
+    // full restart collects it. never block on gc.
+    //
+    // thread affinity: the host itself is thread-safe,
+    // but module lifecycle calls run on the caller's
+    // thread -- the shell calls from the ui thread
+    // because modules create windows in Activate. unload
+    // verification runs in the background.
+    //
+    // artifact resolution for an id, in order:
+    //   1. <modules_dir>/<id>/module.json (feed/override
+    //      drops; [hub] modules_dir, default modules/
+    //      beside the exe -- same tree the feed installs
+    //      into, so the default layout dedupes to one
+    //      candidate)
+    //   2. <install>/modules/<id>/module.json (bundled
+    //      fallback shipped in the deck zip -- the
+    //      compiled-in path, minus duplicating the code
+    //      into the shell where it would pin types)
+    //   3. <modules_dir>/.stash/last-good/<id>/
+    //      (previous generation artifact). the stash
+    //      rotates at successful activate, copying the
+    //      artifact as loaded: stashing at cutover from
+    //      the source dir would copy the NEW files a
+    //      feed drop already overwrote there.
+    //      .stash/current/<id>/ holds the running
+    //      generation's artifact for activate-failure
+    //      rollback.
+    // initial load walks the list until one loads;
+    // reload takes the first candidate and keeps the
+    // running generation on any failure; rollback loads
+    // last-good explicitly.
+    public sealed class ModuleHost
+    {
+        public sealed class Options
+        {
+            public string ModulesDir { get; set; } = "";
+            public string BundledDir { get; set; } = "";
+            // unload verify budget; zombie after this.
+            public TimeSpan UnloadTimeout { get; set; } =
+                TimeSpan.FromSeconds(10);
+            public Action<string> Log { get; set; } =
+                _ => { };
+            // shell lends each generation its context.
+            // the context must not root the module; if it
+            // is IDisposable the host disposes it at drain
+            // (window registrations drop there).
+            public Func<GenerationInfo, IModuleHostContext>
+                ContextFactory { get; set; } =
+                _ => throw new InvalidOperationException(
+                    "module host context factory not set");
+            // command ids/actions a module may never
+            // claim (shell code + manifest surface),
+            // evaluated per load so manifest reloads are
+            // honoured. module-owned ids are NOT reserved:
+            // the loaded generation owns them.
+            public Func<IReadOnlyCollection<string>>
+                ReservedCommandIds { get; set; } =
+                () => Array.Empty<string>();
+            public Func<IReadOnlyCollection<string>>
+                ReservedActions { get; set; } =
+                () => Array.Empty<string>();
+        }
+
+        public sealed class GenerationInfo
+        {
+            public string ModuleId { get; set; } = "";
+            public int Generation { get; set; }
+            public string Source { get; set; } = "";
+            public string ModuleDir { get; set; } = "";
+        }
+
+        // options/diagnostics view of one module. text
+        // state, never colour alone (protanomaly).
+        public sealed class ModuleState
+        {
+            public string Id { get; set; } = "";
+            public string Version { get; set; } = "";
+            public int Generation { get; set; }
+            // active | failed | zombie-present is listed
+            // separately; failed = known, none loaded
+            public string State { get; set; } = "failed";
+            public string Source { get; set; } = "";
+            public string Sha256 { get; set; } = "";
+            public int CommandCount { get; set; }
+            public string LastError { get; set; } = "";
+            public string LastGoodVersion { get; set; } = "";
+            public List<int> ZombieGenerations { get; set; } =
+                new List<int>();
+
+            public string Describe() =>
+                Id + " v" + (Version == "" ? "?" : Version) +
+                " gen " + Generation + " " + State +
+                (Source == "" ? "" : " (" + Source + ")") +
+                (ZombieGenerations.Count > 0
+                    ? " zombie gen " + string.Join(",",
+                        ZombieGenerations)
+                    : "") +
+                (LastError == "" ? "" : " -- " + LastError);
+        }
+
+        public sealed class LoadResult
+        {
+            public bool Ok { get; set; }
+            public string ModuleId { get; set; } = "";
+            public string Version { get; set; } = "";
+            public int Generation { get; set; }
+            public string Source { get; set; } = "";
+            public string Error { get; set; } = "";
+            public bool RolledBack { get; set; }
+
+            public string Describe() => Ok
+                ? ModuleId + " v" + Version + " gen " +
+                  Generation + " active (" + Source + ")" +
+                  (RolledBack ? " [rolled back]" : "")
+                : ModuleId + " load failed: " + Error;
+        }
+
+        private sealed class Generation
+        {
+            public string Id = "";
+            public int Number;
+            public ModuleManifest Manifest =
+                new ModuleManifest();
+            public string Source = "";
+            public ICasuModule? Module;
+            public IModuleHostContext? Context;
+            public ModuleLoadContext? Alc;
+            public List<CommandDef> Commands =
+                new List<CommandDef>();
+            public List<ModuleSettingsRowDescriptor>
+                SettingsRows =
+                    new List<ModuleSettingsRowDescriptor>();
+            // private copy of the artifact this
+            // generation loaded from
+            // (.stash/generations/<id>-gen<n>-<sha8>/).
+            // loading from a copy means the source tree
+            // (modules_dir/<id>, feed staged dir, bundled
+            // tree) is never file-locked by the running
+            // generation: the feed can stage/promote/
+            // delete beside it, the whole-zip updater can
+            // replace it, rollback stash rotation copies
+            // from it. deleted when unload verifies;
+            // a zombie keeps its dir until restart sweep.
+            public string LoadDir = "";
+        }
+
+        private readonly Options _options;
+        private readonly object _gate = new object();
+        private readonly Dictionary<string, Generation>
+            _active = new Dictionary<string, Generation>(
+                StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, ModuleState>
+            _states = new Dictionary<string, ModuleState>(
+                StringComparer.OrdinalIgnoreCase);
+        private int _nextGeneration = 1;
+
+        // immutable snapshot of every active module's
+        // commands, swapped whole at cutover. readers
+        // (palette registry composition) take the
+        // reference once and see one consistent set --
+        // never a half-replaced module, never duplicates.
+        private IReadOnlyDictionary<string,
+            IReadOnlyList<CommandDef>> _commandSets =
+            new Dictionary<string, IReadOnlyList<CommandDef>>();
+
+        // raised after any cutover / failure that changes
+        // the command sets or states. shell recomposes
+        // its registry + refreshes options from this.
+        public event Action? Changed;
+
+        public ModuleHost(Options options) =>
+            _options = options;
+
+        public IReadOnlyDictionary<string,
+            IReadOnlyList<CommandDef>> CommandSets =>
+            Volatile.Read(ref _commandSets);
+
+        public List<ModuleState> States()
+        {
+            lock (_gate)
+                return _states.Values
+                    .OrderBy(s => s.Id,
+                        StringComparer.OrdinalIgnoreCase)
+                    .Select(CloneState).ToList();
+        }
+
+        public bool IsLoaded(string id)
+        {
+            lock (_gate) return _active.ContainsKey(id);
+        }
+
+        // ---- discovery ----
+
+        public string LastGoodDir => Path.Combine(
+            _options.ModulesDir, ".stash", "last-good");
+        private string CurrentStashDir => Path.Combine(
+            _options.ModulesDir, ".stash", "current");
+
+        // candidates for one id in resolution order.
+        // manifest parse errors are returned as a failed
+        // candidate slot so initial load can log the real
+        // reason and still try the next source.
+        public List<(ModuleCandidate? Candidate, string Error)>
+            CandidatesFor(string id)
+        {
+            var found = new List<(
+                ModuleCandidate?, string)>();
+            void Probe(string root, string source)
+            {
+                if (root == "") return;
+                var dir = Path.Combine(root, id);
+                var path = Path.Combine(dir,
+                    ModuleManifest.FileName);
+                if (!File.Exists(path)) return;
+                // modules_dir == bundled dir (ini beside
+                // exe, default layout): one candidate,
+                // not two loads of the same artifact.
+                var full = Path.GetFullPath(path);
+                foreach (var (c, _) in found)
+                    if (c != null && string.Equals(
+                            Path.GetFullPath(
+                                c.Manifest.ManifestPath),
+                            full,
+                            StringComparison
+                                .OrdinalIgnoreCase))
+                        return;
+                try
+                {
+                    var json = File.ReadAllText(path);
+                    if (ModuleManifest.TryParse(json, dir,
+                            path, out var m, out var error)
+                        && m != null)
+                    {
+                        if (!string.Equals(m.Id, id,
+                                StringComparison
+                                    .OrdinalIgnoreCase))
+                        {
+                            found.Add((null,
+                                source + " manifest id '" +
+                                m.Id + "' does not match " +
+                                "directory '" + id + "'"));
+                            return;
+                        }
+                        found.Add((new ModuleCandidate
+                        {
+                            Manifest = m,
+                            Source = source,
+                        }, ""));
+                    }
+                    else found.Add((null,
+                        source + ": " + error));
+                }
+                catch (Exception ex)
+                {
+                    found.Add((null, source +
+                        ": manifest unreadable: " +
+                        ex.Message));
+                }
+            }
+            Probe(_options.ModulesDir, "modules_dir");
+            Probe(_options.BundledDir, "bundled");
+            Probe(LastGoodDir, "last-good");
+            return found;
+        }
+
+        // orphan generation copies (zombie dirs from a
+        // previous process, crashed swaps): no generation
+        // of this process loads from them yet at LoadAll
+        // time, so the whole generations tree is sweepable.
+        private void SweepGenerationDirs()
+        {
+            try
+            {
+                var root = Path.Combine(
+                    _options.ModulesDir, ".stash",
+                    "generations");
+                if (Directory.Exists(root))
+                    Directory.Delete(root,
+                        recursive: true);
+            }
+            catch (Exception ex)
+            {
+                _options.Log("module generation dir " +
+                    "sweep failed: " + ex.Message);
+            }
+        }
+
+        // ids discoverable in modules_dir or bundled.
+        public List<string> DiscoverIds()
+        {
+            var ids = new SortedSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+            void Scan(string root)
+            {
+                if (root == "" || !Directory.Exists(root))
+                    return;
+                foreach (var dir in
+                         Directory.EnumerateDirectories(root))
+                {
+                    var name = Path.GetFileName(dir);
+                    if (name.StartsWith(".",
+                            StringComparison.Ordinal))
+                        continue;
+                    if (File.Exists(Path.Combine(dir,
+                            ModuleManifest.FileName)) &&
+                        ModuleManifest.IsValidId(name))
+                        ids.Add(name);
+                }
+            }
+            Scan(_options.ModulesDir);
+            Scan(_options.BundledDir);
+            return ids.ToList();
+        }
+
+        // ---- lifecycle ----
+
+        // initial load of every discovered module. a
+        // module that fails from modules_dir falls back
+        // to bundled, then last-good, each refusal logged
+        // by name; a module that fails everywhere is a
+        // failed state, not a shell crash.
+        public List<LoadResult> LoadAll()
+        {
+            SweepGenerationDirs();
+            var results = new List<LoadResult>();
+            foreach (var id in DiscoverIds())
+                results.Add(LoadInitial(id));
+            return results;
+        }
+
+        public LoadResult LoadInitial(string id)
+        {
+            var candidates = CandidatesFor(id);
+            if (candidates.Count == 0)
+            {
+                var missing = new LoadResult
+                {
+                    ModuleId = id,
+                    Error = "no module artifact found " +
+                        "(modules_dir, bundled, last-good " +
+                        "all empty)",
+                };
+                RecordFailure(id, missing.Error);
+                _options.Log("module " + id + ": " +
+                    missing.Error);
+                return missing;
+            }
+            LoadResult? last = null;
+            foreach (var (candidate, error) in candidates)
+            {
+                if (candidate == null)
+                {
+                    _options.Log("module " + id +
+                        " candidate refused: " + error);
+                    last = new LoadResult
+                    {
+                        ModuleId = id, Error = error,
+                    };
+                    continue;
+                }
+                last = Cutover(candidate);
+                if (last.Ok) return last;
+                _options.Log("module " + id + " from " +
+                    candidate.Source + " failed (" +
+                    last.Error + "); trying next source");
+            }
+            return last!;
+        }
+
+        // hot reload: re-scan and swap in a fresh
+        // generation of the first candidate (same
+        // artifact reloads too -- that is the swap
+        // proof). failure keeps the running generation.
+        public LoadResult Reload(string id)
+        {
+            var candidates = CandidatesFor(id);
+            foreach (var (candidate, error) in candidates)
+            {
+                if (candidate == null)
+                {
+                    var refused = new LoadResult
+                    {
+                        ModuleId = id, Error = error,
+                    };
+                    RecordFailure(id, error,
+                        keepActive: true);
+                    _options.Log("module " + id +
+                        " reload refused: " + error +
+                        " (running generation kept)");
+                    return refused;
+                }
+                return Cutover(candidate);
+            }
+            var missing = new LoadResult
+            {
+                ModuleId = id,
+                Error = "no module artifact found",
+            };
+            RecordFailure(id, missing.Error,
+                keepActive: true);
+            return missing;
+        }
+
+        // manual rollback: load the stashed previous
+        // generation. the outgoing generation is stashed
+        // in turn, so rollback toggles -- documented,
+        // not a trap: options shows last-good version.
+        public LoadResult Rollback(string id)
+        {
+            var candidates = CandidatesFor(id)
+                .Where(c => c.Candidate != null &&
+                    c.Candidate.Source == "last-good")
+                .ToList();
+            if (candidates.Count == 0)
+            {
+                // bundled artifact different from the
+                // running one is also a rollback target
+                // (first generation, nothing stashed yet)
+                string? activeSha;
+                lock (_gate)
+                    activeSha = _active.TryGetValue(id,
+                        out var g) ? g.Manifest.Sha256
+                        : null;
+                candidates = CandidatesFor(id)
+                    .Where(c => c.Candidate != null &&
+                        c.Candidate.Source == "bundled" &&
+                        c.Candidate.Manifest.Sha256 !=
+                            activeSha)
+                    .ToList();
+            }
+            if (candidates.Count == 0)
+            {
+                var none = new LoadResult
+                {
+                    ModuleId = id,
+                    Error = "no last-good artifact to " +
+                        "roll back to",
+                };
+                _options.Log("module " + id +
+                    " rollback: " + none.Error);
+                return none;
+            }
+            var result = Cutover(candidates[0].Candidate!);
+            result.RolledBack = result.Ok;
+            return result;
+        }
+
+        // swap in an artifact from an explicit directory
+        // (the component feed's staged tree,
+        // docs/module-feed.md ModuleSwapTrigger seam):
+        // same hash/contract/health/cutover discipline as
+        // Reload, candidate is the given dir instead of
+        // the resolution list. failure keeps the running
+        // generation. caller promotes the staged tree
+        // into <modules_dir>/<id> after success so the
+        // next start + hash-diff see it installed.
+        public LoadResult ReloadFrom(string id, string dir,
+            string source = "feed-staged")
+        {
+            var path = Path.Combine(dir,
+                ModuleManifest.FileName);
+            if (!File.Exists(path))
+            {
+                var missing = new LoadResult
+                {
+                    ModuleId = id,
+                    Error = source + " artifact has no " +
+                        ModuleManifest.FileName + " in " +
+                        dir,
+                };
+                RecordFailure(id, missing.Error,
+                    keepActive: true);
+                _options.Log("module " + id + " " +
+                    missing.Error +
+                    " (running generation kept)");
+                return missing;
+            }
+            ModuleManifest? manifest;
+            string error;
+            try
+            {
+                if (!ModuleManifest.TryParse(
+                        File.ReadAllText(path), dir, path,
+                        out manifest, out error) ||
+                    manifest == null)
+                {
+                    RecordFailure(id, source + ": " + error,
+                        keepActive: true);
+                    _options.Log("module " + id + " " +
+                        source + " refused: " + error +
+                        " (running generation kept)");
+                    return Fail(id, error);
+                }
+            }
+            catch (Exception ex)
+            {
+                RecordFailure(id, source +
+                    " manifest unreadable: " + ex.Message,
+                    keepActive: true);
+                return Fail(id, ex.Message);
+            }
+            if (!string.Equals(manifest.Id, id,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                var mismatch = source + " manifest id '" +
+                    manifest.Id + "' does not match '" +
+                    id + "'";
+                RecordFailure(id, mismatch,
+                    keepActive: true);
+                _options.Log("module " + id + " refused: " +
+                    mismatch +
+                    " (running generation kept)");
+                return Fail(id, mismatch);
+            }
+            return Cutover(new ModuleCandidate
+            {
+                Manifest = manifest,
+                Source = source,
+            });
+        }
+
+        // the swap itself. see class comment for the
+        // sequence; every failure before Activate leaves
+        // the old generation running untouched.
+        private LoadResult Cutover(ModuleCandidate candidate,
+            string? snapshotOverride = null,
+            bool hasSnapshotOverride = false)
+        {
+            var manifest = candidate.Manifest;
+            var id = manifest.Id;
+            lock (_gate)
+            {
+                // 1. hash + contract, before any load
+                if (!manifest.VerifyHash(out var hashError))
+                {
+                    RecordFailureLocked(id, hashError,
+                        keepActive: true);
+                    _options.Log("module " + id +
+                        " refused: " + hashError);
+                    return Fail(id, hashError);
+                }
+
+                // 2. construct in a fresh collectible
+                //    context + health-check shadow
+                //    registry. nothing visible yet.
+                Generation staged;
+                try
+                {
+                    staged = Stage(candidate);
+                }
+                catch (Exception ex)
+                {
+                    var error = Unwrap(ex);
+                    RecordFailureLocked(id, error,
+                        keepActive: true);
+                    _options.Log("module " + id +
+                        " health check failed: " + error +
+                        " (running generation kept)");
+                    return Fail(id, error);
+                }
+
+                _active.TryGetValue(id, out var old);
+                string? snapshot = hasSnapshotOverride
+                    ? snapshotOverride : null;
+                if (!hasSnapshotOverride &&
+                    old?.Module != null)
+                {
+                    try
+                    {
+                        snapshot =
+                            old.Module.CaptureSnapshot();
+                    }
+                    catch (Exception ex)
+                    {
+                        _options.Log("module " + id +
+                            " snapshot capture failed (" +
+                            Unwrap(ex) + "); new " +
+                            "generation starts fresh");
+                    }
+                }
+
+                // 3. initialize + restore. restore
+                //    failure = fresh start, logged, swap
+                //    continues (contract).
+                try
+                {
+                    staged.Context =
+                        _options.ContextFactory(
+                            new GenerationInfo
+                            {
+                                ModuleId = id,
+                                Generation = staged.Number,
+                                Source = staged.Source,
+                                ModuleDir = manifest.Dir,
+                            });
+                    staged.Module!.Initialize(
+                        staged.Context);
+                    try
+                    {
+                        staged.Module.RestoreSnapshot(
+                            snapshot);
+                    }
+                    catch (Exception ex)
+                    {
+                        _options.Log("module " + id +
+                            " snapshot restore refused (" +
+                            Unwrap(ex) + "); fresh start");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    var error = "initialize failed: " +
+                        Unwrap(ex);
+                    DisposeGeneration(staged);
+                    RecordFailureLocked(id, error,
+                        keepActive: true);
+                    _options.Log("module " + id + " " +
+                        error +
+                        " (running generation kept)");
+                    return Fail(id, error);
+                }
+
+                // 4. atomic cutover: active pointer +
+                //    command sets swap whole, then the
+                //    shell recomposes its registry.
+                _active[id] = staged;
+                PublishCommandSetsLocked();
+                RecordActiveLocked(staged);
+                Changed?.Invoke();
+
+                // 5. drain old, activate new. old drains
+                //    first so two generations never paint
+                //    at once (pet); if activate then
+                //    fails, the stashed artifact reloads
+                //    as the rollback generation.
+                if (old != null) DrainGeneration(old);
+                try
+                {
+                    staged.Module!.Activate();
+                }
+                catch (Exception ex)
+                {
+                    var error = "activate failed: " +
+                        Unwrap(ex);
+                    _options.Log("module " + id + " " +
+                        error + "; rolling back");
+                    string? failedSnapshot = null;
+                    try
+                    {
+                        failedSnapshot = staged.Module!
+                            .CaptureSnapshot();
+                    }
+                    catch { /* fresh start on rollback */ }
+                    _active.Remove(id);
+                    PublishCommandSetsLocked();
+                    DisposeGeneration(staged);
+                    RecordFailureLocked(id, error,
+                        keepActive: false);
+                    Changed?.Invoke();
+                    if (old != null)
+                    {
+                        // outgoing generation's artifact
+                        // as loaded, from the current
+                        // stash -- the source dir may
+                        // already hold the failed drop
+                        var back = RollbackToStashCurrent(
+                            id, failedSnapshot);
+                        if (back.Ok)
+                        {
+                            back.RolledBack = true;
+                            back.Error = error;
+                            return back;
+                        }
+                    }
+                    return Fail(id, error);
+                }
+
+                RotateStash(staged);
+                _options.Log("module " + id + " v" +
+                    manifest.Version + " gen " +
+                    staged.Number + " active (" +
+                    staged.Source + ", sha256 " +
+                    manifest.Sha256.Substring(0, 12) +
+                    "…)" + (old != null
+                        ? "; gen " + old.Number + " drained"
+                        : ""));
+                return new LoadResult
+                {
+                    Ok = true,
+                    ModuleId = id,
+                    Version = manifest.Version,
+                    Generation = staged.Number,
+                    Source = staged.Source,
+                };
+            }
+        }
+
+        private LoadResult RollbackToStashCurrent(
+            string id, string? snapshot)
+        {
+            var dir = Path.Combine(CurrentStashDir, id);
+            var path = Path.Combine(dir,
+                ModuleManifest.FileName);
+            if (File.Exists(path))
+            {
+                try
+                {
+                    if (ModuleManifest.TryParse(
+                            File.ReadAllText(path), dir,
+                            path, out var m, out _)
+                        && m != null)
+                        return Cutover(new ModuleCandidate
+                        {
+                            Manifest = m,
+                            Source = "last-good",
+                        }, snapshot,
+                        hasSnapshotOverride: true);
+                }
+                catch (Exception ex)
+                {
+                    _options.Log("module " + id +
+                        " stash-current unreadable: " +
+                        ex.Message);
+                }
+            }
+            return Rollback(id);
+        }
+
+        // construct + validate, no Initialize. throws
+        // with a named reason on any refusal; the staged
+        // context is unloaded before the throw escapes.
+        private Generation Stage(ModuleCandidate candidate)
+        {
+            var manifest = candidate.Manifest;
+            var number = _nextGeneration++;
+            // load from a generation-private copy (see
+            // Generation.LoadDir): hash was verified
+            // against the source; copy then re-verify so
+            // the bytes loaded are the bytes checked.
+            var loadDir = Path.Combine(
+                _options.ModulesDir, ".stash",
+                "generations",
+                manifest.Id + "-gen" + number + "-" +
+                manifest.Sha256.Substring(0,
+                    Math.Min(8, manifest.Sha256.Length)));
+            try
+            {
+                if (Directory.Exists(loadDir))
+                    Directory.Delete(loadDir,
+                        recursive: true);
+                CopyArtifactDir(manifest.Dir, loadDir);
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException(
+                    "artifact copy to generation dir " +
+                    "failed: " + ex.Message);
+            }
+            var loadManifest = new ModuleManifest
+            {
+                Id = manifest.Id,
+                Version = manifest.Version,
+                ContractVersion = manifest.ContractVersion,
+                Assembly = manifest.Assembly,
+                EntryType = manifest.EntryType,
+                Sha256 = manifest.Sha256,
+                Dir = loadDir,
+                ManifestPath = Path.Combine(loadDir,
+                    ModuleManifest.FileName),
+            };
+            if (!loadManifest.VerifyHash(out var copyError))
+            {
+                try
+                {
+                    Directory.Delete(loadDir,
+                        recursive: true);
+                }
+                catch { }
+                throw new InvalidOperationException(
+                    "generation copy refused: " + copyError);
+            }
+            var alc = new ModuleLoadContext(
+                manifest.Id, loadDir);
+            ICasuModule? module = null;
+            try
+            {
+                var assembly = alc.LoadFromAssemblyPath(
+                    Path.GetFullPath(
+                        loadManifest.AssemblyPath));
+                var type = ResolveEntryType(assembly,
+                    manifest);
+                module = Activator.CreateInstance(type)
+                    as ICasuModule
+                    ?? throw new InvalidOperationException(
+                        "entry type " + type.FullName +
+                        " does not implement ICasuModule");
+                if (!string.Equals(module.Id, manifest.Id,
+                        StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException(
+                        "module id '" + module.Id +
+                        "' does not match manifest id '" +
+                        manifest.Id + "'");
+                if (module.Version != manifest.Version)
+                    throw new InvalidOperationException(
+                        "module version '" + module.Version +
+                        "' does not match manifest " +
+                        "version '" + manifest.Version +
+                        "'");
+                if (!ContractVersion.IsCompatible(
+                        module.ContractVersion,
+                        out var contractError))
+                    throw new InvalidOperationException(
+                        "module " + contractError);
+                var commands = ValidateCommands(module);
+                var rows = ValidateSettingsRows(module);
+                return new Generation
+                {
+                    Id = manifest.Id,
+                    Number = number,
+                    Manifest = loadManifest,
+                    Source = candidate.Source,
+                    Module = module,
+                    Alc = alc,
+                    Commands = commands,
+                    SettingsRows = rows,
+                    LoadDir = loadDir,
+                };
+            }
+            catch
+            {
+                try { module?.Dispose(); } catch { }
+                UnloadAndVerify(alc, manifest.Id, 0,
+                    loadDir);
+                throw;
+            }
+        }
+
+        private static Type ResolveEntryType(
+            Assembly assembly, ModuleManifest manifest)
+        {
+            if (manifest.EntryType != "")
+            {
+                var named = assembly.GetType(
+                    manifest.EntryType, throwOnError: false);
+                if (named == null)
+                    throw new InvalidOperationException(
+                        "entry type '" + manifest.EntryType +
+                        "' not found in " +
+                        manifest.Assembly);
+                return named;
+            }
+            var impls = assembly.GetTypes()
+                .Where(t => !t.IsAbstract &&
+                    typeof(ICasuModule)
+                        .IsAssignableFrom(t))
+                .ToList();
+            if (impls.Count != 1)
+                throw new InvalidOperationException(
+                    "manifest entry_type omitted and " +
+                    manifest.Assembly + " has " +
+                    impls.Count + " ICasuModule " +
+                    "implementations (want exactly 1)");
+            return impls[0];
+        }
+
+        // shadow registry: the candidate's commands must
+        // fold into the one registry without duplicates
+        // or collisions, proven before cutover.
+        private List<CommandDef> ValidateCommands(
+            ICasuModule module)
+        {
+            var reservedIds = new HashSet<string>(
+                _options.ReservedCommandIds(),
+                StringComparer.OrdinalIgnoreCase);
+            var reservedActions = new HashSet<string>(
+                _options.ReservedActions(),
+                StringComparer.OrdinalIgnoreCase);
+            lock (_gate)
+            {
+                foreach (var other in _active.Values)
+                {
+                    if (string.Equals(other.Id, module.Id,
+                            StringComparison
+                                .OrdinalIgnoreCase))
+                        continue; // replacing itself
+                    foreach (var c in other.Commands)
+                    {
+                        reservedIds.Add(c.Id);
+                        reservedActions.Add(c.Action);
+                    }
+                }
+            }
+            var seenIds = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+            var seenActions = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+            var defs = new List<CommandDef>();
+            foreach (var d in module.Commands ??
+                     Array.Empty<ModuleCommandDescriptor>())
+            {
+                if (string.IsNullOrWhiteSpace(d.Id) ||
+                    string.IsNullOrWhiteSpace(d.Action) ||
+                    string.IsNullOrWhiteSpace(d.Title) ||
+                    string.IsNullOrWhiteSpace(d.Module))
+                    throw new InvalidOperationException(
+                        "command descriptor needs id, " +
+                        "module, title, action: '" + d.Id +
+                        "'");
+                if (!d.Id.StartsWith(d.Module + ".",
+                        StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException(
+                        "command id '" + d.Id +
+                        "' must start with its module '" +
+                        d.Module + ".'");
+                if (!seenIds.Add(d.Id))
+                    throw new InvalidOperationException(
+                        "duplicate command id in module: " +
+                        d.Id);
+                if (!seenActions.Add(d.Action))
+                    throw new InvalidOperationException(
+                        "duplicate command action in " +
+                        "module: " + d.Action);
+                if (reservedIds.Contains(d.Id))
+                    throw new InvalidOperationException(
+                        "command id '" + d.Id +
+                        "' collides with a shell/manifest " +
+                        "command");
+                if (reservedActions.Contains(d.Action))
+                    throw new InvalidOperationException(
+                        "command action '" + d.Action +
+                        "' collides with a shell/manifest " +
+                        "action");
+                defs.Add(new CommandDef
+                {
+                    Id = d.Id,
+                    Module = d.Module,
+                    Title = d.Title,
+                    Description = d.Description ?? "",
+                    Action = d.Action,
+                    Keywords = d.Keywords ?? "",
+                });
+            }
+            return defs;
+        }
+
+        private static List<ModuleSettingsRowDescriptor>
+            ValidateSettingsRows(ICasuModule module)
+        {
+            var kinds = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase)
+            {
+                "bool", "int", "double", "enum", "text",
+                "secret",
+            };
+            var rows = new List<
+                ModuleSettingsRowDescriptor>();
+            foreach (var r in module.SettingsRows ??
+                     Array.Empty<
+                         ModuleSettingsRowDescriptor>())
+            {
+                if (string.IsNullOrWhiteSpace(r.Section) ||
+                    string.IsNullOrWhiteSpace(r.Key) ||
+                    string.IsNullOrWhiteSpace(r.Label))
+                    throw new InvalidOperationException(
+                        "settings row needs section, key, " +
+                        "label: [" + r.Section + "] " +
+                        r.Key);
+                if (!kinds.Contains(r.Kind ?? ""))
+                    throw new InvalidOperationException(
+                        "settings row [" + r.Section + "] " +
+                        r.Key + " kind '" + r.Kind +
+                        "' unknown");
+                rows.Add(r);
+            }
+            return rows;
+        }
+
+        // ---- dispatch / config / shutdown ----
+
+        // route a command action to its owning module.
+        // false = no loaded module owns it (shell decides
+        // what that means); error set = module threw or
+        // refused, message is the honest reason.
+        public bool TryExecute(string action,
+            out string? message, out string error)
+        {
+            message = null;
+            error = "";
+            Generation? owner = null;
+            lock (_gate)
+            {
+                foreach (var g in _active.Values)
+                    if (g.Commands.Any(c => string.Equals(
+                            c.Action, action,
+                            StringComparison
+                                .OrdinalIgnoreCase)))
+                        owner = g;
+            }
+            if (owner?.Module == null) return false;
+            try
+            {
+                message = owner.Module.ExecuteCommand(
+                    action);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = owner.Id + ": " + Unwrap(ex);
+                _options.Log("module " + owner.Id +
+                    " command " + action + " failed: " +
+                    Unwrap(ex));
+                return true;
+            }
+        }
+
+        public bool OwnsAction(string action)
+        {
+            lock (_gate)
+                return _active.Values.Any(g =>
+                    g.Commands.Any(c => string.Equals(
+                        c.Action, action,
+                        StringComparison
+                            .OrdinalIgnoreCase)));
+        }
+
+        public void NotifyConfigChanged()
+        {
+            List<Generation> gens;
+            lock (_gate) gens = _active.Values.ToList();
+            foreach (var g in gens)
+            {
+                try { g.Module?.OnConfigChanged(); }
+                catch (Exception ex)
+                {
+                    _options.Log("module " + g.Id +
+                        " config change failed: " +
+                        Unwrap(ex));
+                }
+            }
+        }
+
+        // shell shutdown: drain everything, no unload
+        // verify (process is leaving anyway).
+        public void DrainAll()
+        {
+            List<Generation> gens;
+            lock (_gate)
+            {
+                gens = _active.Values.ToList();
+                _active.Clear();
+                PublishCommandSetsLocked();
+            }
+            foreach (var g in gens)
+            {
+                try { g.Module?.Drain(); }
+                catch (Exception ex)
+                {
+                    _options.Log("module " + g.Id +
+                        " drain on shutdown failed: " +
+                        Unwrap(ex));
+                }
+                try { g.Module?.Dispose(); } catch { }
+                try
+                {
+                    (g.Context as IDisposable)?.Dispose();
+                }
+                catch { }
+            }
+        }
+
+        // ---- drain / unload ----
+
+        private void DrainGeneration(Generation gen)
+        {
+            try { gen.Module?.Drain(); }
+            catch (Exception ex)
+            {
+                _options.Log("module " + gen.Id + " gen " +
+                    gen.Number + " drain failed: " +
+                    Unwrap(ex) + " (disposing anyway)");
+            }
+            DisposeGeneration(gen);
+        }
+
+        // drop every host-side root, then unload +
+        // verify in the background. the generation
+        // object itself is the last root: null its
+        // fields before verification starts.
+        private void DisposeGeneration(Generation gen)
+        {
+            var alc = gen.Alc;
+            try { gen.Module?.Dispose(); }
+            catch (Exception ex)
+            {
+                _options.Log("module " + gen.Id + " gen " +
+                    gen.Number + " dispose failed: " +
+                    Unwrap(ex));
+            }
+            try { (gen.Context as IDisposable)?.Dispose(); }
+            catch { }
+            gen.Module = null;
+            gen.Context = null;
+            gen.Alc = null;
+            gen.Commands = new List<CommandDef>();
+            gen.SettingsRows =
+                new List<ModuleSettingsRowDescriptor>();
+            if (alc != null)
+                UnloadAndVerify(alc, gen.Id, gen.Number,
+                    gen.LoadDir);
+        }
+
+        private void UnloadAndVerify(
+            ModuleLoadContext alc, string id, int generation,
+            string loadDir = "")
+        {
+            // non-generic WeakReference on purpose:
+            // TryGetTarget(out _) materializes a strong
+            // temp whose lifetime can span the GC below,
+            // rooting the context forever (verified in
+            // repro: load-only generation zombie).
+            // IsAlive never materializes the target.
+            var weak = new WeakReference(alc);
+            alc.Unload();
+            // background: gc pressure must never block
+            // the ui thread or oz.
+            _ = Task.Run(() =>
+            {
+                bool dead = VerifyUnload(weak,
+                    _options.UnloadTimeout);
+                if (dead)
+                {
+                    _options.Log("module " + id + " gen " +
+                        (generation > 0
+                            ? generation.ToString()
+                            : "health-check") +
+                        " unloaded (weakref dead)");
+                    // generation-private copy is free now
+                    if (loadDir != "")
+                    {
+                        try
+                        {
+                            if (Directory.Exists(loadDir))
+                                Directory.Delete(loadDir,
+                                    recursive: true);
+                        }
+                        catch { /* restart sweep retries */ }
+                    }
+                }
+                else
+                {
+                    lock (_gate)
+                    {
+                        if (_states.TryGetValue(id,
+                                out var state) &&
+                            generation > 0 &&
+                            !state.ZombieGenerations
+                                .Contains(generation))
+                            state.ZombieGenerations.Add(
+                                generation);
+                    }
+                    _options.Log("module " + id + " gen " +
+                        generation + " ZOMBIE: load " +
+                        "context still alive after " +
+                        _options.UnloadTimeout
+                            .TotalSeconds +
+                        "s; a root leaked (handler, timer, " +
+                        "window, static). new generation " +
+                        "keeps running; next full restart " +
+                        "collects it");
+                    Changed?.Invoke();
+                }
+            });
+        }
+
+        // poll gc until the context dies or the budget
+        // runs out. public + static so tests pin the
+        // mechanism directly.
+        public static bool VerifyUnload(
+            WeakReference weak, TimeSpan timeout)
+        {
+            var deadline = DateTime.UtcNow + timeout;
+            while (true)
+            {
+                if (!weak.IsAlive) return true;
+                if (DateTime.UtcNow >= deadline)
+                    return !weak.IsAlive;
+                GC.Collect(GC.MaxGeneration,
+                    GCCollectionMode.Forced,
+                    blocking: true);
+                GC.WaitForPendingFinalizers();
+                if (!weak.IsAlive) return true;
+                Thread.Sleep(25);
+            }
+        }
+
+        // ---- last-good store ----
+
+        // rotate the artifact stash after a generation
+        // proves itself in Activate: previous current
+        // becomes last-good, this artifact (as loaded,
+        // hash-verified) becomes current. a same-sha
+        // reload does not rotate (last-good stays the
+        // genuinely previous artifact).
+        private void RotateStash(Generation gen)
+        {
+            try
+            {
+                var currentDir = Path.Combine(
+                    CurrentStashDir, gen.Id);
+                var lastGoodDir = Path.Combine(
+                    LastGoodDir, gen.Id);
+                string? currentSha = null;
+                string? currentVersion = null;
+                var currentManifest = Path.Combine(
+                    currentDir, ModuleManifest.FileName);
+                if (File.Exists(currentManifest) &&
+                    ModuleManifest.TryParse(
+                        File.ReadAllText(currentManifest),
+                        currentDir, currentManifest,
+                        out var cm, out _) && cm != null)
+                {
+                    currentSha = cm.Sha256;
+                    currentVersion = cm.Version;
+                }
+                // snapshot the artifact first (from the
+                // generation-private load dir): rotating
+                // current into last-good must not clobber
+                // anything the copy still needs.
+                var tmpDir = Path.Combine(
+                    _options.ModulesDir, ".stash",
+                    ".tmp-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    CopyArtifactDir(gen.Manifest.Dir,
+                        tmpDir);
+                    if (currentSha != null &&
+                        (currentSha != gen.Manifest.Sha256 ||
+                         currentVersion !=
+                             gen.Manifest.Version))
+                    {
+                        CopyArtifactDir(currentDir,
+                            lastGoodDir);
+                        lock (_gate)
+                        {
+                            if (_states.TryGetValue(gen.Id,
+                                    out var state))
+                                state.LastGoodVersion =
+                                    currentVersion ?? "";
+                        }
+                    }
+                    CopyArtifactDir(tmpDir, currentDir);
+                }
+                finally
+                {
+                    try
+                    {
+                        if (Directory.Exists(tmpDir))
+                            Directory.Delete(tmpDir,
+                                recursive: true);
+                    }
+                    catch { /* orphan tmp is harmless */ }
+                }
+            }
+            catch (Exception ex)
+            {
+                // rollback degrades to bundled; the swap
+                // itself must not fail over the stash
+                _options.Log("module " + gen.Id +
+                    " artifact stash failed: " +
+                    ex.Message);
+            }
+        }
+
+        private static void CopyArtifactDir(string srcDir,
+            string dstDir)
+        {
+            Directory.CreateDirectory(dstDir);
+            foreach (var file in
+                     Directory.EnumerateFiles(srcDir))
+            {
+                var name = Path.GetFileName(file);
+                if (name.EndsWith(".bak",
+                        StringComparison.OrdinalIgnoreCase))
+                    continue;
+                File.Copy(file,
+                    Path.Combine(dstDir, name),
+                    overwrite: true);
+            }
+        }
+
+        // ---- state bookkeeping ----
+
+        private void PublishCommandSetsLocked()
+        {
+            var sets = new Dictionary<string,
+                IReadOnlyList<CommandDef>>(
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var g in _active.Values)
+                sets[g.Id] = g.Commands.ToList();
+            Volatile.Write(ref _commandSets, sets);
+        }
+
+        private void RecordActiveLocked(Generation gen)
+        {
+            if (!_states.TryGetValue(gen.Id, out var state))
+            {
+                state = new ModuleState { Id = gen.Id };
+                _states[gen.Id] = state;
+            }
+            state.Version = gen.Manifest.Version;
+            state.Generation = gen.Number;
+            state.State = "active";
+            state.Source = gen.Source;
+            state.Sha256 = gen.Manifest.Sha256;
+            state.CommandCount = gen.Commands.Count;
+            state.LastError = "";
+            // last-good version from the stash on disk
+            var stash = CandidatesFor(gen.Id)
+                .FirstOrDefault(c => c.Candidate != null &&
+                    c.Candidate.Source == "last-good");
+            if (stash.Candidate != null)
+                state.LastGoodVersion =
+                    stash.Candidate.Manifest.Version;
+        }
+
+        private void RecordFailure(string id, string error,
+            bool keepActive = false)
+        {
+            lock (_gate)
+                RecordFailureLocked(id, error, keepActive);
+            Changed?.Invoke();
+        }
+
+        private void RecordFailureLocked(string id,
+            string error, bool keepActive)
+        {
+            if (!_states.TryGetValue(id, out var state))
+            {
+                state = new ModuleState { Id = id };
+                _states[id] = state;
+            }
+            state.LastError = error;
+            if (!keepActive || !_active.ContainsKey(id))
+                state.State = "failed";
+        }
+
+        private static ModuleState CloneState(
+            ModuleState s) => new ModuleState
+        {
+            Id = s.Id,
+            Version = s.Version,
+            Generation = s.Generation,
+            State = s.State,
+            Source = s.Source,
+            Sha256 = s.Sha256,
+            CommandCount = s.CommandCount,
+            LastError = s.LastError,
+            LastGoodVersion = s.LastGoodVersion,
+            ZombieGenerations =
+                new List<int>(s.ZombieGenerations),
+        };
+
+        private static LoadResult Fail(string id,
+            string error) => new LoadResult
+        {
+            ModuleId = id, Error = error,
+        };
+
+        private static string Unwrap(Exception ex)
+        {
+            while (ex is TargetInvocationException &&
+                   ex.InnerException != null)
+                ex = ex.InnerException;
+            return ex.GetType().Name + ": " + ex.Message;
+        }
+    }
+
+    // collectible context for one generation. contracts
+    // + core resolve to the default context (shared type
+    // identity across generations -- loading a second
+    // copy here would make ICasuModule a different type
+    // and every cast fail); framework/wpf likewise fall
+    // through to default. only the module's own private
+    // dependencies load from its directory.
+    public sealed class ModuleLoadContext :
+        AssemblyLoadContext
+    {
+        private static readonly HashSet<string> Shared =
+            new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase)
+            {
+                "CasuDeck.Contracts",
+                "Laplaya.Core",
+            };
+
+        private readonly string _dir;
+
+        public ModuleLoadContext(string moduleId, string dir)
+            : base("casu-module-" + moduleId +
+                   "-" + Guid.NewGuid().ToString("N"),
+                isCollectible: true)
+        {
+            _dir = dir;
+        }
+
+        protected override Assembly? Load(
+            AssemblyName assemblyName)
+        {
+            if (assemblyName.Name == null ||
+                Shared.Contains(assemblyName.Name))
+                return null; // default context owns it
+            var path = Path.Combine(_dir,
+                assemblyName.Name + ".dll");
+            if (File.Exists(path))
+                return LoadFromAssemblyPath(
+                    Path.GetFullPath(path));
+            return null; // framework / wpf / default
+        }
+
+        protected override IntPtr LoadUnmanagedDll(
+            string unmanagedDllName)
+        {
+            var path = Path.Combine(_dir,
+                unmanagedDllName);
+            if (!path.EndsWith(".dll",
+                    StringComparison.OrdinalIgnoreCase))
+                path += ".dll";
+            return File.Exists(path)
+                ? LoadUnmanagedDllFromPath(
+                    Path.GetFullPath(path))
+                : IntPtr.Zero;
+        }
+    }
+}

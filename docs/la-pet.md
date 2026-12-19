@@ -23,10 +23,17 @@ the end.
 
 ## model
 
-- la.pet is a compiled-in `la.*` monorepo lane (oz
-  ruling dec 16: modules compiled-in, not subrepos).
-  core logic `wpf/Laplaya.Core/Pet/`, shell
-  `wpf/Pet/` + `wpf/MainWindow.Pet.cs`, commands
+- la.pet is a monorepo lane (oz ruling dec 16: not a
+  subrepo) and, since dec 19 2026 (oz go, hot-swap
+  tier 2), the first loadable module: window/canvas/
+  toy/particles in `modules/la.pet/`
+  (`CasuDeck.LaPet.dll`, contracts + core only,
+  code-only windows), hosted by the shell module host
+  in a collectible load context with bundled-artifact
+  fallback (`modules/la.pet/` in the deck zip, no
+  compiled-in duplicate). core logic stays
+  `wpf/Laplaya.Core/Pet/`; shell wiring is
+  `wpf/MainWindow.Modules.cs`. commands
   `pet.toggle` / `pet.settings` / `pet.poke` in the
   one command registry (palette, cheat sheet, bar
   button eligibility, bindable keybind rows all derive

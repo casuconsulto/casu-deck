@@ -85,6 +85,22 @@ namespace LaplayaWpf.Services
                         w.Topmost = false;
                         dropped.Add(w);
                     }
+                // tier 2 module windows (la.pet): dropped
+                // explicitly via the shell registry, not
+                // only by enumeration -- a registered
+                // window the enumeration somehow misses
+                // must still never cover the picker.
+                var registry =
+                    ModuleWindowRegistry.Shared;
+                if (registry != null)
+                    foreach (var w in
+                             registry.RegisteredWindows())
+                        if (w.Topmost &&
+                            !dropped.Contains(w))
+                        {
+                            w.Topmost = false;
+                            dropped.Add(w);
+                        }
             }).ConfigureAwait(false);
             return dropped;
         }

@@ -4,7 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Laplaya.Core.Pet;
 
-namespace LaplayaWpf.Pet
+namespace CasuDeck.LaPet
 {
     // desktop toy window (slice 2): one stray glyph,
     // larger than web so it never gets lost (oz dec

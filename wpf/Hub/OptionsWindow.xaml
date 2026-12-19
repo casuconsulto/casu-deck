@@ -351,6 +351,23 @@
                                 Style="{StaticResource ChipButton}"
                                 Click="OpenConfigFolderBtn_Click" />
                     </WrapPanel>
+                    <!-- module management (hot-swap tier 2,
+                         oz go dec 19 2026): expandable,
+                         inside the debug panel so hidden by
+                         default with it. state is text,
+                         never colour alone. -->
+                    <Expander x:Name="ModulesExpander"
+                              Header="modules (hot-swap)"
+                              IsExpanded="False" Margin="0,10,0,0"
+                              Style="{StaticResource DarkExpander}">
+                    <StackPanel>
+                    <TextBlock Style="{StaticResource MutedText}"
+                               TextWrapping="Wrap"
+                               Text="loadable module generations: reload hot-swaps a fresh generation without restarting the deck; rollback swaps back to the last-good artifact. zombie = old generation leaked a root and unloads at next full restart." />
+                    <StackPanel x:Name="ModulesPanel"
+                                Margin="0,6,0,0" />
+                    </StackPanel>
+                    </Expander>
                     </StackPanel>
 
                     <TextBlock Text="updates" Style="{StaticResource HeadingText}"

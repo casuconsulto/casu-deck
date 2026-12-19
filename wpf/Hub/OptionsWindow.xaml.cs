@@ -119,6 +119,7 @@ namespace LaplayaWpf.Windows
                     cfg.ShowDebug || _focusDebug;
                 ApplyDebugVisibility();
                 BuildAllSettings();
+                RefreshModules();
             }
             finally { _loading = false; }
 

@@ -2,16 +2,18 @@
 
 status: built dec 19 2026 (manifest v2 in ci, hash-diff
 plan + selective apply in shell, module.update approval
-class in daemon). module artifacts activate when the
-module extraction lane lands `modules/<id>/*.csproj`
-projects -- ci discovery is conditional and says so in
-the log; until then the manifest ships daemon+shell
-only. module swap trigger is a seam
-(`UpdateService.ModuleSwapTrigger`) awaiting the module
-host lane; until wired, changed modules stage with a
-pending-swap marker (named gap, below). box mirror sync
-for component assets is owed box-side (below); github
-fallback covers the interim. device proof owed.
+class in daemon). the module extraction lane landed the
+same day (hot-swap tier 2 core, oz go dec 19): la.pet
+lives at `modules/la.pet/*.csproj`, so ci discovery
+ships `module:la.pet`; its publish generates
+`module.json` (host manifest, sha256) beside the dll.
+`UpdateService.ModuleSwapTrigger` is wired to the
+module host (ui-thread ReloadFrom + promote staged tree
+into `<modules_dir>/<id>` + clear marker); pending
+markers from pre-host builds are consumed at startup.
+box mirror sync for component assets is owed box-side
+(below); github fallback covers the interim. device
+proof owed.
 
 provenance: per-module shipping/feed + hash-diff apply
 brief dec 19 2026, alongside the contracts/module-host/
@@ -196,13 +198,19 @@ flow on apply (hub_update, tray, options -- same path):
      with the plan detail, which is also the audit
      detail daemon-side.
 
-### module swap trigger + pending-host gap
+### module swap trigger + pending marker
 
 `UpdateService.ModuleSwapTrigger` is the host seam:
 `(moduleId, stagedDir) -> swapped`, wired by shell
-composition when the collectible-ALC module host lands.
-until then it is null and a changed module stages beside
-the install plus a marker
+composition to the tier 2 module host (dec 19 2026):
+swap runs on the ui thread via
+`ModuleHost.ReloadFrom`, then the staged tree promotes
+into `<modules_dir>/<id>` and the staged dir + any
+marker are cleared. generations load from a private
+copy, so neither tree is file-locked by the running
+generation. if the swap refuses/fails (or modules are
+disabled), the changed module stages beside the install
+plus a marker
 `<modules_dir>/<id>.pending.json`:
 
 ```json
@@ -215,11 +223,11 @@ the install plus a marker
 
 `staged_dir` is a dir name under the modules dir, never
 an absolute path (the install can move). the result
-detail names the pending-host gap explicitly; nothing
-pretends the module swapped. when the host lands it
-either wires the trigger (live swap, marker never
-written on success) or consumes pending markers at
-startup -- both shapes are this contract.
+detail names the refusal explicitly; nothing pretends
+the module swapped. the host wires the trigger (live
+swap, marker never written on success) and consumes
+pending markers at startup -- both shapes are this
+contract, both built.
 
 ## approval: module.update class
 

@@ -55,6 +55,14 @@ namespace Laplaya.Core
         // iteration). "" = bundled manifests/ beside the exe.
         // env LAPLAYA_MANIFEST_DIR wins.
         public string ManifestDirRaw { get; set; } = "";
+        // [hub] modules_enabled: tier 2 kill switch.
+        // false = no module loads (la.pet absent, named
+        // in log/options), shell otherwise unchanged.
+        public bool ModulesEnabled { get; set; } = true;
+        // [hub] module_unload_timeout_secs: weakref
+        // unload verify budget per generation; past it
+        // the generation is a named zombie.
+        public int ModuleUnloadTimeoutSecs { get; set; } = 10;
         // [ui] spectrum_mode: silhouette | heat (FL-style
         // full-height color columns), eq background + viz
         public string SpectrumMode { get; set; } =
@@ -93,11 +101,15 @@ namespace Laplaya.Core
         // v1 whole-zip path even when the feed carries
         // components.
         public bool UpdateComponentFeed { get; set; } = true;
-        // [hub] modules_dir / LAPLAYA_MODULES_DIR: where
-        // module:<id> components install/stage, relative
-        // to the exe dir (absolute honored). default
-        // "modules". the feed's canonical paths are
-        // modules/<id>/...; this remaps the tree.
+        // [hub] modules_dir / LAPLAYA_MODULES_DIR: the
+        // one module tree, shared by the tier 2 host
+        // (loads <modules_dir>/<id>/module.json + dll,
+        // sha256-verified) and the component feed
+        // (installs/stages module:<id> there). relative
+        // to the exe dir (absolute honored), default
+        // "modules" -- which is also the bundled
+        // fallback tree the whole zip ships, so the
+        // default layout is one candidate, not two.
         public string ModulesDir { get; set; } = "modules";
         // [hub] shell_watchdog / shell_watchdog_stale_secs:
         // daemon relaunches the shell when its heartbeat
@@ -447,6 +459,8 @@ namespace Laplaya.Core
                 knownIds.Add(c.Id);
             foreach (var c in Pet.PetCommands.All)
                 knownIds.Add(c.Id);
+            foreach (var c in Hub.ModuleCommands.All)
+                knownIds.Add(c.Id);
             knownIds.Add("hub.prompt"); // manifest-generated
             var bar = Hub.BarButtons.Parse(barRaw, knownIds);
             cfg.BarButtonIds = bar.Ids;
@@ -761,6 +775,13 @@ namespace Laplaya.Core
             cfg.ShellWatchdogStaleSecs = IntKnob(
                 "LAPLAYA_SHELL_WATCHDOG_STALE_SECS", "hub",
                 "shell_watchdog_stale_secs", 75, 30, 3600);
+            cfg.ModulesEnabled = BoolKnob(
+                "LAPLAYA_MODULES_ENABLED", "hub",
+                "modules_enabled", true);
+            cfg.ModuleUnloadTimeoutSecs = IntKnob(
+                "LAPLAYA_MODULE_UNLOAD_TIMEOUT_SECS",
+                "hub", "module_unload_timeout_secs",
+                10, 1, 300);
         }
     }
 }

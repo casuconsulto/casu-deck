@@ -230,6 +230,12 @@ func TestDiagnosticsShellStateParseAndStale(t *testing.T) {
 			"windows_build": "26100", "windows_ubr": 6725,
 			"webauthn_api":    7,
 			"passkey_plugins": []string{"Bitwarden enabled=1"},
+			"modules": []map[string]any{{
+				"id": "la.pet", "version": "1.0.0",
+				"generation": 3, "state": "active",
+				"source": "bundled", "last_error": "",
+				"zombie_generations": []int{1},
+			}},
 		})
 		writeDiagFile(t, h.cfg.CacheDir, shellStateFileName, string(b))
 	}
@@ -250,6 +256,14 @@ func TestDiagnosticsShellStateParseAndStale(t *testing.T) {
 		pk["webauthn_api"] != 7 ||
 		len(pk["plugins"].([]string)) != 1 {
 		t.Fatalf("passkey diagnostics wrong: %v", pk)
+	}
+	mods := sh["modules"].([]map[string]any)
+	if len(mods) != 1 || mods[0]["id"] != "la.pet" ||
+		mods[0]["generation"] != 3 ||
+		mods[0]["state"] != "active" ||
+		mods[0]["source"] != "bundled" ||
+		len(mods[0]["zombie_generations"].([]int)) != 1 {
+		t.Fatalf("module diagnostics wrong: %v", mods)
 	}
 	if failures := sh["hotkey_failures"].([]string); len(failures) != 1 {
 		t.Fatalf("hotkey failures wrong: %v", failures)

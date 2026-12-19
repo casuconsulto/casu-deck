@@ -175,6 +175,18 @@ jobs:
           foreach ($f in 'casu-deck.exe','laplaya-wpf.exe','laplaya.exe','laplaya-remote.ini.example') {
             if (-not (Test-Path "dist-wpf/$f")) { throw "package missing $f" }
           }
+          # hot-swap tier 2 bundled module artifact: the
+          # la.pet dll + generated manifest must ship, and
+          # the manifest sha256 must match the shipped dll
+          # (host refuses drift at load; catch it here).
+          foreach ($f in 'modules/la.pet/CasuDeck.LaPet.dll','modules/la.pet/module.json') {
+            if (-not (Test-Path "dist-wpf/$f")) { throw "package missing $f" }
+          }
+          $petManifest = Get-Content dist-wpf/modules/la.pet/module.json -Raw | ConvertFrom-Json
+          $petHash = (Get-FileHash dist-wpf/modules/la.pet/CasuDeck.LaPet.dll -Algorithm SHA256).Hash.ToLower()
+          if ($petManifest.sha256 -ne $petHash) { throw "la.pet manifest sha256 $($petManifest.sha256) != dll $petHash" }
+          if ($petManifest.id -ne 'la.pet') { throw "la.pet manifest id wrong: $($petManifest.id)" }
+          Write-Host "packaging ok: modules/la.pet v$($petManifest.version) sha256 verified"
           $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
           if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
           Write-Host "packaging ok: casu-deck.exe + laplaya-wpf.exe forwarder stub ($aliasSize bytes)"

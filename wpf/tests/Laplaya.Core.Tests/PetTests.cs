@@ -320,7 +320,21 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void CommandsRegisteredAndBindable()
         {
-            var registry = CommandRegistry.Default();
+            // tier 2: pet commands arrive with the la.pet
+            // module generation, not compiled into the
+            // shell registry. composed with the declared
+            // module set they register; bindable even
+            // with no module loaded (bind survives a
+            // module failure, dispatch names it).
+            var bare = CommandRegistry.Default();
+            Assert.DoesNotContain(bare.Commands,
+                c => c.Id == "pet.toggle");
+            Assert.Contains(bare.BindableDefs(),
+                r => r.Slug == "pet.toggle");
+            var registry = CommandRegistry
+                .DefaultWithModules(
+                    CommandRegistry
+                        .DeclaredModuleCommands);
             Assert.Contains(registry.Commands,
                 c => c.Id == "pet.toggle" &&
                      c.Module == "pet");

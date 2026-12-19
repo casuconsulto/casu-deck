@@ -1,0 +1,436 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Laplaya.Core;
+using Laplaya.Core.Hub;
+using Laplaya.Core.Hub.Modules;
+using LaplayaWpf.Services;
+
+namespace LaplayaWpf
+{
+    // hot-swap tier 2 module wiring (docs/hot-swap.md,
+    // oz go dec 19 2026): the shell hosts loadable
+    // module generations (la.pet first) in collectible
+    // contexts. this partial owns host construction,
+    // registry composition, dispatch routing, and the
+    // options/diagnostics state surface. pet behaviour
+    // itself lives in the module assembly; the shell
+    // only lends ini/log/window tracking through
+    // ShellModuleContext.
+    public partial class MainWindow
+    {
+        private ModuleHost? _moduleHost;
+        private ModuleWindowRegistry? _moduleWindows;
+        private string _modulesDir = "";
+
+        // live registry, composed whole on every read:
+        // shell code + manifest-generated + loaded module
+        // commands. composition is pure; a cutover swaps
+        // the host's command sets atomically and the next
+        // read sees one consistent registry -- never a
+        // half-replaced module, never duplicates.
+        public CommandRegistry ComposeRegistry()
+        {
+            var moduleCommands = _moduleHost == null
+                ? null
+                : CommandRegistry.FlattenModuleSets(
+                    _moduleHost.CommandSets);
+            try
+            {
+                if (_manifests != null)
+                    return CommandRegistry.Compose(
+                        _manifests.Slot.Current,
+                        moduleCommands);
+                return CommandRegistry
+                    .DefaultWithModules(moduleCommands);
+            }
+            catch (Exception ex)
+            {
+                // composition failure (duplicate id from a
+                // manifest/module race) must not blank the
+                // palette: fall back to no-module registry
+                // and name it.
+                _services.Log.Error(
+                    "command registry compose", ex);
+                return CommandRegistry.Default();
+            }
+        }
+
+        // called from InitializeAsync on the ui thread
+        // (modules create windows in Activate).
+        public void InitModules()
+        {
+            var cfg = _services.Config;
+            _moduleWindows = new ModuleWindowRegistry(
+                _services.Log);
+            ModuleWindowRegistry.Shared = _moduleWindows;
+            // one module tree, shared with the component
+            // feed: [hub] modules_dir relative to the exe
+            // dir (default modules/, the bundled tree).
+            var modulesDir = cfg.ModulesDir.Trim();
+            if (modulesDir == "") modulesDir = "modules";
+            if (!Path.IsPathRooted(modulesDir))
+                modulesDir = Path.Combine(
+                    _services.ExeDir, modulesDir);
+            _modulesDir = modulesDir;
+            var bundledDir = Path.Combine(
+                _services.ExeDir, "modules");
+            _moduleHost = new ModuleHost(
+                new ModuleHost.Options
+                {
+                    ModulesDir = modulesDir,
+                    BundledDir = bundledDir,
+                    UnloadTimeout = TimeSpan.FromSeconds(
+                        cfg.ModuleUnloadTimeoutSecs),
+                    Log = m => _services.Log.Write(m),
+                    ContextFactory = info =>
+                        new ShellModuleContext(
+                            _services, _moduleWindows!,
+                            info,
+                            group => ShowOptions(
+                                focusPet:
+                                    group == "pet"),
+                            ShowInfo, ShowError),
+                    ReservedCommandIds = () =>
+                        CommandRegistry.ModuleReservedIds
+                            .Concat(_manifests?.Slot
+                                .Current.Commands()
+                                .Select(c => c.Id) ??
+                                Enumerable.Empty<string>())
+                            .ToList(),
+                    ReservedActions = () =>
+                        CommandRegistry.ModuleReservedActions
+                            .Concat(_manifests?.Slot
+                                .Current.Commands()
+                                .Select(c => c.Action) ??
+                                Enumerable.Empty<string>())
+                            .ToList(),
+                });
+            _moduleHost.Changed += () =>
+            {
+                // may fire from unload-verify background
+                // thread (zombie naming)
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    RebuildBarButtons();
+                    WriteShellState(force: true);
+                    _options?.RefreshModules();
+                }));
+            };
+            if (!cfg.ModulesEnabled)
+            {
+                _services.Log.Write(
+                    "modules disabled by [hub] " +
+                    "modules_enabled=false; la.pet absent");
+                return;
+            }
+            _services.Log.Write(
+                "module host: modules_dir=" + modulesDir +
+                " bundled=" + bundledDir);
+            foreach (var result in _moduleHost.LoadAll())
+            {
+                if (!result.Ok)
+                    ShowError("module " + result.ModuleId +
+                        " failed to load: " + result.Error);
+            }
+            // feed seam (docs/module-feed.md): a changed
+            // module component stages beside the install
+            // and calls this trigger; the host swap runs
+            // on the ui thread (modules create windows in
+            // Activate), then the staged tree promotes
+            // into <modules_dir>/<id> so hash-diff + next
+            // start see it installed.
+            _services.Update.ModuleSwapTrigger =
+                (moduleId, stagedDir) =>
+                    Dispatcher.InvokeAsync(() =>
+                        SwapModuleFromStaged(moduleId,
+                            stagedDir)).Task;
+            ConsumePendingModuleSwaps();
+            WriteShellState(force: true);
+        }
+
+        // ---- dispatch ----
+
+        // route one action to its owning module. named
+        // refusal when the module is not loaded, so a
+        // keybind/bar button never silently does nothing.
+        public void ExecuteModuleAction(string action)
+        {
+            if (_moduleHost == null)
+            {
+                ShowError("modules not initialized; " +
+                    action + " unavailable");
+                return;
+            }
+            if (_moduleHost.TryExecute(action,
+                    out var message, out var error))
+            {
+                if (error != "") ShowError(error);
+                else if (message != null)
+                    ShowInfo(message);
+                return;
+            }
+            var states = _moduleHost.States();
+            var detail = states.Count == 0
+                ? "no modules loaded"
+                : string.Join("; ", states.Select(
+                    s => s.Describe()));
+            ShowError(action + ": module not loaded (" +
+                detail + ")");
+        }
+
+        public void TogglePet() =>
+            ExecuteModuleAction("pet-toggle");
+        public void PokePet() =>
+            ExecuteModuleAction("pet-poke");
+        public void RecallPetToy() =>
+            ExecuteModuleAction("pet-toy");
+
+        // live-apply from RefreshFromConfig: options
+        // pane saves land here on every setting change
+        public void RefreshPetFromConfig() =>
+            _moduleHost?.NotifyConfigChanged();
+
+        // ---- module management (palette + options) ----
+
+        public IReadOnlyList<ModuleHost.ModuleState>
+            ModuleStates() =>
+            _moduleHost?.States() ??
+            new List<ModuleHost.ModuleState>();
+
+        public bool ModulesEnabled =>
+            _services.Config.ModulesEnabled;
+
+        public void ShowModuleList()
+        {
+            var states = ModuleStates();
+            if (!_services.Config.ModulesEnabled)
+            {
+                ShowInfo("modules disabled ([hub] " +
+                    "modules_enabled=false)");
+                return;
+            }
+            if (states.Count == 0)
+            {
+                ShowInfo("no modules discovered " +
+                    "(modules_dir + bundled empty)");
+                return;
+            }
+            ShowInfo(string.Join("\n",
+                states.Select(s => s.Describe())));
+            _services.Log.Write("module list: " +
+                string.Join("; ",
+                    states.Select(s => s.Describe())));
+        }
+
+        // palette module.reload / options reload button:
+        // hot-swap la.pet (the only module this slice;
+        // options buttons pass their row's id).
+        public void ReloadModule(string id = "la.pet")
+        {
+            if (!_services.Config.ModulesEnabled)
+            {
+                ShowError("modules disabled ([hub] " +
+                    "modules_enabled=false); reload refused");
+                return;
+            }
+            if (_moduleHost == null)
+            {
+                ShowError("module host not initialized");
+                return;
+            }
+            var result = _moduleHost.Reload(id);
+            if (result.Ok)
+                ShowInfo(result.Describe());
+            else
+                ShowError(result.Describe() +
+                    " (running generation kept)");
+            WriteShellState(force: true);
+            _options?.RefreshModules();
+        }
+
+        public void RollbackModule(string id = "la.pet")
+        {
+            if (!_services.Config.ModulesEnabled)
+            {
+                ShowError("modules disabled ([hub] " +
+                    "modules_enabled=false); rollback " +
+                    "refused");
+                return;
+            }
+            if (_moduleHost == null)
+            {
+                ShowError("module host not initialized");
+                return;
+            }
+            var result = _moduleHost.Rollback(id);
+            if (result.Ok)
+                ShowInfo(result.Describe());
+            else
+                ShowError(result.Describe());
+            WriteShellState(force: true);
+            _options?.RefreshModules();
+        }
+
+        public void DrainModules() =>
+            _moduleHost?.DrainAll();
+
+        // ---- component feed seam ----
+
+        // ui thread. true = generation swapped + staged
+        // tree promoted; false = running generation kept,
+        // feed writes its pending marker.
+        private bool SwapModuleFromStaged(string moduleId,
+            string stagedDir)
+        {
+            if (_moduleHost == null ||
+                !_services.Config.ModulesEnabled)
+            {
+                _services.Log.Write("module " + moduleId +
+                    " feed swap refused: modules " +
+                    "disabled/not initialized");
+                return false;
+            }
+            var result = _moduleHost.ReloadFrom(moduleId,
+                stagedDir, "feed-staged");
+            if (!result.Ok)
+            {
+                _services.Log.Write("module " + moduleId +
+                    " feed swap failed: " + result.Error +
+                    " (running generation kept)");
+                return false;
+            }
+            PromoteStagedModule(moduleId, stagedDir);
+            WriteShellState(force: true);
+            _options?.RefreshModules();
+            return true;
+        }
+
+        // copy the staged artifact into
+        // <modules_dir>/<id> (rename-aside for any locked
+        // file), then drop the staged tree + marker.
+        // the running generation loads from its private
+        // copy, so neither tree is locked by it.
+        private void PromoteStagedModule(string moduleId,
+            string stagedDir)
+        {
+            try
+            {
+                var target = Path.Combine(_modulesDir,
+                    moduleId);
+                Directory.CreateDirectory(target);
+                foreach (var file in
+                         Directory.EnumerateFiles(
+                             stagedDir, "*",
+                             SearchOption.AllDirectories))
+                {
+                    var rel = file.Substring(
+                        stagedDir.Length)
+                        .TrimStart(Path.DirectorySeparatorChar,
+                            Path.AltDirectorySeparatorChar);
+                    var dst = Path.Combine(target, rel);
+                    Directory.CreateDirectory(
+                        Path.GetDirectoryName(dst)!);
+                    try
+                    {
+                        File.Copy(file, dst,
+                            overwrite: true);
+                    }
+                    catch (IOException)
+                    {
+                        // locked (older generation loaded
+                        // in place): rename aside, copy,
+                        // .bak cleaned by update sweep
+                        var bak = dst + ".bak";
+                        if (File.Exists(bak))
+                            File.Delete(bak);
+                        File.Move(dst, bak);
+                        File.Copy(file, dst,
+                            overwrite: true);
+                    }
+                }
+                try
+                {
+                    Directory.Delete(stagedDir,
+                        recursive: true);
+                }
+                catch (Exception ex)
+                {
+                    _services.Log.Write("module " +
+                        moduleId + " staged dir cleanup " +
+                        "failed: " + ex.Message);
+                }
+                var marker = Path.Combine(_modulesDir,
+                    PendingModuleSwap.MarkerName(moduleId));
+                if (File.Exists(marker))
+                    File.Delete(marker);
+                _services.Log.Write("module " + moduleId +
+                    " promoted to " + target);
+            }
+            catch (Exception ex)
+            {
+                // swap already live; promotion failure
+                // means next start loads the older tree
+                // and hash-diff re-stages. name it.
+                _services.Log.Write("module " + moduleId +
+                    " promotion failed (swap is live, " +
+                    "next start may reload older): " +
+                    ex.Message);
+            }
+        }
+
+        // markers a pre-host build (or a refused swap)
+        // left behind: try the swap now that the host
+        // exists. success promotes + clears the marker;
+        // failure keeps marker + staged tree, named in
+        // log, running generation untouched.
+        private void ConsumePendingModuleSwaps()
+        {
+            if (_moduleHost == null ||
+                !Directory.Exists(_modulesDir)) return;
+            foreach (var markerPath in
+                     Directory.EnumerateFiles(_modulesDir,
+                         "*.pending.json"))
+            {
+                try
+                {
+                    var marker = PendingModuleSwap.Parse(
+                        File.ReadAllText(markerPath));
+                    if (marker == null)
+                    {
+                        _services.Log.Write(
+                            "pending module marker " +
+                            markerPath + " unparsable; " +
+                            "left in place");
+                        continue;
+                    }
+                    var stagedDir = Path.Combine(
+                        _modulesDir, marker.StagedDir);
+                    if (!Directory.Exists(stagedDir))
+                    {
+                        _services.Log.Write("module " +
+                            marker.ModuleId + " pending " +
+                            "swap staged dir missing (" +
+                            marker.StagedDir + "); marker " +
+                            "left for the feed to re-stage");
+                        continue;
+                    }
+                    _services.Log.Write("module " +
+                        marker.ModuleId + " consuming " +
+                        "pending swap (build " +
+                        marker.Build + ")");
+                    SwapModuleFromStaged(marker.ModuleId,
+                        stagedDir);
+                }
+                catch (Exception ex)
+                {
+                    _services.Log.Write(
+                        "pending module swap consume " +
+                        "failed: " + ex.Message);
+                }
+            }
+        }
+    }
+}

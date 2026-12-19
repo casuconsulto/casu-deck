@@ -1,0 +1,69 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- la.pet as the first hot-swap tier 2 module
+       (docs/hot-swap.md, oz go dec 19 2026): a loadable
+       assembly the shell drains/unloads/reloads in a
+       collectible AssemblyLoadContext. references
+       contracts + core ONLY, never the shell, and
+       ships code-only windows (no xaml/baml: compiled
+       xaml roots types in the default context and would
+       pin the generation). publish copies this dll +
+       a generated module.json (sha256) into
+       modules/la.pet/ beside the exe as the bundled
+       fallback artifact; a modules_dir drop shadows it.
+       version here must match PetModule.Version and the
+       generated manifest (host refuses mismatches). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <AssemblyName>CasuDeck.LaPet</AssemblyName>
+    <RootNamespace>CasuDeck.LaPet</RootNamespace>
+    <Version>1.0.0</Version>
+    <!-- module identity version: must match
+         PetModule.Version; feed ci stamps -p:Version
+         with the deck version, so the manifest uses
+         this property, never $(Version) -->
+    <LaPetModuleVersion>1.0.0</LaPetModuleVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- the module dll is copied out of this project's
+         output by the shell publish target; deps/runtime
+         config are the host's business, not shipped -->
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <!-- deterministic output path: the shell publish
+         target copies the dll from here and generates
+         module.json with its sha256 -->
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- private: contracts + core resolve to the shell
+         default context at load (shared type identity);
+         shipping copies in the module artifact would be
+         dead weight the host deliberately ignores -->
+    <ProjectReference Include="..\..\wpf\CasuDeck.Contracts\CasuDeck.Contracts.csproj" Private="false" />
+    <ProjectReference Include="..\..\wpf\Laplaya.Core\Laplaya.Core.csproj" Private="false" />
+  </ItemGroup>
+  <!-- module.json beside the published dll: the host
+       manifest (docs/hot-swap.md tier 2 built slice).
+       generated, never checked in, so sha256 cannot
+       drift from the dll it describes. feed ci
+       publishes this project as component module:la.pet;
+       the shell bundle target generates the same file
+       for whole-zip installs. -->
+  <Target Name="GenerateModuleManifest"
+          AfterTargets="Publish">
+    <GetFileHash Files="$(PublishDir)CasuDeck.LaPet.dll"
+                 Algorithm="SHA256">
+      <Output TaskParameter="Hash"
+              PropertyName="LaPetDllSha256" />
+    </GetFileHash>
+    <WriteLinesToFile
+        File="$(PublishDir)module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetModuleVersion)&quot;,&quot;contract_version&quot;:1,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaPetDllSha256)').ToLowerInvariant())&quot;}"
+        Overwrite="true" />
+  </Target>
+</Project>

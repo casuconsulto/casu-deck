@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- hot-swap tier 2 test fixture module: built as a
+       dependency of the core tests, loaded by ModuleHost
+       from a temp artifact dir in a collectible context.
+       never referenced by test code (that would load a
+       second copy into the default context). behaviour
+       knobs are files beside the dll (version.txt,
+       contract.txt, extra.txt, fail-activate.txt) so a
+       test can stage a new generation without a rebuild. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <AssemblyName>TestModule</AssemblyName>
+    <RootNamespace>TestModule</RootNamespace>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\CasuDeck.Contracts\CasuDeck.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\Laplaya.Core\Laplaya.Core.csproj" />
+  </ItemGroup>
+</Project>

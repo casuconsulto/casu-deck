@@ -11,14 +11,18 @@ slice 4 (hub_update trusts the handoff: rename-aside
 file swap + brain generation swap + shell handoff,
 restart fallback) built dec 17 2026 -- see "slice 4".
 holder split enabled + reload-proven on device dec 17;
-slice 4 device proof owed. per-component shipping feed
-+ hash-diff apply built dec 19 2026 -- see
+slice 4 device proof owed. tier 2 core built dec 19
+2026 on oz go ("tier2 straight"): contracts + module
+host + la.pet as first loadable module, see "tier 2
+built slice" below. per-component shipping feed +
+hash-diff apply built dec 19 2026 -- see
 docs/module-feed.md (manifest v2 beside v1 whole-zip;
 daemon/shell/module tiers swap only when their hashes
-move; module artifacts activate when modules/<id>
-projects land, module swap trigger seam awaits the
-host lane). tier 2 host itself still spec/parallel
-lane.
+move); the lanes met same day: la.pet lives at
+modules/la.pet/ (feed ci discovery), the host wires
+the feed's ModuleSwapTrigger seam + consumes pending
+markers, one shared [hub] modules_dir tree. device
+proof owed.
 oz, dec 16 2026 22:41 cst: update-in-place / hot-swap roadmap
 wanted very soon. the tier shape below is tacitus framing
 for that direction, unratified in detail; oz rulings are
@@ -153,6 +157,148 @@ shape (tacitus framing):
   module is control surface; if the engine must move, it
   moves to the holder in tier 3 first). unload verified by
   weak-ref death in diagnostics, or zombie honestly reported.
+
+### tier 2 built slice (dec 19 2026, oz go)
+
+provenance: oz go dec 19 2026, tier 2 straight, la.pet
+first module. built in one feature-set batch; the
+per-module feed/ci lane landed the same day
+(docs/module-feed.md) and this slice was rebased onto
+it: module project at modules/la.pet/ for feed ci
+discovery, host api + manifest format below are the
+seam, ModuleSwapTrigger wired, pending markers
+consumed at startup.
+
+- **contracts** (`wpf/CasuDeck.Contracts`, net8.0, no
+  wpf reference, default load context, never unloads):
+  `ICasuModule` (id, version, contract version,
+  command descriptors, settings-row descriptors,
+  initialize / snapshot capture+restore as json string /
+  activate / config-changed / execute / drain / dispose),
+  `IModuleHostContext` (ini read/write, log, options
+  request, window registration), `ModuleWindowDescriptor`
+  + handle. contract version is an integer
+  (`ContractVersion.Current`, host accepts
+  `[MinSupported, Current]`), checked in the manifest
+  and again on the constructed module; refusal names
+  both numbers.
+- **module host** (`Laplaya.Core/Hub/Modules/ModuleHost.cs`,
+  pure core, ui-thread affinity is the caller's):
+  one collectible `AssemblyLoadContext` per generation;
+  contracts + core resolve to the default context
+  (shared type identity), framework/wpf fall through,
+  private deps load from the module dir. artifact
+  resolution per id: `[hub] modules_dir/<id>/` (default
+  `modules/` beside the exe, env `LAPLAYA_MODULES_DIR`
+  -- one tree shared with the component feed), then
+  bundled `<exe>/modules/<id>/` (same tree in the
+  default layout, deduped), then last-good
+  stash. sha256 verified before load; health check =
+  construct + id/version/contract match + shadow
+  command registry (unique ids/actions, no collision
+  with shell/manifest commands, id prefixed by module
+  field) + settings-row validation. cutover: snapshot
+  capture from old, initialize + restore new, atomic
+  command-set swap (immutable snapshot, whole-registry
+  recompose in the shell), drain + dispose old, activate
+  new. activate failure rolls back to the outgoing
+  artifact as loaded (stash-current) with the snapshot
+  handed across. unload verified by weak reference in
+  the background (`[hub] module_unload_timeout_secs`,
+  default 10); timeout = zombie generation named in log,
+  options, and diagnostics shell.modules, new generation
+  keeps running. `[hub] modules_enabled=false` is the
+  kill switch.
+- **manifest format** (`module.json` beside the dll,
+  the feed lane's contract):
+  `{"schema":"casu-deck-module/v1","id":"la.pet",
+  "version":"1.0.0","contract_version":1,
+  "assembly":"CasuDeck.LaPet.dll",
+  "entry_type":"CasuDeck.LaPet.PetModule",
+  "sha256":"<hex sha256 of the assembly>"}`.
+  assembly is a plain file name (no paths out of the
+  module dir); entry_type may be omitted only when the
+  assembly has exactly one `ICasuModule`. host api for
+  the feed lane: `ModuleHost.LoadAll / LoadInitial /
+  Reload(id) / ReloadFrom(id, dir, source) /
+  Rollback(id) / States() / CommandSets / TryExecute /
+  NotifyConfigChanged / DrainAll`, plus
+  `CandidatesFor` / `DiscoverIds` for discovery.
+  generations load from a private copy under
+  `modules_dir/.stash/generations/`, so the source
+  tree is never file-locked by the running generation:
+  the feed stages to `<id>.staged-<build>/`, the shell
+  trigger swaps via ReloadFrom on the ui thread, then
+  promotes the staged tree into `<modules_dir>/<id>`
+  and clears any pending marker; markers left by a
+  pre-host build are consumed at startup. dropping a
+  verified artifact into modules_dir + `module.reload`
+  also works; approval is the feed's module.update
+  class (docs/module-feed.md).
+- **last-good / rollback**: artifact stash under
+  `modules_dir/.stash/{current,last-good}/<id>/`,
+  rotated at successful activate (previous current
+  becomes last-good; same version+sha reload does not
+  rotate). manual rollback loads last-good and toggles
+  (outgoing becomes last-good), options shows the
+  last-good version. initial load walks
+  modules_dir -> bundled -> last-good until one loads,
+  each refusal logged by name.
+- **la.pet extraction** (`modules/la.pet/`,
+  `CasuDeck.LaPet.dll`): pet window/canvas/toy/particle
+  windows moved out of the shell, code-only (no
+  xaml/baml), referencing contracts + core only.
+  behaviour unchanged; settings/state persist in ini
+  `[pet]` through the host context (enabled, clicks,
+  scars, home pos), snapshot carries toy
+  position/floating/visibility across generations.
+  fallback choice: **bundled artifact, no compiled-in
+  duplicate** -- publish copies the module dll +
+  generated `module.json` (sha256) into
+  `modules/la.pet/` in the deck zip; if a modules_dir
+  artifact is missing/corrupt the bundled generation
+  loads, named in log/options/diagnostics by source.
+  the shell never references module types (build-only
+  project reference), so nothing pins the generation.
+- **shell-owned window policy**: modules register
+  windows (`RegisterWindow`) with key/default-pinned/
+  hide-on-fullscreen/click-through; the shell registry
+  holds weak references only, applies topmost (pet =
+  the named always-on-top exception), the passkey
+  ceremony drop clears registered module windows
+  explicitly (plus application enumeration), and the
+  fullscreen probe lives shell-side with a callback
+  into the module. generation drain force-unregisters.
+  pet click-through/topmost exception preserved.
+- **surfaces**: palette `module.list` / `module.reload`
+  / `module.rollback`; options debug section (hidden
+  by default) gains an expandable "modules (hot-swap)"
+  section -- id/version/generation/state as text
+  (never colour alone), source, last-good, zombie
+  generations, reload + rollback buttons. diagnostics
+  `shell.modules` carries the same state (no paths).
+  pet commands register with the module generation and
+  leave the palette when it is down; declared command
+  ids stay reserved + bindable so keybinds/bar buttons
+  keep meaning and dispatch names the dead module.
+- **tests**: fixture module
+  (`wpf/tests/fixtures/TestModule`) driven through the
+  real host -- load/activate/dispatch, snapshot handoff
+  across reload, atomic cutover (immutable set swap,
+  duplicate composition throws), sha256 refusal,
+  contract refusal (manifest + module), rollback to
+  last-good, activate-failure rollback, initial-load
+  fallback to bundled, feed-staged ReloadFrom swap
+  with source tree deletable under the running
+  generation, unload weakref death with no zombie.
+  named gaps: settings rows are declared +
+  validated but options still renders the pet group
+  from the core registry (module-row rendering is a
+  later slice); health check is construct + shadow
+  registry, no offscreen render; device proof (swap
+  la.pet on the lenovo, ceremony drop over the pet,
+  fullscreen hide, zombie absence in diagnostics) is
+  oz's check after install.
 
 ## tier 3 -- go daemon handoff (holder/brain)
 

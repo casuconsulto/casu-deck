@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- hot-swap tier 2 contract assembly (docs/hot-swap.md,
+       oz go dec 19 2026): loads once in the default
+       AssemblyLoadContext and never unloads. modules
+       reference this + Laplaya.Core only; the module host
+       refuses to load a second copy of either into a
+       collectible context, so type identity is shared
+       across generations. no wpf reference on purpose:
+       window registration crosses as object + descriptor,
+       the shell casts. versioned by ContractVersion in
+       code, not by assembly version games. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <RootNamespace>CasuDeck.Contracts</RootNamespace>
+    <AssemblyName>CasuDeck.Contracts</AssemblyName>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+</Project>

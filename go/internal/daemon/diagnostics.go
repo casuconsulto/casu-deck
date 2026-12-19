@@ -170,6 +170,20 @@ type shellStateFile struct {
 	WindowsUBR     int      `json:"windows_ubr"`
 	WebAuthnAPI    int      `json:"webauthn_api"`
 	PasskeyPlugins []string `json:"passkey_plugins"`
+	// Modules: hot-swap tier 2 generations (oz go dec 19
+	// 2026). id/version/generation/state/source label +
+	// zombie generations + last error; never paths.
+	Modules []shellModuleState `json:"modules"`
+}
+
+type shellModuleState struct {
+	ID                string `json:"id"`
+	Version           string `json:"version"`
+	Generation        int    `json:"generation"`
+	State             string `json:"state"`
+	Source            string `json:"source"`
+	LastError         string `json:"last_error"`
+	ZombieGenerations []int  `json:"zombie_generations"`
 }
 
 // readShellStateFile: raw shell heartbeat for diagnostics
@@ -202,6 +216,7 @@ func (rt *runtime) readShellState(now time.Time) (
 		"state":           "",
 		"watchdog":        rt.shellWatchdogStatus(),
 		"crash_dumps":     []string{},
+		"modules":         []map[string]any{},
 	}
 	sf, ok, parseErr := rt.readShellStateFile()
 	if !ok {
@@ -240,6 +255,20 @@ func (rt *runtime) readShellState(now time.Time) (
 	// native crash leaves one of these and no log line
 	// beyond the CrashHook fault line.
 	shell["crash_dumps"] = crashDumpNames(sf.WpfLogPath)
+	modules := make([]map[string]any, 0, len(sf.Modules))
+	for _, m := range sf.Modules {
+		zombies := m.ZombieGenerations
+		if zombies == nil {
+			zombies = []int{}
+		}
+		modules = append(modules, map[string]any{
+			"id": m.ID, "version": m.Version,
+			"generation": m.Generation, "state": m.State,
+			"source": m.Source, "last_error": m.LastError,
+			"zombie_generations": zombies,
+		})
+	}
+	shell["modules"] = modules
 	plugins := sf.PasskeyPlugins
 	if plugins == nil {
 		plugins = []string{}

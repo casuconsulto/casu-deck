@@ -23,5 +23,10 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\LaplayaWpf.csproj" />
+    <!-- la.pet module types for window contract tests
+         (test process only; the shell never references
+         the module) -->
+    <ProjectReference Include="..\..\..\modules\la.pet\CasuDeck.LaPet.csproj" />
+    <ProjectReference Include="..\..\CasuDeck.Contracts\CasuDeck.Contracts.csproj" />
   </ItemGroup>
 </Project>

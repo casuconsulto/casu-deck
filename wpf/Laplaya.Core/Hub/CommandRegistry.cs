@@ -84,12 +84,28 @@ namespace Laplaya.Core.Hub
             foreach (var c in commands) Register(c);
         }
 
-        // code-registered commands only (hub + player lanes).
-        // manifest-declared functions generate the rest.
+        // code-registered commands only (hub + player +
+        // cast + module management). manifest-declared
+        // functions generate one set; loaded hot-swap
+        // modules generate theirs (tier 2, oz go dec 19
+        // 2026: la.pet commands arrive with the module
+        // generation and replace atomically at cutover,
+        // they are not compiled into the shell registry).
         public static IReadOnlyList<CommandDef> CodeCommands { get; } =
             HubCommands.All.Concat(Player.PlayerCommands.All)
                 .Concat(Cast.CastCommands.All)
-                .Concat(Pet.PetCommands.All).ToList();
+                .Concat(ModuleCommands.All).ToList();
+
+        // commands declared by first-party modules,
+        // known to the shell as data even when the module
+        // generation is not loaded: manifest functions
+        // may not claim their ids/actions, bar buttons
+        // and keybind rows keep their meaning across a
+        // module failure (dispatch then names the dead
+        // module instead of silently doing nothing).
+        public static IReadOnlyList<CommandDef>
+            DeclaredModuleCommands { get; } =
+            Pet.PetCommands.All;
 
         // actions a manifest function may bind: every
         // code-registered dispatch action, plus "prompt"
@@ -99,12 +115,28 @@ namespace Laplaya.Core.Hub
         // rejects the manifest load.
         public static IReadOnlyCollection<string> ManifestActions { get; } =
             CodeCommands.Select(c => c.Action)
+                .Concat(DeclaredModuleCommands
+                    .Select(c => c.Action))
                 .Concat(new[] { "prompt" })
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
         // command ids a manifest may not claim.
         public static IReadOnlyCollection<string> ReservedCommandIds { get; } =
+            CodeCommands.Select(c => c.Id)
+                .Concat(DeclaredModuleCommands
+                    .Select(c => c.Id))
+                .ToList();
+
+        // ids/actions a loaded module may never claim:
+        // shell code commands only. declared module
+        // commands are the module's own to register.
+        public static IReadOnlyCollection<string>
+            ModuleReservedIds { get; } =
             CodeCommands.Select(c => c.Id).ToList();
+        public static IReadOnlyCollection<string>
+            ModuleReservedActions { get; } =
+            CodeCommands.Select(c => c.Action)
+                .Concat(new[] { "prompt" }).ToList();
 
         // registry = code commands + one manifest's generated
         // commands, rebuilt whole on every hot reload so the
@@ -113,19 +145,49 @@ namespace Laplaya.Core.Hub
         // atomic from the caller's side: build new, replace
         // reference, old registry keeps serving until then.
         public static CommandRegistry WithManifest(
-            InterfaceManifest manifest)
+            InterfaceManifest manifest) =>
+            Compose(manifest, null);
+
+        // the one registry, composed whole: shell code +
+        // manifest-generated + every loaded module's
+        // commands. composition is pure and total --
+        // duplicate ids throw here, at build time, so a
+        // cutover either swaps in a consistent registry
+        // or keeps the old one. the caller swaps the
+        // reference; readers never see a half-replaced
+        // module (hot-swap tier 2 atomicity).
+        public static CommandRegistry Compose(
+            InterfaceManifest manifest,
+            IEnumerable<CommandDef>? moduleCommands)
         {
             var registry = new CommandRegistry();
             registry.RegisterAll(CodeCommands);
             registry.RegisterAll(manifest.Commands());
+            if (moduleCommands != null)
+                registry.RegisterAll(moduleCommands);
             return registry;
         }
 
-        // the shipped registry: code commands + the bundled
-        // prompt manifest's generated commands. a future
-        // module adds its commands file or its manifest;
-        // nothing else in hub or player moves.
-        public static CommandRegistry Default()
+        // flatten host command sets (module id -> defs)
+        // in module-id order for Compose.
+        public static List<CommandDef> FlattenModuleSets(
+            IReadOnlyDictionary<string,
+                IReadOnlyList<CommandDef>> sets) =>
+            sets.OrderBy(kv => kv.Key,
+                    StringComparer.OrdinalIgnoreCase)
+                .SelectMany(kv => kv.Value).ToList();
+
+        // the shipped registry with no modules loaded:
+        // code commands + the bundled prompt manifest's
+        // generated commands. the shell composes the
+        // live registry with loaded module sets on top
+        // (MainWindow.Modules); Default is the honest
+        // pre-module-load / module-failed shape.
+        public static CommandRegistry Default() =>
+            DefaultWithModules(null);
+
+        public static CommandRegistry DefaultWithModules(
+            IEnumerable<CommandDef>? moduleCommands)
         {
             var parsed = ManifestParser.Parse(
                 BundledManifests.PromptJson(), "embedded:" +
@@ -135,7 +197,7 @@ namespace Laplaya.Core.Hub
                 throw new InvalidOperationException(
                     "bundled prompt manifest invalid: " +
                     string.Join("; ", parsed.Errors));
-            return WithManifest(parsed.Manifest);
+            return Compose(parsed.Manifest, moduleCommands);
         }
 
         // every row settings can edit, derived from this
@@ -155,6 +217,24 @@ namespace Laplaya.Core.Hub
             foreach (var c in _commands)
             {
                 if (boundActions.Contains(c.Action)) continue;
+                boundActions.Add(c.Action);
+                defs.Add(new KeybindDef
+                {
+                    Slug = c.Id,
+                    Group = c.Module + " (unbound by default)",
+                    Action = c.Action,
+                    Label = c.Title,
+                    Display = "",
+                });
+            }
+            // declared module commands stay bindable even
+            // when the module generation failed to load:
+            // the chord registers, dispatch names the dead
+            // module, and the bind survives the repair.
+            foreach (var c in DeclaredModuleCommands)
+            {
+                if (boundActions.Contains(c.Action)) continue;
+                boundActions.Add(c.Action);
                 defs.Add(new KeybindDef
                 {
                     Slug = c.Id,

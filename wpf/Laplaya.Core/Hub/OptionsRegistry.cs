@@ -494,8 +494,11 @@ namespace Laplaya.Core.Hub
                 "LAPLAYA_UPDATE_COMPONENT_FEED"),
             T("hub", "modules_dir", "modules dir", "hub",
                 "modules", RS,
-                "where module components install/stage, " +
-                "relative to the exe dir. env " +
+                "module tree shared by the tier 2 host " +
+                "(loads <modules_dir>/<id>/module.json + " +
+                "dll, sha256-verified) and the component " +
+                "feed (installs/stages module:<id> " +
+                "there), relative to the exe dir. env " +
                 "LAPLAYA_MODULES_DIR"),
             B("hub", "start_on_login", "start on login",
                 "hub", true, Live,
@@ -517,6 +520,19 @@ namespace Laplaya.Core.Hub
                 "relaunches per 10min. env " +
                 "LAPLAYA_SHELL_WATCHDOG_STALE_SECS",
                 15, 3600),
+            B("hub", "modules_enabled", "modules enabled",
+                "hub", true, RS,
+                "hot-swap tier 2 kill switch: off = no " +
+                "module loads (la.pet absent, named in " +
+                "log/options). env LAPLAYA_MODULES_ENABLED"),
+            I("hub", "module_unload_timeout_secs",
+                "module unload timeout (secs)", "hub",
+                "10", Live,
+                "weakref unload verify budget per module " +
+                "generation; past it the generation is a " +
+                "named zombie in log/diagnostics. env " +
+                "LAPLAYA_MODULE_UNLOAD_TIMEOUT_SECS",
+                1, 300),
             B("hub", "holder_enabled", "holder enabled",
                 "hub", false, RS,
                 "holder/brain seam (docs/hot-swap.md): " +

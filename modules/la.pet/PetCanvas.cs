@@ -6,7 +6,7 @@ using System.Windows;
 using System.Windows.Media;
 using Laplaya.Core.Pet;
 
-namespace LaplayaWpf.Pet
+namespace CasuDeck.LaPet
 {
     // glyph-cloud renderer. radial density field, ramp
     // glyph per cell, eye holes carved toward gaze,

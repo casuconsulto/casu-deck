@@ -62,6 +62,26 @@ namespace Laplaya.Core
         public int WebAuthnApi { get; set; }
         public List<string> PasskeyPlugins { get; set; } =
             new List<string>();
+        // hot-swap tier 2 module generations (oz go dec
+        // 19 2026): id/version/generation/state/source +
+        // zombie generations + last error, so diagnostics
+        // can name the running module generation (or the
+        // leak) without describing. no paths: source is a
+        // label (modules_dir|bundled|last-good).
+        public List<ModuleStateEntry> Modules { get; set; } =
+            new List<ModuleStateEntry>();
+
+        public sealed class ModuleStateEntry
+        {
+            public string Id { get; set; } = "";
+            public string Version { get; set; } = "";
+            public int Generation { get; set; }
+            public string State { get; set; } = "";
+            public string Source { get; set; } = "";
+            public string LastError { get; set; } = "";
+            public List<int> ZombieGenerations { get; set; } =
+                new List<int>();
+        }
 
         // daemon timestamps are rfc3339 utc with millis; match
         // so one parser serves every surface.
@@ -75,6 +95,23 @@ namespace Laplaya.Core
             foreach (var f in HotkeyFailures) failures.Add(f);
             var plugins = new JsonArray();
             foreach (var f in PasskeyPlugins) plugins.Add(f);
+            var modules = new JsonArray();
+            foreach (var m in Modules)
+            {
+                var zombies = new JsonArray();
+                foreach (var z in m.ZombieGenerations)
+                    zombies.Add(z);
+                modules.Add(new JsonObject
+                {
+                    ["id"] = m.Id,
+                    ["version"] = m.Version,
+                    ["generation"] = m.Generation,
+                    ["state"] = m.State,
+                    ["source"] = m.Source,
+                    ["last_error"] = m.LastError,
+                    ["zombie_generations"] = zombies,
+                });
+            }
             var obj = new JsonObject
             {
                 ["version"] = Version,
@@ -94,6 +131,7 @@ namespace Laplaya.Core
                 ["windows_ubr"] = WindowsUbr,
                 ["webauthn_api"] = WebAuthnApi,
                 ["passkey_plugins"] = plugins,
+                ["modules"] = modules,
             };
             // relaxed escaping: the default encoder writes
             // version "0.1.0\u002Bbuild.77" -- valid json, but
@@ -157,6 +195,40 @@ namespace Laplaya.Core
                     foreach (var item in parr)
                         if (item != null)
                             state.PasskeyPlugins.Add(item.ToString());
+                if (node["modules"] is JsonArray marr)
+                    foreach (var item in marr)
+                    {
+                        if (item is not JsonObject mo) continue;
+                        string MS(string key) =>
+                            mo[key]?.GetValue<string>() ?? "";
+                        var entry = new ModuleStateEntry
+                        {
+                            Id = MS("id"),
+                            Version = MS("version"),
+                            State = MS("state"),
+                            Source = MS("source"),
+                            LastError = MS("last_error"),
+                        };
+                        try
+                        {
+                            entry.Generation =
+                                mo["generation"]
+                                    ?.GetValue<int>() ?? 0;
+                        }
+                        catch { }
+                        if (mo["zombie_generations"]
+                                is JsonArray zarr)
+                            foreach (var z in zarr)
+                            {
+                                try
+                                {
+                                    entry.ZombieGenerations
+                                        .Add(z!.GetValue<int>());
+                                }
+                                catch { }
+                            }
+                        state.Modules.Add(entry);
+                    }
                 return state;
             }
             catch { return null; }

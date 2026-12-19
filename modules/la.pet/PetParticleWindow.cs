@@ -7,7 +7,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using Laplaya.Core.Pet;
 
-namespace LaplayaWpf.Pet
+namespace CasuDeck.LaPet
 {
     // shared fullscreen glyph-particle window (slice
     // 2): explode glyphs + jet trail + impact sparkle
