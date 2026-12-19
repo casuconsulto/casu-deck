@@ -237,7 +237,7 @@ namespace Laplaya.Core.Pet
                     (ny - 0.04) * (ny - 0.04));
                 d = Math.Abs(r - 0.24) - 0.115;
                 d = Math.Min(d, Ellipse(nx, ny,
-                    -0.10, 0.10, 0.15, 0.13));
+                    -0.16, 0.13, 0.13, 0.11));
                 d = Math.Min(d, Capsule(nx, ny,
                     -0.24, 0.16, 0.10, 0.02, 0.040));
                 d = Math.Min(d, Ear(nx, ny, -0.20,
