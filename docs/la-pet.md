@@ -4,7 +4,10 @@ status: slices 1-2 built 2026-12-19 (slice 2 oz
 2026-12-19 13:57 cst "also slice 2", plus same-hour
 addenda: toy chase + larger toy, idle liveliness,
 act stacking, jet emphasis; keyboard pet captured
-as slice 3 design only). oz 2026-12-19 ~13:42
+as slice 3 design only). toy follow-up built
+2026-12-19 (oz 14:26 cst: pick up / carry / drop
+near the mouse + shrink unused, expand on use;
+section below). oz 2026-12-19 ~13:42
 cst (via dashboard chat): desktop version of the web
 tacitus pet implementing all the same things the web
 version does. full web parity is the target; this spec
@@ -30,9 +33,11 @@ the end.
   from that; no default chord shipped, rebindable in
   palette/options like every command).
 - pure web logic is ported, not reimplemented from
-  memory: battery normalize/behaviour, the 38-entry
-  behaviour registry (generated from pet.js lines
-  794-847 at port time to avoid transcription drift),
+  memory: battery normalize/behaviour, the 39-entry
+  behaviour registry (38 web entries generated from
+  pet.js lines 794-847 at port time to avoid
+  transcription drift, +1 desktop-invented
+  toy-carry),
   sampling, palettes (exact ramps), settings
   normalize/migration, motion springs, emission rate.
   shell owns windows, timers, http, rendering.
@@ -115,7 +120,7 @@ the end.
   clicks/scars progression would need its own field in
   any of those; today progression is per-surface.
 - action probability editor (slice 2 built): nested
-  expandable pane in the pet options group, 38
+  expandable pane in the pet options group, 39
   sliders 0-300% step 10 with % readout (`*` =
   changed, text not colour), filter field, reset-all,
   capped scroll, only changed values persist to
@@ -164,6 +169,96 @@ the end.
   defaults (test-pinned), chase no longer majority.
   spin is a full turn now (slice 1 envelope read as
   sitting), hop/wave amplitudes raised.
+
+## toy carry + shrink (oz dec 19 14:26 cst)
+
+"maybe the pet should be able to pick up the ball
+and carry it around too. i like how the ball is a
+thing that is jut a bunch of characters switching
+around. maybe it should shrink if it isn't used
+for a while and then expand if it is used again.
+but yeah, one of the pets things can be picking it
+up and carrying it around, dropping it near the
+mouse, etc." built same day; core state machines
+in `PetToyCarry.cs`, shell wiring in `PetWindow`.
+
+- entry points: (1) sampled act `toy-carry` — new
+  registry entry (39th, desktop-invented), not a
+  toy-fling extension, so the probability editor
+  weights/disables carry separately from flinging
+  (slider appears automatically; 0 disables carry
+  everywhere, fling untouched). idle+click pool,
+  minClicks 13 for the click ladder (autonomous
+  pools ignore it, oz ruling), weight 1.1,
+  cooldown 90s, affinity energy/pace/calm.
+  wander mode force-includes it in the wander-play
+  pool (idle check is skipped there); follow mode
+  gets carry via catch only. sampled = he goes and
+  fetches the toy (seek,
+  `toy_carry_seek_secs` 20 hunt limit), picks it
+  up on arrival. (2) after a thrown-toy catch,
+  pickup instead of the re-fling with probability
+  `toy_carry_chance` 45%, battery-tilted
+  (energy/pace up, droop down), scaled by the
+  toy-carry editor weight; editor 0 = never.
+- carry is state, not an act-stack slot: it rides
+  under stacked acts (hop while carrying composes),
+  never hogs the cap. exclusive kinds
+  (explode/scatter/nap/melt) drop the toy first.
+  toy-fling sampled mid-carry flings it out of his
+  mouth. user grab/throw wins instantly (release
+  on drag start, no tug-of-war); `pet.toy` recall
+  cancels a carry/seek; click poke while carrying
+  drops it with `toy_carry_poke_drop_probability`
+  50%. reduced-motion toggle / toy disable drop it
+  in place; fullscreen hide pauses carry + shrink
+  timers (frame does not run), resume continues.
+- carried shape: toy rides at the lower-front
+  mouth/edge anchor on the facing side, damped
+  spring so it lags/swings while he moves, wanders,
+  or chases. glyph churn denser while carried
+  (the character-switching ball, oz) + double ring
+  as the carried cue — shape, never colour-only.
+  click-through unchanged: only the toy body is
+  grabbable, exactly as before.
+- drop outcomes sampled at pickup from relative
+  config weights: near mouse 45 (fetch delivery —
+  he carries it to the cursor), at home 25,
+  mid-wander 30 (roam target picked at pickup);
+  all-zero weights fall back to wander. carry
+  duration sampled `toy_carry_min_secs` 8 ..
+  `toy_carry_max_secs` 22; arrival drops arm only
+  after a quarter of the carry (a catch that starts
+  near the mouse still gets carried a while), the
+  clock drops it wherever he is. drop keeps a
+  little swing velocity, then ordinary toy physics
+  settles it.
+- shrink/expand: unused toy shrinks after
+  `toy_shrink_after_secs` 90 grace, over
+  `toy_shrink_secs` 180, to `toy_shrink_floor_pct`
+  40% of `toy_size_px` (smoothstep easing; ring +
+  sparkle remain at the floor, never lost, still
+  grabbable). any use expands back over
+  `toy_expand_ms` 800: grab, throw, chase, seek,
+  carry, catch, toy acts (pet attention), recall.
+  floor 100 disables shrinking. reduced motion =
+  instant both ways, no pulse. shrink timers pause
+  while hidden/fullscreen.
+- all values above are `[pet]` config + options
+  rows, live-applied, nothing hardcoded; every
+  default in this section is tacitus inference
+  (oz gave the behaviour, not the numbers), labeled
+  as such in options help + ini.example.
+- acceptance (oz device checks owed): idle/click
+  carry act fetches + carries + drops near mouse /
+  home / mid-wander over a few carries; thrown toy
+  catch sometimes becomes a carry; grabbing the
+  carried toy releases instantly; poke sometimes
+  drops it; explode/nap drop it first; toy left
+  alone ~5 min sits at floor size with ring +
+  sparkle, grab/recall expands it; editor toy-carry
+  0 = never carries (fling still works); fullscreen
+  hides pet + toy mid-carry and resumes sane.
 
 ## battery (privacy + behaviour)
 
@@ -268,7 +363,7 @@ web feature -> desktop equivalent -> slice.
 | poke flinch, click ladder 3/5/8/13/21/34 | poke + persisted clicks, minclicks gates | 1 |
 | 5 quick pokes scatter + scars (cap 12, orbiting) | same, persisted scars | 1 |
 | 5 quick pokes floating = explode-teleport | guaranteed explode (editor 0 blocks, manual wins) | 2 built |
-| 38-entry registry, affinity-weighted sampling | ported registry + sampler, multiplicative affinity | 1 |
+| 38-entry registry, affinity-weighted sampling | ported registry + sampler, multiplicative affinity; +1 desktop toy-carry = 39 | 1, carry follow-up |
 | act rendering: hop/wave/spin/nap/yawn/hiccup/scatter/echo/melt/shrink/loop/dive/flinch | transform/density approximations per kind | 1 |
 | glyph acts ♥/★/♪, shape masks heart/star/moon/spiral | glyph overlay + shape mask morph | 1 |
 | sparkle burst, constellation, glyph-rain, nap z | overlays | 1 |
@@ -286,7 +381,7 @@ web feature -> desktop equivalent -> slice.
 | glyph palettes: theme/ascii/blocks/braille/binary/hex/katakana/runes/symbols/custom + 16 gigglebitch exact | all 26 options, exact ramps, custom sanitize | 1 |
 | theme palette = per-theme ramp (24 themes) | theme resolves to full-ascii until deck themes land (themes spec); named gap | 3 |
 | glyph rotation 0-200% | band rotation ported | 1 |
-| action probability editor 0-300%, reset, only-changed persist | 38-slider expandable pane + filter + reset-all, only-changed persist | 2 built |
+| action probability editor 0-300%, reset, only-changed persist | 39-slider expandable pane (incl toy-carry) + filter + reset-all, only-changed persist | 2 built |
 | settings pane (schema-driven, expandable) | options pet group expandable, registry rows | 1 |
 | settings persistence cookie/localstorage | ini [pet], same keys/defaults; no shared store (named gap) | 1 |
 | battery behaviour, staleness, mood, failure neutral | ported 1:1, same url, 5 min poll | 1 |
@@ -294,6 +389,7 @@ web feature -> desktop equivalent -> slice.
 | page click triggers (22% page pool), empty-click tap pool | desktop: click on pet only; global click hooks are invasive, not planned without oz ask | - |
 | theme-responsive features (24 themes: toy/glyphs/motion/accessory) | deck themes spec owns palettes; pet consumes when it lands | 3 |
 | toys per theme, drag/throw physics | one desktop stray-glyph toy, larger (`toy_size_px` 56 default, oz: never gets lost), own grabbable overlay window (particles stay click-through), drag/throw in work area, present whenever pet is out, idle sparkle, `pet.toy` recall + auto-recover if it leaves the work area; thrown toy may be chased (`toy_chase_probability` 65 default, battery-tilted, catch = play beat then return) | 2 built |
+| toy carry + shrink (desktop, oz dec 19 14:26 cst; no web equivalent) | sampled `toy-carry` act + after-catch pickup (`toy_carry_chance` 45), carry state under the act stack, spring lag/swing at mouth anchor, denser glyph churn + double ring, drops near mouse/home/mid-wander (weights 45/25/30), user grab wins, poke may drop, exclusive acts drop first; unused shrinks to `toy_shrink_floor_pct` 40 after 90s grace over 180s, expands on use over 800ms (defaults tacitus inference, all config) | follow-up built |
 | guide states setstate idle/listening/thinking/speaking/error/builder + caption | deck prompt/voice surfaces could drive it; no desktop host yet | 3 |
 | keyboard poke (enter/space focused) | pet never takes focus; palette pet.poke + bindable keybind instead | 1 |
 | reduced motion still frame | [pet] reduced_motion setting | 1 |

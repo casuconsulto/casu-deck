@@ -103,6 +103,15 @@ namespace Laplaya.Wpf.Tests
                     win.Place(500, 400, 56);
                     Assert.Equal(56, win.Width);
                     Assert.Equal(472, win.Left);
+                    // shrunk floor size (40% of 56) keeps
+                    // the same centre; carried is a
+                    // shape cue flag, off by default
+                    win.Place(500, 400, 22.4);
+                    Assert.Equal(22.4, win.Width, 3);
+                    Assert.Equal(500,
+                        win.Left + win.Width / 2, 3);
+                    Assert.False(win.Canvas.Carried);
+                    win.Place(500, 400, 56);
                     win.Show();
                     var enumerated = false;
                     foreach (Window w in
