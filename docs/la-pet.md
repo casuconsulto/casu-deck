@@ -120,7 +120,7 @@ the end.
   clicks/scars progression would need its own field in
   any of those; today progression is per-surface.
 - action probability editor (slice 2 built): nested
-  expandable pane in the pet options group, 39
+  expandable pane in the pet options group, 51
   sliders 0-300% step 10 with % readout (`*` =
   changed, text not colour), filter field, reset-all,
   capped scroll, only changed values persist to
@@ -260,6 +260,80 @@ in `PetToyCarry.cs`, shell wiring in `PetWindow`.
   0 = never carries (fling still works); fullscreen
   hides pet + toy mid-carry and resumes sane.
 
+## toy mid-flight catch (oz dec 19 14:44 cst)
+
+"maybe have it so the pet can catch the ball too
+if thrown directly at it instead of waiting for it
+to settle? not sure if that's a thing it can do."
+it is now. verified mechanism before this: thrown
+toy (speed > 260, drag moved > 24) rolled
+`toy_chase_probability` 65% battery-tilted to chase;
+the catch itself only landed once he reached a
+slowed toy (dist < 0.75 x size, speed < 320), so a
+ball thrown straight at him at speed passed through
+the cloud and the play beat waited for the floor.
+built same day; core in `PetToyCatch.cs`, shell
+wiring in `PetWindow`, outcome shared with the
+settled catch (one `CatchOutcome`, not a copy).
+
+- arm + read: every real user throw arms the catch
+  (3s); per frame the trajectory is read
+  ballistically (same gravity constant the toy
+  physics integrates, segment-wise) up to
+  `toy_catch_window_ms` 450 ahead. only a path
+  crossing within `toy_catch_radius_pct` 55% of pet
+  size of his centre counts as thrown directly at
+  him, and only above `toy_catch_min_speed` 320
+  dip/s (slower = the settled catch owns it, as
+  before). a throw aimed elsewhere never rolls.
+- verdict: one roll per throw at the first crossing
+  read, `toy_catch_probability` 70%, battery-tilted
+  like the chase (energy/pace up, droop down),
+  scaled by the new `toy-catch` registry act's
+  editor weight, harder past 900 dip/s (penalty
+  capped -0.35). never guaranteed. catch = he
+  lunges to meet the ball (movement target = toy,
+  `toy-catch` act transform stacked), contact
+  inside the radius resolves into the existing
+  catch paths: hop + sparkle, carry chance
+  (`toy_carry_chance`, editor-scaled), else re-fling
+  sometimes, else the ball drops at his feet (a
+  caught ball does not fly through him). miss =
+  the ball bonks off the cloud (velocity reflected
+  about the surface normal, restitution 0.55),
+  flinch + sparkle, then the ordinary chase/fetch
+  roll may still follow the bounced ball.
+- registry: `toy-catch` is the 40th entry
+  (desktop-invented, like toy-carry), reactive
+  trigger `toy` matching no sampling pool — never
+  sampled idle/click, it exists so the probability
+  editor weights/disables the catch separately from
+  fling/carry. editor 0 = act off entirely, ball
+  passes through exactly as before this feature (no
+  bonk either), live-applied mid-flight too.
+  probability 0 is different: he always misses and
+  the ball bonks off — a readable setting.
+- guards: user grab wins instantly (drag start
+  disarms, no tug-of-war), `pet.toy` recall
+  disarms, exclusive acts (explode/scatter/nap/
+  melt) and carrying never arm, reduced motion
+  gets no catch lunge (throws do not fly there),
+  expiry or slowing under the min speed hands the
+  ball back to the settled catch untouched. debug
+  line carries `+catch:<verdict>` while armed.
+- all values `[pet]` config + options rows,
+  live-applied, nothing hardcoded; every default
+  here is tacitus inference (oz gave the behaviour,
+  not the numbers), labeled in options help +
+  ini.example.
+- acceptance (oz device check): throw the ball
+  straight at him a few times — mostly caught
+  mid-flight with hop/sparkle (sometimes carry,
+  sometimes re-fling), sometimes a bonk-off miss
+  he may then chase; throw it past him and nothing
+  changes; editor toy-catch 0 = ball passes through
+  him again.
+
 ## battery (privacy + behaviour)
 
 - same public route as web:
@@ -363,7 +437,7 @@ web feature -> desktop equivalent -> slice.
 | poke flinch, click ladder 3/5/8/13/21/34 | poke + persisted clicks, minclicks gates | 1 |
 | 5 quick pokes scatter + scars (cap 12, orbiting) | same, persisted scars | 1 |
 | 5 quick pokes floating = explode-teleport | guaranteed explode (editor 0 blocks, manual wins) | 2 built |
-| 38-entry registry, affinity-weighted sampling | ported registry + sampler, multiplicative affinity; +1 desktop toy-carry = 39 | 1, carry follow-up |
+| 38-entry registry, affinity-weighted sampling | ported registry + sampler, multiplicative affinity; +13 desktop toy-carry/toy-catch/cat = 51 | 1, toy follow-ups |
 | act rendering: hop/wave/spin/nap/yawn/hiccup/scatter/echo/melt/shrink/loop/dive/flinch | transform/density approximations per kind | 1 |
 | glyph acts ♥/★/♪, shape masks heart/star/moon/spiral | glyph overlay + shape mask morph | 1 |
 | sparkle burst, constellation, glyph-rain, nap z | overlays | 1 |
@@ -381,7 +455,7 @@ web feature -> desktop equivalent -> slice.
 | glyph palettes: theme/ascii/blocks/braille/binary/hex/katakana/runes/symbols/custom + 16 gigglebitch exact | all 26 options, exact ramps, custom sanitize | 1 |
 | theme palette = per-theme ramp (24 themes) | theme resolves to full-ascii until deck themes land (themes spec); named gap | 3 |
 | glyph rotation 0-200% | band rotation ported | 1 |
-| action probability editor 0-300%, reset, only-changed persist | 39-slider expandable pane (incl toy-carry) + filter + reset-all, only-changed persist | 2 built |
+| action probability editor 0-300%, reset, only-changed persist | 51-slider expandable pane (incl toy + cat acts) + filter + reset-all, only-changed persist | 2 built |
 | settings pane (schema-driven, expandable) | options pet group expandable, registry rows | 1 |
 | settings persistence cookie/localstorage | ini [pet], same keys/defaults; no shared store (named gap) | 1 |
 | battery behaviour, staleness, mood, failure neutral | ported 1:1, same url, 5 min poll | 1 |
@@ -399,6 +473,9 @@ web feature -> desktop equivalent -> slice.
 | single running act (web) | desktop acts stack/compose, cap `act_stack_cap` 5, exclusive explode/scatter/nap/melt (oz dec 19 divergence) | 2 built |
 | minClicks gates idle pool (web) | desktop autonomous pools ungated, click ladder kept for click acts (oz dec 19 ruling) | 2 built |
 | keyboard transform while typing (oz dec 19 idea) | slice 3 design below, not built | 3 |
+| toy mid-flight catch (desktop, oz dec 19 14:44 cst; no web equivalent yet) | direct throw read ballistically (`toy_catch_window_ms` 450, radius 55% of size, min speed 320); verdict `toy_catch_probability` 70 battery-tilted + toy-catch editor weight (0 = act off, pass-through); catch lunges into the shared catch outcome (hop/sparkle/carry/re-fling), miss bonks off + flinch then chase may follow; user grab wins, reduced motion no lunge (defaults tacitus inference, all config) | follow-up built |
+| limbs / hands / arms (oz dec 19 14:44 cst) | design only, later iteration below; no code | later |
+| cat behaviours (oz dec 19 14:46 cst) | pet mostly cat (glitch cat), dog toy features stay; cat act set in registry, section below; web relayed separately, shared ids mirror | follow-up built |
 | dataset debug attrs | [ui] show_debug-gated log lines only (act/mode/battery/particles/toy), hidden default, no titles ever | 2 built |
 
 ## slices + acceptance
@@ -487,6 +564,208 @@ code this slice.
   perf/security tradeoff decided with oz before any
   implementation.
 
+## limbs / hands / arms (design only, later iteration, oz dec 19 14:44 cst)
+
+"i think the pet should also be able to form hands
+or arms or limbs sometimes potentially, because it
+can shape itself in a billion other ways. ... the
+limbs thing is just for a later iteration." spec
+only, no code this slice. he is a density-field
+cloud that already morphs (heart/star/moon/spiral
+shape masks, glyph forms, explode/reassemble), so
+limbs are one more shape he can take, not a
+separate character rig bolted on.
+
+- form: glyph limbs extending from the cloud body —
+  an arm is a tapered density tendril ending in a
+  denser paw/hand blob (fingers = 3-4 short density
+  prongs at full extension, only readable at larger
+  sizes; at small sizes the paw blob alone reads).
+  limbs grow out of the body edge and retract back
+  into it (density ramps up/down over ~300-600ms),
+  never pop. one limb at a time by default, two for
+  shrug/stretch/knead. side follows gaze/facing;
+  a limb never crosses the eye holes (eyes stay
+  carved and readable, they are his face).
+- rendering approach (decided here so the build
+  slice does not re-litigate): density-field
+  extension, not overlay glyphs. the body is a
+  28x28 density grid sampled from a field function;
+  a limb is an extra field term (capsule distance
+  field from shoulder anchor to paw target, radius
+  tapering along its length, smooth-min union with
+  the body field) evaluated into the same grid, so
+  limbs inherit palette ramp, glyph rotation,
+  battery droop/brightness, act transforms, and
+  explode snapshot for free, and read as the same
+  substance as the body. overlay glyphs (drawing
+  arm-shaped text runs on top) were rejected: they
+  would sit at a different visual layer than the
+  cloud, break under palette/block rendering, need
+  their own transform composition with stacked acts,
+  and read as a sticker, not as him shaping himself.
+  cost: field evaluation per cell grows by the limb
+  count (cap 2), inside the existing ~400-glyph
+  frame budget; grid stays 28x28 over a bounding box
+  that grows to include the paw (cell size shrinks
+  slightly at full reach — acceptable, or grid
+  resolution scales with reach; build slice picks by
+  looking at it). paw target is animated in pet-
+  local space (reach curve with overshoot/settle,
+  same envelope family as act transforms).
+- acts (registry entries, editor-weighted 0-300%,
+  0 disables, battery affinity + cooldowns like
+  every act; all desktop-invented, ids chosen to
+  mirror on web if/when it adopts them):
+  `limb-wave` (arm up, wave at cursor/oz; calm/
+  sparkle affinity, click+idle), `limb-reach-toy`
+  (reach out and grab the toy with the paw —
+  visual front-end for toy-carry pickup and the
+  mid-flight catch: paw meets the ball, then the
+  existing carry/catch outcome runs unchanged),
+  `limb-point` (point at the cursor, gaze locked
+  the same way; curious, short), `limb-shrug` (two
+  stub arms up + body squash; agitation/glitch),
+  `limb-stretch` (both arms out/up, long slow
+  extension, pairs with yawn; droop), `limb-knead`
+  (alternating paw presses, see cat section —
+  shared act, limb rendering when limbs land,
+  transform approximation before). limb acts are
+  ordinary stackable acts (cap + exclusive rules
+  unchanged: explode/scatter/nap/melt clear them,
+  a limb never survives an explode — it is part of
+  the frame glyphs that scatter). one limb act at a
+  time (second limb act refreshes/replaces, same
+  rule as same-act stacking).
+- carry integration: while carrying, the paw holds
+  the ball — carried anchor moves from mouth/edge
+  to paw tip, spring lag/swing unchanged, double-
+  ring carried cue unchanged. if limbs are disabled
+  (editor 0 on the limb acts, or a future
+  `limbs_enabled` switch if oz wants one) carry
+  falls back to today's mouth anchor exactly; carry
+  must never depend on limbs existing. mid-flight
+  catch with limbs: paw extends toward the
+  intercept, contact at paw tip instead of body
+  radius (catch radius config still governs the
+  trajectory read; paw reach is visual + contact
+  point only, probability unchanged).
+- config (all `[pet]` + options rows when built,
+  nothing hardcoded; defaults tacitus inference,
+  labeled): `limb_reach_pct` (max reach as % of pet
+  size), `limb_grow_ms` / `limb_retract_ms`,
+  `limb_max` (1 or 2), per-act editor weights as
+  usual. no new probability knob — the editor +
+  registry weights/cooldowns are the probability
+  system, same as every act.
+- reduced motion: no limb growth animation; limb
+  acts are skipped like other motion acts (still
+  frame unchanged). if a limb is out when reduced
+  motion toggles on, it retracts instantly with the
+  frame freeze, same as carry drop-in-place.
+- protanomaly: limbs read by shape/motion/density,
+  never colour. paw blob is denser than the arm
+  (density cue), wave/point/shrug are silhouette
+  changes; no colour coding anywhere in the design.
+- perf caps: max 2 limbs, field terms evaluated
+  only while a limb act runs or carry-with-paw is
+  active, grid cap unchanged, no extra window (the
+  pet window grows only if reach exceeds it — build
+  slice decides window growth vs reach clamp;
+  click-through must stay per-pixel alpha so a
+  grown window never eats clicks outside the body +
+  limb silhouette, and the passkey ceremony drop
+  already covers the whole window either way).
+- acceptance sketch (build slice): wave/point/shrug
+  readable at default size on oz's device; reach-
+  grab pickup + paw-held carry read as holding, not
+  glued; editor 0 on limb acts = today's pet
+  exactly; explode mid-wave scatters limb glyphs
+  with the body; reduced motion = no limbs.
+
+## cat behaviours (oz dec 19 14:46 cst)
+
+"occasionally sometimes when he runs up to the
+mouse he should sorta like rub up against it (think
+like a cat) or poke at it or be curious about it...
+ideally i think of the pet mostly as a cat because
+of how tacitus is a glitch cat. but it obviously
+has dog like features with the toy and everything.
+though some cats do fetch... a lot of the pet's
+behaviors can be inspired by cat type behaviors."
+direction ruling: the pet is mostly a cat; the dog
+toy features (chase/fetch/carry/catch) stay. built
+same day on desktop; web parity relayed separately
+to the dashboard chat — web registry has no cat
+acts yet (verified `themes/pet.js` dec 19), so the
+ids below are the mirror names both surfaces
+converge on.
+
+- registry: 11 desktop-invented cat acts (51
+  entries total), editor-weighted 0-300% (0
+  disables each), battery affinity, long cooldowns
+  (60-240s) + modest weights (0.7-1.0) so the idle
+  pool gains cat flavour without becoming a
+  cat-only show; idle pool ungated by clicks as
+  ruled, act stacking/exclusive rules unchanged.
+  - `cat-rub-cursor` (idle, 3.4s, cd 120s,
+    calm/sparkle): runs up to the mouse and cheek-
+    rubs in an arc around the cursor, sway + purr
+    shiver + small sparkle.
+  - `cat-poke-cursor` (idle, 2s, cd 90s,
+    energy/pace): stops a paw's length short and
+    bats at the cursor, three tap dips, sparkle at
+    the cursor per tap. visual only — oz's actual
+    cursor is never moved, ever.
+  - `cat-curious` (idle, 3.8s, cd 100s,
+    calm/sparkle): approaches, inspects from a
+    distance (head tilt + sniff bob, gaze locked),
+    retreats home.
+  - `cat-knead` (idle+click, 3.2s, cd 140s,
+    calm/softness): biscuit paws, alternating
+    press squash. (limb rendering later, see limbs
+    section; transform approximation now.)
+  - `cat-loaf` (idle, 6.5s, cd 180s, calm/droop):
+    settles compact, slow blink, slight droop.
+  - `cat-stretch` (idle+click, 2.6s, cd 120s,
+    droop/energy): long elongate + rise, pairs
+    naturally after loaf/curl by affinity, not by
+    sequencing machinery.
+  - `cat-tail-flick` (idle+click, 1.3s, cd 60s,
+    agitation): tail-flick equivalent, quick side
+    flicks of the whole cloud.
+  - `cat-zoomies` (idle, 2.8s, cd 150s,
+    energy/pace): sudden darts to nearby points at
+    high speed, jitter amp up.
+  - `cat-stare` (idle, 4.2s, cd 160s, calm/glitch):
+    sits and stares at the cursor, stillness is
+    the act.
+  - `cat-knock-toy` (idle, 2.2s, cd 110s,
+    energy/agitation): runs to the toy and bats it
+    off whatever it was sitting on, once, on
+    arrival. sampled only when the toy exists and
+    nobody is holding it; user grab still wins.
+  - `cat-sleep-curl` (idle, 7.5s, cd 240s,
+    droop/calm): curls compact with nap z, eyes
+    closed. exclusive kind like nap (sleep state):
+    clears the stack, drops a carried toy first.
+- movement: cat acts float him out (sometimes/off
+  modes drift home after), cursor/toy acts run up
+  at chase-ish speeds, in-place acts sit where he
+  is (loaf pauses follow/wander — cat). toy chase/
+  carry movement outranks cat movement while it is
+  in progress; cat transforms still compose over
+  it. reduced motion: cursor/toy/zoomies cat acts
+  are not sampled; in-place ones render through
+  the still frame rules like other acts.
+- protanomaly: every cat act reads by shape,
+  motion, silhouette, sparkle presence — no colour
+  coding. acceptance (oz device check): rub/poke/
+  curious read as cat at the cursor; loaf slow-
+  blinks; zoomies startle appropriately; knock
+  bats the toy; editor 0 on a cat act removes just
+  that act.
+
 ## open questions
 
 - settings sync endpoint: build it, or per-surface
@@ -504,6 +783,9 @@ code this slice.
   (above)?
 - toy present whenever pet is out: right default,
   or acts-only? (shipped present + toy_enabled)
+- limbs: window growth vs reach clamp at full
+  extension (build slice, above)? paw-held carry
+  default once limbs land, or mouth anchor stays?
 
 ## inventory drift notes (web, 2026-12-19)
 

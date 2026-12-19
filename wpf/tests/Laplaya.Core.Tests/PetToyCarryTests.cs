@@ -180,7 +180,7 @@ namespace Laplaya.Core.Tests
             }
             // and it is in the pool when not disabled:
             // editor slider exists because the registry
-            // entry does (39 entries, invented flag)
+            // entry does (51 entries, invented flag)
             var entry = PetBehaviors.ById("toy-carry");
             Assert.NotNull(entry);
             Assert.True(entry!.Invented);
