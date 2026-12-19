@@ -86,6 +86,19 @@ namespace Laplaya.Core
         // restart-shaped staged updater. no split = the
         // restart path regardless.
         public bool UpdateInPlace { get; set; } = true;
+        // [hub] update_component_feed / env
+        // LAPLAYA_UPDATE_COMPONENT_FEED: manifest v2
+        // per-component hash-diff apply (docs/
+        // module-feed.md). default true; false forces the
+        // v1 whole-zip path even when the feed carries
+        // components.
+        public bool UpdateComponentFeed { get; set; } = true;
+        // [hub] modules_dir / LAPLAYA_MODULES_DIR: where
+        // module:<id> components install/stage, relative
+        // to the exe dir (absolute honored). default
+        // "modules". the feed's canonical paths are
+        // modules/<id>/...; this remaps the tree.
+        public string ModulesDir { get; set; } = "modules";
         // [hub] shell_watchdog / shell_watchdog_stale_secs:
         // daemon relaunches the shell when its heartbeat
         // goes stale (crash/hang, no tray). daemon reads
@@ -733,6 +746,12 @@ namespace Laplaya.Core
             cfg.UpdateInPlace = BoolKnob(
                 "LAPLAYA_UPDATE_IN_PLACE", "hub",
                 "update_in_place", true);
+            cfg.UpdateComponentFeed = BoolKnob(
+                "LAPLAYA_UPDATE_COMPONENT_FEED", "hub",
+                "update_component_feed", true);
+            var modulesRaw = Raw("LAPLAYA_MODULES_DIR",
+                "hub", "modules_dir");
+            if (modulesRaw != "") cfg.ModulesDir = modulesRaw;
             cfg.StartOnLogin = BoolKnob(
                 "LAPLAYA_START_ON_LOGIN", "hub",
                 "start_on_login", true);

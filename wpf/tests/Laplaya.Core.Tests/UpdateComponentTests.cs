@@ -1,0 +1,429 @@
+using System.Collections.Generic;
+using Laplaya.Core;
+using Xunit;
+
+namespace Laplaya.Core.Tests
+{
+    // per-component feed + hash-diff plan
+    // (docs/module-feed.md). hashes are fake 64-hex.
+    public class UpdateComponentTests
+    {
+        private static string H(char c) => new string(c, 64);
+
+        private static UpdateComponent Comp(string id,
+            string kind, params (string Path, string Hash)[] files)
+        {
+            var c = new UpdateComponent
+            {
+                Id = id,
+                Kind = kind,
+                Version = "0.1.0+build.200.abc1234",
+                Build = 200,
+                ArtifactName = "casu-deck-" +
+                    id.Replace(':', '-') + ".zip",
+                ArtifactUrls = new List<string>
+                {
+                    "https://up.example/deck/x-200.zip",
+                    "https://github.example/x.zip",
+                },
+                ArtifactSha256 = H('f'),
+                ArtifactSize = 1234,
+            };
+            foreach (var (path, hash) in files)
+                c.Files.Add(new ComponentFile
+                {
+                    Path = path,
+                    ArtifactPath = kind == "module" &&
+                        path.StartsWith("modules/" +
+                            c.ModuleId + "/")
+                        ? path.Substring(
+                            ("modules/" + c.ModuleId + "/")
+                                .Length)
+                        : path,
+                    Sha256 = hash,
+                    Size = 10,
+                });
+            return c;
+        }
+
+        private static List<UpdateComponent> Feed() => new()
+        {
+            Comp("daemon", "daemon",
+                ("laplaya.exe", H('a'))),
+            Comp("shell", "shell",
+                ("casu-deck.exe", H('b')),
+                ("laplaya-wpf.exe", H('c'))),
+            Comp("module:la.pet", "module",
+                ("modules/la.pet/LaPet.dll", H('d')),
+                ("modules/la.pet/pet.json", H('e'))),
+        };
+
+        private static Dictionary<string, string> Installed(
+            bool daemon = true, bool shell = true,
+            bool module = true) => new()
+        {
+            ["laplaya.exe"] = daemon ? H('a') : H('0'),
+            ["casu-deck.exe"] = shell ? H('b') : H('0'),
+            ["laplaya-wpf.exe"] = H('c'),
+            ["modules/la.pet/LaPet.dll"] =
+                module ? H('d') : H('0'),
+            ["modules/la.pet/pet.json"] = H('e'),
+        };
+
+        private static UpdatePlan Plan(
+            Dictionary<string, string> installed,
+            bool moduleOnly = false) =>
+            UpdatePlanner.Plan(Feed(), installed, "modules",
+                moduleOnly);
+
+        [Fact]
+        public void PlanNothingChanged()
+        {
+            var plan = Plan(Installed());
+            Assert.True(plan.NothingToDo);
+            Assert.False(plan.NeedsBrainReload);
+            Assert.False(plan.NeedsShellHandoff);
+            Assert.False(plan.ModuleOnlyChange);
+            Assert.False(plan.ManifestIncomplete);
+        }
+
+        [Fact]
+        public void PlanDaemonOnlyNoShellHandoff()
+        {
+            var plan = Plan(Installed(daemon: false));
+            Assert.True(plan.DaemonChanged);
+            Assert.True(plan.NeedsBrainReload);
+            Assert.False(plan.ShellChanged);
+            Assert.False(plan.NeedsShellHandoff);
+            Assert.False(plan.ModuleOnlyChange);
+            Assert.Single(plan.Changed);
+        }
+
+        [Fact]
+        public void PlanShellOnlyNoBrainReload()
+        {
+            var plan = Plan(Installed(shell: false));
+            Assert.True(plan.ShellChanged);
+            Assert.True(plan.NeedsShellHandoff);
+            Assert.False(plan.DaemonChanged);
+            Assert.False(plan.NeedsBrainReload);
+            Assert.Single(plan.Changed);
+        }
+
+        [Fact]
+        public void PlanModuleOnly()
+        {
+            var plan = Plan(Installed(module: false));
+            Assert.True(plan.ModuleOnlyChange);
+            Assert.False(plan.NeedsBrainReload);
+            Assert.False(plan.NeedsShellHandoff);
+            Assert.Single(plan.Changed);
+            Assert.Equal("module:la.pet",
+                plan.Changed[0].Id);
+        }
+
+        [Fact]
+        public void PlanModuleMissingInstallIsChanged()
+        {
+            var installed = Installed();
+            installed.Remove("modules/la.pet/LaPet.dll");
+            installed.Remove("modules/la.pet/pet.json");
+            var plan = Plan(installed);
+            Assert.True(plan.ModuleOnlyChange);
+        }
+
+        [Fact]
+        public void PlanAllChanged()
+        {
+            var plan = Plan(Installed(daemon: false,
+                shell: false, module: false));
+            Assert.Equal(3, plan.Changed.Count);
+            Assert.True(plan.NeedsBrainReload);
+            Assert.True(plan.NeedsShellHandoff);
+            Assert.False(plan.ModuleOnlyChange);
+        }
+
+        [Fact]
+        public void PlanDaemonAndModuleNoShell()
+        {
+            var plan = Plan(Installed(daemon: false,
+                module: false));
+            Assert.Equal(2, plan.Changed.Count);
+            Assert.True(plan.NeedsBrainReload);
+            Assert.False(plan.NeedsShellHandoff);
+            Assert.False(plan.ModuleOnlyChange);
+        }
+
+        [Fact]
+        public void PlanModuleOnlyRestrictionIgnoresDaemonShell()
+        {
+            // module.update class never authorizes daemon/
+            // shell tiers, even when they changed too
+            var plan = Plan(Installed(daemon: false,
+                shell: false, module: false),
+                moduleOnly: true);
+            Assert.Single(plan.Verdicts);
+            Assert.True(plan.ModuleOnlyChange);
+            Assert.False(plan.NeedsBrainReload);
+            Assert.False(plan.NeedsShellHandoff);
+            Assert.False(plan.ManifestIncomplete);
+        }
+
+        [Fact]
+        public void PlanModuleOnlyNothingToDo()
+        {
+            var plan = Plan(Installed(daemon: false),
+                moduleOnly: true);
+            Assert.True(plan.NothingToDo);
+        }
+
+        [Fact]
+        public void PlanManifestIncompleteWithoutShell()
+        {
+            var feed = Feed();
+            feed.RemoveAll(c => c.Kind == "shell");
+            var plan = UpdatePlanner.Plan(feed, Installed(),
+                "modules", moduleOnly: false);
+            Assert.True(plan.ManifestIncomplete);
+            // module-only does not need daemon/shell entries
+            var modulePlan = UpdatePlanner.Plan(feed,
+                Installed(), "modules", moduleOnly: true);
+            Assert.False(modulePlan.ManifestIncomplete);
+        }
+
+        [Fact]
+        public void PlanRefusedDaemonIsIncomplete()
+        {
+            var plan = UpdatePlanner.Plan(Feed(),
+                Installed(), "modules", moduleOnly: false,
+                new List<string>
+                {
+                    "component daemon refused: no files",
+                });
+            Assert.True(plan.ManifestIncomplete);
+            var moduleRefused = UpdatePlanner.Plan(Feed(),
+                Installed(), "modules", moduleOnly: false,
+                new List<string>
+                {
+                    "component module:la.pet refused: x",
+                });
+            Assert.False(moduleRefused.ManifestIncomplete);
+        }
+
+        private static string V2Json() =>
+            "{\"build\":200," +
+            "\"version\":\"0.1.0+build.200.abc1234\"," +
+            "\"sha\":\"abc1234\"," +
+            "\"zip_url\":\"https://up.example/deck/casu-deck-200.zip\"," +
+            "\"zip_urls\":[\"https://up.example/deck/casu-deck-200.zip\"," +
+            "\"https://github.example/casu-deck.zip\"]," +
+            "\"zip_sha256\":\"" + H('9') + "\"," +
+            "\"zip_size\":999," +
+            "\"manifest_version\":2," +
+            "\"components\":[" +
+            "{\"id\":\"daemon\",\"kind\":\"daemon\"," +
+            "\"version\":\"0.1.0+build.200.abc1234\",\"build\":200," +
+            "\"artifact_name\":\"casu-deck-daemon.zip\"," +
+            "\"artifact_urls\":[\"https://up.example/deck/casu-deck-daemon-200.zip\"," +
+            "\"https://github.example/casu-deck-daemon.zip\"]," +
+            "\"artifact_sha256\":\"" + H('f') + "\"," +
+            "\"artifact_size\":1234," +
+            "\"files\":[{\"path\":\"laplaya.exe\"," +
+            "\"artifact_path\":\"laplaya.exe\",\"sha256\":\"" +
+            H('a') + "\",\"size\":10}]}," +
+            "{\"id\":\"module:la.pet\",\"kind\":\"module\"," +
+            "\"version\":\"0.1.0+build.200.abc1234\",\"build\":200," +
+            "\"artifact_name\":\"casu-deck-module-la.pet.zip\"," +
+            "\"artifact_urls\":[\"https://up.example/deck/m-200.zip\"]," +
+            "\"artifact_sha256\":\"" + H('f') + "\"," +
+            "\"artifact_size\":55," +
+            "\"files\":[{\"path\":\"modules/la.pet/LaPet.dll\"," +
+            "\"artifact_path\":\"LaPet.dll\",\"sha256\":\"" +
+            H('d') + "\",\"size\":10}]}" +
+            "]}";
+
+        [Fact]
+        public void ParsesManifestV2BesideV1Fields()
+        {
+            var info = UpdateInfo.Parse(V2Json());
+            Assert.NotNull(info);
+            // v1 fields intact for old updaters
+            Assert.Equal(200, info!.Build);
+            Assert.Equal(H('9'), info.ZipSha256);
+            Assert.Equal(2, info.ZipUrls.Count);
+            // v2 components
+            Assert.Equal(2, info.ManifestVersion);
+            Assert.True(info.HasComponents);
+            Assert.Equal(2, info.Components.Count);
+            Assert.Empty(info.ComponentErrors);
+            var module = info.Components[1];
+            Assert.True(module.IsModule);
+            Assert.Equal("la.pet", module.ModuleId);
+            Assert.Equal("LaPet.dll",
+                module.Files[0].ArtifactPath);
+            Assert.Equal("modules/la.pet/LaPet.dll",
+                module.Files[0].Path);
+        }
+
+        [Fact]
+        public void ParsesManifestV1NoComponents()
+        {
+            var info = UpdateInfo.Parse(
+                "{\"build\":123,\"zip_url\":\"https://x/y.zip\"," +
+                "\"zip_sha256\":\"" + H('9') + "\"}");
+            Assert.NotNull(info);
+            Assert.Equal(1, info!.ManifestVersion);
+            Assert.False(info.HasComponents);
+            Assert.Empty(info.Components);
+        }
+
+        [Fact]
+        public void RefusesMalformedComponents()
+        {
+            var json = V2Json().Replace(
+                "\"path\":\"laplaya.exe\"",
+                "\"path\":\"../laplaya.exe\"");
+            var info = UpdateInfo.Parse(json);
+            Assert.NotNull(info);
+            Assert.Single(info!.Components); // module survives
+            Assert.Single(info.ComponentErrors);
+            Assert.Contains("daemon", info.ComponentErrors[0]);
+        }
+
+        [Fact]
+        public void RefusesProtectedAndTraversalPaths()
+        {
+            Assert.False(ComponentManifest
+                .IsSafeRelativePath("../evil.exe"));
+            Assert.False(ComponentManifest
+                .IsSafeRelativePath("modules/../../evil"));
+            Assert.False(ComponentManifest
+                .IsSafeRelativePath("/abs/path"));
+            Assert.False(ComponentManifest
+                .IsSafeRelativePath("C:/evil.exe"));
+            Assert.True(ComponentManifest
+                .IsSafeRelativePath("modules/la.pet/x.dll"));
+            var ini = Comp("module:la.pet", "module",
+                ("modules/la.pet/laplaya-remote.ini", H('d')));
+            Assert.Contains("protected",
+                ComponentManifest.Validate(ini));
+        }
+
+        [Fact]
+        public void RefusesCrossTierFiles()
+        {
+            // module.update must never reach shell/daemon
+            var evilModule = Comp("module:la.pet", "module",
+                ("casu-deck.exe", H('d')));
+            Assert.Contains("outside",
+                ComponentManifest.Validate(evilModule));
+            var evilDaemon = Comp("daemon", "daemon",
+                ("casu-deck.exe", H('a')));
+            Assert.Contains("shell exe",
+                ComponentManifest.Validate(evilDaemon));
+            var evilShell = Comp("shell", "shell",
+                ("laplaya.exe", H('b')));
+            Assert.Contains("daemon exe",
+                ComponentManifest.Validate(evilShell));
+            foreach (var c in Feed())
+                Assert.Equal("",
+                    ComponentManifest.Validate(c));
+        }
+
+        [Fact]
+        public void ArtifactHashMismatchRefused()
+        {
+            var c = Feed()[0];
+            Assert.Equal("", UpdatePlanner.VerifyArtifact(
+                c, H('f'), 1234));
+            Assert.Contains("sha256 mismatch",
+                UpdatePlanner.VerifyArtifact(c, H('0'), 1234));
+            Assert.Contains("size mismatch",
+                UpdatePlanner.VerifyArtifact(c, H('f'), 999));
+            Assert.Contains("sha256 mismatch",
+                UpdatePlanner.VerifyArtifact(c, "", 1234));
+        }
+
+        [Fact]
+        public void StagedHashMismatchRefused()
+        {
+            var c = Feed()[2];
+            var ok = new Dictionary<string, string>
+            {
+                ["LaPet.dll"] = H('d'),
+                ["pet.json"] = H('e'),
+            };
+            Assert.Empty(UpdatePlanner.VerifyStaged(c, ok));
+            var bad = new Dictionary<string, string>
+            {
+                ["LaPet.dll"] = H('0'),
+                ["pet.json"] = H('e'),
+            };
+            Assert.Single(UpdatePlanner.VerifyStaged(c, bad));
+            var missing = new Dictionary<string, string>
+            {
+                ["LaPet.dll"] = H('d'),
+            };
+            Assert.Single(
+                UpdatePlanner.VerifyStaged(c, missing));
+        }
+
+        [Fact]
+        public void ModulesDirRemapsInstalledPath()
+        {
+            var c = Feed()[2];
+            Assert.Equal("modules/la.pet/LaPet.dll",
+                ComponentManifest.MapInstalledPath(
+                    c, c.Files[0], "modules"));
+            Assert.Equal("mods/la.pet/LaPet.dll",
+                ComponentManifest.MapInstalledPath(
+                    c, c.Files[0], "mods"));
+            var daemon = Feed()[0];
+            Assert.Equal("laplaya.exe",
+                ComponentManifest.MapInstalledPath(
+                    daemon, daemon.Files[0], "mods"));
+        }
+
+        [Fact]
+        public void PendingSwapMarkerRoundTrips()
+        {
+            var marker = new PendingModuleSwap
+            {
+                ModuleId = "la.pet",
+                Build = 200,
+                Version = "0.1.0+build.200.abc1234",
+                StagedDir = PendingModuleSwap
+                    .StagedDirName("la.pet", 200),
+                ArtifactSha256 = H('f'),
+                StagedAt = "2026-12-19T20:00:00Z",
+            };
+            Assert.Equal("la.pet.staged-200",
+                marker.StagedDir);
+            Assert.Equal("la.pet.pending.json",
+                PendingModuleSwap.MarkerName("la.pet"));
+            var parsed = PendingModuleSwap.Parse(
+                marker.ToJson());
+            Assert.NotNull(parsed);
+            Assert.Equal("la.pet", parsed!.ModuleId);
+            Assert.Equal(200, parsed.Build);
+            Assert.Equal(marker.StagedDir, parsed.StagedDir);
+            Assert.Null(PendingModuleSwap.Parse("{}"));
+            Assert.Null(PendingModuleSwap.Parse("nope"));
+        }
+
+        [Fact]
+        public void HubActionModuleUpdateParses()
+        {
+            using var doc = System.Text.Json.JsonDocument
+                .Parse("{\"hub_actions\":[{\"id\":\"x1\"," +
+                    "\"action\":\"module-update\"," +
+                    "\"reason\":\"pet fix\"}]}");
+            var errors = new List<string>();
+            var actions = HubAction.Parse(doc.RootElement,
+                errors);
+            Assert.Single(actions);
+            Assert.True(actions[0].IsModuleUpdate);
+            Assert.Empty(errors);
+        }
+    }
+}

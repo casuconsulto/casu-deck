@@ -177,6 +177,7 @@
 ; policy.<name>=ask[:secs]|veto:<secs>|always
 ;   <name> is an exact command or a daemon-assigned class
 ;   (hub.update, hub.reload, hub.lifecycle, hub,
+;   module.update, module,
 ;   player.transport, player.playback, player.queue,
 ;   player.playlist, player.library, player.audio,
 ;   player.read, player, cast.launch, cast.control,
@@ -189,7 +190,11 @@
 ;   fail closed to ask. env LAPLAYA_APPROVAL_POLICY=
 ;   "hub-update=veto:120;pause=always"
 ; defaults: hub-update/hub-reload veto:<default_veto_secs>,
-; rest ask.
+; rest ask. module.update (apply module components from
+; the v2 feed, docs/module-feed.md) defaults ask -- never
+; the lifecycle veto or a standing auto-yes; explicit
+; policy.module.update=veto:<secs> moves it.
+; policy.module.update=ask
 ; policy.hub.lifecycle=veto:120
 ; policy.player.transport=ask
 ; default_veto_secs=120  ; lifecycle veto window default.
@@ -289,6 +294,14 @@
 ;   deck restart (fallback restart on any failure).
 ;   false forces the restart path.
 ;   env LAPLAYA_UPDATE_IN_PLACE
+; update_component_feed=true ; manifest v2 per-component
+;   hash-diff apply (docs/module-feed.md): only changed
+;   daemon/shell/module components download + swap.
+;   false forces the whole-zip update.
+;   env LAPLAYA_UPDATE_COMPONENT_FEED
+; modules_dir=modules     ; where module:<id> components
+;   install/stage, relative to the exe dir (absolute
+;   honored). env LAPLAYA_MODULES_DIR
 ; start_on_login=true     ; start casu-deck at windows
 ;   login (HKCU Run key "casu-deck", reconciled on shell
 ;   start + options toggle, preserved across updates;

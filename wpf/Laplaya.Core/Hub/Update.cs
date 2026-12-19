@@ -56,6 +56,18 @@ namespace Laplaya.Core
         // 114/115 died mid-download twice identically).
         public long ZipSize { get; set; }
         public string PublishedAt { get; set; } = "";
+        // manifest v2 (docs/module-feed.md): per-component
+        // entries beside the v1 whole-zip fields above,
+        // which stay populated so old updaters keep
+        // working. v1 feed = ManifestVersion 1, no
+        // components, whole-zip path.
+        public int ManifestVersion { get; set; } = 1;
+        public System.Collections.Generic.List<UpdateComponent>
+            Components { get; set; } = new();
+        public System.Collections.Generic.List<string>
+            ComponentErrors { get; set; } = new();
+        public bool HasComponents =>
+            ManifestVersion >= 2 && Components.Count > 0;
 
         public static UpdateInfo? Parse(string json)
         {
@@ -101,6 +113,11 @@ namespace Laplaya.Core
                     info.ZipUrls.Insert(0, info.ZipUrl);
                 if (info.ZipUrl == "" && info.ZipUrls.Count > 0)
                     info.ZipUrl = info.ZipUrls[0];
+                var (manifestVersion, components, errors) =
+                    ComponentManifest.Parse(node);
+                info.ManifestVersion = manifestVersion;
+                info.Components = components;
+                info.ComponentErrors = errors;
                 if (info.Build <= 0 || info.ZipUrl == "") return null;
                 return info;
             }

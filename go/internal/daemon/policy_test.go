@@ -301,3 +301,93 @@ func TestPolicyConfigINIAndEnv(t *testing.T) {
 		t.Fatal("default approval timeout must be 180")
 	}
 }
+
+// module.update class (docs/module-feed.md): module
+// component applies default to ask -- never the lifecycle
+// veto, never a bus standing auto-yes -- and move only on
+// explicit policy.module.update / policy.module config.
+func TestPolicyModuleUpdateClass(t *testing.T) {
+	h := newDialogueHarness(t)
+	p := h.rt.resolvePolicy("hub-module-update")
+	if p.Kind != policyAsk || p.Class != "module.update" ||
+		p.Source != "default" {
+		t.Fatalf("module-update default must ask: %+v", p)
+	}
+	// hub.lifecycle policy must not reach it
+	h.cfg.ApprovalPolicies = map[string]string{
+		"hub.lifecycle": "always",
+	}
+	if p := h.rt.resolvePolicy("hub-module-update"); p.Kind != policyAsk {
+		t.Fatalf("hub.lifecycle must not ungate module.update: %+v", p)
+	}
+	// explicit class veto, exact beats class
+	h.cfg.ApprovalPolicies = map[string]string{
+		"module.update":     "veto:45",
+		"hub-module-update": "ask:30",
+	}
+	if p := h.rt.resolvePolicy("hub-module-update"); p.String() != "ask:30" ||
+		p.Source != "policy.hub-module-update" {
+		t.Fatalf("exact beats module.update class: %+v", p)
+	}
+	delete(h.cfg.ApprovalPolicies, "hub-module-update")
+	if p := h.rt.resolvePolicy("hub-module-update"); p.String() != "veto:45" ||
+		p.Source != "policy.module.update" {
+		t.Fatalf("policy.module.update=veto:45: %+v", p)
+	}
+	// broader module class applies when specific absent
+	h.cfg.ApprovalPolicies = map[string]string{"module": "veto:60"}
+	if p := h.rt.resolvePolicy("hub-module-update"); p.String() != "veto:60" {
+		t.Fatalf("policy.module fallback: %+v", p)
+	}
+	// mode=auto never ungates it
+	h.cfg.ApprovalPolicies = nil
+	h.cfg.ApprovalMode = "auto"
+	if p := h.rt.resolvePolicy("hub-module-update"); p.Kind != policyAsk {
+		t.Fatalf("mode=auto must not ungate module.update: %+v", p)
+	}
+	// bus standing answers: no module.update auto-yes by
+	// default; explicit veto config translates
+	h.cfg.ApprovalMode = ""
+	surface := h.rt.desktopSurfacePolicy()
+	if _, ok := surface["module.update"]; ok {
+		t.Fatalf("bus default must not standing-answer module.update: %v", surface)
+	}
+	h.cfg.ApprovalPolicies = map[string]string{
+		"module.update": "veto:45",
+	}
+	if got := h.rt.desktopSurfacePolicy()["module.update"]; got != "auto-yes:45" {
+		t.Fatalf("bus translation of policy.module.update: %q", got)
+	}
+	// presentation floor: module installs at least toast
+	if floor := presentationFloor("hub-module-update",
+		approvalClasses("hub-module-update")); floor != presentToast {
+		t.Fatalf("module.update presentation floor: %q", floor)
+	}
+}
+
+// hub module-update action: gated ask by default, approval
+// queues the module-update hub action for the shell.
+func TestModuleUpdateHubActionQueues(t *testing.T) {
+	h := newDialogueHarness(t)
+	resp := h.mcp("__hub", "mod-1",
+		`{"action":"module-update","reason":"pet fix"}`)
+	if resp["pending"] != true {
+		t.Fatalf("module-update must park an ask card: %v", resp)
+	}
+	if len(h.rt.st.pendingDialogues) != 1 {
+		t.Fatalf("pending dialogues: %d",
+			len(h.rt.st.pendingDialogues))
+	}
+	pending := h.rt.st.pendingDialogues[0]
+	if pending.Cmd != "hub-module-update" ||
+		pending.Class != "module.update" ||
+		!strings.HasPrefix(pending.Policy, "ask:") {
+		t.Fatalf("pending module-update card: %+v", pending)
+	}
+	// duplicate while pending refused
+	resp = h.mcp("__hub", "mod-2",
+		`{"action":"module-update"}`)
+	if resp["pending"] == true {
+		t.Fatalf("duplicate module-update must refuse: %v", resp)
+	}
+}

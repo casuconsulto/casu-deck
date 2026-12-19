@@ -1979,11 +1979,18 @@ namespace LaplayaWpf
                 "la.playa update", MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes) return;
-            var error = await _services.Update.DownloadAndApplyAsync(
+            var result = await _services.Update.DownloadAndApplyAsync(
                 info, msg => ShowInfo(msg));
-            if (error != "")
+            if (result.Error != "")
             {
-                ShowError(error);
+                ShowError(result.Error);
+                return;
+            }
+            if (!result.QuitShell)
+            {
+                // selective apply (module/daemon-only or
+                // hash-current): shell stays up
+                ShowInfo(result.Detail);
                 return;
             }
             // ui state flush before the restart (Quit

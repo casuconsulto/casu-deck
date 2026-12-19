@@ -175,7 +175,8 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 		// which only swaps presentation and never triggers
 		// lifecycle.
 		return false, rt.requestHub(c)
-	case "hub-update", "hub-reload", "hub-config-set":
+	case "hub-update", "hub-reload", "hub-config-set",
+		"hub-module-update":
 		switch c.Origin {
 		case "mcp":
 			// lifecycle is policy-governed like everything
@@ -509,6 +510,14 @@ func (rt *runtime) describeCmd(c Cmd, a map[string]any) string {
 			"latest edge build (download + verify, restart " +
 			"ui + daemon, config/token preserved, rollback " +
 			"on failure) -- you never touch the tray"
+		if r := str("reason"); r != "" {
+			desc += "\nreason: " + r
+		}
+		return desc
+	case "hub-module-update":
+		desc := "apply module component updates from " +
+			"the casu-deck edge feed (hash-diff; module " +
+			"tiers only, daemon/shell untouched)"
 		if r := str("reason"); r != "" {
 			desc += "\nreason: " + r
 		}
@@ -1037,7 +1046,19 @@ func (rt *runtime) postResult(id, origin string, result map[string]any) {
 // never silence. duplicate pending/queued actions of the same
 // kind are refused -- one update at a time.
 
+// isHubCmd: commands the shell executes via a queued hub
+// action (hub_actions in status, hub-action-done reports).
 func isHubCmd(cmd string) bool {
+	return cmd == "hub-update" || cmd == "hub-reload" ||
+		cmd == "hub-config-set" || cmd == "hub-module-update"
+}
+
+// isLifecycleVetoCmd: the subset whose built-in default
+// policy is veto:<default_veto_secs>. hub-module-update is
+// deliberately absent -- module.update defaults to ask
+// (docs/module-feed.md, hot-swap principle: module-install
+// class stays ask, never standing-answer by default).
+func isLifecycleVetoCmd(cmd string) bool {
 	return cmd == "hub-update" || cmd == "hub-reload" ||
 		cmd == "hub-config-set"
 }
@@ -1130,9 +1151,9 @@ func (rt *runtime) requestHub(c Cmd) map[string]any {
 	_ = json.Unmarshal(c.Args, &a)
 	action, _ := a["action"].(string)
 	if action != "update" && action != "reload" &&
-		action != "config-set" {
+		action != "config-set" && action != "module-update" {
 		return rt.refuseMCP(c,
-			"hub action must be update|reload|config-set")
+			"hub action must be update|reload|config-set|module-update")
 	}
 	if action == "config-set" {
 		if problem := validateConfigSettings(a); problem != "" {

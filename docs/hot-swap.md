@@ -11,7 +11,14 @@ slice 4 (hub_update trusts the handoff: rename-aside
 file swap + brain generation swap + shell handoff,
 restart fallback) built dec 17 2026 -- see "slice 4".
 holder split enabled + reload-proven on device dec 17;
-slice 4 device proof owed. tier 2 spec only.
+slice 4 device proof owed. per-component shipping feed
++ hash-diff apply built dec 19 2026 -- see
+docs/module-feed.md (manifest v2 beside v1 whole-zip;
+daemon/shell/module tiers swap only when their hashes
+move; module artifacts activate when modules/<id>
+projects land, module swap trigger seam awaits the
+host lane). tier 2 host itself still spec/parallel
+lane.
 oz, dec 16 2026 22:41 cst: update-in-place / hot-swap roadmap
 wanted very soon. the tier shape below is tacitus framing
 for that direction, unratified in detail; oz rulings are

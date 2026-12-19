@@ -992,8 +992,9 @@ namespace LaplayaWpf
         {
             try
             {
-                if (action.IsUpdate)
-                    await ExecuteHubUpdateAsync(action);
+                if (action.IsUpdate || action.IsModuleUpdate)
+                    await ExecuteHubUpdateAsync(action,
+                        moduleOnly: action.IsModuleUpdate);
                 else if (action.IsConfigSet)
                     await ExecuteHubConfigSetAsync(action);
                 else
@@ -1079,7 +1080,8 @@ namespace LaplayaWpf
             ShowInfo(detail);
         }
 
-        private async Task ExecuteHubUpdateAsync(HubAction action)
+        private async Task ExecuteHubUpdateAsync(HubAction action,
+            bool moduleOnly = false)
         {
             if (!_services.Update.Enabled)
             {
@@ -1099,7 +1101,12 @@ namespace LaplayaWpf
                 ShowError("hub update: no release info");
                 return;
             }
-            if (!UpdateMath.IsNewer(
+            // v1 feed: build number is the whole verdict.
+            // v2 feed: hash-diff plan decides (a same-build
+            // module drift or a docs-only newer build both
+            // resolve by hash, in DownloadAndApplyAsync).
+            if (!info.HasComponents &&
+                !UpdateMath.IsNewer(
                     LaplayaWpf.Services.UpdateService.CurrentBuild,
                     info))
             {
@@ -1111,7 +1118,7 @@ namespace LaplayaWpf
                 return;
             }
             var reported = false;
-            var error = await _services.Update.DownloadAndApplyAsync(
+            var result = await _services.Update.DownloadAndApplyAsync(
                 info, msg => ShowInfo(msg),
                 beforeRestart: async () =>
                 {
@@ -1137,15 +1144,30 @@ namespace LaplayaWpf
                         "config/token preserved, rollback " +
                         "on failure; verify after)",
                         phase: "applying");
-                });
-            if (error != "")
+                },
+                moduleOnly: moduleOnly);
+            if (result.Error != "")
             {
                 if (!reported)
-                    await ReportHubDoneAsync(action, false, error);
-                ShowError(error);
+                    await ReportHubDoneAsync(action, false,
+                        result.Error);
+                ShowError(result.Error);
                 return;
             }
-            Quit(); // staged updater swaps + relaunches
+            if (!result.QuitShell)
+            {
+                // selective apply landed in this shell
+                // (module-only / daemon-only / hash-current):
+                // final report, no quit. when beforeRestart
+                // already reported applying (daemon tier),
+                // that report stands as the result.
+                if (!reported)
+                    await ReportHubDoneAsync(action, true,
+                        result.Detail);
+                ShowInfo(result.Detail);
+                return;
+            }
+            Quit(); // staged updater / shell handoff relaunches
         }
 
         private async Task ExecuteHubReloadAsync(HubAction action)

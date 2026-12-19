@@ -329,7 +329,8 @@ namespace Laplaya.Core.Hub
                 "policy.<name>=ask[:secs]|veto:<secs>|" +
                 "always; <name> is an exact command or a " +
                 "daemon class (hub.update, hub.reload, " +
-                "hub.lifecycle, hub, player.transport, " +
+                "hub.lifecycle, hub, module.update, " +
+                "module, player.transport, " +
                 "player.playback, player.queue, " +
                 "player.playlist, player.library, " +
                 "player.audio, player.read, player). " +
@@ -484,6 +485,18 @@ namespace Laplaya.Core.Hub
                 "hand off the shell instead of restarting " +
                 "the whole deck; off forces the restart " +
                 "path. env LAPLAYA_UPDATE_IN_PLACE"),
+            B("hub", "update_component_feed",
+                "component update feed", "hub", true, Live,
+                "manifest v2 per-component hash-diff " +
+                "apply: only changed daemon/shell/module " +
+                "components download + swap; off forces " +
+                "the whole-zip update. env " +
+                "LAPLAYA_UPDATE_COMPONENT_FEED"),
+            T("hub", "modules_dir", "modules dir", "hub",
+                "modules", RS,
+                "where module components install/stage, " +
+                "relative to the exe dir. env " +
+                "LAPLAYA_MODULES_DIR"),
             B("hub", "start_on_login", "start on login",
                 "hub", true, Live,
                 "start casu-deck when you log in to " +

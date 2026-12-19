@@ -763,17 +763,26 @@ namespace LaplayaWpf.Windows
                 if (_pendingUpdate == null) return;
                 ApplyUpdateBtn.IsEnabled = false;
                 CheckUpdateBtn.IsEnabled = false;
-                var error = await _services.Update.DownloadAndApplyAsync(
+                var result = await _services.Update.DownloadAndApplyAsync(
                     _pendingUpdate,
                     msg => Dispatcher.InvokeAsync(() =>
                     {
                         UpdateStatusText.Text = msg;
                         SetStatus(msg);
                     }));
-                if (error != "")
+                if (result.Error != "")
                 {
-                    UpdateStatusText.Text = error;
-                    SetStatus(error);
+                    UpdateStatusText.Text = result.Error;
+                    SetStatus(result.Error);
+                    ApplyUpdateBtn.IsEnabled = true;
+                    CheckUpdateBtn.IsEnabled = true;
+                    return;
+                }
+                if (!result.QuitShell)
+                {
+                    // selective apply landed in this shell
+                    UpdateStatusText.Text = result.Detail;
+                    SetStatus(result.Detail);
                     ApplyUpdateBtn.IsEnabled = true;
                     CheckUpdateBtn.IsEnabled = true;
                     return;

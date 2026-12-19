@@ -5,6 +5,7 @@ on:
     branches: [main, master]
     paths:
       - "wpf/**"
+      - "modules/**"
       - "go/**"
       - ".github/workflows/build-wpf.yml"
       - "laplaya-remote.ini.example"
@@ -13,6 +14,7 @@ on:
   pull_request:
     paths:
       - "wpf/**"
+      - "modules/**"
       - ".github/workflows/build-wpf.yml"
   workflow_dispatch:
 
@@ -99,6 +101,53 @@ jobs:
           Copy-Item laplaya-remote.ini.example, README.md dist-wpf/
           Copy-Item -Recurse docs dist-wpf/docs
           Get-ChildItem dist-wpf
+      # per-component feed (docs/module-feed.md): module
+      # assemblies ship as their own artifacts so a
+      # module-only change swaps without daemon/shell.
+      # discovery, not a hardcoded list: every
+      # modules/<id>/*.csproj publishes to
+      # dist-modules/<id>/ and joins the whole zip under
+      # modules/<id>/ (v1 installs get them too). no
+      # modules/ tree yet = the manifest ships
+      # daemon+shell only and this step activates itself
+      # when the module extraction lane lands projects
+      # there -- named honestly in the log either way.
+      - name: build module components (modules/* discovery)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sha7 = $env:GITHUB_SHA.Substring(0, 7)
+          $infoVer = "0.1.0+build.$env:GITHUB_RUN_NUMBER.$sha7"
+          $projects = @()
+          if (Test-Path modules) {
+            $projects = @(Get-ChildItem modules -Directory |
+              ForEach-Object {
+                Get-ChildItem $_.FullName -Filter *.csproj |
+                  Select-Object -First 1 |
+                  ForEach-Object {
+                    [pscustomobject]@{
+                      Id = $_.Directory.Name
+                      Project = $_.FullName
+                    }
+                  }
+              })
+          }
+          if ($projects.Count -eq 0) {
+            Write-Host "module components: no modules/* projects on this base; manifest ships daemon+shell only (activates when module extraction lands)"
+          }
+          foreach ($m in $projects) {
+            Write-Host "module component: $($m.Id) from $($m.Project)"
+            dotnet publish $m.Project -c Release -r win-x64 `
+              --self-contained false `
+              -p:DebugType=none -p:DebugSymbols=false `
+              -p:Version=0.1.0 -p:InformationalVersion=$infoVer `
+              -o "dist-modules/$($m.Id)"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Remove-Item "dist-modules/$($m.Id)/*.xml", "dist-modules/$($m.Id)/*.pdb" -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Force "dist-wpf/modules/$($m.Id)" | Out-Null
+            Copy-Item -Recurse -Force "dist-modules/$($m.Id)/*" "dist-wpf/modules/$($m.Id)/"
+            Get-ChildItem -Recurse "dist-modules/$($m.Id)"
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: casu-deck
@@ -132,9 +181,77 @@ jobs:
           Compress-Archive -Path dist-wpf/* -DestinationPath casu-deck.zip -Force
           Copy-Item casu-deck.zip laplaya-wpf.zip
           $hash = (Get-FileHash casu-deck.zip -Algorithm SHA256).Hash.ToLower()
+          # ---- manifest v2 per-component feed ----
+          # docs/module-feed.md: beside the v1 whole-zip
+          # fields (old updaters read build/zip_url/
+          # zip_urls/zip_sha256 only), one entry per
+          # component -- daemon, shell, module:<id> -- with
+          # its own artifact zip + per-file sha256, so the
+          # client hash-diffs and swaps only what changed.
+          # artifact urls mirror-first (box, build-specific
+          # filename like the whole zip), github fallback;
+          # until the box sync learns component assets the
+          # mirror 404s and the client falls back honestly.
+          $mirror = "https://up.casuconsulto.click/deck"
+          $ghBase = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/edge"
+          $ver = "0.1.0+build.$build.$sha7"
+          function FileEntry($root, $file, $installPrefix) {
+            $rel = [IO.Path]::GetRelativePath($root, $file.FullName).Replace('\','/')
+            [ordered]@{
+              path = "$installPrefix$rel"
+              artifact_path = $rel
+              sha256 = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
+              size = $file.Length
+            }
+          }
+          function Component($id, $kind, $asset, $mirrorName, $files) {
+            Compress-Archive -Path $files.Src -DestinationPath $asset -Force
+            [ordered]@{
+              id = $id
+              kind = $kind
+              version = $ver
+              build = $build
+              artifact_name = $asset
+              artifact_urls = @("$mirror/$mirrorName", "$ghBase/$asset")
+              artifact_sha256 = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower()
+              artifact_size = (Get-Item $asset).Length
+              files = @($files.Entries)
+            }
+          }
+          $distRoot = (Resolve-Path dist-wpf).Path
+          $shellFiles = @('casu-deck.exe','laplaya-wpf.exe') | ForEach-Object { Get-Item "dist-wpf/$_" }
+          $daemonFiles = @(Get-Item dist-wpf/laplaya.exe)
+          $components = @(
+            (Component 'daemon' 'daemon' 'casu-deck-daemon.zip' "casu-deck-daemon-$build.zip" @{
+              Src = $daemonFiles.FullName
+              Entries = @($daemonFiles | ForEach-Object { FileEntry $distRoot $_ '' })
+            }),
+            (Component 'shell' 'shell' 'casu-deck-shell.zip' "casu-deck-shell-$build.zip" @{
+              Src = $shellFiles.FullName
+              Entries = @($shellFiles | ForEach-Object { FileEntry $distRoot $_ '' })
+            })
+          )
+          $moduleAssets = @()
+          if (Test-Path dist-modules) {
+            foreach ($dir in Get-ChildItem dist-modules -Directory) {
+              $id = $dir.Name
+              $asset = "casu-deck-module-$id.zip"
+              $files = @(Get-ChildItem -Recurse $dir.FullName -File)
+              if ($files.Count -eq 0) { throw "module $id published no files" }
+              $components += (Component "module:$id" 'module' $asset "casu-deck-module-$id-$build.zip" @{
+                Src = "$($dir.FullName)/*"
+                Entries = @($files | ForEach-Object { FileEntry $dir.FullName $_ "modules/$id/" })
+              })
+              $moduleAssets += $asset
+              Write-Host "component module:$id -> $asset ($($files.Count) files)"
+            }
+          }
+          if ($moduleAssets.Count -eq 0) {
+            Write-Host "components: daemon+shell only (no modules/* projects yet)"
+          }
           $version = [ordered]@{
             build = $build
-            version = "0.1.0+build.$build.$sha7"
+            version = $ver
             sha = $sha7
             # box mirror primary: oz's machine dies
             # mid-download from github assets (builds
@@ -143,30 +260,37 @@ jobs:
             # not-yet-synced build 404s honestly instead
             # of serving the wrong zip). old updaters read
             # zip_url only -- it must be the box.
-            zip_url = "https://up.casuconsulto.click/deck/casu-deck-$build.zip"
+            zip_url = "$mirror/casu-deck-$build.zip"
             zip_urls = @(
-              "https://up.casuconsulto.click/deck/casu-deck-$build.zip",
-              "https://github.com/$env:GITHUB_REPOSITORY/releases/download/edge/casu-deck.zip"
+              "$mirror/casu-deck-$build.zip",
+              "$ghBase/casu-deck.zip"
             )
             zip_sha256 = $hash
             zip_size = (Get-Item casu-deck.zip).Length
+            manifest_version = 2
+            components = @($components)
             published_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
           }
-          $version | ConvertTo-Json | Set-Content version.json -Encoding utf8
+          $version | ConvertTo-Json -Depth 8 | Set-Content version.json -Encoding utf8
           Get-Content version.json
+          $assets = @('casu-deck.zip','laplaya-wpf.zip','casu-deck-daemon.zip','casu-deck-shell.zip') + $moduleAssets + @('version.json')
           gh release delete edge --yes --cleanup-tag 2>$null
-          gh release create edge casu-deck.zip laplaya-wpf.zip version.json `
+          gh release create edge @assets `
             --prerelease `
             --title "casu-deck edge build $build ($sha7)" `
             --notes "rolling build for the in-app one-click updater (options > updates, or tray > check for updates). manual install: unzip, run casu-deck.exe beside laplaya.exe (laplaya-wpf.exe alias included for the rename transition); keep your laplaya-remote.ini."
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # publish verification: uploaded asset size+digest
-          # must match local zip before anyone is told to
-          # update (builds 114/115 truncated downloads).
-          $localSize = (Get-Item casu-deck.zip).Length
-          $assets = gh release view edge --json assets | ConvertFrom-Json
-          $asset = $assets.assets | Where-Object { $_.name -eq 'casu-deck.zip' }
-          if (-not $asset) { throw "edge release missing casu-deck.zip asset" }
-          if ($asset.size -ne $localSize) { throw "published asset size $($asset.size) != local $localSize" }
-          if ($asset.digest -ne "sha256:$hash") { throw "published asset digest $($asset.digest) != sha256:$hash" }
-          Write-Host "publish verified: casu-deck.zip $localSize bytes sha256:$hash"
+          # publish verification: every uploaded asset
+          # size+digest must match local before anyone is
+          # told to update (builds 114/115 truncated
+          # downloads; components get the same gate).
+          $published = gh release view edge --json assets | ConvertFrom-Json
+          foreach ($name in $assets) {
+            $asset = $published.assets | Where-Object { $_.name -eq $name }
+            if (-not $asset) { throw "edge release missing $name asset" }
+            $localSize = (Get-Item $name).Length
+            $localHash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+            if ($asset.size -ne $localSize) { throw "published $name size $($asset.size) != local $localSize" }
+            if ($asset.digest -ne "sha256:$localHash") { throw "published $name digest $($asset.digest) != sha256:$localHash" }
+            Write-Host "publish verified: $name $localSize bytes sha256:$localHash"
+          }

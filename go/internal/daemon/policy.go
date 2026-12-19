@@ -104,6 +104,14 @@ func approvalClasses(cmd string) []string {
 		return []string{"hub.reload", "hub.lifecycle", "hub"}
 	case "hub-config-set":
 		return []string{"hub.config", "hub.lifecycle", "hub"}
+	case "hub-module-update":
+		// module.update (docs/module-feed.md): applying
+		// module components from the v2 feed. NOT under
+		// hub.lifecycle -- module code installs stay ask
+		// by default, never a standing auto-yes inherited
+		// from the lifecycle veto; policy.module.update=
+		// veto:<secs> is oz's explicit move.
+		return []string{"module.update", "module"}
 	case "play", "pause", "toggle", "stop", "next", "prev",
 		"seek", "volume", "mute", "shuffle", "repeat":
 		return []string{"player.transport", "player.playback", "player"}
@@ -191,7 +199,7 @@ func (rt *runtime) resolvePolicy(cmd string) approvalPolicy {
 		return approvalPolicy{Kind: policyAlways, Class: class,
 			Source: "mode=auto"}
 	}
-	if isHubCmd(cmd) {
+	if isLifecycleVetoCmd(cmd) {
 		return approvalPolicy{Kind: policyVeto,
 			Secs: cfg.ApprovalDefaultVetoEffective(), Class: class,
 			Source: "default"}
@@ -222,6 +230,7 @@ func (rt *runtime) effectivePolicies() map[string]any {
 	}
 	effective := map[string]any{}
 	for _, cmd := range []string{"hub-update", "hub-reload", "hub-config-set",
+		"hub-module-update",
 		"pause", "queue-add", "playlist-save", "eq",
 		"library-refresh"} {
 		p := rt.resolvePolicy(cmd)

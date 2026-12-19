@@ -30,6 +30,30 @@ namespace LaplayaWpf.Services
     //             relaunches the old build.
     // the staged exe does the swap because a running exe
     // cannot overwrite itself on windows.
+    // outcome of one update apply (component feed,
+    // docs/module-feed.md). Error != "" = failed, nothing
+    // applied unless Detail names a partial. QuitShell =
+    // caller must quit now (staged updater launched, or
+    // overlap shell handoff painted). Applied + !QuitShell
+    // = selective apply landed in this shell (module-only
+    // / daemon-only / hash-current nothing-to-do).
+    public sealed class UpdateApplyResult
+    {
+        public string Error { get; set; } = "";
+        public string Detail { get; set; } = "";
+        public bool Applied { get; set; }
+        public bool QuitShell { get; set; }
+
+        public static UpdateApplyResult Fail(string error) =>
+            new() { Error = error, Detail = error };
+        public static UpdateApplyResult Done(string detail,
+            bool applied, bool quitShell) => new()
+            {
+                Detail = detail, Applied = applied,
+                QuitShell = quitShell,
+            };
+    }
+
     public sealed class UpdateService
     {
         // [hub] update_url / LAPLAYA_UPDATE_URL via config;
@@ -39,6 +63,22 @@ namespace LaplayaWpf.Services
         public bool Enabled => _config().UpdatesEnabled;
         public const string DisabledReason =
             "updates disabled ([hub] update_url is empty)";
+
+        // module host seam (docs/module-feed.md): when the
+        // collectible-ALC module host lands, shell
+        // composition wires this to its swap entry --
+        // (moduleId, stagedDir) -> swapped. until then it
+        // stays null and a changed module is staged beside
+        // the install with a pending-swap marker, named in
+        // the result detail (pending-host gap), never
+        // silently dropped.
+        public Func<string, string, Task<bool>>?
+            ModuleSwapTrigger { get; set; }
+
+        public string ModulesDirPath =>
+            Path.IsPathRooted(_config().ModulesDir)
+                ? _config().ModulesDir
+                : Path.Combine(_exeDir, _config().ModulesDir);
 
         private static readonly HttpClient Http = CreateHttp();
         private readonly string _exeDir;
@@ -213,21 +253,61 @@ namespace LaplayaWpf.Services
             return info;
         }
 
-        // download + verify + stage + hand off. returns error
-        // text, or "" once the staged updater is launched and
-        // the caller should quit the ui immediately.
+        // download + verify + stage + hand off.
         // beforeRestart (mcp hub_update): invoked once the
         // package is downloaded, sha256-verified, extracted
         // and staged -- the last moment the daemon is still
         // up to receive hub-action-done and post the result
-        // casu-mcp waits on. awaited before stopping anything.
-        public async Task<string> DownloadAndApplyAsync(UpdateInfo info,
+        // casu-mcp waits on. awaited before stopping
+        // anything; selective applies that touch neither
+        // daemon nor shell (module-only, hash-current)
+        // never invoke it and report a final result
+        // instead. moduleOnly (module.update approval
+        // class) restricts the plan to module components
+        // and never falls back to the whole zip.
+        public async Task<UpdateApplyResult> DownloadAndApplyAsync(
+            UpdateInfo info,
             Action<string> progress,
-            Func<Task>? beforeRestart = null)
+            Func<Task>? beforeRestart = null,
+            bool moduleOnly = false)
         {
-            if (!Enabled) return DisabledReason;
-            if (_busy) return "update already in progress";
+            if (!Enabled)
+                return UpdateApplyResult.Fail(DisabledReason);
+            if (_busy)
+                return UpdateApplyResult.Fail(
+                    "update already in progress");
             _busy = true;
+            try
+            {
+                var selective = await TryComponentApplyAsync(
+                    info, progress, beforeRestart, moduleOnly)
+                    .ConfigureAwait(false);
+                if (selective != null) return selective;
+                if (moduleOnly)
+                    return UpdateApplyResult.Fail(
+                        "module update: feed carries no " +
+                        "component manifest (manifest v2 " +
+                        "required); nothing changed -- " +
+                        "hub_update whole-zip path not " +
+                        "authorized by module.update");
+                return await DownloadAndApplyWholeZipAsync(
+                    info, progress, beforeRestart)
+                    .ConfigureAwait(false);
+            }
+            finally { _busy = false; }
+        }
+
+        // v1 whole-zip apply, unchanged behavior: download,
+        // verify, stage, in-place handoff when eligible,
+        // else staged-updater restart. also the fallback
+        // when the v2 manifest is absent/incomplete or the
+        // holder split is not live for a daemon/shell
+        // change.
+        private async Task<UpdateApplyResult>
+            DownloadAndApplyWholeZipAsync(UpdateInfo info,
+            Action<string> progress,
+            Func<Task>? beforeRestart)
+        {
             bool handedOff = false;
             string staging = "";
             try
@@ -364,11 +444,12 @@ namespace LaplayaWpf.Services
                         .ConfigureAwait(false);
                 }
                 if (expected > 0 && done != expected)
-                    return "download incomplete: got " + done +
+                    return UpdateApplyResult.Fail(
+                        "download incomplete: got " + done +
                            " of " + expected + " bytes after " +
                            UpdateMath.DownloadAttempts +
                            " attempts (" + lastError +
-                           "); nothing changed, try again";
+                           "); nothing changed, try again");
 
                 progress("verifying sha256…");
                 string actual;
@@ -382,8 +463,9 @@ namespace LaplayaWpf.Services
                 {
                     _log.Write("update sha256 mismatch: expected " +
                         info.ZipSha256 + " got " + actual);
-                    return "download corrupt (sha256 mismatch); " +
-                           "nothing changed, try again";
+                    return UpdateApplyResult.Fail(
+                        "download corrupt (sha256 mismatch); " +
+                        "nothing changed, try again");
                 }
 
                 progress("extracting…");
@@ -398,8 +480,9 @@ namespace LaplayaWpf.Services
                     : Path.Combine(extractDir, stagedName);
                 var stagedDaemon = Path.Combine(extractDir, "laplaya.exe");
                 if (stagedExe == "" || !File.Exists(stagedDaemon))
-                    return "update package missing exe/daemon; " +
-                           "nothing changed";
+                    return UpdateApplyResult.Fail(
+                        "update package missing exe/daemon; " +
+                        "nothing changed");
 
                 if (beforeRestart != null)
                     await beforeRestart().ConfigureAwait(false);
@@ -416,14 +499,19 @@ namespace LaplayaWpf.Services
                 if (inPlace == InPlaceResult.Applied)
                 {
                     handedOff = true;
-                    return "";
+                    return UpdateApplyResult.Done(
+                        "update applied in place " +
+                        info.Describe() +
+                        " (brain hot-swap + shell handoff)",
+                        applied: true, quitShell: true);
                 }
                 if (inPlace == InPlaceResult.ShellFailed)
-                    return "update applied to daemon " +
+                    return UpdateApplyResult.Fail(
+                        "update applied to daemon " +
                         "(brain hot-swapped) but the new " +
                         "shell did not stay up; this shell " +
                         "keeps running -- restart casu-deck " +
-                        "to finish";
+                        "to finish");
                 // NotEligible / FellBack: restart path.
 
                 progress("stopping daemon…");
@@ -446,17 +534,20 @@ namespace LaplayaWpf.Services
                     UseShellExecute = false,
                 });
                 handedOff = true;
-                return "";
+                return UpdateApplyResult.Done(
+                    "update staged " + info.Describe() +
+                    "; restarting into it",
+                    applied: true, quitShell: true);
             }
             catch (Exception ex)
             {
                 _log.Error("update download/apply", ex);
-                return "update failed: " + ex.Message +
-                       " (nothing changed)";
+                return UpdateApplyResult.Fail(
+                    "update failed: " + ex.Message +
+                    " (nothing changed)");
             }
             finally
             {
-                _busy = false;
                 // failed/abandoned staging does not pile up
                 // (next attempt re-downloads from scratch
                 // anyway); handed-off staging belongs to the
@@ -482,6 +573,763 @@ namespace LaplayaWpf.Services
             FellBack,    // attempted, failed pre-shell: restart
             Applied,     // brain swapped + new shell up
             ShellFailed, // brain swapped, shell launch died
+        }
+
+        // ---- component feed selective apply ----
+        // docs/module-feed.md. returns null = not applicable
+        // (v1 feed, component feed disabled, manifest
+        // incomplete, or daemon/shell change without a live
+        // holder split): caller takes the whole-zip path.
+        // a non-null result is final: applied selectively,
+        // hash-current nothing-to-do, or refused with
+        // nothing changed. every changed artifact is
+        // downloaded + hash-verified + staged-verified
+        // before any file swaps.
+        private async Task<UpdateApplyResult?>
+            TryComponentApplyAsync(UpdateInfo info,
+            Action<string> progress,
+            Func<Task>? beforeRestart, bool moduleOnly)
+        {
+            if (!_config().UpdateComponentFeed)
+            {
+                _log.Write("component feed: disabled " +
+                    "([hub] update_component_feed=false)");
+                return null;
+            }
+            if (!info.HasComponents)
+            {
+                _log.Write("component feed: v" +
+                    info.ManifestVersion +
+                    " manifest, no components; whole-zip");
+                return null;
+            }
+            foreach (var e in info.ComponentErrors)
+                _log.Write("component feed: " + e);
+
+            var installed = await InstalledHashesAsync(info)
+                .ConfigureAwait(false);
+            var plan = UpdatePlanner.Plan(info.Components,
+                installed, _config().ModulesDir, moduleOnly,
+                info.ComponentErrors);
+            _log.Write("component feed: " + info.Describe() +
+                " " + plan.Describe());
+            if (plan.ManifestIncomplete)
+            {
+                _log.Write("component feed: manifest " +
+                    "incomplete (daemon/shell missing or " +
+                    "refused); whole-zip fallback");
+                return null;
+            }
+            if (plan.NothingToDo)
+            {
+                var detail = "already current by component " +
+                    "hash: " + info.Describe() + " " +
+                    plan.Describe() + " (running " +
+                    CurrentDescribe + ")";
+                progress(detail);
+                return UpdateApplyResult.Done(detail,
+                    applied: false, quitShell: false);
+            }
+
+            // daemon/shell tiers swap in place only behind
+            // a live holder split; without it the proven
+            // whole-zip restart path owns the update.
+            // module-only never needs the split.
+            if (plan.NeedsBrainReload ||
+                plan.NeedsShellHandoff)
+            {
+                StatusSnapshot? status = null;
+                try
+                {
+                    status = await _daemon.ReadStatusAsync()
+                        .ConfigureAwait(false);
+                }
+                catch { /* decide on defaults */ }
+                var (inPlace, reason) = UpdateHandoff.Decide(
+                    _config().UpdateInPlace,
+                    status?.HolderProcessSplit ?? false,
+                    status?.HolderRole ?? "");
+                if (!inPlace)
+                {
+                    _log.Write("component feed: daemon/" +
+                        "shell changed but in-place not " +
+                        "eligible (" + reason +
+                        "); whole-zip fallback");
+                    return null;
+                }
+            }
+
+            var staging = Path.Combine(Path.GetTempPath(),
+                "casu-deck-update-" + info.Build);
+            var details = new List<string>();
+            try
+            {
+                if (Directory.Exists(staging))
+                    Directory.Delete(staging,
+                        recursive: true);
+                Directory.CreateDirectory(staging);
+
+                // download + verify ALL changed components
+                // before applying any: a hash mismatch
+                // anywhere refuses the whole apply.
+                var staged = new Dictionary<string, string>();
+                foreach (var component in plan.Changed)
+                {
+                    var dir = await DownloadComponentAsync(
+                        info, component, staging, progress)
+                        .ConfigureAwait(false);
+                    if (dir == null)
+                        return UpdateApplyResult.Fail(
+                            "component " + component.Id +
+                            " download/verify failed; " +
+                            "nothing changed (see log)");
+                    staged[component.Id] = dir;
+                }
+
+                if (plan.NeedsBrainReload ||
+                    plan.NeedsShellHandoff)
+                {
+                    // daemon/shell tier swap: same
+                    // applying-report contract as the
+                    // whole-zip in-place path.
+                    if (beforeRestart != null)
+                        await beforeRestart()
+                            .ConfigureAwait(false);
+                    var daemonTarget =
+                        _daemon.ResolveDaemonPath();
+                    foreach (var component in plan.Changed)
+                    {
+                        if (component.IsModule) continue;
+                        var swapError = SwapComponentFiles(
+                            component, staged[component.Id],
+                            daemonTarget, info.Build);
+                        if (swapError != "")
+                        {
+                            _log.Write("component feed: " +
+                                component.Id + " swap " +
+                                "failed (" + swapError +
+                                "); whole-zip fallback " +
+                                "not attempted after " +
+                                "partial swap");
+                            return UpdateApplyResult.Fail(
+                                "component " + component.Id +
+                                " file swap failed: " +
+                                swapError + " (.bak set " +
+                                "kept; restart casu-deck " +
+                                "to finish or roll back)");
+                        }
+                        details.Add(component.Id +
+                            " files swapped");
+                    }
+                    if (plan.NeedsBrainReload)
+                    {
+                        var (ok, generation, error) =
+                            await BrainReloadAsync(
+                                daemonTarget, progress)
+                                .ConfigureAwait(false);
+                        if (!ok)
+                            return UpdateApplyResult.Fail(
+                                "daemon files swapped but " +
+                                "brain handoff refused (" +
+                                error + "); restart " +
+                                "casu-deck to finish");
+                        details.Add("brain hot-swapped" +
+                            (generation > 0
+                                ? " (generation " +
+                                  generation + ")" : ""));
+                    }
+                    else
+                        details.Add("daemon unchanged; " +
+                            "no brain reload");
+                }
+
+                foreach (var component in plan.Changed)
+                {
+                    if (!component.IsModule) continue;
+                    details.Add(await StageModuleAsync(
+                        info, component,
+                        staged[component.Id], progress)
+                        .ConfigureAwait(false));
+                }
+                if (moduleOnly)
+                {
+                    // name what module.update did not touch
+                    var full = UpdatePlanner.Plan(
+                        info.Components, installed,
+                        _config().ModulesDir,
+                        moduleOnly: false);
+                    if (full.DaemonChanged ||
+                        full.ShellChanged)
+                        details.Add("daemon/shell also " +
+                            "changed in " + info.Describe() +
+                            "; not applied under " +
+                            "module.update -- hub_update " +
+                            "owns those tiers");
+                }
+
+                if (plan.NeedsShellHandoff)
+                {
+                    var handed = await ShellHandoffAsync(
+                        progress).ConfigureAwait(false);
+                    if (!handed)
+                        return UpdateApplyResult.Fail(
+                            "shell files swapped but the " +
+                            "new shell did not stay up; " +
+                            "this shell keeps running -- " +
+                            "restart casu-deck to finish (" +
+                            string.Join("; ", details) +
+                            ")");
+                    details.Add("shell handed off " +
+                        "(overlap)");
+                    var quitDetail = "component update " +
+                        info.Describe() + " " +
+                        plan.Describe() + ": " +
+                        string.Join("; ", details);
+                    _log.Write("component feed: " +
+                        quitDetail);
+                    return UpdateApplyResult.Done(
+                        quitDetail, applied: true,
+                        quitShell: true);
+                }
+                if (!plan.NeedsBrainReload &&
+                    !plan.ModuleOnlyChange)
+                    details.Add("shell unchanged; no " +
+                        "shell handoff");
+                var detail = "component update " +
+                    info.Describe() + " " +
+                    plan.Describe() + ": " +
+                    string.Join("; ", details);
+                _log.Write("component feed: " + detail);
+                progress(detail);
+                return UpdateApplyResult.Done(detail,
+                    applied: true, quitShell: false);
+            }
+            catch (Exception ex)
+            {
+                _log.Error("component update apply", ex);
+                return UpdateApplyResult.Fail(
+                    "component update failed: " +
+                    ex.Message);
+            }
+            finally
+            {
+                if (_config().UpdateStagingKeep == 0)
+                {
+                    try
+                    {
+                        if (Directory.Exists(staging))
+                            Directory.Delete(staging,
+                                recursive: true);
+                    }
+                    catch { /* startup sweep retries */ }
+                }
+            }
+        }
+
+        // installed file hashes for every manifest file,
+        // keyed by mapped install-relative path. daemon
+        // files resolve against the configured daemon
+        // target when it lives outside the exe dir.
+        private async Task<Dictionary<string, string>>
+            InstalledHashesAsync(UpdateInfo info)
+        {
+            var hashes = new Dictionary<string, string>(
+                StringComparer.OrdinalIgnoreCase);
+            var daemonTarget = _daemon.ResolveDaemonPath();
+            foreach (var component in info.Components)
+                foreach (var f in component.Files)
+                {
+                    var mapped =
+                        ComponentManifest.MapInstalledPath(
+                            component, f,
+                            _config().ModulesDir);
+                    string full;
+                    if (component.Kind == "daemon" &&
+                        daemonTarget != "" &&
+                        string.Equals(
+                            Path.GetFileName(mapped),
+                            Path.GetFileName(daemonTarget),
+                            StringComparison
+                                .OrdinalIgnoreCase))
+                        full = daemonTarget;
+                    else if (component.IsModule)
+                        // canonical modules/<id>/... under
+                        // the configured modules dir
+                        full = Path.Combine(ModulesDirPath,
+                            f.Path.Substring(
+                                "modules/".Length)
+                                .Replace('/', Path
+                                    .DirectorySeparatorChar));
+                    else
+                        full = Path.Combine(_exeDir,
+                            mapped.Replace('/',
+                                Path.DirectorySeparatorChar));
+                    hashes[mapped] = File.Exists(full)
+                        ? await HashFileAsync(full)
+                            .ConfigureAwait(false)
+                        : "";
+                }
+            return hashes;
+        }
+
+        private static async Task<string> HashFileAsync(
+            string path)
+        {
+            await using var fs = File.OpenRead(path);
+            return Convert.ToHexString(
+                await SHA256.HashDataAsync(fs)
+                    .ConfigureAwait(false))
+                .ToLowerInvariant();
+        }
+
+        // download one component artifact (mirror first,
+        // github fallback, Range resume, fresh-url
+        // re-resolve per attempt like the whole zip),
+        // verify artifact size+sha256, extract, verify
+        // every staged file hash. returns extract dir or
+        // null on refusal (logged; caller applies
+        // nothing).
+        private async Task<string?> DownloadComponentAsync(
+            UpdateInfo info, UpdateComponent component,
+            string staging, Action<string> progress)
+        {
+            var zipPath = Path.Combine(staging,
+                component.Id.Replace(':', '-') + ".zip");
+            var urls = new List<string>(
+                component.ArtifactUrls);
+            long expected = component.ArtifactSize;
+            long done = 0;
+            string lastError = "";
+            for (int attempt = 1;
+                 attempt <= UpdateMath.DownloadAttempts;
+                 attempt++)
+            {
+                if (attempt > 1)
+                {
+                    // fresh signed urls, same build only:
+                    // a newer build mid-download keeps the
+                    // manifest we planned against.
+                    try
+                    {
+                        var fresh = await CheckAsync()
+                            .ConfigureAwait(false);
+                        if (fresh != null &&
+                            fresh.Build == info.Build)
+                            foreach (var fc in
+                                     fresh.Components)
+                                if (fc.Id == component.Id &&
+                                    fc.ArtifactSha256 ==
+                                        component
+                                            .ArtifactSha256)
+                                    urls = new List<string>(
+                                        fc.ArtifactUrls);
+                    }
+                    catch (Exception ex)
+                    {
+                        _log.Write("component " +
+                            component.Id + ": url " +
+                            "re-resolve failed (" +
+                            ex.Message + "); keeping urls");
+                    }
+                }
+                var url = UpdateMath.PickZipUrl(urls,
+                    attempt);
+                try
+                {
+                    progress("downloading " + component.Id +
+                        " (" + info.Describe() + ")…");
+                    using var req = new HttpRequestMessage(
+                        HttpMethod.Get, url);
+                    if (done > 0)
+                        req.Headers.Range =
+                            new System.Net.Http.Headers
+                                .RangeHeaderValue(done, null);
+                    using var resp = await Http.SendAsync(
+                        req, HttpCompletionOption
+                            .ResponseHeadersRead)
+                        .ConfigureAwait(false);
+                    if (resp.StatusCode ==
+                        System.Net.HttpStatusCode
+                            .RequestedRangeNotSatisfiable &&
+                        UpdateMath.DownloadComplete(
+                            done, expected))
+                        break;
+                    resp.EnsureSuccessStatusCode();
+                    bool resumed = done > 0 &&
+                        resp.StatusCode ==
+                        System.Net.HttpStatusCode
+                            .PartialContent;
+                    if (!resumed) done = 0;
+                    long len = resp.Content.Headers
+                        .ContentLength ?? -1;
+                    if (expected <= 0 && len > 0)
+                        expected = done + len;
+                    await using var src = await resp.Content
+                        .ReadAsStreamAsync()
+                        .ConfigureAwait(false);
+                    await using var dst = new FileStream(
+                        zipPath,
+                        resumed ? FileMode.Append
+                                : FileMode.Create,
+                        FileAccess.Write, FileShare.None);
+                    var buf = new byte[81920];
+                    int n;
+                    while ((n = await src.ReadAsync(buf)
+                               .ConfigureAwait(false)) > 0)
+                    {
+                        await dst.WriteAsync(
+                            buf.AsMemory(0, n))
+                            .ConfigureAwait(false);
+                        done += n;
+                    }
+                    if (expected <= 0 ||
+                        UpdateMath.DownloadComplete(
+                            done, expected))
+                        break;
+                    lastError = "body ended at " + done +
+                        " of " + expected + " bytes";
+                }
+                catch (Exception ex) when (
+                    ex is HttpRequestException ||
+                    ex is IOException ||
+                    ex is TaskCanceledException)
+                {
+                    lastError = ex.Message;
+                }
+                if (!UpdateMath.ShouldResume(
+                        attempt, done, expected))
+                    break;
+                _log.Write("component " + component.Id +
+                    " download attempt " + attempt +
+                    " stopped at " + done + "/" +
+                    (expected > 0
+                        ? expected.ToString() : "?") +
+                    " (" + lastError + "); resuming");
+                await Task.Delay(1000 * attempt)
+                    .ConfigureAwait(false);
+            }
+            if (!File.Exists(zipPath) ||
+                (expected > 0 && done != expected))
+            {
+                _log.Write("component " + component.Id +
+                    " download incomplete: " + done + "/" +
+                    expected + " (" + lastError + ")");
+                return null;
+            }
+            var actual = await HashFileAsync(zipPath)
+                .ConfigureAwait(false);
+            var refusal = UpdatePlanner.VerifyArtifact(
+                component, actual, done);
+            if (refusal != "")
+            {
+                _log.Write("component feed REFUSED: " +
+                    refusal);
+                return null;
+            }
+            var extractDir = Path.Combine(staging,
+                component.Id.Replace(':', '-'));
+            Directory.CreateDirectory(extractDir);
+            ZipFile.ExtractToDirectory(zipPath, extractDir);
+            var stagedHashes =
+                new Dictionary<string, string>(
+                    StringComparer.OrdinalIgnoreCase);
+            foreach (var f in component.Files)
+            {
+                var full = Path.Combine(extractDir,
+                    f.ArtifactPath.Replace('/',
+                        Path.DirectorySeparatorChar));
+                stagedHashes[f.ArtifactPath] =
+                    File.Exists(full)
+                        ? await HashFileAsync(full)
+                            .ConfigureAwait(false)
+                        : "";
+            }
+            var problems = UpdatePlanner.VerifyStaged(
+                component, stagedHashes);
+            if (problems.Count > 0)
+            {
+                foreach (var problem in problems)
+                    _log.Write("component feed REFUSED: " +
+                        problem);
+                return null;
+            }
+            _log.Write("component " + component.Id +
+                " artifact verified (" + done +
+                " bytes, sha256 " +
+                component.ArtifactSha256 + ")");
+            return extractDir;
+        }
+
+        // swap one daemon/shell component's manifest files
+        // over the install: .bak first, rename-aside when
+        // locked. manifest files only -- an artifact can
+        // never write outside its declared set.
+        private string SwapComponentFiles(
+            UpdateComponent component, string stagedDir,
+            string daemonTarget, int build)
+        {
+            var copies = new List<(string Src, string Dst)>();
+            foreach (var f in component.Files)
+            {
+                var src = Path.Combine(stagedDir,
+                    f.ArtifactPath.Replace('/',
+                        Path.DirectorySeparatorChar));
+                string dst;
+                if (component.Kind == "daemon" &&
+                    daemonTarget != "" &&
+                    string.Equals(
+                        Path.GetFileName(f.Path),
+                        Path.GetFileName(daemonTarget),
+                        StringComparison
+                            .OrdinalIgnoreCase))
+                    dst = daemonTarget;
+                else
+                    dst = Path.Combine(_exeDir,
+                        f.Path.Replace('/',
+                            Path.DirectorySeparatorChar));
+                copies.Add((src, dst));
+            }
+            var backedUp = new List<string>();
+            try
+            {
+                foreach (var (_, dst) in copies)
+                {
+                    if (!File.Exists(dst)) continue;
+                    try
+                    {
+                        File.Copy(dst, dst + ".bak",
+                            overwrite: true);
+                        backedUp.Add(dst);
+                    }
+                    catch (IOException)
+                    {
+                        // locked: rename-aside is the
+                        // rollback copy instead
+                    }
+                }
+                foreach (var (src, dst) in copies)
+                {
+                    Directory.CreateDirectory(
+                        Path.GetDirectoryName(dst)!);
+                    try
+                    {
+                        File.Copy(src, dst,
+                            overwrite: true);
+                    }
+                    catch (Exception ex) when (
+                        ex is IOException ||
+                        ex is UnauthorizedAccessException)
+                    {
+                        var aside = Path.Combine(
+                            Path.GetDirectoryName(dst)!,
+                            UpdateHandoff.RenameAsideName(
+                                Path.GetFileName(dst),
+                                build));
+                        if (File.Exists(aside))
+                            File.Delete(aside);
+                        File.Move(dst, aside);
+                        File.Copy(src, dst);
+                        _log.Write("component " +
+                            component.Id + ": " +
+                            Path.GetFileName(dst) +
+                            " was locked, renamed aside");
+                    }
+                }
+                return "";
+            }
+            catch (Exception ex)
+            {
+                _log.Write("component " + component.Id +
+                    " swap failed " + ex.Message +
+                    "; rolling back .bak set");
+                Rollback(backedUp, msg => _log.Write(msg));
+                return ex.Message;
+            }
+        }
+
+        // stage a changed module beside the install and
+        // trigger the host swap when wired; otherwise the
+        // pending-swap marker is the honest state
+        // (pending-host gap, docs/module-feed.md).
+        private async Task<string> StageModuleAsync(
+            UpdateInfo info, UpdateComponent component,
+            string stagedDir, Action<string> progress)
+        {
+            var moduleId = component.ModuleId;
+            var modulesDir = ModulesDirPath;
+            Directory.CreateDirectory(modulesDir);
+            var stagedName = PendingModuleSwap
+                .StagedDirName(moduleId, info.Build);
+            var target = Path.Combine(modulesDir,
+                stagedName);
+            if (Directory.Exists(target))
+                Directory.Delete(target, recursive: true);
+            Directory.CreateDirectory(target);
+            foreach (var f in component.Files)
+            {
+                // artifact-relative tree under the staged
+                // dir: modules/<id>.staged-<build>/<files>
+                var src = Path.Combine(stagedDir,
+                    f.ArtifactPath.Replace('/',
+                        Path.DirectorySeparatorChar));
+                var dst = Path.Combine(target,
+                    f.ArtifactPath.Replace('/',
+                        Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(
+                    Path.GetDirectoryName(dst)!);
+                File.Copy(src, dst, overwrite: true);
+            }
+            if (ModuleSwapTrigger != null)
+            {
+                progress("swapping module " + moduleId +
+                    " via host…");
+                bool swapped;
+                try
+                {
+                    swapped = await ModuleSwapTrigger(
+                        moduleId, target)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _log.Write("module " + moduleId +
+                        " host swap threw: " + ex.Message);
+                    swapped = false;
+                }
+                if (swapped)
+                {
+                    _log.Write("module " + moduleId +
+                        " swapped by host from " +
+                        stagedName);
+                    return "module " + moduleId +
+                        " swapped via host";
+                }
+                _log.Write("module " + moduleId +
+                    " host swap refused/failed; " +
+                    "pending marker written");
+            }
+            var marker = new PendingModuleSwap
+            {
+                ModuleId = moduleId,
+                Build = info.Build,
+                Version = component.Version,
+                StagedDir = stagedName,
+                ArtifactSha256 = component.ArtifactSha256,
+                StagedAt = DateTimeOffset.UtcNow
+                    .ToString("yyyy-MM-ddTHH:mm:ssZ"),
+            };
+            var markerPath = Path.Combine(modulesDir,
+                PendingModuleSwap.MarkerName(moduleId));
+            await File.WriteAllTextAsync(markerPath,
+                marker.ToJson()).ConfigureAwait(false);
+            var gap = ModuleSwapTrigger == null
+                ? "pending-host gap: no module host wired " +
+                  "to take the swap trigger yet"
+                : "host swap did not take it";
+            _log.Write("module " + moduleId + " staged at " +
+                target + " + marker " + markerPath +
+                " (" + gap + ")");
+            return "module " + moduleId + " staged (" +
+                stagedName + ", marker " +
+                PendingModuleSwap.MarkerName(moduleId) +
+                "); " + gap;
+        }
+
+        // brain generation swap: holder spawns the new
+        // daemon exe, health-gates, flips, drains old.
+        // music restores from the drain snapshot, pending
+        // cards from cards persistence, the listener never
+        // closes.
+        private async Task<(bool Ok, long Generation,
+            string Error)> BrainReloadAsync(
+            string daemonTarget, Action<string> progress)
+        {
+            progress("hot-swapping brain generation…");
+            var args = new JsonObject
+            {
+                ["brain_path"] = daemonTarget,
+            };
+            var handoff = await _protocol.SendAsync(
+                "__holder-reload", args, quiet: true,
+                timeoutOverride: TimeSpan.FromSeconds(90))
+                .ConfigureAwait(false);
+            if (!handoff.Ok)
+                return (false, -1, handoff.Error);
+            return (true,
+                UpdateHandoff.ParseGeneration(handoff.Raw),
+                "");
+        }
+
+        // shell handoff, overlap shape (oz dec 18 2026
+        // 13:19 cst): new shell starts BESIDE this one,
+        // restores + shows its windows at the snapshot
+        // geometry, signals ready; only then does the
+        // caller quit. false = new shell died before
+        // ready, old shell stays.
+        private async Task<bool> ShellHandoffAsync(
+            Action<string> progress)
+        {
+            progress("handing off shell…");
+            var readyPath = Path.Combine(
+                Path.GetTempPath(),
+                "casu-deck-handoff-ready-" +
+                Guid.NewGuid().ToString("N") + ".flag");
+            var shellExe = Path.Combine(_exeDir,
+                AppIdentity.ExeName);
+            if (!File.Exists(shellExe))
+                shellExe = Path.Combine(_exeDir,
+                    AppIdentity.LegacyExeName);
+            Process? proc;
+            try
+            {
+                proc = Process.Start(new ProcessStartInfo
+                {
+                    FileName = shellExe,
+                    Arguments = UpdateHandoff
+                        .ShellHandoffArgs(
+                            Environment.ProcessId, readyPath),
+                    WorkingDirectory = _exeDir,
+                    UseShellExecute = false,
+                });
+            }
+            catch (Exception ex)
+            {
+                _log.Write("update in place: shell launch " +
+                    "failed: " + ex.Message);
+                return false;
+            }
+            if (proc == null) return false;
+            var waited = System.Diagnostics.Stopwatch
+                .StartNew();
+            string verdict;
+            while (true)
+            {
+                verdict = UpdateHandoff.OverlapVerdict(
+                    File.Exists(readyPath), proc.HasExited,
+                    waited.ElapsedMilliseconds, 45000);
+                if (verdict != "waiting") break;
+                await Task.Delay(100).ConfigureAwait(false);
+            }
+            try { File.Delete(readyPath); } catch { }
+            if (verdict == "exited")
+            {
+                _log.Write("update in place: new shell " +
+                    "exited code=" + SafeCode(proc) +
+                    " before signaling ready (" +
+                    waited.ElapsedMilliseconds + "ms)");
+                return false;
+            }
+            _log.Write("update in place: new shell pid " +
+                proc.Id + " " +
+                (verdict == "ready"
+                    ? "windows painted beside old shell " +
+                      "in " + waited.ElapsedMilliseconds +
+                      "ms; old shell quits, nothing " +
+                      "visibly closes"
+                    : "alive but never signaled ready " +
+                      "in 45s; old shell quits anyway " +
+                      "(pre-overlap fallback)"));
+            return true;
         }
 
         private async Task<InPlaceResult> TryApplyInPlaceAsync(
@@ -530,111 +1378,25 @@ namespace LaplayaWpf.Services
                 return InPlaceResult.FellBack;
             }
 
-            // brain generation swap: holder spawns the new
-            // daemon exe, health-gates, flips, drains old.
-            // music restores from the drain snapshot,
-            // pending cards from cards persistence, the
-            // listener never closes.
-            progress("hot-swapping brain generation…");
-            var args = new JsonObject
-            {
-                ["brain_path"] = daemonTarget,
-            };
-            var handoff = await _protocol.SendAsync(
-                "__holder-reload", args, quiet: true,
-                timeoutOverride: TimeSpan.FromSeconds(90))
-                .ConfigureAwait(false);
-            if (!handoff.Ok)
+            var (brainOk, generation, brainError) =
+                await BrainReloadAsync(daemonTarget, progress)
+                    .ConfigureAwait(false);
+            if (!brainOk)
             {
                 _log.Write("update in place: brain " +
-                    "handoff refused (" + handoff.Error +
+                    "handoff refused (" + brainError +
                     "); falling back to restart");
                 return InPlaceResult.FellBack;
             }
-            var generation =
-                UpdateHandoff.ParseGeneration(handoff.Raw);
             _log.Write("update in place: brain hot-swapped" +
                 (generation > 0
                     ? " (generation " + generation + ")"
                     : "") + "; launching new shell");
 
-            // shell handoff, overlap shape (oz dec 18
-            // 2026 13:19 cst): new shell starts BESIDE
-            // this one, restores + shows its windows at
-            // the snapshot geometry, signals ready; only
-            // then does the caller quit. windows never
-            // visibly close -- the new ones are painted
-            // where the old ones were before the old
-            // process goes. snapshot was flushed in
-            // beforeRestart, before the new shell reads
-            // it. ready file in temp, unique per handoff.
-            progress("handing off shell…");
-            var readyPath = Path.Combine(
-                Path.GetTempPath(),
-                "casu-deck-handoff-ready-" +
-                Guid.NewGuid().ToString("N") + ".flag");
-            var shellExe = Path.Combine(_exeDir,
-                AppIdentity.ExeName);
-            if (!File.Exists(shellExe))
-                shellExe = Path.Combine(_exeDir,
-                    AppIdentity.LegacyExeName);
-            Process? proc;
-            try
-            {
-                proc = Process.Start(new ProcessStartInfo
-                {
-                    FileName = shellExe,
-                    Arguments = UpdateHandoff.ShellHandoffArgs(
-                        Environment.ProcessId, readyPath),
-                    WorkingDirectory = _exeDir,
-                    UseShellExecute = false,
-                });
-            }
-            catch (Exception ex)
-            {
-                _log.Write("update in place: shell launch " +
-                    "failed: " + ex.Message);
-                return InPlaceResult.ShellFailed;
-            }
-            if (proc == null)
-                return InPlaceResult.ShellFailed;
-            // wait for the ready signal (new windows
-            // painted) up to 45s; instant exit = bad
-            // build, old shell stays (brain already
-            // new, honest); alive-but-never-ready =
-            // quit anyway, pre-overlap behavior, the
-            // mutex frees for it to finish starting.
-            var waited = System.Diagnostics.Stopwatch
-                .StartNew();
-            string verdict;
-            while (true)
-            {
-                verdict = UpdateHandoff.OverlapVerdict(
-                    File.Exists(readyPath), proc.HasExited,
-                    waited.ElapsedMilliseconds, 45000);
-                if (verdict != "waiting") break;
-                await Task.Delay(100).ConfigureAwait(false);
-            }
-            try { File.Delete(readyPath); } catch { }
-            if (verdict == "exited")
-            {
-                _log.Write("update in place: new shell " +
-                    "exited code=" + SafeCode(proc) +
-                    " before signaling ready (" +
-                    waited.ElapsedMilliseconds + "ms)");
-                return InPlaceResult.ShellFailed;
-            }
-            _log.Write("update in place: new shell pid " +
-                proc.Id + " " +
-                (verdict == "ready"
-                    ? "windows painted beside old shell " +
-                      "in " + waited.ElapsedMilliseconds +
-                      "ms; old shell quits, nothing " +
-                      "visibly closes"
-                    : "alive but never signaled ready " +
-                      "in 45s; old shell quits anyway " +
-                      "(pre-overlap fallback)"));
-            return InPlaceResult.Applied;
+            return await ShellHandoffAsync(progress)
+                .ConfigureAwait(false)
+                ? InPlaceResult.Applied
+                : InPlaceResult.ShellFailed;
         }
 
         // copy staged files over the install while the

@@ -15,7 +15,8 @@ namespace Laplaya.Core
     public sealed class HubAction
     {
         public string Id { get; set; } = "";
-        public string Action { get; set; } = ""; // update | reload
+        // update | module-update | reload | config-set
+        public string Action { get; set; } = "";
         public string Reason { get; set; } = "";
         public string Origin { get; set; } = "";
         public List<(string Section, string Key, string Value)>
@@ -23,6 +24,10 @@ namespace Laplaya.Core
             new List<(string, string, string)>();
 
         public bool IsUpdate => Action == "update";
+        // module.update approval class: apply only module
+        // components from the v2 feed (docs/module-feed.md)
+        public bool IsModuleUpdate =>
+            Action == "module-update";
         public bool IsReload => Action == "reload";
         public bool IsConfigSet => Action == "config-set";
 
@@ -65,7 +70,9 @@ namespace Laplaya.Core
                     }
                 }
                 if (action.Id == "" ||
-                    (!action.IsUpdate && !action.IsReload &&
+                    (!action.IsUpdate &&
+                     !action.IsModuleUpdate &&
+                     !action.IsReload &&
                      !action.IsConfigSet) ||
                     (action.IsConfigSet &&
                      action.Settings.Count == 0))
