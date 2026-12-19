@@ -15,7 +15,7 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid Grid.Row="0" x:Name="Header" Background="Transparent">
-                <TextBlock Text="command palette" Style="{StaticResource HeadingText}" />
+                <TextBlock x:Name="HeadingText" Text="command palette" Style="{StaticResource HeadingText}" />
                 <Button Content="close (esc)" HorizontalAlignment="Right"
                         Style="{StaticResource ChipButton}" Click="CloseBtn_Click" />
             </Grid>

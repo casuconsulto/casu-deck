@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Laplaya.Core.Hub;
+
+namespace Laplaya.Core.Pet
+{
+    // pet behaviour preview dispatch (oz dec 19 16:19
+    // cst): palette sub-mode listing the live registry
+    // so any act can be previewed on demand. entries
+    // derive from PetBehaviors.All every read -- new
+    // acts (keyboard/visualizer/cat/whatever lands
+    // next) appear with zero preview code. preview is
+    // a manual trigger: editor multiplier 0, cooldown,
+    // minClicks and probability are bypassed and the
+    // row labels that state instead of hiding the act.
+    public sealed class PetPreviewEntry
+    {
+        public PetBehavior Behavior { get; set; } =
+            new PetBehavior();
+        public double Multiplier { get; set; } = 100;
+        public bool Disabled => !(Multiplier > 0);
+        public bool Exclusive =>
+            PetActStack.IsExclusive(Behavior);
+        public string Category =>
+            Behavior.Kind.StartsWith("cat-") ? "cat"
+            : Behavior.Kind.StartsWith("viz-")
+                ? "visualizer"
+            : Behavior.Kind.StartsWith("toy")
+                ? "toy"
+            : Behavior.Pages.Length > 0 ? "page"
+            : Behavior.OutOfCage ? "out-of-cage"
+            : "core";
+        public string Meta =>
+            Category + " · " + Behavior.Kind +
+            " · " + string.Join("/", Behavior.Triggers) +
+            " · clicks " + Behavior.MinClicks +
+            " · cooldown " +
+            (Behavior.CooldownMs / 1000.0)
+                .ToString("0.#") + "s" +
+            " · weight " + Behavior.Weight +
+            (Exclusive ? " · exclusive" : "");
+        public string MultiplierLabel => Disabled
+            ? "disabled (editor 0%)"
+            : "editor " + Multiplier.ToString("0") + "%";
+        public string SearchText =>
+            (Behavior.Id + " " + Behavior.Kind + " " +
+             Category + " " +
+             string.Join(" ", Behavior.Triggers) + " " +
+             string.Join(" ", Behavior.Pages) + " " +
+             Behavior.Glyph + " " + Behavior.Shape)
+            .ToLowerInvariant();
+    }
+
+    public static class PetPreview
+    {
+        public const string OpenAction = "pet-preview";
+        public const string ActPrefix = "pet-preview-act:";
+        public const string StackPrefix =
+            "pet-preview-stack:";
+
+        public static List<PetPreviewEntry> Entries(
+            IReadOnlyDictionary<string, double>? weights)
+            => PetBehaviors.All.Select(b =>
+                new PetPreviewEntry
+                {
+                    Behavior = b,
+                    Multiplier = weights != null &&
+                        weights.TryGetValue(b.Id,
+                            out var m) ? m : 100,
+                }).ToList();
+
+        // fuzzy like palette commands: same subsequence
+        // scorer, id weighted above metadata.
+        public static List<PetPreviewEntry> Search(
+            IEnumerable<PetPreviewEntry> entries,
+            string? query)
+        {
+            var q = (query ?? "").Trim()
+                .ToLowerInvariant();
+            if (q == "") return entries.ToList();
+            return entries
+                .Select(e => (Entry: e, Score:
+                    Math.Max(
+                        CommandRegistry.FuzzyScore(
+                            e.Behavior.Id, q) * 2,
+                        CommandRegistry.FuzzyScore(
+                            e.SearchText, q))))
+                .Where(x => x.Score > 0)
+                .OrderByDescending(x => x.Score)
+                .ThenBy(x => x.Entry.Behavior.Id,
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(x => x.Entry).ToList();
+        }
+
+        public static string ActionFor(string actId,
+            bool stack) =>
+            (stack ? StackPrefix : ActPrefix) + actId;
+
+        public static bool TryParseAction(string action,
+            out string actId, out bool stack)
+        {
+            actId = "";
+            stack = false;
+            if (action.StartsWith(ActPrefix,
+                    StringComparison.Ordinal))
+                actId = action.Substring(
+                    ActPrefix.Length);
+            else if (action.StartsWith(StackPrefix,
+                         StringComparison.Ordinal))
+            {
+                actId = action.Substring(
+                    StackPrefix.Length);
+                stack = true;
+            }
+            else return false;
+            return actId != "" &&
+                   PetBehaviors.ById(actId) != null;
+        }
+    }
+}

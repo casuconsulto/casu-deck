@@ -12,6 +12,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Laplaya.Core;
 using Laplaya.Core.Hub;
+using Laplaya.Core.Pet;
 using LaplayaWpf.Hub;
 using LaplayaWpf.Services;
 using LaplayaWpf.Windows;
@@ -643,6 +644,14 @@ namespace LaplayaWpf
 
         private async Task DispatchActionAsync(string action)
         {
+            // pet preview act dispatch (palette sub-mode):
+            // parameterized action, routes to module
+            if (PetPreview.TryParseAction(action,
+                    out _, out _))
+            {
+                ExecuteModuleAction(action);
+                return;
+            }
             switch (action)
             {
                 case "next": await SendVerbAsync("next"); break;
@@ -761,6 +770,11 @@ namespace LaplayaWpf
                     break;
                 case "pet-poke": PokePet(); break;
                 case "pet-toy": RecallPetToy(); break;
+                case "pet-preview":
+                    ShowPetPreviewPalette(); break;
+                case "pet-preview-window":
+                    ExecuteModuleAction(
+                        "pet-preview-window"); break;
                 case "module-list": ShowModuleList(); break;
                 case "module-reload": ReloadModule(); break;
                 case "module-rollback":
@@ -1583,6 +1597,15 @@ namespace LaplayaWpf
             else _palette.FocusQuery();
         }
 
+        // pet.preview: palette in registry-dispatch
+        // sub-mode (oz dec 19 16:19 cst)
+        public void ShowPetPreviewPalette()
+        {
+            if (_palette == null) TogglePalette();
+            _palette?.Show();
+            _palette?.EnterPetPreview();
+        }
+
         public void TogglePalette()
         {
             if (_palette != null)
@@ -1604,7 +1627,19 @@ namespace LaplayaWpf
                 },
                 suspendHotkeys: SuspendHotkeys,
                 resumeHotkeys: ResumeHotkeysAsync,
-                doubleTapMs: _services.Config.DoubleTapMs);
+                doubleTapMs: _services.Config.DoubleTapMs,
+                petPreviewEntries: () =>
+                {
+                    var warnings =
+                        new System.Collections.Generic
+                            .List<string>();
+                    var settings = PetSettingsResolver
+                        .Resolve(_services.Ini
+                            .SectionValuesCached("pet"),
+                            warnings);
+                    return PetPreview.Entries(
+                        settings.ActionWeights);
+                });
             Windows.WindowPin.Attach(_palette,
                 _services.Ini, "palette",
                 reserveSpace: true);

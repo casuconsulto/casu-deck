@@ -156,6 +156,8 @@ namespace CasuDeck.LaPet
         private DateTime _lastAudioCheck =
             DateTime.MinValue;
         private double _audioSparkleAcc;
+        private DateTime _previewVizUntil =
+            DateTime.MinValue;
 
         public PetWindow(IModuleHostContext host)
         {
@@ -631,6 +633,44 @@ namespace CasuDeck.LaPet
             _canvas.InvalidateVisual();
         }
 
+        // registry preview dispatch (oz dec 19 16:19
+        // cst): manual trigger from palette sub-mode.
+        // bypasses editor 0 / cooldown / minClicks /
+        // probability (labelled in palette); enter
+        // replaces the stack, shift+enter stacks.
+        // props: toy acts recall the toy beside him,
+        // cursor acts target the live cursor,
+        // visualizer forms get synthetic bands when
+        // no music is playing. reduced-motion and
+        // toy-disabled guards still refuse by name.
+        public string PreviewAct(string actId, bool stack)
+        {
+            var act = PetBehaviors.ById(actId);
+            if (act == null)
+                return "unknown act " + actId;
+            if (Exploding)
+                return "pet is glyphs right now; " +
+                    "preview after reassembly";
+            bool needsToy = act.Kind is "toy"
+                or "toy-carry" or "cat-knock";
+            if (needsToy && !_settings.ToyEnabled)
+                return actId + " needs the toy " +
+                    "(toy_enabled is off)";
+            if (!stack) _stack.Clear();
+            if (needsToy && !_toy.Visible)
+                RecallToy();
+            if (act.Kind.StartsWith("viz-"))
+                _previewVizUntil = DateTime.UtcNow +
+                    TimeSpan.FromMilliseconds(
+                        act.DurMs + 500);
+            _lastInteract = DateTime.UtcNow;
+            StartAct(act, manual: true);
+            DebugLog("preview " + actId +
+                (stack ? " stacked" : ""));
+            return "previewing " + actId +
+                (stack ? " (stacked)" : "");
+        }
+
         private void PersistClicks()
         {
             _ = _host.SetIniValuesAsync(new[]
@@ -1024,6 +1064,34 @@ namespace CasuDeck.LaPet
                      !_dragging)
             {
                 MoveStep(now, mx, my, dtFrames);
+            }
+            if (now < _previewVizUntil &&
+                !_audio.Current.Active)
+            {
+                // previewing a visualizer form with no
+                // music: synthetic bands so the form
+                // reads; real audio always wins
+                var t = now.TimeOfDay.TotalSeconds;
+                var spec = new double[28];
+                var scope = new double[28];
+                for (int i = 0; i < 28; i++)
+                {
+                    spec[i] = 0.25 + 0.65 * Math.Abs(
+                        Math.Sin(t * 2.1 + i * 0.45));
+                    scope[i] = Math.Sin(
+                        t * 3.0 + i * 0.6) * 0.8;
+                }
+                _audio.Push(new AudioBandsFrame
+                {
+                    Playing = true,
+                    Source = "preview",
+                    Bass = 0.6 + 0.35 *
+                        Math.Sin(t * 4.2),
+                    Mids = 0.55, Highs = 0.45,
+                    Level = 0.65,
+                    Spectrum = spec, Scope = scope,
+                    Wave = spec,
+                }, now);
             }
             _audio.Tick(now, dtSec);
             if (AudioActive && !Exploding)

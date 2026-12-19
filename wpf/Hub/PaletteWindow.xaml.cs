@@ -9,6 +9,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using Laplaya.Core;
 using Laplaya.Core.Hub;
+using Laplaya.Core.Pet;
 using LaplayaWpf.Services;
 
 namespace LaplayaWpf.Hub
@@ -38,6 +39,16 @@ namespace LaplayaWpf.Hub
         private DispatcherTimer? _captureTimer;
         private string _status = "";
         private List<PaletteEntry> _entries = new List<PaletteEntry>();
+        // pet.preview sub-mode (oz dec 19 16:19 cst):
+        // palette-native registry dispatch, fuzzy like
+        // commands. provider reads live registry +
+        // editor weights each entry into the mode.
+        private readonly Func<List<PetPreviewEntry>>?
+            _petPreviewEntries;
+        private bool _petPreview;
+        private List<PetPreviewEntry> _petEntries =
+            new List<PetPreviewEntry>();
+        private string _savedQuery = "";
         private readonly TransientLifecycle _lifecycle =
             new TransientLifecycle();
         private bool _focusLogged;
@@ -49,7 +60,9 @@ namespace LaplayaWpf.Hub
                 Task<(string, IReadOnlyList<KeybindDef>)>>? applyBind = null,
             Action? suspendHotkeys = null,
             Func<Task>? resumeHotkeys = null,
-            int doubleTapMs = DoubleTapDetector.DefaultWindowMs)
+            int doubleTapMs = DoubleTapDetector.DefaultWindowMs,
+            Func<List<PetPreviewEntry>>?
+                petPreviewEntries = null)
         {
             InitializeComponent();
             _registry = registry;
@@ -59,6 +72,7 @@ namespace LaplayaWpf.Hub
             _suspendHotkeys = suspendHotkeys;
             _resumeHotkeys = resumeHotkeys;
             _doubleTapMs = doubleTapMs;
+            _petPreviewEntries = petPreviewEntries;
             WindowDrag.Attach(this);
             Header.MouseLeftButtonDown += (_, e) =>
             {
@@ -77,7 +91,9 @@ namespace LaplayaWpf.Hub
             Closed += (_, _) => { if (_capture != null) EndCapture(); };
             QueryBox.TextChanged += (_, _) => Refresh();
             QueryBox.PreviewKeyDown += QueryBox_PreviewKeyDown;
-            Results.MouseDoubleClick += (_, _) => RunSelected();
+            Results.MouseDoubleClick += (_, _) => RunSelected(
+                (Keyboard.Modifiers &
+                 ModifierKeys.Shift) != 0);
             Loaded += (_, _) => _lifecycle.MarkShown(
                 DateTimeOffset.Now);
             Loaded += (_, _) => { FocusQuery(); Refresh(); };
@@ -120,8 +136,34 @@ namespace LaplayaWpf.Hub
                 "palette");
         }
 
+        public void EnterPetPreview()
+        {
+            if (_petPreviewEntries == null) return;
+            if (!_petPreview)
+                _savedQuery = QueryBox.Text;
+            _petPreview = true;
+            _expandedAction = null;
+            HeadingText.Text =
+                "pet preview · behaviour registry";
+            QueryBox.Text = "";
+            _status = "";
+            Refresh();
+            FocusQuery();
+        }
+
+        private void ExitPetPreview()
+        {
+            _petPreview = false;
+            HeadingText.Text = "command palette";
+            QueryBox.Text = _savedQuery;
+            _status = "";
+            Refresh();
+            FocusQuery();
+        }
+
         private void Refresh()
         {
+            if (_petPreview) { RefreshPetPreview(); return; }
             int keep = Results.SelectedIndex;
             _entries = _registry.Search(QueryBox.Text, _binds);
             Results.Items.Clear();
@@ -134,6 +176,68 @@ namespace LaplayaWpf.Hub
                 "up/down picks, enter runs, right expands keybind " +
                 "editing, esc closes. search by name or keybind " +
                 "(ctrl+alt+win+p, win+p, p, unbound).";
+        }
+
+        private void RefreshPetPreview()
+        {
+            int keep = Results.SelectedIndex;
+            var all = _petPreviewEntries!();
+            _petEntries = PetPreview.Search(
+                all, QueryBox.Text);
+            Results.Items.Clear();
+            foreach (var entry in _petEntries)
+                Results.Items.Add(PetRow(entry));
+            if (Results.Items.Count > 0)
+                Results.SelectedIndex = Math.Max(0,
+                    Math.Min(keep,
+                        Results.Items.Count - 1));
+            FooterText.Text = _status != "" ? _status :
+                _petEntries.Count + " of " + all.Count +
+                " acts · enter previews, shift+enter " +
+                "stacks, esc back. preview bypasses " +
+                "editor/cooldown/minClicks; disabled " +
+                "acts are labelled, still previewable.";
+        }
+
+        private StackPanel PetRow(PetPreviewEntry entry)
+        {
+            var grid = new Grid
+                { Margin = new Thickness(2, 2, 2, 2) };
+            grid.ColumnDefinitions.Add(
+                new ColumnDefinition
+                { Width = new GridLength(
+                    1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(
+                new ColumnDefinition
+                { Width = GridLength.Auto });
+            var left = new StackPanel();
+            left.Children.Add(new TextBlock
+            {
+                Text = entry.Behavior.Id,
+                Style = (Style)FindResource("BaseText"),
+            });
+            left.Children.Add(new TextBlock
+            {
+                Text = entry.Meta,
+                Style = (Style)FindResource("MutedText"),
+                FontSize = 11,
+            });
+            grid.Children.Add(left);
+            var mult = new TextBlock
+            {
+                Text = entry.MultiplierLabel,
+                Style = (Style)FindResource("BaseText"),
+                Foreground = (Brush)FindResource(
+                    entry.Disabled ? "Pink" : "Accent"),
+                Margin = new Thickness(16, 0, 4, 0),
+                VerticalAlignment =
+                    VerticalAlignment.Center,
+            };
+            Grid.SetColumn(mult, 1);
+            grid.Children.Add(mult);
+            var outer = new StackPanel();
+            outer.Children.Add(grid);
+            return outer;
         }
 
         private StackPanel Row(PaletteEntry entry)
@@ -378,14 +482,17 @@ namespace LaplayaWpf.Hub
             switch (e.Key)
             {
                 case Key.Escape:
-                    TryClose();
+                    if (_petPreview) ExitPetPreview();
+                    else TryClose();
                     e.Handled = true;
                     break;
                 case Key.Enter:
-                    RunSelected();
+                    RunSelected((Keyboard.Modifiers &
+                        ModifierKeys.Shift) != 0);
                     e.Handled = true;
                     break;
                 case Key.Right:
+                    if (_petPreview) { e.Handled = true; break; }
                     if (Results.SelectedIndex >= 0 &&
                         Results.SelectedIndex < _entries.Count)
                     {
@@ -396,6 +503,7 @@ namespace LaplayaWpf.Hub
                     e.Handled = true;
                     break;
                 case Key.Left:
+                    if (_petPreview) { e.Handled = true; break; }
                     _expandedAction = null;
                     Refresh();
                     e.Handled = true;
@@ -420,11 +528,36 @@ namespace LaplayaWpf.Hub
             Results.ScrollIntoView(Results.Items[next]);
         }
 
-        private void RunSelected()
+        private void RunSelected(bool stack = false)
         {
             int i = Results.SelectedIndex;
+            if (_petPreview)
+            {
+                if (i < 0 || i >= _petEntries.Count)
+                    return;
+                var entry = _petEntries[i];
+                // stay open: previewing is browsing;
+                // esc backs out to commands
+                _status = "previewing " +
+                    entry.Behavior.Id +
+                    (stack ? " (stacked)" : "") +
+                    (entry.Disabled
+                        ? " · disabled in editor, " +
+                          "preview bypasses"
+                        : "");
+                _dispatch(PetPreview.ActionFor(
+                    entry.Behavior.Id, stack));
+                Refresh();
+                return;
+            }
             if (i < 0 || i >= _entries.Count) return;
             string action = _entries[i].Command.Action;
+            if (action == PetPreview.OpenAction &&
+                _petPreviewEntries != null)
+            {
+                EnterPetPreview();
+                return;
+            }
             TryClose();
             _dispatch(action);
         }

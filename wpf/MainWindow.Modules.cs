@@ -92,7 +92,13 @@ namespace LaplayaWpf
                             group => ShowOptions(
                                 focusPet:
                                     group == "pet"),
-                            ShowInfo, ShowError),
+                            ShowInfo, ShowError,
+                            mode =>
+                            {
+                                if (mode == "pet-preview")
+                                    ShowPetPreviewPalette();
+                                else ShowPalette();
+                            }),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot

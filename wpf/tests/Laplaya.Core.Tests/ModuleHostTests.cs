@@ -88,6 +88,8 @@ namespace Laplaya.Core.Tests
                 => new DeadHandle(descriptor.Key);
             public void RequestOptions(string focusGroup)
                 { }
+            public void RequestPalette(string mode)
+                { }
             public IDisposable SubscribeAudio(
                 Action<CasuDeck.Contracts.AudioBandsFrame> cb) =>
                 new NoopDisposable();

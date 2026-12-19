@@ -21,6 +21,7 @@ namespace LaplayaWpf.Services
         private readonly AppServices _services;
         private readonly ModuleWindowRegistry _windows;
         private readonly Action<string> _requestOptions;
+        private readonly Action<string>? _requestPalette;
         private readonly Action<string> _showInfo;
         private readonly Action<string> _showError;
         private bool _drained;
@@ -38,7 +39,8 @@ namespace LaplayaWpf.Services
             ModuleHost.GenerationInfo info,
             Action<string> requestOptions,
             Action<string> showInfo,
-            Action<string> showError)
+            Action<string> showError,
+            Action<string>? requestPalette = null)
         {
             _services = services;
             _windows = windows;
@@ -47,6 +49,7 @@ namespace LaplayaWpf.Services
             Source = info.Source;
             ModuleDir = info.ModuleDir;
             _requestOptions = requestOptions;
+            _requestPalette = requestPalette;
             _showInfo = showInfo;
             _showError = showError;
         }
@@ -109,6 +112,12 @@ namespace LaplayaWpf.Services
         {
             if (Refuse("options request")) return;
             _requestOptions(focusGroup);
+        }
+
+        public void RequestPalette(string mode)
+        {
+            if (Refuse("palette request")) return;
+            _requestPalette?.Invoke(mode);
         }
 
         private IDisposable? _audioSub;

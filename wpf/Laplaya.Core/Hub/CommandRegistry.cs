@@ -382,6 +382,13 @@ namespace Laplaya.Core.Hub
             return Math.Max(keybind, rest);
         }
 
+        // shared fuzzy scorer (palette commands + pet
+        // preview sub-mode, oz dec 19): same ranking
+        // everywhere a list is fuzzy-matched.
+        public static int FuzzyScore(string text, string q) =>
+            SubsequenceScore(text.ToLowerInvariant(),
+                q.Trim().ToLowerInvariant());
+
         // subsequence match, tighter + earlier + word-boundary
         // hits score higher. 0 = no match.
         private static int SubsequenceScore(string text, string q)

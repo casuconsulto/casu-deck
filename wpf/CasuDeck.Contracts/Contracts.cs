@@ -188,6 +188,12 @@ namespace CasuDeck.Contracts
         // open plain options.
         void RequestOptions(string focusGroup);
 
+        // ask the shell to open the command palette in
+        // a named sub-mode (pet.preview registry
+        // dispatch, oz dec 19). unknown modes open the
+        // plain palette.
+        void RequestPalette(string mode);
+
         // subscribe to host audio bands (~20fps cap,
         // ui thread). dispose unsubscribes; the host
         // stops analysis polling when the last

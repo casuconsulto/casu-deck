@@ -354,6 +354,8 @@ namespace Laplaya.Core.Tests
             var actions = menu.Select(m => m.Action)
                 .ToList();
             Assert.Contains("pet-settings", actions);
+            Assert.Contains("pet-preview-window", actions);
+            Assert.Contains("pet-preview", actions);
             Assert.Contains("pet-poke", actions);
             Assert.Contains("pet-toy", actions);
             Assert.Contains("pet-toggle", actions);
@@ -376,6 +378,68 @@ namespace Laplaya.Core.Tests
                 Assert.True(known.Contains(item.Action) ||
                     item.Action.StartsWith("pet-follow-"),
                     item.Action);
+        }
+
+        [Fact]
+        public void PreviewEntriesCoverLiveRegistry()
+        {
+            // oz dec 19 16:19: palette sub-mode lists
+            // every registry act, never a hardcoded
+            // list; disabled acts labelled, previewable
+            var weights = new Dictionary<string, double>
+            {
+                ["cat-loaf"] = 0,
+                ["hop-burst"] = 250,
+            };
+            var entries = PetPreview.Entries(weights);
+            Assert.Equal(PetBehaviors.All.Count,
+                entries.Count);
+            Assert.Equal(
+                PetBehaviors.All.Select(b => b.Id)
+                    .OrderBy(x => x),
+                entries.Select(e => e.Behavior.Id)
+                    .OrderBy(x => x));
+            var loaf = entries.Single(
+                e => e.Behavior.Id == "cat-loaf");
+            Assert.True(loaf.Disabled);
+            Assert.Contains("disabled",
+                loaf.MultiplierLabel);
+            Assert.Contains("cat", loaf.Meta);
+            var hop = entries.Single(
+                e => e.Behavior.Id == "hop-burst");
+            Assert.Equal("editor 250%",
+                hop.MultiplierLabel);
+            // fuzzy like commands
+            var hits = PetPreview.Search(entries,
+                "ctlf");
+            Assert.Contains(hits,
+                e => e.Behavior.Id == "cat-loaf");
+            Assert.Equal(entries.Count,
+                PetPreview.Search(entries, "").Count);
+            // dispatch routing parse
+            Assert.True(PetPreview.TryParseAction(
+                PetPreview.ActionFor("cat-loaf", false),
+                out var id, out var stack));
+            Assert.Equal("cat-loaf", id);
+            Assert.False(stack);
+            Assert.True(PetPreview.TryParseAction(
+                PetPreview.ActionFor("cat-loaf", true),
+                out _, out stack));
+            Assert.True(stack);
+            Assert.False(PetPreview.TryParseAction(
+                "pet-preview-act:nope", out _, out _));
+            Assert.Contains(PetCommands.All,
+                c => c.Id == "pet.preview" &&
+                     c.Action == "pet-preview");
+            // namespaced per-act commands, generated
+            Assert.Equal(PetBehaviors.All.Count,
+                PetCommands.All.Count(c =>
+                    c.Id.StartsWith("pet.preview.") &&
+                    c.Id != "pet.preview.window"));
+            Assert.Contains(PetCommands.All,
+                c => c.Id == "pet.preview.cat-loaf" &&
+                     c.Action ==
+                         "pet-preview-act:cat-loaf");
         }
 
         [Fact]

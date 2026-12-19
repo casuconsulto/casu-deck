@@ -68,6 +68,8 @@ namespace CasuDeck.LaPet
 
         private IModuleHostContext? _host;
         private PetWindow? _pet;
+        private PetPreviewWindow? _previewWindow;
+        private IDisposable? _previewHandle;
         private bool _drained;
 
         public void Initialize(IModuleHostContext host)
@@ -123,6 +125,12 @@ namespace CasuDeck.LaPet
                     // does not disable pet.poke
                     _pet.Poke(manual: true);
                     return null;
+                case "pet-preview":
+                    _host.RequestPalette("pet-preview");
+                    return null;
+                case "pet-preview-window":
+                    ShowPreviewWindow();
+                    return null;
                 case "pet-toy":
                     if (!_pet.Settings.Enabled)
                         return Toggle();
@@ -130,6 +138,16 @@ namespace CasuDeck.LaPet
                     _pet.RecallToy();
                     return "la.pet toy recalled";
                 default:
+                    if (PetPreview.TryParseAction(action,
+                            out var actId, out var stack))
+                    {
+                        if (!_pet.Settings.Enabled)
+                            Toggle();
+                        if (!_pet.IsVisible)
+                            _pet.ShowPet();
+                        return _pet.PreviewAct(
+                            actId, stack);
+                    }
                     if (action.StartsWith("pet-follow-"))
                         return SetFollowMode(action
                             .Substring("pet-follow-".Length));
@@ -137,6 +155,46 @@ namespace CasuDeck.LaPet
                         "unknown la.pet action '" + action +
                         "'");
             }
+        }
+
+        // dispatch window (oz dec 19 16:21): own
+        // window/interface surface, module-owned,
+        // registered for ceremony/fullscreen policy
+        private void ShowPreviewWindow()
+        {
+            if (_previewWindow != null)
+            {
+                _previewWindow.Activate();
+                return;
+            }
+            _previewWindow = new PetPreviewWindow(
+                () => PetPreview.Entries(
+                    _pet!.Settings.ActionWeights),
+                (actId, stack) =>
+                {
+                    if (!_pet!.Settings.Enabled)
+                        Toggle();
+                    if (!_pet.IsVisible)
+                        _pet.ShowPet();
+                    return _pet.PreviewAct(actId, stack);
+                });
+            _previewHandle = _host!.RegisterWindow(
+                _previewWindow,
+                new ModuleWindowDescriptor
+                {
+                    Key = "pet-preview",
+                    Title = "la.pet behaviour dispatch",
+                    DefaultPinned = false,
+                    HideOnFullscreen = false,
+                    ClickThrough = false,
+                });
+            _previewWindow.Closed += (_, _) =>
+            {
+                _previewHandle?.Dispose();
+                _previewHandle = null;
+                _previewWindow = null;
+            };
+            _previewWindow.Show();
         }
 
         private string SetFollowMode(string mode)
@@ -245,6 +303,7 @@ namespace CasuDeck.LaPet
         public void Drain()
         {
             _drained = true;
+            _previewWindow?.Close();
             _pet?.ClosePet();
         }
 

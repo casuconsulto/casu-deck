@@ -4,6 +4,10 @@ using System.Threading.Tasks;
 using System.Windows;
 using CasuDeck.Contracts;
 using CasuDeck.LaPet;
+using Laplaya.Core.Hub;
+using Laplaya.Core.Pet;
+using LaplayaWpf.Hub;
+using System.Windows.Controls;
 using Xunit;
 
 namespace Laplaya.Wpf.Tests
@@ -55,6 +59,8 @@ namespace Laplaya.Wpf.Tests
                 return new DeadHandle(descriptor.Key);
             }
             public void RequestOptions(string focusGroup)
+                { }
+            public void RequestPalette(string mode)
                 { }
             public IDisposable SubscribeAudio(
                 Action<CasuDeck.Contracts.AudioBandsFrame> cb) =>
@@ -198,6 +204,59 @@ namespace Laplaya.Wpf.Tests
                     Assert.True(enumerated);
                 }
                 finally { win.Close(); }
+            });
+        }
+
+        [Fact]
+        public void PalettePetPreviewSubModeDispatches()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var dispatched = new List<string>();
+                var palette = new PaletteWindow(
+                    CommandRegistry.Default(),
+                    new List<KeybindDef>(),
+                    dispatched.Add,
+                    petPreviewEntries: () =>
+                        PetPreview.Entries(
+                            new Dictionary<string,
+                                double>
+                            { ["cat-loaf"] = 0 }));
+                try
+                {
+                    palette.Show();
+                    palette.EnterPetPreview();
+                    var results = (ListBox)palette
+                        .FindName("Results");
+                    Assert.Equal(
+                        PetBehaviors.All.Count,
+                        results.Items.Count);
+                    var query = (TextBox)palette
+                        .FindName("QueryBox");
+                    query.Text = "cat-loaf";
+                    Assert.True(
+                        results.Items.Count >= 1);
+                    results.SelectedIndex = 0;
+                    // enter via private RunSelected
+                    var run = typeof(PaletteWindow)
+                        .GetMethod("RunSelected",
+                            System.Reflection
+                                .BindingFlags.Instance |
+                            System.Reflection
+                                .BindingFlags.NonPublic);
+                    Assert.NotNull(run);
+                    run!.Invoke(palette,
+                        new object[] { false });
+                    Assert.Contains(
+                        "pet-preview-act:cat-loaf",
+                        dispatched);
+                    run.Invoke(palette,
+                        new object[] { true });
+                    Assert.Contains(
+                        "pet-preview-stack:cat-loaf",
+                        dispatched);
+                }
+                finally { palette.Close(); }
             });
         }
     }

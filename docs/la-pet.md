@@ -842,6 +842,35 @@ converge on.
   bats the toy; editor 0 on a cat act removes just
   that act.
 
+## behaviour preview dispatch (oz dec 19 16:19/16:21)
+
+- dispatch window (`pet.preview.window`, right-click
+  pet -> preview behaviour) AND palette surfaces,
+  both: `pet.preview` enters a palette sub-mode,
+  and every act is its own main-palette command
+  `pet.preview.<act-id>`, generated from the live
+  registry. new acts (keyboard/visualizer/cat)
+  appear everywhere with zero preview code.
+- rows: id, category/kind/triggers/minClicks/
+  cooldown/weight/exclusive, editor multiplier or
+  `disabled (editor 0%)` label. fuzzy search reuses
+  the palette subsequence scorer.
+- enter/click previews, shift+enter stacks, esc
+  backs out (sub-mode) or closes (window). preview
+  is a manual trigger: editor 0, cooldown,
+  minClicks, probability bypassed and labelled;
+  reduced-motion/toy-disabled guards refuse by name.
+  toy acts recall the toy, cursor acts target the
+  live cursor, visualizer forms get synthetic bands
+  when no music plays.
+- thought, not spec item (oz dec 19 16:21): command
+  palette pattern extracted as a reusable
+  fuzzy-finding-over-dataset component. not built;
+  preview code keeps the seam visible -- core
+  `PetPreview` entries/search + shared
+  `CommandRegistry.FuzzyScore`, window and palette
+  sub-mode are thin surfaces over it.
+
 ## open questions
 
 - settings sync endpoint: build it, or per-surface

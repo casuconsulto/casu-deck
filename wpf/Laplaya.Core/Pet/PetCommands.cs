@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Laplaya.Core.Hub;
 
 namespace Laplaya.Core.Pet
@@ -22,8 +23,35 @@ namespace Laplaya.Core.Pet
                 Keywords = keywords,
             };
 
-        public static IReadOnlyList<CommandDef> All { get; } =
-            new[]
+        // pet.preview.<act-id>: every registry act as
+        // its own palette command, generated from the
+        // live registry (oz dec 19 16:21 cst: dispatch
+        // window AND everything triggerable in palette
+        // namespaced underneath it). new acts get a
+        // command with zero command code.
+        private static IEnumerable<CommandDef>
+            PreviewActCommands() =>
+            PetBehaviors.All.Select(b => new CommandDef
+            {
+                Id = "pet.preview." + b.Id,
+                Module = "pet",
+                Title = "pet preview: " + b.Id,
+                Description = b.Kind + " · " +
+                    string.Join("/", b.Triggers) +
+                    " · preview on pet (manual, " +
+                    "bypasses editor/cooldown)",
+                Action = PetPreview.ActionFor(b.Id,
+                    stack: false),
+                Keywords = "pet preview act " + b.Kind +
+                    " " + string.Join(" ", b.Triggers),
+            });
+
+        public static IReadOnlyList<CommandDef> All
+            { get; } = Base.Concat(PreviewActCommands())
+                .ToList();
+
+        private static IReadOnlyList<CommandDef> Base
+            { get; } = new[]
         {
             C("toggle", "pet (la.pet)",
                 "show / hide the desktop tacitus pet",
@@ -37,6 +65,17 @@ namespace Laplaya.Core.Pet
             C("poke", "pet: poke",
                 "poke the pet (click ladder act)",
                 "pet-poke", "pet poke click flinch"),
+            C("preview", "pet: preview behaviour",
+                "fuzzy-pick any registry act and preview " +
+                "it on the pet (shift+enter stacks)",
+                "pet-preview",
+                "pet preview behaviour animation registry dispatch act"),
+            C("preview.window",
+                "pet: preview dispatch window",
+                "window listing every registry act to " +
+                "preview on demand",
+                "pet-preview-window",
+                "pet preview dispatch window registry acts"),
             C("toy", "pet: recall toy",
                 "bring the stray-glyph toy back beside " +
                 "the pet (it never stays lost)",

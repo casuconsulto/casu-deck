@@ -57,6 +57,16 @@ namespace Laplaya.Core.Pet
                 },
                 new PetMenuItem
                 {
+                    Label = "preview behaviour",
+                    Action = "pet-preview-window",
+                },
+                new PetMenuItem
+                {
+                    Label = "preview in palette",
+                    Action = "pet-preview",
+                },
+                new PetMenuItem
+                {
                     Label = "poke",
                     Action = "pet-poke",
                 },
