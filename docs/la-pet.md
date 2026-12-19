@@ -124,6 +124,15 @@ the end.
   `pet.poke` (palette/keybind; body clicks are not
   manual, web manual-api parity). slice 1 text-row
   stopgap removed, registry row kept for parity.
+  eventual home (oz dec 19 14:16 cst): theme settings
+  with pet settings inside it becomes its own
+  view/picker outside the options dialog (theme
+  component lane); the options pet group is interim
+  and the all-options pane gets redesigned
+  separately. the editor is built component-shaped
+  (`PetActionWeightsEditor`, host supplies raw value
+  + save callback + styles) so it moves into the
+  theme view without a rewrite.
 - act stacking (oz dec 19 14:02 cst, desktop
   divergence from web single-act): clicking never
   interrupts a running act. concurrent acts compose
