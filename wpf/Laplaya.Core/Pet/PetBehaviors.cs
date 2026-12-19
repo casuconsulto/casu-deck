@@ -46,6 +46,15 @@ namespace Laplaya.Core.Pet
             new Dictionary<string, double>();
         public IReadOnlyCollection<string> AlsoInclude =
             Array.Empty<string>();
+        // desktop divergence (oz dec 19 14:01 cst:
+        // "click gating serves a different purpose on
+        // the desktop version"): idle/wander/autonomous
+        // pools ignore minClicks entirely -- a resident
+        // companion's autonomous behaviour is not
+        // starved behind click counts. click-triggered
+        // pool keeps the ladder. purpose detail pending
+        // oz; do not invent doctrine for it.
+        public bool IgnoreMinClicks;
     }
 
     public static class PetBehaviors
@@ -172,7 +181,8 @@ namespace Laplaya.Core.Pet
                     if (b.OutOfCage != ctx.OutOfCage)
                         continue;
                 }
-                if (ctx.Clicks < b.MinClicks) continue;
+                if (!ctx.IgnoreMinClicks &&
+                    ctx.Clicks < b.MinClicks) continue;
                 if (b.Pages.Length > 0 &&
                     !b.Pages.Contains(ctx.Page)) continue;
                 if (ctx.Exclude != "" &&
@@ -352,6 +362,26 @@ namespace Laplaya.Core.Pet
                 vy *= maxV / sp;
             }
             return (x + vx * dt, y + vy * dt, vx, vy);
+        }
+
+        // idle act chance per 4s check (desktop
+        // retune dec 19: web chance over a click-
+        // starved pool read as sitting + occasional
+        // chase). neutral battery, intensity 100:
+        // ~0.32/check, acts land roughly every
+        // 15-40s with cooldowns/durations, not a
+        // screensaver. battery weighting + editor
+        // zero-disable still govern the pool.
+        public static double IdleChance(
+            BatteryParams? batt, double intensity)
+        {
+            if (intensity <= 0) return 0;
+            var energy = batt?.Energy ?? 0.45;
+            var pace = batt?.Pace ?? 0;
+            var chance = 0.18 + 0.30 * energy +
+                0.15 * pace;
+            return PetMath.Clamp(
+                chance * intensity / 100, 0, 0.85);
         }
 
         public static double ScrollThreshold(

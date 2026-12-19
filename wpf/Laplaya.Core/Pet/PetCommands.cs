@@ -37,6 +37,10 @@ namespace Laplaya.Core.Pet
             C("poke", "pet: poke",
                 "poke the pet (click ladder act)",
                 "pet-poke", "pet poke click flinch"),
+            C("toy", "pet: recall toy",
+                "bring the stray-glyph toy back beside " +
+                "the pet (it never stays lost)",
+                "pet-toy", "pet toy recall fetch stray"),
         };
     }
 }

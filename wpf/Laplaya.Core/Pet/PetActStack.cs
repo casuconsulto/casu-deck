@@ -1,0 +1,199 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Laplaya.Core.Pet
+{
+    // act stacking (oz dec 19 14:02 cst: "clicking
+    // seems to interrupt running animations. what if
+    // animations could stack lol"). desktop divergence
+    // from web single-act: concurrent acts compose --
+    // transforms sum/multiply in the canvas, overlays
+    // layer, each act own start/duration, expired drop
+    // out. clicking never replaces a running act.
+    //
+    // exclusive kinds clear the stack and run alone:
+    // explode (body is glyphs in flight, nothing to
+    // compose with), scatter (whole-cloud fling +
+    // scar), nap (sleep state; a hop during nap reads
+    // as a bug), melt (whole-form reform). everything
+    // else stacks. same act re-sampled refreshes its
+    // start instead of duplicating (two spins at
+    // different phases cancel into mush). cap eviction
+    // drops the oldest act. poke flinch is an impulse
+    // (poke amp in the shell), never an act slot, so
+    // it layers over anything and cancels nothing.
+    public sealed class PetActInstance
+    {
+        public PetBehavior Behavior = null!;
+        public long StartMs;
+        public int DurMs;
+        public double Progress(long nowMs) => DurMs <= 0
+            ? 1
+            : Math.Min(1,
+                (nowMs - StartMs) / (double)DurMs);
+        public double Envelope(long nowMs) =>
+            Math.Sin(Math.PI * Progress(nowMs));
+    }
+
+    public sealed class PetActStack
+    {
+        public static readonly string[] ExclusiveKinds =
+            { "explode", "scatter", "nap", "melt" };
+
+        public static bool IsExclusive(PetBehavior b) =>
+            ExclusiveKinds.Contains(b.Kind);
+
+        private readonly List<PetActInstance> _acts =
+            new();
+        public int Cap = 5;
+
+        public IReadOnlyList<PetActInstance> Acts =>
+            _acts;
+        public int Count => _acts.Count;
+        public bool HasExclusive =>
+            _acts.Any(a => IsExclusive(a.Behavior));
+        public bool HasKind(string kind) =>
+            _acts.Any(a => a.Behavior.Kind == kind);
+        public PetActInstance? ByKind(string kind) =>
+            _acts.LastOrDefault(
+                a => a.Behavior.Kind == kind);
+
+        // prune expired; returns true if any dropped
+        public bool Prune(long nowMs) =>
+            _acts.RemoveAll(
+                a => a.Progress(nowMs) >= 1) > 0;
+
+        // add an act. returns the instance, or null if
+        // refused (non-exclusive while an exclusive act
+        // owns the body). exclusive clears the stack.
+        // same id refreshes. over cap evicts oldest.
+        public PetActInstance? Add(PetBehavior act,
+            long nowMs, int? durMs = null)
+        {
+            Prune(nowMs);
+            if (IsExclusive(act)) _acts.Clear();
+            else if (HasExclusive) return null;
+            var existing = _acts.FirstOrDefault(
+                a => a.Behavior.Id == act.Id);
+            if (existing != null)
+            {
+                existing.StartMs = nowMs;
+                existing.DurMs = durMs ?? act.DurMs;
+                return existing;
+            }
+            var inst = new PetActInstance
+            {
+                Behavior = act,
+                StartMs = nowMs,
+                DurMs = durMs ?? act.DurMs,
+            };
+            _acts.Add(inst);
+            var cap = Math.Max(1, Cap);
+            while (_acts.Count > cap)
+                _acts.RemoveAt(0);
+            return inst;
+        }
+
+        public void Clear() => _acts.Clear();
+        public void Remove(string id) =>
+            _acts.RemoveAll(a => a.Behavior.Id == id);
+    }
+
+    // composition math, pure so tests pin it: offsets
+    // sum, rotation sums, scale multiplies, droop/amp
+    // take max. canvas applies exactly this.
+    public readonly struct PetActTransform
+    {
+        public readonly double OffsetX, OffsetY;
+        public readonly double RotateDeg, Scale;
+        public readonly double Droop, Amp, GhostAlpha;
+        public PetActTransform(double ox, double oy,
+            double rot, double scale, double droop,
+            double amp, double ghost)
+        {
+            OffsetX = ox; OffsetY = oy; RotateDeg = rot;
+            Scale = scale; Droop = droop; Amp = amp;
+            GhostAlpha = ghost;
+        }
+    }
+
+    public static class PetActCompose
+    {
+        // size = pet window size in dips; progress per
+        // act from its own clock.
+        public static PetActTransform Compose(
+            IReadOnlyList<PetActInstance> acts,
+            long nowMs, double size, double baseAmp,
+            double baseDroop)
+        {
+            double ox = 0, oy = 0, rot = 0, scale = 1;
+            var droop = baseDroop;
+            var amp = baseAmp;
+            var ghost = 0.0;
+            foreach (var inst in acts)
+            {
+                var p = inst.Progress(nowMs);
+                var env = Math.Sin(Math.PI * p);
+                switch (inst.Behavior.Kind)
+                {
+                    case "hop":
+                        oy += -Math.Sin(Math.PI * p) *
+                            size * 0.22;
+                        break;
+                    case "wave":
+                        ox += Math.Sin(p * Math.PI * 4) *
+                            size * 0.06 * env;
+                        break;
+                    case "spin":
+                        // full turn over the act, not
+                        // forth-and-back (slice 1 read
+                        // as sitting still)
+                        rot += p * 360;
+                        break;
+                    case "nap":
+                    case "yawn":
+                        droop = Math.Max(droop, env);
+                        break;
+                    case "hiccup":
+                        if (p is > 0.45 and < 0.6)
+                            oy += -size * 0.09;
+                        break;
+                    case "scatter":
+                        amp = Math.Max(amp, env);
+                        break;
+                    case "echo":
+                        ghost = Math.Max(ghost,
+                            0.35 * env);
+                        break;
+                    case "melt":
+                        oy += env * size * 0.08;
+                        scale *= 1 + env * 0.12;
+                        break;
+                    case "shrink":
+                        scale *= 1 - 0.72 * env;
+                        break;
+                    case "loop":
+                        ox += Math.Cos(p * Math.PI * 2) *
+                            size * 0.3;
+                        oy += Math.Sin(p * Math.PI * 2) *
+                            size * 0.22;
+                        break;
+                    case "dive":
+                        oy += Math.Sin(Math.PI * p) *
+                            size * 0.5;
+                        break;
+                    case "flinch":
+                        amp = Math.Max(amp, env * 0.8);
+                        break;
+                    case "toy":
+                        oy += -Math.Sin(Math.PI * p) *
+                            size * 0.10;
+                        break;
+                }
+            }
+            return new PetActTransform(ox, oy, rot,
+                scale, droop, amp, ghost);
+        }
+    }
+}

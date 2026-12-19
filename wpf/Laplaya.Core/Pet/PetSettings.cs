@@ -43,13 +43,34 @@ namespace Laplaya.Core.Pet
         public string GlyphPaletteCustom = "";
         public double GlyphRotation = 50;
         public double GlyphEmission = 100;
-        public double GlyphEmissionThreshold = 5;
+        // desktop retune dec 19: web default 5
+        // px/frame read as no trail on ordinary
+        // chase/wander; 3 sheds visibly (inference,
+        // labeled in spec; density stays web 100)
+        public double GlyphEmissionThreshold = 3;
         public string GlyphPhysics = "bounce";
         // per-act weight multipliers, percent; only
         // non-default ( != 100 ) entries persist, 0
         // disables an act (oz dec 18 19:14)
         public Dictionary<string, double> ActionWeights =
             new();
+
+        // desktop slice 2 (docs/la-pet.md): toy is
+        // larger than the web stray glyph so it never
+        // gets lost (oz dec 19); chase probability is
+        // the thrown-toy chase knob, battery-tilted.
+        // particle_cap bounds the jet trail (web cap
+        // 90); explode glyphs are the frame itself and
+        // are not capped by it.
+        public bool ToyEnabled = true;
+        public double ToySizePx = 56;
+        public double ToyChaseProbability = 65;
+        public int ParticleCap = 90;
+        // act stacking (oz dec 19 14:02 cst: clicking
+        // must not interrupt running animations, acts
+        // stack/compose). cap default 5 is tacitus
+        // inference, labeled as such in spec/options.
+        public int ActStackCap = 5;
 
         public PetSettings Clone() => new()
         {
@@ -82,6 +103,11 @@ namespace Laplaya.Core.Pet
             ActionWeights =
                 new Dictionary<string, double>(
                     ActionWeights),
+            ToyEnabled = ToyEnabled,
+            ToySizePx = ToySizePx,
+            ToyChaseProbability = ToyChaseProbability,
+            ParticleCap = ParticleCap,
+            ActStackCap = ActStackCap,
         };
     }
 
@@ -250,6 +276,10 @@ namespace Laplaya.Core.Pet
                 ["glyph_emission_threshold"] = (0, 20),
                 ["size_px"] = (64, 400),
                 ["battery_poll_mins"] = (1, 120),
+                ["toy_size_px"] = (32, 128),
+                ["toy_chase_probability"] = (0, 100),
+                ["particle_cap"] = (10, 300),
+                ["act_stack_cap"] = (1, 10),
             };
 
         public static string NormalizeChaseMode(
@@ -384,6 +414,17 @@ namespace Laplaya.Core.Pet
             // only, clamped 0-300, 100 pruned
             s.ActionWeights = ParseActionWeights(
                 Get("action_weights"));
+            s.ToyEnabled = Bool("toy_enabled",
+                s.ToyEnabled);
+            s.ToySizePx = Num("toy_size_px",
+                s.ToySizePx);
+            s.ToyChaseProbability = Num(
+                "toy_chase_probability",
+                s.ToyChaseProbability);
+            s.ParticleCap = (int)Num("particle_cap",
+                s.ParticleCap);
+            s.ActStackCap = (int)Num("act_stack_cap",
+                s.ActStackCap);
             return s;
         }
 
