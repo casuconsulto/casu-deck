@@ -1074,6 +1074,22 @@ namespace Laplaya.Core.Hub
                 "0 = still, 200 = double " +
                 "(default is tacitus inference)",
                 0, 200),
+            E("pet", "form_preference",
+                "pet form", "pet", "auto", Live,
+                "auto = cat form for cat behaviours " +
+                "plus occasional stretches; cat = " +
+                "mostly cat body; cloud = mostly " +
+                "glyph cloud (cat behaviours still " +
+                "morph so they read). default is " +
+                "tacitus inference",
+                "auto", "cat", "cloud"),
+            I("pet", "form_linger_secs",
+                "cat form linger (secs)", "pet", "25",
+                Live,
+                "how long the cat form holds after " +
+                "a cat behaviour before melting back " +
+                "to cloud (auto mode; default is " +
+                "tacitus inference)", 0, 600),
             B("pet", "battery", "battery behaviour",
                 "pet", true, Live,
                 "behaviour follows the cads battery " +

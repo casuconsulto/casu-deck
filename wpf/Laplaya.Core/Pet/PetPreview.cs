@@ -39,6 +39,8 @@ namespace Laplaya.Core.Pet
             (Behavior.CooldownMs / 1000.0)
                 .ToString("0.#") + "s" +
             " · weight " + Behavior.Weight +
+            " · form " + Behavior.Form +
+            " · move " + Behavior.Movement +
             (Exclusive ? " · exclusive" : "");
         public string MultiplierLabel => Disabled
             ? "disabled (editor 0%)"
@@ -48,7 +50,9 @@ namespace Laplaya.Core.Pet
              Category + " " +
              string.Join(" ", Behavior.Triggers) + " " +
              string.Join(" ", Behavior.Pages) + " " +
-             Behavior.Glyph + " " + Behavior.Shape)
+             Behavior.Glyph + " " + Behavior.Shape +
+             " " + Behavior.Form + " " +
+             Behavior.Movement)
             .ToLowerInvariant();
     }
 

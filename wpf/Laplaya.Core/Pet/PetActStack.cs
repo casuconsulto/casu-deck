@@ -149,10 +149,27 @@ namespace Laplaya.Core.Pet
                             size * 0.06 * env;
                         break;
                     case "spin":
-                        // full turn over the act, not
-                        // forth-and-back (slice 1 read
-                        // as sitting still)
+                        // full turn in place over the
+                        // act, not forth-and-back
+                        // (slice 1 read as sitting
+                        // still). spin stays put;
+                        // barrel-roll travels.
                         rot += p * 360;
+                        break;
+                    case "barrel-roll":
+                        // oz dec 19 16:35 cst: barrel
+                        // roll and spin were the same
+                        // motion (kind spin). now spin
+                        // = in-place rotation, barrel
+                        // roll = rotation + lateral
+                        // travel arc (arc-relative
+                        // movement component), landing
+                        // back at the anchor.
+                        rot += p * 360;
+                        ox += Math.Sin(Math.PI * p) *
+                            size * 0.45;
+                        oy += -Math.Sin(Math.PI * p) *
+                            size * 0.18;
                         break;
                     case "nap":
                     case "yawn":
@@ -230,10 +247,13 @@ namespace Laplaya.Core.Pet
                         scale *= 1 - 0.05 * press * env;
                         break;
                     case "cat-loaf":
-                        // settle compact, slow blink is
-                        // the canvas's
-                        scale *= 1 - 0.18 * env;
-                        oy += env * size * 0.06;
+                        // density pose carries the loaf
+                        // (tucked paws, tail wrap, wide
+                        // flat body -- oz dec 19: "the
+                        // loaf is just shrinking");
+                        // transform only settles him
+                        scale *= 1 - 0.05 * env;
+                        oy += env * size * 0.04;
                         droop = Math.Max(droop,
                             0.5 * env);
                         break;

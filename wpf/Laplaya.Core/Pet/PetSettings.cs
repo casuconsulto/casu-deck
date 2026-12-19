@@ -115,6 +115,16 @@ namespace Laplaya.Core.Pet
         // inference, labeled in spec/options.
         public bool AudioReactive = true;
         public double AudioIntensity = 100;
+        // forms (oz dec 19 16:35 cst): auto = cat
+        // form for cat acts + occasional sampled
+        // stretches, cat = mostly cat, cloud =
+        // mostly cloud (cat acts still morph so they
+        // read). linger = secs cat form holds after
+        // a cat act. defaults tacitus inference.
+        // shared web names formPreference /
+        // formLingerSecs.
+        public string FormPreference = "auto";
+        public double FormLingerSecs = 25;
 
         public PetSettings Clone() => new()
         {
@@ -174,6 +184,8 @@ namespace Laplaya.Core.Pet
             ActStackCap = ActStackCap,
             AudioReactive = AudioReactive,
             AudioIntensity = AudioIntensity,
+            FormPreference = FormPreference,
+            FormLingerSecs = FormLingerSecs,
         };
     }
 
@@ -364,6 +376,7 @@ namespace Laplaya.Core.Pet
                 ["particle_cap"] = (10, 300),
                 ["act_stack_cap"] = (1, 10),
                 ["audio_intensity"] = (0, 200),
+                ["form_linger_secs"] = (0, 600),
             };
 
         public static string NormalizeChaseMode(
@@ -559,6 +572,16 @@ namespace Laplaya.Core.Pet
                 s.AudioReactive);
             s.AudioIntensity = Num("audio_intensity",
                 s.AudioIntensity);
+            var formPref = Get("form_preference")
+                .ToLowerInvariant();
+            if (formPref is "auto" or "cat" or "cloud")
+                s.FormPreference = formPref;
+            else if (formPref != "")
+                warnings?.Add("config: invalid [pet] " +
+                    "form_preference '" + formPref +
+                    "', using auto");
+            s.FormLingerSecs = Num("form_linger_secs",
+                s.FormLingerSecs);
             return s;
         }
 

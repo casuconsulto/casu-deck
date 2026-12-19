@@ -158,6 +158,15 @@ namespace CasuDeck.LaPet
         private double _audioSparkleAcc;
         private DateTime _previewVizUntil =
             DateTime.MinValue;
+        // forms (oz dec 19 16:35 cst): blend 0 =
+        // cloud, 1 = cat; target from preference /
+        // cat acts / occasional sampled stretches.
+        private double _formBlend;
+        private DateTime _catFormUntil =
+            DateTime.MinValue;
+        public double FormBlend => _formBlend;
+        public string CurrentForm => _formBlend > 0.5
+            ? PetForms.Cat : PetForms.Cloud;
 
         public PetWindow(IModuleHostContext host)
         {
@@ -760,6 +769,7 @@ namespace CasuDeck.LaPet
                     AlsoInclude = alsoInclude ??
                         Array.Empty<string>(),
                     IgnoreMinClicks = autonomous,
+                    Form = CurrentForm,
                 }, _rng.NextDouble);
         }
 
@@ -811,6 +821,14 @@ namespace CasuDeck.LaPet
                 BeginChase(TimeSpan.FromMilliseconds(
                     dur));
             if (act.Kind == "toy") FlingToyFromAct();
+            if (act.Form == PetForms.Cat)
+                _catFormUntil = DateTime.UtcNow +
+                    TimeSpan.FromMilliseconds(dur) +
+                    TimeSpan.FromSeconds(
+                        _settings.FormPreference ==
+                            "cloud"
+                            ? 0
+                            : _settings.FormLingerSecs);
             if (act.Kind.StartsWith("cat-"))
             {
                 // cat acts play out where they happen
@@ -1030,6 +1048,21 @@ namespace CasuDeck.LaPet
                     _pokeAmp - dtFrames * 1.4);
             _stack.Prune(DateTimeOffset.UtcNow
                 .ToUnixTimeMilliseconds());
+            // form morph: ~0.8s density-field blend
+            // toward the target form (preference cat
+            // = mostly cat; auto/cloud = cat while a
+            // cat act + linger holds, else cloud)
+            var wantCat =
+                _settings.FormPreference == "cat" ||
+                now < _catFormUntil ||
+                _stack.Acts.Any(a =>
+                    a.Behavior.Form == PetForms.Cat);
+            var formTarget = wantCat ? 1.0 : 0.0;
+            var formStep = dtSec / 0.8;
+            _formBlend = PetMath.Clamp(
+                _formBlend + PetMath.Clamp(
+                    formTarget - _formBlend,
+                    -formStep, formStep), 0, 1);
 
             // gaze priority (web oz dec 17): toy while
             // it moves, cursor otherwise
@@ -1236,7 +1269,7 @@ namespace CasuDeck.LaPet
                 desiredY = _carry.DestY;
                 speed *= 0.55;
             }
-            else if (CatMovementTarget(now, mx, my, wa,
+            else if (MovementTarget(now, mx, my, wa,
                          size, out desiredX,
                          out desiredY,
                          out var catSpeed))
@@ -1290,14 +1323,16 @@ namespace CasuDeck.LaPet
             SyncWindowPos();
         }
 
-        // cat act movement (oz dec 19 14:46 cst):
-        // cursor acts run up to the mouse, knock runs
-        // to the toy, zoomies darts, the rest sit
-        // where they are. returns false when no cat
-        // act is running. poke sparkle at the cursor
-        // is visual only -- oz's actual cursor is
-        // never moved, ever.
-        private bool CatMovementTarget(DateTime now,
+        // movement components (oz dec 19 16:35
+        // cst): acts declare a component in the
+        // registry (arc-cursor, pounce-cursor,
+        // approach-retreat, dart, approach-toy,
+        // stay...); core PetMovement owns the
+        // geometry, the shell feeds live points,
+        // clamps to the work area, runs the spring.
+        // poke sparkle at the cursor is visual only
+        // -- oz's actual cursor is never moved.
+        private bool MovementTarget(DateTime now,
             double mx, double my, Rect wa, double size,
             out double desiredX, out double desiredY,
             out double speed)
@@ -1306,6 +1341,8 @@ namespace CasuDeck.LaPet
             desiredY = _cy;
             speed = _settings.ChaseSpeed;
             var inst = _stack.Acts.LastOrDefault(a =>
+                a.Behavior.Movement !=
+                    PetMovement.Stay ||
                 a.Behavior.Kind.StartsWith("cat-"));
             if (inst == null) return false;
             var p = inst.Progress(DateTimeOffset
@@ -1316,87 +1353,42 @@ namespace CasuDeck.LaPet
             double ClampY(double y) => PetMath.Clamp(y,
                 wa.Top + size / 2 + 2,
                 wa.Bottom - size / 2 - 2);
-            switch (inst.Behavior.Kind)
+            if (inst.Behavior.Movement ==
+                    PetMovement.Dart &&
+                now >= _zoomUntil)
             {
-                case "cat-rub":
-                    // cheek-rub arc around the cursor
-                    var a = p * Math.PI * 2;
-                    desiredX = ClampX(mx +
-                        Math.Cos(a) * size * 0.55);
-                    desiredY = ClampY(my +
-                        Math.Sin(a) * size * 0.38);
-                    speed = Math.Max(speed, 125);
-                    break;
-                case "cat-poke":
-                    // stop a paw's length short, bat
-                    // taps sparkle at the cursor
-                    var dx = _cx - mx;
-                    var dy = _cy - my;
-                    var len = Math.Max(1,
-                        Math.Sqrt(dx * dx + dy * dy));
-                    desiredX = ClampX(mx +
-                        dx / len * size * 0.72);
-                    desiredY = ClampY(my +
-                        dy / len * size * 0.72);
-                    speed = Math.Max(speed, 135);
-                    var tap = (int)(p * 3);
-                    if (tap != _catPokeTap && p > 0.15)
-                    {
-                        _catPokeTap = tap;
-                        SpawnImpactSparkle(mx, my);
-                    }
-                    break;
-                case "cat-curious":
-                    // approach, inspect from a distance,
-                    // retreat home at the end
-                    var cdx = _cx - mx;
-                    var cdy = _cy - my;
-                    var clen = Math.Max(1, Math.Sqrt(
-                        cdx * cdx + cdy * cdy));
-                    if (p < 0.75)
-                    {
-                        desiredX = ClampX(mx +
-                            cdx / clen * size * 1.05);
-                        desiredY = ClampY(my +
-                            cdy / clen * size * 1.05);
-                    }
-                    else
-                    {
-                        desiredX = _homeX;
-                        desiredY = _homeY;
-                    }
-                    speed = Math.Max(speed, 110);
-                    break;
-                case "cat-zoomies":
-                    if (now >= _zoomUntil)
-                    {
-                        _zoomUntil = now +
-                            TimeSpan.FromMilliseconds(
-                                450);
-                        _zoomX = ClampX(_cx +
-                            (_rng.NextDouble() - 0.5) *
-                                800);
-                        _zoomY = ClampY(_cy +
-                            (_rng.NextDouble() - 0.5) *
-                                500);
-                    }
-                    desiredX = _zoomX;
-                    desiredY = _zoomY;
-                    speed = Math.Max(speed, 230);
-                    break;
-                case "cat-knock":
-                    desiredX = ClampX(_toy.X);
-                    desiredY = ClampY(_toy.Y -
-                        size * 0.2);
-                    speed = Math.Max(speed, 140);
-                    break;
-                default:
-                    // knead/loaf/stretch/flick/stare/
-                    // curl: sit where he is
-                    desiredX = _cx;
-                    desiredY = _cy;
-                    speed *= 0.3;
-                    break;
+                // dart targets re-roll on a short
+                // clock; component geometry is the
+                // dash itself
+                _zoomUntil = now +
+                    TimeSpan.FromMilliseconds(450);
+                _zoomX = ClampX(_cx +
+                    (_rng.NextDouble() - 0.5) * 800);
+                _zoomY = ClampY(_cy +
+                    (_rng.NextDouble() - 0.5) * 500);
+            }
+            var r = PetMovement.Evaluate(
+                inst.Behavior.Movement, p,
+                new PetMovement.Context
+                {
+                    PetX = _cx, PetY = _cy,
+                    CursorX = mx, CursorY = my,
+                    ToyX = _toy.X, ToyY = _toy.Y,
+                    HomeX = _homeX, HomeY = _homeY,
+                    DartX = _zoomX, DartY = _zoomY,
+                    Size = size,
+                });
+            desiredX = ClampX(r.X);
+            desiredY = ClampY(r.Y);
+            speed = Math.Max(speed, r.MinSpeed);
+            if (inst.Behavior.Kind == "cat-poke")
+            {
+                var tap = (int)(p * 3);
+                if (tap != _catPokeTap && p > 0.15)
+                {
+                    _catPokeTap = tap;
+                    SpawnImpactSparkle(mx, my);
+                }
             }
             return true;
         }
@@ -1496,6 +1488,18 @@ namespace CasuDeck.LaPet
                 _ = FetchBatteryAsync(force: false);
             RecoverToyIfLost();
             DebugStateTick(now);
+            // auto form: occasional sampled cat
+            // stretches (oz dec 19 forms; chance/
+            // duration tacitus inference) so cat
+            // acts get form-matching sampling boosts
+            // and he just is a cat sometimes
+            if (_settings.FormPreference == "auto" &&
+                now >= _catFormUntil &&
+                _formBlend < 0.5 &&
+                _rng.NextDouble() < 0.02)
+                _catFormUntil = now +
+                    TimeSpan.FromSeconds(20 +
+                        _rng.NextDouble() * 25);
             AudioVizTick(now);
 
             if (!_settings.IdleActs ||

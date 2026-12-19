@@ -625,6 +625,10 @@
 ; audio_reactive=true  ; bob/churn/sparkle + visualizer
 ;                       ; forms follow la.playa playback
 ; audio_intensity=100  ; 0..200, default tacitus inference
+; form_preference=auto ; auto|cat|cloud body form (oz dec 19;
+;                       ; cat acts morph to cat form so they
+;                       ; read; default tacitus inference)
+; form_linger_secs=25  ; cat form hold after a cat act (auto)
 ; battery=true         ; behaviour follows cads state
 ; battery_url=https://api.casuconsulto.click/cads/latest.json
 ; battery_poll_mins=5

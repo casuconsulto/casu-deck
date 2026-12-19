@@ -894,6 +894,88 @@ converge on.
   `CommandRegistry.FuzzyScore`, window and palette
   sub-mode are thin surfaces over it.
 
+## forms + movement components (oz dec 19 16:35 cst)
+
+"aren't barrel roll and spin the same things? ...
+maybe having movement, either absolute or relative,
+being as component parts of behaviors might make
+them more expressive. the cat ones don't really
+read as what they are. cat kneading doesn't have
+anything to indicate it is kneading. the loaf is
+just shrinking. maybe we can add the notion of
+giving the pet a more catlike body. or maybe it can
+have different forms it can take, and different
+forms prefer different types of animations. some
+animations can be universal, etc. but cat-ish form
+would be the first one so the cat behaviors can
+visibly register"
+
+- barrel/spin verdict: yes, they were the same
+  motion -- barrel-roll was registered kind "spin"
+  (in-place full turn). now differentiated, neither
+  retired (editor weights are per-id and stay
+  meaningful): spin = in-place rotation, stay
+  movement; barrel-roll = own kind, rotation +
+  lateral travel arc (arc-relative movement),
+  landing back at the anchor.
+- forms: a form is a glyph density silhouette on
+  the 28x28 field; eye holes persist across forms
+  (they ride the cat head). cloud = universal base.
+  cat = first body form: body mass low, head,
+  triangle ears, tail rising off the right hip,
+  front paws (core PetForms.CatDensity, smooth SDF
+  union). viz-*/keyboard are transform forms in the
+  same affinity slot with their own field
+  generators. morph = ~0.8s density blend
+  cloud<->cat, no pop.
+- form affinity: every registry act declares
+  form any|cat|viz. cat acts prefer cat form:
+  sampling weight x1.6 in cat form, x0.7 in cloud
+  (still sampled -- starting a cat act morphs him
+  into cat form first, so readability never depends
+  on luck); universal acts weight-neutral. preview
+  dispatch rows show form + movement, searchable.
+- form state: [pet] form_preference auto|cat|cloud
+  (default auto, tacitus inference; options row) +
+  form_linger_secs (default 25, inference). auto =
+  cat form for cat acts + linger, plus occasional
+  sampled cat stretches (chance/duration inference);
+  cat = mostly cat body; cloud = mostly cloud, cat
+  acts still morph briefly (linger 0) so they read.
+- movement components: acts declare movement in
+  the registry instead of bespoke shell motion;
+  core PetMovement.Evaluate owns geometry, shell
+  feeds live points + work-area clamp + spring.
+  ids: stay, arc-cursor (rub), pounce-cursor
+  (poke: stalk + lunge on tap beats),
+  approach-retreat-cursor (curious),
+  approach-cursor (zoom-chase), approach-toy
+  (knock/carry), approach-home, dart (zoomies/
+  comet; shell re-rolls dart targets), arc-relative
+  (barrel-roll/orbit-loop transform travel, anchor
+  stays). absolute = world target point, relative =
+  geometry around pet/cursor.
+- cat readability poses (density, never colour):
+  knead = alternating paw blobs lifting/pressing +
+  body squash per press; loaf = paws tucked away,
+  wide flat body, tail wrapped across the front,
+  ears softened, slow blink (no longer just
+  shrinking); stretch = elongated body, head reach,
+  one paw extended; rub = arched back + head-side
+  press; curious = ears forward/up + head tilt;
+  tail-flick = tail tip oscillation; zoomies =
+  sprint stretch, ears back, speed-line streaks;
+  stare = ears up, stillness; poke/knock = raised
+  paw batting/swinging; sleep-curl = curled ring
+  silhouette, tail over the nose line. poses are
+  pure functions (PetForms.PoseFor) with silhouette
+  fixtures in tests.
+- web parity: shared ids -- forms cloud/cat,
+  act form affinity any|cat|viz, movement component
+  ids above, settings formPreference/formLingerSecs.
+  dashboard relay separately by parent; web cat
+  acts + forms converge on these names.
+
 ## open questions
 
 - settings sync endpoint: build it, or per-surface

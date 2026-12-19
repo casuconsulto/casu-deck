@@ -244,10 +244,26 @@ namespace CasuDeck.LaPet
                 (loaf != null &&
                     loaf.Progress(nowMs) * 3 % 1 <
                         0.22);
-            var eyeL = (-0.085 + gazeX * 0.03,
-                -0.04 + gazeY * 0.03);
-            var eyeR = (0.075 + gazeX * 0.03,
-                -0.04 + gazeY * 0.03);
+            // forms (oz dec 19 16:35 cst): cat
+            // silhouette blends over the cloud
+            // density; pose from the last cat act;
+            // eye holes ride the cat head
+            var formBlend = Pet.FormBlend;
+            var catInst = acts.LastOrDefault(a =>
+                a.Behavior.Form == PetForms.Cat);
+            var catPose = catInst != null
+                ? PetForms.PoseFor(
+                    catInst.Behavior.Kind,
+                    catInst.Progress(nowMs))
+                : new PetForms.CatPose();
+            var eyeL = (-0.085 + gazeX * 0.03 +
+                formBlend * (catPose.HeadX - 0.005),
+                -0.04 + gazeY * 0.03 +
+                formBlend * (-0.11 + catPose.HeadY));
+            var eyeR = (0.075 + gazeX * 0.03 +
+                formBlend * (catPose.HeadX - 0.005),
+                -0.04 + gazeY * 0.03 +
+                formBlend * (-0.11 + catPose.HeadY));
             // last shape/glyph act in the stack wins
             // the morph; transforms still compose
             var shapeInst = acts.LastOrDefault(a =>
@@ -313,6 +329,15 @@ namespace CasuDeck.LaPet
                         density = PetMath.Clamp01(
                             (edge + wobble - dist) /
                             0.18);
+                        if (formBlend > 0)
+                        {
+                            var cat = PetForms
+                                .CatDensity(nx, ny,
+                                    catPose);
+                            density = density *
+                                (1 - formBlend) +
+                                cat * formBlend;
+                        }
                     }
                     // viz forms past morph midpoint
                     // render deterministically: hash
