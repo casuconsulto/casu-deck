@@ -113,9 +113,69 @@
        modules_dir drop shadows this bundled fallback;
        last-good stashes beside it at runtime. -->
   <PropertyGroup>
-    <LaPetVersion>1.0.0</LaPetVersion>
+    <!-- la.pet artifact version, computed identically
+         to modules/la.pet/CasuDeck.LaPet.csproj (oz
+         ruling dec 19 2026: pet is not on the deck
+         build); dev fallback matches the module's -->
+    <LaPetVersion>1.0.0+pet.dev</LaPetVersion>
     <LaPetDll>$(MSBuildProjectDirectory)\..\modules\la.pet\bin\$(Configuration)\CasuDeck.LaPet.dll</LaPetDll>
   </PropertyGroup>
+  <!-- shell artifact version (oz ruling dec 19 2026:
+       each artifact its own build history): semver
+       base + shell.<commit count over wpf/>.<sha7>,
+       stamped as assembly metadata. the deck build
+       number stays the release-train/update identity
+       in informational version; it is not the shell
+       artifact version and never a module version. -->
+  <PropertyGroup>
+    <ShellArtifactVersion>0.1.0+shell.dev</ShellArtifactVersion>
+  </PropertyGroup>
+  <Target Name="ComputeShellArtifactVersion"
+          BeforeTargets="GenerateAssemblyInfo">
+    <Exec Command="git rev-list --count HEAD -- wpf"
+          WorkingDirectory="$(MSBuildProjectDirectory)/.."
+          ConsoleToMSBuild="true" ContinueOnError="true"
+          IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput"
+              PropertyName="ShellCommitCount" />
+    </Exec>
+    <Exec Command="git rev-parse --short=7 HEAD"
+          WorkingDirectory="$(MSBuildProjectDirectory)/.."
+          ConsoleToMSBuild="true" ContinueOnError="true"
+          IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput"
+              PropertyName="ShellSha7" />
+    </Exec>
+    <PropertyGroup Condition="'$(ShellCommitCount)' != '' and '$(ShellSha7)' != ''">
+      <ShellArtifactVersion>0.1.0+shell.$(ShellCommitCount.Trim()).$(ShellSha7.Trim())</ShellArtifactVersion>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>artifact_version</_Parameter1>
+        <_Parameter2>$(ShellArtifactVersion)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+  <Target Name="ComputeLaPetBundleVersion"
+          BeforeTargets="BundleLaPetModule;BundleLaPetModulePublish">
+    <Exec Command="git rev-list --count HEAD -- modules/la.pet wpf/Pet wpf/MainWindow.Pet.cs"
+          WorkingDirectory="$(MSBuildProjectDirectory)/.."
+          ConsoleToMSBuild="true" ContinueOnError="true"
+          IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput"
+              PropertyName="LaPetCommitCount" />
+    </Exec>
+    <Exec Command="git rev-parse --short=7 HEAD"
+          WorkingDirectory="$(MSBuildProjectDirectory)/.."
+          ConsoleToMSBuild="true" ContinueOnError="true"
+          IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput"
+              PropertyName="LaPetSha7" />
+    </Exec>
+    <PropertyGroup Condition="'$(LaPetCommitCount)' != '' and '$(LaPetSha7)' != ''">
+      <LaPetVersion>1.0.0+pet.$(LaPetCommitCount.Trim()).$(LaPetSha7.Trim())</LaPetVersion>
+    </PropertyGroup>
+  </Target>
   <Target Name="BundleLaPetModule" AfterTargets="Build"
           Condition="Exists('$(LaPetDll)')">
     <GetFileHash Files="$(LaPetDll)" Algorithm="SHA256">

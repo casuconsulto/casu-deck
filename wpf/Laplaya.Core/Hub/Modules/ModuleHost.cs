@@ -322,10 +322,51 @@ namespace Laplaya.Core.Hub.Modules
                     if (name.StartsWith(".",
                             StringComparison.Ordinal))
                         continue;
-                    if (File.Exists(Path.Combine(dir,
-                            ModuleManifest.FileName)) &&
-                        ModuleManifest.IsValidId(name))
-                        ids.Add(name);
+                    // feed staging trees
+                    // (<id>.staged-<build>, docs/
+                    // module-feed.md) carry a module.json
+                    // whose id is the module, not the
+                    // staged dir name: they are pending
+                    // swaps, never candidates. scanning
+                    // one refused it by name and toasted
+                    // "failed to load" for a pet that
+                    // then loaded fine via the pending
+                    // marker (oz bug dec 19 2026).
+                    if (name.Contains(".staged-"))
+                        continue;
+                    var manifestPath = Path.Combine(dir,
+                        ModuleManifest.FileName);
+                    if (!File.Exists(manifestPath) ||
+                        !ModuleManifest.IsValidId(name))
+                        continue;
+                    // a dir whose manifest names a
+                    // different module is not that
+                    // module's home (transient/foreign
+                    // tree): skip with a log line, never
+                    // a failed-module toast. unparsable
+                    // manifests still discover, so the
+                    // load path names the real refusal.
+                    try
+                    {
+                        if (ModuleManifest.TryParse(
+                                File.ReadAllText(
+                                    manifestPath),
+                                dir, manifestPath,
+                                out var m, out _) &&
+                            m != null &&
+                            !string.Equals(m.Id, name,
+                                StringComparison
+                                    .OrdinalIgnoreCase))
+                        {
+                            _options.Log("module scan: " +
+                                "skipping " + name +
+                                " (manifest id '" + m.Id +
+                                "' != directory)");
+                            continue;
+                        }
+                    }
+                    catch { /* load path names it */ }
+                    ids.Add(name);
                 }
             }
             Scan(_options.ModulesDir);

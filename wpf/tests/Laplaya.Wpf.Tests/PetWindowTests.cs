@@ -70,6 +70,18 @@ namespace Laplaya.Wpf.Tests
         }
 
         [Fact]
+        public void PetVersionIsItsOwnArtifactHistory()
+        {
+            // oz ruling dec 19 2026: la.pet is not on the
+            // deck build. version = semver base +
+            // pet.<commit count>.<sha7> (or pet.dev
+            // unstamped), never a deck build number.
+            var version = new PetModule().Version;
+            Assert.StartsWith("1.0.0+pet.", version);
+            Assert.DoesNotContain("+build.", version);
+        }
+
+        [Fact]
         public void OverlayDefaults()
         {
             WpfTestHost.Run(() =>

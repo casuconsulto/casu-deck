@@ -281,6 +281,36 @@ consumed at startup.
   leave the palette when it is down; declared command
   ids stay reserved + bindable so keybinds/bar buttons
   keep meaning and dispatch names the dead module.
+- **per-artifact versioning** (oz ruling dec 19 2026
+  15:27 cst: "la.pet is totally not on build 272; each
+  artifact should have its own build history"): every
+  artifact version is `<semver base>+<artifact>.<commit
+  count over the artifact's paths>.<sha7>` -- la.pet
+  `1.0.0+pet.<n>.<sha7>` (paths `modules/la.pet`,
+  `wpf/Pet`, `wpf/MainWindow.Pet.cs` pre-extraction
+  homes; at the tier 2 landing commit that was
+  `1.0.0+pet.5.361664a`), shell
+  `0.1.0+shell.<wpf count>.<sha7>`, daemon
+  `0.1.0+daemon.<go count>.<sha7>`. counts computed at
+  build (csproj git exec / ci ldflags; checkout
+  fetch-depth 0), unstamped builds read `<artifact>.dev`,
+  never a deck number. module manifest + options +
+  diagnostics `shell.modules` carry the module's own
+  version; generation (host swap count) is shown
+  separately and is not a version. feed component
+  `version` is per-artifact (module = its module.json
+  version); component/top-level `build` remains the
+  deck release train that published them, and the
+  shell informational version keeps `build.<n>` for
+  update identity. diagnostics also carry
+  `shell.artifact_version` + `daemon.artifact_version`.
+- **staged trees are not candidates** (oz bug dec 19
+  2026): `modules/la.pet.staged-272` was scanned as a
+  module, refused by directory name, and toasted
+  failed-to-load while the pending swap then loaded
+  the pet fine. discovery now skips `*.staged-*` trees
+  and any dir whose manifest names a different module
+  (log line, no failed state/toast); test-pinned.
 - **tests**: fixture module
   (`wpf/tests/fixtures/TestModule`) driven through the
   real host -- load/activate/dispatch, snapshot handoff

@@ -26,7 +26,30 @@ tmp=$(mktemp -d "$DIR/.tmp.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
 curl -fsSL --max-time 60 "$GH/version.json?t=$(date +%s)" -o "$tmp/gh-version.json" || exit 0
 build=$(python3 -c "import json;print(json.load(open('$tmp/gh-version.json'))['build'])" 2>/dev/null) || exit 0
 [ -n "$build" ] || exit 0
-if [ -f "$DIR/casu-deck-$build.zip" ] && [ -f "$DIR/version.json" ]; then exit 0; fi
+# early exit only when the whole zip AND every component
+# mirror artifact for this build are present: a run that
+# synced the zip but failed a component (module artifact
+# 404s, dec 19 2026) must retry the components next
+# minute, not declare the build done forever.
+if [ -f "$DIR/casu-deck-$build.zip" ] && [ -f "$DIR/version.json" ]; then
+  if python3 - "$DIR" <<'PYEOF'
+import json, os, sys
+d = sys.argv[1]
+try:
+    v = json.load(open(f"{d}/version.json"))
+except Exception:
+    sys.exit(1)
+for c in v.get("components", []):
+    urls = c.get("artifact_urls") or []
+    if not urls:
+        continue
+    name = urls[0].rstrip("/").rsplit("/", 1)[-1]
+    if not os.path.isfile(os.path.join(d, name)):
+        sys.exit(1)
+PYEOF
+  then exit 0; fi
+  echo "sync: build $build zip present, component artifacts missing; backfilling"
+fi
 curl -fsSL --max-time 600 "$GH/casu-deck.zip" -o "$tmp/casu-deck-$build.zip" || { echo "sync: zip download failed build $build"; exit 1; }
 # component artifacts: name -> build-specific mirror name.
 # mirror name derives from the manifest's first artifact

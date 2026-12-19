@@ -107,8 +107,14 @@ contract rules:
   manifest incomplete and the client falls back to the
   v1 whole-zip path rather than trusting a partial
   manifest; a refused module skips only that module.
-- component `version`/`build` track the edge build that
-  published them. build identity on device stays the
+- component `build` tracks the edge build (deck
+  release train) that published it; component `version`
+  is the artifact's OWN history (oz ruling dec 19 2026):
+  daemon `0.1.0+daemon.<go commit count>.<sha7>`, shell
+  `0.1.0+shell.<wpf count>.<sha7>`, module = its
+  module.json version (la.pet `1.0.0+pet.<count>.<sha7>`).
+  the global deck build is never presented as a
+  module's version. build identity on device stays the
   shell's embedded build; hash-current is the truth for
   "already updated" (a docs-only build newer than the
   shell resolves to nothing-to-do by hash).
@@ -275,6 +281,14 @@ same as a not-yet-synced whole zip. the sync script
 rewrites only `zip_url`/`zip_urls` in the mirrored
 `version.json`; component entries pass through
 verbatim because ci already writes mirror-first urls.
+dec 19 2026: module artifact mirror urls 404'd x4
+before github fallback verified -- the box's deployed
+sync copy predates components (repo script handles
+them; box redeploy owed). repo script also fixed to
+backfill: early exit now requires every component
+mirror artifact present, so a zip-synced/
+component-failed build retries components next run
+instead of declaring itself done.
 
 ## fallbacks, honestly
 

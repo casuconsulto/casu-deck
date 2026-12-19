@@ -1857,6 +1857,8 @@ namespace LaplayaWpf
                 {
                     Version = UpdateService.CurrentVersion,
                     Build = UpdateService.CurrentBuild,
+                    ArtifactVersion =
+                        UpdateService.ArtifactVersion,
                     Pid = Environment.ProcessId,
                     StartedAt = _shellStartedAt,
                     UpdatedAt = DateTimeOffset.Now,

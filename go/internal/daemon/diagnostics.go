@@ -149,6 +149,10 @@ func (rt *runtime) refuseDiagnostics(c Cmd, reason string) map[string]any {
 type shellStateFile struct {
 	Version           string   `json:"version"`
 	Build             int      `json:"build"`
+	// ArtifactVersion: shell artifact's own history
+	// (0.1.0+shell.<wpf commit count>.<sha7>, oz ruling
+	// dec 19 2026); Version/Build stay the deck train.
+	ArtifactVersion   string   `json:"artifact_version"`
 	PID               int      `json:"pid"`
 	StartedAt         string   `json:"started_at"`
 	UpdatedAt         string   `json:"updated_at"`
@@ -208,7 +212,8 @@ func (rt *runtime) readShellState(now time.Time) (
 	shell map[string]any, wpfLogPath, updateLogPath string) {
 	shell = map[string]any{
 		"present": false, "stale": false, "age_secs": nil,
-		"version": "", "build": 0, "pid": 0, "started_at": "",
+		"version": "", "build": 0, "artifact_version": "",
+		"pid": 0, "started_at": "",
 		"updated_at":         "",
 		"hotkeys_registered": 0, "hotkeys_total": 0,
 		"hotkey_failures": []string{},
@@ -237,6 +242,7 @@ func (rt *runtime) readShellState(now time.Time) (
 	shell["present"] = true
 	shell["version"] = sf.Version
 	shell["build"] = sf.Build
+	shell["artifact_version"] = sf.ArtifactVersion
 	shell["pid"] = sf.PID
 	shell["started_at"] = sf.StartedAt
 	shell["updated_at"] = sf.UpdatedAt
@@ -461,6 +467,10 @@ func (rt *runtime) buildDiagnostics(args diagnosticsArgs) map[string]any {
 		})
 	}
 	daemon := map[string]any{
+		// daemon artifact's own history (oz ruling dec
+		// 19 2026): 0.1.0+daemon.<go commit count>.<sha7>,
+		// stamped by ci ldflags; dev fallback unstamped.
+		"artifact_version": ArtifactVersion,
 		"pid": os.Getpid(), "boot_id": st.bootID,
 		"boot_reason": st.bootReason,
 		"started_at":  started.UTC().Format("2006-01-02T15:04:05.000Z"),

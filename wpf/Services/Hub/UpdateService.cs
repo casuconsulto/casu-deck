@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -112,6 +113,18 @@ namespace LaplayaWpf.Services
 
         public static int CurrentBuild =>
             UpdateMath.ParseBuild(CurrentVersion);
+
+        // shell artifact's own version (oz ruling dec
+        // 19 2026): 0.1.0+shell.<wpf commit count>.<sha7>
+        // stamped at build; CurrentVersion/CurrentBuild
+        // remain the deck release train for updates.
+        public static string ArtifactVersion =>
+            typeof(UpdateService).Assembly
+                .GetCustomAttributes<
+                    AssemblyMetadataAttribute>()
+                .FirstOrDefault(a =>
+                    a.Key == "artifact_version")?.Value
+                ?? "0.1.0+shell.dev";
 
         // where ApplyUpdateMain logs (target = exe dir); the
         // shell state file hands this to the daemon so

@@ -27,6 +27,11 @@ namespace Laplaya.Core
 
         public string Version { get; set; } = "";
         public int Build { get; set; }
+        // shell artifact's own version (per-artifact
+        // history, oz ruling dec 19 2026):
+        // 0.1.0+shell.<wpf commit count>.<sha7>. Version/
+        // Build above stay the deck release train.
+        public string ArtifactVersion { get; set; } = "";
         public int Pid { get; set; }
         public DateTimeOffset StartedAt { get; set; }
         public DateTimeOffset UpdatedAt { get; set; }
@@ -116,6 +121,7 @@ namespace Laplaya.Core
             {
                 ["version"] = Version,
                 ["build"] = Build,
+                ["artifact_version"] = ArtifactVersion,
                 ["pid"] = Pid,
                 ["started_at"] = Stamp(StartedAt),
                 ["updated_at"] = Stamp(UpdatedAt),
@@ -171,6 +177,8 @@ namespace Laplaya.Core
                 {
                     Version = S("version"),
                     Build = I("build"),
+                    ArtifactVersion =
+                        S("artifact_version"),
                     Pid = I("pid"),
                     StartedAt = T("started_at"),
                     UpdatedAt = T("updated_at"),

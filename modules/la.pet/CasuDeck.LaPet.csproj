@@ -22,11 +22,19 @@
     <AssemblyName>CasuDeck.LaPet</AssemblyName>
     <RootNamespace>CasuDeck.LaPet</RootNamespace>
     <Version>1.0.0</Version>
-    <!-- module identity version: must match
-         PetModule.Version; feed ci stamps -p:Version
-         with the deck version, so the manifest uses
-         this property, never $(Version) -->
+    <!-- la.pet artifact version (oz ruling dec 19
+         2026: la.pet is not on the deck build): semver
+         base here; full identity computed below as
+         base+pet.<commit count over pet paths>.<sha7>
+         and stamped into informational version +
+         module.json from the same computation.
+         PetModule.Version reads the stamp; host
+         refuses manifest/module drift. -->
     <LaPetModuleVersion>1.0.0</LaPetModuleVersion>
+    <LaPetVersionFull>$(LaPetModuleVersion)+pet.dev</LaPetVersionFull>
+    <!-- exact informational version, no sdk source
+         revision suffix appended -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <!-- the module dll is copied out of this project's
          output by the shell publish target; deps/runtime
@@ -47,6 +55,33 @@
     <ProjectReference Include="..\..\wpf\CasuDeck.Contracts\CasuDeck.Contracts.csproj" Private="false" />
     <ProjectReference Include="..\..\wpf\Laplaya.Core\Laplaya.Core.csproj" Private="false" />
   </ItemGroup>
+  <!-- compute la.pet's own build count from its commit
+       history (pet paths incl. pre-extraction homes).
+       git absent/shallow: dev fallback stands, honestly
+       named, never a deck build number. -->
+  <Target Name="ComputeLaPetVersion"
+          BeforeTargets="GenerateAssemblyInfo;Publish">
+    <Exec Command="git rev-list --count HEAD -- modules/la.pet wpf/Pet wpf/MainWindow.Pet.cs"
+          WorkingDirectory="$(MSBuildProjectDirectory)/../.."
+          ConsoleToMSBuild="true" ContinueOnError="true"
+          IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput"
+              PropertyName="LaPetCommitCount" />
+    </Exec>
+    <Exec Command="git rev-parse --short=7 HEAD"
+          WorkingDirectory="$(MSBuildProjectDirectory)/../.."
+          ConsoleToMSBuild="true" ContinueOnError="true"
+          IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput"
+              PropertyName="LaPetSha7" />
+    </Exec>
+    <PropertyGroup Condition="'$(LaPetCommitCount)' != '' and '$(LaPetSha7)' != ''">
+      <LaPetVersionFull>$(LaPetModuleVersion)+pet.$(LaPetCommitCount.Trim()).$(LaPetSha7.Trim())</LaPetVersionFull>
+    </PropertyGroup>
+    <PropertyGroup>
+      <InformationalVersion>$(LaPetVersionFull)</InformationalVersion>
+    </PropertyGroup>
+  </Target>
   <!-- module.json beside the published dll: the host
        manifest (docs/hot-swap.md tier 2 built slice).
        generated, never checked in, so sha256 cannot
@@ -63,7 +98,7 @@
     </GetFileHash>
     <WriteLinesToFile
         File="$(PublishDir)module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetModuleVersion)&quot;,&quot;contract_version&quot;:1,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaPetDllSha256)').ToLowerInvariant())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetVersionFull)&quot;,&quot;contract_version&quot;:1,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaPetDllSha256)').ToLowerInvariant())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

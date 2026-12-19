@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Linq;
 using System.Text.Json.Nodes;
 using CasuDeck.Contracts;
@@ -22,9 +23,24 @@ namespace CasuDeck.LaPet
     public sealed class PetModule : ICasuModule
     {
         public string Id => "la.pet";
-        // must match CasuDeck.LaPet.csproj Version and
-        // the generated module.json (host refuses drift)
-        public string Version => "1.0.0";
+        // la.pet's OWN artifact version (oz ruling dec
+        // 19 2026: la.pet is not on the deck build):
+        // <semver base>+pet.<commit count over pet
+        // paths>.<sha7>, stamped into the assembly
+        // informational version by the csproj and into
+        // module.json by the same computation; host
+        // refuses drift between them. generation (host
+        // swap count) is a different number, shown
+        // separately. dev fallback when unstamped.
+        public string Version { get; } =
+            typeof(PetModule).Assembly
+                .GetCustomAttribute<
+                    AssemblyInformationalVersionAttribute>()
+                ?.InformationalVersion
+                is { Length: > 0 } v &&
+            v.Contains("+pet.")
+                ? v
+                : "1.0.0+pet.dev";
         public int ContractVersion =>
             CasuDeck.Contracts.ContractVersion.Current;
 

@@ -25,7 +25,12 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
+      # fetch-depth 0: per-artifact versions count
+      # commits over each artifact's paths (oz ruling
+      # dec 19 2026); a shallow checkout counts 1.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
@@ -89,9 +94,13 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $sha7 = $env:GITHUB_SHA.Substring(0, 7)
+          $daemonCount = (git rev-list --count HEAD -- go).Trim()
+          $daemonVer = "0.1.0+daemon.$daemonCount.$sha7"
+          Write-Host "daemon artifact version: $daemonVer"
           Push-Location go
           $env:CGO_ENABLED = "0"; $env:GOOS = "windows"; $env:GOARCH = "amd64"
-          go build -trimpath -ldflags "-s -w" -o ../dist-wpf/laplaya.exe .
+          go build -trimpath -ldflags "-s -w -X laplaya/internal/daemon.ArtifactVersion=$daemonVer" -o ../dist-wpf/laplaya.exe .
           $goExit = $LASTEXITCODE
           Pop-Location
           if ($goExit -ne 0) { exit $goExit }
@@ -116,8 +125,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $sha7 = $env:GITHUB_SHA.Substring(0, 7)
-          $infoVer = "0.1.0+build.$env:GITHUB_RUN_NUMBER.$sha7"
+          # per-artifact versioning (oz ruling dec 19
+          # 2026): modules stamp their OWN version from
+          # their commit history in their csproj; ci must
+          # not overwrite it with the deck build.
           $projects = @()
           if (Test-Path modules) {
             $projects = @(Get-ChildItem modules -Directory |
@@ -140,7 +151,6 @@ jobs:
             dotnet publish $m.Project -c Release -r win-x64 `
               --self-contained false `
               -p:DebugType=none -p:DebugSymbols=false `
-              -p:Version=0.1.0 -p:InformationalVersion=$infoVer `
               -o "dist-modules/$($m.Id)"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             Remove-Item "dist-modules/$($m.Id)/*.xml", "dist-modules/$($m.Id)/*.pdb" -ErrorAction SilentlyContinue
@@ -186,6 +196,7 @@ jobs:
           $petHash = (Get-FileHash dist-wpf/modules/la.pet/CasuDeck.LaPet.dll -Algorithm SHA256).Hash.ToLower()
           if ($petManifest.sha256 -ne $petHash) { throw "la.pet manifest sha256 $($petManifest.sha256) != dll $petHash" }
           if ($petManifest.id -ne 'la.pet') { throw "la.pet manifest id wrong: $($petManifest.id)" }
+          if ($petManifest.version -notmatch '^1\.0\.0\+pet\.\d+\.[0-9a-f]{7}$') { throw "la.pet version not its own artifact history: $($petManifest.version)" }
           Write-Host "packaging ok: modules/la.pet v$($petManifest.version) sha256 verified"
           $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
           if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
@@ -216,12 +227,21 @@ jobs:
               size = $file.Length
             }
           }
-          function Component($id, $kind, $asset, $mirrorName, $files) {
+          # per-artifact versions (oz ruling dec 19
+          # 2026): component version is the artifact's
+          # own history; build stays the deck release
+          # train that published it.
+          $daemonCount = (git rev-list --count HEAD -- go).Trim()
+          $shellCount = (git rev-list --count HEAD -- wpf).Trim()
+          $daemonVer = "0.1.0+daemon.$daemonCount.$sha7"
+          $shellVer = "0.1.0+shell.$shellCount.$sha7"
+          Write-Host "artifact versions: daemon $daemonVer shell $shellVer deck $ver"
+          function Component($id, $kind, $asset, $mirrorName, $files, $compVer) {
             Compress-Archive -Path $files.Src -DestinationPath $asset -Force
             [ordered]@{
               id = $id
               kind = $kind
-              version = $ver
+              version = $compVer
               build = $build
               artifact_name = $asset
               artifact_urls = @("$mirror/$mirrorName", "$ghBase/$asset")
@@ -237,11 +257,11 @@ jobs:
             (Component 'daemon' 'daemon' 'casu-deck-daemon.zip' "casu-deck-daemon-$build.zip" @{
               Src = $daemonFiles.FullName
               Entries = @($daemonFiles | ForEach-Object { FileEntry $distRoot $_ '' })
-            }),
+            } $daemonVer),
             (Component 'shell' 'shell' 'casu-deck-shell.zip' "casu-deck-shell-$build.zip" @{
               Src = $shellFiles.FullName
               Entries = @($shellFiles | ForEach-Object { FileEntry $distRoot $_ '' })
-            })
+            } $shellVer)
           )
           $moduleAssets = @()
           if (Test-Path dist-modules) {
@@ -250,10 +270,19 @@ jobs:
               $asset = "casu-deck-module-$id.zip"
               $files = @(Get-ChildItem -Recurse $dir.FullName -File)
               if ($files.Count -eq 0) { throw "module $id published no files" }
+              # module version = its own manifest version
+              # (e.g. la.pet 1.0.0+pet.<count>.<sha7>),
+              # never the deck build
+              $modVer = $ver
+              $modManifest = Join-Path $dir.FullName 'module.json'
+              if (Test-Path $modManifest) {
+                $modVer = (Get-Content $modManifest -Raw | ConvertFrom-Json).version
+              }
               $components += (Component "module:$id" 'module' $asset "casu-deck-module-$id-$build.zip" @{
                 Src = "$($dir.FullName)/*"
                 Entries = @($files | ForEach-Object { FileEntry $dir.FullName $_ "modules/$id/" })
-              })
+              } $modVer)
+              Write-Host "component module:$id version $modVer"
               $moduleAssets += $asset
               Write-Host "component module:$id -> $asset ($($files.Count) files)"
             }

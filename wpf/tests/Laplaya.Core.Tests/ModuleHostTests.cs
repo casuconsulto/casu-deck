@@ -444,6 +444,48 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void StagedFeedDirIsNotACandidate()
+        {
+            // oz bug dec 19 2026: modules/la.pet.staged-272
+            // (feed staging tree, manifest id la.pet) was
+            // scanned as a module candidate, refused by
+            // directory name, and toasted failed-to-load
+            // while the pending swap then loaded the pet
+            // fine. staged trees are pending swaps, never
+            // candidates; no failed state, no toast path.
+            Stage(_modulesDir, "1.0.0");
+            var staged = Path.Combine(_modulesDir,
+                "test.mod.staged-272");
+            Directory.CreateDirectory(staged);
+            foreach (var f in Directory.EnumerateFiles(
+                         Path.Combine(_modulesDir,
+                             "test.mod")))
+                File.Copy(f, Path.Combine(staged,
+                    Path.GetFileName(f)));
+            // foreign tree: manifest names another module
+            var foreign = Path.Combine(_modulesDir,
+                "other.mod");
+            Directory.CreateDirectory(foreign);
+            foreach (var f in Directory.EnumerateFiles(
+                         Path.Combine(_modulesDir,
+                             "test.mod")))
+                File.Copy(f, Path.Combine(foreign,
+                    Path.GetFileName(f)));
+
+            var host = NewHost();
+            Assert.Equal(new[] { "test.mod" },
+                host.DiscoverIds());
+            var results = host.LoadAll();
+            var only = Assert.Single(results);
+            Assert.True(only.Ok, only.Error);
+            Assert.DoesNotContain(host.States(),
+                st => st.State == "failed");
+            Assert.Contains("skipping other.mod", LogText);
+            Assert.Equal("pong v1.0.0 count 1", Ping(host));
+            host.DrainAll();
+        }
+
+        [Fact]
         public void ManifestValidation()
         {
             Assert.False(ModuleManifest.TryParse(
