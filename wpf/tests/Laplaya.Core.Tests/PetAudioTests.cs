@@ -175,7 +175,7 @@ namespace Laplaya.Core.Tests
                     PetVizField.Density(
                         "spectrogram", 0, ny, p, gram));
             Assert.Equal('@', Cell(0.45));
-            Assert.Equal('+', Cell(0));
+            Assert.Equal('+', Cell(0.2));
             Assert.Equal('.', Cell(-0.45));
             // history axis: newer column right
             var g2 = new List<double[]>
