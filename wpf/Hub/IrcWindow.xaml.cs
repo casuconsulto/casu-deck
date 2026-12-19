@@ -70,6 +70,11 @@ namespace LaplayaWpf.Windows
         private string _lastComposerText = "";
         private int _slashIndex;
         private bool _slashOpen;
+        // caret position the popup was last rendered
+        // for; a selection change at this same caret is
+        // the edit's own caret advance arriving after
+        // TextChanged, not a caret-only move
+        private int _slashCaret = -1;
         private string? _mentionNick;
         private readonly List<UIElement> _localRows =
             new List<UIElement>();
@@ -232,9 +237,19 @@ namespace LaplayaWpf.Windows
                 // caret movement alone never summons the
                 // popup (dsl-ide rule); it dismisses it.
                 // our own accept/placeholder moves are
-                // guarded by _applyingCompletion.
+                // guarded by _applyingCompletion. the
+                // caret must actually have moved from
+                // where the popup rendered: _lastComposerText
+                // is set by UpdateSlashPopup itself, so
+                // text-equality alone cannot tell a
+                // caret-only move from the typed char's
+                // own selection change landing after
+                // TextChanged -- that ordering closed the
+                // popup the instant it opened (oz dec 19
+                // 2026, vim insert lost / completion).
                 if (_applyingCompletion) return;
                 if (Composer.Text == _lastComposerText &&
+                    Composer.CaretIndex != _slashCaret &&
                     _slashOpen)
                 {
                     _slashOpen = false;
@@ -1947,6 +1962,8 @@ namespace LaplayaWpf.Windows
 
         private void RenderSlashPopup()
         {
+            if (_slashOpen || _sigVisible)
+                _slashCaret = Composer.CaretIndex;
             SlashItems.Children.Clear();
             // signature strip, active arg accent + bold,
             // left-aligned like the suggestions
@@ -2199,8 +2216,15 @@ namespace LaplayaWpf.Windows
             }
             // tab: bash completion (single completes,
             // multiple extend to lcp, zero nothing);
-            // never focus-traverses out of the composer
+            // never focus-traverses out of the composer.
+            // vim normal/visual keep tab (ctrl+i jump
+            // territory): completion is insert/replace
+            // + readline/plain only, so the popup never
+            // fights motions or / search.
             if (e.Key == Key.Tab &&
+                !(_editorMode == EditorMode.Vim &&
+                  _vim.Mode != VimMode.Insert &&
+                  _vim.Mode != VimMode.Replace) &&
                 (Keyboard.Modifiers == ModifierKeys.None ||
                  Keyboard.Modifiers == ModifierKeys.Shift))
             {

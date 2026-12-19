@@ -348,6 +348,34 @@ namespace LaplayaWpf.Windows
         {
             ApplyEditState(r.State);
             RenderComposerPrompt();
+            // completion parity (oz dec 19 2026: vim
+            // insert stripped the / auto completions):
+            // a vim-applied edit sets Text (TextChanged
+            // opens the popup at the pre-edit caret)
+            // then moves the caret, and that selection
+            // change dismissed it before it was ever
+            // seen -- entering insert over a /partial,
+            // replace-mode typing, and insert ctrl+w/u/h
+            // all lost completion that readline keeps.
+            // refresh once the caret has settled in
+            // insert/replace; close in normal/visual/
+            // command so / stays search and motions
+            // never fight the popup.
+            if (_vim.Mode == VimMode.Insert ||
+                _vim.Mode == VimMode.Replace)
+            {
+                // esc-dismissal is per insert session:
+                // re-entering insert over the same
+                // /partial offers completion again
+                _slashDismissedFor = null;
+                UpdateSlashPopup();
+            }
+            else if (_slashOpen || _sigVisible)
+            {
+                _slashOpen = false;
+                _sigVisible = false;
+                RenderSlashPopup();
+            }
             if (r.Message != "" &&
                 r.Action != VimAction.Shell &&
                 r.Action != VimAction.ShellInsert)

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Laplaya.Core.Hub;
 using LaplayaWpf.Services;
@@ -420,6 +421,156 @@ namespace Laplaya.Wpf.Tests
                         Press(Key.Escape);
                         Assert.Equal("-- NORMAL --",
                             modeText.Text);
+                    }
+                    finally { window.Hide(); }
+                }
+                finally
+                {
+                    Environment.SetEnvironmentVariable(
+                        "LAPLAYA_EDITOR_MODE", null);
+                }
+            });
+        }
+
+
+        // oz dec 19 2026 02:18 cst: "the vim input mode
+        // stripped the / auto completions, etc" -- the
+        // selection-changed dismiss could not tell a
+        // caret-only move from the edit's own caret
+        // advance landing after TextChanged (the text
+        // it compared against was set by the popup
+        // update itself), and vim-applied edits set
+        // Text then move the caret, so the popup closed
+        // the instant it opened. pin insert parity:
+        // popup survives its own selection change,
+        // caret-only move still dismisses, esc layers
+        // popup-then-normal, tab completes in insert
+        // and does not complete in normal, enter
+        // accepts instead of sending.
+        [Fact]
+        public void VimInsertSlashCompletionParity()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var dir = Directory.CreateDirectory(Path.Combine(
+                    Path.GetTempPath(),
+                    "laplaya-wpf-tests-" +
+                    Guid.NewGuid().ToString("N")));
+                Environment.SetEnvironmentVariable(
+                    "LAPLAYA_DIR", dir.FullName);
+                Environment.SetEnvironmentVariable(
+                    "LAPLAYA_EDITOR_MODE", "vim");
+                try
+                {
+                    var window = new IrcWindow(
+                        new AppServices());
+                    var composer = (TextBox)window
+                        .FindName("Composer");
+                    var modeText = (TextBlock)window
+                        .FindName("VimModeText");
+                    var flags = BindingFlags.NonPublic |
+                        BindingFlags.Instance;
+                    bool SlashOpen() => (bool)typeof(IrcWindow)
+                        .GetField("_slashOpen", flags)!
+                        .GetValue(window)!;
+                    void RefreshPopup() =>
+                        typeof(IrcWindow).GetMethod(
+                            "UpdateSlashPopup", flags)!
+                            .Invoke(window,
+                                new object[] { false });
+                    KeyEventArgs KeyDown(Key k)
+                    {
+                        var e = new KeyEventArgs(
+                            Keyboard.PrimaryDevice,
+                            PresentationSource
+                                .FromVisual(window),
+                            0, k)
+                        {
+                            RoutedEvent = UIElement
+                                .PreviewKeyDownEvent,
+                        };
+                        composer.RaiseEvent(e);
+                        return e;
+                    }
+                    window.Show();
+                    try
+                    {
+                        composer.Focus();
+                        Assert.Equal("-- INSERT --",
+                            modeText.Text);
+                        // typed /jo with caret settled at
+                        // the end, popup rendered for it
+                        composer.Text = "/jo";
+                        composer.CaretIndex = 3;
+                        RefreshPopup();
+                        Assert.True(SlashOpen(),
+                            "slash popup opens in vim insert");
+                        // the edit's own selection change
+                        // at the same caret must not
+                        // dismiss the popup it just opened
+                        composer.RaiseEvent(
+                            new RoutedEventArgs(
+                                TextBoxBase
+                                    .SelectionChangedEvent,
+                                composer));
+                        Assert.True(SlashOpen(),
+                            "own selection change keeps popup");
+                        // caret-only move still dismisses
+                        composer.CaretIndex = 2;
+                        Assert.False(SlashOpen(),
+                            "caret-only move dismisses");
+                        // back to the end + refresh (next
+                        // edit), esc dismisses popup first
+                        // and stays in insert; next esc
+                        // drops to normal
+                        composer.CaretIndex = 3;
+                        RefreshPopup();
+                        Assert.True(SlashOpen());
+                        Assert.True(
+                            KeyDown(Key.Escape).Handled);
+                        Assert.False(SlashOpen());
+                        Assert.Equal("-- INSERT --",
+                            modeText.Text);
+                        Assert.True(window.IsVisible);
+                        Assert.True(
+                            KeyDown(Key.Escape).Handled);
+                        Assert.Equal("-- NORMAL --",
+                            modeText.Text);
+                        // tab in normal must not complete
+                        // (motions/search keep their keys)
+                        var before = composer.Text;
+                        KeyDown(Key.Tab);
+                        Assert.Equal(before, composer.Text);
+                        // re-enter insert over the /partial:
+                        // completion offered again, tab
+                        // completes, enter accepts the
+                        // highlighted row instead of sending
+                        var comp = new TextComposition(
+                            InputManager.Current,
+                            composer, "a");
+                        composer.RaiseEvent(
+                            new TextCompositionEventArgs(
+                                Keyboard.PrimaryDevice, comp)
+                            {
+                                RoutedEvent = UIElement
+                                    .PreviewTextInputEvent,
+                            });
+                        Assert.Equal("-- INSERT --",
+                            modeText.Text);
+                        Assert.True(SlashOpen(),
+                            "entering insert re-offers completion");
+                        Assert.True(
+                            KeyDown(Key.Tab).Handled);
+                        Assert.Equal("/join <channel>",
+                            composer.Text);
+                        composer.Text = "/joi";
+                        composer.CaretIndex = 4;
+                        RefreshPopup();
+                        Assert.True(SlashOpen());
+                        Assert.True(
+                            KeyDown(Key.Enter).Handled);
+                        Assert.Equal("/join <channel>",
+                            composer.Text);
                     }
                     finally { window.Hide(); }
                 }
