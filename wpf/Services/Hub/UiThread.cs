@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Threading;
 
 namespace LaplayaWpf.Services
@@ -54,6 +56,47 @@ namespace LaplayaWpf.Services
                     ?? new InvalidOperationException(
                         "ui thread action failed");
             }
+        }
+
+        // passkey ceremony topmost drop/restore (oz dec 18
+        // 2026 13:00 cst: topmost deck windows bury the
+        // windows passkey picker). dec 19 2026: the drop
+        // enumerated Application.Current.Windows on the
+        // calling thread, but passkey login reaches the
+        // ceremony off the ui thread (ConfigureAwait(false)
+        // on the options fetch in PasskeyAuth.LoginAsync)
+        // -- "passkey login failed: the calling thread
+        // cannot access this object because a different
+        // thread owns it". collect + clear marshals onto
+        // the app dispatcher here so the ceremony is safe
+        // from any caller thread; restore re-pins exactly
+        // the dropped windows, still-loaded only.
+        public static async Task<List<Window>>
+            DropTopmostAsync()
+        {
+            var dropped = new List<Window>();
+            var app = Application.Current;
+            if (app == null) return dropped;
+            await RunAsync(app.Dispatcher, () =>
+            {
+                foreach (Window w in app.Windows)
+                    if (w.Topmost)
+                    {
+                        w.Topmost = false;
+                        dropped.Add(w);
+                    }
+            }).ConfigureAwait(false);
+            return dropped;
+        }
+
+        public static void RestoreTopmost(
+            IEnumerable<Window> dropped)
+        {
+            foreach (var w in dropped)
+                w.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (w.IsLoaded) w.Topmost = true;
+                }));
         }
     }
 }

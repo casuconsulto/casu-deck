@@ -4,7 +4,6 @@ using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
-using System.Windows;
 using Laplaya.Core.Hub;
 
 namespace LaplayaWpf.Services
@@ -221,22 +220,21 @@ namespace LaplayaWpf.Services
         // looked like a hang. drop Topmost on every deck
         // window for the ceremony, run the blocking
         // webauthn call off the ui thread, restore pins
-        // exactly after (even on failure/cancel).
+        // exactly after (even on failure/cancel). safe
+        // from any caller thread: passkey login arrives
+        // off-ui (ConfigureAwait(false) options fetch,
+        // dec 19 2026 thread-affinity failure) while
+        // proposal signing usually arrives on-ui -- the
+        // drop/restore marshal lives in UiThread so
+        // neither path touches windows cross-thread.
         public static async Task<AssertionResult>
             GetAssertionAsync(IntPtr hwnd, string rpId,
                 string clientDataJson,
                 IReadOnlyList<byte[]>? allowCredentialIds =
                     null)
         {
-            var dropped = new List<Window>();
-            var app = Application.Current;
-            if (app != null)
-                foreach (Window w in app.Windows)
-                    if (w.Topmost)
-                    {
-                        w.Topmost = false;
-                        dropped.Add(w);
-                    }
+            var dropped = await UiThread.DropTopmostAsync()
+                .ConfigureAwait(false);
             try
             {
                 return await Task.Run(() => GetAssertion(
@@ -245,11 +243,7 @@ namespace LaplayaWpf.Services
             }
             finally
             {
-                foreach (var w in dropped)
-                    w.Dispatcher.BeginInvoke(new Action(() =>
-                    {
-                        if (w.IsLoaded) w.Topmost = true;
-                    }));
+                UiThread.RestoreTopmost(dropped);
             }
         }
 
