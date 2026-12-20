@@ -954,6 +954,24 @@ converge on.
     45 (tacitus inference), editor weight
     still scales sampling. reduced motion:
     not sampled.
+  - ambient ear layer (oz dec 20 01:32 cst
+    "i wanted the cats ears to also be a thing
+    that animates in an ambient manner too, not
+    just one that is a behavior"): continuous
+    per-ear micro-movement in cat/quad forms,
+    always on under acts/gait/poses -- slow
+    independent swivel drift (incommensurate
+    periods, never metronome-synced), a brief
+    flick pulse alternating ears ~every 9s, and
+    a slight lean toward gaze/cursor direction.
+    act ear poses damp the ambient layer toward
+    zero as they strengthen, so the twitch
+    behaviour reads on top. config
+    `[pet] ambient_ears` default on,
+    `ambient_ear_intensity` 0-200 default 100
+    (tacitus inference; shared web names
+    `ambientEars`/`ambientEarIntensity`).
+    reduced motion or intensity 0: still.
   - `cat-bat-cursor` (idle, 2.4s, cd 100s,
     energy/sparkle; oz dec 19 20:19 cst): runs
     up, raises one paw, double-bats at the

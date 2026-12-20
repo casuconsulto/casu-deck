@@ -1103,6 +1103,19 @@ namespace Laplaya.Core.Hub
                 "for cat-ear-twitch still applies " +
                 "(default is tacitus inference)",
                 5, 600),
+            B("pet", "ambient_ears",
+                "ambient ear movement", "pet",
+                true, Live,
+                "ears drift/flick continuously in " +
+                "cat form, under behaviours; the " +
+                "cat-ear-twitch behaviour still " +
+                "reads stronger on top"),
+            I("pet", "ambient_ear_intensity",
+                "ambient ear intensity (%)", "pet",
+                "100", Live,
+                "how much the ambient ears move " +
+                "(default is tacitus inference)",
+                0, 200),
             B("pet", "cursor_wobble",
                 "cursor wobble (opt-in)", "pet",
                 false, Live,

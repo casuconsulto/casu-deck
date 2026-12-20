@@ -130,6 +130,13 @@ namespace Laplaya.Core.Pet
         // editor weight still scales sampling.
         // default tacitus inference.
         public double EarTwitchCooldownSecs = 45;
+        // ambient ears (oz dec 20 01:32 cst): ears
+        // animate continuously, not only as the
+        // cat-ear-twitch behaviour. defaults tacitus
+        // inference. shared web names ambientEars /
+        // ambientEarIntensity.
+        public bool AmbientEars = true;
+        public double AmbientEarIntensity = 100;
         // cursor wobble (oz dec 19 20:20 cst):
         // OPT-IN default off, input interference;
         // bat stagger + spring return exact.
@@ -218,6 +225,9 @@ namespace Laplaya.Core.Pet
             FormLingerSecs = FormLingerSecs,
             EarTwitchCooldownSecs =
                 EarTwitchCooldownSecs,
+            AmbientEars = AmbientEars,
+            AmbientEarIntensity =
+                AmbientEarIntensity,
             CursorWobble = CursorWobble,
             CursorWobblePx = CursorWobblePx,
             KeyboardTransform = KeyboardTransform,
@@ -433,6 +443,7 @@ namespace Laplaya.Core.Pet
                 ["form_linger_secs"] = (0, 600),
                 ["ear_twitch_cooldown_secs"] =
                     (5, 600),
+                ["ambient_ear_intensity"] = (0, 200),
                 ["cursor_wobble_px"] = (0, 24),
             };
 
@@ -642,6 +653,11 @@ namespace Laplaya.Core.Pet
             s.EarTwitchCooldownSecs = Num(
                 "ear_twitch_cooldown_secs",
                 s.EarTwitchCooldownSecs);
+            s.AmbientEars = Bool("ambient_ears",
+                s.AmbientEars);
+            s.AmbientEarIntensity = Num(
+                "ambient_ear_intensity",
+                s.AmbientEarIntensity);
             s.CursorWobble = Bool("cursor_wobble",
                 s.CursorWobble);
             s.CursorWobblePx = Num(

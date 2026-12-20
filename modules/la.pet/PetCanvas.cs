@@ -467,6 +467,20 @@ namespace CasuDeck.LaPet
                     settings.ReducedMotion);
             catPose = PetGait.Compose(catPose,
                 gaitPose);
+            // ambient ears (oz dec 20 01:32 cst):
+            // continuous micro-movement in cat/quad
+            // forms, damped under act ear poses;
+            // orient leans toward gaze direction
+            if (settings.AmbientEars &&
+                formBlend > 0.02)
+                catPose = PetAmbientEars
+                    .ComposeAmbient(catPose,
+                        PetAmbientEars.PoseFor(
+                            time / 60,
+                            settings
+                                .AmbientEarIntensity,
+                            settings.ReducedMotion,
+                            gazeX));
             // eyes ride the avatar head (centre
             // -0.235): cloud -0.04 -> cat -0.25
             var stand = Pet.StandBlend;

@@ -832,6 +832,91 @@ namespace Laplaya.Core.Pet
     }
 
 
+    // ambient ear layer (oz dec 20 01:32 cst:
+    // "i wanted the cats ears to also be a thing
+    // that animates in an ambient manner too, not
+    // just one that is a behavior"). continuous
+    // micro-movement under everything: each ear
+    // drifts on its own slow period (incommensurate
+    // so they never sync into a metronome), a brief
+    // flick pulse rides one ear every ~9s, and both
+    // lean slightly toward orientX (gaze/cursor
+    // direction, -1..1) so he looks like he is
+    // listening toward it. pure function of time;
+    // act poses damp it (ComposeAmbient) so the
+    // cat-ear-twitch behaviour still reads stronger
+    // on top. reduced motion / intensity 0 = rest.
+    public static class PetAmbientEars
+    {
+        // max ambient tilt in field units; act
+        // twitch peaks ~0.055, ambient stays under
+        // half of that so behaviour wins visually
+        public const double MaxTilt = 0.024;
+
+        public static PetForms.CatPose PoseFor(
+            double timeSec, double intensityPct,
+            bool reducedMotion, double orientX)
+        {
+            var pose = new PetForms.CatPose();
+            if (reducedMotion || intensityPct <= 0)
+                return pose;
+            var k = Math.Min(2, intensityPct / 100);
+            var orient = Math.Max(-1, Math.Min(1,
+                orientX));
+            // slow independent drift: ~14s left,
+            // ~19s right, different phases
+            var driftL = Math.Sin(timeSec * Math.PI *
+                2 / 14 + 0.7);
+            var driftR = Math.Sin(timeSec * Math.PI *
+                2 / 19 + 2.9);
+            // occasional flick: narrow pulse every
+            // ~9s alternating ears, eased in/out
+            var cycle = timeSec / 9;
+            var frac = cycle - Math.Floor(cycle);
+            var flick = Math.Pow(Math.Max(0,
+                Math.Sin(frac * Math.PI)), 24);
+            var flickL = ((long)Math.Floor(cycle) % 2
+                == 0) ? flick : 0;
+            var flickR = ((long)Math.Floor(cycle) % 2
+                == 0) ? 0 : flick;
+            pose.EarLTilt = k * (
+                -0.013 * driftL
+                - 0.016 * flickL
+                + 0.007 * orient);
+            pose.EarRTilt = k * (
+                0.013 * driftR
+                + 0.016 * flickR
+                + 0.007 * orient);
+            pose.EarLScale = 1 - k * 0.05 *
+                Math.Abs(driftL) - k * 0.06 * flickL;
+            pose.EarRScale = 1 - k * 0.05 *
+                Math.Abs(driftR) - k * 0.06 * flickR;
+            return pose;
+        }
+
+        // compose ambient under an act+gait pose:
+        // the stronger the act's own ear tilt, the
+        // more ambient damps toward zero, so a
+        // behaviour twitch is never muddied; scales
+        // multiply around 1 like PetGait.Compose.
+        public static PetForms.CatPose ComposeAmbient(
+            PetForms.CatPose act,
+            PetForms.CatPose ambient)
+        {
+            var actMag = Math.Max(
+                Math.Abs(act.EarLTilt),
+                Math.Abs(act.EarRTilt));
+            var w = 1 - PetMath.Clamp01(actMag / 0.05);
+            act.EarLTilt += ambient.EarLTilt * w;
+            act.EarRTilt += ambient.EarRTilt * w;
+            act.EarLScale *= 1 + (ambient.EarLScale
+                - 1) * w;
+            act.EarRScale *= 1 + (ambient.EarRScale
+                - 1) * w;
+            return act;
+        }
+    }
+
     // cursor wobble (oz dec 19 20:20 cst: bat
     // makes cursor "stagger back for a second
     // then bounce back"). OPT-IN, default off:

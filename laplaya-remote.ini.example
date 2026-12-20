@@ -632,6 +632,9 @@
 ; form_linger_secs=25  ; cat form hold after a cat act (auto)
 ; ear_twitch_cooldown_secs=45 ; min secs between idle ear
 ;                       ; twitches (cat-ear-twitch act)
+; ambient_ears=true    ; ears animate continuously in cat
+;                       ; form, not only as a behaviour
+; ambient_ear_intensity=100 ; 0..200, tacitus inference
 ; cursor_wobble=false  ; opt-in: cat bat staggers cursor,
 ;                       ; springs back exact; never drag/
 ;                       ; typing/passkey/fullscreen

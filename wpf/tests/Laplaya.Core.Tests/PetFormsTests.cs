@@ -484,6 +484,103 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void AmbientEarsBoundedIndependent()
+        {
+            // oz dec 20 01:32 cst: ears animate
+            // ambiently, not only as a behaviour.
+            // bounded under act-twitch peak,
+            // ears independent (not mirrored),
+            // actually moves over time
+            double maxL = 0, maxR = 0, rangeL = 0;
+            double minL = 0, maxLv = 0;
+            var mirrored = 0;
+            for (var t = 0.0; t < 120; t += 0.25)
+            {
+                var pose = PetAmbientEars.PoseFor(
+                    t, 100, false, 0);
+                Assert.InRange(pose.EarLTilt,
+                    -PetAmbientEars.MaxTilt - 0.001,
+                    PetAmbientEars.MaxTilt + 0.001);
+                Assert.InRange(pose.EarRTilt,
+                    -PetAmbientEars.MaxTilt - 0.001,
+                    PetAmbientEars.MaxTilt + 0.001);
+                Assert.InRange(pose.EarLScale,
+                    0.85, 1.0);
+                Assert.InRange(pose.EarRScale,
+                    0.85, 1.0);
+                maxL = Math.Max(maxL,
+                    Math.Abs(pose.EarLTilt));
+                maxR = Math.Max(maxR,
+                    Math.Abs(pose.EarRTilt));
+                minL = Math.Min(minL, pose.EarLTilt);
+                maxLv = Math.Max(maxLv,
+                    pose.EarLTilt);
+                if (Math.Abs(pose.EarLTilt +
+                        pose.EarRTilt) < 0.0005 &&
+                    Math.Abs(pose.EarLTilt) > 0.005)
+                    mirrored++;
+            }
+            Assert.True(maxL > 0.01, $"L {maxL}");
+            Assert.True(maxR > 0.01, $"R {maxR}");
+            rangeL = maxLv - minL;
+            Assert.True(rangeL > 0.015,
+                $"range {rangeL}");
+            // incommensurate drift: rarely mirrored
+            Assert.True(mirrored < 40,
+                $"mirrored {mirrored}");
+            // reduced motion / intensity 0 = rest
+            var still = PetAmbientEars.PoseFor(
+                3.3, 100, true, 1);
+            Assert.Equal(0, still.EarLTilt, 6);
+            Assert.Equal(0, still.EarRTilt, 6);
+            var zero = PetAmbientEars.PoseFor(
+                3.3, 0, false, 1);
+            Assert.Equal(0, zero.EarLTilt, 6);
+            // orient leans both ears toward gaze
+            var left = PetAmbientEars.PoseFor(
+                0, 100, false, -1);
+            var right = PetAmbientEars.PoseFor(
+                0, 100, false, 1);
+            Assert.True(right.EarLTilt >
+                left.EarLTilt);
+            Assert.True(right.EarRTilt >
+                left.EarRTilt);
+            // act override: strong act tilt damps
+            // ambient to nothing; rest pose takes
+            // the full ambient layer
+            var ambient = PetAmbientEars.PoseFor(
+                4.5, 100, false, 0);
+            var act = new PetForms.CatPose
+            {
+                EarLTilt = 0.06,
+            };
+            var composed = PetAmbientEars
+                .ComposeAmbient(act, ambient);
+            Assert.Equal(0.06, composed.EarLTilt,
+                6);
+            var rest = PetAmbientEars.ComposeAmbient(
+                new PetForms.CatPose(), ambient);
+            Assert.Equal(ambient.EarLTilt,
+                rest.EarLTilt, 6);
+            // settings resolve + clamp + defaults
+            var s = PetSettingsResolver.Resolve(
+                new Dictionary<string, string>
+                {
+                    ["ambient_ears"] = "false",
+                    ["ambient_ear_intensity"] =
+                        "9999",
+                });
+            Assert.False(s.AmbientEars);
+            Assert.Equal(200,
+                s.AmbientEarIntensity);
+            var dflt = PetSettingsResolver.Resolve(
+                new Dictionary<string, string>());
+            Assert.True(dflt.AmbientEars);
+            Assert.Equal(100,
+                dflt.AmbientEarIntensity);
+        }
+
+        [Fact]
         public void EarTwitchIndependentBounded()
         {
             // oz dec 19 20:17 cst idle ear movement:
