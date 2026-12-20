@@ -484,6 +484,81 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void ExtentsFitEveryActAndStack()
+        {
+            // oz dec 20 01:35 cst wall clipping:
+            // every registry act at peak envelope,
+            // plus worst stacked pair, must fit
+            // FieldHalf after scale-to-fit
+            long now = 100000;
+            const double size = 150;
+            PetActTransform At(
+                params PetBehavior[] bs)
+            {
+                var insts = bs.Select(b =>
+                    new PetActInstance
+                    {
+                        Behavior = b,
+                        StartMs = now - b.DurMs / 2,
+                        DurMs = b.DurMs,
+                    }).ToList();
+                return PetActCompose.Compose(insts,
+                    now, size, 0, 0);
+            }
+            var worst = "";
+            var worstReq = 0.0;
+            foreach (var b in PetBehaviors.All)
+            {
+                var xf = At(b);
+                var req = PetExtents.RequiredHalf(
+                    xf.OffsetX, size, xf.Scale);
+                if (req > worstReq)
+                {
+                    worstReq = req;
+                    worst = b.Id;
+                }
+                var fit = PetExtents.FitScale(
+                    xf.OffsetX, size, xf.Scale);
+                Assert.True(PetExtents.RequiredHalf(
+                    xf.OffsetX, size,
+                    xf.Scale * fit) <=
+                    PetForms.FieldHalf + 0.001,
+                    $"{b.Id} req {req}");
+            }
+            // audit truth: some act really did
+            // overflow before fit (barrel-roll)
+            Assert.True(worstReq >
+                PetForms.FieldHalf,
+                $"worst {worst} {worstReq}");
+            // stacked worst pair fits too
+            var stack = At(
+                PetBehaviors.ById("barrel-roll")!,
+                PetBehaviors.ById("loop")!);
+            var sfit = PetExtents.FitScale(
+                stack.OffsetX, size, stack.Scale);
+            Assert.True(sfit < 1);
+            Assert.True(PetExtents.RequiredHalf(
+                stack.OffsetX, size,
+                stack.Scale * sfit) <=
+                PetForms.FieldHalf + 0.001);
+            // rest pose never shrinks
+            Assert.Equal(1, PetExtents.FitScale(
+                0, size, 1), 6);
+            // keyboard luminance floor (oz dec 20
+            // 01:34 cst kinda dark)
+            Assert.True(PetKeyboardCloud.LightFor(
+                0.2, 50) >=
+                PetKeyboardCloud.LightFloor);
+            Assert.True(PetKeyboardCloud.LightFor(
+                1, 130) > 0.62);
+            Assert.True(PetKeyboardCloud.LightFor(
+                1, 200) <= 0.92);
+            var ks = PetSettingsResolver.Resolve(
+                new Dictionary<string, string>());
+            Assert.Equal(130, ks.KeyboardBrightness);
+        }
+
+        [Fact]
         public void AmbientEarsBoundedIndependent()
         {
             // oz dec 20 01:32 cst: ears animate

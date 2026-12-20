@@ -1130,6 +1130,13 @@ namespace Laplaya.Core.Hub
                 Live, "stagger distance in px " +
                 "(default is tacitus inference)",
                 0, 24),
+            I("pet", "keyboard_brightness",
+                "keyboard brightness (%)", "pet",
+                "130", Live,
+                "glyph keyboard cluster brightness; " +
+                "floor keeps it readable on dark " +
+                "desktops (default is tacitus " +
+                "inference)", 50, 200),
             // keyboard transform (oz dec 19): opt-in,
             // default off. help names the privacy
             // shape plainly, incl. the imperfect

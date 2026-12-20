@@ -635,6 +635,7 @@
 ; ambient_ears=true    ; ears animate continuously in cat
 ;                       ; form, not only as a behaviour
 ; ambient_ear_intensity=100 ; 0..200, tacitus inference
+; keyboard_brightness=130 ; 50..200 glyph keyboard brightness
 ; cursor_wobble=false  ; opt-in: cat bat staggers cursor,
 ;                       ; springs back exact; never drag/
 ;                       ; typing/passkey/fullscreen

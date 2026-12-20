@@ -972,6 +972,16 @@ converge on.
     (tacitus inference; shared web names
     `ambientEars`/`ambientEarIntensity`).
     reduced motion or intensity 0: still.
+  - no wall clipping (oz dec 20 01:35 cst):
+    act offsets (barrel-roll +0.45, loop
+    +-0.30 size units) plus form extent ~0.68
+    overflowed the +-0.8 field; render now
+    scale-to-fits so offset+extent always fits
+    the window, travel preserved. jet/sparkle
+    particles excluded (own fullscreen window).
+    keyboard cloud brightness floor + config
+    `[pet] keyboard_brightness` 50-200 default
+    130 (oz dec 20 01:34 cst kinda dark).
   - `cat-bat-cursor` (idle, 2.4s, cd 100s,
     energy/sparkle; oz dec 19 20:19 cst): runs
     up, raises one paw, double-bats at the

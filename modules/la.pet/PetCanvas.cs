@@ -159,6 +159,11 @@ namespace CasuDeck.LaPet
             offsetX += Math.Sin(time / 22) * batt.Pace *
                 size * 0.04;
             offsetY += droop * size * 0.05;
+            // scale-to-fit (oz dec 20 01:35 cst):
+            // stacked act offsets + form extent must
+            // fit the window, no wall clipping
+            scale *= PetExtents.FitScale(offsetX,
+                size, scale);
             _snapOx = offsetX; _snapOy = offsetY;
             _snapScale = scale; _snapRotDeg = rotate;
             _frameGlyphs = new List<PetFrameGlyph>();
@@ -259,8 +264,10 @@ namespace CasuDeck.LaPet
             var rowH = unit * 0.92;
             var boardH = rowH *
                 PetKeyboardLayouts.BoardRows;
-            var morphScale = settings.ReducedMotion
-                ? 1 : 0.82 + 0.18 * env;
+            var morphScale = (settings.ReducedMotion
+                ? 1 : 0.82 + 0.18 * env) *
+                PetExtents.FitScale(cx -
+                    ActualWidth / 2, size, 1, 0.52);
             dc.PushTransform(new TranslateTransform(
                 cx, cy));
             if (rotate != 0)
@@ -272,8 +279,9 @@ namespace CasuDeck.LaPet
             var y0 = -boardH / 2 + size * 0.07;
             var sat = PetMath.Clamp01(0.85 *
                 batt.Saturation);
-            var light = PetMath.Clamp(
-                0.62 * batt.Brightness, 0.15, 0.85);
+            var light = PetKeyboardCloud.LightFor(
+                batt.Brightness,
+                settings.KeyboardBrightness);
             // glyph cloud board (oz dec 19 19:58
             // cst): no slab, no outlined cells --
             // caps are density clusters hash-culled
@@ -317,7 +325,7 @@ namespace CasuDeck.LaPet
                     var text = Glyph(ch,
                         kbCell * 1.15,
                         BrushFor(hue, sat, light,
-                            0.9 * env));
+                            env));
                     dc.DrawText(text, new Point(
                         x0 + (c + 0.5) * kbCell -
                             text.Width / 2,

@@ -832,6 +832,48 @@ namespace Laplaya.Core.Pet
     }
 
 
+    // horizontal extents / no wall clipping (oz
+    // dec 20 01:35 cst: "some animations still cut
+    // off slightly by left/right walls"). audit:
+    // form extent ~0.60 (tail tip) to ~0.68 with
+    // stretch/head poses; act offsets barrel-roll
+    // +0.45, loop +-0.30, echo ghost +0.14 (size
+    // units) -- barrel peak needs half-width 1.13,
+    // loop 0.98, stacked barrel+loop 1.43, all past
+    // FieldHalf 0.8, so walls clipped. fix is
+    // scale-to-fit at render: body shrinks just
+    // enough that offset+extent fits the window,
+    // travel preserved. jet/sparkle particles are
+    // excluded by design (own fullscreen window).
+    public static class PetExtents
+    {
+        // worst form half-extent, size units
+        public const double FormExtentX = 0.68;
+
+        public static double RequiredHalf(
+            double offsetX, double size, double scale,
+            double extentX = FormExtentX)
+        {
+            if (size <= 0) return 0;
+            return Math.Abs(offsetX) / size +
+                extentX * Math.Abs(scale);
+        }
+
+        // multiplier <=1 so offset + scaled extent
+        // fits FieldHalf; 1 when already inside
+        public static double FitScale(
+            double offsetX, double size, double scale,
+            double extentX = FormExtentX)
+        {
+            if (size <= 0 || scale <= 0) return 1;
+            var room = PetForms.FieldHalf -
+                Math.Abs(offsetX) / size;
+            if (room <= 0) return 0.25;
+            return Math.Min(1, room /
+                (extentX * scale));
+        }
+    }
+
     // ambient ear layer (oz dec 20 01:32 cst:
     // "i wanted the cats ears to also be a thing
     // that animates in an ambient manner too, not
@@ -879,14 +921,15 @@ namespace Laplaya.Core.Pet
                 == 0) ? flick : 0;
             var flickR = ((long)Math.Floor(cycle) % 2
                 == 0) ? 0 : flick;
-            pose.EarLTilt = k * (
-                -0.013 * driftL
-                - 0.016 * flickL
-                + 0.007 * orient);
-            pose.EarRTilt = k * (
-                0.013 * driftR
-                + 0.016 * flickR
-                + 0.007 * orient);
+            var cap = MaxTilt * k;
+            pose.EarLTilt = Math.Max(-cap, Math.Min(
+                cap, k * (-0.013 * driftL
+                    - 0.016 * flickL
+                    + 0.007 * orient)));
+            pose.EarRTilt = Math.Max(-cap, Math.Min(
+                cap, k * (0.013 * driftR
+                    + 0.016 * flickR
+                    + 0.007 * orient)));
             pose.EarLScale = 1 - k * 0.05 *
                 Math.Abs(driftL) - k * 0.06 * flickL;
             pose.EarRScale = 1 - k * 0.05 *

@@ -288,6 +288,21 @@ namespace Laplaya.Core.Pet
         // soft edge width in key units
         public const double SoftUnits = 0.16;
 
+        // keyboard brightness (oz dec 20 01:34 cst:
+        // "keyboard form kinda dark"). cluster
+        // lightness floor so the board reads on dark
+        // desktops even at low battery brightness;
+        // pct is [pet] keyboard_brightness.
+        public const double LightFloor = 0.48;
+        public static double LightFor(
+            double battBrightness, double pct)
+        {
+            var light = 0.72 * battBrightness *
+                Math.Max(0.25, pct / 100);
+            return PetMath.Clamp(light,
+                LightFloor, 0.92);
+        }
+
         private static double BoxSdf(double px,
             double py, double cx, double cy,
             double hx, double hy)

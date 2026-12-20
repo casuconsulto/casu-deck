@@ -162,6 +162,9 @@ namespace Laplaya.Core.Pet
         public double KeyboardBurstWindowMs = 2500;
         public double KeyboardMorphMs = 450;
         public double KeyboardPressMs = 350;
+        // keyboard cloud brightness pct (oz dec 20
+        // 01:34 cst kinda dark); default inference
+        public double KeyboardBrightness = 130;
 
         public PetSettings Clone() => new()
         {
@@ -241,6 +244,7 @@ namespace Laplaya.Core.Pet
                 KeyboardBurstWindowMs,
             KeyboardMorphMs = KeyboardMorphMs,
             KeyboardPressMs = KeyboardPressMs,
+            KeyboardBrightness = KeyboardBrightness,
         };
     }
 
@@ -438,6 +442,7 @@ namespace Laplaya.Core.Pet
                     (500, 10000),
                 ["keyboard_morph_ms"] = (0, 2000),
                 ["keyboard_press_ms"] = (50, 2000),
+                ["keyboard_brightness"] = (50, 200),
                 ["act_stack_cap"] = (1, 10),
                 ["audio_intensity"] = (0, 200),
                 ["form_linger_secs"] = (0, 600),
@@ -701,6 +706,9 @@ namespace Laplaya.Core.Pet
             s.KeyboardPressMs = Num(
                 "keyboard_press_ms",
                 s.KeyboardPressMs);
+            s.KeyboardBrightness = Num(
+                "keyboard_brightness",
+                s.KeyboardBrightness);
             return s;
         }
 
