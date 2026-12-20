@@ -187,6 +187,16 @@ namespace CasuDeck.LaPet
         public double FormBlend => _formBlend;
         public string CurrentForm => _formBlend > 0.5
             ? PetForms.Cat : PetForms.Cloud;
+        // cat locomotion (oz dec 19 19:58 cst):
+        // bounding paddle gait phase/amplitude +
+        // facing (tail trails opposite travel)
+        private double _gaitPhase;
+        private double _gaitAmplitude;
+        private double _facing = 1;
+        public double GaitPhase => _gaitPhase;
+        public double GaitAmplitude =>
+            _gaitAmplitude;
+        public double Facing => _facing;
 
         public PetWindow(IModuleHostContext host)
         {
@@ -1276,6 +1286,23 @@ namespace CasuDeck.LaPet
                 _formBlend + PetMath.Clamp(
                     formTarget - _formBlend,
                     -formStep, formStep), 0, 1);
+            // gait: _vx/_vy are dip/frame at 60fps;
+            // phase by distance, amplitude smoothed
+            // toward speed, facing flips with
+            // hysteresis so jitter never mirrors him
+            var speedDipSec = Math.Sqrt(
+                _vx * _vx + _vy * _vy) * 60;
+            _gaitPhase = PetGait.AdvancePhase(
+                _gaitPhase, speedDipSec, Width,
+                dtSec);
+            var ampTarget = PetGait.AmplitudeFor(
+                speedDipSec,
+                _settings.ReducedMotion);
+            _gaitAmplitude += (ampTarget -
+                _gaitAmplitude) *
+                Math.Min(1, dtSec * 6);
+            if (_vx * 60 > 40) _facing = 1;
+            else if (_vx * 60 < -40) _facing = -1;
             SyncKeyboardGates();
             var kbTransition = _keyboard.Tick(
                 DateTimeOffset.UtcNow

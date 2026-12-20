@@ -643,7 +643,12 @@ see it happen; built same day. la.pet epoch 0.4.
   weight, 0 = never exactly). a failed roll needs
   a fresh burst after the window, never a re-roll
   per keystroke. morph `keyboard_morph_ms` 450
-  into a glyph keyboard: generic 15-unit board,
+  into a glyph keyboard: caps are glyph-density
+  clusters (oz dec 19 19:58 cst "keyboard should
+  be a glyph cloud as well") -- soft-edged density
+  per cap, gaps near void, board rim dissolves,
+  no slab/outlined cells; labels ride the clusters
+  dark for legibility. generic 15-unit board,
   61 caps, layout labels from `[pet]
   keyboard_layout` (qwerty default; dvorak /
   colemak / qwertz / azerty data, nothing hardcoded
@@ -1010,10 +1015,16 @@ visibly register"
 - forms: a form is a glyph density silhouette on
   the 28x28 field; eye holes persist across forms
   (they ride the cat head). cloud = universal base.
-  cat = first body form: body mass low, head,
-  triangle ears, tail rising off the right hip,
-  front paws (core PetForms.CatDensity, smooth SDF
-  union). viz-*/keyboard are transform forms in the
+  cat = first body form, avatar-shaped (oz dec 19
+  19:58 cst "more like the cat shape in your
+  avatar"): sitting upright felid -- tall ears
+  (left taller, right shorter/folded), round head,
+  tapered chest, wide haunch base, straight front
+  legs to paws, tail curled along the ground
+  scattering into glyphs. silhouette emergent from
+  density (soft SDF edge + ear/tail-tip extremity
+  fade), never a hard filled outline; eye holes
+  ride the head. core PetForms.CatDensity. viz-*/keyboard are transform forms in the
   same affinity slot with their own field
   generators. morph = ~0.8s density blend
   cloud<->cat, no pop.
@@ -1059,6 +1070,18 @@ visibly register"
   silhouette, tail over the nose line. poses are
   pure functions (PetForms.PoseFor) with silhouette
   fixtures in tests.
+- cat locomotion (oz dec 19 19:58 cst: flying cat
+  "should have a moving animation in cat form
+  too"): bounding paddle gait -- front legs
+  alternate paddling, body bobs/squashes per
+  bound, tail sways counter-phase, ears settle on
+  the downbeat; phase advances by distance
+  travelled (stride ~0.9 body lengths), amplitude
+  by speed (full at 240 dip/sec, inference),
+  facing flips with hysteresis so the tail trails
+  opposite travel; idle = slow breathing. gait
+  composes additively under cat act poses; reduced
+  motion = still. core PetGait.
 - web parity: shared ids -- forms cloud/cat,
   act form affinity any|cat|viz, movement component
   ids above, settings formPreference/formLingerSecs.

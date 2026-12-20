@@ -137,26 +137,135 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void CatSilhouetteHasEarsTailPaws()
         {
+            // avatar sitting shape (oz dec 19 19:58
+            // cst): tall ears, head high, chest
+            // taper, haunch base, front legs, tail
+            // curled along the ground scattering
             var pose = new PetForms.CatPose();
-            // ears: density above the head line at
-            // ear x positions, void between/above
+            // ears above the head; left taller than
+            // right (avatar asymmetry); void between
             Assert.True(PetForms.CatDensity(
-                -0.125, -0.33, pose) > 0.4);
+                -0.115, -0.42, pose) > 0.25);
             Assert.True(PetForms.CatDensity(
-                0.125, -0.33, pose) > 0.4);
+                0.120, -0.40, pose) > 0.25);
             Assert.True(PetForms.CatDensity(
-                0, -0.40, pose) < 0.2);
-            // tail rises off the right hip
+                -0.115, -0.47, pose) >
+                PetForms.CatDensity(
+                    0.120, -0.47, pose));
+            Assert.True(PetForms.CatDensity(
+                0, -0.44, pose) < 0.2);
+            // head mass high, chest narrower than
+            // haunch base (sitting taper)
+            Assert.True(PetForms.CatDensity(
+                0, -0.235, pose) > 0.7);
             Assert.True(Mass(pose, (x, y) =>
-                x > 0.36 && y < 0.1) > 1);
+                    Math.Abs(x) > 0.20 &&
+                    y > -0.1 && y < 0.1) <
+                Mass(pose, (x, y) =>
+                    Math.Abs(x) > 0.20 && y > 0.15));
+            // front legs: columns with a gap
+            // between them above the paws
+            Assert.True(PetForms.CatDensity(
+                -0.09, 0.22, pose) > 0.5);
+            Assert.True(PetForms.CatDensity(
+                0.09, 0.22, pose) > 0.5);
             // paws at the bottom front
             Assert.True(PetForms.CatDensity(
-                -0.15, 0.33, pose) > 0.5);
+                -0.105, 0.405, pose) > 0.5);
             Assert.True(PetForms.CatDensity(
-                0.15, 0.33, pose) > 0.5);
-            // body mass low, head mass high
-            Assert.True(Mass(pose, (x, y) => y > 0) >
-                Mass(pose, (x, y) => y < -0.2));
+                0.105, 0.405, pose) > 0.5);
+            // tail along the ground right, density
+            // fading toward the tip (scatter)
+            Assert.True(Mass(pose, (x, y) =>
+                x > 0.34 && y > 0.30) > 0.5);
+            Assert.True(PetForms.CatDensity(
+                    0.36, 0.39, pose) >
+                PetForms.CatDensity(
+                    0.47, 0.40, pose));
+            // emergent edge: rim density is a
+            // gradient, not a hard step
+            var rim = PetForms.CatDensity(
+                -0.30, 0.24, pose);
+            Assert.True(rim > 0.05 && rim < 0.95);
+        }
+
+        [Fact]
+        public void GaitPaddlesBobsAndBreathes()
+        {
+            // phase advances by distance / stride
+            var p = PetGait.AdvancePhase(0, 135, 150,
+                1.0);
+            Assert.Equal(1.0, p, 3); // 135 = 0.9*150
+            Assert.Equal(0, PetGait.AmplitudeFor(
+                500, reducedMotion: true));
+            Assert.Equal(1, PetGait.AmplitudeFor(
+                500, reducedMotion: false));
+            Assert.True(PetGait.AmplitudeFor(60,
+                false) < 0.5);
+            // paddle alternates across half cycle
+            var a = PetGait.PoseFor(0.25, 1);
+            var b = PetGait.PoseFor(0.75, 1);
+            Assert.True(a.PawLDy < a.PawRDy);
+            Assert.True(b.PawRDy < b.PawLDy);
+            // distinct frames: quarter phases differ
+            var frames = new[] { 0.0, 0.25, 0.5,
+                0.75 }.Select(ph =>
+                PetGait.PoseFor(ph, 1)).ToList();
+            Assert.True(frames.Select(f =>
+                Math.Round(f.PawLDy, 4)).Distinct()
+                .Count() >= 3);
+            // tail sway + ear settle present
+            Assert.True(Math.Abs(
+                PetGait.PoseFor(0, 1).TailFlick) >
+                0.02);
+            Assert.True(PetGait.PoseFor(0.25, 1)
+                .EarScale < 1);
+            // amplitude 0 = rest pose
+            var rest = PetGait.PoseFor(0.25, 0);
+            Assert.Equal(0, rest.PawLDy);
+            // breathing oscillates, reduced = still
+            Assert.True(PetGait.BreathingPose(0.9,
+                    false).BodyScaleY >
+                PetGait.BreathingPose(2.7, false)
+                    .BodyScaleY);
+            Assert.Equal(1, PetGait.BreathingPose(
+                0.9, true).BodyScaleY);
+            // compose: gait offsets add under act
+            var knead = PetForms.PoseFor(
+                "cat-knead", 0.125);
+            var composed = PetGait.Compose(knead, a);
+            Assert.Equal(knead.PawLDy + a.PawLDy,
+                composed.PawLDy, 6);
+        }
+
+        [Fact]
+        public void KeyboardCloudHasGapsAndRim()
+        {
+            bool None(PetKeycap c) => false;
+            // cap centre dense, gap between caps
+            // near void (q and w: x 1.5..2.5, 2.5..3.5
+            // row 1; boundary x=2.5 is the gap)
+            var centre = PetKeyboardCloud.Density(
+                2.0, 1.5, "qwerty", None);
+            var gap = PetKeyboardCloud.Density(
+                2.5, 1.5, "qwerty", None);
+            Assert.True(centre > 0.6);
+            Assert.True(gap < centre * 0.55);
+            // rim dissolves: corner cap centre less
+            // dense than a middle cap, outside board
+            // void
+            var corner = PetKeyboardCloud.Density(
+                0.5, 0.5, "qwerty", None);
+            var middle = PetKeyboardCloud.Density(
+                7.5, 2.5, "qwerty", None);
+            Assert.True(corner < middle);
+            Assert.Equal(0, PetKeyboardCloud.Density(
+                -1, -1, "qwerty", None), 3);
+            // pressed cap denser than unpressed
+            bool Q(PetKeycap c) => c.Label == "q";
+            Assert.True(PetKeyboardCloud.Density(
+                    2.0, 1.5, "qwerty", Q) >
+                centre);
         }
 
         [Fact]
@@ -184,8 +293,8 @@ namespace Laplaya.Core.Tests
             // (front-centre bottom gains the wrap
             // line where rest has paw gap)
             Assert.True(PetForms.CatDensity(
-                    0, 0.36, loaf) >
-                PetForms.CatDensity(0, 0.36, rest));
+                    0, 0.43, loaf) >
+                PetForms.CatDensity(0, 0.43, rest));
             // wider than rest on the tail-free side
             // (right side loses the upright tail to
             // the wrap, by design)

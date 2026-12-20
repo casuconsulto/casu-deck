@@ -211,14 +211,15 @@ namespace Laplaya.Core.Pet
         }
 
         private static double Ear(double nx, double ny,
-            double cx, double baseY, double height)
+            double cx, double baseY, double height,
+            double halfWidth = 0.075)
         {
-            // triangle: base half-width 0.075 at
-            // baseY, tip at baseY - height
+            // triangle: base half-width at baseY,
+            // tip at baseY - height
             if (ny > baseY || ny < baseY - height)
                 return Math.Abs(ny - baseY) + 0.05;
             var t = (baseY - ny) / height;
-            var half = 0.075 * (1 - t) + 0.008;
+            var half = halfWidth * (1 - t) + 0.008;
             return Math.Abs(nx - cx) - half;
         }
 
@@ -248,55 +249,107 @@ namespace Laplaya.Core.Pet
             }
             else
             {
-                var archLift = pose.Arch * 0.07 *
-                    Math.Max(0, 1 - Math.Pow(nx / 0.34,
-                        2));
-                d = Ellipse(nx, ny + archLift, 0, 0.12,
-                    0.34 * pose.BodyScaleX,
-                    0.235 * pose.BodyScaleY);
+                // avatar shape (oz dec 19 19:58 cst:
+                // "more like the cat shape in your
+                // avatar"): sitting upright felid --
+                // tall ears (left taller, right ear
+                // shorter/folded like the avatar),
+                // round head, tapered chest, wide
+                // haunch base, straight front legs
+                // to paws at the bottom, tail curled
+                // along the ground off the right
+                // side scattering into glyphs.
+                // silhouette emergent from density:
+                // soft SDF edge (below) + extremity
+                // fade, never a hard filled outline.
                 var hx = pose.HeadX;
-                var hy = -0.15 + pose.HeadY;
+                var hy = -0.235 + pose.HeadY;
+                var archLift = pose.Arch * 0.05 *
+                    Math.Max(0, 1 - Math.Pow(nx / 0.30,
+                        2));
+                // haunch base
+                d = Ellipse(nx, ny + archLift, 0, 0.235,
+                    0.295 * pose.BodyScaleX,
+                    0.205 * pose.BodyScaleY);
+                // chest taper head -> base
+                d = Math.Min(d, Ellipse(nx, ny,
+                    hx * 0.4, -0.015,
+                    0.165 * pose.BodyScaleX,
+                    0.215 * pose.BodyScaleY));
+                // head
                 d = Math.Min(d, Ellipse(nx, ny, hx, hy,
-                    0.205, 0.185));
-                var earH = 0.13 * pose.EarScale;
-                d = Math.Min(d, Ear(nx, ny, hx - 0.125,
-                    hy - 0.13, earH));
-                d = Math.Min(d, Ear(nx, ny, hx + 0.125,
-                    hy - 0.13, earH));
-                // tail: rises off the right hip,
-                // tip flicks; wrap pose curls it
-                // across the front instead
+                    0.185, 0.165));
+                // ears: avatar asymmetry
+                d = Math.Min(d, Ear(nx, ny, hx - 0.115,
+                    hy - 0.115,
+                    0.175 * pose.EarScale, 0.070));
+                d = Math.Min(d, Ear(nx, ny, hx + 0.120,
+                    hy - 0.110,
+                    0.135 * pose.EarScale, 0.065));
+                // tail along the ground, curling
+                // right; wrap pose across the front
                 if (pose.TailWrap > 0.5)
                 {
                     d = Math.Min(d, Capsule(nx, ny,
-                        0.34, 0.24, 0.18, 0.35, 0.042));
+                        0.30, 0.34, 0.16, 0.42, 0.040));
                     d = Math.Min(d, Capsule(nx, ny,
-                        0.18, 0.35, -0.20, 0.36,
-                        0.042));
+                        0.16, 0.42, -0.20, 0.43,
+                        0.040));
                 }
                 else
                 {
-                    var tipX = 0.44 + pose.TailFlick;
+                    var tipX = 0.465 + pose.TailFlick;
+                    var tipY = 0.40 -
+                        Math.Abs(pose.TailFlick) * 0.6;
                     d = Math.Min(d, Capsule(nx, ny,
-                        0.30, 0.24, 0.42, 0.08, 0.045));
+                        0.24, 0.34, 0.40, 0.40, 0.042));
                     d = Math.Min(d, Capsule(nx, ny,
-                        0.42, 0.08, tipX, -0.10, 0.038));
+                        0.40, 0.40, tipX, tipY,
+                        0.034));
                 }
+                // front legs: straight columns to
+                // paws; paw pose offsets move the
+                // paw end (knead/poke/gait paddle),
+                // scale 0 tucks leg+paw (loaf)
                 if (pose.PawLScale > 0.05)
+                {
+                    d = Math.Min(d, Capsule(nx, ny,
+                        -0.085, 0.10,
+                        -0.10 + pose.PawLDx,
+                        0.37 + pose.PawLDy, 0.042));
                     d = Math.Min(d, Ellipse(nx, ny,
-                        -0.15 + pose.PawLDx,
-                        0.33 + pose.PawLDy,
-                        0.095 * pose.PawLScale,
-                        0.055 * pose.PawLScale));
+                        -0.105 + pose.PawLDx,
+                        0.405 + pose.PawLDy,
+                        0.085 * pose.PawLScale,
+                        0.048 * pose.PawLScale));
+                }
                 if (pose.PawRScale > 0.05)
+                {
+                    d = Math.Min(d, Capsule(nx, ny,
+                        0.085, 0.10,
+                        0.10 + pose.PawRDx,
+                        0.37 + pose.PawRDy, 0.042));
                     d = Math.Min(d, Ellipse(nx, ny,
-                        0.15 + pose.PawRDx,
-                        0.33 + pose.PawRDy,
-                        0.095 * pose.PawRScale,
-                        0.055 * pose.PawRScale));
+                        0.105 + pose.PawRDx,
+                        0.405 + pose.PawRDy,
+                        0.085 * pose.PawRScale,
+                        0.048 * pose.PawRScale));
+                }
             }
+            // soft edge: density gradient over a
+            // wide band so the hash cull scatters
+            // glyphs past the silhouette like the
+            // avatar, denser core, sparse rim
             var density = PetMath.Clamp01(
-                0.5 - d / 0.085);
+                0.5 - d / 0.13);
+            // extremity fade: ear tips + tail tip
+            // dissolve first (avatar scatter)
+            if (ny < -0.36)
+                density *= PetMath.Clamp01(
+                    1 - (-ny - 0.36) / 0.16);
+            if (nx > 0.38 && ny > 0.30)
+                density *= PetMath.Clamp01(
+                    1 - (nx - 0.38) / 0.22);
             if (pose.SpeedLines > 0)
             {
                 // horizontal streaks trailing left
@@ -309,6 +362,124 @@ namespace Laplaya.Core.Pet
                             (-nx - 0.30) / 0.18));
             }
             return density;
+        }
+    }
+
+    // cat locomotion (oz dec 19 19:58 cst: "flying
+    // around as the cat looks normal-ish, but it
+    // seems like it should have a moving animation
+    // in cat form too"). he flies, so the gait is a
+    // bounding paddle: front legs alternate
+    // paddling, body bobs + pitches with the bound,
+    // tail sways counter-phase, ears settle on the
+    // downbeat. phase advances by distance travelled
+    // (stride length scales with pet size), amplitude
+    // by speed; idle = breathing only. pure math,
+    // shell feeds velocity, canvas composes the pose
+    // additively under any cat act pose.
+    public static class PetGait
+    {
+        // stride length as a multiple of pet size:
+        // one full bound cycle per ~0.9 body lengths
+        public const double StrideSizes = 0.9;
+        // speed (dip/sec) at full amplitude
+        public const double FullSpeedDipSec = 240;
+
+        public static double AdvancePhase(
+            double phase, double speedDipSec,
+            double sizeDip, double dtSec)
+        {
+            if (sizeDip <= 0 || dtSec <= 0)
+                return phase;
+            var cycles = speedDipSec * dtSec /
+                (StrideSizes * sizeDip);
+            var p = phase + cycles;
+            return p - Math.Floor(p);
+        }
+
+        public static double AmplitudeFor(
+            double speedDipSec, bool reducedMotion)
+        {
+            if (reducedMotion) return 0;
+            return PetMath.Clamp01(
+                speedDipSec / FullSpeedDipSec);
+        }
+
+        // gait pose at a phase; amplitude 0 = rest.
+        // paw dy alternates (paddle), head/body bob
+        // twice per cycle (bound), tail sway once,
+        // ears dip on each downbeat.
+        public static PetForms.CatPose PoseFor(
+            double phase, double amplitude)
+        {
+            var pose = new PetForms.CatPose();
+            if (amplitude <= 0.001) return pose;
+            var a = PetMath.Clamp01(amplitude);
+            var s = Math.Sin(phase * Math.PI * 2);
+            var c = Math.Cos(phase * Math.PI * 2);
+            pose.PawLDy = -0.055 * Math.Max(0, s) * a;
+            pose.PawRDy = -0.055 * Math.Max(0, -s) * a;
+            pose.PawLDx = 0.030 * c * a;
+            pose.PawRDx = -0.030 * c * a;
+            // bound: squash at paddle catch, stretch
+            // at push-off, head rides the bob
+            pose.BodyScaleY = 1 + 0.05 * s * a;
+            pose.BodyScaleX = 1 - 0.03 * s * a;
+            pose.HeadY = -0.018 * c * a;
+            pose.TailFlick = 0.045 * c * a;
+            pose.EarScale = 1 - 0.10 *
+                Math.Abs(s) * a;
+            return pose;
+        }
+
+        // idle breathing: slow chest rise, ear
+        // micro-settle; time in seconds. reduced
+        // motion = still.
+        public static PetForms.CatPose BreathingPose(
+            double timeSec, bool reducedMotion)
+        {
+            var pose = new PetForms.CatPose();
+            if (reducedMotion) return pose;
+            var b = Math.Sin(timeSec * Math.PI * 2 /
+                3.6);
+            pose.BodyScaleY = 1 + 0.018 * b;
+            pose.BodyScaleX = 1 + 0.010 * b;
+            pose.HeadY = 0.006 * b;
+            pose.EarScale = 1 + 0.02 * b;
+            return pose;
+        }
+
+        // compose gait/breathing under an act pose:
+        // offsets add, scales multiply around 1.
+        public static PetForms.CatPose Compose(
+            PetForms.CatPose act,
+            PetForms.CatPose gait)
+        {
+            return new PetForms.CatPose
+            {
+                BodyScaleX = act.BodyScaleX *
+                    gait.BodyScaleX,
+                BodyScaleY = act.BodyScaleY *
+                    gait.BodyScaleY,
+                HeadX = act.HeadX + gait.HeadX,
+                HeadY = act.HeadY + gait.HeadY,
+                EarScale = act.EarScale *
+                    gait.EarScale,
+                PawLDx = act.PawLDx + gait.PawLDx,
+                PawLDy = act.PawLDy + gait.PawLDy,
+                PawLScale = act.PawLScale *
+                    gait.PawLScale,
+                PawRDx = act.PawRDx + gait.PawRDx,
+                PawRDy = act.PawRDy + gait.PawRDy,
+                PawRScale = act.PawRScale *
+                    gait.PawRScale,
+                TailFlick = act.TailFlick +
+                    gait.TailFlick,
+                TailWrap = act.TailWrap,
+                Curl = act.Curl,
+                Arch = act.Arch,
+                SpeedLines = act.SpeedLines,
+            };
         }
     }
 

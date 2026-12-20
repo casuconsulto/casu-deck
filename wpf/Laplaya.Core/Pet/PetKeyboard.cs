@@ -270,6 +270,73 @@ namespace Laplaya.Core.Pet
         }
     }
 
+    // keyboard as glyph cloud (oz dec 19 19:58 cst:
+    // "keyboard should be a glyph cloud as well"):
+    // caps are glyph-density clusters, not outlined
+    // cells on a slab. density in board coordinates
+    // (x key units 0..15, y row units 0..5): each cap
+    // is a soft-edged rounded box, gaps between caps
+    // fall to near void, board rim dissolves (no hard
+    // rectangle), pressed cap = denser cluster (dip +
+    // bar drawn by the canvas, non-colour cues).
+    // pure function; canvas hash-culls + ramp-glyphs
+    // it like the cloud/cat fields.
+    public static class PetKeyboardCloud
+    {
+        // cap inset from its key-unit cell: the gap
+        public const double GapUnits = 0.10;
+        // soft edge width in key units
+        public const double SoftUnits = 0.16;
+
+        private static double BoxSdf(double px,
+            double py, double cx, double cy,
+            double hx, double hy)
+        {
+            var dx = Math.Abs(px - cx) - hx;
+            var dy = Math.Abs(py - cy) - hy;
+            var ox = Math.Max(dx, 0);
+            var oy = Math.Max(dy, 0);
+            return Math.Sqrt(ox * ox + oy * oy) +
+                Math.Min(Math.Max(dx, dy), 0);
+        }
+
+        // density 0..1 at board point; pressed is a
+        // predicate over cap identity (render state
+        // only, same privacy shape as the machine).
+        public static double Density(double bx,
+            double by, string layout,
+            Func<PetKeycap, bool> pressed)
+        {
+            var best = -1.0;
+            foreach (var cap in
+                     PetKeyboardLayouts.Caps(layout))
+            {
+                var cx = cap.X + cap.Width / 2;
+                var cy = cap.Row + 0.5;
+                var hx = cap.Width / 2 - GapUnits;
+                var hy = 0.5 - GapUnits;
+                var d = BoxSdf(bx, by, cx, cy, hx, hy);
+                var density = PetMath.Clamp01(
+                    0.5 - d / SoftUnits);
+                if (pressed(cap))
+                    density = PetMath.Clamp01(
+                        density * 1.35 + 0.30);
+                if (density > best) best = density;
+                if (best >= 1) break;
+            }
+            // rim dissolve: density falls off toward
+            // the board edge so the cloud has no hard
+            // rectangular boundary
+            var edgeX = Math.Min(bx,
+                PetKeyboardLayouts.BoardUnits - bx);
+            var edgeY = Math.Min(by,
+                PetKeyboardLayouts.BoardRows - by);
+            var rim = PetMath.Clamp01(
+                Math.Min(edgeX, edgeY) / 0.55);
+            return best * (0.35 + 0.65 * rim);
+        }
+    }
+
     public enum PetKeyboardPhase
     {
         Cat, MorphIn, Keyboard, MorphOut,

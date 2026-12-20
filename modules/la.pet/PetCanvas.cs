@@ -275,17 +275,56 @@ namespace CasuDeck.LaPet
                 batt.Saturation);
             var light = PetMath.Clamp(
                 0.62 * batt.Brightness, 0.15, 0.85);
-            // slab under the caps
-            dc.DrawRoundedRectangle(
-                BrushFor(260, sat * 0.5, 0.16,
-                    0.42 * env),
-                new Pen(BrushFor(260, sat, light,
-                    0.55 * env), 1),
-                new Rect(x0 - unit * 0.12,
-                    y0 - unit * 0.12,
-                    boardW + unit * 0.24,
-                    boardH + unit * 0.24),
-                unit * 0.3, unit * 0.3);
+            // glyph cloud board (oz dec 19 19:58
+            // cst): no slab, no outlined cells --
+            // caps are density clusters hash-culled
+            // into ramp glyphs like the cat/cloud
+            // fields, gaps + rim dissolve included
+            var ramp = PetPalettes.Ramp(settings);
+            var kbCols = 56;
+            var kbCell = boardW / kbCols;
+            var kbRows = (int)Math.Ceiling(
+                boardH / kbCell);
+            for (var r = 0; r < kbRows; r++)
+                for (var c = 0; c < kbCols; c++)
+                {
+                    var bx = (c + 0.5) / kbCols *
+                        PetKeyboardLayouts.BoardUnits;
+                    var by = (r + 0.5) * kbCell /
+                        rowH;
+                    var density = PetKeyboardCloud
+                        .Density(bx, by,
+                            settings.KeyboardLayout,
+                            cap => Pet.Keyboard
+                                .IsPressed(cap.Scan,
+                                    cap.Extended,
+                                    nowMs)) * env;
+                    if (density <= 0.03) continue;
+                    var hash = PetMath.Hash(c, r,
+                        settings.GlyphRotation > 0
+                            ? (int)(time / 7) : 0);
+                    if (hash > density * 1.15)
+                        continue;
+                    var idx = (int)Math.Round(
+                        PetMath.Clamp01(density *
+                            (0.75 + hash * 0.45)) *
+                        (ramp.Length - 1));
+                    if (idx <= 0) continue;
+                    var ch = ramp[idx].ToString();
+                    if (ch == " ") continue;
+                    var hue = bx /
+                        PetKeyboardLayouts.BoardUnits *
+                        300 + time * 0.6 + by * 18;
+                    var text = Glyph(ch,
+                        kbCell * 1.15,
+                        BrushFor(hue, sat, light,
+                            0.9 * env));
+                    dc.DrawText(text, new Point(
+                        x0 + (c + 0.5) * kbCell -
+                            text.Width / 2,
+                        y0 + (r + 0.5) * kbCell -
+                            text.Height / 2));
+                }
             // eyes above the board, gaze-tracked
             var (gazeX, gazeY) = Pet!.Gaze;
             foreach (var side in new[] { -1, 1 })
@@ -317,17 +356,9 @@ namespace CasuDeck.LaPet
                 var hue = cap.X /
                     PetKeyboardLayouts.BoardUnits *
                     300 + time * 0.6 + cap.Row * 18;
-                var fill = BrushFor(hue, sat,
-                    pressed ? Math.Min(0.85,
-                        light + 0.18) : light,
-                    (pressed ? 0.88 : 0.30) * env);
-                var pen = new Pen(BrushFor(hue, sat,
-                    light, 0.75 * env),
-                    pressed ? 1.8 : 1.0);
-                dc.DrawRoundedRectangle(fill, pen,
-                    new Rect(x, y, w, h),
-                    unit * 0.14, unit * 0.14);
-                // label: glyph text, sized to the cap
+                // label rides the glyph cluster,
+                // dark on the dense glyphs so it
+                // stays legible at any palette
                 var label = cap.Label;
                 var px = Math.Min(unit * 0.46,
                     w * 0.94 /
@@ -336,8 +367,7 @@ namespace CasuDeck.LaPet
                 if (px >= 4)
                 {
                     var brush = BrushFor(hue, sat,
-                        pressed ? 0.12 : 0.92,
-                        0.95 * env);
+                        0.10, 0.95 * env);
                     var text = Glyph(label, px, brush);
                     dc.DrawText(text, new Point(
                         x + (w - text.Width) / 2,
@@ -434,14 +464,29 @@ namespace CasuDeck.LaPet
                     catInst.Behavior.Kind,
                     catInst.Progress(nowMs))
                 : new PetForms.CatPose();
+            // locomotion (oz dec 19 19:58 cst):
+            // bounding paddle while travelling,
+            // breathing at rest; composes under
+            // any cat act pose. time is frames.
+            var gaitPose = Pet.GaitAmplitude > 0.02
+                ? PetGait.PoseFor(Pet.GaitPhase,
+                    Pet.GaitAmplitude)
+                : PetGait.BreathingPose(time / 60,
+                    settings.ReducedMotion);
+            catPose = PetGait.Compose(catPose,
+                gaitPose);
+            // eyes ride the avatar head (centre
+            // -0.235): cloud -0.04 -> cat -0.25
             var eyeL = (-0.085 + gazeX * 0.03 +
-                formBlend * (catPose.HeadX - 0.005),
+                formBlend * (catPose.HeadX * Pet.Facing
+                    + 0.005),
                 -0.04 + gazeY * 0.03 +
-                formBlend * (-0.11 + catPose.HeadY));
+                formBlend * (-0.21 + catPose.HeadY));
             var eyeR = (0.075 + gazeX * 0.03 +
-                formBlend * (catPose.HeadX - 0.005),
+                formBlend * (catPose.HeadX * Pet.Facing
+                    + 0.005),
                 -0.04 + gazeY * 0.03 +
-                formBlend * (-0.11 + catPose.HeadY));
+                formBlend * (-0.21 + catPose.HeadY));
             // last shape/glyph act in the stack wins
             // the morph; transforms still compose
             var shapeInst = acts.LastOrDefault(a =>
@@ -509,8 +554,12 @@ namespace CasuDeck.LaPet
                             0.18);
                         if (formBlend > 0)
                         {
+                            // facing: mirror the field
+                            // so the tail trails
+                            // opposite travel
                             var cat = PetForms
-                                .CatDensity(nx, ny,
+                                .CatDensity(
+                                    nx * Pet.Facing, ny,
                                     catPose);
                             density = density *
                                 (1 - formBlend) +
