@@ -130,7 +130,14 @@ namespace LaplayaWpf
                                             tooltip;
                                     }
                                 }));
-                            }),
+                            },
+                            hotkeyHwnd: () => _hwnd,
+                            getKeybinds:
+                                HotkeyBindDescriptors,
+                            dispatchHotkey: action =>
+                                _ = Guard(() =>
+                                    DispatchActionAsync(action)),
+                            reportHotkeys: OnHotkeyReport),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot
@@ -161,7 +168,7 @@ namespace LaplayaWpf
             {
                 _services.Log.Write(
                     "modules disabled by [hub] " +
-                    "modules_enabled=false; la.pet absent");
+                    "modules_enabled=false; la.pet + la.keybinds absent (hotkeys unavailable)");
                 return;
             }
             _services.Log.Write(
@@ -217,6 +224,20 @@ namespace LaplayaWpf
                     s => s.Describe()));
             ShowError(action + ": module not loaded (" +
                 detail + ")");
+        }
+
+        // lifecycle routing without toasts: true when a
+        // module took the action. keybinds register/
+        // suspend report through OnHotkeyReport + log.
+        public bool ExecuteModuleActionQuiet(string action)
+        {
+            if (_moduleHost == null) return false;
+            bool ok = _moduleHost.TryExecute(action,
+                out var message, out var error);
+            if (error != "")
+                _services.Log.Write("module action " +
+                    action + ": " + error);
+            return ok && error == "";
         }
 
         public void TogglePet() =>

@@ -341,7 +341,7 @@ namespace Laplaya.Core
         {
             var combos = new List<(HotkeyModifiers, int)>();
             // double-tap binds never RegisterHotKey; the
-            // passive hook lane owns them (HotkeyManager)
+            // passive hook lane owns them (la.keybinds)
             if (bind.DoubleTap) return combos;
             void Add(HotkeyModifiers m, int vk)
             {

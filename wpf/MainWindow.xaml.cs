@@ -25,7 +25,6 @@ namespace LaplayaWpf
     public partial class MainWindow : Window, IAppHost
     {
         private readonly AppServices _services;
-        private HotkeyManager? _hotkeys;
         private TrayService? _tray;
         private SearchWindow? _search;
         private LibraryWindow? _libraryWindow;
@@ -236,9 +235,10 @@ namespace LaplayaWpf
             var source = HwndSource.FromHwnd(hwnd);
             source?.AddHook(WndProc);
             PositionAtAnchor(_anchor);
-            _hotkeys = new HotkeyManager(hwnd,
-                bind => _ = Guard(() => DispatchActionAsync(bind.Action)),
-                _services.Log);
+            // hotkeys live in la.keybinds module (oz
+            // dec 20 extract); RebindHotkeysAsync routes
+            // registration through it once hwnd + binds
+            // exist (module Activate deferred at boot).
             // keycap observer (pet keyboard transform,
             // opt-in): attaches to the bar handle;
             // raw input registers only while a module
@@ -799,6 +799,9 @@ namespace LaplayaWpf
                 case "pet-preview-window":
                     ExecuteModuleAction(
                         "pet-preview-window"); break;
+                case "keybinds-status":
+                case "keybinds-register":
+                    ExecuteModuleAction(action); break;
                 case "module-list": ShowModuleList(); break;
                 case "module-reload": ReloadModule(); break;
                 case "module-rollback":
@@ -1852,9 +1855,36 @@ namespace LaplayaWpf
 
         public void SuspendHotkeys()
         {
-            _hotkeys?.UnregisterAll();
-            _services.Log.Write(
-                "hotkeys suspended (keybind capture listening)");
+            // la.keybinds unregisters + logs; palette
+            // capture then listens without chords firing
+            ExecuteModuleActionQuiet("keybinds-suspend");
+        }
+
+        // resolved binds as contracts data for
+        // la.keybinds (shell resolves, module registers)
+        public (IReadOnlyList<
+            CasuDeck.Contracts.HotkeyBindDescriptor>, int)
+            HotkeyBindDescriptors()
+        {
+            var list = _binds.Select(b =>
+                new CasuDeck.Contracts.HotkeyBindDescriptor
+                {
+                    Slug = b.Slug,
+                    Action = b.Action,
+                    Label = b.Label,
+                    Display = b.Display,
+                    Modifiers = (int)b.Modifiers,
+                    VirtualKey = b.VirtualKey,
+                    DoubleTap = b.DoubleTap,
+                }).ToList();
+            return (list, _services.Config.DoubleTapMs);
+        }
+
+        public void OnHotkeyReport(
+            CasuDeck.Contracts.HotkeyRegistrationReport report)
+        {
+            _hotkeyFailures = report.Failures.ToList();
+            WriteShellState(force: true);
         }
 
         public async Task ResumeHotkeysAsync()
@@ -1873,9 +1903,18 @@ namespace LaplayaWpf
             ApplyBarTooltips();
             foreach (var error in resolved.Errors)
                 _services.Log.Write(error);
-            _hotkeyFailures = _hotkeys?.RegisterAll(_binds,
-                    cfg.DoubleTapMs) ??
-                new List<string>();
+            // registration lives in la.keybinds; report
+            // callback fills _hotkeyFailures synchronously.
+            // module absent = named failure, never silent
+            // dead chords.
+            _hotkeyFailures = new List<string>();
+            if (!ExecuteModuleActionQuiet("keybinds-register"))
+                _hotkeyFailures = new List<string>
+                {
+                    "la.keybinds module not loaded; " +
+                    "hotkeys unavailable (module list / " +
+                    "options modules section names why)",
+                };
             var parts = new List<string>
             {
                 _binds.Count - _hotkeyFailures.Count + "/" + _binds.Count +
@@ -2146,7 +2185,6 @@ namespace LaplayaWpf
             CloseDialogueWindows();
             try { _ghost?.Close(); } catch { }
             try { _appBar?.Dispose(); } catch { }
-            try { _hotkeys?.Dispose(); } catch { }
             try { _services.Keycaps.Dispose(); }
             catch { }
             DisposeScreenshots();

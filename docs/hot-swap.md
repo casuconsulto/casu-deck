@@ -388,6 +388,21 @@ machine.
   shell still held every chord -- transient, recovered
   to 38/38, but the module swap must not reproduce it
   in-process).
+- **la.keybinds extracted** (oz dec 20 02:20 cst
+  "extract"): `modules/la.keybinds`, headless, contract
+  v3 (host lends bar handle + resolved bind table +
+  dispatch + registration report; v3 module on v2 shell
+  refused by name, last-good holds chords). module owns
+  RegisterHotKey + passive double-tap hook +
+  registration lifecycle; shell owns bind resolution
+  (registry + ini overrides + palette capture/rebind
+  rows) and dispatch. swap order: host drains old
+  generation (unregisters all) before activating new;
+  every re-register unregisters before registering --
+  no 1409 self-collision. bundled artifact + last-good
+  fallback; module absent = named hotkey failure in
+  rebind result + diagnostics, never silent dead chords.
+  own channel/version, snapshot-free module publishes.
 - **inventory, in sequence after keybinds**: pet
   (done, tier 2), irc, approvals, palette, prompt,
   options, library, cast, screenshots, search, themes,

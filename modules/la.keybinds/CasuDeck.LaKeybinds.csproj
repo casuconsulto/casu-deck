@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- la.keybinds: first headless hot-swap module
+       (oz dec 19 15:43 boundary rule, dec 20 02:20
+       "extract"): no graphical shell, owns
+       RegisterHotKey + passive double-tap hook +
+       registration lifecycle. contracts + core ONLY.
+       own channel/version, snapshot-free publishes
+       (docs/module-feed.md). version per-artifact,
+       ci stamps like la.pet. -->
+  <PropertyGroup>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <AssemblyName>CasuDeck.LaKeybinds</AssemblyName>
+    <RootNamespace>CasuDeck.LaKeybinds</RootNamespace>
+    <Version>0.1.0</Version>
+    <ModuleVersion>0.1.0</ModuleVersion>
+    <ModuleBuild>0</ModuleBuild>
+    <ModuleHistoryUrl></ModuleHistoryUrl>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\wpf\CasuDeck.Contracts\CasuDeck.Contracts.csproj" Private="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion" />
+    <ProjectReference Include="..\..\wpf\Laplaya.Core\Laplaya.Core.csproj" Private="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion" />
+  </ItemGroup>
+  <Target Name="GenerateModuleManifest" AfterTargets="Publish">
+    <GetFileHash Files="$(PublishDir)CasuDeck.LaKeybinds.dll" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaKeybindsDllSha256" />
+    </GetFileHash>
+    <WriteLinesToFile
+        File="$(PublishDir)module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.keybinds&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:3,&quot;assembly&quot;:&quot;CasuDeck.LaKeybinds.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaKeybinds.KeybindsModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaKeybindsDllSha256)').ToLowerInvariant())&quot;}"
+        Overwrite="true" />
+  </Target>
+</Project>

@@ -46,6 +46,10 @@
     <LaPetVersion>0.3.0</LaPetVersion>
     <LaPetBuild>0</LaPetBuild>
     <LaPetHistoryUrl></LaPetHistoryUrl>
+    <LaKeybindsSemver>0.1.0</LaKeybindsSemver>
+    <LaKeybindsVersion>0.1.0</LaKeybindsVersion>
+    <LaKeybindsBuild>0</LaKeybindsBuild>
+    <LaKeybindsHistoryUrl></LaKeybindsHistoryUrl>
     <!-- per-monitor dpi: anchored bar must land on the real
          work-area edge at any scaling -->
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -79,6 +83,12 @@
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
                       Properties="Version=$(LaPetSemver);InformationalVersion=$(LaPetVersion);ModuleVersion=$(LaPetVersion);ModuleBuild=$(LaPetBuild);ModuleHistoryUrl=$(LaPetHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
+    <!-- la.keybinds headless module, same bundle
+         shape as la.pet (oz dec 20 extract) -->
+    <ProjectReference Include="..\modules\la.keybinds\CasuDeck.LaKeybinds.csproj"
+                      ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion"
+                      Properties="Version=$(LaKeybindsSemver);InformationalVersion=$(LaKeybindsVersion);ModuleVersion=$(LaKeybindsVersion);ModuleBuild=$(LaKeybindsBuild);ModuleHistoryUrl=$(LaKeybindsHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
     <PackageReference Include="Microsoft.Web.WebView2"
                       Version="1.0.2903.40" />
   </ItemGroup>
@@ -167,6 +177,38 @@
     <WriteLinesToFile
         File="$(PublishDir)modules\la.pet\module.json"
         Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetVersion)&quot;,&quot;build&quot;:$(LaPetBuild),&quot;history_url&quot;:&quot;$(LaPetHistoryUrl)&quot;,&quot;contract_version&quot;:2,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$(LaPetSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+
+  <!-- bundled la.keybinds artifact, mirror of la.pet -->
+  <PropertyGroup>
+    <LaKeybindsDll>$(MSBuildProjectDirectory)\..\modules\la.keybinds\bin\shell-bundle\CasuDeck.LaKeybinds.dll</LaKeybindsDll>
+  </PropertyGroup>
+  <Target Name="BundleLaKeybindsModule" AfterTargets="Build"
+          Condition="Exists('$(LaKeybindsDll)')">
+    <GetFileHash Files="$(LaKeybindsDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaKeybindsSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(OutDir)modules\la.keybinds" />
+    <Copy SourceFiles="$(LaKeybindsDll)"
+          DestinationFolder="$(OutDir)modules\la.keybinds" />
+    <WriteLinesToFile
+        File="$(OutDir)modules\la.keybinds\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.keybinds&quot;,&quot;version&quot;:&quot;$(LaKeybindsVersion)&quot;,&quot;build&quot;:$(LaKeybindsBuild),&quot;history_url&quot;:&quot;$(LaKeybindsHistoryUrl)&quot;,&quot;contract_version&quot;:3,&quot;assembly&quot;:&quot;CasuDeck.LaKeybinds.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaKeybinds.KeybindsModule&quot;,&quot;sha256&quot;:&quot;$(LaKeybindsSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <Target Name="BundleLaKeybindsModulePublish"
+          AfterTargets="Publish"
+          Condition="Exists('$(LaKeybindsDll)') And '$(PublishDir)' != ''">
+    <GetFileHash Files="$(LaKeybindsDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaKeybindsSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(PublishDir)modules\la.keybinds" />
+    <Copy SourceFiles="$(LaKeybindsDll)"
+          DestinationFolder="$(PublishDir)modules\la.keybinds" />
+    <WriteLinesToFile
+        File="$(PublishDir)modules\la.keybinds\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.keybinds&quot;,&quot;version&quot;:&quot;$(LaKeybindsVersion)&quot;,&quot;build&quot;:$(LaKeybindsBuild),&quot;history_url&quot;:&quot;$(LaKeybindsHistoryUrl)&quot;,&quot;contract_version&quot;:3,&quot;assembly&quot;:&quot;CasuDeck.LaKeybinds.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaKeybinds.KeybindsModule&quot;,&quot;sha256&quot;:&quot;$(LaKeybindsSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

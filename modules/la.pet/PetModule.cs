@@ -41,8 +41,9 @@ namespace CasuDeck.LaPet
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.4.0";
-        public int ContractVersion =>
-            CasuDeck.Contracts.ContractVersion.Current;
+        // pinned, not Current: pet speaks v2; a shell
+        // contract bump must not silently re-version it
+        public int ContractVersion => 2;
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = PetCommands.All

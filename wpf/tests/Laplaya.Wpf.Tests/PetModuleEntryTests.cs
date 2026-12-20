@@ -47,3 +47,136 @@ namespace Laplaya.Wpf.Tests
         }
     }
 }
+
+namespace Laplaya.Wpf.Tests
+{
+    // la.keybinds extraction (oz dec 20 2026): entry
+    // resolves, registration lifecycle order, double-alt.
+    public sealed class KeybindsModuleTests
+    {
+        private sealed class FakeRegistrar :
+            CasuDeck.LaKeybinds.IHotkeyRegistrar
+        {
+            public System.Collections.Generic.List<string>
+                Calls = new System.Collections.Generic.List<string>();
+            public System.Collections.Generic.HashSet<uint>
+                RefuseVk = new System.Collections.Generic.HashSet<uint>();
+            public bool Register(IntPtr hwnd, int id,
+                uint modifiers, uint vk, out int err)
+            {
+                Calls.Add("register:" + id + ":" + vk);
+                err = RefuseVk.Contains(vk) ? 1409 : 0;
+                return err == 0;
+            }
+            public void Unregister(IntPtr hwnd, int id) =>
+                Calls.Add("unregister:" + id);
+            public IntPtr InstallHook(
+                Func<int, IntPtr, IntPtr, IntPtr> proc,
+                out int err)
+            {
+                Calls.Add("hook:install");
+                err = 0;
+                return new IntPtr(42);
+            }
+            public void RemoveHook(IntPtr hook) =>
+                Calls.Add("hook:remove");
+            public IntPtr CallNextHook(IntPtr hook, int code,
+                IntPtr w, IntPtr l) => IntPtr.Zero;
+        }
+
+        private static HotkeyBindDescriptor Bind(
+            string slug, string action, int mods, int vk,
+            bool doubleTap = false) =>
+            new HotkeyBindDescriptor
+            {
+                Slug = slug, Action = action,
+                Label = slug, Display = slug,
+                Modifiers = mods, VirtualKey = vk,
+                DoubleTap = doubleTap,
+            };
+
+        [Fact]
+        public void EntryResolvesContractV3()
+        {
+            var module = new CasuDeck.LaKeybinds.KeybindsModule();
+            Assert.Equal("la.keybinds", module.Id);
+            Assert.Equal(3, module.ContractVersion);
+            Assert.Empty(module.SettingsRows);
+            Assert.Equal(3, ContractVersion.Current);
+            Assert.False(ContractVersion.IsCompatible(4,
+                out var error));
+            Assert.Contains("4", error);
+        }
+
+        [Fact]
+        public void ReregisterUnregistersOldBeforeNew()
+        {
+            var fake = new FakeRegistrar();
+            using var engine =
+                new CasuDeck.LaKeybinds.HotkeyEngine(fake,
+                    _ => { }, _ => { }, (_, _) => { });
+            var binds = new[]
+            {
+                Bind("a", "act-a", 0x1, 0x41),
+                Bind("b", "act-b", 0x1, 0x42),
+            };
+            var first = engine.RegisterAll(binds);
+            Assert.Equal(2, first.Registered);
+            int mark = fake.Calls.Count;
+            var second = engine.RegisterAll(binds);
+            Assert.Equal(2, second.Registered);
+            var tail = fake.Calls.Skip(mark).ToList();
+            // every unregister precedes every register:
+            // a generation never 1409s against itself
+            int lastUnregister = tail.FindLastIndex(
+                c => c.StartsWith("unregister"));
+            int firstRegister = tail.FindIndex(
+                c => c.StartsWith("register"));
+            Assert.True(lastUnregister < firstRegister,
+                string.Join(",", tail));
+        }
+
+        [Fact]
+        public void RefusedChordNamed1409OthersRegister()
+        {
+            var fake = new FakeRegistrar();
+            fake.RefuseVk.Add(0x41);
+            using var engine =
+                new CasuDeck.LaKeybinds.HotkeyEngine(fake,
+                    _ => { }, _ => { }, (_, _) => { });
+            var report = engine.RegisterAll(new[]
+            {
+                Bind("a", "act-a", 0x1, 0x41),
+                Bind("b", "act-b", 0x1, 0x42),
+            });
+            Assert.Equal(1, report.Registered);
+            Assert.Single(report.Failures);
+            Assert.Contains("1409", report.Failures[0]);
+        }
+
+        [Fact]
+        public void DoubleAltDispatchesAndDisposeRemovesHook()
+        {
+            var fake = new FakeRegistrar();
+            var dispatched =
+                new System.Collections.Generic.List<string>();
+            var engine =
+                new CasuDeck.LaKeybinds.HotkeyEngine(fake,
+                    dispatched.Add, _ => { }, (_, _) => { });
+            // double-alt: VK_MENU 0x12, no held modifiers
+            var report = engine.RegisterAll(new[]
+            {
+                Bind("prompt", "prompt", 0, 0x12,
+                    doubleTap: true),
+            }, doubleTapMs: 350);
+            Assert.Equal(1, report.Registered);
+            Assert.Contains("hook:install", fake.Calls);
+            engine.FeedHookForTest(0x0104, 0x12, 1000);
+            engine.FeedHookForTest(0x0105, 0x12, 1100);
+            engine.FeedHookForTest(0x0104, 0x12, 1300);
+            Assert.Equal(new[] { "prompt" }, dispatched);
+            engine.Dispose();
+            Assert.Contains("hook:remove", fake.Calls);
+        }
+    }
+}

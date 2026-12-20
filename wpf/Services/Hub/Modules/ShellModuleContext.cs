@@ -24,6 +24,12 @@ namespace LaplayaWpf.Services
         private readonly Action<string>? _requestPalette;
         private readonly Action<string, string?,
             string, string>? _setStatusChip;
+        private readonly Func<IntPtr>? _hotkeyHwnd;
+        private readonly Func<(IReadOnlyList<
+            HotkeyBindDescriptor>, int)>? _getKeybinds;
+        private readonly Action<string>? _dispatchHotkey;
+        private readonly Action<
+            HotkeyRegistrationReport>? _reportHotkeys;
         private readonly Action<string> _showInfo;
         private readonly Action<string> _showError;
         private bool _drained;
@@ -44,7 +50,13 @@ namespace LaplayaWpf.Services
             Action<string> showError,
             Action<string>? requestPalette = null,
             Action<string, string?, string,
-                string>? setStatusChip = null)
+                string>? setStatusChip = null,
+            Func<IntPtr>? hotkeyHwnd = null,
+            Func<(IReadOnlyList<HotkeyBindDescriptor>,
+                int)>? getKeybinds = null,
+            Action<string>? dispatchHotkey = null,
+            Action<HotkeyRegistrationReport>?
+                reportHotkeys = null)
         {
             _services = services;
             _windows = windows;
@@ -55,6 +67,10 @@ namespace LaplayaWpf.Services
             _requestOptions = requestOptions;
             _requestPalette = requestPalette;
             _setStatusChip = setStatusChip;
+            _hotkeyHwnd = hotkeyHwnd;
+            _getKeybinds = getKeybinds;
+            _dispatchHotkey = dispatchHotkey;
+            _reportHotkeys = reportHotkeys;
             _showInfo = showInfo;
             _showError = showError;
         }
@@ -177,6 +193,43 @@ namespace LaplayaWpf.Services
                         onCeremonyChanged(active);
                 });
             return _keycapSub;
+        }
+
+        // la.keybinds seam (contract v3): only the
+        // keybinds generation is lent these; other
+        // modules get inert defaults by construction
+        // (factory passes callbacks to every context,
+        // but binds/dispatch are deck-global state the
+        // shell resolves -- a module abusing them would
+        // be visible in log + diagnostics report).
+        public IntPtr HotkeyWindowHandle =>
+            _drained ? IntPtr.Zero
+                : _hotkeyHwnd?.Invoke() ?? IntPtr.Zero;
+
+        public IReadOnlyList<HotkeyBindDescriptor>
+            GetKeybinds(out int doubleTapMs)
+        {
+            if (_drained || _getKeybinds == null)
+            {
+                doubleTapMs = 350;
+                return Array.Empty<HotkeyBindDescriptor>();
+            }
+            var (binds, ms) = _getKeybinds();
+            doubleTapMs = ms;
+            return binds;
+        }
+
+        public void DispatchHotkey(string action)
+        {
+            if (!Refuse("hotkey dispatch"))
+                _dispatchHotkey?.Invoke(action);
+        }
+
+        public void ReportHotkeys(
+            HotkeyRegistrationReport report)
+        {
+            if (!Refuse("hotkey report"))
+                _reportHotkeys?.Invoke(report);
         }
 
         public void ShowInfo(string message)

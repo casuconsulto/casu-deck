@@ -29,9 +29,16 @@ namespace CasuDeck.Contracts
     // gate refuses it by name instead and the last-good
     // generation keeps running until the shell updates.
     // v1 modules still load: MinSupported stays 1.
+    // v3 (oz dec 20 2026 "extract"): la.keybinds
+    // headless module -- host lends the bar window
+    // handle, the resolved bind table, hotkey dispatch,
+    // and a registration report sink. a v3 module on a
+    // v2 shell is refused by name at the manifest gate;
+    // last-good keeps the chords until the shell updates.
+    // v1/v2 modules still load.
     public static class ContractVersion
     {
-        public const int Current = 2;
+        public const int Current = 3;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -179,6 +186,38 @@ namespace CasuDeck.Contracts
         public bool Down { get; set; }
     }
 
+    // one resolved keybind, as data (la.keybinds,
+    // contract v3). the shell owns bind resolution
+    // (registry defaults + ini [keybinds] overrides +
+    // palette capture/rebind rows); the keybinds module
+    // owns RegisterHotKey + the passive double-tap hook
+    // and reports back. modifiers is the core
+    // HotkeyModifiers flag value, carried as int so
+    // contracts stays dependency-free.
+    public sealed class HotkeyBindDescriptor
+    {
+        public string Slug { get; set; } = "";
+        public string Action { get; set; } = "";
+        public string Label { get; set; } = "";
+        public string Display { get; set; } = "";
+        public int Modifiers { get; set; }
+        public int VirtualKey { get; set; }
+        public bool DoubleTap { get; set; }
+    }
+
+    // registration outcome the keybinds module reports
+    // after every (re)register: logical binds taken /
+    // total + named failures (1409 another app owns it,
+    // hook install refused). shell diagnostics +
+    // palette rebind result read this, never a guess.
+    public sealed class HotkeyRegistrationReport
+    {
+        public int Registered { get; set; }
+        public int Total { get; set; }
+        public string[] Failures { get; set; } =
+            Array.Empty<string>();
+    }
+
     // what the shell lends a module generation. every
     // member is shell-owned and generation-scoped: the
     // context is dropped with the generation, and calls
@@ -264,6 +303,36 @@ namespace CasuDeck.Contracts
         IDisposable SubscribeKeycaps(
             Action<KeycapEvent> onKeycap,
             Action<bool> onCeremonyChanged);
+
+        // la.keybinds seam (contract v3, headless: no
+        // window of its own). the bar window handle
+        // RegisterHotKey posts WM_HOTKEY to; IntPtr.Zero
+        // until the shell window exists, module defers
+        // and the shell re-triggers registration.
+        // default members keep older hosts/modules
+        // compatible; a v3 module never runs on them
+        // (manifest gate), so defaults are inert only.
+        IntPtr HotkeyWindowHandle => IntPtr.Zero;
+
+        // resolved binds + double-tap window, read at
+        // every (re)register so rebinds/overrides the
+        // shell resolved are what actually registers.
+        IReadOnlyList<HotkeyBindDescriptor> GetKeybinds(
+            out int doubleTapMs)
+        {
+            doubleTapMs = 350;
+            return Array.Empty<HotkeyBindDescriptor>();
+        }
+
+        // a chord/double-tap fired: shell dispatches
+        // the action through the one command registry.
+        void DispatchHotkey(string action) { }
+
+        // registration outcome sink (diagnostics +
+        // rebind result). generation-scoped like the
+        // rest: drained generations are refused.
+        void ReportHotkeys(
+            HotkeyRegistrationReport report) { }
 
         void ShowInfo(string message);
         void ShowError(string message);

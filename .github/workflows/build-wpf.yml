@@ -268,7 +268,8 @@ jobs:
           $cv = Get-Content component-versions.out.json -Raw | ConvertFrom-Json
           $shellVer = $cv.components.shell
           $petVer = $cv.components.'module:la.pet'
-          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
+          $kbVer = $cv.components.'module:la.keybinds'
+          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keybinds $($kbVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
           $proj = Get-ChildItem wpf -Filter *.csproj | Select-Object -First 1
           dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
@@ -276,6 +277,8 @@ jobs:
             -p:Version=$($shellVer.semver) -p:InformationalVersion=$($shellVer.stamp) `
             -p:LaPetSemver=$($petVer.semver) -p:LaPetVersion=$($petVer.stamp) `
             -p:LaPetBuild=$($petVer.build) -p:LaPetHistoryUrl=$($petVer.history_url) `
+            -p:LaKeybindsSemver=$($kbVer.semver) -p:LaKeybindsVersion=$($kbVer.stamp) `
+            -p:LaKeybindsBuild=$($kbVer.build) -p:LaKeybindsHistoryUrl=$($kbVer.history_url) `
             -o dist-wpf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe casu-deck.exe }
@@ -447,6 +450,19 @@ jobs:
           if ($petManifest.version -ne $petVer.stamp) { throw "la.pet manifest version $($petManifest.version) != computed $($petVer.stamp)" }
           if ($petManifest.build -ne $petVer.build) { throw "la.pet manifest build $($petManifest.build) != computed $($petVer.build)" }
           Write-Host "packaging ok: modules/la.pet v$($petManifest.version) sha256 verified"
+          foreach ($f in 'modules/la.keybinds/CasuDeck.LaKeybinds.dll','modules/la.keybinds/module.json') {
+            if (-not (Test-Path "dist-wpf/$f")) { throw "package missing $f" }
+          }
+          $kbManifest = Get-Content dist-wpf/modules/la.keybinds/module.json -Raw | ConvertFrom-Json
+          $kbHash = (Get-FileHash dist-wpf/modules/la.keybinds/CasuDeck.LaKeybinds.dll -Algorithm SHA256).Hash.ToLower()
+          if ($kbManifest.sha256 -ne $kbHash) { throw "la.keybinds manifest sha256 $($kbManifest.sha256) != dll $kbHash" }
+          if ($kbManifest.id -ne 'la.keybinds') { throw "la.keybinds manifest id wrong: $($kbManifest.id)" }
+          if ($kbManifest.entry_type -ne 'CasuDeck.LaKeybinds.KeybindsModule') { throw "la.keybinds manifest entry_type wrong: $($kbManifest.entry_type)" }
+          if ($kbManifest.contract_version -ne 3) { throw "la.keybinds contract_version wrong: $($kbManifest.contract_version)" }
+          $kbVer = $cv.components.'module:la.keybinds'
+          if ($kbManifest.version -ne $kbVer.stamp) { throw "la.keybinds manifest version $($kbManifest.version) != computed $($kbVer.stamp)" }
+          if ($kbManifest.build -ne $kbVer.build) { throw "la.keybinds manifest build $($kbManifest.build) != computed $($kbVer.build)" }
+          Write-Host "packaging ok: modules/la.keybinds v$($kbManifest.version) sha256 verified"
           $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
           if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
           Write-Host "packaging ok: casu-deck.exe + laplaya-wpf.exe forwarder stub ($aliasSize bytes)"

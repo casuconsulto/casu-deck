@@ -1,0 +1,369 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
+using CasuDeck.Contracts;
+using Laplaya.Core;
+using Laplaya.Core.Hub;
+
+namespace CasuDeck.LaKeybinds
+{
+    // win32 seam, injectable so registration lifecycle
+    // (order, partial refusal, swap) is testable without
+    // owning real chords on the test machine.
+    public interface IHotkeyRegistrar
+    {
+        bool Register(IntPtr hwnd, int id, uint modifiers,
+            uint virtualKey, out int win32Error);
+        void Unregister(IntPtr hwnd, int id);
+        // passive double-tap hook install; returns an
+        // opaque handle, Zero + error on refusal.
+        IntPtr InstallHook(Func<int, IntPtr, IntPtr, IntPtr> proc,
+            out int win32Error);
+        void RemoveHook(IntPtr hook);
+        IntPtr CallNextHook(IntPtr hook, int code,
+            IntPtr wParam, IntPtr lParam);
+    }
+
+    public sealed class Win32HotkeyRegistrar : IHotkeyRegistrar
+    {
+        private delegate IntPtr LowLevelKeyboardProc(
+            int nCode, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr SetWindowsHookEx(int idHook,
+            LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool UnhookWindowsHookEx(IntPtr hhk);
+        [DllImport("user32.dll")]
+        private static extern IntPtr CallNextHookEx(IntPtr hhk,
+            int nCode, IntPtr wParam, IntPtr lParam);
+        [DllImport("kernel32.dll", CharSet = CharSet.Auto)]
+        private static extern IntPtr GetModuleHandle(string? name);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool RegisterHotKey(IntPtr hWnd,
+            int id, uint fsModifiers, uint vk);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+        // rooted for the hook's life: the delegate the
+        // os calls must not be collected mid-generation.
+        private LowLevelKeyboardProc? _proc;
+
+        public bool Register(IntPtr hwnd, int id, uint modifiers,
+            uint virtualKey, out int win32Error)
+        {
+            bool ok = RegisterHotKey(hwnd, id, modifiers, virtualKey);
+            win32Error = ok ? 0 : Marshal.GetLastWin32Error();
+            return ok;
+        }
+
+        public void Unregister(IntPtr hwnd, int id)
+        {
+            try { UnregisterHotKey(hwnd, id); } catch { }
+        }
+
+        public IntPtr InstallHook(
+            Func<int, IntPtr, IntPtr, IntPtr> proc,
+            out int win32Error)
+        {
+            _proc = (code, w, l) => proc(code, w, l);
+            var hook = SetWindowsHookEx(13, _proc,
+                GetModuleHandle(null), 0);
+            win32Error = hook == IntPtr.Zero
+                ? Marshal.GetLastWin32Error() : 0;
+            if (hook == IntPtr.Zero) _proc = null;
+            return hook;
+        }
+
+        public void RemoveHook(IntPtr hook)
+        {
+            try { UnhookWindowsHookEx(hook); } catch { }
+            _proc = null;
+        }
+
+        public IntPtr CallNextHook(IntPtr hook, int code,
+            IntPtr wParam, IntPtr lParam) =>
+            CallNextHookEx(hook, code, wParam, lParam);
+    }
+
+    // global hotkeys via RegisterHotKey on the bar window
+    // handle (moved from shell HotkeyManager, oz dec 20
+    // 2026 extract). MOD_NOREPEAT so holding a key does
+    // not machine-gun transport. no ctrl+win+enter bind
+    // is ever registered (windows narrator).
+    //
+    // double-tap binds ride a passive WH_KEYBOARD_LL hook
+    // that only observes: every event passes to
+    // CallNextHookEx untouched, nothing suppressed.
+    // hook exists only while a double-tap bind resolves;
+    // injected events ignored.
+    //
+    // swap order is the load-bearing property: every
+    // (re)register unregisters ALL old chords + hook
+    // before registering any new one, and module Drain
+    // unregisters before the host activates the next
+    // generation -- a generation can never 1409 against
+    // itself or its predecessor. overlap shell handoff:
+    // the new shell defers registration until the old
+    // shell exits (shell-side), same as before.
+    public sealed class HotkeyEngine : IDisposable
+    {
+        private const int WmHotkey = 0x0312;
+        private const uint ModNoRepeat = 0x4000;
+        private const int WmKeyDown = 0x0100;
+        private const int WmKeyUp = 0x0101;
+        private const int WmSysKeyDown = 0x0104;
+        private const int WmSysKeyUp = 0x0105;
+        private const uint LlkHfInjected = 0x10;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct KbdLlHookStruct
+        {
+            public uint VkCode;
+            public uint ScanCode;
+            public uint Flags;
+            public uint Time;
+            public IntPtr ExtraInfo;
+        }
+
+        private readonly IHotkeyRegistrar _registrar;
+        private readonly Action<string> _dispatch;
+        private readonly Action<string> _log;
+        private readonly Action<string, Exception?> _logError;
+        private readonly Dictionary<int, HotkeyBindDescriptor>
+            _byId = new Dictionary<int, HotkeyBindDescriptor>();
+        private IntPtr _hwnd;
+        private HwndSource? _source;
+        private IntPtr _hook = IntPtr.Zero;
+        private DoubleTapDetector? _detector;
+
+        public HotkeyEngine(IHotkeyRegistrar registrar,
+            Action<string> dispatch, Action<string> log,
+            Action<string, Exception?> logError)
+        {
+            _registrar = registrar;
+            _dispatch = dispatch;
+            _log = log;
+            _logError = logError;
+        }
+
+        public int RegisteredCount { get; private set; }
+        public int TotalCount { get; private set; }
+
+        // attach the WM_HOTKEY wndproc to the bar handle.
+        // idempotent per handle; a new handle (shell
+        // restart in-process) re-attaches cleanly.
+        public void Attach(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero || hwnd == _hwnd) return;
+            Detach();
+            _hwnd = hwnd;
+            _source = HwndSource.FromHwnd(hwnd);
+            _source?.AddHook(WndProc);
+        }
+
+        private void Detach()
+        {
+            try { _source?.RemoveHook(WndProc); } catch { }
+            _source = null;
+        }
+
+        public HotkeyRegistrationReport RegisterAll(
+            IReadOnlyList<HotkeyBindDescriptor> binds,
+            int doubleTapMs = DoubleTapDetector.DefaultWindowMs)
+        {
+            // unregister-before-register, always: rebind,
+            // capture resume, and generation swap all take
+            // this path, so no chord is ever held twice.
+            UnregisterAll();
+            var failures = new List<string>();
+            int id = 1;
+            int logicalOk = 0;
+            var doubleBinds = new List<KeybindDef>();
+            foreach (var bind in binds)
+            {
+                var def = ToDef(bind);
+                if (bind.DoubleTap)
+                {
+                    doubleBinds.Add(def);
+                    continue;
+                }
+                var combos = Keybinds.RegistrationCombos(def);
+                int took = 0;
+                int lastErr = 0;
+                foreach (var combo in combos)
+                {
+                    uint mods = (uint)combo.Modifiers | ModNoRepeat;
+                    if (_registrar.Register(_hwnd, id, mods,
+                            (uint)combo.VirtualKey, out lastErr))
+                    {
+                        _byId[id] = bind;
+                        took++;
+                    }
+                    id++;
+                }
+                if (took == combos.Count)
+                {
+                    logicalOk++;
+                }
+                else if (took > 0)
+                {
+                    logicalOk++;
+                    _log("hotkey: " + bind.Display + " (" +
+                        bind.Label + ") registered " + took + "/" +
+                        combos.Count + " press-order combos, last " +
+                        "win32 error " + lastErr);
+                }
+                else
+                {
+                    var known = Keybinds.KnownWindowsCombo(
+                        def.Modifiers, def.VirtualKey);
+                    var msg = bind.Display + " (" + bind.Label +
+                        ") could not register, win32 error " +
+                        lastErr + (known != null
+                            ? " -- " + known
+                            : " -- another app may own it");
+                    failures.Add(msg);
+                    _log("hotkey: " + msg);
+                }
+            }
+            if (doubleBinds.Count > 0)
+            {
+                _detector = new DoubleTapDetector(
+                    doubleBinds, doubleTapMs);
+                _hook = _registrar.InstallHook(HookProc,
+                    out int err);
+                if (_hook == IntPtr.Zero)
+                {
+                    foreach (var def in doubleBinds)
+                    {
+                        var msg = def.Display + " (" + def.Label +
+                            ") could not install the passive " +
+                            "double-tap hook, win32 error " + err;
+                        failures.Add(msg);
+                        _log("hotkey: " + msg);
+                    }
+                    _detector = null;
+                }
+                else
+                {
+                    logicalOk += doubleBinds.Count;
+                    _log("double-tap hook installed: " +
+                        doubleBinds.Count + " bind(s), window " +
+                        _detector.WindowMs + "ms, passive " +
+                        "(keys never suppressed)");
+                }
+            }
+            RegisteredCount = logicalOk;
+            TotalCount = binds.Count;
+            _log("hotkeys registered: " + logicalOk + "/" +
+                binds.Count + " binds (" + _byId.Count +
+                " registrations)");
+            return new HotkeyRegistrationReport
+            {
+                Registered = logicalOk,
+                Total = binds.Count,
+                Failures = failures.ToArray(),
+            };
+        }
+
+        public void UnregisterAll()
+        {
+            foreach (var id in _byId.Keys)
+                _registrar.Unregister(_hwnd, id);
+            _byId.Clear();
+            if (_hook != IntPtr.Zero)
+            {
+                _registrar.RemoveHook(_hook);
+                _hook = IntPtr.Zero;
+            }
+            _detector = null;
+            RegisteredCount = 0;
+        }
+
+        // test seam: feed one hook event without the os.
+        internal IntPtr FeedHookForTest(int msg, int vk,
+            uint time, bool injected = false)
+        {
+            if (_detector != null)
+            {
+                bool down = msg == WmKeyDown || msg == WmSysKeyDown;
+                bool up = msg == WmKeyUp || msg == WmSysKeyUp;
+                if ((down || up) && !injected)
+                    foreach (var bind in _detector.Feed(
+                        vk, down, time))
+                        _dispatch(bind.Action);
+            }
+            return IntPtr.Zero;
+        }
+
+        private IntPtr HookProc(int nCode, IntPtr wParam,
+            IntPtr lParam)
+        {
+            try
+            {
+                if (nCode >= 0 && _detector != null)
+                {
+                    int msg = wParam.ToInt32();
+                    bool down = msg == WmKeyDown ||
+                        msg == WmSysKeyDown;
+                    bool up = msg == WmKeyUp || msg == WmSysKeyUp;
+                    if (down || up)
+                    {
+                        var data = Marshal.PtrToStructure<
+                            KbdLlHookStruct>(lParam);
+                        if ((data.Flags & LlkHfInjected) == 0)
+                            foreach (var bind in _detector.Feed(
+                                (int)data.VkCode, down, data.Time))
+                            {
+                                try { _dispatch(bind.Action); }
+                                catch (Exception ex)
+                                {
+                                    _logError("double-tap " +
+                                        bind.Slug, ex);
+                                }
+                            }
+                    }
+                }
+            }
+            catch (Exception ex)
+            { _logError("double-tap hook", ex); }
+            return _registrar.CallNextHook(_hook, nCode,
+                wParam, lParam);
+        }
+
+        private IntPtr WndProc(IntPtr hwnd, int msg,
+            IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WmHotkey && _byId.TryGetValue(
+                    wParam.ToInt32(), out var bind))
+            {
+                handled = true;
+                try { _dispatch(bind.Action); }
+                catch (Exception ex)
+                { _logError("hotkey " + bind.Slug, ex); }
+            }
+            return IntPtr.Zero;
+        }
+
+        private static KeybindDef ToDef(
+            HotkeyBindDescriptor bind) => new KeybindDef
+        {
+            Slug = bind.Slug,
+            Action = bind.Action,
+            Label = bind.Label,
+            Display = bind.Display,
+            Modifiers = (HotkeyModifiers)bind.Modifiers,
+            VirtualKey = bind.VirtualKey,
+            DoubleTap = bind.DoubleTap,
+        };
+
+        public void Dispose()
+        {
+            UnregisterAll();
+            Detach();
+            _hwnd = IntPtr.Zero;
+        }
+    }
+}
