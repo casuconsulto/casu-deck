@@ -871,3 +871,5 @@ namespace CasuDeck.LaPet
         }
     }
 }
+
+// rebuild after failed publishes (ambient ears)
