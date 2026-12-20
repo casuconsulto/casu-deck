@@ -191,6 +191,7 @@ namespace LaplayaWpf.Hub
             }
             SelectEntry(keep);
             FooterText.Text = _status != "" ? _status :
+                (group ? "grouped by owner · " : "") +
                 "up/down picks, enter runs, right expands keybind " +
                 "editing, esc closes. search by name or keybind " +
                 "(ctrl+alt+win+p, win+p, p, unbound).";
