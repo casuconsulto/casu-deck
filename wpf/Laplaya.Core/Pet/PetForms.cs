@@ -572,8 +572,6 @@ namespace Laplaya.Core.Pet
             }
             return density;
         }
-    }
-
 
         // quadruped locomotion (oz dec 19 20:19
         // cst: "a sitting cat that flies around in
@@ -704,6 +702,8 @@ namespace Laplaya.Core.Pet
             }
             return (minX, maxX, minY, maxY);
         }
+
+    }
 
     // cat locomotion (oz dec 19 19:58 cst: "flying
     // around as the cat looks normal-ish, but it

@@ -323,6 +323,18 @@ namespace Laplaya.Core.Pet
                 if (pressed(cap))
                     density = PetMath.Clamp01(
                         density * 1.35 + 0.30);
+                // label legibility (oz dec 19 20:22
+                // cst: keycaps sometimes hard to
+                // read): cluster calms behind the
+                // label zone so glyphs don't fight
+                // the letter; pressed calms less
+                var ldx = (bx - cx) /
+                    Math.Max(0.3, cap.Width * 0.32);
+                var ldy = (by - cy) / 0.30;
+                var labelZone = Math.Exp(
+                    -(ldx * ldx + ldy * ldy));
+                density *= 1 - (pressed(cap)
+                    ? 0.25 : 0.5) * labelZone;
                 if (density > best) best = density;
                 if (best >= 1) break;
             }

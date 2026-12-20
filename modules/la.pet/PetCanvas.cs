@@ -363,14 +363,28 @@ namespace CasuDeck.LaPet
                 // dark on the dense glyphs so it
                 // stays legible at any palette
                 var label = cap.Label;
-                var px = Math.Min(unit * 0.46,
+                var px = Math.Min(unit *
+                    (pressed ? 0.66 : 0.58),
                     w * 0.94 /
                         Math.Max(1, label.Length *
                             0.62));
                 if (px >= 4)
                 {
+                    // soft dark halo behind label:
+                    // contrast without a slab, cloud
+                    // still dissolves around it;
+                    // pressed label flips bright
+                    dc.DrawEllipse(
+                        BrushFor(hue, sat * 0.4, 0.06,
+                            0.55 * env), null,
+                        new Point(x + w / 2,
+                            y + h / 2),
+                        Math.Max(w * 0.34,
+                            label.Length * px * 0.42),
+                        h * 0.34);
                     var brush = BrushFor(hue, sat,
-                        0.10, 0.95 * env);
+                        pressed ? 0.98 : 0.08,
+                        0.98 * env);
                     var text = Glyph(label, px, brush);
                     dc.DrawText(text, new Point(
                         x + (w - text.Width) / 2,

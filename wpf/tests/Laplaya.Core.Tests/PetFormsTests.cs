@@ -250,8 +250,15 @@ namespace Laplaya.Core.Tests
                 2.0, 1.5, "qwerty", None);
             var gap = PetKeyboardCloud.Density(
                 2.5, 1.5, "qwerty", None);
-            Assert.True(centre > 0.6);
-            Assert.True(gap < centre * 0.55);
+            // label zone calms the centre (oz dec
+            // 19 20:22 legibility): ring denser
+            // than centre, gap still near void
+            var ring = PetKeyboardCloud.Density(
+                2.0, 1.15, "qwerty", None);
+            Assert.True(ring > centre,
+                $"ring {ring} centre {centre}");
+            Assert.True(centre > 0.25);
+            Assert.True(gap < ring * 0.55);
             // rim dissolves: corner cap centre less
             // dense than a middle cap, outside board
             // void
