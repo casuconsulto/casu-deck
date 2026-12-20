@@ -312,7 +312,7 @@ namespace CasuDeck.LaPet
             }
             // contact paw: dx .36 dy -.30 ->
             // endpoint (.525,.105)
-            if (p < 0.40)
+            if (p <= 0.40)
             {
                 var t = p / 0.40;
                 return (Smooth(0.05, 0.36, t),
