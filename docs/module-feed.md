@@ -2,7 +2,10 @@
 
 status: built dec 19 2026 (manifest v2 in ci, hash-diff
 plan + selective apply in shell, module.update approval
-class in daemon). per-artifact versioning added dec 19
+class in daemon). module channels built dec 20 2026
+(oz: "updating a module shouldn't regenerate a whole
+snapshot"): module-only publishes move only the
+module's own channel, snapshot untouched (below). per-artifact versioning added dec 19
 2026 (oz 15:27 cst: "la.pet is totally not on build 272.
 each artifact should have its own build history"): every
 component owns its version + build counter + history
@@ -284,6 +287,81 @@ remaining whole-build cases: contracts/core changes
 (shell + all modules), versioning/workflow changes,
 unknown paths, missing/unverifiable previous release,
 pr/dispatch validation.
+
+## module channels (dec 20 2026)
+
+selective builds still regenerated a whole snapshot per
+publish: edge release recreated, whole zip repacked,
+snapshot number bumped -- even for a 39kb pet change.
+oz dec 20 2026: "watching that snapshot number go up
+makes me grrr... updating a module shouldn't regenerate
+a whole snapshot." module channels remove that:
+
+- **publish mode** is decided by selection
+  (`deploy/select_components.py`): build set non-empty
+  and all `module:*` -> `module-channel`; anything
+  touching daemon/shell, repack-only docs, unknown
+  paths, pr/dispatch -> `snapshot` as before. docs
+  changed alongside a module ride the next snapshot
+  (the whole zip's docs copy lags, named).
+- **channel manifest** per module:
+  `module-<id>.json` in its own rolling github release
+  `module-<id>`, mirrored at
+  `up.casuconsulto.click/deck/module-<id>.json`. shape:
+  `{channel_version: 1, module_id, base_snapshot, sha,
+  published_at, component: {...}}` where `component` is
+  the exact manifest-v2 component entry (own
+  version/build/history, artifact urls mirror-first --
+  mirror filename carries the module's own build,
+  `casu-deck-module-<id>-<build>.zip` -- per-file
+  hashes). `base_snapshot` is provenance, never a
+  freshness gate.
+- **snapshot manifest** gains `module_channels`
+  pointers (`{id, urls: [mirror, github]}` per module
+  dir) on the next snapshot publish; that publish is
+  the bootstrap. a module-only ci run whose previous
+  snapshot lacks pointers (or has no previous snapshot)
+  falls back to a full snapshot publish instead of
+  publishing an undiscoverable channel.
+- **client merge** (`ModuleChannelFeed` core +
+  `UpdateService.MergeModuleChannelsAsync`): check
+  fetches each channel (mirror first, github fallback),
+  validates the component through the same v2 rules
+  (tier ownership, safe paths, hashes), and merges it
+  over the snapshot entry only when the module's own
+  build is strictly newer -- a stale channel never
+  downgrades. fetch/parse failure leaves the snapshot
+  entry standing, logged. availability for tray/options
+  is hash-based (channel ahead of snapshot but already
+  installed is not an update; no prompt loop, no
+  restart wording). hub_update/module.update apply the
+  merged plan exactly as before; module-only channel
+  updates swap the module generation only.
+- **compatibility**: pre-channel clients ignore
+  `module_channels` and keep reading the snapshot entry
+  (module lags until the next snapshot -- the old
+  behavior, not a break). v1 whole-zip path unchanged.
+  the next snapshot publish is channel-aware on carry:
+  a carried module whose channel is ahead carries the
+  channel entry + artifact (hash-verified), so the
+  whole zip never regresses a channel-published module.
+- **mirror sync** (`deploy/deck-edge-sync.sh`): channels
+  sync every run, even when the snapshot is unchanged --
+  artifact verified first, channel json flips last;
+  failure leaves the mirror channel standing and the
+  snapshot pointers' github url covers clients.
+- **proof shape**: module-only commit -> ci log
+  `publish_mode=module-channel`, channel release build
+  increments, edge `version.json` build unchanged.
+
+remaining snapshot bumps are honest ones: daemon, shell,
+contracts/core (shell+modules), workflow/versioning,
+docs-only repack. extraction inventory that feeds this
+(docs/hot-swap.md boundary ruling): keybinds first
+(headless), then irc, approvals, palette, prompt,
+options, library, cast, screenshots, search, themes,
+toasts -- each extracted module automatically gets its
+own channel, version, and snapshot-free publishes.
 
 ## client apply (shell)
 

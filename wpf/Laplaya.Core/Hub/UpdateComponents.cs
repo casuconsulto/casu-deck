@@ -331,6 +331,238 @@ namespace Laplaya.Core
         }
     }
 
+    // per-module channel (docs/module-feed.md module
+    // channels; oz dec 20 2026: "updating a module
+    // shouldn't regenerate a whole snapshot"). the
+    // snapshot manifest carries module_channels pointers;
+    // each channel is its own small manifest
+    // (module-<id>.json, mirror first + github release
+    // fallback) holding ONE component entry in the same
+    // shape as manifest v2. a module-only ci publish
+    // rewrites only that channel -- edge snapshot, whole
+    // zip, and version.json do not move. clients merge
+    // channel entries over snapshot entries by the
+    // module's own build counter.
+    public sealed class ModuleChannelRef
+    {
+        public string Id { get; set; } = "";
+        public List<string> Urls { get; set; } = new();
+    }
+
+    public sealed class ModuleChannelManifest
+    {
+        public string ModuleId { get; set; } = "";
+        // snapshot the channel publish was based on
+        // (provenance only; never a freshness gate).
+        public int BaseSnapshot { get; set; }
+        public string Sha { get; set; } = "";
+        public string PublishedAt { get; set; } = "";
+        public UpdateComponent? Component { get; set; }
+        public List<string> Errors { get; set; } = new();
+    }
+
+    public static class ModuleChannelFeed
+    {
+        // parse module_channels pointers out of the
+        // snapshot manifest. unknown/malformed entries are
+        // dropped with a reason; old manifests simply have
+        // none. urls must be http(s) -- remote input.
+        public static (List<ModuleChannelRef> Channels,
+            List<string> Errors) ParseRefs(JsonObject node)
+        {
+            var channels = new List<ModuleChannelRef>();
+            var errors = new List<string>();
+            if (node["module_channels"] is not JsonArray arr)
+                return (channels, errors);
+            var seen = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var item in arr)
+            {
+                if (item is not JsonObject o)
+                {
+                    errors.Add("module channel entry " +
+                        "not an object");
+                    continue;
+                }
+                var id = (o["id"]?.GetValue<string>() ?? "")
+                    .Trim();
+                var urls = new List<string>();
+                if (o["urls"] is JsonArray ua)
+                    foreach (var u in ua)
+                    {
+                        var s = u?.GetValue<string>() ?? "";
+                        if (s != "" && !urls.Contains(s))
+                            urls.Add(s);
+                    }
+                if (id == "" || id.Contains("/") ||
+                    id.Contains("\\") || id.Contains(":"))
+                {
+                    errors.Add("module channel refused: " +
+                        "bad id \"" + id + "\"");
+                    continue;
+                }
+                bool badUrl = urls.Count == 0;
+                foreach (var u in urls)
+                    if (!Uri.TryCreate(u, UriKind.Absolute,
+                            out var uri) ||
+                        (uri.Scheme != Uri.UriSchemeHttps &&
+                         uri.Scheme != Uri.UriSchemeHttp))
+                        badUrl = true;
+                if (badUrl)
+                {
+                    errors.Add("module channel " + id +
+                        " refused: urls missing/non-http(s)");
+                    continue;
+                }
+                if (!seen.Add(id))
+                {
+                    errors.Add("module channel " + id +
+                        " refused: duplicate id");
+                    continue;
+                }
+                channels.Add(new ModuleChannelRef
+                {
+                    Id = id,
+                    Urls = urls,
+                });
+            }
+            return (channels, errors);
+        }
+
+        // parse one channel manifest. the component entry
+        // goes through the exact manifest-v2 validation
+        // (tier ownership, safe paths, hashes, urls) by
+        // reusing ComponentManifest.Parse; a channel whose
+        // component is not the module it claims, or is
+        // refused there, yields no component + reasons.
+        public static ModuleChannelManifest ParseChannel(
+            string json)
+        {
+            var m = new ModuleChannelManifest();
+            try
+            {
+                var node = JsonNode.Parse(json) as JsonObject;
+                if (node == null)
+                {
+                    m.Errors.Add("channel manifest " +
+                        "not an object");
+                    return m;
+                }
+                string S(string key) =>
+                    node[key]?.GetValue<string>() ?? "";
+                m.ModuleId = S("module_id").Trim();
+                m.Sha = S("sha");
+                m.PublishedAt = S("published_at");
+                var bs = node["base_snapshot"];
+                if (bs != null)
+                {
+                    try { m.BaseSnapshot = bs.GetValue<int>(); }
+                    catch
+                    {
+                        int.TryParse(bs.ToString(),
+                            out var n);
+                        m.BaseSnapshot = n;
+                    }
+                }
+                if (node["component"] is not JsonObject comp)
+                {
+                    m.Errors.Add("channel manifest has " +
+                        "no component entry");
+                    return m;
+                }
+                var wrap = new JsonObject
+                {
+                    ["manifest_version"] = 2,
+                    ["components"] = new JsonArray
+                    {
+                        comp.DeepClone(),
+                    },
+                };
+                var (_, components, errors) =
+                    ComponentManifest.Parse(wrap);
+                m.Errors.AddRange(errors);
+                if (components.Count != 1)
+                {
+                    if (m.Errors.Count == 0)
+                        m.Errors.Add("channel component " +
+                            "refused");
+                    return m;
+                }
+                var c = components[0];
+                if (!c.IsModule ||
+                    !string.Equals(c.ModuleId, m.ModuleId,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    m.Errors.Add("channel component " +
+                        c.Id + " does not match module_id " +
+                        m.ModuleId);
+                    return m;
+                }
+                m.Component = c;
+                return m;
+            }
+            catch (Exception ex)
+            {
+                m.Errors.Add("channel manifest " +
+                    "unparseable: " + ex.Message);
+                return m;
+            }
+        }
+
+        // merge channel components over snapshot
+        // components: a channel entry wins only when its
+        // own build counter is strictly newer than the
+        // snapshot entry (or the snapshot has no entry).
+        // equal/older channel entries are ignored -- the
+        // snapshot already carries that build or newer,
+        // and a stale channel can never downgrade a
+        // module. returns notes for the log/detail line;
+        // newerIds = modules whose merged entry came from
+        // a channel ahead of the snapshot.
+        public static List<string> Merge(
+            List<UpdateComponent> components,
+            IEnumerable<UpdateComponent> channelComponents,
+            out List<string> newerIds)
+        {
+            var notes = new List<string>();
+            newerIds = new List<string>();
+            foreach (var ch in channelComponents)
+            {
+                if (!ch.IsModule) continue;
+                int idx = components.FindIndex(c =>
+                    string.Equals(c.Id, ch.Id,
+                        StringComparison.OrdinalIgnoreCase));
+                if (idx < 0)
+                {
+                    components.Add(ch);
+                    newerIds.Add(ch.ModuleId);
+                    notes.Add("module channel " +
+                        ch.ModuleId + " build " + ch.Build +
+                        " (not in snapshot; channel entry)");
+                }
+                else if (ch.Build > components[idx].Build)
+                {
+                    notes.Add("module channel " +
+                        ch.ModuleId + " build " + ch.Build +
+                        " ahead of snapshot build " +
+                        components[idx].Build +
+                        "; channel entry wins");
+                    components[idx] = ch;
+                    newerIds.Add(ch.ModuleId);
+                }
+                else
+                {
+                    notes.Add("module channel " +
+                        ch.ModuleId + " build " + ch.Build +
+                        " not ahead of snapshot build " +
+                        components[idx].Build +
+                        "; snapshot entry stands");
+                }
+            }
+            return notes;
+        }
+    }
+
     // the hash-diff verdict for one component.
     public sealed class ComponentVerdict
     {

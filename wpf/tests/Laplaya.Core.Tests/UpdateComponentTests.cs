@@ -443,6 +443,122 @@ namespace Laplaya.Core.Tests
             Assert.Null(PendingModuleSwap.Parse("nope"));
         }
 
+        private static string ChannelJson(int build,
+            string dllHash) =>
+            "{\"channel_version\":1,\"module_id\":\"la.pet\"," +
+            "\"base_snapshot\":200,\"sha\":\"def5678\"," +
+            "\"published_at\":\"2026-12-20T08:00:00Z\"," +
+            "\"component\":{\"id\":\"module:la.pet\"," +
+            "\"kind\":\"module\"," +
+            "\"version\":\"0.4." + build + "+build." + build +
+            ".def5678\",\"build\":" + build + "," +
+            "\"history_url\":\"https://github.example/o/r/commits/main/modules/la.pet\"," +
+            "\"history_paths\":[\"modules/la.pet\"]," +
+            "\"artifact_name\":\"casu-deck-module-la.pet.zip\"," +
+            "\"artifact_urls\":[\"https://up.example/deck/casu-deck-module-la.pet-" +
+            build + ".zip\"]," +
+            "\"artifact_sha256\":\"" + H('f') + "\"," +
+            "\"artifact_size\":55," +
+            "\"files\":[{\"path\":\"modules/la.pet/LaPet.dll\"," +
+            "\"artifact_path\":\"LaPet.dll\",\"sha256\":\"" +
+            dllHash + "\",\"size\":10}]}}";
+
+        [Fact]
+        public void ChannelAheadOfSnapshotMergesAndPlansModuleOnly()
+        {
+            var info = UpdateInfo.Parse(V2Json());
+            Assert.NotNull(info);
+            Assert.Equal(200, info!.Build); // snapshot
+            var channel = ModuleChannelFeed.ParseChannel(
+                ChannelJson(9, H('1')));
+            Assert.Empty(channel.Errors);
+            Assert.NotNull(channel.Component);
+            Assert.Equal(200, channel.BaseSnapshot);
+            var notes = ModuleChannelFeed.Merge(
+                info.Components,
+                new[] { channel.Component! },
+                out var newer);
+            Assert.Equal(new[] { "la.pet" }, newer);
+            Assert.Contains("ahead of snapshot", notes[0]);
+            // snapshot number untouched by the merge
+            Assert.Equal(200, info.Build);
+            var module = info.Components.Find(
+                c => c.IsModule);
+            Assert.Equal(9, module!.Build);
+            // plan against installed snapshot-era files:
+            // module-only change, no brain/shell tiers
+            var installed = new Dictionary<string, string>
+            {
+                ["laplaya.exe"] = H('a'),
+                ["modules/la.pet/LaPet.dll"] = H('d'),
+            };
+            var plan = UpdatePlanner.Plan(info.Components,
+                installed, "modules", moduleOnly: true);
+            Assert.True(plan.ModuleOnlyChange);
+            Assert.False(plan.NeedsBrainReload);
+            Assert.False(plan.NeedsShellHandoff);
+        }
+
+        [Fact]
+        public void ChannelNotAheadNeverDowngrades()
+        {
+            var info = UpdateInfo.Parse(V2Json());
+            var channel = ModuleChannelFeed.ParseChannel(
+                ChannelJson(8, H('1'))); // equal build
+            var notes = ModuleChannelFeed.Merge(
+                info!.Components,
+                new[] { channel.Component! },
+                out var newer);
+            Assert.Empty(newer);
+            Assert.Contains("snapshot entry stands",
+                notes[0]);
+            var module = info.Components.Find(
+                c => c.IsModule);
+            Assert.Equal(H('d'), module!.Files[0].Sha256);
+        }
+
+        [Fact]
+        public void ChannelComponentValidatedLikeManifest()
+        {
+            // traversal path inside channel component is
+            // refused by the shared v2 validation
+            var bad = ChannelJson(9, H('1')).Replace(
+                "modules/la.pet/LaPet.dll",
+                "../LaPet.dll");
+            var channel = ModuleChannelFeed.ParseChannel(bad);
+            Assert.Null(channel.Component);
+            Assert.NotEmpty(channel.Errors);
+            // module_id mismatch refused
+            var mismatched = ModuleChannelFeed.ParseChannel(
+                ChannelJson(9, H('1')).Replace(
+                    "\"module_id\":\"la.pet\"",
+                    "\"module_id\":\"la.other\""));
+            Assert.Null(mismatched.Component);
+            Assert.Contains("does not match",
+                mismatched.Errors[0]);
+        }
+
+        [Fact]
+        public void ParsesModuleChannelRefsBesideV2()
+        {
+            var json = V2Json().Replace(
+                "\"components\":[",
+                "\"module_channels\":[{\"id\":\"la.pet\"," +
+                "\"urls\":[\"https://up.example/deck/module-la.pet.json\"," +
+                "\"https://github.example/module-la.pet.json\"]}," +
+                "{\"id\":\"bad/id\",\"urls\":[\"https://x/y.json\"]}]," +
+                "\"components\":[");
+            var info = UpdateInfo.Parse(json);
+            Assert.NotNull(info);
+            Assert.Single(info!.ModuleChannels);
+            Assert.Equal("la.pet",
+                info.ModuleChannels[0].Id);
+            Assert.Equal(2,
+                info.ModuleChannels[0].Urls.Count);
+            Assert.Contains(info.ComponentErrors,
+                e => e.Contains("module channel refused"));
+        }
+
         [Fact]
         public void HubActionModuleUpdateParses()
         {

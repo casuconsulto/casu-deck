@@ -16,6 +16,12 @@
 # does not block the whole-zip mirror: its mirror url
 # 404s and clients fall back to the github url in the
 # manifest, honestly.
+# module channels (dec 20 2026): each module also has
+# its own channel manifest (module-<id>.json) + artifact
+# (casu-deck-module-<id>-<modulebuild>.zip) published
+# without a snapshot bump. channels sync every run --
+# even when the snapshot is unchanged -- artifact first,
+# channel json flips last, both hash-verified.
 set -u
 DIR=/srv/deck-edge
 BASE=https://up.casuconsulto.click/deck
@@ -23,6 +29,82 @@ GH=https://github.com/ozmos343/laplaya-remote/releases/download/edge
 mkdir -p "$DIR"
 exec 9>"$DIR/.sync.lock"; flock -n 9 || exit 0
 tmp=$(mktemp -d "$DIR/.tmp.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
+
+# sync per-module channels from their github releases.
+# reads module_channels pointers from the mirrored
+# version.json when present (else the fetched one).
+sync_channels() {
+  local src="$1"
+  [ -f "$src" ] || return 0
+  python3 - "$src" <<'PY' > "$tmp/channels.txt"
+import json, sys
+try:
+    v = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(0)
+for ch in v.get("module_channels", []):
+    if ch.get("id"):
+        print(ch["id"])
+PY
+  while read -r mid; do
+    [ -n "$mid" ] || continue
+    local ghchan="https://github.com/ozmos343/laplaya-remote/releases/download/module-$mid"
+    if ! curl -fsSL --max-time 60 "$ghchan/module-$mid.json?t=$(date +%s)" -o "$tmp/module-$mid.json" 2>/dev/null; then
+      echo "sync: channel $mid manifest fetch failed; mirror channel stands, github fallback in snapshot pointers"
+      continue
+    fi
+    # skip when mirror already at this channel build and
+    # its artifact is present.
+    if python3 - "$DIR" "$tmp" "$mid" <<'PY'
+import json, os, sys
+d, tmp, mid = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    new = json.load(open(f"{tmp}/module-{mid}.json"))
+    cur = json.load(open(f"{d}/module-{mid}.json"))
+except Exception:
+    sys.exit(1)
+nb = new.get("component", {}).get("build")
+cb = cur.get("component", {}).get("build")
+urls = new.get("component", {}).get("artifact_urls") or []
+name = urls[0].rstrip("/").rsplit("/", 1)[-1] if urls else ""
+sys.exit(0 if nb == cb and name and
+         os.path.isfile(os.path.join(d, name)) else 1)
+PY
+    then
+      continue
+    fi
+    read -r asset mirror_name sha size <<EOF2
+$(python3 - "$tmp" "$mid" <<'PY'
+import json, sys
+tmp, mid = sys.argv[1], sys.argv[2]
+c = json.load(open(f"{tmp}/module-{mid}.json"))["component"]
+urls = c.get("artifact_urls") or []
+print(c["artifact_name"],
+      urls[0].rstrip("/").rsplit("/", 1)[-1] if urls else "",
+      c.get("artifact_sha256", ""), c.get("artifact_size", 0))
+PY
+)
+EOF2
+    if [ -z "$asset" ] || [ -z "$mirror_name" ]; then
+      echo "sync: channel $mid manifest malformed; skipped"
+      continue
+    fi
+    if curl -fsSL --max-time 600 "$ghchan/$asset" -o "$tmp/$mirror_name" && python3 -c "
+import hashlib, sys
+data = open('$tmp/$mirror_name','rb').read()
+assert len(data) == $size, (len(data), $size)
+assert hashlib.sha256(data).hexdigest() == '$sha'
+"; then
+      mv "$tmp/$mirror_name" "$DIR/$mirror_name"
+      cp "$tmp/module-$mid.json" "$DIR/module-$mid.json.tmp" && mv "$DIR/module-$mid.json.tmp" "$DIR/module-$mid.json"
+      echo "sync: channel $mid mirrored as $mirror_name + module-$mid.json"
+    else
+      echo "sync: channel $mid artifact verify/download failed; mirror channel stands"
+      rm -f "$tmp/$mirror_name"
+    fi
+  done < "$tmp/channels.txt"
+}
+
 curl -fsSL --max-time 60 "$GH/version.json?t=$(date +%s)" -o "$tmp/gh-version.json" || exit 0
 build=$(python3 -c "import json;print(json.load(open('$tmp/gh-version.json'))['build'])" 2>/dev/null) || exit 0
 [ -n "$build" ] || exit 0
@@ -47,7 +129,7 @@ for c in v.get("components", []):
     if not os.path.isfile(os.path.join(d, name)):
         sys.exit(1)
 PYEOF
-  then exit 0; fi
+  then sync_channels "$DIR/version.json"; exit 0; fi
   echo "sync: build $build zip present, component artifacts missing; backfilling"
 fi
 curl -fsSL --max-time 600 "$GH/casu-deck.zip" -o "$tmp/casu-deck-$build.zip" || { echo "sync: zip download failed build $build"; exit 1; }
@@ -118,4 +200,5 @@ for pat in 'casu-deck-[0-9]*.zip' 'casu-deck-daemon-*.zip' \
 done
 # module artifacts: several ids per build, keep more
 ls -t "$DIR"/casu-deck-module-*.zip 2>/dev/null | tail -n +13 | xargs -r rm -f
+sync_channels "$DIR/version.json"
 echo "sync: mirrored build $build"

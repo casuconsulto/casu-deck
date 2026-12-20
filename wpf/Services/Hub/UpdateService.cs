@@ -261,9 +261,103 @@ namespace LaplayaWpf.Services
                     .ConfigureAwait(false);
             }
             var info = UpdateInfo.Parse(json);
+            if (info != null)
+                await MergeModuleChannelsAsync(info)
+                    .ConfigureAwait(false);
             _log.Write("update check: current=" + CurrentDescribe +
                 " latest=" + (info?.Describe() ?? "unparseable"));
             return info;
+        }
+
+        // per-module channels (docs/module-feed.md module
+        // channels): fetch each module's own channel
+        // manifest (mirror first, github fallback, from
+        // the snapshot manifest's module_channels pointers)
+        // and merge entries ahead of the snapshot over it.
+        // a channel fetch/parse failure leaves the snapshot
+        // entry standing, logged -- never a failed check.
+        // availability is hash-based: channel ahead of the
+        // snapshot but already installed is not an update,
+        // so tray/options never prompt-loop on it.
+        private async Task MergeModuleChannelsAsync(
+            UpdateInfo info)
+        {
+            if (!_config().UpdateComponentFeed ||
+                info.ModuleChannels.Count == 0)
+                return;
+            var channelComponents =
+                new List<UpdateComponent>();
+            foreach (var channel in info.ModuleChannels)
+            {
+                string? channelJson = null;
+                string lastError = "";
+                foreach (var url in channel.Urls)
+                {
+                    try
+                    {
+                        channelJson = await Http.GetStringAsync(
+                            url + "?t=" + DateTimeOffset.UtcNow
+                                .ToUnixTimeSeconds())
+                            .ConfigureAwait(false);
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        lastError = ex.Message;
+                    }
+                }
+                if (channelJson == null)
+                {
+                    _log.Write("module channel " + channel.Id +
+                        ": fetch failed (" + lastError +
+                        "); snapshot entry stands");
+                    continue;
+                }
+                var manifest =
+                    ModuleChannelFeed.ParseChannel(channelJson);
+                foreach (var e in manifest.Errors)
+                    _log.Write("module channel " + channel.Id +
+                        ": " + e);
+                if (manifest.Component != null &&
+                    string.Equals(manifest.ModuleId,
+                        channel.Id,
+                        StringComparison.OrdinalIgnoreCase))
+                    channelComponents.Add(manifest.Component);
+                else if (manifest.Component != null)
+                    _log.Write("module channel " + channel.Id +
+                        ": manifest module_id " +
+                        manifest.ModuleId +
+                        " mismatch; snapshot entry stands");
+            }
+            if (channelComponents.Count == 0) return;
+            var notes = ModuleChannelFeed.Merge(
+                info.Components, channelComponents,
+                out var newerIds);
+            foreach (var note in notes)
+                _log.Write(note);
+            info.ChannelNewerModules = newerIds;
+            if (newerIds.Count == 0) return;
+            // hash-check installed files for the
+            // channel-ahead modules only.
+            var installed = await InstalledHashesAsync(info)
+                .ConfigureAwait(false);
+            var plan = UpdatePlanner.Plan(info.Components,
+                installed, _config().ModulesDir,
+                moduleOnly: true);
+            var available = new List<string>();
+            foreach (var verdict in plan.Verdicts)
+                if (verdict.Changed &&
+                    newerIds.Contains(
+                        verdict.Component.ModuleId))
+                    available.Add(verdict.Component.ModuleId +
+                        " " + verdict.Component.Version);
+            info.ModuleChannelUpdateAvailable =
+                available.Count > 0;
+            if (available.Count > 0)
+                info.ModuleChannelDescribe =
+                    "module channel update: " +
+                    string.Join(", ", available) +
+                    " (no snapshot bump, no restart)";
         }
 
         // download + verify + stage + hand off.

@@ -116,13 +116,49 @@ jobs:
             --modules ($moduleIds -join ',') | Set-Content selection.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $sel = Get-Content selection.json -Raw | ConvertFrom-Json
-          Write-Host "selection: build=[$($sel.build -join ', ')] carry=[$($sel.carry -join ', ')]"
+          Write-Host "selection: build=[$($sel.build -join ', ')] carry=[$($sel.carry -join ', ')] publish_mode=$($sel.publish_mode)"
+          # module-channel publish (oz dec 20 2026: a module
+          # update must not regenerate a whole snapshot):
+          # build set is modules only, so ci publishes each
+          # changed module's own channel manifest+artifact
+          # and never touches the edge release. needs the
+          # previous snapshot manifest only for provenance
+          # (base_snapshot) and to prove clients can find
+          # the channels (module_channels pointers); if it
+          # is missing or pre-channel, fall back to a full
+          # snapshot publish that bootstraps the pointers.
+          $baseSnapshot = 0
+          if ($sel.publish_mode -eq 'module-channel') {
+            New-Item -ItemType Directory -Force prev-release | Out-Null
+            gh release download edge --pattern version.json --dir prev-release --clobber 2>$null
+            $channelOk = $false
+            if ($LASTEXITCODE -eq 0 -and (Test-Path prev-release/version.json)) {
+              $prev = Get-Content prev-release/version.json -Raw | ConvertFrom-Json
+              if ($prev.module_channels) {
+                $channelOk = $true
+                $baseSnapshot = [int]$prev.build
+                Write-Host "module-channel: base snapshot $baseSnapshot carries channel pointers; edge release untouched"
+              } else {
+                Write-Host "module-channel: previous snapshot has no module_channels; snapshot publish bootstraps them"
+              }
+            } else {
+              Write-Host "module-channel: no previous edge version.json; snapshot publish"
+            }
+            if (-not $channelOk) {
+              python deploy/select_components.py --all `
+                --modules ($moduleIds -join ',') | Set-Content selection.json
+              $sel = Get-Content selection.json -Raw | ConvertFrom-Json
+              Write-Host "selection after channel fallback: build=[$($sel.build -join ', ')] publish_mode=$($sel.publish_mode)"
+            }
+          }
           # carry-over: previous edge manifest + carried
           # assets, hash-verified. any failure -> build all
           # (never publish a manifest merged from unverified
           # carry). only on main push / simulate; pr builds
-          # all anyway so carry is empty there.
-          if (@($sel.carry).Count -gt 0) {
+          # all anyway so carry is empty there. skipped in
+          # module-channel mode: nothing carries, the
+          # snapshot simply does not move.
+          if ($sel.publish_mode -ne 'module-channel' -and @($sel.carry).Count -gt 0) {
             $carryOk = $true
             New-Item -ItemType Directory -Force prev-release | Out-Null
             gh release download edge --pattern version.json --dir prev-release --clobber 2>$null
@@ -149,6 +185,36 @@ jobs:
                   $carryOk = $false; break
                 }
                 Write-Host "carry verified: $cid $($entry.version) $($entry.artifact_name) sha256 ok"
+                # channel-aware carry: a module may be ahead
+                # on its own channel (module-only publishes
+                # since this snapshot). carrying the stale
+                # snapshot entry would regress it in the
+                # whole zip, so a newer channel entry +
+                # artifact replaces the carried pair
+                # (hash-verified; publish step prefers the
+                # channel entry file when present).
+                if ($cid -like 'module:*') {
+                  $mid = $cid.Substring(7)
+                  gh release download "module-$mid" --pattern "module-$mid.json" --dir prev-release --clobber 2>$null
+                  if ($LASTEXITCODE -eq 0 -and (Test-Path "prev-release/module-$mid.json")) {
+                    $chan = Get-Content "prev-release/module-$mid.json" -Raw | ConvertFrom-Json
+                    if ($chan.component -and [int]$chan.component.build -gt [int]$entry.build) {
+                      gh release download "module-$mid" --pattern $chan.component.artifact_name --dir prev-release --clobber
+                      if ($LASTEXITCODE -ne 0) { throw "channel carry $cid artifact download failed" }
+                      $cf = "prev-release/$($chan.component.artifact_name)"
+                      $chash = (Get-FileHash $cf -Algorithm SHA256).Hash.ToLower()
+                      if ($chash -ne $chan.component.artifact_sha256 -or (Get-Item $cf).Length -ne $chan.component.artifact_size) {
+                        throw "channel carry $cid artifact hash/size mismatch"
+                      }
+                      $chan.component | ConvertTo-Json -Depth 8 | Set-Content "prev-release/$mid.channel-entry.json" -Encoding utf8
+                      Write-Host "carry channel-ahead: $cid channel build $($chan.component.build) > snapshot build $($entry.build); channel entry carries"
+                    } else {
+                      Write-Host "carry channel check: $cid channel not ahead of snapshot build $($entry.build)"
+                    }
+                  } else {
+                    Write-Host "carry channel check: $cid no channel release yet"
+                  }
+                }
               }
             }
             if (-not $carryOk) {
@@ -164,7 +230,9 @@ jobs:
           "build_shell=$($sel.build -contains 'shell')" >> $env:GITHUB_OUTPUT
           "build_modules=$($buildModules -join ',')" >> $env:GITHUB_OUTPUT
           "dry=$dry" >> $env:GITHUB_OUTPUT
-          Write-Host "outputs: daemon=$($sel.build -contains 'daemon') shell=$($sel.build -contains 'shell') modules=[$($buildModules -join ',')] dry=$dry"
+          "publish_mode=$($sel.publish_mode)" >> $env:GITHUB_OUTPUT
+          "base_snapshot=$baseSnapshot" >> $env:GITHUB_OUTPUT
+          Write-Host "outputs: daemon=$($sel.build -contains 'daemon') shell=$($sel.build -contains 'shell') modules=[$($buildModules -join ',')] dry=$dry publish_mode=$($sel.publish_mode) base_snapshot=$baseSnapshot"
       - name: test core (protocol parsing etc)
         if: steps.select.outputs.dry != 'True' && (steps.select.outputs.build_shell == 'True' || steps.select.outputs.build_modules != '')
         shell: pwsh
@@ -246,7 +314,7 @@ jobs:
           Remove-Item dist-wpf/*.xml, dist-wpf/*.pdb -ErrorAction SilentlyContinue
           Get-ChildItem dist-wpf
       - name: whole-zip content (ini, readme, docs)
-        if: steps.select.outputs.dry != 'True'
+        if: steps.select.outputs.dry != 'True' && steps.select.outputs.publish_mode != 'module-channel'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -313,7 +381,7 @@ jobs:
             Get-ChildItem -Recurse "dist-modules/$($m.Id)"
           }
       - name: carry over unselected components
-        if: steps.select.outputs.dry != 'True'
+        if: steps.select.outputs.dry != 'True' && steps.select.outputs.publish_mode != 'module-channel'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -335,7 +403,7 @@ jobs:
             Write-Host "carried $cid $($entry.version) into dist (not rebuilt)"
           }
       - uses: actions/upload-artifact@v4
-        if: steps.select.outputs.dry != 'True'
+        if: steps.select.outputs.dry != 'True' && steps.select.outputs.publish_mode != 'module-channel'
         with:
           name: casu-deck
           path: dist-wpf/
@@ -346,7 +414,7 @@ jobs:
       # alias stub) + version.json (build,
       # sha, zip url, zip sha256 the updater verifies).
       - name: publish rolling edge release (self-update source)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.select.outputs.dry != 'True'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.select.outputs.dry != 'True' && steps.select.outputs.publish_mode != 'module-channel'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -424,6 +492,17 @@ jobs:
           function Component($id, $kind, $asset, $mirrorName, $files) {
             if (@($sel.carry) -contains $id) {
               $entry = $prevManifest.components | Where-Object { $_.id -eq $id } | Select-Object -First 1
+              # channel-ahead carry (select step verified
+              # it): the module's channel entry replaces
+              # the stale snapshot entry so the whole zip
+              # never regresses a channel-published module.
+              if ($id -like 'module:*') {
+                $chanEntryFile = "prev-release/$($id.Substring(7)).channel-entry.json"
+                if (Test-Path $chanEntryFile) {
+                  $entry = Get-Content $chanEntryFile -Raw | ConvertFrom-Json
+                  Write-Host "component $id carries channel entry build $($entry.build)"
+                }
+              }
               if (-not $entry) { throw "carry $id missing from previous manifest" }
               Copy-Item "prev-release/$($entry.artifact_name)" $asset -Force
               $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower()
@@ -515,6 +594,23 @@ jobs:
             zip_size = (Get-Item casu-deck.zip).Length
             manifest_version = 2
             components = @($components)
+            # per-module channel pointers (docs/module-
+            # feed.md module channels): clients merge each
+            # module's channel manifest over this snapshot,
+            # so module-only publishes land with no snapshot
+            # bump. old clients ignore the field.
+            module_channels = @(
+              Get-ChildItem modules -Directory -ErrorAction SilentlyContinue |
+              ForEach-Object {
+                [ordered]@{
+                  id = $_.Name
+                  urls = @(
+                    "$mirror/module-$($_.Name).json",
+                    "https://github.com/$env:GITHUB_REPOSITORY/releases/download/module-$($_.Name)/module-$($_.Name).json"
+                  )
+                }
+              }
+            )
             published_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
           }
           $version | ConvertTo-Json -Depth 8 | Set-Content version.json -Encoding utf8
@@ -539,4 +635,99 @@ jobs:
             if ($asset.size -ne $localSize) { throw "published $name size $($asset.size) != local $localSize" }
             if ($asset.digest -ne "sha256:$localHash") { throw "published $name digest $($asset.digest) != sha256:$localHash" }
             Write-Host "publish verified: $name $localSize bytes sha256:$localHash"
+          }
+      # module-channel publish (oz dec 20 2026): the build
+      # set was modules only, so ONLY each changed module's
+      # channel moves -- its own rolling release
+      # (module-<id>: module-<id>.json + artifact zip) --
+      # and the edge snapshot/whole zip/version.json are
+      # not touched, no snapshot bump. clients merge the
+      # channel manifest over the snapshot entry by the
+      # module's own build (docs/module-feed.md).
+      - name: publish module channels (no snapshot bump)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.select.outputs.dry != 'True' && steps.select.outputs.publish_mode == 'module-channel'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_MODULES: ${{ steps.select.outputs.build_modules }}
+          BASE_SNAPSHOT: ${{ steps.select.outputs.base_snapshot }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sha7 = $env:GITHUB_SHA.Substring(0, 7)
+          $mirror = "https://up.casuconsulto.click/deck"
+          $cv = Get-Content component-versions.out.json -Raw | ConvertFrom-Json
+          function FileEntry($root, $file, $installPrefix) {
+            $rel = [IO.Path]::GetRelativePath($root, $file.FullName).Replace('\','/')
+            [ordered]@{
+              path = "$installPrefix$rel"
+              artifact_path = $rel
+              sha256 = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
+              size = $file.Length
+            }
+          }
+          foreach ($id in ($env:BUILD_MODULES -split ',' | Where-Object { $_ })) {
+            $dir = "dist-modules/$id"
+            if (-not (Test-Path $dir)) { throw "module $id not built (no $dir)" }
+            $mv = $cv.components."module:$id"
+            if (-not $mv) { throw "no computed version for module:$id" }
+            # host manifest inside the artifact must match
+            # the computed stamp (same gate as snapshot
+            # packaging for la.pet, generalized by id).
+            $hostManifest = Get-ChildItem $dir -Filter module.json | Select-Object -First 1
+            if ($hostManifest) {
+              $hm = Get-Content $hostManifest.FullName -Raw | ConvertFrom-Json
+              if ($hm.id -ne $id) { throw "module $id host manifest id wrong: $($hm.id)" }
+              if ($hm.version -ne $mv.stamp) { throw "module $id host manifest version $($hm.version) != computed $($mv.stamp)" }
+              if ($hm.build -ne $mv.build) { throw "module $id host manifest build $($hm.build) != computed $($mv.build)" }
+            }
+            $asset = "casu-deck-module-$id.zip"
+            $files = @(Get-ChildItem -Recurse $dir -File)
+            if ($files.Count -eq 0) { throw "module $id published no files" }
+            Compress-Archive -Path "$dir/*" -DestinationPath $asset -Force
+            $component = [ordered]@{
+              id = "module:$id"
+              kind = 'module'
+              version = $mv.version
+              build = $mv.build
+              history_url = $mv.history_url
+              history_paths = @($mv.inputs)
+              artifact_name = $asset
+              # mirror filename carries the MODULE's own
+              # build, never a snapshot number.
+              artifact_urls = @(
+                "$mirror/casu-deck-module-$id-$($mv.build).zip",
+                "https://github.com/$env:GITHUB_REPOSITORY/releases/download/module-$id/$asset"
+              )
+              artifact_sha256 = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower()
+              artifact_size = (Get-Item $asset).Length
+              files = @($files | ForEach-Object { FileEntry (Resolve-Path $dir).Path $_ "modules/$id/" })
+            }
+            $channel = [ordered]@{
+              channel_version = 1
+              module_id = $id
+              base_snapshot = [int]$env:BASE_SNAPSHOT
+              sha = $sha7
+              published_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+              component = $component
+            }
+            $channelFile = "module-$id.json"
+            $channel | ConvertTo-Json -Depth 8 | Set-Content $channelFile -Encoding utf8
+            Get-Content $channelFile
+            gh release delete "module-$id" --yes --cleanup-tag 2>$null
+            gh release create "module-$id" $asset $channelFile `
+              --prerelease `
+              --title "casu-deck module $id $($mv.stamp)" `
+              --notes "per-module channel for $id (docs/module-feed.md module channels). module-only publish: the edge snapshot did not move (base snapshot $($env:BASE_SNAPSHOT)). clients merge this channel over the snapshot manifest."
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $published = gh release view "module-$id" --json assets | ConvertFrom-Json
+            foreach ($name in @($asset, $channelFile)) {
+              $pub = $published.assets | Where-Object { $_.name -eq $name }
+              if (-not $pub) { throw "module-$id release missing $name asset" }
+              $localSize = (Get-Item $name).Length
+              $localHash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+              if ($pub.size -ne $localSize) { throw "published $name size $($pub.size) != local $localSize" }
+              if ($pub.digest -ne "sha256:$localHash") { throw "published $name digest $($pub.digest) != sha256:$localHash" }
+              Write-Host "module channel publish verified: $id $name $localSize bytes sha256:$localHash"
+            }
+            Write-Host "module channel $id published build $($mv.build) ($($mv.stamp)); edge snapshot $($env:BASE_SNAPSHOT) untouched"
           }

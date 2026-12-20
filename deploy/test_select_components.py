@@ -9,10 +9,15 @@ from select_components import select
 MODS = ["la.pet"]
 
 
-def check(name, changed, build, carry):
+def check(name, changed, build, carry, mode=None):
     got = select(changed, MODS)
     assert got["build"] == build, (name, got)
     assert got["carry"] == carry, (name, got)
+    if mode is None:
+        mode = ("module-channel" if build and all(
+            c.startswith("module:") for c in build)
+            else "snapshot")
+    assert got["publish_mode"] == mode, (name, got)
     print("ok", name)
 
 
@@ -47,4 +52,17 @@ check("wpf test only repack", ["wpf/tests/Laplaya.Core.Tests/PetTests.cs"],
 check("pet+daemon", ["modules/la.pet/PetModule.cs", "go/main.go"],
       ["daemon", "module:la.pet"], ["shell"])
 check("empty repack", [], [], ["daemon", "shell", "module:la.pet"])
+# publish mode: module-only never bumps the snapshot;
+# anything touching daemon/shell (or nothing) does.
+check("pet+docs still module channel",
+      ["modules/la.pet/PetWindow.cs", "docs/la-pet.md"],
+      ["module:la.pet"], ["daemon", "shell"],
+      mode="module-channel")
+check("pet+shell snapshot",
+      ["modules/la.pet/PetWindow.cs", "wpf/Hub/X.cs"],
+      ["shell", "module:la.pet"], ["daemon"],
+      mode="snapshot")
+check("docs only snapshot", ["docs/module-feed.md"],
+      [], ["daemon", "shell", "module:la.pet"],
+      mode="snapshot")
 print("select_components: all ok")

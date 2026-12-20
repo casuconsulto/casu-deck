@@ -2085,8 +2085,11 @@ namespace LaplayaWpf
                 ShowError("update check: no release info (offline?)");
                 return;
             }
-            if (!Laplaya.Core.UpdateMath.IsNewer(
-                    UpdateService.CurrentSnapshot, info))
+            bool snapshotNewer =
+                Laplaya.Core.UpdateMath.IsNewer(
+                    UpdateService.CurrentSnapshot, info);
+            if (!snapshotNewer &&
+                !info.ModuleChannelUpdateAvailable)
             {
                 ShowInfo("up to date: " +
                     _services.Update.CurrentDescribe);
@@ -2095,8 +2098,11 @@ namespace LaplayaWpf
             var answer = MessageBox.Show(
                 "update available: " + info.Describe() +
                 "\ncurrent: " + _services.Update.CurrentDescribe +
-                "\n\ndownload + restart into it now? daemon stops, " +
-                "config/token preserved, rollback if it fails.",
+                (snapshotNewer
+                    ? "\n\ndownload + restart into it now? daemon stops, " +
+                      "config/token preserved, rollback if it fails."
+                    : "\n\nmodule channel update only: no snapshot " +
+                      "bump, no restart. apply now?"),
                 "la.playa update", MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes) return;

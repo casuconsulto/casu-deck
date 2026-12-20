@@ -36,10 +36,21 @@ dependency graph (explicit, fail-safe):
 - unknown path  <- everything (fail safe: a path this
                    graph does not know might ship)
 
+publish mode (oz dec 20 2026: "updating a module
+shouldn't regenerate a whole snapshot"): when the build
+set is non-empty and every built component is a module,
+publish_mode is "module-channel" -- ci publishes only
+each changed module's own channel manifest + artifact
+(docs/module-feed.md module channels), the edge snapshot
+and whole zip are not touched, no snapshot bump. any
+daemon/shell build (or repack-only docs) publishes a
+snapshot as before.
+
 usage: select_components.py --changed-file PATH
        [--modules la.pet,other] [--all]
 changed file: one repo-relative path per line.
 prints json: {build: [ids], carry: [ids], repack_only,
+publish_mode: "snapshot"|"module-channel",
 reasons: {id: [paths]}}.
 """
 
@@ -116,10 +127,19 @@ def select(changed, modules):
             for cid in all_ids:
                 mark(cid, p)
 
+    build_list = [c for c in all_ids if c in build]
+    # module-only publish: no daemon/shell in the build
+    # set means the snapshot (edge release + whole zip +
+    # version.json) does not move at all; each changed
+    # module publishes to its own channel instead.
+    module_only = bool(build_list) and all(
+        c.startswith("module:") for c in build_list)
     return {
-        "build": [c for c in all_ids if c in build],
+        "build": build_list,
         "carry": [c for c in all_ids if c not in build],
         "repack_only": not build,
+        "publish_mode": ("module-channel" if module_only
+                         else "snapshot"),
         "reasons": reasons,
     }
 

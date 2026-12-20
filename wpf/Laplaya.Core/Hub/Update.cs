@@ -69,6 +69,23 @@ namespace Laplaya.Core
             ComponentErrors { get; set; } = new();
         public bool HasComponents =>
             ManifestVersion >= 2 && Components.Count > 0;
+        // per-module channels (docs/module-feed.md module
+        // channels): pointers from the snapshot manifest
+        // to each module's own channel manifest, so a
+        // module-only publish lands without a snapshot
+        // bump. ChannelNewerModules = modules whose
+        // merged entry came from a channel ahead of this
+        // snapshot; ModuleChannelUpdateAvailable is set by
+        // the shell after hash-checking installed files
+        // (channel ahead of snapshot but already installed
+        // is not an update).
+        public System.Collections.Generic.List<ModuleChannelRef>
+            ModuleChannels { get; set; } = new();
+        public System.Collections.Generic.List<string>
+            ChannelNewerModules { get; set; } = new();
+        public bool ModuleChannelUpdateAvailable
+            { get; set; }
+        public string ModuleChannelDescribe { get; set; } = "";
 
         public static UpdateInfo? Parse(string json)
         {
@@ -119,6 +136,10 @@ namespace Laplaya.Core
                 info.ManifestVersion = manifestVersion;
                 info.Components = components;
                 info.ComponentErrors = errors;
+                var (channels, channelErrors) =
+                    ModuleChannelFeed.ParseRefs(node);
+                info.ModuleChannels = channels;
+                info.ComponentErrors.AddRange(channelErrors);
                 if (info.Build <= 0 || info.ZipUrl == "") return null;
                 return info;
             }
@@ -130,7 +151,9 @@ namespace Laplaya.Core
         public string Describe() =>
             "snapshot " + Build +
             (Sha == "" ? "" : " (" + Sha + ")") +
-            (PublishedAt == "" ? "" : ", " + PublishedAt);
+            (PublishedAt == "" ? "" : ", " + PublishedAt) +
+            (ModuleChannelDescribe == "" ? ""
+                : "; " + ModuleChannelDescribe);
     }
 
     public static class UpdateMath
