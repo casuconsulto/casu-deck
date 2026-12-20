@@ -20,6 +20,9 @@ namespace CasuDeck.LaPet
     // modules/la.pet rebuilds + republishes just this
     // module artifact; shell/daemon carry hash-verified
     // from the previous edge release (docs/module-feed.md).
+    // module channels (dec 20 2026): that publish now
+    // moves only this module's channel manifest+artifact;
+    // the edge snapshot does not bump.
     // state persists in ini [pet] (enabled, clicks,
     // scars, home pos) through the host context; the
     // snapshot carries live toy/floating/visibility
