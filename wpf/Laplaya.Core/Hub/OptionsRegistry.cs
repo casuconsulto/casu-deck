@@ -1492,3 +1492,5 @@ namespace Laplaya.Core.Hub
         }
     }
 }
+
+// rebuild shell after failed publishes (ambient ears)
