@@ -1111,6 +1111,30 @@ converge on.
   scan code, drained once per frame (oz dec
   20 14:28 pause): raw-input path never
   renders; burst cannot starve frame timer.
+- locomotion state from actual translation
+  (oz dec 20 14:43: moving down stayed
+  sitting): stand target keys on per-frame
+  displacement with hysteresis (enter
+  sustained >14 dip/s, exit <7 held 0.35s),
+  sampled after the move step; sustained
+  movement any direction (slow drift,
+  wander-rest, carry, return-home) = quad
+  gait, sit only stationary. gait amplitude
+  floors while moving so slow travel still
+  steps. root was instantaneous spring
+  velocity >55 gate sampled pre-move.
+- keyboard residual stall (oz dec 20 14:43,
+  less often, tolerable): unpressed board
+  density grid cached per layout in canvas;
+  per frame only cells near pressed caps
+  recompute (was 56x19 cells x ~60 caps
+  BoxSdf+Exp per frame on ui thread).
+- tail longer again (oz dec 20 14:43):
+  module-local extension density continues
+  core tip sitting (ground-curl + loaf wrap
+  morph, persistence kept), quad east/west,
+  south curl, north center; tips inside
+  field half 0.8, wall extents test-pinned.
 
 ## behaviour preview dispatch (oz dec 19 16:19/16:21)
 

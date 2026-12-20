@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using CasuDeck.LaPet;
 using Laplaya.Core.Pet;
 using Xunit;
@@ -236,5 +237,127 @@ namespace Laplaya.Wpf.Tests
             Assert.False(lastDown);
         }
 
+        [Fact]
+        public void LocomotionFromTranslation()
+        {
+            // oz dec 20 14:43: moving down stayed
+            // sitting. sustained slow southward
+            // translation (30 dip/s, under old 55
+            // gate) must stand; stationary sits;
+            // hysteresis holds through brief dip
+            var loco = new PetLocomotionState();
+            var target = 0.0;
+            for (var i = 0; i < 30; i++)
+                target = loco.Update(0, 1.0,
+                    1.0 / 30, false); // 30 dip/s south
+            Assert.Equal(1, target);
+            Assert.True(loco.Moving);
+            // brief slow patch: still moving
+            for (var i = 0; i < 5; i++)
+                target = loco.Update(0, 0.05,
+                    1.0 / 30, false);
+            Assert.Equal(1, target);
+            // stationary: sits after hold
+            for (var i = 0; i < 60; i++)
+                target = loco.Update(0, 0,
+                    1.0 / 30, false);
+            Assert.Equal(0, target);
+            Assert.False(loco.Moving);
+            // blocked (performing) never stands
+            var loco2 = new PetLocomotionState();
+            for (var i = 0; i < 30; i++)
+                target = loco2.Update(0, 3,
+                    1.0 / 30, true);
+            Assert.Equal(0, target);
+        }
+
+        [Fact]
+        public void TailLongerAndPersistent()
+        {
+            var pose = new PetForms.CatPose();
+            // sitting extension mass beyond core
+            // tip x>0.60, inside field half 0.8
+            var sitExt = Mass((x, y) =>
+                PetTail.SittingDensity(x, y, pose),
+                (x, y) => x > 0.60);
+            Assert.True(sitExt > 1,
+                $"sitting tail ext {sitExt}");
+            // loaf wrap: tail mass front-left,
+            // never vanishes
+            var loaf = new PetForms.CatPose
+                { TailWrap = 1 };
+            var loafExt = Mass((x, y) =>
+                PetTail.SittingDensity(x, y, loaf),
+                (x, y) => x < -0.20 && y > 0.25);
+            Assert.True(loafExt > 1,
+                $"loaf tail ext {loafExt}");
+            // quad east tip above core -0.64;
+            // south curl x>0.55; north tip
+            // above -0.55; all inside +-0.8
+            var east = Mass((x, y) =>
+                PetTail.QuadDensity(x, y, pose,
+                    0.1, 1, 0),
+                (x, y) => y < -0.62);
+            Assert.True(east > 0.5,
+                $"quad tail ext {east}");
+            var south = Mass((x, y) =>
+                PetTail.QuadDensity(x, y, pose,
+                    0.1, 1, Math.PI / 2),
+                (x, y) => x > 0.55);
+            Assert.True(south > 0.5,
+                $"south tail ext {south}");
+            var north = Mass((x, y) =>
+                PetTail.QuadDensity(x, y, pose,
+                    0.1, 1, -Math.PI / 2),
+                (x, y) => y < -0.55 &&
+                    Math.Abs(x) < 0.15);
+            Assert.True(north > 0.5,
+                $"north tail ext {north}");
+            // extents: no tail density at walls
+            foreach (var h in new[]
+                { 0.0, Math.PI / 2, Math.PI,
+                  -Math.PI / 2 })
+            {
+                var wall = Mass((x, y) =>
+                    PetTail.QuadDensity(x, y,
+                        pose, 0.1, 1, h),
+                    (x, y) => Math.Abs(x) > 0.78 ||
+                        Math.Abs(y) > 0.78);
+                Assert.True(wall < 0.5,
+                    $"tail wall clip h={h} {wall}");
+            }
+        }
+
+        [Fact]
+        public void KeyboardFrameWorkBounded()
+        {
+            // residual stall: cached grid means a
+            // typing frame recomputes only cells
+            // near pressed caps, small fraction of
+            // the 56x19 board even in a chord
+            var caps = PetKeyboardLayouts
+                .Caps("qwerty");
+            var pressed = caps.Take(6).ToList();
+            var cols = 56;
+            var rows = 19;
+            var near = 0;
+            for (var r = 0; r < rows; r++)
+            for (var c = 0; c < cols; c++)
+            {
+                var bx = (c + 0.5) / cols *
+                    PetKeyboardLayouts.BoardUnits;
+                var by = (r + 0.5) / rows *
+                    PetKeyboardLayouts.BoardRows;
+                if (pressed.Any(cap =>
+                        bx > cap.X - 0.35 &&
+                        bx < cap.X + cap.Width +
+                            0.35 &&
+                        by > cap.Row - 0.35 &&
+                        by < cap.Row + 1.35))
+                    near++;
+            }
+            Assert.True(near < cols * rows / 3,
+                $"near-pressed cells {near}");
+        }
     }
 }

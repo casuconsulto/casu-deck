@@ -63,6 +63,183 @@ namespace CasuDeck.LaPet
         }
     }
 
+    // locomotion state (oz dec 20 14:43 cst:
+    // moving down stayed in sitting animation;
+    // movement around desktop should be
+    // locomotion). root: stand target gated on
+    // instantaneous spring velocity >55 dip/s
+    // sampled BEFORE the move step; spring
+    // equilibrium speed falls under that near
+    // targets / slow drift / wander-rest, so he
+    // translated while sitting. state now keys
+    // on actual translation per frame with
+    // hysteresis: enter sustained >14 dip/s,
+    // exit <7 dip/s held 0.35s. direction-free
+    // (south/down included), idle sit only
+    // when stationary.
+    public sealed class PetLocomotionState
+    {
+        public const double EnterDipSec = 14;
+        public const double ExitDipSec = 7;
+        public bool Moving { get; private set; }
+        public double SpeedDipSec { get; private set; }
+        private double _stillSecs;
+
+        // returns stand target 0/1
+        public double Update(double dx, double dy,
+            double dtSec, bool blocked)
+        {
+            var dt = Math.Max(0.001, dtSec);
+            var inst = Math.Sqrt(dx * dx +
+                dy * dy) / dt;
+            var alpha = Math.Min(1, dt * 8);
+            SpeedDipSec += (inst - SpeedDipSec) *
+                alpha;
+            if (blocked)
+            {
+                Moving = false;
+                _stillSecs = 0;
+                return 0;
+            }
+            if (!Moving &&
+                SpeedDipSec > EnterDipSec)
+            {
+                Moving = true;
+                _stillSecs = 0;
+            }
+            else if (Moving)
+            {
+                if (SpeedDipSec < ExitDipSec)
+                {
+                    _stillSecs += dt;
+                    if (_stillSecs > 0.35)
+                        Moving = false;
+                }
+                else _stillSecs = 0;
+            }
+            return Moving ? 1 : 0;
+        }
+    }
+
+    // longer tail (oz dec 20 14:43 cst addendum:
+    // tail longer again sitting + quad +
+    // north/south, extents recheck, tail
+    // persistence). module-local extension
+    // density continuing the core tail tip in
+    // every form/heading, so pet-only stays
+    // channel-publishable; canvas max-blends it
+    // under the same form/stand weights. tips
+    // stay inside field half 0.8 with fade.
+    public static class PetTail
+    {
+        private static double Capsule(double nx,
+            double ny, double ax, double ay,
+            double bx, double by, double r)
+        {
+            var px = nx - ax; var py = ny - ay;
+            var ex = bx - ax; var ey = by - ay;
+            var t = PetMath.Clamp01(
+                (px * ex + py * ey) /
+                Math.Max(1e-9, ex * ex + ey * ey));
+            var dx = px - ex * t;
+            var dy = py - ey * t;
+            return Math.Sqrt(dx * dx + dy * dy) - r;
+        }
+
+        private static double Dens(double d) =>
+            PetMath.Clamp01(0.5 - d / 0.11);
+
+        // sitting extension: core tip lerps
+        // ground-curl (0.58,0.40) -> loaf wrap
+        // (-0.20,0.43); extension continues the
+        // same morph, never vanishes in loaf
+        public static double SittingDensity(
+            double nx, double ny,
+            PetForms.CatPose pose)
+        {
+            var wrap = PetMath.Clamp01(
+                pose.TailWrap);
+            double Lerp(double a, double b) =>
+                a + (b - a) * wrap;
+            var tipX = Lerp(0.58 +
+                pose.TailFlick, -0.20);
+            var tipY = Lerp(0.40 -
+                Math.Abs(pose.TailFlick) * 0.6,
+                0.43);
+            var endX = Lerp(0.74 +
+                pose.TailFlick * 1.3, -0.36);
+            var endY = Lerp(0.30 -
+                Math.Abs(pose.TailFlick) * 0.6,
+                0.38);
+            var midX = (tipX + endX) / 2;
+            var midY = (tipY + endY) / 2 - 0.03;
+            var d = Math.Min(
+                Capsule(nx, ny, tipX, tipY,
+                    midX, midY, 0.030),
+                Capsule(nx, ny, midX, midY,
+                    endX, endY, 0.022));
+            var density = Dens(d);
+            if (nx > 0.62 && ny > 0.2)
+                density *= PetMath.Clamp01(
+                    1 - (nx - 0.62) / 0.18);
+            return density;
+        }
+
+        // quad extension per cardinal, blended
+        // by heading weights like the field
+        public static double QuadDensity(
+            double nx, double ny,
+            PetForms.CatPose pose, double phase,
+            double amplitude, double heading)
+        {
+            var a = PetMath.Clamp01(amplitude);
+            var (e, s, w, n) =
+                PetDirectional.Weights(heading);
+            var sway = 0.05 * Math.Sin(
+                phase * Math.PI * 2 + 1.2) * a +
+                pose.TailFlick;
+            double East(double x, double y) =>
+                Dens(Math.Min(
+                    Capsule(x, y, -0.56 + sway * 1.2,
+                        -0.64, -0.52 + sway * 1.4,
+                        -0.76, 0.018),
+                    Capsule(x, y, -0.60 + sway,
+                        -0.52, -0.56 + sway * 1.2,
+                        -0.64, 0.022)));
+            var d = 0.0;
+            if (e > 0.001) d += e * East(nx, ny);
+            if (w > 0.001) d += w * East(-nx, ny);
+            if (s > 0.001)
+            {
+                var ssway = 0.04 * Math.Sin(
+                    phase * Math.PI * 2 + 1.2) * a +
+                    pose.TailFlick;
+                d += s * Dens(Math.Min(
+                    Capsule(nx, ny,
+                        0.48 + ssway * 1.3, -0.02,
+                        0.60 + ssway * 1.5, -0.20,
+                        0.024),
+                    Capsule(nx, ny,
+                        0.60 + ssway * 1.5, -0.20,
+                        0.62 + ssway * 1.6, -0.38,
+                        0.018)));
+            }
+            if (n > 0.001)
+            {
+                var nsway = 0.07 * Math.Sin(
+                    phase * Math.PI * 2 + 1.2) * a +
+                    pose.TailFlick;
+                d += n * Dens(Capsule(nx, ny,
+                    nsway * 1.2, -0.48,
+                    nsway * 1.5, -0.68, 0.020));
+            }
+            if (ny < -0.62)
+                d *= PetMath.Clamp01(
+                    1 - (-ny - 0.62) / 0.18);
+            return PetMath.Clamp01(d);
+        }
+    }
+
     // keycap coalescing (oz dec 20 14:28 cst:
     // keyboard form pauses whole animation,
     // orbiting things freeze; fast typing

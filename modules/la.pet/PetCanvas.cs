@@ -29,6 +29,16 @@ namespace CasuDeck.LaPet
         private readonly Dictionary<string, FormattedText>
             _glyphs = new();
         private double _glyphFontPx = -1;
+        // keyboard density grid cache (oz dec 20
+        // 14:43 residual stall): unpressed board
+        // density is static per layout; computing
+        // it per frame was 56x19 cells x ~60 caps
+        // BoxSdf+Exp on the ui thread. cache the
+        // grid, recompute only cells near pressed
+        // caps each frame.
+        private string? _kbGridLayout;
+        private double[,]? _kbGrid;
+        private int _kbGridCols, _kbGridRows;
 
         // actual last rendered frame glyphs (slice 2
         // explode bursts THESE, oz dec 18): captured
@@ -292,6 +302,37 @@ namespace CasuDeck.LaPet
             var kbCell = boardW / kbCols;
             var kbRows = (int)Math.Ceiling(
                 boardH / kbCell);
+            if (_kbGrid == null ||
+                _kbGridLayout !=
+                    settings.KeyboardLayout ||
+                _kbGridCols != kbCols ||
+                _kbGridRows != kbRows)
+            {
+                _kbGridLayout =
+                    settings.KeyboardLayout;
+                _kbGridCols = kbCols;
+                _kbGridRows = kbRows;
+                _kbGrid = new double[kbRows, kbCols];
+                for (var r = 0; r < kbRows; r++)
+                for (var c = 0; c < kbCols; c++)
+                {
+                    var bx = (c + 0.5) / kbCols *
+                        PetKeyboardLayouts.BoardUnits;
+                    var by = (r + 0.5) * kbCell /
+                        rowH;
+                    _kbGrid[r, c] =
+                        PetKeyboardCloud.Density(
+                            bx, by,
+                            settings.KeyboardLayout,
+                            cap => false);
+                }
+            }
+            var pressedCaps = PetKeyboardLayouts
+                .Caps(settings.KeyboardLayout)
+                .Where(cap => Pet.Keyboard
+                    .IsPressed(cap.Scan,
+                        cap.Extended, nowMs))
+                .ToList();
             for (var r = 0; r < kbRows; r++)
                 for (var c = 0; c < kbCols; c++)
                 {
@@ -299,13 +340,21 @@ namespace CasuDeck.LaPet
                         PetKeyboardLayouts.BoardUnits;
                     var by = (r + 0.5) * kbCell /
                         rowH;
-                    var density = PetKeyboardCloud
-                        .Density(bx, by,
+                    var nearPressed = pressedCaps.Any(
+                        cap => bx > cap.X - 0.35 &&
+                            bx < cap.X + cap.Width +
+                                0.35 &&
+                            by > cap.Row - 0.35 &&
+                            by < cap.Row + 1.35);
+                    var density = (nearPressed
+                        ? PetKeyboardCloud.Density(
+                            bx, by,
                             settings.KeyboardLayout,
                             cap => Pet.Keyboard
                                 .IsPressed(cap.Scan,
                                     cap.Extended,
-                                    nowMs)) * env;
+                                    nowMs))
+                        : _kbGrid[r, c]) * env;
                     if (density <= 0.03) continue;
                     var hash = PetMath.Hash(c, r,
                         settings.GlyphRotation > 0
@@ -582,9 +631,25 @@ namespace CasuDeck.LaPet
                                 Pet.GaitAmplitude,
                                 Pet.Heading)
                             : sitting;
-                        var cat = sitting *
+                        // longer tail extension
+                        // (oz dec 20 14:43): module
+                        // density continues core tip
+                        // sitting + quad cardinals
+                        var tailExt = Math.Max(
+                            PetTail.SittingDensity(
+                                nx * Pet.Facing, ny,
+                                catPose) *
+                                (1 - Pet.StandBlend),
+                            PetTail.QuadDensity(
+                                nx, ny, catPose,
+                                Pet.GaitPhase,
+                                Pet.GaitAmplitude,
+                                Pet.Heading) *
+                                Pet.StandBlend);
+                        var cat = Math.Max(sitting *
                             (1 - Pet.StandBlend) +
-                            quad * Pet.StandBlend;
+                            quad * Pet.StandBlend,
+                            tailExt);
                         baseField = cloud *
                             (1 - formBlend) +
                             cat * formBlend;

@@ -209,6 +209,9 @@ namespace CasuDeck.LaPet
         // travel = standing/walking, idle = sit
         private double _standBlend;
         public double StandBlend => _standBlend;
+        private readonly PetLocomotionState _loco =
+            new();
+        public bool Locomoting => _loco.Moving;
         private readonly PetCursorWobble _wobble =
             new();
         private long _wobbleBatStart = -1;
@@ -1409,45 +1412,6 @@ namespace CasuDeck.LaPet
                 _formBlend + PetMath.Clamp(
                     formTarget - _formBlend,
                     -formStep, formStep), 0, 1);
-            // gait: _vx/_vy are dip/frame at 60fps;
-            // phase by distance, amplitude smoothed
-            // toward speed, facing flips with
-            // hysteresis so jitter never mirrors him
-            var speedDipSec = Math.Sqrt(
-                _vx * _vx + _vy * _vy) * 60;
-            _gaitPhase = PetGait.AdvancePhase(
-                _gaitPhase, speedDipSec, Width,
-                dtSec);
-            var (cmx, cmy) = CursorDips();
-            var performing = PerformHold(cmx, cmy);
-            var ampTarget = performing ? 0 :
-                PetGait.AmplitudeFor(speedDipSec,
-                    _settings.ReducedMotion);
-            _gaitAmplitude += (ampTarget -
-                _gaitAmplitude) *
-                Math.Min(1, dtSec * 6);
-            if (_vx * 60 > 40) _facing = 1;
-            else if (_vx * 60 < -40) _facing = -1;
-            // heading tracks velocity direction,
-            // turn-rate limited shortest arc;
-            // gait phase untouched (legs keep
-            // cycle through the turn). idle:
-            // heading holds, sitting faces it
-            if (speedDipSec > 40)
-                _heading = PetDirectional
-                    .TurnToward(_heading,
-                        Math.Atan2(_vy, _vx), dtSec);
-            // stand up to travel, sit at idle;
-            // ~0.45s transition, anticipation is
-            // the density blend itself
-            var standTarget = !performing &&
-                speedDipSec > 55 &&
-                !_settings.ReducedMotion ? 1.0 : 0.0;
-            var standStep = dtSec / 0.45;
-            _standBlend = PetMath.Clamp(
-                _standBlend + PetMath.Clamp(
-                    standTarget - _standBlend,
-                    -standStep, standStep), 0, 1);
             CursorWobbleTick(now);
             SyncKeyboardGates();
             var kbTransition = _keyboard.Tick(
@@ -1482,6 +1446,8 @@ namespace CasuDeck.LaPet
             // cursor motion alone does not reset idle
             // on desktop (global cursor moves constantly)
 
+            var startX = _cx;
+            var startY = _cy;
             if (Exploding)
             {
                 StepExplode(dtSec);
@@ -1491,6 +1457,49 @@ namespace CasuDeck.LaPet
             {
                 MoveStep(now, mx, my, dtFrames);
             }
+            // locomotion from actual translation
+            // (oz dec 20 14:43 cst): sustained
+            // movement any direction = quad gait,
+            // sit only stationary. sampled after
+            // the move so southward slow drift,
+            // wander-rest, carry, return-home all
+            // count; performing/dragging/exploding
+            // and reduced motion hold the pose.
+            var performing = PerformHold(mx, my);
+            var dxMove = _cx - startX;
+            var dyMove = _cy - startY;
+            var standTarget = _loco.Update(
+                dxMove, dyMove, dtSec,
+                performing || _dragging ||
+                Exploding ||
+                _settings.ReducedMotion);
+            var speedDipSec = _loco.SpeedDipSec;
+            _gaitPhase = PetGait.AdvancePhase(
+                _gaitPhase, speedDipSec, Width,
+                dtSec);
+            var ampTarget = performing ? 0 :
+                Math.Max(PetGait.AmplitudeFor(
+                    speedDipSec,
+                    _settings.ReducedMotion),
+                    _loco.Moving &&
+                    !_settings.ReducedMotion
+                        ? 0.35 : 0);
+            _gaitAmplitude += (ampTarget -
+                _gaitAmplitude) *
+                Math.Min(1, dtSec * 6);
+            if (dxMove > 0.7) _facing = 1;
+            else if (dxMove < -0.7) _facing = -1;
+            if (speedDipSec > 15 &&
+                (dxMove != 0 || dyMove != 0))
+                _heading = PetDirectional
+                    .TurnToward(_heading,
+                        Math.Atan2(dyMove, dxMove),
+                        dtSec);
+            var standStep = dtSec / 0.30;
+            _standBlend = PetMath.Clamp(
+                _standBlend + PetMath.Clamp(
+                    standTarget - _standBlend,
+                    -standStep, standStep), 0, 1);
             if (now < _previewVizUntil &&
                 !_audio.Current.Active)
             {
