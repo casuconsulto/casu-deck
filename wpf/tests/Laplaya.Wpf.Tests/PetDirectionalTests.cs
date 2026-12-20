@@ -99,12 +99,14 @@ namespace Laplaya.Wpf.Tests
             // north: head small, tail center mass
             var sHead = Mass(
                 (x, y) => F(Math.PI / 2, x, y),
-                (x, y) => Math.Abs(x) < 0.15 &&
-                    y < -0.15);
+                (x, y) => Math.Abs(x) > 0.10 &&
+                    Math.Abs(x) < 0.22 &&
+                    y < -0.12);
             var nHead = Mass(
                 (x, y) => F(-Math.PI / 2, x, y),
-                (x, y) => Math.Abs(x) < 0.15 &&
-                    y < -0.15);
+                (x, y) => Math.Abs(x) > 0.10 &&
+                    Math.Abs(x) < 0.22 &&
+                    y < -0.12);
             Assert.True(sHead > nHead,
                 $"south head {sHead} north {nHead}");
             // north tail: center column mass
