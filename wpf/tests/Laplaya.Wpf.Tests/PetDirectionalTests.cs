@@ -174,7 +174,7 @@ namespace Laplaya.Wpf.Tests
             // promptly; reversal settles <0.45s,
             // error <20deg after 0.25s
             var h = Math.PI; // facing west
-            for (var t = 0; t < 0.25; t += 1.0 / 30)
+            for (var t = 0.0; t < 0.25; t += 1.0 / 30)
                 h = PetDirectional.TurnToward(
                     h, 0, 1.0 / 30); // moving east
             var err = Math.Abs(Math.Atan2(
