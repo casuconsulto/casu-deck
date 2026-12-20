@@ -35,13 +35,13 @@ namespace Laplaya.Core.Hub
                 "cheatsheet", "keys hotkeys help"),
             C("options", "settings / options",
                 "auth, anchors, keybinds, updates", "options",
-                "config preferences"),
+                "config preferences theme themes appearance accent"),
             C("fonts", "fonts",
                 "body/emphasis font selector: bundled + " +
                 "system monospace, live preview",
                 "fonts",
                 "font typeface shuretechmono bigblueterm " +
-                "monospace selector"),
+                "monospace selector theme appearance"),
             C("debug", "debug info",
                 "options daemon/debug section, expanded " +
                 "(hidden by default, [ui] show_debug)",

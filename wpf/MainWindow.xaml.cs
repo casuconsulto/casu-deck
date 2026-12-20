@@ -1655,6 +1655,8 @@ namespace LaplayaWpf
                 suspendHotkeys: SuspendHotkeys,
                 resumeHotkeys: ResumeHotkeysAsync,
                 doubleTapMs: _services.Config.DoubleTapMs,
+                groupByOwner: () =>
+                    _services.Config.PaletteGroupByOwner,
                 petPreviewEntries: () =>
                 {
                     var warnings =

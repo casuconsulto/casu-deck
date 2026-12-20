@@ -103,6 +103,92 @@ namespace Laplaya.Core.Tests
         // ctrl+alt+win+p expecting the palette, got daemon
         // status in settings. palette search by keybind
         // names the chord's owner.
+        // oz dec 20 2026 14:53 cst: palette search showed
+        // pet, other owner, pet again halfway down. grouped
+        // by owner default on; off = pure relevance.
+        [Fact]
+        public void PaletteSearchGroupsByOwnerNoInterleave()
+        {
+            var registry = CommandRegistry.Default();
+            foreach (var q in new[] { "e", "s", "pet", "" })
+            {
+                var owners = registry.Search(q)
+                    .Select(e => e.Command.Module).ToList();
+                var seen = new HashSet<string>();
+                string? prev = null;
+                foreach (var owner in owners)
+                {
+                    if (owner != prev)
+                    {
+                        Assert.DoesNotContain(owner, seen);
+                        seen.Add(owner);
+                        prev = owner;
+                    }
+                }
+            }
+            // group order = best match first, relevance
+            // inside group, scores untouched
+            var grouped = registry.Search("pet");
+            Assert.Equal("pet", grouped[0].Command.Module);
+            foreach (var g in grouped.GroupBy(
+                         e => e.Command.Module))
+                Assert.Equal(
+                    g.OrderByDescending(e => e.Score)
+                        .Select(e => e.Command.Id),
+                    g.Select(e => e.Command.Id));
+            // toggle off: pure relevance, may interleave
+            var flat = registry.Search("e", null, false);
+            Assert.Equal(
+                flat.OrderByDescending(e => e.Score)
+                    .ThenBy(e => e.Command.Title,
+                        StringComparer.OrdinalIgnoreCase)
+                    .Select(e => e.Command.Id),
+                flat.Select(e => e.Command.Id));
+        }
+
+        // oz dec 20 2026 14:54 cst screenshot: query
+        // "theme" -> veto/queue/approve/prompt, no theme
+        // command visible. no theme command exists yet
+        // (themes spec only); theme-adjacent settings
+        // (options accent, fonts) must top incidental
+        // t-h-e-m-e title letters.
+        [Fact]
+        public void PaletteSearchThemeTopsIncidentalLetters()
+        {
+            var registry = CommandRegistry.Default();
+            var top = registry.Search("theme")
+                .Take(3).Select(e => e.Command.Id).ToList();
+            Assert.Contains("hub.options", top);
+            Assert.Contains("hub.fonts", top);
+            Assert.DoesNotContain("hub.veto-top", top);
+            Assert.DoesNotContain("hub.approve-top", top);
+            // exact/substring title beats description
+            // substring beats scattered subsequence
+            var custom = new CommandRegistry();
+            custom.Register(new CommandDef
+            {
+                Id = "hub.theme", Module = "hub",
+                Title = "theme", Action = "x",
+            });
+            custom.Register(new CommandDef
+            {
+                Id = "hub.other", Module = "hub",
+                Title = "the me thing", Action = "y",
+                Description = "theme stuff",
+            });
+            custom.Register(new CommandDef
+            {
+                Id = "hub.scatter", Module = "hub",
+                Title = "the merry elephant",
+                Action = "z",
+            });
+            Assert.Equal(
+                new[] { "hub.theme", "hub.other",
+                        "hub.scatter" },
+                custom.Search("theme", null, false)
+                    .Select(e => e.Command.Id));
+        }
+
         [Fact]
         public void PaletteSearchByKeybindChordAndKey()
         {

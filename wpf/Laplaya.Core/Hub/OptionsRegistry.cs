@@ -217,6 +217,13 @@ namespace Laplaya.Core.Hub
                 "appearance", false, Live,
                 "daemon/debug section in options, hidden " +
                 "unless requested. env LAPLAYA_SHOW_DEBUG"),
+            B("ui", "palette_group_by_owner",
+                "palette group by owner", "appearance",
+                true, Live,
+                "command palette results grouped by owner " +
+                "(hub/player/pet/...), groups ordered by " +
+                "best match; off = pure relevance order. " +
+                "env LAPLAYA_PALETTE_GROUP_BY_OWNER"),
             T("ui", "accent", "accent color", "appearance",
                 "#7cfc9a", Live, "ui accent color"),
             E("ui", "anchor", "bar anchor", "appearance",

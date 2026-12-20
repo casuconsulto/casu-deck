@@ -264,7 +264,8 @@ namespace Laplaya.Core.Hub
         // shows the bind that actually fires (overrides
         // included) -- one registry, no drift.
         public List<PaletteEntry> Search(string? query,
-            IReadOnlyList<KeybindDef>? binds = null)
+            IReadOnlyList<KeybindDef>? binds = null,
+            bool groupByOwner = true)
         {
             var bindsByAction =
                 new Dictionary<string, List<KeybindDef>>(
@@ -298,13 +299,33 @@ namespace Laplaya.Core.Hub
                             .Select(b => b.Display)),
                 });
             }
-            if (q != "")
-                entries = entries
-                    .OrderByDescending(e => e.Score)
-                    .ThenBy(e => e.Command.Title,
+            if (q == "")
+            {
+                // registration order, owners together when
+                // grouping (oz dec 20 2026 14:53 cst)
+                if (!groupByOwner) return entries;
+                return entries
+                    .GroupBy(e => e.Command.Module,
                         StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-            return entries;
+                    .SelectMany(g => g).ToList();
+            }
+            var ranked = entries
+                .OrderByDescending(e => e.Score)
+                .ThenBy(e => e.Command.Title,
+                    StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (!groupByOwner) return ranked;
+            // group by owner (oz dec 20 2026 14:53 cst:
+            // pet, other, pet again halfway down): groups
+            // ordered by their best match, relevance kept
+            // inside the group, fuzzy score untouched.
+            return ranked
+                .GroupBy(e => e.Command.Module,
+                    StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(g => g.Max(e => e.Score))
+                .ThenBy(g => g.Key,
+                    StringComparer.OrdinalIgnoreCase)
+                .SelectMany(g => g).ToList();
         }
 
         // keybind match tiers, above title fuzzy (1000+):
@@ -320,7 +341,7 @@ namespace Laplaya.Core.Hub
             bool anyBound = binds != null && binds.Any(
                 b => b.Display != "");
             if (q == "unbound")
-                return anyBound ? 0 : 4000;
+                return anyBound ? 0 : 16000;
             if (!anyBound) return 0;
             string nq = NormalizeChord(q);
             if (nq == "") return 0;
@@ -333,20 +354,20 @@ namespace Laplaya.Core.Hub
                 string display =
                     b.Display.ToLowerInvariant();
                 string nd = NormalizeChord(display);
-                if (nd == nq) best = Math.Max(best, 6000);
+                if (nd == nq) best = Math.Max(best, 20000);
                 else if (hasSeparator &&
                          nd.EndsWith(nq,
                              StringComparison.Ordinal))
-                    best = Math.Max(best, 5000);
+                    best = Math.Max(best, 19000);
                 else if (hasSeparator && nd.Contains(nq))
-                    best = Math.Max(best, 3000);
+                    best = Math.Max(best, 17000);
                 // bare key token: last chord segment
                 // (double-alt -> alt, ctrl+alt+win+/ -> /)
                 string token = display
                     .Replace("double-", "double+")
                     .Split('+').Last();
                 if (token != "" && token == q)
-                    best = Math.Max(best, 4000);
+                    best = Math.Max(best, 18000);
             }
             return best;
         }
@@ -358,28 +379,53 @@ namespace Laplaya.Core.Hub
              .Replace(" ", "")
              .Replace("-", "");
 
+        // score tiers (oz dec 20 2026 14:54 cst: query
+        // "theme" surfaced veto/queue/approve -- titles
+        // merely containing t-h-e-m-e scattered outranked
+        // every real match). exact/substring in title, id
+        // or keywords must beat incidental letters anywhere:
+        //   title exact 15000, title substring 12000,
+        //   id substring 11000, keywords substring 10000,
+        //   owner substring 9000, description substring
+        //   8000, slug substring 7500, then subsequence
+        //   title 1000 / id 800 / keywords 600 / slug 500 /
+        //   owner 400 / description 100 (incidental last).
         private static int Score(CommandDef c, string q,
             IReadOnlyList<KeybindDef>? binds)
         {
             int keybind = KeybindScore(q, binds);
             // "unbound" is a filter, not fuzzy text
             if (q == "unbound") return keybind;
-            int title = SubsequenceScore(
-                c.Title.ToLowerInvariant(), q);
-            if (title > 0)
-                return Math.Max(keybind, 1000 + title);
-            // bind slugs are search text too (sem-daemon)
             string slugs = binds == null ? "" : string.Join(
                 " ", binds.Select(b => b.Slug));
-            string restText = (c.Module + " " + c.Description +
-                " " + c.Keywords + " " + c.Id + " " + slugs)
-                .ToLowerInvariant();
-            int rest = SubsequenceScore(restText, q);
-            if (rest <= 0) return keybind;
-            // exact phrase in keywords/description beats a
-            // scattered subsequence ("sign-off" -> audit)
-            if (restText.Contains(q)) rest += 500;
-            return Math.Max(keybind, rest);
+            int best = keybind;
+            best = Math.Max(best, FieldScore(
+                c.Title, q, 15000, 12000, 1000));
+            best = Math.Max(best, FieldScore(
+                c.Id, q, 14500, 11000, 800));
+            best = Math.Max(best, FieldScore(
+                c.Keywords, q, 10000, 10000, 600));
+            best = Math.Max(best, FieldScore(
+                c.Module, q, 9000, 9000, 400));
+            best = Math.Max(best, FieldScore(
+                c.Description, q, 8000, 8000, 100));
+            best = Math.Max(best, FieldScore(
+                slugs, q, 7500, 7500, 500));
+            return best;
+        }
+
+        private static int FieldScore(string field, string q,
+            int exactTier, int substringTier,
+            int subsequenceTier)
+        {
+            if (field == "") return 0;
+            string text = field.ToLowerInvariant();
+            int sub = SubsequenceScore(text, q);
+            if (sub <= 0) return 0;
+            if (text == q) return exactTier + sub;
+            if (text.Contains(q))
+                return substringTier + sub;
+            return subsequenceTier + sub;
         }
 
         // shared fuzzy scorer (palette commands + pet

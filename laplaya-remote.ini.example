@@ -63,6 +63,10 @@
 ;                       hidden unless requested (toggle
 ;                       in options, palette hub.debug).
 ;                       env LAPLAYA_SHOW_DEBUG
+; palette_group_by_owner=true ; palette results grouped
+;                       by owner, best-match group first;
+;                       false = pure relevance order.
+;                       env LAPLAYA_PALETTE_GROUP_BY_OWNER
 ; accent=#7cfc9a      ; ui accent color
 ; anchor=bottom-right ; corners + edge-centers, flush to the
 ;                       work-area edges; alt-drag snaps.

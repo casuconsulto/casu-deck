@@ -39,6 +39,10 @@ namespace LaplayaWpf.Hub
         private DispatcherTimer? _captureTimer;
         private string _status = "";
         private List<PaletteEntry> _entries = new List<PaletteEntry>();
+        // row -> entry index; -1 = owner group header
+        // (oz dec 20 2026 14:53 cst)
+        private List<int> _rowEntry = new List<int>();
+        private readonly Func<bool>? _groupByOwner;
         // pet.preview sub-mode (oz dec 19 16:19 cst):
         // palette-native registry dispatch, fuzzy like
         // commands. provider reads live registry +
@@ -62,7 +66,8 @@ namespace LaplayaWpf.Hub
             Func<Task>? resumeHotkeys = null,
             int doubleTapMs = DoubleTapDetector.DefaultWindowMs,
             Func<List<PetPreviewEntry>>?
-                petPreviewEntries = null)
+                petPreviewEntries = null,
+            Func<bool>? groupByOwner = null)
         {
             InitializeComponent();
             _registry = registry;
@@ -73,6 +78,7 @@ namespace LaplayaWpf.Hub
             _resumeHotkeys = resumeHotkeys;
             _doubleTapMs = doubleTapMs;
             _petPreviewEntries = petPreviewEntries;
+            _groupByOwner = groupByOwner;
             WindowDrag.Attach(this);
             Header.MouseLeftButtonDown += (_, e) =>
             {
@@ -164,14 +170,26 @@ namespace LaplayaWpf.Hub
         private void Refresh()
         {
             if (_petPreview) { RefreshPetPreview(); return; }
-            int keep = Results.SelectedIndex;
-            _entries = _registry.Search(QueryBox.Text, _binds);
+            int keep = SelectedEntryIndex();
+            bool group = _groupByOwner?.Invoke() ?? true;
+            _entries = _registry.Search(
+                QueryBox.Text, _binds, group);
             Results.Items.Clear();
-            foreach (var entry in _entries)
+            _rowEntry.Clear();
+            string? owner = null;
+            for (int i = 0; i < _entries.Count; i++)
+            {
+                var entry = _entries[i];
+                if (group && entry.Command.Module != owner)
+                {
+                    owner = entry.Command.Module;
+                    Results.Items.Add(GroupHeader(owner));
+                    _rowEntry.Add(-1);
+                }
                 Results.Items.Add(Row(entry));
-            if (Results.Items.Count > 0)
-                Results.SelectedIndex = Math.Max(0, Math.Min(
-                    keep, Results.Items.Count - 1));
+                _rowEntry.Add(i);
+            }
+            SelectEntry(keep);
             FooterText.Text = _status != "" ? _status :
                 "up/down picks, enter runs, right expands keybind " +
                 "editing, esc closes. search by name or keybind " +
@@ -182,11 +200,15 @@ namespace LaplayaWpf.Hub
         {
             int keep = Results.SelectedIndex;
             var all = _petPreviewEntries!();
+            _rowEntry = new List<int>();
             _petEntries = PetPreview.Search(
                 all, QueryBox.Text);
             Results.Items.Clear();
             foreach (var entry in _petEntries)
+            {
                 Results.Items.Add(PetRow(entry));
+                _rowEntry.Add(_rowEntry.Count);
+            }
             if (Results.Items.Count > 0)
                 Results.SelectedIndex = Math.Max(0,
                     Math.Min(keep,
@@ -197,6 +219,38 @@ namespace LaplayaWpf.Hub
                 "stacks, esc back. preview bypasses " +
                 "editor/cooldown/minClicks; disabled " +
                 "acts are labelled, still previewable.";
+        }
+
+        private TextBlock GroupHeader(string owner) =>
+            new TextBlock
+            {
+                Text = owner,
+                Style = (Style)FindResource("MutedText"),
+                FontSize = 11,
+                FontWeight = FontWeights.Bold,
+                Margin = new Thickness(2, 8, 2, 2),
+                IsHitTestVisible = false,
+                Focusable = false,
+            };
+
+        private int SelectedEntryIndex()
+        {
+            int i = Results.SelectedIndex;
+            return i >= 0 && i < _rowEntry.Count
+                ? _rowEntry[i] : -1;
+        }
+
+        private void SelectEntry(int entryIndex)
+        {
+            if (Results.Items.Count == 0) return;
+            int row = _rowEntry.IndexOf(
+                Math.Max(0, Math.Min(entryIndex,
+                    _entries.Count - 1)));
+            if (row < 0)
+                row = _rowEntry.FindIndex(r => r >= 0);
+            if (row < 0) return;
+            Results.SelectedIndex = row;
+            Results.ScrollIntoView(Results.Items[row]);
         }
 
         private StackPanel PetRow(PetPreviewEntry entry)
@@ -221,6 +275,7 @@ namespace LaplayaWpf.Hub
                 Text = entry.Meta,
                 Style = (Style)FindResource("MutedText"),
                 FontSize = 11,
+                TextWrapping = TextWrapping.Wrap,
             });
             grid.Children.Add(left);
             var mult = new TextBlock
@@ -262,6 +317,9 @@ namespace LaplayaWpf.Hub
                 Text = entry.Command.Description,
                 Style = (Style)FindResource("MutedText"),
                 FontSize = 11,
+                // wrap, never clipped mid-word by the
+                // keybind column (oz dec 20 2026 14:54)
+                TextWrapping = TextWrapping.Wrap,
             });
             grid.Children.Add(left);
 
@@ -493,11 +551,11 @@ namespace LaplayaWpf.Hub
                     break;
                 case Key.Right:
                     if (_petPreview) { e.Handled = true; break; }
-                    if (Results.SelectedIndex >= 0 &&
-                        Results.SelectedIndex < _entries.Count)
+                    int sel = SelectedEntryIndex();
+                    if (sel >= 0 && sel < _entries.Count)
                     {
-                        _expandedAction = _entries[
-                            Results.SelectedIndex].Command.Action;
+                        _expandedAction = _entries[sel]
+                            .Command.Action;
                         Refresh();
                     }
                     e.Handled = true;
@@ -522,8 +580,15 @@ namespace LaplayaWpf.Hub
         private void Move(int delta)
         {
             if (Results.Items.Count == 0) return;
-            int next = Math.Max(0, Math.Min(Results.Items.Count - 1,
-                Results.SelectedIndex + delta));
+            // step across owner headers, never land on one
+            int next = Results.SelectedIndex;
+            do
+            {
+                next += delta;
+                if (next < 0 ||
+                    next >= Results.Items.Count) return;
+            } while (next < _rowEntry.Count &&
+                     _rowEntry[next] < 0);
             Results.SelectedIndex = next;
             Results.ScrollIntoView(Results.Items[next]);
         }
@@ -550,6 +615,7 @@ namespace LaplayaWpf.Hub
                 Refresh();
                 return;
             }
+            i = SelectedEntryIndex();
             if (i < 0 || i >= _entries.Count) return;
             string action = _entries[i].Command.Action;
             if (action == PetPreview.OpenAction &&

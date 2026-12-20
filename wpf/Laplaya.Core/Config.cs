@@ -208,6 +208,11 @@ namespace Laplaya.Core
         // requested -- toggle in options or palette
         // hub.debug. default false.
         public bool ShowDebug { get; set; }
+        // [ui] palette_group_by_owner (oz dec 20 2026
+        // 14:53 cst): palette results grouped by owner,
+        // groups ordered by best match. default true;
+        // off = pure relevance order.
+        public bool PaletteGroupByOwner { get; set; } = true;
         public int BouncerMaxMessages { get; set; } = 1000;
         public double UploadImageCapMb { get; set; } = 10;
         public double UploadMediaCapMb { get; set; } = 50;
@@ -688,6 +693,9 @@ namespace Laplaya.Core
             cfg.ShowDebug = BoolKnob(
                 "LAPLAYA_SHOW_DEBUG", "ui",
                 "show_debug", false);
+            cfg.PaletteGroupByOwner = BoolKnob(
+                "LAPLAYA_PALETTE_GROUP_BY_OWNER", "ui",
+                "palette_group_by_owner", true);
             cfg.BouncerMaxMessages = IntKnob("", "bouncer",
                 "max_messages", 1000, 10, 100000);
             cfg.UploadImageCapMb = DoubleKnob("", "bouncer",
