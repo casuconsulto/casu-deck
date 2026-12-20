@@ -120,3 +120,7 @@ namespace CasuDeck.LaPet
         }
     }
 }
+
+// caps verified by PetDirectionalTests
+// SpeedCapsOrdinaryVsZoomies + coalescer
+// burst fixture (dec 20 14:28 cst).
