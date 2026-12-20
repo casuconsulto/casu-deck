@@ -229,7 +229,7 @@ namespace Laplaya.Core.Pet
                     var bat = Math.Pow(Math.Max(0,
                         Math.Sin(p * Math.PI * 2)), 1.5);
                     pose.PawRDx = 0.24 * env;
-                    pose.PawRDy = (-0.36 + 0.20 * bat)
+                    pose.PawRDy = (-0.44 + 0.22 * bat)
                         * env;
                     pose.PawRScale = 1 + 0.4 * env;
                     pose.Arch = 0.35 * env;

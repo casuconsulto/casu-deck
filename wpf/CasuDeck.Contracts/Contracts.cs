@@ -229,6 +229,15 @@ namespace CasuDeck.Contracts
         // plain palette.
         void RequestPalette(string mode);
 
+        // status chip on the app bar (oz dec 19
+        // 20:23 cst: keyboard indicator lives on
+        // la.playa/app bar, NOT attached to the
+        // pet). label null hides. click opens
+        // options at optionsGroup. default no-op
+        // so older hosts/modules stay compatible.
+        void SetStatusChip(string id, string? label,
+            string tooltip, string optionsGroup) { }
+
         // subscribe to host audio bands (~20fps cap,
         // ui thread). dispose unsubscribes; the host
         // stops analysis polling when the last

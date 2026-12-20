@@ -480,7 +480,7 @@ web feature -> desktop equivalent -> slice.
 | egg (trackist konami/clicks), theme-selector easter egg | web-host specific | - |
 | single running act (web) | desktop acts stack/compose, cap `act_stack_cap` 5, exclusive explode/scatter/nap/melt (oz dec 19 divergence) | 2 built |
 | minClicks gates idle pool (web) | desktop autonomous pools ungated, click ladder kept for click acts (oz dec 19 ruling) | 2 built |
-| keyboard transform while typing (oz dec 19 idea) | opt-in glyph keyboard, raw-input observer in shell, keycaps via contracts, badge + ceremony/fullscreen auto-off; section below | built |
+| keyboard transform while typing (oz dec 19 idea) | opt-in glyph keyboard, raw-input observer in shell, keycaps via contracts, app-bar chip + ceremony/fullscreen auto-off; section below | built |
 | toy mid-flight catch (desktop, oz dec 19 14:44 cst; no web equivalent yet) | direct throw read ballistically (`toy_catch_window_ms` 450, radius 55% of size, min speed 320); verdict `toy_catch_probability` 70 battery-tilted + toy-catch editor weight (0 = act off, pass-through); catch lunges into the shared catch outcome (hop/sparkle/carry/re-fling), miss bonks off + flinch then chase may follow; user grab wins, reduced motion no lunge (defaults tacitus inference, all config) | follow-up built |
 | limbs / hands / arms (oz dec 19 14:44 cst) | design only, later iteration below; no code | later |
 | cat behaviours (oz dec 19 14:46 cst) | pet mostly cat (glitch cat), dog toy features stay; cat act set in registry, section below; web relayed separately, shared ids mirror | follow-up built |
@@ -722,7 +722,7 @@ see it happen; built same day. la.pet epoch 0.4.
   while formed), shape not colour, not annoying.
   auto-off: passkey ceremony (shell ceremony gate
   flips before the picker opens, forwarding stops,
-  form ends, badge dies; secure desktop never
+  form ends, chip dies; secure desktop never
   reaches raw input), fullscreen (unsubscribes
   even when hide_on_fullscreen is off), pet
   hidden/disabled, editor 0. injected/synthetic
@@ -747,13 +747,13 @@ see it happen; built same day. la.pet epoch 0.4.
   fullscreen refuse by name. form affinity
   PetForms.Keyboard alongside viz.
 - acceptance (oz device): options > pet >
-  keyboard transform (opt-in) on -- badge appears
+  keyboard transform (opt-in) on -- app-bar chip appears
   on the cat; type a burst in any app -- he
   occasionally becomes the keyboard, pressed caps
   dip/fill/bar; stop typing ~4s -- back to cat;
-  open a passkey ceremony -- badge/form die before
+  open a passkey ceremony -- chip/form die before
   the picker; fullscreen app -- same; turn the
-  setting off -- badge gone, observer
+  setting off -- chip gone, observer
   unregistered (log line). layout row switches
   cap labels live.
 
@@ -1184,7 +1184,7 @@ visibly register"
 - click gating purpose on desktop beyond the dec 19
   ungating ruling (oz detail pending)?
 - keyboard pet defaults (probability/cooldown/
-  burst) + badge feel on device? mechanism decided
+  burst) + chip feel on device? mechanism decided
   raw input, opt-in default off (built, above).
 - toy present whenever pet is out: right default,
   or acts-only? (shipped present + toy_enabled)

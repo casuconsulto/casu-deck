@@ -197,13 +197,9 @@ namespace CasuDeck.LaPet
                     time, kbEnv, nowMs,
                     cx + offsetX, cy + offsetY,
                     rotate);
-            // observer badge: visible while keycaps
-            // are being observed (opt-in on), small +
-            // static, shape not colour. the board
-            // itself is the indicator while formed.
-            if (Pet.KeyboardIndicatorVisible &&
-                kbEnv < 0.5)
-                DrawKeyboardBadge(dc, size, batt);
+            // observer indicator lives on the app
+            // bar chip, not attached to the pet
+            // (oz dec 19 20:23 cst)
 
             // act overlays layer per stacked act
             var anySparkle = false;
@@ -406,38 +402,6 @@ namespace CasuDeck.LaPet
             dc.Pop();
             if (rotate != 0) dc.Pop();
             dc.Pop();
-        }
-
-        // small static badge, bottom-right: mini
-        // board outline + cap dots. visible = keys
-        // are being observed right now.
-        private void DrawKeyboardBadge(
-            DrawingContext dc, double size,
-            BatteryParams batt)
-        {
-            var w = size * 0.20;
-            var h = size * 0.13;
-            var x = ActualWidth - w - size * 0.03;
-            var y = ActualHeight - h - size * 0.03;
-            var sat = PetMath.Clamp01(0.85 *
-                batt.Saturation);
-            var light = PetMath.Clamp(
-                0.62 * batt.Brightness, 0.15, 0.85);
-            dc.DrawRoundedRectangle(
-                BrushFor(260, sat * 0.5, 0.16, 0.45),
-                new Pen(BrushFor(260, sat, light,
-                    0.65), 1),
-                new Rect(x, y, w, h),
-                h * 0.25, h * 0.25);
-            for (var r = 0; r < 2; r++)
-                for (var c = 0; c < 3; c++)
-                    dc.DrawRectangle(
-                        BrushFor(200 + c * 40, sat,
-                            light, 0.85),
-                        null, new Rect(
-                            x + w * (0.14 + c * 0.28),
-                            y + h * (0.20 + r * 0.38),
-                            w * 0.18, h * 0.24));
         }
 
         private void DrawCloud(DrawingContext dc,

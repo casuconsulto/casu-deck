@@ -98,6 +98,35 @@ namespace LaplayaWpf
                                 if (mode == "pet-preview")
                                     ShowPetPreviewPalette();
                                 else ShowPalette();
+                            },
+                            (id, label, tooltip,
+                                group) =>
+                            {
+                                // app-bar status chip
+                                // (oz dec 19 20:23):
+                                // keyboard indicator
+                                // lives here, not on pet
+                                if (id != "pet-keyboard")
+                                    return;
+                                Dispatcher.BeginInvoke(
+                                    new Action(() =>
+                                {
+                                    KeyboardChip.Visibility =
+                                        label == null
+                                        ? Visibility
+                                            .Collapsed
+                                        : Visibility
+                                            .Visible;
+                                    if (label != null)
+                                    {
+                                        KeyboardChip
+                                            .Content =
+                                            label;
+                                        KeyboardChip
+                                            .ToolTip =
+                                            tooltip;
+                                    }
+                                }));
                             }),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
@@ -486,5 +515,16 @@ namespace LaplayaWpf
                 }
             }
         }
+    }
+}
+
+namespace LaplayaWpf
+{
+    public partial class MainWindow
+    {
+        private void KeyboardChip_Click(
+            object sender,
+            System.Windows.RoutedEventArgs e) =>
+            ShowOptions(focusPet: true);
     }
 }

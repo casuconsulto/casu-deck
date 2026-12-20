@@ -204,6 +204,7 @@ namespace CasuDeck.LaPet
         private readonly PetCursorWobble _wobble =
             new();
         private long _wobbleBatStart = -1;
+        private bool _kbChipShown;
         private (double X, double Y) _wobbleLastSet;
 
         public PetWindow(IModuleHostContext host)
@@ -291,8 +292,11 @@ namespace CasuDeck.LaPet
         public PetAudioMapper Audio => _audio;
         public PetKeyboardTransform Keyboard =>
             _keyboard;
-        // badge shows only while actually subscribed
-        // (observer live) and no ceremony/fullscreen
+        // indicator shows only while actually
+        // subscribed (observer live) and no
+        // ceremony/fullscreen; it lives on the
+        // app bar chip, not on the pet (oz dec
+        // 19 20:23 cst)
         public bool KeyboardIndicatorVisible =>
             _keycapSub != null &&
             _keyboard.IndicatorVisible;
@@ -400,6 +404,16 @@ namespace CasuDeck.LaPet
                 _carry.Active;
             _keyboard.ReducedMotion =
                 _settings.ReducedMotion;
+            var chip = KeyboardIndicatorVisible;
+            if (chip != _kbChipShown)
+            {
+                _kbChipShown = chip;
+                _host.SetStatusChip("pet-keyboard",
+                    chip ? "⌨ pet" : null,
+                    "keyboard transform observing" +
+                    " -- click for pet settings",
+                    "pet");
+            }
             _keyboard.EditorWeightPct =
                 EditorWeight("keyboard-transform");
             _keyboard.Batt = _batt;

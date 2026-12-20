@@ -22,6 +22,8 @@ namespace LaplayaWpf.Services
         private readonly ModuleWindowRegistry _windows;
         private readonly Action<string> _requestOptions;
         private readonly Action<string>? _requestPalette;
+        private readonly Action<string, string?,
+            string, string>? _setStatusChip;
         private readonly Action<string> _showInfo;
         private readonly Action<string> _showError;
         private bool _drained;
@@ -40,7 +42,9 @@ namespace LaplayaWpf.Services
             Action<string> requestOptions,
             Action<string> showInfo,
             Action<string> showError,
-            Action<string>? requestPalette = null)
+            Action<string>? requestPalette = null,
+            Action<string, string?, string,
+                string>? setStatusChip = null)
         {
             _services = services;
             _windows = windows;
@@ -50,6 +54,7 @@ namespace LaplayaWpf.Services
             ModuleDir = info.ModuleDir;
             _requestOptions = requestOptions;
             _requestPalette = requestPalette;
+            _setStatusChip = setStatusChip;
             _showInfo = showInfo;
             _showError = showError;
         }
@@ -118,6 +123,15 @@ namespace LaplayaWpf.Services
         {
             if (Refuse("palette request")) return;
             _requestPalette?.Invoke(mode);
+        }
+
+        public void SetStatusChip(string id,
+            string? label, string tooltip,
+            string optionsGroup)
+        {
+            if (Refuse("status chip")) return;
+            _setStatusChip?.Invoke(id, label,
+                tooltip, optionsGroup);
         }
 
         private IDisposable? _audioSub;

@@ -149,6 +149,11 @@
 
             <StackPanel x:Name="CastPanel" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="2,0">
+                <Button x:Name="KeyboardChip"
+                        Content="⌨ pet" Visibility="Collapsed"
+                        ToolTip="keyboard transform observing -- click for pet settings"
+                        Style="{StaticResource ChipButton}"
+                        Click="KeyboardChip_Click" />
                 <Button x:Name="CastChip" Content="tv: cast"
                         ToolTip="la.cast -- click for the tv remote / youtube / channels"
                         Style="{StaticResource ChipButton}"
