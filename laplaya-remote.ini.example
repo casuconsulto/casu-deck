@@ -67,7 +67,11 @@
 ;                       by owner, best-match group first;
 ;                       false = pure relevance order.
 ;                       env LAPLAYA_PALETTE_GROUP_BY_OWNER
-; accent=#7cfc9a      ; ui accent color
+; theme=hub           ; site catalogue theme id
+;                       (palette hub.theme picks)
+; palette=            ; sub-theme palette id
+; font_lock=0         ; font wins over theme pref
+; accent=             ; hex override, empty=theme
 ; anchor=bottom-right ; corners + edge-centers, flush to the
 ;                       work-area edges; alt-drag snaps.
 ;                       left-center/right-center = vertical bar

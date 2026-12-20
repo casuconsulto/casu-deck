@@ -34,6 +34,8 @@
     <ProjectReference Include="..\CasuDeck.Contracts\CasuDeck.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="..\Themes\themes.generated.json"
+                      LogicalName="Laplaya.Core.themes.generated.json" />
     <EmbeddedResource Include="..\manifests\hub-prompt.manifest.json"
                       LogicalName="Laplaya.Core.manifests.hub-prompt.manifest.json" />
   </ItemGroup>

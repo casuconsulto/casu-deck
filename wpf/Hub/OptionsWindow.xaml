@@ -74,6 +74,16 @@
                                   SelectionChanged="AnchorCombo_SelectionChanged" />
                     </WrapPanel>
                     <WrapPanel Margin="0,8,0,0">
+                        <TextBlock Text="theme" Style="{StaticResource MutedText}"
+                                   VerticalAlignment="Center" Width="70" />
+                        <ComboBox x:Name="ThemeCombo" Width="200"
+                                  Style="{StaticResource DarkComboBox}"
+                                  SelectionChanged="ThemeCombo_SelectionChanged" />
+                        <Button Content="theme picker" Margin="8,0,0,0"
+                                Style="{StaticResource ChipButton}"
+                                Click="ThemePickerBtn_Click" />
+                    </WrapPanel>
+                    <WrapPanel Margin="0,8,0,0">
                         <TextBlock Text="accent" Style="{StaticResource MutedText}"
                                    VerticalAlignment="Center" Width="70" />
                         <TextBox x:Name="AccentBox" Width="120"

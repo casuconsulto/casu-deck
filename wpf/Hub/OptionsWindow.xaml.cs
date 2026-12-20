@@ -89,6 +89,13 @@ namespace LaplayaWpf.Windows
                 StripWidthBox.Text = cfg.StripWidth.ToString("0",
                     CultureInfo.InvariantCulture);
                 AccentBox.Text = cfg.Accent;
+                ThemeCombo.Items.Clear();
+                foreach (var t in Laplaya.Core.Hub
+                             .ThemeCatalogue.All)
+                    ThemeCombo.Items.Add(t.Id);
+                ThemeCombo.SelectedItem =
+                    LaplayaWpf.Services.ThemeService
+                        .CurrentId;
                 AlwaysOnTopCheck.IsChecked = cfg.AlwaysOnTop;
                 FadeCheck.IsChecked = cfg.Fade;
                 CrossfadeCheck.IsChecked = cfg.CrossfadeOn;
@@ -490,6 +497,23 @@ namespace LaplayaWpf.Windows
                 SetStatus("strip width " + width.ToString("0",
                     CultureInfo.InvariantCulture) + " applied + saved");
             });
+
+        private async void ThemeCombo_SelectionChanged(
+            object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading ||
+                ThemeCombo.SelectedItem is not string id)
+                return;
+            await Guard(async () =>
+            {
+                await _host.ApplyThemeAsync(id, "");
+                SetStatus("theme " + id +
+                    " applied + saved");
+            });
+        }
+
+        private void ThemePickerBtn_Click(object sender,
+            RoutedEventArgs e) => _host.ShowThemePicker();
 
         private async void ApplyAccentBtn_Click(object sender, RoutedEventArgs e) =>
             await Guard(async () =>

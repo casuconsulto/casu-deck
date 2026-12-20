@@ -224,8 +224,23 @@ namespace Laplaya.Core.Hub
                 "(hub/player/pet/...), groups ordered by " +
                 "best match; off = pure relevance order. " +
                 "env LAPLAYA_PALETTE_GROUP_BY_OWNER"),
-            T("ui", "accent", "accent color", "appearance",
-                "#7cfc9a", Live, "ui accent color"),
+            T("ui", "theme", "theme", "appearance",
+                "hub", Live,
+                "named theme from the site catalogue " +
+                "(hub, paper, vhs, terminal, ...); " +
+                "palette command hub.theme picks live"),
+            T("ui", "palette", "theme palette",
+                "appearance", "", Live,
+                "sub-theme palette id where the theme " +
+                "has palettes (terminal/bbs/phosphor)"),
+            B("ui", "font_lock", "font lock",
+                "appearance", false, Live,
+                "locked font wins over theme font " +
+                "preference"),
+            T("ui", "accent", "accent color override",
+                "appearance", "", Live,
+                "hex override; empty = theme positive " +
+                "token"),
             E("ui", "anchor", "bar anchor", "appearance",
                 "bottom-right", Live,
                 "corners + edge-centers, flush to the " +

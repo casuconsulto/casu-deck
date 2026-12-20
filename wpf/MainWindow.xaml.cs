@@ -36,6 +36,7 @@ namespace LaplayaWpf
         private readonly Dictionary<string, VisualizerWindow> _vizWindows =
             new Dictionary<string, VisualizerWindow>();
         private CheatSheetWindow? _cheat;
+        private ThemePickerWindow? _themes;
         private PaletteWindow? _palette;
         private PromptWindow? _prompt;
         private ManifestService? _manifests;
@@ -167,8 +168,13 @@ namespace LaplayaWpf
             _appbar = cfg.Appbar;
             if (_appbar) _anchor = AnchorMath.AppbarAnchor(_anchor);
             _appBar = new AppBarService(_services.Log);
-            try { ApplyAccent(cfg.Accent); }
-            catch (Exception ex) { _services.Log.Error("accent " + cfg.Accent, ex); }
+            try
+            {
+                Services.ThemeService.Apply(cfg.Theme,
+                    cfg.ThemePalette, cfg.Accent);
+            }
+            catch (Exception ex)
+            { _services.Log.Error("theme " + cfg.Theme, ex); }
             try { ApplyFonts(cfg.UiFont, cfg.UiFontEmphasis); }
             catch (Exception ex) { _services.Log.Error("fonts", ex); }
             RefreshFromConfig();
@@ -331,6 +337,7 @@ namespace LaplayaWpf
                 case "prompt": TogglePrompt(); break;
                 case "options": ShowOptions(); break;
                 case "fonts": ShowOptions(focusFonts: true); break;
+                case "theme-picker": ShowThemePicker(); break;
                 case "debug": ShowOptions(focusDebug: true); break;
                 case "logs": ShowLogs(); break;
                 case "audit": ToggleAudit(); break;
@@ -670,6 +677,14 @@ namespace LaplayaWpf
         {
             // pet preview act dispatch (palette sub-mode):
             // parameterized action, routes to module
+            if (action.StartsWith("theme-set:",
+                    StringComparison.Ordinal))
+            {
+                await ApplyThemeAsync(
+                    action.Substring("theme-set:".Length),
+                    "");
+                return;
+            }
             if (PetPreview.TryParseAction(action,
                     out _, out _))
             {
@@ -711,6 +726,7 @@ namespace LaplayaWpf
                 case "prompt": TogglePrompt(); break;
                 case "options": ShowOptions(); break;
                 case "fonts": ShowOptions(focusFonts: true); break;
+                case "theme-picker": ShowThemePicker(); break;
                 case "debug": ShowOptions(focusDebug: true); break;
                 case "logs": ShowLogs(); break;
                 case "approve-top":
@@ -1444,8 +1460,9 @@ namespace LaplayaWpf
             }
             if (converted is Color color)
             {
-                Application.Current.Resources["Accent"] =
-                    new SolidColorBrush(color);
+                Services.ThemeService.SetBrush(
+                    Application.Current.Resources,
+                    "Accent", accentHex.Trim());
             }
             else
             {
@@ -1453,6 +1470,42 @@ namespace LaplayaWpf
                     "accent must be a hex color like #7cfc9a, got \"" +
                     accentHex + "\"");
             }
+        }
+
+        public async Task ApplyThemeAsync(string themeId,
+            string paletteId)
+        {
+            var theme = Services.ThemeService.Apply(
+                themeId, paletteId,
+                _services.Config.Accent);
+            await _services.Ini.SetManyAsync(
+                new (string, string, string?)[]
+                {
+                    ("ui", "theme", theme.Id),
+                    ("ui", "palette",
+                        Services.ThemeService
+                            .CurrentPalette),
+                });
+            ShowInfo("theme: " +
+                theme.Name.ToLowerInvariant() +
+                (Services.ThemeService.CurrentPalette != ""
+                    ? " / " + Services.ThemeService
+                        .CurrentPalette : ""));
+        }
+
+        public void ShowThemePicker()
+        {
+            if (_themes != null)
+            {
+                _themes.Activate();
+                return;
+            }
+            _themes = new ThemePickerWindow(
+                ApplyThemeAsync);
+            Windows.WindowPin.Attach(_themes,
+                _services.Ini, "themes");
+            _themes.Closed += (_, _) => _themes = null;
+            _themes.Show();
         }
 
         // ---- windows / host ----

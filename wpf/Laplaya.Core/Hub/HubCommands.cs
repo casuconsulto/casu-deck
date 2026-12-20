@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Laplaya.Core.Hub
 {
@@ -19,7 +20,37 @@ namespace Laplaya.Core.Hub
                 Keywords = keywords,
             };
 
-        public static IReadOnlyList<CommandDef> All { get; } = new[]
+        public static IReadOnlyList<CommandDef> All { get; } =
+            Build();
+
+        private static IReadOnlyList<CommandDef> Build() =>
+            Static.Concat(ThemeCommands()).ToList();
+
+        // theme.set.<id> per catalogue theme so palette
+        // search "theme" / "paper" / "vhs" lands (oz
+        // dec 20 2026). generated from the catalogue,
+        // never hand-listed.
+        private static IEnumerable<CommandDef>
+            ThemeCommands()
+        {
+            yield return C("theme", "theme picker",
+                "all 24 site themes, live apply, " +
+                "swatches + palettes", "theme-picker",
+                "theme appearance reskin colors");
+            foreach (var t in ThemeCatalogue.All)
+                yield return C("theme.set." + t.Id,
+                    "theme: " + t.Name.ToLowerInvariant(),
+                    t.Description + " (" + t.Scheme +
+                    (t.Palettes.Count > 0
+                        ? ", " + t.Palettes.Count +
+                          " palettes" : "") + ")",
+                    "theme-set:" + t.Id,
+                    "theme appearance " + t.Id + " " +
+                    t.Origin);
+        }
+
+        private static IReadOnlyList<CommandDef> Static
+            { get; } = new[]
         {
             C("palette", "command palette",
                 "type to find and run any command", "palette",

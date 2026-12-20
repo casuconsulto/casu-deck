@@ -38,6 +38,9 @@ namespace LaplayaWpf.Services
         void SuspendHotkeys();
         Task ResumeHotkeysAsync();
         void ApplyAccent(string accentHex);
+        void ShowThemePicker();
+        Task ApplyThemeAsync(string themeId,
+            string paletteId);
         // live font swap ([ui] font / font_emphasis
         // chains): DynamicResource surfaces repaint
         void ApplyFonts(string bodyChain,

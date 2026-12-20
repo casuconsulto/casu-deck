@@ -47,6 +47,9 @@ namespace Laplaya.Wpf.Tests
             public Task ResumeHotkeysAsync() =>
                 Task.CompletedTask;
             public void ApplyAccent(string accentHex) { }
+            public void ShowThemePicker() { }
+            public System.Threading.Tasks.Task ApplyThemeAsync(string t, string p) =>
+                System.Threading.Tasks.Task.CompletedTask;
             public void ApplyFonts(string bodyChain,
                 string emphasisChain) { }
             public void RefreshFromConfig() { }

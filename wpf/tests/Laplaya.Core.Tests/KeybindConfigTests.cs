@@ -322,7 +322,8 @@ namespace Laplaya.Core.Tests
             var cfg = ConfigResolver.Resolve(IniDocument.Parse(""), "/base", _ => null);
             Assert.Equal(47831, cfg.ControlPort);
             Assert.Equal("bottom-right", cfg.Anchor);
-            Assert.Equal("#7cfc9a", cfg.Accent);
+            Assert.Equal("", cfg.Accent); // override only; theme token otherwise
+            Assert.Equal("hub", cfg.Theme);
             Assert.Equal("https://api.casuconsulto.click/player", cfg.Api);
             Assert.True(cfg.AutolaunchDaemon);
             Assert.Equal("/base", cfg.CacheDir);

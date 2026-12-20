@@ -206,6 +206,9 @@ namespace LaplayaWpf
                 // MainWindow owns the DynamicResource
                 // brush/font swaps)
                 var lastAccent = _services.Config.Accent;
+                var lastTheme = _services.Config.Theme;
+                var lastPalette =
+                    _services.Config.ThemePalette;
                 var lastFont = _services.Config.UiFont;
                 var lastFontEmphasis =
                     _services.Config.UiFontEmphasis;
@@ -215,11 +218,16 @@ namespace LaplayaWpf
                         var accent = Laplaya.Core.Hub
                             .ThemeTokens.AccentToApply(
                                 lastAccent, cfg.Accent);
+                        bool themeChanged =
+                            cfg.Theme != lastTheme ||
+                            cfg.ThemePalette !=
+                                lastPalette;
                         bool fontsChanged =
                             cfg.UiFont != lastFont ||
                             cfg.UiFontEmphasis !=
                                 lastFontEmphasis;
-                        if (accent == null && !fontsChanged)
+                        if (accent == null && !fontsChanged &&
+                            !themeChanged)
                             return;
                         Dispatcher.BeginInvoke(new Action(
                             () =>
@@ -235,6 +243,15 @@ namespace LaplayaWpf
                                             "accent live-" +
                                             "reloaded from " +
                                             "ini: " + accent);
+                                    }
+                                    if (themeChanged)
+                                    {
+                                        _main?.ApplyThemeAsync(
+                                            cfg.Theme,
+                                            cfg.ThemePalette);
+                                        lastTheme = cfg.Theme;
+                                        lastPalette =
+                                            cfg.ThemePalette;
                                     }
                                     if (fontsChanged)
                                     {

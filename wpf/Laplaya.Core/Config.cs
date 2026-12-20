@@ -26,6 +26,13 @@ namespace Laplaya.Core
         // [ui] strip_width: vertical strip width in dips
         public double StripWidth { get; set; } = AnchorMath.DefaultStripWidth;
         public string Accent { get; set; } = "#7cfc9a";
+        // [ui] theme/palette/font_lock (themes slice,
+        // dec 20 2026): named theme from the site
+        // catalogue, palette sub-theme, font lock wins
+        // over theme font preference.
+        public string Theme { get; set; } = "hub";
+        public string ThemePalette { get; set; } = "";
+        public bool FontLock { get; set; }
         public bool AlwaysOnTop { get; set; } = false;
         // [cast] layout: opt-in ordered cast popout
         // elements (CastLayout.Parse); "" = all.
@@ -392,7 +399,11 @@ namespace Laplaya.Core
                 Anchor = AnchorMath.Normalize(ini.Get("ui", "anchor", AnchorMath.Default)),
                 Appbar = IniValues.Bool(
                     Get("LAPLAYA_APPBAR", "ui", "appbar"), false),
-                Accent = ini.Get("ui", "accent", "#7cfc9a"),
+                Accent = ini.Get("ui", "accent", ""),
+                Theme = ini.Get("ui", "theme", "hub"),
+                ThemePalette = ini.Get("ui", "palette", ""),
+                FontLock = IniValues.Bool(
+                    ini.Get("ui", "font_lock", ""), false),
                 AlwaysOnTop = IniValues.Bool(ini.Get("ui", "always_on_top", ""), false),
                 CastLayout = ini.Get("cast", "layout", ""),
                 Fade = IniValues.Bool(ini.Get("ui", "fade", ""), true),
