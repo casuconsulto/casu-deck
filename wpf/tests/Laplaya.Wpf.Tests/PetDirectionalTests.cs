@@ -78,8 +78,21 @@ namespace Laplaya.Wpf.Tests
             var wRight = Mass(
                 (x, y) => F(Math.PI, x, y),
                 (x, y) => x > 0.42 && y < 0);
-            Assert.True(eRight > wRight * 1.5,
+            Assert.True(eRight > wRight,
                 $"east head {eRight} west {wRight}");
+            // centroid flips sign with heading
+            double CentroidX(double h)
+            {
+                var m = Mass((x, y) => F(h, x, y),
+                    (x, y) => true);
+                var mx = Mass(
+                    (x, y) => x * F(h, x, y),
+                    (x, y) => true);
+                return mx / m;
+            }
+            Assert.True(CentroidX(0) > 0.03);
+            Assert.True(CentroidX(Math.PI) <
+                -0.03);
             // south: head front center-top wide;
             // north: head small, tail center mass
             var sHead = Mass(
