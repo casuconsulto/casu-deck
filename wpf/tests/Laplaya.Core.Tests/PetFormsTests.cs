@@ -195,7 +195,7 @@ namespace Laplaya.Core.Tests
             // phase advances by distance / stride
             var p = PetGait.AdvancePhase(0, 135, 150,
                 1.0);
-            Assert.Equal(1.0, p, 3); // 135 = 0.9*150
+            Assert.Equal(0.0, p, 3); // 135 = 0.9*150, one full cycle wraps
             Assert.Equal(0, PetGait.AmplitudeFor(
                 500, reducedMotion: true));
             Assert.Equal(1, PetGait.AmplitudeFor(
@@ -331,6 +331,83 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void TailPersistsAndBodyStaysCalm()
+        {
+            // loaf: tail mass present every frame
+            // of the morph (wrap path, no vanish)
+            for (var i = 0; i <= 10; i++)
+            {
+                var pose = PetForms.PoseFor(
+                    "cat-loaf", i / 10.0);
+                var tailMass = Mass(pose, (x, y) =>
+                    y > 0.30 && x > -0.30);
+                Assert.True(tailMass > 2,
+                    "loaf tail mass at p=" +
+                    i / 10.0);
+            }
+            // flick: tail tip swings, body centroid
+            // barely moves (transform bounded too)
+            double CentroidX(PetForms.CatPose pose)
+            {
+                double m = 0, mx = 0;
+                for (var row = 0; row < 28; row++)
+                    for (var col = 0; col < 28;
+                         col++)
+                    {
+                        var nx = (col + 0.5) / 28 - 0.5;
+                        var ny = (row + 0.5) / 28 - 0.5;
+                        var d = PetForms.CatDensity(
+                            nx, ny, pose);
+                        m += d; mx += d * nx;
+                    }
+                return mx / m;
+            }
+            var rest = CentroidX(new PetForms
+                .CatPose());
+            for (var i = 0; i <= 12; i++)
+            {
+                var pose = PetForms.PoseFor(
+                    "cat-flick", i / 12.0);
+                Assert.True(Math.Abs(
+                    CentroidX(pose) - rest) < 0.02);
+            }
+            long now = 100000;
+            var flick = PetBehaviors.ById(
+                "cat-tail-flick")!;
+            for (var i = 1; i < 12; i++)
+            {
+                var inst = new PetActInstance
+                {
+                    Behavior = flick,
+                    StartMs = now - (long)(
+                        i / 12.0 * flick.DurMs),
+                    DurMs = flick.DurMs,
+                };
+                var xf = PetActCompose.Compose(
+                    new[] { inst }, now, 150, 0, 0);
+                Assert.True(Math.Abs(xf.OffsetX) <
+                    2);
+                Assert.True(Math.Abs(xf.RotateDeg) <
+                    2);
+            }
+            // stacked pose blend is continuous:
+            // halfway loaf+knead sits between them
+            var loaf = PetForms.PoseFor("cat-loaf",
+                0.5);
+            var knead = PetForms.PoseFor(
+                "cat-knead", 0.5);
+            var blend = PetForms.BlendPoses(new[]
+            {
+                (loaf, 0.5), (knead, 0.5),
+            });
+            Assert.True(blend.TailWrap > 0.2 &&
+                blend.TailWrap < loaf.TailWrap);
+            Assert.True(blend.PawLScale >
+                loaf.PawLScale &&
+                blend.PawLScale <= 1);
+        }
+
+        [Fact]
         public void MovementComponentsGeometry()
         {
             var c = new PetMovement.Context
@@ -382,12 +459,19 @@ namespace Laplaya.Core.Tests
                 });
             Assert.Equal("cat", s.FormPreference);
             Assert.Equal(600, s.FormLingerSecs);
+            // default home form is cat (oz dec 19
+            // 20:03 cst); explicit preference in
+            // ini is respected (migration: only
+            // unset/invalid falls to cat)
+            var dflt = PetSettingsResolver.Resolve(
+                new Dictionary<string, string>());
+            Assert.Equal("cat", dflt.FormPreference);
             var bad = PetSettingsResolver.Resolve(
                 new Dictionary<string, string>
                 {
                     ["form_preference"] = "dog",
                 });
-            Assert.Equal("auto", bad.FormPreference);
+            Assert.Equal("cat", bad.FormPreference);
             Assert.Equal(25, bad.FormLingerSecs);
         }
 

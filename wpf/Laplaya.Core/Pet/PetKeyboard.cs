@@ -333,7 +333,14 @@ namespace Laplaya.Core.Pet
                 PetKeyboardLayouts.BoardRows - by);
             var rim = PetMath.Clamp01(
                 Math.Min(edgeX, edgeY) / 0.55);
-            return best * (0.35 + 0.65 * rim);
+            // outside the board the cloud dissolves
+            // to void within half a key unit
+            var outside = Math.Max(0,
+                -Math.Min(edgeX, edgeY));
+            var fade = PetMath.Clamp01(
+                1 - outside / 0.5);
+            return best * (0.35 + 0.65 * rim) *
+                fade;
         }
     }
 

@@ -625,9 +625,10 @@
 ; audio_reactive=true  ; bob/churn/sparkle + visualizer
 ;                       ; forms follow la.playa playback
 ; audio_intensity=100  ; 0..200, default tacitus inference
-; form_preference=auto ; auto|cat|cloud body form (oz dec 19;
-;                       ; cat acts morph to cat form so they
-;                       ; read; default tacitus inference)
+; form_preference=cat  ; auto|cat|cloud body form (oz dec 19;
+;                       ; cat is the home/default form,
+;                       ; cloud contextual, transforms
+;                       ; depart from and return to cat)
 ; form_linger_secs=25  ; cat form hold after a cat act (auto)
 ; keyboard_transform=false ; opt-in, default off: occasionally
 ;                       ; while typing he becomes a glyph

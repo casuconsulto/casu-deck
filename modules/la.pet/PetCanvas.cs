@@ -457,13 +457,17 @@ namespace CasuDeck.LaPet
             // density; pose from the last cat act;
             // eye holes ride the cat head
             var formBlend = Pet.FormBlend;
-            var catInst = acts.LastOrDefault(a =>
-                a.Behavior.Form == PetForms.Cat);
-            var catPose = catInst != null
-                ? PetForms.PoseFor(
-                    catInst.Behavior.Kind,
-                    catInst.Progress(nowMs))
-                : new PetForms.CatPose();
+            // stacked cat acts blend poses by
+            // envelope (oz dec 19 20:01/20:03 cst:
+            // interpolate, never snap to last act)
+            var catPose = PetForms.BlendPoses(acts
+                .Where(a => a.Behavior.Form ==
+                    PetForms.Cat)
+                .Select(a => (
+                    PetForms.PoseFor(a.Behavior.Kind,
+                        a.Progress(nowMs)),
+                    a.Envelope(nowMs)))
+                .ToList());
             // locomotion (oz dec 19 19:58 cst):
             // bounding paddle while travelling,
             // breathing at rest; composes under
@@ -520,52 +524,52 @@ namespace CasuDeck.LaPet
                     var wobble = Math.Sin(time / 9 +
                         Math.Atan2(ny, nx) * 3) * 0.012 *
                         (1 + batt.Jitter * 3);
+                    // stacked form-changing acts
+                    // interpolate density fields by
+                    // envelope (oz dec 19 20:03 cst):
+                    // base form (cat home by default,
+                    // cloud contextual) + shape morph
+                    // (star departs from the cat
+                    // silhouette) + viz morph, weighted
+                    // blend, no snap/cut between forms
                     double density;
                     var vizField = -1.0;
+                    var cloud = PetMath.Clamp01(
+                        (edge + wobble - dist) / 0.18);
+                    var baseField = cloud;
+                    if (formBlend > 0)
+                    {
+                        var cat = PetForms.CatDensity(
+                            nx * Pet.Facing, ny,
+                            catPose);
+                        baseField = cloud *
+                            (1 - formBlend) +
+                            cat * formBlend;
+                    }
+                    var shapeW = shape != null
+                        ? env : 0;
+                    var vizW = 0.0;
                     if (vizMode != null &&
                         Pet.AudioActive)
                     {
-                        var field = PetVizField.Density(
+                        vizField = PetVizField.Density(
                             vizMode, nx, ny,
                             Pet.Audio.Current,
                             Pet.Audio.Gram);
-                        vizField = field;
-                        var cloud = PetMath.Clamp01(
-                            (edge + wobble - dist) /
-                            0.18);
-                        density = cloud * (1 - vizEnv) +
-                            field * vizEnv;
+                        vizW = vizEnv;
                     }
-                    else if (shape != null)
-                    {
-                        var mask = PetBehaviors
+                    var baseW = Math.Max(0,
+                        1 - shapeW - vizW);
+                    var wSum = baseW + shapeW + vizW;
+                    density = baseField * baseW;
+                    if (shapeW > 0)
+                        density += PetBehaviors
                             .ShapeDensity(shape,
-                                nx / 0.42, ny / 0.42);
-                        var cloud = PetMath.Clamp01(
-                            (edge + wobble - dist) /
-                            0.18);
-                        density = cloud * (1 - env) +
-                            mask * env;
-                    }
-                    else
-                    {
-                        density = PetMath.Clamp01(
-                            (edge + wobble - dist) /
-                            0.18);
-                        if (formBlend > 0)
-                        {
-                            // facing: mirror the field
-                            // so the tail trails
-                            // opposite travel
-                            var cat = PetForms
-                                .CatDensity(
-                                    nx * Pet.Facing, ny,
-                                    catPose);
-                            density = density *
-                                (1 - formBlend) +
-                                cat * formBlend;
-                        }
-                    }
+                                nx / 0.42, ny / 0.42) *
+                            shapeW;
+                    if (vizW > 0)
+                        density += vizField * vizW;
+                    if (wSum > 0) density /= wSum;
                     // viz forms past morph midpoint
                     // render deterministically: hash
                     // cull + rotation noise scrambled
@@ -586,8 +590,6 @@ namespace CasuDeck.LaPet
                         hash > density * 1.15) continue;
                     // eye holes
                     if (!blink &&
-                        (shape == null ||
-                         vizMode != null) &&
                         (Near(nx, ny, eyeL) ||
                          Near(nx, ny, eyeR)))
                         continue;

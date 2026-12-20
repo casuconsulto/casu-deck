@@ -1036,12 +1036,38 @@ visibly register"
   on luck); universal acts weight-neutral. preview
   dispatch rows show form + movement, searchable.
 - form state: [pet] form_preference auto|cat|cloud
-  (default auto, tacitus inference; options row) +
-  form_linger_secs (default 25, inference). auto =
-  cat form for cat acts + linger, plus occasional
-  sampled cat stretches (chance/duration inference);
-  cat = mostly cat body; cloud = mostly cloud, cat
-  acts still morph briefly (linger 0) so they read.
+  (default cat, oz dec 19 20:03 cst "the cat form
+  can be the default one... have the default cloud
+  form available too but contextually"; explicit
+  ini preference respected, only unset/invalid
+  falls to cat) + form_linger_secs (default 25,
+  inference). cat = home form: transforms (star
+  shape, viz, keyboard, explode/scatter) depart
+  from the cat silhouette and return to it; cloud
+  appears contextually (morph fields, explode
+  reassembly). auto = cat for cat acts + linger +
+  occasional sampled cat stretches; cloud = mostly
+  cloud, cat acts still morph briefly so they read.
+- animation quality (oz dec 19 20:01 cst: acts felt
+  like geometric transforms, tail-flick shook the
+  whole body, loaf tail disappeared; "smooth
+  animations like it was an actual living being"):
+  eased pose envelopes (smoothstep sine:
+  anticipation + settle), secondary motion (ears/
+  tail lag the body ~6% of act), tail persistence
+  (wrap is a continuous morph of the same tail
+  mass, legs tuck by shrinking radius, curl blends
+  fields -- nothing switches/vanishes), body
+  stabilization (cat act transforms are leans, not
+  shakes: flick counter-lean <=1.5deg, rub/poke/
+  knead/stretch/knock/curl transforms halved,
+  density poses + movement components carry the
+  act), breathing idle baseline, stacked acts
+  blend poses by envelope and stacked form-changing
+  acts interpolate density fields by envelope
+  (base+shape+viz weighted, no snap/cut). fixtures:
+  tail mass every loaf frame, flick centroid +
+  transform bounded.
 - movement components: acts declare movement in
   the registry instead of bespoke shell motion;
   core PetMovement.Evaluate owns geometry, shell

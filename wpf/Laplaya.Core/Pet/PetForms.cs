@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Laplaya.Core.Pet
 {
@@ -76,8 +77,19 @@ namespace Laplaya.Core.Pet
             double p)
         {
             var pose = new CatPose();
-            var env = Math.Sin(Math.PI *
+            // eased envelope (oz dec 19 20:01 cst
+            // smooth living animation): smoothstep
+            // of the sine = anticipation + settle,
+            // not a linear geometric ramp; envLag
+            // trails ~6% for secondary motion
+            // (ears/tail follow the body)
+            var raw = Math.Sin(Math.PI *
                 PetMath.Clamp01(p));
+            var env = raw * raw * (3 - 2 * raw);
+            var rawLag = Math.Sin(Math.PI *
+                PetMath.Clamp01(p - 0.06));
+            var envLag = rawLag * rawLag *
+                (3 - 2 * rawLag);
             switch (kind)
             {
                 case "cat-knead":
@@ -107,8 +119,8 @@ namespace Laplaya.Core.Pet
                     pose.PawRScale = 1 - env;
                     pose.BodyScaleX = 1 + 0.28 * env;
                     pose.BodyScaleY = 1 - 0.20 * env;
-                    pose.TailWrap = env;
-                    pose.EarScale = 1 - 0.25 * env;
+                    pose.TailWrap = envLag;
+                    pose.EarScale = 1 - 0.25 * envLag;
                     pose.HeadY = 0.03 * env;
                     break;
                 case "cat-stretch":
@@ -133,15 +145,16 @@ namespace Laplaya.Core.Pet
                     break;
                 case "cat-curious":
                     // ears forward/up, head tilt
-                    pose.EarScale = 1 + 0.45 * env;
+                    pose.EarScale = 1 + 0.45 * envLag;
                     pose.HeadX = 0.045 *
                         Math.Sin(p * Math.PI * 2) * env;
                     pose.HeadY = -0.02 * env;
                     break;
                 case "cat-flick":
                     pose.TailFlick = 0.10 *
-                        Math.Sin(p * Math.PI * 6) * env;
-                    pose.EarScale = 1 - 0.2 * env;
+                        Math.Sin((p - 0.04) *
+                            Math.PI * 6) * env;
+                    pose.EarScale = 1 - 0.2 * envLag;
                     break;
                 case "cat-zoomies":
                     // stretched sprint body, ears back,
@@ -179,11 +192,55 @@ namespace Laplaya.Core.Pet
                 }
                 case "cat-curl":
                     pose.Curl = env;
-                    pose.EarScale = 1 - 0.3 * env;
-                    pose.TailWrap = 0.6 * env;
+                    pose.EarScale = 1 - 0.3 * envLag;
+                    pose.TailWrap = 0.6 * envLag;
                     break;
             }
             return pose;
+        }
+
+        // stacked cat acts blend poses by envelope
+        // weight (oz dec 19 20:01/20:03 cst:
+        // transitions interpolate, never snap to
+        // the last act); rest fills leftover weight
+        public static CatPose BlendPoses(
+            IReadOnlyList<(CatPose Pose, double W)>
+                parts)
+        {
+            var total = 0.0;
+            foreach (var (_, w) in parts)
+                total += Math.Max(0, w);
+            var restW = Math.Max(0, 1 - total);
+            var norm = total + restW;
+            if (norm <= 0) return new CatPose();
+            double Mix(Func<CatPose, double> get,
+                double rest)
+            {
+                var sum = rest * restW;
+                foreach (var (pose, w) in parts)
+                    sum += get(pose) *
+                        Math.Max(0, w);
+                return sum / norm;
+            }
+            return new CatPose
+            {
+                BodyScaleX = Mix(p => p.BodyScaleX, 1),
+                BodyScaleY = Mix(p => p.BodyScaleY, 1),
+                HeadX = Mix(p => p.HeadX, 0),
+                HeadY = Mix(p => p.HeadY, 0),
+                EarScale = Mix(p => p.EarScale, 1),
+                PawLDx = Mix(p => p.PawLDx, 0),
+                PawLDy = Mix(p => p.PawLDy, 0),
+                PawLScale = Mix(p => p.PawLScale, 1),
+                PawRDx = Mix(p => p.PawRDx, 0),
+                PawRDy = Mix(p => p.PawRDy, 0),
+                PawRScale = Mix(p => p.PawRScale, 1),
+                TailFlick = Mix(p => p.TailFlick, 0),
+                TailWrap = Mix(p => p.TailWrap, 0),
+                Curl = Mix(p => p.Curl, 0),
+                Arch = Mix(p => p.Arch, 0),
+                SpeedLines = Mix(p => p.SpeedLines, 0),
+            };
         }
 
         private static double Ellipse(double nx,
@@ -230,6 +287,39 @@ namespace Laplaya.Core.Pet
             double ny, CatPose pose)
         {
             double d;
+            if (pose.Curl > 0.001 &&
+                pose.Curl < 0.999)
+            {
+                // curl morphs, never snaps
+                var sitting = new CatPose
+                {
+                    BodyScaleX = pose.BodyScaleX,
+                    BodyScaleY = pose.BodyScaleY,
+                    HeadX = pose.HeadX,
+                    HeadY = pose.HeadY,
+                    EarScale = pose.EarScale,
+                    PawLDx = pose.PawLDx,
+                    PawLDy = pose.PawLDy,
+                    PawLScale = pose.PawLScale,
+                    PawRDx = pose.PawRDx,
+                    PawRDy = pose.PawRDy,
+                    PawRScale = pose.PawRScale,
+                    TailFlick = pose.TailFlick,
+                    TailWrap = pose.TailWrap,
+                    Arch = pose.Arch,
+                    SpeedLines = pose.SpeedLines,
+                };
+                var curled = new CatPose
+                {
+                    EarScale = pose.EarScale,
+                    TailWrap = pose.TailWrap,
+                    Curl = 1,
+                };
+                return CatDensity(nx, ny, sitting) *
+                    (1 - pose.Curl) +
+                    CatDensity(nx, ny, curled) *
+                    pose.Curl;
+            }
             if (pose.Curl > 0.5)
             {
                 // curled ring: annulus body, head
@@ -286,27 +376,28 @@ namespace Laplaya.Core.Pet
                 d = Math.Min(d, Ear(nx, ny, hx + 0.120,
                     hy - 0.110,
                     0.135 * pose.EarScale, 0.065));
-                // tail along the ground, curling
-                // right; wrap pose across the front
-                if (pose.TailWrap > 0.5)
-                {
-                    d = Math.Min(d, Capsule(nx, ny,
-                        0.30, 0.34, 0.16, 0.42, 0.040));
-                    d = Math.Min(d, Capsule(nx, ny,
-                        0.16, 0.42, -0.20, 0.43,
-                        0.040));
-                }
-                else
-                {
-                    var tipX = 0.465 + pose.TailFlick;
-                    var tipY = 0.40 -
-                        Math.Abs(pose.TailFlick) * 0.6;
-                    d = Math.Min(d, Capsule(nx, ny,
-                        0.24, 0.34, 0.40, 0.40, 0.042));
-                    d = Math.Min(d, Capsule(nx, ny,
-                        0.40, 0.40, tipX, tipY,
-                        0.034));
-                }
+                // tail persistence (oz dec 19 20:01
+                // cst: loaf tail "sorta randomly
+                // disappears"): wrap is a continuous
+                // morph of the same tail mass along
+                // ground-curl -> front-wrap, endpoints
+                // interpolated, never a 0.5 switch
+                var wrap = PetMath.Clamp01(
+                    pose.TailWrap);
+                double Lerp(double a, double b) =>
+                    a + (b - a) * wrap;
+                var tipX = Lerp(0.465 +
+                    pose.TailFlick, -0.20);
+                var tipY = Lerp(0.40 -
+                    Math.Abs(pose.TailFlick) * 0.6,
+                    0.43);
+                d = Math.Min(d, Capsule(nx, ny,
+                    Lerp(0.24, 0.30), 0.34,
+                    Lerp(0.40, 0.16), Lerp(0.40, 0.42),
+                    0.042));
+                d = Math.Min(d, Capsule(nx, ny,
+                    Lerp(0.40, 0.16), Lerp(0.40, 0.42),
+                    tipX, tipY, 0.036));
                 // front legs: straight columns to
                 // paws; paw pose offsets move the
                 // paw end (knead/poke/gait paddle),
@@ -316,7 +407,9 @@ namespace Laplaya.Core.Pet
                     d = Math.Min(d, Capsule(nx, ny,
                         -0.085, 0.10,
                         -0.10 + pose.PawLDx,
-                        0.37 + pose.PawLDy, 0.042));
+                        0.37 + pose.PawLDy,
+                        0.042 * Math.Max(0.15,
+                            pose.PawLScale)));
                     d = Math.Min(d, Ellipse(nx, ny,
                         -0.105 + pose.PawLDx,
                         0.405 + pose.PawLDy,
@@ -328,7 +421,9 @@ namespace Laplaya.Core.Pet
                     d = Math.Min(d, Capsule(nx, ny,
                         0.085, 0.10,
                         0.10 + pose.PawRDx,
-                        0.37 + pose.PawRDy, 0.042));
+                        0.37 + pose.PawRDy,
+                        0.042 * Math.Max(0.15,
+                            pose.PawRScale)));
                     d = Math.Min(d, Ellipse(nx, ny,
                         0.105 + pose.PawRDx,
                         0.405 + pose.PawRDy,

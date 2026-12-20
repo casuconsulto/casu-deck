@@ -123,7 +123,7 @@ namespace Laplaya.Core.Pet
         // a cat act. defaults tacitus inference.
         // shared web names formPreference /
         // formLingerSecs.
-        public string FormPreference = "auto";
+        public string FormPreference = "cat";
         public double FormLingerSecs = 25;
         // keyboard transform (oz dec 19 14:01 cst
         // idea, built 16:18 cst): occasionally while
@@ -619,7 +619,7 @@ namespace Laplaya.Core.Pet
             else if (formPref != "")
                 warnings?.Add("config: invalid [pet] " +
                     "form_preference '" + formPref +
-                    "', using auto");
+                    "', using cat");
             s.FormLingerSecs = Num("form_linger_secs",
                 s.FormLingerSecs);
             // keyboard transform: opt-in default off;

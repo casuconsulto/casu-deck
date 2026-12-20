@@ -1078,13 +1078,15 @@ namespace Laplaya.Core.Hub
                 "(default is tacitus inference)",
                 0, 200),
             E("pet", "form_preference",
-                "pet form", "pet", "auto", Live,
-                "auto = cat form for cat behaviours " +
-                "plus occasional stretches; cat = " +
-                "mostly cat body; cloud = mostly " +
-                "glyph cloud (cat behaviours still " +
-                "morph so they read). default is " +
-                "tacitus inference",
+                "pet form", "pet", "cat", Live,
+                "cat = cat body is the home form " +
+                "(default, oz dec 19); transforms " +
+                "depart from and return to cat, " +
+                "cloud appears contextually; auto = " +
+                "cat for cat behaviours plus " +
+                "occasional stretches; cloud = " +
+                "mostly glyph cloud (cat behaviours " +
+                "still morph so they read)",
                 "auto", "cat", "cloud"),
             I("pet", "form_linger_secs",
                 "cat form linger (secs)", "pet", "25",
