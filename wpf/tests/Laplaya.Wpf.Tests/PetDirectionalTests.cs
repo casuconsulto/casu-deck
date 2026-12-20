@@ -147,7 +147,7 @@ namespace Laplaya.Wpf.Tests
             // reversal takes time, shortest arc
             var h = PetDirectional.TurnToward(
                 0, Math.PI, 0.1);
-            Assert.InRange(Math.Abs(h), 0.3, 0.4);
+            Assert.InRange(Math.Abs(h), 1.0, 1.5);
             var h2 = PetDirectional.TurnToward(
                 3.0, -3.0, 0.1);
             Assert.True(h2 > 3.0,
@@ -167,5 +167,74 @@ namespace Laplaya.Wpf.Tests
                     0.6, 1, Math.PI / 2);
             Assert.NotEqual(same, shifted);
         }
+        [Fact]
+        public void HeadingErrorBoundedInTravel()
+        {
+            // oz dec 20: facing matches travel
+            // promptly; reversal settles <0.45s,
+            // error <20deg after 0.25s
+            var h = Math.PI; // facing west
+            for (var t = 0; t < 0.25; t += 1.0 / 30)
+                h = PetDirectional.TurnToward(
+                    h, 0, 1.0 / 30); // moving east
+            var err = Math.Abs(Math.Atan2(
+                Math.Sin(h), Math.Cos(h)));
+            Assert.True(err < 0.35,
+                $"heading error {err} rad");
+        }
+
+        [Fact]
+        public void SpeedCapsOrdinaryVsZoomies()
+        {
+            Assert.True(PetLocomotion.CapFor(
+                false, false, false, 100) <= 450);
+            Assert.True(PetLocomotion.CapFor(
+                true, false, false, 100) >= 1600);
+            // simulated ordinary travel never
+            // exceeds cap; zoomies exceeds 3x it
+            double Peak(double cap)
+            {
+                double x = 0, y = 0, vx = 0, vy = 0,
+                    peak = 0;
+                for (var i = 0; i < 600; i++)
+                {
+                    (x, y, vx, vy) =
+                        PetLocomotion.Step(x, y,
+                            vx, vy, 4000, 0, cap, 1);
+                    peak = Math.Max(peak,
+                        Math.Sqrt(vx * vx +
+                            vy * vy) * 60);
+                }
+                return peak;
+            }
+            Assert.True(Peak(PetLocomotion
+                .OrdinaryCapDipSec) <= 435);
+            Assert.True(Peak(PetLocomotion
+                .ZoomiesCapDipSec) >= 1400);
+        }
+
+        [Fact]
+        public void KeycapBurstCoalesces()
+        {
+            var c = new KeycapCoalescer();
+            // fast-typing burst + autorepeat flood
+            for (var i = 0; i < 500; i++)
+                c.Enqueue(30 + i % 10, false,
+                    i % 3 != 0);
+            Assert.Equal(10, c.Pending);
+            var delivered = 0;
+            var n = c.Drain(64,
+                (_, _, _) => delivered++);
+            Assert.Equal(10, n);
+            Assert.Equal(10, delivered);
+            Assert.Equal(0, c.Pending);
+            // latest state wins per cap
+            c.Enqueue(30, false, true);
+            c.Enqueue(30, false, false);
+            var lastDown = true;
+            c.Drain(64, (_, _, d) => lastDown = d);
+            Assert.False(lastDown);
+        }
+
     }
 }

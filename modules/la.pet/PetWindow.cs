@@ -173,6 +173,8 @@ namespace CasuDeck.LaPet
         private readonly PetKeyboardTransform
             _keyboard = new();
         private IDisposable? _keycapSub;
+        private readonly KeycapCoalescer
+            _keycaps = new();
         private DateTime _lastAudioCheck =
             DateTime.MinValue;
         private double _audioSparkleAcc;
@@ -457,8 +459,11 @@ namespace CasuDeck.LaPet
         // strings are fixed vocabulary.
         private void OnKeycap(KeycapEvent ev)
         {
+            // coalesce only (oz dec 20 14:28 cst
+            // pause): no gates/feed/render on the
+            // raw-input path; frame drains latest
+            // state per cap once per tick
             if (_closed) return;
-            SyncKeyboardGates();
             var scan = ev.ScanCode;
             var extended = ev.Extended;
             if (scan == 0)
@@ -469,17 +474,27 @@ namespace CasuDeck.LaPet
                 scan = fallback.Value.Scan;
                 extended = fallback.Value.Extended;
             }
-            var transition = _keyboard.FeedKeycap(
-                scan, extended, ev.Down,
-                DateTimeOffset.UtcNow
-                    .ToUnixTimeMilliseconds(),
-                KeyboardConfig, _rng.NextDouble);
-            if (transition != null)
+            _keycaps.Enqueue(scan, extended,
+                ev.Down);
+        }
+
+        private void DrainKeycaps()
+        {
+            if (_keycaps.Pending == 0) return;
+            SyncKeyboardGates();
+            _keycaps.Drain(64,
+                (scan, extended, down) =>
             {
+                var transition =
+                    _keyboard.FeedKeycap(
+                        scan, extended, down,
+                        DateTimeOffset.UtcNow
+                            .ToUnixTimeMilliseconds(),
+                        KeyboardConfig,
+                        _rng.NextDouble);
+                if (transition == null) return;
                 if (_keyboard.Active)
                 {
-                    // keyboard form wins morphs: viz/
-                    // shape acts yield while typing
                     foreach (var inst in _stack.Acts
                                  .ToList())
                         if (inst.Behavior.Kind
@@ -488,14 +503,14 @@ namespace CasuDeck.LaPet
                                 "shape")
                             _stack.Remove(
                                 inst.Behavior.Id);
-                    _lastActId = "keyboard-transform";
+                    _lastActId =
+                        "keyboard-transform";
                     _lastRun["keyboard-transform"] =
                         DateTimeOffset.UtcNow
                             .ToUnixTimeMilliseconds();
                 }
                 DebugLog(transition);
-            }
-            _canvas.InvalidateVisual();
+            });
         }
 
         private void OnCeremonyChanged(bool active)
@@ -503,6 +518,7 @@ namespace CasuDeck.LaPet
             // shell already stopped forwarding; end
             // the form immediately, drop pressed caps
             _keyboard.Ceremony = active;
+            if (active) _keycaps.Clear();
             if (active && _keyboard.Active)
             {
                 _keyboard.Reset();
@@ -1367,6 +1383,7 @@ namespace CasuDeck.LaPet
             var dtMs = (now - _lastFrame).TotalMilliseconds;
             _lastFrame = now;
             if (_hiddenForFullscreen) return;
+            DrainKeycaps();
             var dtFrames = PetMath.Clamp(dtMs / 16.7,
                 0.25, 3);
             var dtSec = Math.Min(0.05, dtMs / 1000);
@@ -1596,9 +1613,11 @@ namespace CasuDeck.LaPet
             {
                 // spring home, settle = dock
                 var (hx, hy, hvx, hvy) =
-                    PetMotion.FloatStep(_cx, _cy, _vx, _vy,
-                        _homeX, _homeY,
-                        Math.Max(95, _settings.ChaseSpeed),
+                    PetLocomotion.Step(_cx, _cy,
+                        _vx, _vy, _homeX, _homeY,
+                        PetLocomotion.CapFor(false,
+                            false, true,
+                            _settings.ChaseSpeed),
                         dtFrames);
                 _cx = hx; _cy = hy; _vx = hvx; _vy = hvy;
                 if (Math.Abs(_cx - _homeX) < 7 &&
@@ -1717,10 +1736,28 @@ namespace CasuDeck.LaPet
                 (desiredX, desiredY) = ChaseTarget(
                     mx, my, wa, size);
             }
-            var (nx, ny, nvx, nvy) = PetMotion.FloatStep(
+            // per-mode velocity cap (oz dec 20
+            // 14:28 cst): zoomies/comet dart really
+            // fast, ordinary travel ambles
+            var zooming = _stack.Acts.Any(a =>
+                a.Behavior.Movement ==
+                    PetMovement.Dart);
+            var lunging = _catchArmed &&
+                _catchVerdict ==
+                    PetToyCatchVerdict.Catch;
+            var chasing = _toyChasing ||
+                _carry.Seeking || mode == "follow" ||
+                now < _chaseUntil;
+            var cap = PetLocomotion.CapFor(
+                zooming, lunging, chasing,
+                _settings.ChaseSpeed);
+            if (_wanderState == "rest" &&
+                mode == "wander") cap *= 0.45;
+            var (nx, ny, nvx, nvy) =
+                PetLocomotion.Step(
                 _cx - wa.Left, _cy - wa.Top, _vx, _vy,
                 desiredX - wa.Left, desiredY - wa.Top,
-                speed, dtFrames);
+                cap, dtFrames);
             _cx = PetMath.Clamp(nx + wa.Left,
                 wa.Left + size / 2 + 2,
                 wa.Right - size / 2 - 2);

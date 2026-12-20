@@ -20,11 +20,15 @@ namespace CasuDeck.LaPet
     // publishes to the module channel, no snapshot.
     public static class PetDirectional
     {
-        // max turn rate rad/sec (inference): full
-        // reversal ~0.9s, reads as turning, not
-        // teleporting; faster than travel turns
-        // in practice so he tracks velocity
-        public const double TurnRateRadSec = 3.5;
+        // turn rate rad/sec (oz dec 20 14:28
+        // cst: facing left while moving right
+        // read odd -- 3.5 rad/s reversal took
+        // ~0.9s at up to 1800 dip/s travel).
+        // base 8 + error-scaled to 14: reversal
+        // ~0.3s, small corrections stay smooth
+        // blend, hysteresis is the speed gate
+        // in the window, not turn lag
+        public const double TurnRateRadSec = 8;
 
         public static (double E, double S,
             double W, double N) Weights(
@@ -53,8 +57,9 @@ namespace CasuDeck.LaPet
                 diff -= Math.PI * 2;
             while (diff < -Math.PI)
                 diff += Math.PI * 2;
-            var step = TurnRateRadSec *
-                Math.Max(0, dtSec);
+            var rate = TurnRateRadSec +
+                6 * Math.Abs(diff) / Math.PI;
+            var step = rate * Math.Max(0, dtSec);
             return heading + Math.Clamp(diff,
                 -step, step);
         }

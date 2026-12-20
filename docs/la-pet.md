@@ -1077,7 +1077,8 @@ converge on.
   rotating between them as smoothly as
   possible: heading is a continuous angle
   tracking velocity (turn-rate limited
-  shortest arc, 3.5 rad/s inference), quad
+  shortest arc, 8+error-scaled rad/s after
+  oz dec 20 14:28 facing-lag fix), quad
   density = cos^2/sin^2 weighted blend of
   four cardinal gait fields, diagonals even
   blends, no snap flips. gait phase is
@@ -1099,6 +1100,17 @@ converge on.
   (facing mirror + gaze). module-local math
   (`PetDirectional`) so pet-only publishes
   stay on the module channel, no snapshot.
+- velocity caps per mode (oz dec 20 14:28,
+  defaults inference, module-local
+  `PetLocomotion`): ordinary 430 dip/s,
+  chase/toy 640, catch lunge 950, zoomies
+  dart 1750 (really fast, oz confirmed);
+  chase_speed scales ordinary/chase. root
+  was core spring cap 1800 dip/s all modes.
+- keyboard events coalesce latest-state per
+  scan code, drained once per frame (oz dec
+  20 14:28 pause): raw-input path never
+  renders; burst cannot starve frame timer.
 
 ## behaviour preview dispatch (oz dec 19 16:19/16:21)
 
