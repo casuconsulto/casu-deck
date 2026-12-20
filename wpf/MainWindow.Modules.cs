@@ -113,9 +113,11 @@ namespace LaplayaWpf
                                 {
                                     KeyboardChip.Visibility =
                                         label == null
-                                        ? Visibility
+                                        ? System.Windows
+                                            .Visibility
                                             .Collapsed
-                                        : Visibility
+                                        : System.Windows
+                                            .Visibility
                                             .Visible;
                                     if (label != null)
                                     {

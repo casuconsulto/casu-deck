@@ -717,9 +717,10 @@ see it happen; built same day. la.pet epoch 0.4.
   the last keys. burst detection is timestamps/
   count only, cleared when the burst resolves.
   snapshot schema carries no keyboard state.
-  visible indicator: small static mini-board badge
-  on the cat while observing (the board itself
-  while formed), shape not colour, not annoying.
+  visible indicator: app-bar chip while
+  observing (oz dec 19 20:23 cst: on the app
+  bar, not attached to the pet), always-on,
+  no disable, click opens pet settings.
   auto-off: passkey ceremony (shell ceremony gate
   flips before the picker opens, forwarding stops,
   form ends, chip dies; secure desktop never
