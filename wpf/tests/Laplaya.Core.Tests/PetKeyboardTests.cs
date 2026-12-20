@@ -60,7 +60,7 @@ namespace Laplaya.Core.Tests
             // press tail all stay pressed; tail
             // starts at key-up
             var m = Machine();
-            var cfg = Cfg();
+            var cfg = Cfg(press: 2000);
             Burst(m, 0, 6, cfg);
             m.Tick(2000, cfg);
             for (var i = 0; i < 12; i++)
