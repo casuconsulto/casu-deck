@@ -1103,6 +1103,20 @@ namespace Laplaya.Core.Hub
                 "for cat-ear-twitch still applies " +
                 "(default is tacitus inference)",
                 5, 600),
+            B("pet", "cursor_wobble",
+                "cursor wobble (opt-in)", "pet",
+                false, Live,
+                "cat-bat-cursor nudges your cursor: " +
+                "small stagger away from the paw, " +
+                "spring back to the exact spot. " +
+                "never during drag/typing/passkey/" +
+                "fullscreen; your mouse movement " +
+                "cancels instantly. default off"),
+            I("pet", "cursor_wobble_px",
+                "cursor wobble px", "pet", "10",
+                Live, "stagger distance in px " +
+                "(default is tacitus inference)",
+                0, 24),
             // keyboard transform (oz dec 19): opt-in,
             // default off. help names the privacy
             // shape plainly, incl. the imperfect

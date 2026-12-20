@@ -632,6 +632,10 @@
 ; form_linger_secs=25  ; cat form hold after a cat act (auto)
 ; ear_twitch_cooldown_secs=45 ; min secs between idle ear
 ;                       ; twitches (cat-ear-twitch act)
+; cursor_wobble=false  ; opt-in: cat bat staggers cursor,
+;                       ; springs back exact; never drag/
+;                       ; typing/passkey/fullscreen
+; cursor_wobble_px=10  ; stagger distance px
 ; keyboard_transform=false ; opt-in, default off: occasionally
 ;                       ; while typing he becomes a glyph
 ;                       ; keyboard, pressed caps animate,

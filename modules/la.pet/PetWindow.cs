@@ -197,6 +197,14 @@ namespace CasuDeck.LaPet
         public double GaitAmplitude =>
             _gaitAmplitude;
         public double Facing => _facing;
+        // quadruped stand blend (oz dec 19 20:19):
+        // travel = standing/walking, idle = sit
+        private double _standBlend;
+        public double StandBlend => _standBlend;
+        private readonly PetCursorWobble _wobble =
+            new();
+        private long _wobbleBatStart = -1;
+        private (double X, double Y) _wobbleLastSet;
 
         public PetWindow(IModuleHostContext host)
         {
@@ -346,8 +354,12 @@ namespace CasuDeck.LaPet
             var size = _settings.SizePx *
                 (_floating
                     ? _settings.FloatSize / 100 : 1);
-            Width = size;
-            Height = size;
+            // unclipped field margin (oz dec 19
+            // 20:18): window = body x FieldSpan,
+            // body px unchanged, click ellipse
+            // stays body-sized below
+            Width = size * PetForms.FieldSpan;
+            Height = size * PetForms.FieldSpan;
         }
 
         private void SyncAudioSubscription()
@@ -633,7 +645,8 @@ namespace CasuDeck.LaPet
             var dx = p.X - Width / 2;
             var dy = p.Y - Height / 2;
             return dx * dx + dy * dy <=
-                Math.Pow(Width * 0.46, 2);
+                Math.Pow(Width / PetForms.FieldSpan
+                    * 0.46, 2);
         }
 
         private void OnRightMouseDown(object sender,
@@ -909,7 +922,8 @@ namespace CasuDeck.LaPet
                     { "cat-rub-cursor",
                       "cat-poke-cursor", "cat-curious",
                       "cat-zoomies", "cat-knock-toy",
-                      "cat-ear-twitch" })
+                      "cat-ear-twitch",
+                      "cat-bat-cursor" })
                     disabled.Add(id);
             // ear twitch frequency config (oz dec
             // 19 20:17 cst): config cooldown gates
@@ -1257,6 +1271,64 @@ namespace CasuDeck.LaPet
                 100 / Math.Max(25, _settings.ChaseSpeed)));
         }
 
+
+        // cursor wobble (oz dec 19 20:20 cst):
+        // opt-in only. bat connects at progress
+        // ~0.45/0.8; blocked by button down, typing
+        // form, ceremony, fullscreen; user mouse
+        // movement cancels and wins.
+        private void CursorWobbleTick(DateTime now)
+        {
+            var nowMs = DateTimeOffset.UtcNow
+                .ToUnixTimeMilliseconds();
+            var blocked = _hiddenForFullscreen ||
+                _host.CeremonyActive ||
+                _keyboard.FormVisible ||
+                (GetAsyncKeyState(0x01) & 0x8000) != 0 ||
+                (GetAsyncKeyState(0x02) & 0x8000) != 0;
+            if (!_wobble.Active &&
+                _settings.CursorWobble &&
+                !_settings.ReducedMotion)
+            {
+                var bat = _stack.Acts.FirstOrDefault(
+                    a => a.Behavior.Id ==
+                        "cat-bat-cursor");
+                if (bat != null &&
+                    bat.StartMs != _wobbleBatStart &&
+                    bat.Progress(nowMs) >= 0.4)
+                {
+                    _wobbleBatStart = bat.StartMs;
+                    var (mx, my) = CursorDips();
+                    var dpi = VisualTreeHelper
+                        .GetDpi(this);
+                    if (_wobble.TryStart(
+                            mx * dpi.DpiScaleX,
+                            my * dpi.DpiScaleY,
+                            mx - _cx, my - _cy,
+                            _settings.CursorWobblePx *
+                                dpi.DpiScaleX,
+                            nowMs, blocked))
+                        _wobbleLastSet = (mx *
+                            dpi.DpiScaleX, my *
+                            dpi.DpiScaleY);
+                }
+            }
+            if (!_wobble.Active) return;
+            var moved = GetCursorPos(out var cp) &&
+                (Math.Abs(cp.X - _wobbleLastSet.X) >
+                    2 ||
+                 Math.Abs(cp.Y - _wobbleLastSet.Y) >
+                    2);
+            var pos = _wobble.Tick(nowMs, moved,
+                blocked);
+            if (pos != null)
+            {
+                SetCursorPos((int)Math.Round(pos.Value.X),
+                    (int)Math.Round(pos.Value.Y));
+                _wobbleLastSet = pos.Value;
+            }
+        }
+
         private (double X, double Y) CursorDips()
         {
             if (!GetCursorPos(out var p))
@@ -1314,6 +1386,18 @@ namespace CasuDeck.LaPet
                 Math.Min(1, dtSec * 6);
             if (_vx * 60 > 40) _facing = 1;
             else if (_vx * 60 < -40) _facing = -1;
+            // stand up to travel, sit at idle;
+            // ~0.45s transition, anticipation is
+            // the density blend itself
+            var standTarget =
+                speedDipSec > 55 &&
+                !_settings.ReducedMotion ? 1.0 : 0.0;
+            var standStep = dtSec / 0.45;
+            _standBlend = PetMath.Clamp(
+                _standBlend + PetMath.Clamp(
+                    standTarget - _standBlend,
+                    -standStep, standStep), 0, 1);
+            CursorWobbleTick(now);
             SyncKeyboardGates();
             var kbTransition = _keyboard.Tick(
                 DateTimeOffset.UtcNow
@@ -2752,6 +2836,12 @@ namespace CasuDeck.LaPet
         [DllImport("user32.dll")]
         private static extern bool GetCursorPos(
             out NativePoint point);
+        [DllImport("user32.dll")]
+        private static extern bool SetCursorPos(
+            int x, int y);
+        [DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(
+            int vKey);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct NativeRect

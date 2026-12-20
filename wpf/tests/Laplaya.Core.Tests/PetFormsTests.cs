@@ -52,7 +52,7 @@ namespace Laplaya.Core.Tests
         {
             var cat = PetBehaviors.All.Where(b =>
                 b.Id.StartsWith("cat-")).ToList();
-            Assert.Equal(11, cat.Count);
+            Assert.Equal(13, cat.Count);
             Assert.All(cat, b => Assert.Equal(
                 PetForms.Cat, b.Form));
             Assert.Equal(PetMovement.ArcCursor,
@@ -556,6 +556,143 @@ namespace Laplaya.Core.Tests
                         rest));
             }
             Assert.True(moved > 0.5, $"moved {moved}");
+        }
+
+        [Fact]
+        public void FieldBoundsContainAllForms()
+        {
+            // oz dec 19 20:18 unclipped: every
+            // form/pose extent inside +-FieldHalf
+            // with margin for hop offset (0.22)
+            var poses = new[]
+            {
+                new PetForms.CatPose(),
+                PetForms.PoseFor("cat-loaf", 0.5),
+                PetForms.PoseFor("cat-stretch", 0.5),
+                PetForms.PoseFor("cat-flick", 0.4),
+                PetForms.PoseFor("cat-bat", 0.5),
+                PetForms.PoseFor("cat-ear", 0.4),
+                PetForms.PoseFor("cat-curl", 1),
+            };
+            foreach (var pose in poses)
+            {
+                var (minX, maxX, minY, maxY) =
+                    PetForms.Extents((x, y) =>
+                        PetForms.CatDensity(x, y,
+                            pose));
+                Assert.True(minX > -0.72 &&
+                    maxX < 0.72 && minY > -0.72 &&
+                    maxY < 0.72,
+                    $"sitting {minX} {maxX} " +
+                    $"{minY} {maxY}");
+            }
+            foreach (var phase in new[]
+                { 0.0, 0.25, 0.5, 0.75 })
+            {
+                var (minX, maxX, minY, maxY) =
+                    PetForms.Extents((x, y) =>
+                        PetForms.QuadDensity(x, y,
+                            new PetForms.CatPose(),
+                            phase, 1));
+                Assert.True(minX > -0.72 &&
+                    maxX < 0.72 && minY > -0.72 &&
+                    maxY < 0.72,
+                    $"quad {phase} {minX} {maxX} " +
+                    $"{minY} {maxY}");
+                // tail + head both present
+                Assert.True(minX < -0.4 &&
+                    maxX > 0.45);
+            }
+            // star points inside field
+            var star = PetForms.Extents((x, y) =>
+                PetBehaviors.ShapeDensity("star",
+                    x / 0.42, y / 0.42));
+            Assert.True(star.Item2 < 0.72 &&
+                star.Item4 < 0.72);
+        }
+
+        [Fact]
+        public void QuadGaitLegsDistinctAndBatPaw()
+        {
+            // legs move: density at foot row
+            // differs across gait phases
+            double FootMass(double phase)
+            {
+                var m = 0.0;
+                for (var i = 0; i <= 80; i++)
+                {
+                    var x = -0.5 + i / 80.0;
+                    m += PetForms.QuadDensity(x,
+                        0.32, new PetForms.CatPose(),
+                        phase, 1);
+                }
+                return m;
+            }
+            Assert.True(Math.Abs(FootMass(0) -
+                FootMass(0.5)) > 0.1);
+            // standing still: legs planted, body
+            // present, head front
+            Assert.True(PetForms.QuadDensity(0.42,
+                -0.16, new PetForms.CatPose(), 0,
+                0) > 0.5);
+            // bat: paw raised separated from body
+            // mass (density gap between paw + chest)
+            var bat = PetForms.PoseFor("cat-bat",
+                0.3);
+            Assert.True(bat.PawRDy < -0.2);
+            var paw = PetForms.CatDensity(
+                0.165 + bat.PawRDx,
+                0.405 + bat.PawRDy, bat);
+            Assert.True(paw > 0.3, $"paw {paw}");
+            var act = PetBehaviors.ById(
+                "cat-bat-cursor")!;
+            Assert.Equal(PetForms.Cat, act.Form);
+            Assert.Contains("idle", act.Triggers);
+            // knead paw separation: paw centre
+            // denser than gap toward body
+            var knead = PetForms.PoseFor(
+                "cat-knead", 0.3);
+            var pawC = PetForms.CatDensity(-0.165,
+                0.405 + knead.PawLDy, knead);
+            var gap = PetForms.CatDensity(-0.06,
+                0.40, knead);
+            Assert.True(pawC > gap,
+                $"paw {pawC} gap {gap}");
+        }
+
+        [Fact]
+        public void CursorWobbleExactReturnAndCancel()
+        {
+            var w = new PetCursorWobble();
+            // blocked never starts
+            Assert.False(w.TryStart(100, 100, 1, 0,
+                10, 0, blocked: true));
+            Assert.True(w.TryStart(100, 100, 1, 0,
+                10, 0, blocked: false));
+            var mid = w.Tick(200, false, false);
+            Assert.NotNull(mid);
+            Assert.True(mid!.Value.X > 100);
+            // exact return at end
+            var end = w.Tick(
+                PetCursorWobble.DurationMs, false,
+                false);
+            Assert.Equal((100.0, 100.0), end);
+            Assert.False(w.Active);
+            // user movement cancels, no snap-back
+            Assert.True(w.TryStart(50, 60, 0, 1,
+                10, 1000, false));
+            Assert.Null(w.Tick(1100, true, false));
+            Assert.False(w.Active);
+            // blocked mid-flight snaps to origin
+            Assert.True(w.TryStart(50, 60, 0, 1,
+                10, 2000, false));
+            Assert.Equal((50.0, 60.0),
+                w.Tick(2100, false, true));
+            // settings default off
+            var dflt = PetSettingsResolver.Resolve(
+                new Dictionary<string, string>());
+            Assert.False(dflt.CursorWobble);
+            Assert.Equal(10, dflt.CursorWobblePx);
         }
 
         [Fact]

@@ -116,7 +116,10 @@ namespace CasuDeck.LaPet
             if (Pet == null || ActualWidth < 8) return;
             var settings = Pet.Settings;
             var batt = Pet.Batt;
-            var size = Math.Min(ActualWidth, ActualHeight);
+            // body size; window carries FieldSpan
+            // margin so nothing clips (oz dec 19)
+            var size = Math.Min(ActualWidth,
+                ActualHeight) / PetForms.FieldSpan;
             var cx = ActualWidth / 2;
             var cy = ActualHeight / 2;
             var time = Pet.Time;
@@ -434,7 +437,13 @@ namespace CasuDeck.LaPet
             var blocks = settings.GlyphPalette is
                 "blocks" or "meat_printer";
             var cols = 28;
-            var cell = size / cols;
+            // unclipped field (oz dec 19 20:18):
+            // size here is body size; window is
+            // FieldSpan x body, cells map over
+            // +-FieldHalf so tail/ears/transforms
+            // never clip at an invisible box
+            var cell = size * PetForms.FieldSpan /
+                cols;
             var fontPx = cell * 1.15;
             var edge = 0.36 - droop * 0.05 +
                 amp * 0.05;
@@ -482,16 +491,21 @@ namespace CasuDeck.LaPet
                 gaitPose);
             // eyes ride the avatar head (centre
             // -0.235): cloud -0.04 -> cat -0.25
-            var eyeL = (-0.085 + gazeX * 0.03 +
-                formBlend * (catPose.HeadX * Pet.Facing
-                    + 0.005),
-                -0.04 + gazeY * 0.03 +
-                formBlend * (-0.21 + catPose.HeadY));
-            var eyeR = (0.075 + gazeX * 0.03 +
-                formBlend * (catPose.HeadX * Pet.Facing
-                    + 0.005),
-                -0.04 + gazeY * 0.03 +
-                formBlend * (-0.21 + catPose.HeadY));
+            var stand = Pet.StandBlend;
+            var eyeCx = formBlend * (
+                (catPose.HeadX * Pet.Facing + 0.005) *
+                    (1 - stand) +
+                0.44 * Pet.Facing * stand);
+            var eyeCy = formBlend * (
+                (-0.21 + catPose.HeadY) *
+                    (1 - stand) +
+                (-0.17 + catPose.HeadY) * stand);
+            var eyeL = (-0.085 * (1 - stand) +
+                gazeX * 0.03 + eyeCx,
+                -0.04 + gazeY * 0.03 + eyeCy);
+            var eyeR = (0.075 * (1 - stand) +
+                gazeX * 0.03 + eyeCx,
+                -0.04 + gazeY * 0.03 + eyeCy);
             // last shape/glyph act in the stack wins
             // the morph; transforms still compose
             var shapeInst = acts.LastOrDefault(a =>
@@ -518,8 +532,10 @@ namespace CasuDeck.LaPet
             {
                 for (var col = 0; col < cols; col++)
                 {
-                    var nx = (col + 0.5) / cols - 0.5;
-                    var ny = (row + 0.5) / cols - 0.5;
+                    var nx = ((col + 0.5) / cols -
+                        0.5) * PetForms.FieldSpan;
+                    var ny = ((row + 0.5) / cols -
+                        0.5) * PetForms.FieldSpan;
                     var dist = Math.Sqrt(nx * nx +
                         ny * ny);
                     var wobble = Math.Sin(time / 9 +
@@ -540,9 +556,22 @@ namespace CasuDeck.LaPet
                     var baseField = cloud;
                     if (formBlend > 0)
                     {
-                        var cat = PetForms.CatDensity(
-                            nx * Pet.Facing, ny,
-                            catPose);
+                        var sitting =
+                            PetForms.CatDensity(
+                                nx * Pet.Facing, ny,
+                                catPose);
+                        // quadruped while travelling
+                        // (oz dec 19 20:19): stand
+                        // blend sitting<->walking
+                        var quad = Pet.StandBlend > 0
+                            ? PetForms.QuadDensity(
+                                nx * Pet.Facing, ny,
+                                catPose, Pet.GaitPhase,
+                                Pet.GaitAmplitude)
+                            : sitting;
+                        var cat = sitting *
+                            (1 - Pet.StandBlend) +
+                            quad * Pet.StandBlend;
                         baseField = cloud *
                             (1 - formBlend) +
                             cat * formBlend;
@@ -663,8 +692,10 @@ namespace CasuDeck.LaPet
             BatteryParams batt, double alpha,
             bool blocks, double intensity = -1)
         {
-            var x = (col + 0.5) * cell - size / 2;
-            var y = (row + 0.5) * cell - size / 2;
+            var x = (col + 0.5) * cell -
+                size * PetForms.FieldSpan / 2;
+            var y = (row + 0.5) * cell -
+                size * PetForms.FieldSpan / 2;
             // glitch tear: rows jump sideways
             if (batt.Glitch > 0.3 &&
                 PetMath.Hash(row, (int)(time / 5), 7) <

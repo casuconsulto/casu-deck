@@ -894,7 +894,7 @@ acts yet (verified `themes/pet.js` dec 19), so the
 ids below are the mirror names both surfaces
 converge on.
 
-- registry: 12 desktop-invented cat acts (57
+- registry: 13 desktop-invented cat acts (58
   entries total with viz/keyboard/ear), editor-weighted 0-300% (0
   disables each), battery affinity, long cooldowns
   (60-240s) + modest weights (0.7-1.0) so the idle
@@ -953,6 +953,19 @@ converge on.
     45 (tacitus inference), editor weight
     still scales sampling. reduced motion:
     not sampled.
+  - `cat-bat-cursor` (idle, 2.4s, cd 100s,
+    energy/sparkle; oz dec 19 20:19 cst): runs
+    up, raises one paw, double-bats at the
+    cursor, ears alert, slight arch. visual
+    only by default -- cursor never moved.
+    optional cursor wobble (oz dec 19 20:20):
+    `[pet] cursor_wobble` OPT-IN default off,
+    `cursor_wobble_px` default 10; bat connect
+    staggers cursor away from paw, spring
+    returns to exact origin; never during
+    mouse-button/drag, typing form, passkey
+    ceremony, fullscreen; user mouse movement
+    cancels instantly and wins.
   - `cat-sleep-curl` (idle, 7.5s, cd 240s,
     droop/calm): curls compact with nap z, eyes
     closed. exclusive kind like nap (sleep state):
@@ -973,6 +986,34 @@ converge on.
   blinks; zoomies startle appropriately; knock
   bats the toy; editor 0 on a cat act removes just
   that act.
+
+## unclipped field + quadruped locomotion (oz dec 19 20:18-20:19)
+
+- bounds: density field spans +-0.8
+  (`FieldSpan` 1.6), window grows by the same
+  factor, body px unchanged, click-through
+  ellipse stays body-sized. root clipping
+  numbers: ear tip -0.525, tail tip ~0.60,
+  hop offset -0.22 size, all outside the old
+  +-0.5 field. extents tests pin every
+  form/pose (sitting, quad, star) inside
+  +-0.72. paws/tail separated from body mass
+  by density gaps (paws out at +-0.165, thin
+  legs) so knead/poke/knock/bat read.
+- quadruped: travelling = standing/walking
+  cat (horizontal body, head front, four
+  legs, tail up balancing), idle = sitting
+  avatar form; ~0.45s density-blend
+  transition both ways. gait walk four-beat
+  -> trot diagonal pairs by speed band,
+  spine flex, head bob, tail sway, per-ear
+  pose composes. stalk/pounce approach
+  behaviours: next slice (pounce-cursor
+  movement exists; crouch pose not yet).
+  body-language states (alert/relaxed/
+  playful/annoyed) compose from ear/tail/
+  arch pose fields per act today; a named
+  mood-state layer is next slice.
 
 ## behaviour preview dispatch (oz dec 19 16:19/16:21)
 

@@ -42,6 +42,19 @@ namespace Laplaya.Core.Pet
         public const string Viz = "viz";
         public const string Keyboard = "keyboard";
 
+        // unclipped field (oz dec 19 20:18 cst:
+        // "the pet is kind of constrained to a
+        // container even without one... the full
+        // tail should basically be visible"):
+        // density field spans +-0.8 (span 1.6),
+        // window grows by the same factor, body
+        // px size unchanged. root bounds before:
+        // ear tip -0.525, tail tip ~0.60, hop
+        // offset -0.22 of size -- all clipped by
+        // the old +-0.5 field/window.
+        public const double FieldSpan = 1.6;
+        public const double FieldHalf = 0.8;
+
         // sampling weight factor for form affinity:
         // matching form boosts, mismatched cat act in
         // cloud still happens (morph covers it) at a
@@ -203,6 +216,27 @@ namespace Laplaya.Core.Pet
                     pose.PawRDy = -0.16 * swing * env;
                     pose.PawRScale = 1 + 0.3 * env;
                     pose.Arch = 0.5 * env;
+                    break;
+                }
+                case "cat-bat":
+                {
+                    // bat at the cursor (oz dec 19
+                    // 20:19 cst): one paw raised high,
+                    // two batting swats, ears alert,
+                    // slight arch. visual only; the
+                    // optional cursor wobble is a
+                    // separate opt-in (PetCursorWobble)
+                    var bat = Math.Pow(Math.Max(0,
+                        Math.Sin(p * Math.PI * 2)), 1.5);
+                    pose.PawRDx = 0.24 * env;
+                    pose.PawRDy = (-0.36 + 0.20 * bat)
+                        * env;
+                    pose.PawRScale = 1 + 0.4 * env;
+                    pose.Arch = 0.35 * env;
+                    pose.EarScale = 1 + 0.2 * envLag;
+                    pose.HeadX = 0.04 * env;
+                    pose.TailFlick = 0.05 *
+                        Math.Sin(p * Math.PI * 4) * env;
                     break;
                 }
                 case "cat-ear":
@@ -485,13 +519,13 @@ namespace Laplaya.Core.Pet
                 if (pose.PawLScale > 0.05)
                 {
                     d = Math.Min(d, Capsule(nx, ny,
-                        -0.085, 0.10,
-                        -0.10 + pose.PawLDx,
+                        -0.10, 0.10,
+                        -0.155 + pose.PawLDx,
                         0.37 + pose.PawLDy,
-                        0.042 * Math.Max(0.15,
+                        0.034 * Math.Max(0.15,
                             pose.PawLScale)));
                     d = Math.Min(d, Ellipse(nx, ny,
-                        -0.105 + pose.PawLDx,
+                        -0.165 + pose.PawLDx,
                         0.405 + pose.PawLDy,
                         0.085 * pose.PawLScale,
                         0.048 * pose.PawLScale));
@@ -499,13 +533,13 @@ namespace Laplaya.Core.Pet
                 if (pose.PawRScale > 0.05)
                 {
                     d = Math.Min(d, Capsule(nx, ny,
-                        0.085, 0.10,
-                        0.10 + pose.PawRDx,
+                        0.10, 0.10,
+                        0.155 + pose.PawRDx,
                         0.37 + pose.PawRDy,
-                        0.042 * Math.Max(0.15,
+                        0.034 * Math.Max(0.15,
                             pose.PawRScale)));
                     d = Math.Min(d, Ellipse(nx, ny,
-                        0.105 + pose.PawRDx,
+                        0.165 + pose.PawRDx,
                         0.405 + pose.PawRDy,
                         0.085 * pose.PawRScale,
                         0.048 * pose.PawRScale));
@@ -539,6 +573,137 @@ namespace Laplaya.Core.Pet
             return density;
         }
     }
+
+
+        // quadruped locomotion (oz dec 19 20:19
+        // cst: "a sitting cat that flies around in
+        // sitting position... wouldn't mind actual
+        // realistic locomotion"): standing/walking
+        // silhouette, horizontal body, head front
+        // (+x local, facing mirrors), four legs,
+        // tail up balancing. gait: walk = four-beat
+        // sequence, trot = diagonal pairs, blended
+        // by amplitude (speed band). spine flex +
+        // head bob + tail sway compose. canvas
+        // blends sitting<->quad by standBlend
+        // (travel = stand, idle = sit).
+        public static double QuadDensity(double nx,
+            double ny, CatPose pose, double phase,
+            double amplitude)
+        {
+            var a = PetMath.Clamp01(amplitude);
+            var trot = PetMath.Clamp01(
+                (a - 0.45) / 0.35);
+            var flex = 0.02 * Math.Sin(
+                phase * Math.PI * 2) * a;
+            // body: horizontal barrel, chest + hips
+            var d = Ellipse(nx, ny + flex, -0.02,
+                -0.02, 0.34, 0.155);
+            d = Math.Min(d, Ellipse(nx, ny, 0.24,
+                -0.04, 0.16, 0.15));
+            d = Math.Min(d, Ellipse(nx, ny, -0.28,
+                -0.03, 0.17, 0.16));
+            // neck + head front, bobbing
+            var bob = 0.018 * Math.Sin(
+                phase * Math.PI * 4 + 0.6) * a;
+            var hx = 0.42 + pose.HeadX;
+            var hy = -0.16 + pose.HeadY + bob;
+            d = Math.Min(d, Capsule(nx, ny, 0.28,
+                -0.08, hx, hy + 0.05, 0.085));
+            d = Math.Min(d, Ellipse(nx, ny, hx, hy,
+                0.125, 0.115));
+            // muzzle
+            d = Math.Min(d, Ellipse(nx, ny,
+                hx + 0.10, hy + 0.045, 0.07, 0.055));
+            // ears on head, per-ear pose applies
+            d = Math.Min(d, Ear(nx, ny, hx - 0.055,
+                hy - 0.085, 0.13 * pose.EarScale *
+                    pose.EarLScale, 0.052,
+                pose.EarLTilt));
+            d = Math.Min(d, Ear(nx, ny, hx + 0.045,
+                hy - 0.080, 0.105 * pose.EarScale *
+                    pose.EarRScale, 0.048,
+                pose.EarRTilt));
+            // tail: up off the hips, balance sway,
+            // separated from body mass by the gap
+            // under the curve
+            var sway = 0.05 * Math.Sin(
+                phase * Math.PI * 2 + 1.2) * a +
+                pose.TailFlick;
+            d = Math.Min(d, Capsule(nx, ny, -0.40,
+                -0.10, -0.52 + sway * 0.5, -0.30,
+                0.034));
+            d = Math.Min(d, Capsule(nx, ny,
+                -0.52 + sway * 0.5, -0.30,
+                -0.50 + sway, -0.48, 0.028));
+            // four legs: far pair (density-scaled
+            // via thinner radius) + near pair.
+            // walk offsets LF 0, RH .25, RF .5,
+            // LH .75; trot diagonal LF+RH, RF+LH.
+            double Leg(double hipX, double walkOff,
+                double trotOff, double r)
+            {
+                var off = walkOff * (1 - trot) +
+                    trotOff * trot;
+                var t = (phase + off) % 1;
+                var swing = Math.Sin(t * Math.PI * 2);
+                var lift = Math.Max(0,
+                    Math.Sin(t * Math.PI * 2 + 0.9));
+                var footX = hipX + 0.11 * swing * a;
+                var footY = 0.34 - 0.09 * lift * a;
+                var kneeX = hipX + 0.05 * swing * a;
+                var leg = Capsule(nx, ny, hipX, 0.06,
+                    kneeX, 0.20, r);
+                leg = Math.Min(leg, Capsule(nx, ny,
+                    kneeX, 0.20, footX, footY,
+                    r * 0.85));
+                // paw blob, separated read
+                leg = Math.Min(leg, Ellipse(nx, ny,
+                    footX + 0.02, footY + 0.02,
+                    0.055, 0.032));
+                return leg;
+            }
+            d = Math.Min(d, Leg(-0.24, 0.75, 0.5,
+                0.030));
+            d = Math.Min(d, Leg(0.20, 0.5, 0.5,
+                0.030));
+            d = Math.Min(d, Leg(-0.32, 0.25, 0,
+                0.038));
+            d = Math.Min(d, Leg(0.28, 0, 0, 0.038));
+            var density = PetMath.Clamp01(
+                0.5 - d / 0.11);
+            if (ny < -0.44)
+                density *= PetMath.Clamp01(
+                    1 - (-ny - 0.44) / 0.18);
+            return density;
+        }
+
+        // max density extent scan for bounds tests:
+        // returns (minX,maxX,minY,maxY) of cells
+        // above threshold over the field
+        public static (double, double, double,
+            double) Extents(
+            Func<double, double, double> field,
+            double threshold = 0.25)
+        {
+            double minX = 9, maxX = -9, minY = 9,
+                maxY = -9;
+            for (var i = 0; i <= 160; i++)
+            for (var j = 0; j <= 160; j++)
+            {
+                var nx = -FieldHalf +
+                    i / 160.0 * FieldSpan;
+                var ny = -FieldHalf +
+                    j / 160.0 * FieldSpan;
+                if (field(nx, ny) < threshold)
+                    continue;
+                minX = Math.Min(minX, nx);
+                maxX = Math.Max(maxX, nx);
+                minY = Math.Min(minY, ny);
+                maxY = Math.Max(maxY, ny);
+            }
+            return (minX, maxX, minY, maxY);
+        }
 
     // cat locomotion (oz dec 19 19:58 cst: "flying
     // around as the cat looks normal-ish, but it
@@ -664,6 +829,75 @@ namespace Laplaya.Core.Pet
                 SpeedLines = act.SpeedLines,
             };
         }
+    }
+
+
+    // cursor wobble (oz dec 19 20:20 cst: bat
+    // makes cursor "stagger back for a second
+    // then bounce back"). OPT-IN, default off:
+    // input interference. hard lines: never
+    // during mouse button down/drag, typing
+    // burst, passkey ceremony, fullscreen;
+    // user mouse movement cancels instantly and
+    // wins; spring returns to the EXACT origin.
+    // pure state machine, shell owns SetCursorPos.
+    public sealed class PetCursorWobble
+    {
+        public bool Active { get; private set; }
+        private double _ox, _oy, _dx, _dy, _amp;
+        private long _startMs;
+        public const int DurationMs = 650;
+
+        public bool TryStart(double originX,
+            double originY, double dirX, double dirY,
+            double amplitudePx, long nowMs,
+            bool blocked)
+        {
+            if (blocked || Active ||
+                amplitudePx <= 0) return false;
+            var len = Math.Sqrt(dirX * dirX +
+                dirY * dirY);
+            if (len < 0.001) return false;
+            _ox = originX; _oy = originY;
+            _dx = dirX / len; _dy = dirY / len;
+            _amp = Math.Min(amplitudePx, 24);
+            _startMs = nowMs;
+            Active = true;
+            return true;
+        }
+
+        // returns cursor position to set, or null
+        // when idle/cancelled-by-user (user wins,
+        // cursor left exactly where user put it).
+        // blocked mid-flight = snap back to origin.
+        public (double X, double Y)? Tick(
+            long nowMs, bool userMoved, bool blocked)
+        {
+            if (!Active) return null;
+            if (userMoved)
+            {
+                Active = false;
+                return null;
+            }
+            var p = (nowMs - _startMs) /
+                (double)DurationMs;
+            if (blocked || p >= 1)
+            {
+                Active = false;
+                return (_ox, _oy);
+            }
+            // stagger out fast, spring back with a
+            // small overshoot wobble, exact at p=1
+            var env = Math.Sin(Math.PI *
+                PetMath.Clamp01(p)) *
+                (1 - 0.35 * p) +
+                0.18 * Math.Sin(p * Math.PI * 4) *
+                (1 - p);
+            return (_ox + _dx * _amp * env,
+                _oy + _dy * _amp * env);
+        }
+
+        public void Cancel() => Active = false;
     }
 
     // movement components: declared per act in the

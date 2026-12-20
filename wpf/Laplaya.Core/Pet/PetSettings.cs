@@ -130,6 +130,11 @@ namespace Laplaya.Core.Pet
         // editor weight still scales sampling.
         // default tacitus inference.
         public double EarTwitchCooldownSecs = 45;
+        // cursor wobble (oz dec 19 20:20 cst):
+        // OPT-IN default off, input interference;
+        // bat stagger + spring return exact.
+        public bool CursorWobble;
+        public double CursorWobblePx = 10;
         // keyboard transform (oz dec 19 14:01 cst
         // idea, built 16:18 cst): occasionally while
         // typing he becomes a glyph keyboard, pressed
@@ -213,6 +218,8 @@ namespace Laplaya.Core.Pet
             FormLingerSecs = FormLingerSecs,
             EarTwitchCooldownSecs =
                 EarTwitchCooldownSecs,
+            CursorWobble = CursorWobble,
+            CursorWobblePx = CursorWobblePx,
             KeyboardTransform = KeyboardTransform,
             KeyboardLayout = KeyboardLayout,
             KeyboardProbability = KeyboardProbability,
@@ -426,6 +433,7 @@ namespace Laplaya.Core.Pet
                 ["form_linger_secs"] = (0, 600),
                 ["ear_twitch_cooldown_secs"] =
                     (5, 600),
+                ["cursor_wobble_px"] = (0, 24),
             };
 
         public static string NormalizeChaseMode(
@@ -634,6 +642,11 @@ namespace Laplaya.Core.Pet
             s.EarTwitchCooldownSecs = Num(
                 "ear_twitch_cooldown_secs",
                 s.EarTwitchCooldownSecs);
+            s.CursorWobble = Bool("cursor_wobble",
+                s.CursorWobble);
+            s.CursorWobblePx = Num(
+                "cursor_wobble_px",
+                s.CursorWobblePx);
             // keyboard transform: opt-in default off;
             // unknown layout falls back to generic
             // qwerty with a warning, never a crash
