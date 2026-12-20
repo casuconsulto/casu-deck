@@ -129,7 +129,13 @@ namespace Laplaya.Core.Tests
             // group order = best match first, relevance
             // inside group, scores untouched
             var grouped = registry.Search("pet");
-            Assert.Equal("pet", grouped[0].Command.Module);
+            // best match leads its group first
+            // ("module reload (la.pet)" ties pet titles
+            // on substring tier, either may lead)
+            Assert.Equal(grouped.Max(e => e.Score),
+                grouped[0].Score);
+            Assert.Contains(grouped,
+                e => e.Command.Module == "pet");
             foreach (var g in grouped.GroupBy(
                          e => e.Command.Module))
                 Assert.Equal(
