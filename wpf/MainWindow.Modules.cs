@@ -103,6 +103,7 @@ namespace LaplayaWpf
                                 group) =>
                             {
                                 // app-bar status chip
+                                // (keyboard indicator)
                                 // (oz dec 19 20:23):
                                 // keyboard indicator
                                 // lives here, not on pet
