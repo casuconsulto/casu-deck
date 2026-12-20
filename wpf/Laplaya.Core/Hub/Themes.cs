@@ -215,3 +215,5 @@ namespace Laplaya.Core.Hub
         }
     }
 }
+
+// publish realign: carried la.pet manifest stale vs computed stamp (concurrent channel publishes); core touch rebuilds shell+modules atomically.
