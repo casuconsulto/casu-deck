@@ -519,24 +519,33 @@ namespace Laplaya.Core.Pet
                 // (autorepeat only repeats last key,
                 // so tail-from-down expired chords)
                 _held.Remove(id);
-                if (_pressed.ContainsKey(id))
-                    _pressed[id] = nowMs +
-                        (long)Math.Max(50,
-                            cfg.PressMs);
+                _pressed.Remove(id);
                 return null;
             }
             // repeat = same cap still within its press
             // tail; an expired entry is a fresh press
             // (no tick may have run to prune it)
-            var repeat = _held.Contains(id);
+            var repeat = _held.Contains(id) &&
+                _pressed.TryGetValue(id,
+                    out var exp) && exp > nowMs;
             _held.Add(id);
             // press tail: cap stays lit briefly even
             // if the key-up is missed (focus change,
             // ceremony gate), then identity is gone
-            // no artificial simultaneous cap: held
-            // until key-up (10min safety expiry for
-            // missed key-up on focus loss)
-            _pressed[id] = nowMs + 600000;
+            // nkro: no simultaneous cap; every
+            // key-down refreshes all held caps'
+            // lit window, so a chord stays lit
+            // while typing (autorepeat only
+            // repeats the last key). static hold
+            // past the tail expires identity --
+            // privacy shape unchanged.
+            var tail = (long)Math.Max(50,
+                cfg.PressMs);
+            foreach (var k in _pressed.Keys
+                         .ToList())
+                if (_held.Contains(k))
+                    _pressed[k] = nowMs + tail;
+            _pressed[id] = nowMs + tail;
             _lastActivityMs = nowMs;
             if (Active) return null;
             if (repeat || ExclusiveAct) return null;
@@ -585,7 +594,10 @@ namespace Laplaya.Core.Pet
                     .Where(kv => kv.Value <= nowMs)
                     .Select(kv => kv.Key).ToList();
                 foreach (var k in stale)
+                {
                     _pressed.Remove(k);
+                    _held.Remove(k);
+                }
             }
             if (!GatesOpen && Active)
                 return End(nowMs, cfg,

@@ -66,15 +66,19 @@ namespace Laplaya.Core.Tests
             for (var i = 0; i < 12; i++)
                 m.FeedKeycap(0x10 + i, false, true,
                     3000 + i * 10, cfg, () => 0);
+            // activity refreshes held chord
+            m.FeedKeycap(0x30, false, true, 4900,
+                cfg, () => 0);
             m.Tick(5000, cfg);
-            Assert.Equal(18, m.PressedCount(5000));
+            Assert.Equal(19, m.PressedCount(5000));
             for (var i = 0; i < 12; i++)
                 m.FeedKeycap(0x10 + i, false, false,
                     5100, cfg, () => 0);
             for (var i = 0; i < 6; i++)
                 m.FeedKeycap(0x1E + i, false, false,
                     5100, cfg, () => 0);
-            Assert.Equal(18, m.PressedCount(5200));
+            m.FeedKeycap(0x30, false, false, 5100,
+                cfg, () => 0);
             m.Tick(6000, cfg);
             Assert.Equal(0, m.PressedCount(6000));
         }
