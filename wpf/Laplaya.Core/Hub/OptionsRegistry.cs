@@ -1116,6 +1116,18 @@ namespace Laplaya.Core.Hub
                 "how much the ambient ears move " +
                 "(default is tacitus inference)",
                 0, 200),
+            I("pet", "loaf_after_secs",
+                "loaf after idle (secs)", "pet",
+                "180", Live,
+                "left alone this long he settles " +
+                "into a loaf (default is tacitus " +
+                "inference)", 30, 3600),
+            I("pet", "sleep_after_secs",
+                "sleep-curl after idle (secs)",
+                "pet", "420", Live,
+                "longer idle escalates loaf to " +
+                "sleep-curl; cursor near/poke/" +
+                "typing/music wakes him", 60, 7200),
             B("pet", "cursor_wobble",
                 "cursor wobble (opt-in)", "pet",
                 false, Live,

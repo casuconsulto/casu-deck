@@ -559,6 +559,123 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void DurationsRangesAndLoafLong()
+        {
+            var loaf = PetBehaviors.ById("cat-loaf")!;
+            Assert.Equal((12000, 45000),
+                PetBehaviors.DurRange(loaf));
+            Assert.True(PetBehaviors.DurRange(
+                PetBehaviors.ById(
+                    "cat-sleep-curl")!).Max >= 60000);
+            foreach (var b in PetBehaviors.All)
+            {
+                var (min, max) =
+                    PetBehaviors.DurRange(b);
+                Assert.True(min > 0 && max >= min,
+                    b.Id);
+                var d = PetBehaviors.SampleDuration(
+                    b, () => 0.5);
+                Assert.InRange(d, min, max);
+            }
+            // preview shows range
+            var entry = PetPreview.Entries(null)
+                .First(e => e.Behavior.Id ==
+                    "cat-loaf");
+            Assert.Contains("dur 12-45s",
+                entry.Meta);
+        }
+
+        [Fact]
+        public void BatArbitrationAndTransitions()
+        {
+            // travelling far: still travel; near or
+            // past 35%: perform (bat regression)
+            Assert.False(PetArbitration
+                .ShouldPerform("cat-bat", 0.1,
+                    500, 150));
+            Assert.True(PetArbitration
+                .ShouldPerform("cat-bat", 0.1,
+                    80, 150));
+            Assert.True(PetArbitration
+                .ShouldPerform("cat-bat", 0.4,
+                    500, 150));
+            // bat pose reachable: paw raised
+            var pose = PetForms.PoseFor(
+                "cat-bat", 0.5);
+            Assert.True(pose.PawRDy < -0.15);
+            // transition table generated: travel
+            // state -> bat goes arrive/sit/pose
+            var bat = PetBehaviors.ById(
+                "cat-bat-cursor")!;
+            var path = PetTransitions.Resolve(
+                new PetTransitionState
+                {
+                    Form = PetForms.Cat,
+                    Pose = "travel",
+                    Locomotion = "travel",
+                },
+                PetTransitions.Declare(bat));
+            Assert.Equal(
+                new[] { "arrive", "sit",
+                    "cat-bat" }, path);
+            Assert.Equal("interrupt-locomotion",
+                PetTransitions.Policy(bat));
+            var entry = PetPreview.Entries(null)
+                .First(e => e.Behavior.Id ==
+                    "cat-bat-cursor");
+            Assert.Contains("arrive>sit>cat-bat",
+                entry.Meta);
+            // every act declares + resolves
+            foreach (var b in PetBehaviors.All)
+            {
+                var steps = PetTransitions.Resolve(
+                    PetTransitions.Declare(b),
+                    PetTransitions.Declare(bat));
+                Assert.NotEmpty(steps);
+            }
+        }
+
+        [Fact]
+        public void IdleLoafEscalationWakeTail()
+        {
+            Assert.Equal("", PetIdleLoaf.Decide(
+                60, 180, 420, false, false));
+            Assert.Equal("cat-loaf",
+                PetIdleLoaf.Decide(200, 180, 420,
+                    false, false));
+            Assert.Equal("cat-sleep-curl",
+                PetIdleLoaf.Decide(500, 180, 420,
+                    true, false));
+            Assert.True(PetIdleLoaf.ShouldWake(
+                true, false, false, false));
+            Assert.True(PetIdleLoaf.ShouldWake(
+                false, false, true, false));
+            Assert.False(PetIdleLoaf.ShouldWake(
+                false, false, false, false));
+            // longer tail: mass at sitting tip
+            // x=0.55 and quad tip, persistence
+            // through loaf wrap midpoint
+            var rest = new PetForms.CatPose();
+            Assert.True(PetForms.CatDensity(
+                0.55, 0.40, rest) > 0.1);
+            var loafMid = PetForms.PoseFor(
+                "cat-loaf", 0.5);
+            var tailMass = 0.0;
+            for (var ix = 0; ix < 56; ix++)
+            for (var iy = 0; iy < 56; iy++)
+            {
+                var nx = ix / 55.0 * 1.6 - 0.8;
+                var ny = iy / 55.0 * 1.6 - 0.8;
+                if (ny > 0.25)
+                    tailMass += PetForms.CatDensity(
+                        nx, ny, loafMid);
+            }
+            Assert.True(tailMass > 1);
+            Assert.True(PetForms.QuadDensity(
+                -0.58, -0.56, rest, 0, 0) > 0.05);
+        }
+
+        [Fact]
         public void AmbientEarsBoundedIndependent()
         {
             // oz dec 20 01:32 cst: ears animate

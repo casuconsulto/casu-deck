@@ -25,6 +25,11 @@ namespace Laplaya.Core.Pet
         public double Weight;
         public int CooldownMs;
         public int DurMs;
+        // ranged duration (oz dec 20 01:42 cst):
+        // sampled min-max per instance; 0 = derive
+        // 0.7-1.4x DurMs. loaf/sleep long ranges.
+        public int DurMinMs;
+        public int DurMaxMs;
         public Dictionary<string, double> Affinity =
             new();
         public bool OutOfCage;
@@ -271,6 +276,34 @@ namespace Laplaya.Core.Pet
         // ctx.Weights = per-act probability editor
         // percent, 0 disables. AlsoInclude force-admits
         // past trigger/outOfCage scoping only.
+        
+        public static (int Min, int Max) DurRange(
+            PetBehavior b)
+        {
+            if (b.DurMinMs > 0 && b.DurMaxMs >=
+                    b.DurMinMs)
+                return (b.DurMinMs, b.DurMaxMs);
+            // long settled ranges (oz dec 20:
+            // loaf lasts longer, sleeping loaf)
+            switch (b.Id)
+            {
+                case "cat-loaf": return (12000, 45000);
+                case "cat-sleep-curl":
+                    return (20000, 60000);
+                case "nap": return (15000, 40000);
+            }
+            return ((int)(b.DurMs * 0.7),
+                (int)(b.DurMs * 1.4));
+        }
+
+        public static int SampleDuration(
+            PetBehavior b, Func<double> rng)
+        {
+            var (min, max) = DurRange(b);
+            if (max <= min) return min;
+            return min + (int)(rng() * (max - min));
+        }
+
         public static PetBehavior? Sample(
             PetSampleContext ctx, Func<double> rng)
         {

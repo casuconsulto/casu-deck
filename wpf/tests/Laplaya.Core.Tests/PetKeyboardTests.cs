@@ -54,6 +54,29 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void NkroHeldChordStaysLit()
+        {
+            // oz dec 20 nkro: 12 keys held past
+            // press tail all stay pressed; tail
+            // starts at key-up
+            var m = Machine();
+            var cfg = Cfg();
+            Burst(m, 0, 6, cfg);
+            m.Tick(2000, cfg);
+            for (var i = 0; i < 12; i++)
+                m.FeedKeycap(0x10 + i, false, true,
+                    3000 + i * 10, cfg, () => 0);
+            m.Tick(5000, cfg);
+            Assert.Equal(12, m.PressedCount(5000));
+            for (var i = 0; i < 12; i++)
+                m.FeedKeycap(0x10 + i, false, false,
+                    5100, cfg, () => 0);
+            Assert.Equal(12, m.PressedCount(5200));
+            m.Tick(6000, cfg);
+            Assert.Equal(0, m.PressedCount(6000));
+        }
+
+        [Fact]
         public void OptInDefaultOffEverywhere()
         {
             // settings default, resolver default,

@@ -508,7 +508,15 @@ namespace Laplaya.Core.Pet
             var id = (scan, extended);
             if (!down)
             {
-                _pressed.Remove(id);
+                // nkro (oz dec 20 01:42 cst): held
+                // keys stay lit while held; press
+                // tail starts at key-up, not key-down
+                // (autorepeat only repeats last key,
+                // so tail-from-down expired chords)
+                if (_pressed.ContainsKey(id))
+                    _pressed[id] = nowMs +
+                        (long)Math.Max(50,
+                            cfg.PressMs);
                 return null;
             }
             // repeat = same cap still within its press
@@ -519,8 +527,10 @@ namespace Laplaya.Core.Pet
             // press tail: cap stays lit briefly even
             // if the key-up is missed (focus change,
             // ceremony gate), then identity is gone
-            _pressed[id] = nowMs +
-                (long)Math.Max(50, cfg.PressMs);
+            // no artificial simultaneous cap: held
+            // until key-up (10min safety expiry for
+            // missed key-up on focus loss)
+            _pressed[id] = nowMs + 600000;
             _lastActivityMs = nowMs;
             if (Active) return null;
             if (repeat || ExclusiveAct) return null;

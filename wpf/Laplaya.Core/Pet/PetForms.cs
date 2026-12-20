@@ -500,17 +500,17 @@ namespace Laplaya.Core.Pet
                     pose.TailWrap);
                 double Lerp(double a, double b) =>
                     a + (b - a) * wrap;
-                var tipX = Lerp(0.465 +
+                var tipX = Lerp(0.58 +
                     pose.TailFlick, -0.20);
                 var tipY = Lerp(0.40 -
                     Math.Abs(pose.TailFlick) * 0.6,
                     0.43);
                 d = Math.Min(d, Capsule(nx, ny,
                     Lerp(0.24, 0.30), 0.34,
-                    Lerp(0.40, 0.16), Lerp(0.40, 0.42),
+                    Lerp(0.44, 0.16), Lerp(0.40, 0.42),
                     0.042));
                 d = Math.Min(d, Capsule(nx, ny,
-                    Lerp(0.40, 0.16), Lerp(0.40, 0.42),
+                    Lerp(0.44, 0.16), Lerp(0.40, 0.42),
                     tipX, tipY, 0.036));
                 // front legs: straight columns to
                 // paws; paw pose offsets move the
@@ -633,7 +633,10 @@ namespace Laplaya.Core.Pet
                 0.034));
             d = Math.Min(d, Capsule(nx, ny,
                 -0.52 + sway * 0.5, -0.30,
-                -0.50 + sway, -0.48, 0.028));
+                -0.60 + sway, -0.52, 0.028));
+            d = Math.Min(d, Capsule(nx, ny,
+                -0.60 + sway, -0.52,
+                -0.56 + sway * 1.2, -0.64, 0.022));
             // four legs: far pair (density-scaled
             // via thinner radius) + near pair.
             // walk offsets LF 0, RH .25, RF .5,
@@ -831,6 +834,117 @@ namespace Laplaya.Core.Pet
         }
     }
 
+
+    // transition table (oz dec 20 01:45 cst:
+    // "transition table describing transitions
+    // into/out of any animation for any other
+    // animation"). data-driven, not hand 60x60:
+    // each act declares entry/exit state classes
+    // (form, pose, locomotion) derived from its
+    // registry form/movement/kind; resolver picks
+    // blend path between any two declarations.
+    // table is generated from declarations.
+    public sealed class PetTransitionState
+    {
+        public string Form = PetForms.Any;
+        public string Pose = "rest";
+        public string Locomotion = "still";
+    }
+    public static class PetTransitions
+    {
+        public static PetTransitionState Declare(
+            PetBehavior b) => new()
+        {
+            Form = b.Form,
+            Pose = b.Kind.StartsWith("cat-")
+                ? b.Kind : b.Kind,
+            Locomotion =
+                PetArbitration.IsArriveKind(b.Kind)
+                    ? "arrive"
+                : b.Movement == PetMovement.Stay
+                    ? "still" : "travel",
+        };
+        // path steps between states, e.g.
+        // travel->arrive->sit->cat-bat
+        public static string[] Resolve(
+            PetTransitionState from,
+            PetTransitionState to)
+        {
+            var steps = new List<string>();
+            if (from.Locomotion == "travel" &&
+                to.Locomotion != "travel")
+                steps.Add("arrive");
+            if (to.Locomotion == "arrive")
+                steps.Add("sit");
+            if (from.Form != to.Form &&
+                to.Form == PetForms.Cat)
+                steps.Add("morph-cat");
+            if (from.Form != to.Form &&
+                to.Form == PetForms.Viz)
+                steps.Add("morph-viz");
+            steps.Add(to.Pose);
+            return steps.ToArray();
+        }
+        public static string Describe(
+            PetBehavior from, PetBehavior to) =>
+            string.Join(" -> ", Resolve(
+                Declare(from), Declare(to)));
+        // interrupt policy: exclusive finish-first
+        // is stack law; arrive acts interrupt
+        // locomotion; others blend/stack
+        public static string Policy(PetBehavior to) =>
+            PetActStack.IsExclusive(to)
+                ? "interrupt"
+            : PetArbitration.IsArriveKind(to.Kind)
+                ? "interrupt-locomotion" : "blend";
+    }
+
+    // act/locomotion arbitration (oz dec 20
+    // 01:45 cst: cat-bat-cursor never triggers
+    // because cat stays in locomotion). cursor/
+    // toy acts travel, then arrive: locomotion
+    // yields, gait/stand blend settle to sitting,
+    // pose performs readable. arrival = near
+    // target or act past 35% (never stuck
+    // travelling for the whole act).
+    public static class PetArbitration
+    {
+        public static bool IsArriveKind(string kind) =>
+            kind is "cat-bat" or "cat-poke" or
+                "cat-rub" or "cat-knock" or
+                "cat-curious";
+        // true = perform now, locomotion yields
+        public static bool ShouldPerform(
+            string kind, double progress,
+            double distDip, double sizeDip)
+        {
+            if (!IsArriveKind(kind)) return false;
+            return progress >= 0.35 ||
+                distDip <= Math.Max(60, sizeDip * 0.9);
+        }
+    }
+
+    // idle loaf escalation (oz dec 20 01:42 cst:
+    // left alone long enough he loafs and sits
+    // in it, loaf as sleeping). thresholds secs.
+    public static class PetIdleLoaf
+    {
+        public static string Decide(double idleSecs,
+            double loafAfterSecs, double sleepAfterSecs,
+            bool alreadyLoaf, bool alreadySleep)
+        {
+            if (idleSecs >= sleepAfterSecs &&
+                !alreadySleep) return "cat-sleep-curl";
+            if (idleSecs >= loafAfterSecs &&
+                !alreadyLoaf && !alreadySleep)
+                return "cat-loaf";
+            return "";
+        }
+        public static bool ShouldWake(
+            bool cursorNear, bool poked,
+            bool typing, bool music) =>
+            cursorNear || poked || typing || music;
+    }
 
     // horizontal extents / no wall clipping (oz
     // dec 20 01:35 cst: "some animations still cut

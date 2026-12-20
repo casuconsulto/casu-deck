@@ -38,9 +38,26 @@ namespace Laplaya.Core.Pet
             " · cooldown " +
             (Behavior.CooldownMs / 1000.0)
                 .ToString("0.#") + "s" +
+            " · dur " +
+            (PetBehaviors.DurRange(Behavior).Min /
+                1000.0).ToString("0.#") + "-" +
+            (PetBehaviors.DurRange(Behavior).Max /
+                1000.0).ToString("0.#") + "s" +
             " · weight " + Behavior.Weight +
             " · form " + Behavior.Form +
             " · move " + Behavior.Movement +
+            " · via " + string.Join(">",
+                PetTransitions.Resolve(
+                    new PetTransitionState
+                    {
+                        Form = PetForms.Cat,
+                        Pose = "travel",
+                        Locomotion = "travel",
+                    },
+                    PetTransitions.Declare(
+                        Behavior))) +
+            " · " + PetTransitions.Policy(
+                Behavior) +
             (Exclusive ? " · exclusive" : "");
         public string MultiplierLabel => Disabled
             ? "disabled (editor 0%)"

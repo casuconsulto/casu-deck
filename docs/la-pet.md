@@ -982,6 +982,33 @@ converge on.
     keyboard cloud brightness floor + config
     `[pet] keyboard_brightness` 50-200 default
     130 (oz dec 20 01:34 cst kinda dark).
+  - ranged durations (oz dec 20 01:42 cst):
+    every act samples duration from a range
+    (default 0.7-1.4x registry dur; loaf
+    12-45s, sleep-curl 20-60s, nap 15-40s);
+    preview rows show the range. keyboard form
+    stationary like viz (locomotion suspended,
+    drag moves anchor). nkro: held keys stay
+    lit until key-up (press tail from key-up;
+    no artificial simultaneous cap -- hardware
+    rollover is the only limit). tail longer
+    sitting + quad. idle escalation: loaf after
+    `[pet] loaf_after_secs` (180), sleep-curl
+    after `sleep_after_secs` (420); cursor
+    near/poke/typing/music wakes. ambient ears
+    continue subtle while loafing.
+  - transition table (oz dec 20 01:45 cst):
+    acts declare entry/exit state classes
+    (form/pose/locomotion from registry
+    form/movement/kind); resolver generates
+    blend path between any two (direct blend,
+    via arrive/sit, via morph-cat/viz) with
+    interrupt/blend policy -- generated from
+    declarations, never hand 60x60. preview
+    rows show via-path + policy. motivating
+    case cat-bat-cursor: travel -> arrive ->
+    sit -> cat-bat, locomotion interrupted so
+    the bat pose actually performs.
   - `cat-bat-cursor` (idle, 2.4s, cd 100s,
     energy/sparkle; oz dec 19 20:19 cst): runs
     up, raises one paw, double-bats at the

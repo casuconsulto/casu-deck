@@ -790,6 +790,7 @@ namespace CasuDeck.LaPet
         public void Poke(bool manual = false)
         {
             if (Exploding) return; // he is glyphs now
+            WakeFromLoaf();
             _lastInteract = DateTime.UtcNow;
             // poke while carrying may make him drop it
             // (sampled, config %); the poke itself and
@@ -1063,7 +1064,8 @@ namespace CasuDeck.LaPet
             // exclusive kinds own the body: drop first
             if (PetToyCarry.ShouldDropFor(act))
                 DropToy(act.Id);
-            var dur = act.DurMs;
+            var dur = PetBehaviors.SampleDuration(
+                act, _rng.NextDouble);
             if (act.Kind is "chase" or "comet")
                 dur = (int)(act.DurMs * 100 /
                     Math.Max(25, _settings.ChaseSpeed));
@@ -1393,9 +1395,11 @@ namespace CasuDeck.LaPet
             _gaitPhase = PetGait.AdvancePhase(
                 _gaitPhase, speedDipSec, Width,
                 dtSec);
-            var ampTarget = PetGait.AmplitudeFor(
-                speedDipSec,
-                _settings.ReducedMotion);
+            var (cmx, cmy) = CursorDips();
+            var performing = PerformHold(cmx, cmy);
+            var ampTarget = performing ? 0 :
+                PetGait.AmplitudeFor(speedDipSec,
+                    _settings.ReducedMotion);
             _gaitAmplitude += (ampTarget -
                 _gaitAmplitude) *
                 Math.Min(1, dtSec * 6);
@@ -1404,7 +1408,7 @@ namespace CasuDeck.LaPet
             // stand up to travel, sit at idle;
             // ~0.45s transition, anticipation is
             // the density blend itself
-            var standTarget =
+            var standTarget = !performing &&
                 speedDipSec > 55 &&
                 !_settings.ReducedMotion ? 1.0 : 0.0;
             var standStep = dtSec / 0.45;
@@ -1510,6 +1514,36 @@ namespace CasuDeck.LaPet
 
         private double _lastCursorX;
 
+        // act/locomotion arbitration (oz dec 20
+        // 01:45 cst): arrive kinds perform once
+        // near target or past 35%; locomotion,
+        // gait and stand blend all yield
+        private bool PerformHold(double mx, double my)
+        {
+            var nowMs = DateTimeOffset.UtcNow
+                .ToUnixTimeMilliseconds();
+            foreach (var a in _stack.Acts)
+            {
+                if (!PetArbitration.IsArriveKind(
+                        a.Behavior.Kind)) continue;
+                var tx = a.Behavior.Kind ==
+                        "cat-knock" && _toy.Visible
+                    ? _toy.X : mx;
+                var ty = a.Behavior.Kind ==
+                        "cat-knock" && _toy.Visible
+                    ? _toy.Y : my;
+                var dist = Math.Sqrt(
+                    (tx - _cx) * (tx - _cx) +
+                    (ty - _cy) * (ty - _cy));
+                if (PetArbitration.ShouldPerform(
+                        a.Behavior.Kind,
+                        a.Progress(nowMs), dist,
+                        Width))
+                    return true;
+            }
+            return false;
+        }
+
         private void MoveStep(DateTime now, double mx,
             double my, double dtFrames)
         {
@@ -1519,7 +1553,9 @@ namespace CasuDeck.LaPet
             // state/size; drag still moves anchor
             // (OnMouseMove writes _cx/_cy directly).
             if (PetVizField.Anchors(_stack.Acts
-                    .Select(a => a.Behavior.Kind)))
+                    .Select(a => a.Behavior.Kind)) ||
+                _keyboard.Envelope > 0.001 ||
+                PerformHold(mx, my))
             {
                 _vx *= 0.8; _vy *= 0.8;
                 if (!_dragging) SyncWindowPos();
@@ -1855,6 +1891,13 @@ namespace CasuDeck.LaPet
 
         // ---- slow tick: idle acts, battery
 
+        private void WakeFromLoaf()
+        {
+            _stack.Remove("cat-loaf");
+            _stack.Remove("cat-sleep-curl");
+            _lastInteract = DateTime.UtcNow;
+        }
+
         private void SlowTick()
         {
             var now = DateTime.UtcNow;
@@ -1877,6 +1920,40 @@ namespace CasuDeck.LaPet
                 _catFormUntil = now +
                     TimeSpan.FromSeconds(20 +
                         _rng.NextDouble() * 25);
+            // idle loaf escalation + wake (oz dec
+            // 20 01:42 cst)
+            {
+                var (wmx, wmy) = CursorDips();
+                var cursorNear = Math.Sqrt(
+                    (wmx - _cx) * (wmx - _cx) +
+                    (wmy - _cy) * (wmy - _cy)) <
+                    Width * 1.2;
+                var loafing = _stack.Acts.Any(a =>
+                    a.Behavior.Id is "cat-loaf" or
+                        "cat-sleep-curl");
+                if (loafing && PetIdleLoaf.ShouldWake(
+                        cursorNear, false,
+                        _keyboard.Active,
+                        AudioActive))
+                    WakeFromLoaf();
+                else if (!loafing &&
+                    _settings.IdleActs &&
+                    !_settings.ReducedMotion &&
+                    !Exploding &&
+                    !_stack.HasExclusive)
+                {
+                    var idleSecs = (now -
+                        _lastInteract).TotalSeconds;
+                    var next = PetIdleLoaf.Decide(
+                        idleSecs,
+                        _settings.LoafAfterSecs,
+                        _settings.SleepAfterSecs,
+                        false, false);
+                    if (next != "")
+                        StartAct(PetBehaviors
+                            .ById(next));
+                }
+            }
             AudioVizTick(now);
 
             if (!_settings.IdleActs ||

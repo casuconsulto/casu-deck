@@ -636,6 +636,8 @@
 ;                       ; form, not only as a behaviour
 ; ambient_ear_intensity=100 ; 0..200, tacitus inference
 ; keyboard_brightness=130 ; 50..200 glyph keyboard brightness
+; loaf_after_secs=180  ; idle -> loaf escalation
+; sleep_after_secs=420 ; idle -> sleep-curl escalation
 ; cursor_wobble=false  ; opt-in: cat bat staggers cursor,
 ;                       ; springs back exact; never drag/
 ;                       ; typing/passkey/fullscreen

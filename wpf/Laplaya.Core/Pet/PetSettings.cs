@@ -137,6 +137,10 @@ namespace Laplaya.Core.Pet
         // ambientEarIntensity.
         public bool AmbientEars = true;
         public double AmbientEarIntensity = 100;
+        // idle loaf escalation secs (oz dec 20);
+        // defaults tacitus inference
+        public double LoafAfterSecs = 180;
+        public double SleepAfterSecs = 420;
         // cursor wobble (oz dec 19 20:20 cst):
         // OPT-IN default off, input interference;
         // bat stagger + spring return exact.
@@ -231,6 +235,8 @@ namespace Laplaya.Core.Pet
             AmbientEars = AmbientEars,
             AmbientEarIntensity =
                 AmbientEarIntensity,
+            LoafAfterSecs = LoafAfterSecs,
+            SleepAfterSecs = SleepAfterSecs,
             CursorWobble = CursorWobble,
             CursorWobblePx = CursorWobblePx,
             KeyboardTransform = KeyboardTransform,
@@ -449,6 +455,8 @@ namespace Laplaya.Core.Pet
                 ["ear_twitch_cooldown_secs"] =
                     (5, 600),
                 ["ambient_ear_intensity"] = (0, 200),
+                ["loaf_after_secs"] = (30, 3600),
+                ["sleep_after_secs"] = (60, 7200),
                 ["cursor_wobble_px"] = (0, 24),
             };
 
@@ -663,6 +671,11 @@ namespace Laplaya.Core.Pet
             s.AmbientEarIntensity = Num(
                 "ambient_ear_intensity",
                 s.AmbientEarIntensity);
+            s.LoafAfterSecs = Num("loaf_after_secs",
+                s.LoafAfterSecs);
+            s.SleepAfterSecs = Num(
+                "sleep_after_secs",
+                s.SleepAfterSecs);
             s.CursorWobble = Bool("cursor_wobble",
                 s.CursorWobble);
             s.CursorWobblePx = Num(
