@@ -292,7 +292,8 @@ namespace CasuDeck.LaPet
         public PetAudioMapper Audio => _audio;
         public PetKeyboardTransform Keyboard =>
             _keyboard;
-        // indicator shows only while actually
+        // indicator (app-bar chip) shows only
+        // while actually
         // subscribed (observer live) and no
         // ceremony/fullscreen; it lives on the
         // app bar chip, not on the pet (oz dec
