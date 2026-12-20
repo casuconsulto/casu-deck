@@ -2116,6 +2116,7 @@ namespace LaplayaWpf
             UpdateSubtitle();
         }
 
+        // concise subtitle publish (oz dec 20 14:49)
         // update progress feeds toast/flash AND the app-bar
         // subtitle from the one progress callback; the
         // subtitle state holds until ClearUpdateProgress
