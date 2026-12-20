@@ -74,10 +74,10 @@ namespace Laplaya.Wpf.Tests
                     pose, 0.1, 1, h);
             // east: head mass right; west mirrored
             var eRight = Mass((x, y) => F(0, x, y),
-                (x, y) => x > 0.3 && y < 0);
+                (x, y) => x > 0.42 && y < 0);
             var wRight = Mass(
                 (x, y) => F(Math.PI, x, y),
-                (x, y) => x > 0.3 && y < 0);
+                (x, y) => x > 0.42 && y < 0);
             Assert.True(eRight > wRight * 1.5,
                 $"east head {eRight} west {wRight}");
             // south: head front center-top wide;
