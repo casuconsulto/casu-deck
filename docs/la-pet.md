@@ -1178,6 +1178,43 @@ converge on.
   `CommandRegistry.FuzzyScore`, window and palette
   sub-mode are thin surfaces over it.
 
+## behaviour registry/settings window (oz dec 20 14:52 cst)
+
+- the preview dispatch window is also the registry
+  interface: every behaviour row carries an
+  enable/disable checkbox and a ▶/▼ expand arrow;
+  expanding shows its settings in place --
+  probability (the existing `action_weights` editor
+  value, 0-300%, 100% default), cooldown extension
+  (100-500% of registry cooldown, only ever holds
+  an act back longer), duration scale (25-300% of
+  sampled range) -- plus per-behaviour reset and
+  reset-all. options probability pane remains as
+  fallback; both write the same `action_weights`.
+- double-clicking a behaviour still only triggers
+  it; checkbox/arrow/slider/button clicks never
+  trigger. fuzzy search returns behaviours AND
+  individual settings (`explode-idle.probability`,
+  or a setting label like `probability`); a bare
+  act-id query does not flood its settings.
+  enter/double-click on a setting row expands its
+  behaviour row instead of triggering.
+- persistence ini `[pet]`: `action_weights`
+  (existing), `behavior_disabled` (comma ids),
+  `behavior_params` (`id.cooldown=pct`,
+  `id.duration=pct`); only non-defaults persist,
+  unknown ids/params dropped, values clamped.
+  disabled = never sampled and non-manual start
+  refused; manual preview still works and is
+  labelled. model is module-local
+  (`PetBehaviorRegistry.cs`) so a pet window change
+  stays a module-channel publish, no snapshot bump.
+- explode-idle registry weight 0.25 stays the
+  default (oz wants to change it himself); the
+  window surfaces the current value in the row
+  meta, the probability setting help, and the
+  footer hint.
+
 ## forms + movement components (oz dec 19 16:35 cst)
 
 "aren't barrel roll and spin the same things? ...

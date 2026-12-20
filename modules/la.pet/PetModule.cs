@@ -177,8 +177,8 @@ namespace CasuDeck.LaPet
                 return;
             }
             _previewWindow = new PetPreviewWindow(
-                () => PetPreview.Entries(
-                    _pet!.Settings.ActionWeights),
+                _pet!.Settings.ActionWeights,
+                _pet.BehaviorOverrides,
                 (actId, stack) =>
                 {
                     if (!_pet!.Settings.Enabled)
@@ -186,13 +186,47 @@ namespace CasuDeck.LaPet
                     if (!_pet.IsVisible)
                         _pet.ShowPet();
                     return _pet.PreviewAct(actId, stack);
+                },
+                (weights, overrides) =>
+                {
+                    // registry window edits persist to
+                    // ini [pet] and apply live; empty
+                    // string clears the key (host ini
+                    // write shape)
+                    _ = _host!.SetIniValuesAsync(new[]
+                    {
+                        new ModuleIniWrite
+                        {
+                            Section = "pet",
+                            Key = "action_weights",
+                            Value = PetSettingsResolver
+                                .FormatActionWeights(
+                                    weights),
+                        },
+                        new ModuleIniWrite
+                        {
+                            Section = "pet",
+                            Key = "behavior_disabled",
+                            Value = overrides
+                                .FormatDisabled(),
+                        },
+                        new ModuleIniWrite
+                        {
+                            Section = "pet",
+                            Key = "behavior_params",
+                            Value = overrides
+                                .FormatParams(),
+                        },
+                    });
+                    _pet!.ApplyBehaviorConfig(
+                        weights, overrides);
                 });
             _previewHandle = _host!.RegisterWindow(
                 _previewWindow,
                 new ModuleWindowDescriptor
                 {
                     Key = "pet-preview",
-                    Title = "la.pet behaviour dispatch",
+                    Title = "la.pet behaviour registry",
                     DefaultPinned = false,
                     HideOnFullscreen = false,
                     ClickThrough = false,

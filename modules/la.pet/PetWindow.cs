@@ -72,6 +72,28 @@ namespace CasuDeck.LaPet
         private readonly DispatcherTimer _slow;
         private readonly Random _rng = new();
         private PetSettings _settings;
+        // per-behaviour registry overrides (oz dec 20
+        // 14:52): disabled set + cooldown/duration
+        // params from [pet] behavior_disabled /
+        // behavior_params; probability stays in
+        // _settings.ActionWeights (existing editor)
+        private PetBehaviorOverrides _behaviorOverrides =
+            new PetBehaviorOverrides();
+        public PetBehaviorOverrides BehaviorOverrides =>
+            _behaviorOverrides;
+        public void ApplyBehaviorConfig(
+            Dictionary<string, double> weights,
+            PetBehaviorOverrides overrides)
+        {
+            _settings.ActionWeights =
+                new Dictionary<string, double>(weights);
+            _behaviorOverrides = overrides;
+            if (EditorWeight("toy-catch") <= 0)
+                DisarmCatch();
+            if (EditorWeight("keyboard-transform") <= 0)
+                _keyboard.Reset();
+            SyncKeyboardGates();
+        }
         private BatteryParams _batt = new();
         private DateTime _lastBatteryFetch =
             DateTime.MinValue;
@@ -225,6 +247,9 @@ namespace CasuDeck.LaPet
         {
             _host = host;
             _settings = ResolveSettings(host);
+            _behaviorOverrides =
+                PetBehaviorOverrides.Parse(
+                    host.GetIniSection("pet"));
             Title = "la.pet";
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
@@ -323,6 +348,9 @@ namespace CasuDeck.LaPet
         {
             var wasEnabled = _settings.Enabled;
             _settings = settings.Clone();
+            _behaviorOverrides =
+                PetBehaviorOverrides.Parse(
+                    _host.GetIniSection("pet"));
             _stack.Cap = _settings.ActStackCap;
             _toy.Radius = EffectiveToySizePx / 2;
             // live toggles end a carry sanely: toy off
@@ -934,6 +962,18 @@ namespace CasuDeck.LaPet
         {
             var disabled = PetBehaviors
                 .DisabledBehaviors(_settings);
+            // registry window checkboxes + extended
+            // cooldowns (oz dec 20 14:52)
+            disabled.AddRange(
+                _behaviorOverrides.Disabled);
+            var nowMs = DateTimeOffset.UtcNow
+                .ToUnixTimeMilliseconds();
+            foreach (var b in PetBehaviors.All)
+                if (_lastRun.TryGetValue(b.Id,
+                        out var last) &&
+                    _behaviorOverrides.CooldownHeld(
+                        b, last, nowMs))
+                    disabled.Add(b.Id);
             disabled.Add("scroll-follow");
             if (_settings.ReducedMotion)
             {
@@ -1028,9 +1068,11 @@ namespace CasuDeck.LaPet
             if (act == null) return;
             // editor zero disables everywhere except
             // explicit manual trigger (web startAct)
-            if (!manual && _settings.ActionWeights
-                    .TryGetValue(act.Id, out var w) &&
-                w == 0) return;
+            if (!manual && (!_behaviorOverrides
+                    .IsEnabled(act.Id) ||
+                (_settings.ActionWeights.TryGetValue(
+                    act.Id, out var w) && w == 0)))
+                return;
             if (act.Kind == "explode")
             {
                 if (_settings.ReducedMotion ||
@@ -1092,8 +1134,10 @@ namespace CasuDeck.LaPet
             // exclusive kinds own the body: drop first
             if (PetToyCarry.ShouldDropFor(act))
                 DropToy(act.Id);
-            var dur = PetBehaviors.SampleDuration(
-                act, _rng.NextDouble);
+            var dur = (int)(PetBehaviors
+                .SampleDuration(act, _rng.NextDouble) *
+                _behaviorOverrides.DurationScale(
+                    act.Id));
             if (act.Kind is "chase" or "comet")
                 dur = (int)(act.DurMs * 100 /
                     Math.Max(25, _settings.ChaseSpeed));
@@ -1193,7 +1237,9 @@ namespace CasuDeck.LaPet
                 destX, destY, view, glyphs,
                 _rng.NextDouble);
             _explodeElapsed = 0;
-            _explodeDurSec = act.DurMs / 1000.0;
+            _explodeDurSec = act.DurMs / 1000.0 *
+                _behaviorOverrides.DurationScale(
+                    act.Id);
             _explodeFinalPainted = false;
             // idle explode from home: reassemble
             // elsewhere, hover, then float back (web);
@@ -2517,7 +2563,8 @@ namespace CasuDeck.LaPet
         }
 
         private double EditorWeight(string id) =>
-            _settings.ActionWeights.TryGetValue(id,
+            !_behaviorOverrides.IsEnabled(id) ? 0
+            : _settings.ActionWeights.TryGetValue(id,
                 out var w) ? w : 100;
 
         private void DisarmCatch()
