@@ -325,6 +325,9 @@ namespace Laplaya.Wpf.Tests
                                 ScanCode = scan,
                                 Down = true,
                             });
+                    // coalesced: frame drain feeds
+                    // the burst (dec 20 pause fix)
+                    win.DrainKeycaps();
                     Assert.True(win.Keyboard.Active);
 
                     // ceremony: form ends, badge dies

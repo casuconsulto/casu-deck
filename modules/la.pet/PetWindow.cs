@@ -478,7 +478,7 @@ namespace CasuDeck.LaPet
                 ev.Down);
         }
 
-        private void DrainKeycaps()
+        internal void DrainKeycaps()
         {
             if (_keycaps.Pending == 0) return;
             SyncKeyboardGates();
