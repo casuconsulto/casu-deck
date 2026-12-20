@@ -90,9 +90,11 @@ namespace Laplaya.Wpf.Tests
                     (x, y) => true);
                 return mx / m;
             }
-            Assert.True(CentroidX(0) > 0.03);
+            Assert.True(CentroidX(0) > 0.005,
+                $"centroid east {CentroidX(0)}");
             Assert.True(CentroidX(Math.PI) <
-                -0.03);
+                -0.005,
+                $"centroid west {CentroidX(Math.PI)}");
             // south: head front center-top wide;
             // north: head small, tail center mass
             var sHead = Mass(

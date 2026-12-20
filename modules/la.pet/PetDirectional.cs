@@ -318,3 +318,4 @@ namespace CasuDeck.LaPet
 
 // channel publish carries directional gaits
 // fixture centroid
+// centroid threshold
