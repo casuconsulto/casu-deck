@@ -492,18 +492,29 @@ namespace CasuDeck.LaPet
             // eyes ride the avatar head (centre
             // -0.235): cloud -0.04 -> cat -0.25
             var stand = Pet.StandBlend;
+            // directional eyes (oz dec 20 13:48):
+            // anchors blend by heading like the
+            // field; north = back of head, eye
+            // holes fade out instead of floating
+            var dirEyes = PetDirectional.Eyes(
+                Pet.Heading);
             var eyeCx = formBlend * (
                 (catPose.HeadX * Pet.Facing + 0.005) *
                     (1 - stand) +
-                0.44 * Pet.Facing * stand);
+                dirEyes.Cx * stand);
             var eyeCy = formBlend * (
                 (-0.21 + catPose.HeadY) *
                     (1 - stand) +
-                (-0.17 + catPose.HeadY) * stand);
-            var eyeL = (-0.085 * (1 - stand) +
+                (dirEyes.Cy + 0.04 +
+                    catPose.HeadY) * stand);
+            var eyeSep = 0.085 * (1 - stand) +
+                dirEyes.Sep * stand;
+            var eyesVisible = stand < 0.5 ||
+                dirEyes.Visible > 0.35;
+            var eyeL = (-eyeSep +
                 gazeX * 0.03 + eyeCx,
                 -0.04 + gazeY * 0.03 + eyeCy);
-            var eyeR = (0.075 * (1 - stand) +
+            var eyeR = (eyeSep * 0.88 +
                 gazeX * 0.03 + eyeCx,
                 -0.04 + gazeY * 0.03 + eyeCy);
             // last shape/glyph act in the stack wins
@@ -564,10 +575,12 @@ namespace CasuDeck.LaPet
                         // (oz dec 19 20:19): stand
                         // blend sitting<->walking
                         var quad = Pet.StandBlend > 0
-                            ? PetForms.QuadDensity(
-                                nx * Pet.Facing, ny,
+                            ? PetDirectional
+                                .QuadDensity(
+                                nx, ny,
                                 catPose, Pet.GaitPhase,
-                                Pet.GaitAmplitude)
+                                Pet.GaitAmplitude,
+                                Pet.Heading)
                             : sitting;
                         var cat = sitting *
                             (1 - Pet.StandBlend) +
@@ -618,8 +631,9 @@ namespace CasuDeck.LaPet
                                 _audioChurn) : 0);
                     if (!vizSolid &&
                         hash > density * 1.15) continue;
-                    // eye holes
-                    if (!blink &&
+                    // eye holes (hidden heading
+                    // north: back of head)
+                    if (!blink && eyesVisible &&
                         (Near(nx, ny, eyeL) ||
                          Near(nx, ny, eyeR)))
                         continue;

@@ -1071,6 +1071,35 @@ converge on.
   arch pose fields per act today; a named
   mood-state layer is next slice.
 
+## directional locomotion (oz dec 20 13:48)
+
+- walking animation per cardinal direction,
+  rotating between them as smoothly as
+  possible: heading is a continuous angle
+  tracking velocity (turn-rate limited
+  shortest arc, 3.5 rad/s inference), quad
+  density = cos^2/sin^2 weighted blend of
+  four cardinal gait fields, diagonals even
+  blends, no snap flips. gait phase is
+  distance-driven and untouched by heading:
+  legs keep their cycle through a turn.
+- east/west: profile quad (mirrored). south
+  (toward viewer): head big/front, ears up,
+  front legs step toward viewer alternating
+  (paw drops+grows on beat), hind paws peek
+  at sides, tail curls out one side. north
+  (away): rump toward viewer, back tapers to
+  small far head, tail up center swaying,
+  hind legs step, front paws peek past
+  shoulders. leg beat offsets match profile
+  walk so blends agree.
+- eye anchors blend by heading the same way;
+  north = back of head, eye holes fade out.
+  idle keeps last heading; sitting faces it
+  (facing mirror + gaze). module-local math
+  (`PetDirectional`) so pet-only publishes
+  stay on the module channel, no snapshot.
+
 ## behaviour preview dispatch (oz dec 19 16:19/16:21)
 
 - dispatch window (`pet.preview.window`, right-click

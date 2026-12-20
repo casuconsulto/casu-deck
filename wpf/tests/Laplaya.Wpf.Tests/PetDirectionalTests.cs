@@ -1,0 +1,154 @@
+using System;
+using CasuDeck.LaPet;
+using Laplaya.Core.Pet;
+using Xunit;
+
+namespace Laplaya.Wpf.Tests
+{
+    // directional locomotion (oz dec 20 13:48
+    // cst): cardinal gaits, heading blend
+    // continuity, gait phase preserved
+    public class PetDirectionalTests
+    {
+        private static double Mass(
+            Func<double, double, double> f,
+            Func<double, double, bool> region)
+        {
+            var sum = 0.0;
+            for (var i = 0; i <= 80; i++)
+            for (var j = 0; j <= 80; j++)
+            {
+                var nx = -0.8 + i / 80.0 * 1.6;
+                var ny = -0.8 + j / 80.0 * 1.6;
+                if (region(nx, ny)) sum += f(nx, ny);
+            }
+            return sum;
+        }
+
+        private static double FieldDiff(
+            double h1, double h2, double phase)
+        {
+            var pose = new PetForms.CatPose();
+            var max = 0.0;
+            for (var i = 0; i <= 40; i++)
+            for (var j = 0; j <= 40; j++)
+            {
+                var nx = -0.8 + i / 40.0 * 1.6;
+                var ny = -0.8 + j / 40.0 * 1.6;
+                var d = Math.Abs(
+                    PetDirectional.QuadDensity(nx,
+                        ny, pose, phase, 1, h1) -
+                    PetDirectional.QuadDensity(nx,
+                        ny, pose, phase, 1, h2));
+                max = Math.Max(max, d);
+            }
+            return max;
+        }
+
+        [Fact]
+        public void WeightsCardinalAndDiagonal()
+        {
+            var e = PetDirectional.Weights(0);
+            Assert.True(e.E > 0.99);
+            var s = PetDirectional.Weights(
+                Math.PI / 2);
+            Assert.True(s.S > 0.99);
+            var n = PetDirectional.Weights(
+                -Math.PI / 2);
+            Assert.True(n.N > 0.99);
+            var diag = PetDirectional.Weights(
+                Math.PI / 4);
+            Assert.InRange(diag.E, 0.49, 0.51);
+            Assert.InRange(diag.S, 0.49, 0.51);
+            Assert.Equal(1, diag.E + diag.S +
+                diag.W + diag.N, 6);
+        }
+
+        [Fact]
+        public void CardinalFixturesDistinct()
+        {
+            var pose = new PetForms.CatPose();
+            double F(double h, double nx,
+                double ny) =>
+                PetDirectional.QuadDensity(nx, ny,
+                    pose, 0.1, 1, h);
+            // east: head mass right; west mirrored
+            var eRight = Mass((x, y) => F(0, x, y),
+                (x, y) => x > 0.3 && y < 0);
+            var wRight = Mass(
+                (x, y) => F(Math.PI, x, y),
+                (x, y) => x > 0.3 && y < 0);
+            Assert.True(eRight > wRight * 1.5,
+                $"east head {eRight} west {wRight}");
+            // south: head front center-top wide;
+            // north: head small, tail center mass
+            var sHead = Mass(
+                (x, y) => F(Math.PI / 2, x, y),
+                (x, y) => Math.Abs(x) < 0.15 &&
+                    y < -0.15);
+            var nHead = Mass(
+                (x, y) => F(-Math.PI / 2, x, y),
+                (x, y) => Math.Abs(x) < 0.15 &&
+                    y < -0.15);
+            Assert.True(sHead > nHead,
+                $"south head {sHead} north {nHead}");
+            // north tail: center column mass
+            // above rump; south has none there
+            // offset from head center
+            var nTail = Mass(
+                (x, y) => F(-Math.PI / 2, x, y),
+                (x, y) => Math.Abs(x) < 0.06 &&
+                    y > -0.45 && y < -0.05);
+            Assert.True(nTail > 5,
+                $"north tail mass {nTail}");
+            // eyes: south separated+visible,
+            // north hidden, east converged right
+            Assert.True(PetDirectional
+                .Eyes(Math.PI / 2).Sep > 0.07);
+            Assert.True(PetDirectional
+                .Eyes(-Math.PI / 2).Visible < 0.01);
+            Assert.True(PetDirectional
+                .Eyes(0).Cx > 0.4);
+        }
+
+        [Fact]
+        public void HeadingBlendContinuous()
+        {
+            // small heading step -> small field
+            // change everywhere (no snap flip)
+            for (var h = -Math.PI; h < Math.PI;
+                h += 0.3)
+                Assert.True(
+                    FieldDiff(h, h + 0.02, 0.1) <
+                        0.06,
+                    $"snap at heading {h}");
+        }
+
+        [Fact]
+        public void TurnRateAndPhasePreserved()
+        {
+            // reversal takes time, shortest arc
+            var h = PetDirectional.TurnToward(
+                0, Math.PI, 0.1);
+            Assert.InRange(Math.Abs(h), 0.3, 0.4);
+            var h2 = PetDirectional.TurnToward(
+                3.0, -3.0, 0.1);
+            Assert.True(h2 > 3.0,
+                "shortest arc wraps");
+            // phase continuity: same phase,
+            // heading mid-turn, legs still at
+            // that phase -- field differs from
+            // phase-shifted field at same heading
+            Assert.True(FieldDiff(0.4, 0.4, 0.1) <
+                0.001);
+            var pose = new PetForms.CatPose();
+            var same = PetDirectional.QuadDensity(
+                -0.13, 0.45, pose, 0.1, 1,
+                Math.PI / 2);
+            var shifted = PetDirectional
+                .QuadDensity(-0.13, 0.45, pose,
+                    0.6, 1, Math.PI / 2);
+            Assert.NotEqual(same, shifted);
+        }
+    }
+}

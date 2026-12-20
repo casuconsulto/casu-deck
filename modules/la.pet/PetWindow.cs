@@ -193,10 +193,16 @@ namespace CasuDeck.LaPet
         private double _gaitPhase;
         private double _gaitAmplitude;
         private double _facing = 1;
+        // directional locomotion (oz dec 20
+        // 13:48 cst): continuous heading, quad
+        // field blends cardinal gaits; idle
+        // keeps last heading, sitting faces it
+        private double _heading;
         public double GaitPhase => _gaitPhase;
         public double GaitAmplitude =>
             _gaitAmplitude;
         public double Facing => _facing;
+        public double Heading => _heading;
         // quadruped stand blend (oz dec 19 20:19):
         // travel = standing/walking, idle = sit
         private double _standBlend;
@@ -1405,6 +1411,15 @@ namespace CasuDeck.LaPet
                 Math.Min(1, dtSec * 6);
             if (_vx * 60 > 40) _facing = 1;
             else if (_vx * 60 < -40) _facing = -1;
+            // heading tracks velocity direction,
+            // turn-rate limited shortest arc;
+            // gait phase untouched (legs keep
+            // cycle through the turn). idle:
+            // heading holds, sitting faces it
+            if (speedDipSec > 40)
+                _heading = PetDirectional
+                    .TurnToward(_heading,
+                        Math.Atan2(_vy, _vx), dtSec);
             // stand up to travel, sit at idle;
             // ~0.45s transition, anticipation is
             // the density blend itself
