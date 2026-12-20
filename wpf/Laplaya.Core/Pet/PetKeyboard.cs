@@ -432,6 +432,11 @@ namespace Laplaya.Core.Pet
         // render state only; see privacy note above.
         private readonly Dictionary<(int, bool), long>
             _pressed = new();
+        // physically held caps (nkro): repeat
+        // detection is held-set membership, lit
+        // expiry is separate (tail from key-up)
+        private readonly HashSet<(int, bool)>
+            _held = new();
         // burst timing only: key-down timestamps,
         // bounded, no identity.
         private readonly List<long> _burstTimes = new();
@@ -501,7 +506,7 @@ namespace Laplaya.Core.Pet
                 if (Active)
                     return End(nowMs, cfg,
                         "keyboard transform off (gate)");
-                _pressed.Clear();
+                _pressed.Clear(); _held.Clear();
                 _burstTimes.Clear();
                 return null;
             }
@@ -513,6 +518,7 @@ namespace Laplaya.Core.Pet
                 // tail starts at key-up, not key-down
                 // (autorepeat only repeats last key,
                 // so tail-from-down expired chords)
+                _held.Remove(id);
                 if (_pressed.ContainsKey(id))
                     _pressed[id] = nowMs +
                         (long)Math.Max(50,
@@ -522,8 +528,8 @@ namespace Laplaya.Core.Pet
             // repeat = same cap still within its press
             // tail; an expired entry is a fresh press
             // (no tick may have run to prune it)
-            var repeat = _pressed.TryGetValue(id,
-                out var expiry) && expiry > nowMs;
+            var repeat = _held.Contains(id);
+            _held.Add(id);
             // press tail: cap stays lit briefly even
             // if the key-up is missed (focus change,
             // ceremony gate), then identity is gone
@@ -621,7 +627,7 @@ namespace Laplaya.Core.Pet
                     if (Envelope <= 0)
                     {
                         Phase = PetKeyboardPhase.Cat;
-                        _pressed.Clear();
+                        _pressed.Clear(); _held.Clear();
                     }
                     break;
                 }
@@ -635,7 +641,7 @@ namespace Laplaya.Core.Pet
             // identity dropped at end, not at morph
             // completion: the morph-out frame shows
             // an unlit board, never the last keys
-            _pressed.Clear();
+            _pressed.Clear(); _held.Clear();
             _burstTimes.Clear();
             _previewUntilMs = 0;
             _cooldownUntilMs = nowMs +
@@ -687,7 +693,7 @@ namespace Laplaya.Core.Pet
         {
             Phase = PetKeyboardPhase.Cat;
             Envelope = 0;
-            _pressed.Clear();
+            _pressed.Clear(); _held.Clear();
             _burstTimes.Clear();
             _previewUntilMs = 0;
         }
