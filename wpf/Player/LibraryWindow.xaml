@@ -5,7 +5,7 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" MinWidth="760" MinHeight="560" Topmost="False" ShowInTaskbar="False"
         WindowStartupLocation="CenterScreen">
-    <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
+    <Border Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}"
             BorderThickness="1" CornerRadius="12" Padding="16">
         <Grid>
             <Grid.RowDefinitions>
@@ -78,7 +78,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{Binding Artist}" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding CountText}" TextTrimming="CharacterEllipsis"
-                                           Foreground="{StaticResource Muted}" />
+                                           Foreground="{DynamicResource Muted}" />
                             </StackPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
@@ -113,7 +113,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding AlbumText}" TextTrimming="CharacterEllipsis"
-                                           Foreground="{StaticResource Muted}" />
+                                           Foreground="{DynamicResource Muted}" />
                             </StackPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
@@ -147,7 +147,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding CountText}" TextTrimming="CharacterEllipsis"
-                                           Foreground="{StaticResource Muted}" />
+                                           Foreground="{DynamicResource Muted}" />
                             </StackPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>

@@ -6,7 +6,7 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanResizeWithGrip" Topmost="False" ShowInTaskbar="False"
         WindowStartupLocation="CenterScreen">
-    <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
+    <Border Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}"
             BorderThickness="1" CornerRadius="12" Padding="16">
         <Grid>
             <Grid.RowDefinitions>
@@ -69,7 +69,7 @@
                             <DataTrigger Binding="{Binding IsBootMarker}"
                                          Value="True">
                                 <Setter Property="Background"
-                                        Value="{StaticResource Panel2}" />
+                                        Value="{DynamicResource Panel2}" />
                                 <Setter Property="FontWeight" Value="Bold" />
                             </DataTrigger>
                         </Style.Triggers>
@@ -86,17 +86,17 @@
                                         <DataTrigger Binding="{Binding Level}"
                                                      Value="boot">
                                             <Setter Property="Foreground"
-                                                    Value="{StaticResource Accent}" />
+                                                    Value="{DynamicResource Accent}" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding Level}"
                                                      Value="error">
                                             <Setter Property="Foreground"
-                                                    Value="{StaticResource Pink}" />
+                                                    Value="{DynamicResource Pink}" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding Level}"
                                                      Value="warn">
                                             <Setter Property="Foreground"
-                                                    Value="{StaticResource Muted}" />
+                                                    Value="{DynamicResource Muted}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>

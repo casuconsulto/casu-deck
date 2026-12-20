@@ -5,7 +5,7 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" MinWidth="620" MinHeight="520" Topmost="True" ShowInTaskbar="False"
         WindowStartupLocation="CenterScreen">
-    <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
+    <Border Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}"
             BorderThickness="1" CornerRadius="12" Padding="16">
         <Grid>
             <Grid.RowDefinitions>

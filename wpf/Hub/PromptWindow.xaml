@@ -13,7 +13,7 @@
          (status / reply / provenance, docs/prompt-harness.md)
          are hub-owned: dynamic dispatch state is not
          manifest data. -->
-    <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
+    <Border Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}"
             BorderThickness="1" CornerRadius="12" Padding="16">
         <Grid>
             <Grid.RowDefinitions>
@@ -22,7 +22,7 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Border Grid.Row="0" x:Name="ErrorBanner" Visibility="Collapsed"
-                    BorderBrush="{StaticResource Pink}" BorderThickness="1"
+                    BorderBrush="{DynamicResource Pink}" BorderThickness="1"
                     CornerRadius="6" Padding="8" Margin="0,0,0,10">
                 <TextBlock x:Name="ErrorText" TextWrapping="Wrap"
                            Style="{StaticResource BaseText}" />

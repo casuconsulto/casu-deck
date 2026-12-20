@@ -6,7 +6,7 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanResizeWithGrip" Topmost="False" ShowInTaskbar="False"
         WindowStartupLocation="CenterScreen">
-    <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
+    <Border Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}"
             BorderThickness="1" CornerRadius="12" Padding="16">
         <Grid>
             <Grid.RowDefinitions>
@@ -41,7 +41,7 @@
                             <TextBlock Text="{Binding Display}"
                                        FontFamily="{DynamicResource FontMono}"
                                        FontSize="11.5"
-                                       Foreground="{StaticResource Accent}" />
+                                       Foreground="{DynamicResource Accent}" />
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>

@@ -5,7 +5,7 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" MinWidth="600" MinHeight="700" Topmost="False" ShowInTaskbar="False"
         WindowStartupLocation="CenterScreen">
-    <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
+    <Border Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}"
             BorderThickness="1" CornerRadius="12" Padding="18">
         <Grid>
             <Grid.RowDefinitions>
@@ -162,10 +162,10 @@
                                   SelectionChanged="FontCombo_SelectionChanged" />
                     </WrapPanel>
                     <TextBlock x:Name="FontPreviewBody" Margin="0,10,0,0"
-                               FontFamily="{DynamicResource FontMono}" FontSize="13" Foreground="{StaticResource Ink}" TextWrapping="Wrap"
+                               FontFamily="{DynamicResource FontMono}" FontSize="13" Foreground="{DynamicResource Ink}" TextWrapping="Wrap"
                                Text="shuretechmono body 0123 ilMW █▀▄ ❯ the quick brown fox" />
                     <TextBlock x:Name="FontPreviewEmphasis" Margin="0,2,0,0"
-                               FontFamily="{DynamicResource FontEmphasis}" FontSize="13" Foreground="{StaticResource Ink}" TextWrapping="Wrap"
+                               FontFamily="{DynamicResource FontEmphasis}" FontSize="13" Foreground="{DynamicResource Ink}" TextWrapping="Wrap"
                                Text="bigblueterm emphasis 0123 ilMW █▀▄ nick: heading" />
                     <WrapPanel Margin="0,8,0,0">
                         <Button Content="reset font defaults"
@@ -292,7 +292,7 @@
                             <HierarchicalDataTemplate
                                 ItemsSource="{Binding Children}">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border BorderBrush="{StaticResource Line}"
+                                    <Border BorderBrush="{DynamicResource Line}"
                                             BorderThickness="1" CornerRadius="3"
                                             Padding="3,0" Margin="0,1,6,1"
                                             MinWidth="24">
@@ -301,7 +301,7 @@
                                                    HorizontalAlignment="Center" />
                                     </Border>
                                     <TextBlock Text="{Binding KeyText}"
-                                               Foreground="{StaticResource Ink}"
+                                               Foreground="{DynamicResource Ink}"
                                                FontFamily="{DynamicResource FontMono}"
                                                TextWrapping="Wrap"
                                                VerticalAlignment="Center" />
@@ -318,7 +318,7 @@
                                 <Setter Property="IsExpanded"
                                         Value="{Binding StartExpanded, Mode=TwoWay}" />
                                 <Setter Property="Foreground"
-                                        Value="{StaticResource Ink}" />
+                                        Value="{DynamicResource Ink}" />
                             </Style>
                         </TreeView.ItemContainerStyle>
                     </TreeView>

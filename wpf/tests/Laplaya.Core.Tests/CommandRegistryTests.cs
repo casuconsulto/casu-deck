@@ -44,6 +44,7 @@ namespace Laplaya.Core.Tests
                 "pet-preview", "pet-preview-window",
                 "module-list", "module-reload", "module-rollback",
                 "cast-volume-down", "cast-mute", "cast-power",
+                "theme-picker",
             };
 
         [Fact]
@@ -59,7 +60,9 @@ namespace Laplaya.Core.Tests
         public void EveryRegisteredActionIsDispatchable()
         {
             foreach (var c in CommandRegistry.Default().Commands)
-                Assert.Contains(c.Action, Dispatchable);
+                Assert.True(Dispatchable.Contains(c.Action) ||
+                    c.Action.StartsWith("theme-set:"),
+                    c.Action);
         }
 
         [Fact]
@@ -128,7 +131,10 @@ namespace Laplaya.Core.Tests
             }
             // group order = best match first, relevance
             // inside group, scores untouched
-            var grouped = registry.Search("pet");
+            var grouped = CommandRegistry
+                .DefaultWithModules(
+                    Laplaya.Core.Pet.PetCommands.All)
+                .Search("pet");
             // best match leads its group first
             // ("module reload (la.pet)" ties pet titles
             // on substring tier, either may lead)
@@ -164,8 +170,9 @@ namespace Laplaya.Core.Tests
             var registry = CommandRegistry.Default();
             var top = registry.Search("theme")
                 .Take(3).Select(e => e.Command.Id).ToList();
-            Assert.Contains("hub.options", top);
-            Assert.Contains("hub.fonts", top);
+            // theme commands exist now (dec 20 build):
+            // they legitimately top the list
+            Assert.Contains("hub.theme", top);
             Assert.DoesNotContain("hub.veto-top", top);
             Assert.DoesNotContain("hub.approve-top", top);
             // exact/substring title beats description

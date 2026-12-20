@@ -11,7 +11,7 @@
          what silence does; y/n/u keybinds act only on the
          selected entry while it is visible in this viewport
          (or on a visible card), never a hidden queue head. -->
-    <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
+    <Border Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}"
             BorderThickness="1" CornerRadius="12" Padding="16">
         <Grid>
             <Grid.RowDefinitions>

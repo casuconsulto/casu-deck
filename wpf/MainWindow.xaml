@@ -5,8 +5,8 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" Topmost="False" ShowInTaskbar="False"
         WindowStartupLocation="Manual">
-    <Border x:Name="RootBorder" Background="{StaticResource Bg}"
-            BorderBrush="{StaticResource Line}" BorderThickness="1"
+    <Border x:Name="RootBorder" Background="{DynamicResource Bg}"
+            BorderBrush="{DynamicResource Line}" BorderThickness="1"
             CornerRadius="12" MouseLeftButtonDown="RootBorder_MouseLeftButtonDown">
         <Border.ContextMenu>
             <ContextMenu>
@@ -54,7 +54,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- halftone grip strip: alt-drag from here (or the title) -->
-            <Border x:Name="Grip" Grid.Column="0" Background="{StaticResource HalftoneAccentBrush}"
+            <Border x:Name="Grip" Grid.Column="0" Background="{DynamicResource HalftoneAccentBrush}"
                     CornerRadius="12,0,0,12" ToolTip="alt-drag to move (snaps to anchor)" />
 
             <!-- transport (oz dec 18 13:29 cst): prev/play/next
@@ -101,7 +101,7 @@
                 <StackPanel x:Name="TitleRow" Grid.Row="0" Orientation="Horizontal">
                     <Ellipse x:Name="StatusDot" Width="8" Height="8"
                              VerticalAlignment="Center" Margin="0,0,7,0"
-                             Fill="{StaticResource Muted}"
+                             Fill="{DynamicResource Muted}"
                              ToolTip="daemon status" />
                     <TextBlock x:Name="TitleText" Text="la.playa" FontSize="13"
                                FontWeight="Bold" Style="{StaticResource BaseText}"
@@ -116,7 +116,7 @@
                         MouseLeftButtonDown="ProgressTrack_MouseLeftButtonDown">
                     <Grid VerticalAlignment="Center">
                         <Border Height="4" CornerRadius="2"
-                                Background="{StaticResource Line}" />
+                                Background="{DynamicResource Line}" />
                         <Border x:Name="ProgressFill" Height="4" CornerRadius="2"
                                 HorizontalAlignment="Left" Width="0"
                                 Background="{DynamicResource Accent}" />
@@ -173,7 +173,7 @@
              the library viewer). panel expands from the bar /
              strip inward, animated in MainWindow.Queue.cs. -->
         <Border x:Name="QueuePanel" Visibility="Collapsed" Opacity="0"
-                BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0"
+                BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0"
                 Padding="14,10,14,12">
             <Grid>
                 <Grid.RowDefinitions>
@@ -278,11 +278,11 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="{Binding Marker}"
                                            VerticalAlignment="Center"
-                                           Foreground="{StaticResource Accent}" />
+                                           Foreground="{DynamicResource Accent}" />
                                 <TextBlock Grid.Column="1" Text="{Binding Number}"
                                            VerticalAlignment="Center"
                                            TextAlignment="Right" Padding="0,0,12,0"
-                                           Foreground="{StaticResource Muted}" />
+                                           Foreground="{DynamicResource Muted}" />
                                 <StackPanel Grid.Column="2"
                                             VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Title}"
@@ -291,7 +291,7 @@
                                     <TextBlock Text="{Binding ArtistText}"
                                                FontSize="11"
                                                TextTrimming="CharacterEllipsis"
-                                               Foreground="{StaticResource Muted}" />
+                                               Foreground="{DynamicResource Muted}" />
                                 </StackPanel>
                             </Grid>
                         </DataTemplate>

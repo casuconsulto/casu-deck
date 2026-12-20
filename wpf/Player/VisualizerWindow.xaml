@@ -7,8 +7,8 @@
         ResizeMode="CanResizeWithGrip" Topmost="False" ShowInTaskbar="False"
         MinWidth="880" MinHeight="440"
         WindowStartupLocation="CenterScreen">
-    <Border x:Name="RootBorder" Background="{StaticResource Bg}"
-            BorderBrush="{StaticResource Line}"
+    <Border x:Name="RootBorder" Background="{DynamicResource Bg}"
+            BorderBrush="{DynamicResource Line}"
             BorderThickness="1" CornerRadius="12" Padding="14">
         <Grid>
             <Grid.RowDefinitions>
@@ -54,8 +54,8 @@
             </Grid>
 
             <Border Grid.Row="1" Margin="0,12,0,8"
-                    BorderBrush="{StaticResource Line}" BorderThickness="1"
-                    CornerRadius="8" Background="{StaticResource Panel}"
+                    BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                    CornerRadius="8" Background="{DynamicResource Panel}"
                     ClipToBounds="True">
                 <Grid>
                     <ContentControl x:Name="SurfaceHost" />

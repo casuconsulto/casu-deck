@@ -15,7 +15,7 @@
                      instead of stock black on near-black
                      (oz dec 17 14:00 cst) -->
                 <Setter Property="Foreground"
-                        Value="{StaticResource Ink}" />
+                        Value="{DynamicResource Ink}" />
                 <Setter Property="FontFamily"
                         Value="{DynamicResource FontMono}" />
                 <Setter Property="Icon"
