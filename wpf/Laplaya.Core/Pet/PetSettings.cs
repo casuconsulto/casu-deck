@@ -125,6 +125,11 @@ namespace Laplaya.Core.Pet
         // formLingerSecs.
         public string FormPreference = "cat";
         public double FormLingerSecs = 25;
+        // idle ear twitch frequency (oz dec 19
+        // 20:17 cst): min secs between twitches;
+        // editor weight still scales sampling.
+        // default tacitus inference.
+        public double EarTwitchCooldownSecs = 45;
         // keyboard transform (oz dec 19 14:01 cst
         // idea, built 16:18 cst): occasionally while
         // typing he becomes a glyph keyboard, pressed
@@ -206,6 +211,8 @@ namespace Laplaya.Core.Pet
             AudioIntensity = AudioIntensity,
             FormPreference = FormPreference,
             FormLingerSecs = FormLingerSecs,
+            EarTwitchCooldownSecs =
+                EarTwitchCooldownSecs,
             KeyboardTransform = KeyboardTransform,
             KeyboardLayout = KeyboardLayout,
             KeyboardProbability = KeyboardProbability,
@@ -417,6 +424,8 @@ namespace Laplaya.Core.Pet
                 ["act_stack_cap"] = (1, 10),
                 ["audio_intensity"] = (0, 200),
                 ["form_linger_secs"] = (0, 600),
+                ["ear_twitch_cooldown_secs"] =
+                    (5, 600),
             };
 
         public static string NormalizeChaseMode(
@@ -622,6 +631,9 @@ namespace Laplaya.Core.Pet
                     "', using cat");
             s.FormLingerSecs = Num("form_linger_secs",
                 s.FormLingerSecs);
+            s.EarTwitchCooldownSecs = Num(
+                "ear_twitch_cooldown_secs",
+                s.EarTwitchCooldownSecs);
             // keyboard transform: opt-in default off;
             // unknown layout falls back to generic
             // qwerty with a warning, never a crash

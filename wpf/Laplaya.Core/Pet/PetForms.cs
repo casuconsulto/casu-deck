@@ -64,6 +64,14 @@ namespace Laplaya.Core.Pet
             public double HeadX;
             public double HeadY;
             public double EarScale = 1;
+            // per-ear idle movement (oz dec 19
+            // 20:17 cst): tilt = tip lean in field
+            // units, scale multiplies EarScale;
+            // independent so one ear can swivel
+            // while the other stays put
+            public double EarLTilt, EarRTilt;
+            public double EarLScale = 1;
+            public double EarRScale = 1;
             public double PawLDx, PawLDy, PawLScale = 1;
             public double PawRDx, PawRDy, PawRScale = 1;
             public double TailFlick;
@@ -74,7 +82,14 @@ namespace Laplaya.Core.Pet
         }
 
         public static CatPose PoseFor(string kind,
-            double p)
+            double p) => PoseFor(kind, p, 0);
+
+        // variant picks the primary ear for
+        // cat-ear (0 left, 1 right) so repeated
+        // twitches are not always the same ear;
+        // canvas derives it from act start time
+        public static CatPose PoseFor(string kind,
+            double p, int variant)
         {
             var pose = new CatPose();
             // eased envelope (oz dec 19 20:01 cst
@@ -190,6 +205,49 @@ namespace Laplaya.Core.Pet
                     pose.Arch = 0.5 * env;
                     break;
                 }
+                case "cat-ear":
+                {
+                    // idle ear movement (oz dec 19
+                    // 20:17 cst: "ears having general
+                    // movement would be cool, just
+                    // idle movement every now and
+                    // then, like how a cat might"):
+                    // primary ear swivels out, holds,
+                    // flicks back with a small second
+                    // twitch; other ear answers late
+                    // and smaller. asymmetric, bounded,
+                    // settles to rest at both ends
+                    var swivel = Math.Sin(Math.PI *
+                        PetMath.Clamp01(p * 1.15)) +
+                        0.35 * Math.Sin(Math.PI * 2 *
+                            PetMath.Clamp01(
+                                (p - 0.55) / 0.45));
+                    var answer = 0.3 * Math.Sin(
+                        Math.PI * PetMath.Clamp01(
+                            (p - 0.35) / 0.65));
+                    var primary = 0.055 * swivel * env;
+                    var secondary = -0.055 * answer *
+                        env;
+                    if (variant % 2 == 0)
+                    {
+                        pose.EarLTilt = -primary;
+                        pose.EarRTilt = -secondary;
+                        pose.EarLScale = 1 - 0.18 *
+                            Math.Abs(swivel) * env;
+                        pose.EarRScale = 1 - 0.06 *
+                            Math.Abs(answer) * env;
+                    }
+                    else
+                    {
+                        pose.EarRTilt = primary;
+                        pose.EarLTilt = secondary;
+                        pose.EarRScale = 1 - 0.18 *
+                            Math.Abs(swivel) * env;
+                        pose.EarLScale = 1 - 0.06 *
+                            Math.Abs(answer) * env;
+                    }
+                    break;
+                }
                 case "cat-curl":
                     pose.Curl = env;
                     pose.EarScale = 1 - 0.3 * envLag;
@@ -229,6 +287,10 @@ namespace Laplaya.Core.Pet
                 HeadX = Mix(p => p.HeadX, 0),
                 HeadY = Mix(p => p.HeadY, 0),
                 EarScale = Mix(p => p.EarScale, 1),
+                EarLTilt = Mix(p => p.EarLTilt, 0),
+                EarRTilt = Mix(p => p.EarRTilt, 0),
+                EarLScale = Mix(p => p.EarLScale, 1),
+                EarRScale = Mix(p => p.EarRScale, 1),
                 PawLDx = Mix(p => p.PawLDx, 0),
                 PawLDy = Mix(p => p.PawLDy, 0),
                 PawLScale = Mix(p => p.PawLScale, 1),
@@ -269,15 +331,17 @@ namespace Laplaya.Core.Pet
 
         private static double Ear(double nx, double ny,
             double cx, double baseY, double height,
-            double halfWidth = 0.075)
+            double halfWidth = 0.075, double tilt = 0)
         {
             // triangle: base half-width at baseY,
-            // tip at baseY - height
+            // tip at baseY - height; tilt leans the
+            // tip sideways (ear swivel), base fixed
             if (ny > baseY || ny < baseY - height)
                 return Math.Abs(ny - baseY) + 0.05;
             var t = (baseY - ny) / height;
             var half = halfWidth * (1 - t) + 0.008;
-            return Math.Abs(nx - cx) - half;
+            return Math.Abs(nx - cx - tilt * t) -
+                half;
         }
 
         // cat silhouette density 0..1, nx/ny in
@@ -298,6 +362,10 @@ namespace Laplaya.Core.Pet
                     HeadX = pose.HeadX,
                     HeadY = pose.HeadY,
                     EarScale = pose.EarScale,
+                    EarLTilt = pose.EarLTilt,
+                    EarRTilt = pose.EarRTilt,
+                    EarLScale = pose.EarLScale,
+                    EarRScale = pose.EarRScale,
                     PawLDx = pose.PawLDx,
                     PawLDy = pose.PawLDy,
                     PawLScale = pose.PawLScale,
@@ -312,6 +380,10 @@ namespace Laplaya.Core.Pet
                 var curled = new CatPose
                 {
                     EarScale = pose.EarScale,
+                    EarLTilt = pose.EarLTilt,
+                    EarRTilt = pose.EarRTilt,
+                    EarLScale = pose.EarLScale,
+                    EarRScale = pose.EarRScale,
                     TailWrap = pose.TailWrap,
                     Curl = 1,
                 };
@@ -333,9 +405,13 @@ namespace Laplaya.Core.Pet
                 d = Math.Min(d, Capsule(nx, ny,
                     -0.24, 0.16, 0.10, 0.02, 0.040));
                 d = Math.Min(d, Ear(nx, ny, -0.20,
-                    0.02, 0.10 * pose.EarScale));
+                    0.02, 0.10 * pose.EarScale *
+                        pose.EarLScale, 0.075,
+                    pose.EarLTilt));
                 d = Math.Min(d, Ear(nx, ny, -0.02,
-                    0.00, 0.10 * pose.EarScale));
+                    0.00, 0.10 * pose.EarScale *
+                        pose.EarRScale, 0.075,
+                    pose.EarRTilt));
             }
             else
             {
@@ -372,10 +448,14 @@ namespace Laplaya.Core.Pet
                 // ears: avatar asymmetry
                 d = Math.Min(d, Ear(nx, ny, hx - 0.115,
                     hy - 0.115,
-                    0.175 * pose.EarScale, 0.070));
+                    0.175 * pose.EarScale *
+                        pose.EarLScale, 0.070,
+                    pose.EarLTilt));
                 d = Math.Min(d, Ear(nx, ny, hx + 0.120,
                     hy - 0.110,
-                    0.135 * pose.EarScale, 0.065));
+                    0.135 * pose.EarScale *
+                        pose.EarRScale, 0.065,
+                    pose.EarRTilt));
                 // tail persistence (oz dec 19 20:01
                 // cst: loaf tail "sorta randomly
                 // disappears"): wrap is a continuous
@@ -560,6 +640,14 @@ namespace Laplaya.Core.Pet
                 HeadY = act.HeadY + gait.HeadY,
                 EarScale = act.EarScale *
                     gait.EarScale,
+                EarLTilt = act.EarLTilt +
+                    gait.EarLTilt,
+                EarRTilt = act.EarRTilt +
+                    gait.EarRTilt,
+                EarLScale = act.EarLScale *
+                    gait.EarLScale,
+                EarRScale = act.EarRScale *
+                    gait.EarRScale,
                 PawLDx = act.PawLDx + gait.PawLDx,
                 PawLDy = act.PawLDy + gait.PawLDy,
                 PawLScale = act.PawLScale *

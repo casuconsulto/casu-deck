@@ -908,8 +908,19 @@ namespace CasuDeck.LaPet
                 foreach (var id in new[]
                     { "cat-rub-cursor",
                       "cat-poke-cursor", "cat-curious",
-                      "cat-zoomies", "cat-knock-toy" })
+                      "cat-zoomies", "cat-knock-toy",
+                      "cat-ear-twitch" })
                     disabled.Add(id);
+            // ear twitch frequency config (oz dec
+            // 19 20:17 cst): config cooldown gates
+            // on top of the registry cooldown
+            if (_lastRun.TryGetValue(
+                    "cat-ear-twitch", out var earLast) &&
+                DateTimeOffset.UtcNow
+                    .ToUnixTimeMilliseconds() - earLast <
+                    _settings.EarTwitchCooldownSecs *
+                        1000)
+                disabled.Add("cat-ear-twitch");
             // keyboard form owns the morph while
             // typing: viz/shape/glyph morphs yield,
             // other acts still stack/compose over it

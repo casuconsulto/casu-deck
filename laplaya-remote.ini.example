@@ -630,6 +630,8 @@
 ;                       ; cloud contextual, transforms
 ;                       ; depart from and return to cat)
 ; form_linger_secs=25  ; cat form hold after a cat act (auto)
+; ear_twitch_cooldown_secs=45 ; min secs between idle ear
+;                       ; twitches (cat-ear-twitch act)
 ; keyboard_transform=false ; opt-in, default off: occasionally
 ;                       ; while typing he becomes a glyph
 ;                       ; keyboard, pressed caps animate,

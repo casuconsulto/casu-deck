@@ -894,8 +894,8 @@ acts yet (verified `themes/pet.js` dec 19), so the
 ids below are the mirror names both surfaces
 converge on.
 
-- registry: 11 desktop-invented cat acts (51
-  entries total), editor-weighted 0-300% (0
+- registry: 12 desktop-invented cat acts (57
+  entries total with viz/keyboard/ear), editor-weighted 0-300% (0
   disables each), battery affinity, long cooldowns
   (60-240s) + modest weights (0.7-1.0) so the idle
   pool gains cat flavour without becoming a
@@ -938,6 +938,21 @@ converge on.
     off whatever it was sitting on, once, on
     arrival. sampled only when the toy exists and
     nobody is holding it; user grab still wins.
+  - `cat-ear-twitch` (idle, 1.6s, cd 45s,
+    calm/sparkle; oz dec 19 20:17 cst "ears
+    having general movement would be cool, just
+    idle movement every now and then, like how
+    a cat might"): one ear swivels out, holds,
+    flicks back with a small second twitch;
+    the other answers late and smaller.
+    primary ear alternates per instance.
+    per-ear tilt/scale pose fields compose with
+    gait/breathing/stacked poses; bounded,
+    settles to rest. frequency config
+    `[pet] ear_twitch_cooldown_secs` default
+    45 (tacitus inference), editor weight
+    still scales sampling. reduced motion:
+    not sampled.
   - `cat-sleep-curl` (idle, 7.5s, cd 240s,
     droop/calm): curls compact with nap z, eyes
     closed. exclusive kind like nap (sleep state):

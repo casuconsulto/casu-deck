@@ -477,6 +477,88 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void EarTwitchIndependentBounded()
+        {
+            // oz dec 19 20:17 cst idle ear movement:
+            // one ear primary, other answers smaller,
+            // bounded tilt, settles to rest both ends
+            foreach (var variant in new[] { 0, 1 })
+            {
+                var start = PetForms.PoseFor(
+                    "cat-ear", 0, variant);
+                var end = PetForms.PoseFor(
+                    "cat-ear", 1, variant);
+                Assert.Equal(0, start.EarLTilt, 6);
+                Assert.Equal(0, start.EarRTilt, 6);
+                Assert.Equal(0, end.EarLTilt, 6);
+                Assert.Equal(0, end.EarRTilt, 6);
+                double maxL = 0, maxR = 0;
+                for (var i = 0; i <= 40; i++)
+                {
+                    var pose = PetForms.PoseFor(
+                        "cat-ear", i / 40.0, variant);
+                    Assert.InRange(pose.EarLTilt,
+                        -0.09, 0.09);
+                    Assert.InRange(pose.EarRTilt,
+                        -0.09, 0.09);
+                    Assert.InRange(pose.EarLScale,
+                        0.7, 1.0);
+                    Assert.InRange(pose.EarRScale,
+                        0.7, 1.0);
+                    maxL = Math.Max(maxL,
+                        Math.Abs(pose.EarLTilt));
+                    maxR = Math.Max(maxR,
+                        Math.Abs(pose.EarRTilt));
+                }
+                // primary ear moves clearly more
+                if (variant == 0)
+                    Assert.True(maxL > maxR * 2,
+                        $"L {maxL} R {maxR}");
+                else
+                    Assert.True(maxR > maxL * 2,
+                        $"R {maxR} L {maxL}");
+                Assert.True(Math.Max(maxL, maxR) >
+                    0.03);
+            }
+            // registry: idle cat act, editor-weighted
+            var act = PetBehaviors.ById(
+                "cat-ear-twitch")!;
+            Assert.Equal("cat-ear", act.Kind);
+            Assert.Equal(PetForms.Cat, act.Form);
+            Assert.Contains("idle", act.Triggers);
+            // frequency config resolves + clamps
+            var s = PetSettingsResolver.Resolve(
+                new Dictionary<string, string>
+                {
+                    ["ear_twitch_cooldown_secs"] =
+                        "9999",
+                });
+            Assert.Equal(600,
+                s.EarTwitchCooldownSecs);
+            var dflt = PetSettingsResolver.Resolve(
+                new Dictionary<string, string>());
+            Assert.Equal(45,
+                dflt.EarTwitchCooldownSecs);
+            // density: twitched ear tip moves mass
+            var rest = new PetForms.CatPose();
+            var twitch = PetForms.PoseFor(
+                "cat-ear", 0.35, 0);
+            var moved = 0.0;
+            for (var ix = 0; ix < 28; ix++)
+            for (var iy = 0; iy < 14; iy++)
+            {
+                var nx = ix / 27.0 - 0.5;
+                var ny = iy / 27.0 - 0.5;
+                moved += Math.Abs(
+                    PetForms.CatDensity(nx, ny,
+                        twitch) -
+                    PetForms.CatDensity(nx, ny,
+                        rest));
+            }
+            Assert.True(moved > 0.5, $"moved {moved}");
+        }
+
+        [Fact]
         public void PreviewShowsFormAndMovement()
         {
             var entry = PetPreview.Entries(null)

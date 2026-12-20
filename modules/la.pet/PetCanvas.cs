@@ -465,7 +465,8 @@ namespace CasuDeck.LaPet
                     PetForms.Cat)
                 .Select(a => (
                     PetForms.PoseFor(a.Behavior.Kind,
-                        a.Progress(nowMs)),
+                        a.Progress(nowMs),
+                        (int)(a.StartMs / 1000 % 2)),
                     a.Envelope(nowMs)))
                 .ToList());
             // locomotion (oz dec 19 19:58 cst):

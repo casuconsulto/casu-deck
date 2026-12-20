@@ -1095,6 +1095,14 @@ namespace Laplaya.Core.Hub
                 "a cat behaviour before melting back " +
                 "to cloud (auto mode; default is " +
                 "tacitus inference)", 0, 600),
+            I("pet", "ear_twitch_cooldown_secs",
+                "ear twitch cooldown (secs)", "pet",
+                "45", Live,
+                "minimum seconds between idle ear " +
+                "twitches; probability editor weight " +
+                "for cat-ear-twitch still applies " +
+                "(default is tacitus inference)",
+                5, 600),
             // keyboard transform (oz dec 19): opt-in,
             // default off. help names the privacy
             // shape plainly, incl. the imperfect
