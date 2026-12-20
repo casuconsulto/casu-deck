@@ -1129,6 +1129,19 @@ converge on.
   per frame only cells near pressed caps
   recompute (was 56x19 cells x ~60 caps
   BoxSdf+Exp per frame on ui thread).
+- cursor contact geometry (oz dec 20 14:46:
+  bat way far from cursor): contact acts
+  (bat/poke/knock/rub/curious) position
+  centre so paw/head endpoint lands on the
+  target at contact frames; perform only
+  on arrival at paw-reach position
+  (hysteresis), cursor motion re-targets
+  with velocity lead, facing toward target.
+  bat is two-phase: exploratory slow reach
+  + gentle touch, pull back, then playful
+  smacks x3. root was perform freezing at
+  216 dip / 35% progress with paw reach
+  ~0.4 body.
 - tail longer again (oz dec 20 14:43):
   module-local extension density continues
   core tip sitting (ground-curl + loaf wrap

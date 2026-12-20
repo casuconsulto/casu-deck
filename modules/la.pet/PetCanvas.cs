@@ -538,6 +538,24 @@ namespace CasuDeck.LaPet
                                 .AmbientEarIntensity,
                             settings.ReducedMotion,
                             gazeX));
+            // two-phase bat (oz dec 20 14:46):
+            // exploratory touch, pull back,
+            // playful smacks; paw endpoint lands
+            // on the cursor at contact frames
+            var batInst = acts.LastOrDefault(a =>
+                a.Behavior.Kind == "cat-bat");
+            if (batInst != null)
+            {
+                var bp = PetContact.BatPose(
+                    batInst.Progress(nowMs));
+                catPose.PawRDx = bp.Dx;
+                catPose.PawRDy = bp.Dy;
+                catPose.PawRScale = bp.Scale;
+                catPose.Arch = Math.Max(
+                    catPose.Arch, 0.35);
+                catPose.EarScale = Math.Max(
+                    catPose.EarScale, 1.2);
+            }
             // eyes ride the avatar head (centre
             // -0.235): cloud -0.04 -> cat -0.25
             var stand = Pet.StandBlend;

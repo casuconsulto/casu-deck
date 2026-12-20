@@ -240,6 +240,101 @@ namespace CasuDeck.LaPet
         }
     }
 
+    // cursor contact geometry (oz dec 20 14:46
+    // cst: bat way far from cursor, should
+    // appear physical contact). root: perform
+    // froze at dist<=216 dip or progress>=35%,
+    // pounce target 0.72*window short, paw
+    // reaches ~0.4 body -- gap over 100 dip.
+    // contact acts now position the centre so
+    // the paw/head endpoint lands ON the
+    // target at contact frames; cursor motion
+    // re-targets with velocity lead.
+    public static class PetContact
+    {
+        // paw centre offset, body units, at the
+        // contact instant per kind (sitting form,
+        // facing +1; mirror x for facing -1)
+        public static (double X, double Y)?
+            Endpoint(string kind) => kind switch
+            {
+                // bat smack / exploratory touch
+                "cat-bat" => (0.525, 0.105),
+                "cat-poke" => (0.265, 0.335),
+                "cat-knock" => (0.365, 0.245),
+                // rub: head side; curious: nose
+                "cat-rub" => (0.24, -0.20),
+                "cat-curious" => (0.30, -0.22),
+                _ => null,
+            };
+
+        public static bool IsContact(string kind) =>
+            Endpoint(kind) != null;
+
+        // centre position so endpoint == target
+        public static (double X, double Y)
+            CentreFor(string kind, double tx,
+                double ty, double bodyDip,
+                double facing)
+        {
+            var e = Endpoint(kind)!.Value;
+            return (tx - facing * e.X * bodyDip,
+                ty - e.Y * bodyDip);
+        }
+
+        // endpoint world position given centre
+        public static (double X, double Y)
+            EndpointAt(string kind, double cx,
+                double cy, double bodyDip,
+                double facing)
+        {
+            var e = Endpoint(kind)!.Value;
+            return (cx + facing * e.X * bodyDip,
+                cy + e.Y * bodyDip);
+        }
+
+        // two-phase bat (oz dec 20 14:46):
+        // exploratory slow reach + gentle touch
+        // (p~0.40), pull back (0.40-0.55), then
+        // playful smacks x3, contact at each
+        // smack peak. returns paw pose offsets.
+        public static (double Dx, double Dy,
+            double Scale, bool Contact)
+            BatPose(double p)
+        {
+            p = PetMath.Clamp01(p);
+            double Smooth(double a, double b,
+                double t)
+            {
+                t = PetMath.Clamp01(t);
+                t = t * t * (3 - 2 * t);
+                return a + (b - a) * t;
+            }
+            // contact paw: dx .36 dy -.30 ->
+            // endpoint (.525,.105)
+            if (p < 0.40)
+            {
+                var t = p / 0.40;
+                return (Smooth(0.05, 0.36, t),
+                    Smooth(-0.05, -0.30, t),
+                    1 + 0.25 * t, p > 0.36);
+            }
+            if (p < 0.55)
+            {
+                var t = (p - 0.40) / 0.15;
+                return (Smooth(0.36, 0.16, t),
+                    Smooth(-0.30, -0.46, t),
+                    1.25 + 0.15 * t, false);
+            }
+            var q = (p - 0.55) / 0.45;
+            var smack = Math.Pow(Math.Max(0,
+                Math.Sin(q * Math.PI * 3)), 1.5);
+            return (0.16 + 0.20 * smack,
+                -0.46 + 0.16 * smack,
+                1.4, smack > 0.92);
+        }
+    }
+
     // keycap coalescing (oz dec 20 14:28 cst:
     // keyboard form pauses whole animation,
     // orbiting things freeze; fast typing

@@ -359,5 +359,68 @@ namespace Laplaya.Wpf.Tests
             Assert.True(near < cols * rows / 3,
                 $"near-pressed cells {near}");
         }
+        [Fact]
+        public void ContactEndpointLandsOnTarget()
+        {
+            // oz dec 20 14:46: bat far from
+            // cursor. centre from CentreFor puts
+            // paw endpoint exactly on target for
+            // every contact kind, both facings
+            foreach (var kind in new[]
+                { "cat-bat", "cat-poke",
+                  "cat-knock", "cat-rub",
+                  "cat-curious" })
+            foreach (var facing in new[] { 1, -1 })
+            {
+                var (cx, cy) = PetContact.CentreFor(
+                    kind, 900, 500, 150, facing);
+                var (ex, ey) =
+                    PetContact.EndpointAt(kind,
+                        cx, cy, 150, facing);
+                var dist = Math.Sqrt(
+                    (ex - 900) * (ex - 900) +
+                    (ey - 500) * (ey - 500));
+                Assert.True(dist < 1,
+                    $"{kind} facing {facing} {dist}");
+                // arrive offset is paw-reach, not
+                // window-scale: centre within one
+                // body of target
+                var centreDist = Math.Sqrt(
+                    (cx - 900) * (cx - 900) +
+                    (cy - 500) * (cy - 500));
+                Assert.True(centreDist < 150,
+                    $"{kind} centre {centreDist}");
+            }
+        }
+
+        [Fact]
+        public void BatTwoPhasePose()
+        {
+            // exploratory reach is slow/gentle:
+            // paw extends monotonically to touch
+            var early = PetContact.BatPose(0.1);
+            var touch = PetContact.BatPose(0.40);
+            Assert.True(touch.Dx > early.Dx);
+            Assert.True(touch.Contact);
+            // contact paw endpoint matches the
+            // geometry table
+            Assert.Equal(0.525,
+                0.165 + touch.Dx, 3);
+            Assert.Equal(0.105,
+                0.405 + touch.Dy, 3);
+            // pull back: paw retracts + rises
+            var pull = PetContact.BatPose(0.55);
+            Assert.True(pull.Dx < touch.Dx);
+            Assert.True(pull.Dy < touch.Dy);
+            Assert.False(pull.Contact);
+            // smacks reach contact again
+            var contacts = 0;
+            for (var p = 0.55; p <= 1.0;
+                p += 0.01)
+                if (PetContact.BatPose(p).Contact)
+                    contacts++;
+            Assert.True(contacts >= 3,
+                $"smack contacts {contacts}");
+        }
     }
 }

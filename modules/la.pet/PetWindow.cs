@@ -212,6 +212,9 @@ namespace CasuDeck.LaPet
         private readonly PetLocomotionState _loco =
             new();
         public bool Locomoting => _loco.Moving;
+        private double _cursorVx, _cursorVy;
+        private double _prevCursorX, _prevCursorY;
+        private bool _performing;
         private readonly PetCursorWobble _wobble =
             new();
         private long _wobbleBatStart = -1;
@@ -1443,6 +1446,22 @@ namespace CasuDeck.LaPet
             if (Math.Abs(mx - _cx) > 2 &&
                 _lastCursorX != mx)
                 _lastCursorX = mx;
+            // cursor velocity for contact lead
+            // (oz dec 20 14:46: moving cursor
+            // re-target/lead)
+            if (dtSec > 0)
+            {
+                var cvx = (mx - _prevCursorX) /
+                    dtSec;
+                var cvy = (my - _prevCursorY) /
+                    dtSec;
+                _cursorVx += (PetMath.Clamp(cvx,
+                    -1500, 1500) - _cursorVx) * 0.3;
+                _cursorVy += (PetMath.Clamp(cvy,
+                    -1500, 1500) - _cursorVy) * 0.3;
+            }
+            _prevCursorX = mx;
+            _prevCursorY = my;
             // cursor motion alone does not reset idle
             // on desktop (global cursor moves constantly)
 
@@ -1489,6 +1508,11 @@ namespace CasuDeck.LaPet
                 Math.Min(1, dtSec * 6);
             if (dxMove > 0.7) _facing = 1;
             else if (dxMove < -0.7) _facing = -1;
+            if (_stack.Acts.Any(a =>
+                    PetContact.IsContact(
+                        a.Behavior.Kind)) &&
+                Math.Abs(mx - _cx) > 4)
+                _facing = mx >= _cx ? 1 : -1;
             if (speedDipSec > 15 &&
                 (dxMove != 0 || dyMove != 0))
                 _heading = PetDirectional
@@ -1559,29 +1583,49 @@ namespace CasuDeck.LaPet
         // 01:45 cst): arrive kinds perform once
         // near target or past 35%; locomotion,
         // gait and stand blend all yield
+        // contact target with velocity lead
+        private (double X, double Y) ContactTarget(
+            string kind, double mx, double my)
+        {
+            if (kind == "cat-knock" && _toy.Visible)
+                return (_toy.X, _toy.Y);
+            var leadX = PetMath.Clamp(
+                _cursorVx * 0.12, -60, 60);
+            var leadY = PetMath.Clamp(
+                _cursorVy * 0.12, -60, 60);
+            return (mx + leadX, my + leadY);
+        }
+
         private bool PerformHold(double mx, double my)
         {
-            var nowMs = DateTimeOffset.UtcNow
-                .ToUnixTimeMilliseconds();
+            // contact geometry (oz dec 20 14:46):
+            // perform only once centre is at the
+            // paw-reach position for the target;
+            // cursor moving away re-targets
+            // (hysteresis enter/exit), never a
+            // progress-fraction freeze far away
+            var body = Width / PetForms.FieldSpan;
             foreach (var a in _stack.Acts)
             {
-                if (!PetArbitration.IsArriveKind(
+                if (!PetContact.IsContact(
                         a.Behavior.Kind)) continue;
-                var tx = a.Behavior.Kind ==
-                        "cat-knock" && _toy.Visible
-                    ? _toy.X : mx;
-                var ty = a.Behavior.Kind ==
-                        "cat-knock" && _toy.Visible
-                    ? _toy.Y : my;
+                var (tx, ty) = ContactTarget(
+                    a.Behavior.Kind, mx, my);
+                var facing = tx >= _cx ? 1 : -1;
+                var (dx, dy) = PetContact.CentreFor(
+                    a.Behavior.Kind, tx, ty, body,
+                    facing);
                 var dist = Math.Sqrt(
-                    (tx - _cx) * (tx - _cx) +
-                    (ty - _cy) * (ty - _cy));
-                if (PetArbitration.ShouldPerform(
-                        a.Behavior.Kind,
-                        a.Progress(nowMs), dist,
-                        Width))
-                    return true;
+                    (dx - _cx) * (dx - _cx) +
+                    (dy - _cy) * (dy - _cy));
+                _performing = _performing
+                    ? dist <= Math.Max(48,
+                        body * 0.32)
+                    : dist <= Math.Max(20,
+                        body * 0.16);
+                return _performing;
             }
+            _performing = false;
             return false;
         }
 
@@ -1756,7 +1800,10 @@ namespace CasuDeck.LaPet
                     PetToyCatchVerdict.Catch;
             var chasing = _toyChasing ||
                 _carry.Seeking || mode == "follow" ||
-                now < _chaseUntil;
+                now < _chaseUntil ||
+                _stack.Acts.Any(a =>
+                    PetContact.IsContact(
+                        a.Behavior.Kind));
             var cap = PetLocomotion.CapFor(
                 zooming, lunging, chasing,
                 _settings.ChaseSpeed);
@@ -1835,6 +1882,22 @@ namespace CasuDeck.LaPet
             desiredX = ClampX(r.X);
             desiredY = ClampY(r.Y);
             speed = Math.Max(speed, r.MinSpeed);
+            if (PetContact.IsContact(
+                    inst.Behavior.Kind))
+            {
+                var (tx, ty) = ContactTarget(
+                    inst.Behavior.Kind, mx, my);
+                var body = size /
+                    PetForms.FieldSpan;
+                var facing = tx >= _cx ? 1 : -1;
+                var (cdx, cdy) =
+                    PetContact.CentreFor(
+                        inst.Behavior.Kind, tx, ty,
+                        body, facing);
+                desiredX = ClampX(cdx);
+                desiredY = ClampY(cdy);
+                speed = Math.Max(speed, 170);
+            }
             if (inst.Behavior.Kind == "cat-poke")
             {
                 var tap = (int)(p * 3);
