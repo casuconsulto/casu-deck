@@ -20,8 +20,9 @@ namespace Laplaya.Core.Hub
                 Keywords = keywords,
             };
 
-        public static IReadOnlyList<CommandDef> All { get; } =
-            Build();
+        private static IReadOnlyList<CommandDef>? _all;
+        public static IReadOnlyList<CommandDef> All =>
+            _all ??= Build();
 
         private static IReadOnlyList<CommandDef> Build() =>
             Static.Concat(ThemeCommands()).ToList();
