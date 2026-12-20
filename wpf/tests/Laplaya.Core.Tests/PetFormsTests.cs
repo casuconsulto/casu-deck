@@ -533,7 +533,7 @@ namespace Laplaya.Core.Tests
             // stacked worst pair fits too
             var stack = At(
                 PetBehaviors.ById("barrel-roll")!,
-                PetBehaviors.ById("loop")!);
+                PetBehaviors.ById("orbit-loop")!);
             var sfit = PetExtents.FitScale(
                 stack.OffsetX, size, stack.Scale);
             Assert.True(sfit < 1);
