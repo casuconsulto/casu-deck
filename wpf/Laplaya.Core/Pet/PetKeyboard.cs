@@ -316,8 +316,10 @@ namespace Laplaya.Core.Pet
                 var hx = cap.Width / 2 - GapUnits;
                 var hy = 0.5 - GapUnits;
                 var d = BoxSdf(bx, by, cx, cy, hx, hy);
+                // headroom: unpressed caps top out
+                // below 1 so pressed reads denser
                 var density = PetMath.Clamp01(
-                    0.5 - d / SoftUnits);
+                    0.5 - d / SoftUnits) * 0.85;
                 if (pressed(cap))
                     density = PetMath.Clamp01(
                         density * 1.35 + 0.30);

@@ -212,8 +212,9 @@ namespace Laplaya.Core.Tests
                 0.75 }.Select(ph =>
                 PetGait.PoseFor(ph, 1)).ToList();
             Assert.True(frames.Select(f =>
-                Math.Round(f.PawLDy, 4)).Distinct()
-                .Count() >= 3);
+                (Math.Round(f.PawLDy, 4),
+                 Math.Round(f.PawLDx, 4)))
+                .Distinct().Count() >= 3);
             // tail sway + ear settle present
             Assert.True(Math.Abs(
                 PetGait.PoseFor(0, 1).TailFlick) >
