@@ -12,7 +12,8 @@ namespace CasuDeck.LaPet
     // per-behaviour settings interface. module-local
     // on purpose -- a core change would rebuild shell
     // + every module and bump the snapshot for a pet
-    // window. probability reuses the existing
+    // window (published via module channel).
+    // probability reuses the existing
     // [pet] action_weights editor values (0-300%,
     // 100 default, only-changed persist); enable/
     // disable and params persist beside it as
