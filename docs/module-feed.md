@@ -548,3 +548,14 @@ brain generation bumps, shell pid unchanged; shell-only
 -> overlap handoff, generation unchanged; module-only
 (once la.pet extraction lands) -> staged + marker, or
 host swap once wired, music/windows untouched.
+
+app-bar subtitle ux (oz dec 20 14:49 cst):
+already-current plan detail rendered as yellow
+wall under now-playing and read as update
+failure; update itself worked. subtitle is a
+concise human line only ("already up to date",
+"applying update…", download current/total),
+auto-clears in seconds; full plan/detail stays
+in toast/log/hub report. shell+core change, so
+this one bumps snapshot -- unavoidable, the
+subtitle renderer is shell-owned.

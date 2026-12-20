@@ -331,7 +331,7 @@ namespace CasuDeck.LaPet
                 Math.Sin(q * Math.PI * 3)), 1.5);
             return (0.16 + 0.20 * smack,
                 -0.46 + 0.16 * smack,
-                1.4, smack > 0.92);
+                1.4, smack > 0.85);
         }
     }
 

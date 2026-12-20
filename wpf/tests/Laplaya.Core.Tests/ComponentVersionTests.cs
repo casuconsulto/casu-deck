@@ -1,4 +1,5 @@
 using Laplaya.Core;
+using Laplaya.Core.Hub;
 using Xunit;
 
 namespace Laplaya.Core.Tests
@@ -155,6 +156,30 @@ namespace Laplaya.Core.Tests
             Assert.Equal(0, UpdateMath.ParseBuild("dev"));
             Assert.Equal(0,
                 UpdateMath.ParseComponentBuild("0.3.0"));
+        }
+        [Fact]
+        public void SubtitleConciseNotPlanWall()
+        {
+            // oz dec 20 14:49: already-current
+            // plan detail was yellow wall under
+            // now-playing; subtitle is human line,
+            // full detail stays toast/log/report
+            Assert.Equal("already up to date",
+                ToastText.ForSubtitle(
+                    "already current by component " +
+                    "hash: snapshot 320 plan[" +
+                    "daemon=current, shell=current] " +
+                    "nothing-to-do"));
+            Assert.Equal("applying update…",
+                ToastText.ForSubtitle(
+                    "update staged and verified; " +
+                    "applying snapshot 321"));
+            Assert.True(ToastText.ForSubtitle(
+                "downloading module:la.pet… 50% " +
+                "(14.8 kb / 29.6 kb) via mirror")
+                .Contains("50%"));
+            Assert.True(ToastText.ForSubtitle(
+                new string('x', 300)).Length <= 80);
         }
     }
 }

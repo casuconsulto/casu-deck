@@ -2041,7 +2041,7 @@ namespace LaplayaWpf
                 Dispatcher.InvokeAsync(() => ShowError(message));
                 return;
             }
-            _flashText = Laplaya.Core.Hub.ToastText.ForFlash(message);
+            _flashText = Laplaya.Core.Hub.ToastText.ForSubtitle(message);
             _flashIsError = true;
             _flashUntil = DateTime.Now.AddSeconds(8);
             UpdateSubtitle();
@@ -2055,7 +2055,7 @@ namespace LaplayaWpf
                 Dispatcher.InvokeAsync(() => ShowInfo(message));
                 return;
             }
-            _flashText = Laplaya.Core.Hub.ToastText.ForFlash(message);
+            _flashText = Laplaya.Core.Hub.ToastText.ForSubtitle(message);
             _flashIsError = false;
             _flashUntil = DateTime.Now.AddSeconds(5);
             UpdateSubtitle();
@@ -2073,8 +2073,9 @@ namespace LaplayaWpf
                     () => ShowUpdateProgress(message));
                 return;
             }
+            _services.Log.Write("update: " + message);
             _updateProgress.Report(
-                Laplaya.Core.Hub.ToastText.ForFlash(message));
+                Laplaya.Core.Hub.ToastText.ForSubtitle(message));
             ShowInfo(message);
         }
 

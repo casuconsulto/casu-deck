@@ -20,6 +20,40 @@ namespace Laplaya.Core.Hub
         public static string ForFlash(string? text) =>
             Cap(text, MaxFlashChars);
 
+        // app-bar subtitle (oz dec 20 14:49 cst:
+        // already-current plan wall in yellow
+        // under now-playing confused update
+        // state): concise human line only; full
+        // plan/detail belongs in toast/log/report,
+        // never the subtitle. flash auto-clears
+        // in seconds in the shell.
+        public static string ForSubtitle(
+            string? text)
+        {
+            var t = (text ?? "").Trim();
+            var lower = t.ToLowerInvariant();
+            if (lower.Contains("already current") ||
+                lower.Contains("up to date") ||
+                lower.Contains("nothing-to-do"))
+                return "already up to date";
+            if (lower.Contains("checking"))
+                return "checking for updates…";
+            if (lower.StartsWith("downloading"))
+                return Cap(t, 80);
+            if (lower.Contains("applying") ||
+                lower.Contains("staged and verified"))
+                return "applying update…";
+            if (lower.Contains("verifying"))
+                return "verifying update…";
+            if (lower.Contains("update") &&
+                (lower.Contains("failed") ||
+                 lower.Contains("error") ||
+                 lower.Contains("offline") ||
+                 lower.Contains("no release")))
+                return "update check failed";
+            return Cap(t, 80);
+        }
+
         private static string Cap(string? text, int max)
         {
             var t = (text ?? "").Trim();
