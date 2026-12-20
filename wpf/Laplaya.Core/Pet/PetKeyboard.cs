@@ -543,7 +543,8 @@ namespace Laplaya.Core.Pet
                 cfg.PressMs);
             foreach (var k in _pressed.Keys
                          .ToList())
-                if (_held.Contains(k))
+                if (_held.Contains(k) &&
+                    _pressed[k] > nowMs)
                     _pressed[k] = nowMs + tail;
             _pressed[id] = nowMs + tail;
             _lastActivityMs = nowMs;

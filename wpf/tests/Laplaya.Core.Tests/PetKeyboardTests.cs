@@ -70,7 +70,7 @@ namespace Laplaya.Core.Tests
             m.FeedKeycap(0x30, false, true, 4900,
                 cfg, () => 0);
             m.Tick(5000, cfg);
-            Assert.Equal(19, m.PressedCount(5000));
+            Assert.Equal(13, m.PressedCount(5000));
             for (var i = 0; i < 12; i++)
                 m.FeedKeycap(0x10 + i, false, false,
                     5100, cfg, () => 0);
