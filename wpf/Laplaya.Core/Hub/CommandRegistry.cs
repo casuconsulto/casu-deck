@@ -85,7 +85,7 @@ namespace Laplaya.Core.Hub
         }
 
         // code-registered commands only (hub + player +
-        // cast + module management). manifest-declared
+        // module management). manifest-declared
         // functions generate one set; loaded hot-swap
         // modules generate theirs (tier 2, oz go dec 19
         // 2026: la.pet commands arrive with the module
@@ -93,7 +93,6 @@ namespace Laplaya.Core.Hub
         // they are not compiled into the shell registry).
         public static IReadOnlyList<CommandDef> CodeCommands { get; } =
             HubCommands.All.Concat(Player.PlayerCommands.All)
-                .Concat(Cast.CastCommands.All)
                 .Concat(ModuleCommands.All).ToList();
 
         // commands declared by first-party modules,
@@ -112,6 +111,7 @@ namespace Laplaya.Core.Hub
                 .Concat(PromptCommands.All)
                 .Concat(OptionsCommands.All)
                 .Concat(Player.LibraryCommands.All)
+                .Concat(Cast.CastCommands.All)
                 .ToList();
 
         // actions a manifest function may bind: every

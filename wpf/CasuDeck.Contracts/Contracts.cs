@@ -138,9 +138,34 @@ namespace CasuDeck.Contracts
     // refused by name at the manifest gate;
     // last-good/bundled holds library until the
     // shell updates. MinSupported stays 1.
+    // v10 (oz dec 20 2026 continue extractions):
+    // la.cast windowed module -- host lends the
+    // resolved cast config snapshot ([cast]
+    // layout + restore switch; device/ip/
+    // media-assistant rows stay daemon rows,
+    // association persists daemon-side), the
+    // daemon cast-state feed (association/
+    // label/last/error + station mode, from
+    // the shell status poll; subscribing never
+    // discovers or casts), and typed daemon
+    // cast verbs (pair/status discovery,
+    // youtube/launch/remote/text/input/
+    // volume/mute/power ecp control, send/
+    // stream/playlist/tracks dlna-or-media-
+    // assistant player path, cast mode).
+    // discovery/dlna/player stay daemon-side;
+    // the module owns the window/client
+    // surface only. the v9 library cast seam
+    // reroutes through the la.cast generation
+    // with a direct-verb fallback when the
+    // module is down, library unchanged. a
+    // v10 module on a v9 shell is refused by
+    // name at the manifest gate; last-good/
+    // bundled holds cast until the shell
+    // updates. MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 9;
+        public const int Current = 10;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -758,6 +783,51 @@ namespace CasuDeck.Contracts
         public IReadOnlyList<object> Playlists
             { get; set; } = Array.Empty<object>();
         public string Error { get; set; } = "";
+    }
+
+    // resolved la.cast config, as data
+    // (contract v10). the shell owns ini/env
+    // resolution ([cast] layout + [hub]
+    // restore_state); the module reads this
+    // at window construct + every config
+    // change and never opens the ini for
+    // knobs. enabled/device/ip/
+    // media_assistant_id are daemon rows and
+    // deliberately absent: association is
+    // daemon state, read through the cast
+    // state feed below, never a module copy.
+    public sealed class CastConfigSnapshot
+    {
+        // [cast] layout raw csv (core
+        // CastLayout.Parse owns the grammar;
+        // "" = every element, pair first)
+        public string Layout { get; set; } = "";
+        // [hub] restore_state: module restart
+        // restore (ini [cast] restore.json)
+        // honours the same switch the shell
+        // ui snapshot does.
+        public bool RestoreState { get; set; } = true;
+    }
+
+    // daemon cast readout (contract v10),
+    // as the shell status poll last saw it:
+    // association (known/device/base),
+    // label (idle/youtube/<channel>/paused/
+    // unreachable), last outcome, error, and
+    // the station mode (direct/stream/cast;
+    // transport + mode persist daemon-side,
+    // boot never auto-casts). state shown by
+    // label, never color alone.
+    public sealed class CastStateSnapshot
+    {
+        public bool Enabled { get; set; }
+        public bool Known { get; set; }
+        public string Device { get; set; } = "";
+        public string Base { get; set; } = "";
+        public string Label { get; set; } = "";
+        public string Last { get; set; } = "";
+        public string Error { get; set; } = "";
+        public string Mode { get; set; } = "";
     }
 
     // dialogue field controls (contract v5):
@@ -1550,9 +1620,12 @@ namespace CasuDeck.Contracts
             string path) =>
             Task.FromResult("player unavailable");
 
-        // cast action seam (contract v9; the
-        // la.cast extraction reroutes this seam
-        // later, library surface unchanged):
+        // cast action seam (contract v9;
+        // rerouted through the la.cast
+        // generation at v10, direct-verb
+        // fallback when the module is down so
+        // library cast survives, library
+        // surface unchanged):
         // one track casts directly, a selection
         // casts as a named selection playlist,
         // a system playlist casts by id, an api
@@ -1569,6 +1642,107 @@ namespace CasuDeck.Contracts
         // queue slideout is shell bar chrome;
         // the library window asks, never owns.
         void ShowLibraryQueue() { }
+
+        // la.cast seam (contract v10). default
+        // members keep older hosts/modules
+        // compatible; a v10 module never runs
+        // on them (manifest gate), so defaults
+        // are inert only. generation-scoped
+        // like the rest: drained generations
+        // are refused by the shell
+        // implementation and the state-feed
+        // callback is dropped at drain so it
+        // cannot pin the old generation.
+        // every verb returns "" on success or
+        // the daemon/transport error text;
+        // the outcome itself lands as toast +
+        // bar tv chip via daemon status.
+        // oz-initiated verbs are direct (no
+        // card); agent-initiated cast cards
+        // daemon-side under policy.cast --
+        // nothing here changes that gate.
+        CastConfigSnapshot GetCastConfig() =>
+            new CastConfigSnapshot();
+
+        // daemon cast-state feed: the shell
+        // status poll republishes association/
+        // label/mode; subscribe replays the
+        // last known state at once. read-only
+        // -- subscribing never discovers,
+        // pairs, or casts (no auto-cast on
+        // swap/boot).
+        IDisposable SubscribeCastState(
+            Action<CastStateSnapshot> onState) =>
+            new ContractsDeadDisposable();
+
+        // discovery/association ladder
+        // (daemon-side: per-interface ssdp,
+        // then unicast subnet scan for ecp
+        // :8060, then manual ip; found tv
+        // persists to [cast] ip/device).
+        // ip "" = discover; set = manual
+        // association, discovery bypassed.
+        Task<string> CastPairAsync(string ip) =>
+            Task.FromResult("cast unavailable");
+        Task<string> CastStatusAsync() =>
+            Task.FromResult("cast unavailable");
+
+        // ecp control verbs (daemon is the
+        // only part that talks to the tv;
+        // no channel installs ever -- the tv
+        // is shared, dlna pull is the
+        // no-install fallback).
+        Task<string> CastYouTubeAsync(
+            string url) =>
+            Task.FromResult("cast unavailable");
+        Task<string> CastLaunchAsync(
+            string name) =>
+            Task.FromResult("cast unavailable");
+        Task<string> CastRemoteAsync(
+            string key) =>
+            Task.FromResult("cast unavailable");
+        Task<string> CastTextAsync(
+            string text) =>
+            Task.FromResult("cast unavailable");
+        Task<string> CastInputAsync(
+            string input) =>
+            Task.FromResult("cast unavailable");
+        // direction: up | down | mute
+        Task<string> CastVolumeAsync(
+            string direction) =>
+            Task.FromResult("cast unavailable");
+        Task<string> CastPowerAsync() =>
+            Task.FromResult("cast unavailable");
+
+        // player path (daemon-side: media
+        // assistant push when installed, else
+        // dlna MediaServer pull through Roku
+        // Media Player, else named error; pls
+        // resolved daemon-side, playlists
+        // chained/container per receiver).
+        // trackId "" = current track.
+        Task<string> CastSendAsync(
+            string trackId) =>
+            Task.FromResult("cast unavailable");
+        Task<string> CastStreamAsync() =>
+            Task.FromResult("cast unavailable");
+        // playlistId "" = queue from current
+        // index; sys: id casts directly.
+        Task<string> CastPlaylistAsync(
+            string playlistId) =>
+            Task.FromResult("cast unavailable");
+        // atomic selection block, display
+        // order, cast as a named playlist.
+        Task<string> CastTracksAsync(
+            string[] trackIds, string name) =>
+            Task.FromResult("cast unavailable");
+        // cast mode: playback lives on the
+        // tv, transport controls the tv;
+        // entering casts station stream (from
+        // stream) or queue (else), daemon
+        // state machine owns the rest.
+        Task<string> CastModeAsync() =>
+            Task.FromResult("cast unavailable");
 
         void ShowInfo(string message);
         void ShowError(string message);

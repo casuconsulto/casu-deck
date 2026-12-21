@@ -185,7 +185,11 @@ namespace LaplayaWpf
                             dispatchPrompt:
                                 DispatchPromptAsync,
                             optionsActions: this,
-                            showQueue: ShowQueue),
+                            showQueue: ShowQueue,
+                            subscribeCastState:
+                                SubscribeCastState,
+                            castRoute:
+                                RouteCastToModuleAsync),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot
@@ -230,7 +234,7 @@ namespace LaplayaWpf
             {
                 _services.Log.Write(
                     "modules disabled by [hub] " +
-                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library absent (hotkeys/irc/approvals/palette/prompt/options/library unavailable)");
+                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library + la.cast absent (hotkeys/irc/approvals/palette/prompt/options/library/cast unavailable)");
                 return;
             }
             _services.Log.Write(
@@ -379,6 +383,39 @@ namespace LaplayaWpf
                 : string.Join("; ", states.Select(
                     st => st.Describe()));
             ShowError(action + ": la.library module " +
+                "not loaded (" + detail + ")");
+        }
+
+        // la.cast actions (declared cast.* +
+        // internal library/queue routing):
+        // toast-named failure when the
+        // generation is down, bar chip/button
+        // + palette rows survive module-down
+        // via declared commands; library/
+        // queue/player cast fall back to the
+        // direct daemon verb instead (see
+        // RouteCastToModuleAsync).
+        public void ExecuteCastAction(string action)
+        {
+            if (_moduleHost == null)
+            {
+                ShowError("modules not initialized; " +
+                    action + " unavailable");
+                return;
+            }
+            if (_moduleHost.TryExecuteModule(
+                    "la.cast", action, out _,
+                    out var error))
+            {
+                if (error != "") ShowError(error);
+                return;
+            }
+            var states = _moduleHost.States();
+            var detail = states.Count == 0
+                ? "no modules loaded"
+                : string.Join("; ", states.Select(
+                    st => st.Describe()));
+            ShowError(action + ": la.cast module " +
                 "not loaded (" + detail + ")");
         }
 

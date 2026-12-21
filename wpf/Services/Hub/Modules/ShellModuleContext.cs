@@ -83,6 +83,17 @@ namespace LaplayaWpf.Services
         private readonly IOptionsShellActions?
             _optionsActions;
         private readonly Action? _showQueue;
+        private readonly Func<Action<CastStateSnapshot>,
+            IDisposable>? _subscribeCastState;
+        // library/queue/player cast routing into
+        // the la.cast generation (contract v10):
+        // (internal action, args json) -> error
+        // text, or null when no cast generation
+        // is loaded and the caller must fall
+        // back to the direct daemon verb so
+        // library cast survives module-down.
+        private readonly Func<string, string,
+            Task<string?>>? _castRoute;
         private bool _drained;
 
         public string ModuleId { get; }
@@ -143,7 +154,12 @@ namespace LaplayaWpf.Services
                 dispatchPrompt = null,
             IOptionsShellActions? optionsActions =
                 null,
-            Action? showQueue = null)
+            Action? showQueue = null,
+            Func<Action<CastStateSnapshot>,
+                IDisposable>? subscribeCastState =
+                null,
+            Func<string, string, Task<string?>>?
+                castRoute = null)
         {
             _services = services;
             _windows = windows;
@@ -187,6 +203,9 @@ namespace LaplayaWpf.Services
             _dispatchPrompt = dispatchPrompt;
             _optionsActions = optionsActions;
             _showQueue = showQueue;
+            _subscribeCastState =
+                subscribeCastState;
+            _castRoute = castRoute;
         }
 
         private bool Refuse(string what)
@@ -2148,19 +2167,36 @@ namespace LaplayaWpf.Services
         // cast action seam: one track direct, a
         // selection as a named selection
         // playlist (atomic id block, display
-        // order). la.cast extraction reroutes
-        // here; library surface unchanged.
-        public Task<string> CastLibraryTracksAsync(
-            string[] trackIds) =>
-            trackIds.Length == 1
-                ? LibraryVerbAsync(
+        // order). rerouted through the la.cast
+        // generation (contract v10); module
+        // down = direct daemon verb fallback,
+        // library cast survives either way and
+        // the library surface is unchanged.
+        public async Task<string>
+            CastLibraryTracksAsync(
+                string[] trackIds)
+        {
+            if (_castRoute != null && !_drained)
+            {
+                var routed = await _castRoute(
+                    "cast-library-tracks",
+                    JsonSerializer.Serialize(
+                        trackIds))
+                    .ConfigureAwait(false);
+                if (routed != null) return routed;
+            }
+            return trackIds.Length == 1
+                ? await LibraryVerbAsync(
                     "library cast", "cast-send",
                     Protocol.CastSendArgs(
                         trackIds[0]))
-                : LibraryVerbAsync(
+                    .ConfigureAwait(false)
+                : await LibraryVerbAsync(
                     "library cast", "cast-playlist",
                     Protocol.CastTracksArgs(
-                        trackIds, "selection"));
+                        trackIds, "selection"))
+                    .ConfigureAwait(false);
+        }
 
         public async Task<string>
             CastLibraryPlaylistAsync(
@@ -2182,6 +2218,13 @@ namespace LaplayaWpf.Services
                 if (loadError != "") return loadError;
                 playlistId = "";
             }
+            if (_castRoute != null && !_drained)
+            {
+                var routed = await _castRoute(
+                    "cast-library-playlist",
+                    playlistId).ConfigureAwait(false);
+                if (routed != null) return routed;
+            }
             return await LibraryVerbAsync(
                 "library cast playlist",
                 "cast-playlist",
@@ -2194,6 +2237,119 @@ namespace LaplayaWpf.Services
             if (!Refuse("library queue slideout"))
                 _showQueue?.Invoke();
         }
+
+        // la.cast seam (contract v10): shell
+        // lends resolved config, the daemon
+        // cast-state feed off the status poll,
+        // and typed daemon cast verbs; the
+        // module owns the window/client
+        // surface. discovery/dlna/player stay
+        // daemon-side, association persists
+        // in [cast] daemon-side, subscribing
+        // or swapping never casts.
+        public CastConfigSnapshot GetCastConfig()
+        {
+            var cfg = _services.Config;
+            return new CastConfigSnapshot
+            {
+                Layout = cfg.CastLayout,
+                RestoreState = cfg.RestoreState,
+            };
+        }
+
+        private IDisposable? _castStateSub;
+
+        public IDisposable SubscribeCastState(
+            Action<CastStateSnapshot> onState)
+        {
+            if (Refuse("cast state feed") ||
+                _subscribeCastState == null)
+                return new DeadHandle("cast-state");
+            _castStateSub = _subscribeCastState(
+                state =>
+                {
+                    if (!_drained) onState(state);
+                });
+            return _castStateSub;
+        }
+
+        private async Task<string> CastVerbAsync(
+            string what, string verb,
+            JsonObject? args = null)
+        {
+            if (Refuse(what))
+                return what + " refused: " +
+                    "generation drained";
+            return await _services
+                .SendAsync(verb, args)
+                .ConfigureAwait(false);
+        }
+
+        public Task<string> CastPairAsync(
+            string ip) =>
+            CastVerbAsync("cast pair", "cast-pair",
+                Protocol.CastPairArgs(ip));
+        public Task<string> CastStatusAsync() =>
+            CastVerbAsync("cast status",
+                "cast-status");
+        public Task<string> CastYouTubeAsync(
+            string url) =>
+            CastVerbAsync("cast youtube",
+                "cast-youtube",
+                Protocol.CastYouTubeArgs(url));
+        public Task<string> CastLaunchAsync(
+            string name) =>
+            CastVerbAsync("cast launch",
+                "cast-launch",
+                Protocol.CastLaunchArgs(name));
+        public Task<string> CastRemoteAsync(
+            string key) =>
+            CastVerbAsync("cast remote",
+                "cast-remote",
+                Protocol.CastRemoteArgs(key));
+        public Task<string> CastTextAsync(
+            string text) =>
+            CastVerbAsync("cast text", "cast-text",
+                Protocol.CastTextArgs(text));
+        public Task<string> CastInputAsync(
+            string input) =>
+            CastVerbAsync("cast input",
+                "cast-input",
+                Protocol.CastInputArgs(input));
+        public Task<string> CastVolumeAsync(
+            string direction) =>
+            CastVerbAsync("cast volume",
+                direction == "up"
+                    ? "cast-volume-up"
+                    : direction == "down"
+                        ? "cast-volume-down"
+                        : "cast-mute");
+        public Task<string> CastPowerAsync() =>
+            CastVerbAsync("cast power",
+                "cast-power");
+        public Task<string> CastSendAsync(
+            string trackId) =>
+            CastVerbAsync("cast send", "cast-send",
+                Protocol.CastSendArgs(trackId));
+        public Task<string> CastStreamAsync() =>
+            CastVerbAsync("cast stream",
+                "cast-stream");
+        public Task<string> CastPlaylistAsync(
+            string playlistId) =>
+            CastVerbAsync("cast playlist",
+                "cast-playlist",
+                Protocol.CastPlaylistArgs(
+                    playlistId));
+        public Task<string> CastTracksAsync(
+            string[] trackIds, string name) =>
+            CastVerbAsync("cast tracks",
+                "cast-playlist",
+                Protocol.CastTracksArgs(
+                    trackIds, name));
+        public Task<string> CastModeAsync() =>
+            CastVerbAsync("cast mode",
+                "station-mode",
+                Protocol.StationModeArgs("cast"));
 
         public void ShowInfo(string message)
         {
@@ -2218,6 +2374,8 @@ namespace LaplayaWpf.Services
             _approvalsFeedSub = null;
             _promptManifestSub?.Dispose();
             _promptManifestSub = null;
+            _castStateSub?.Dispose();
+            _castStateSub = null;
             foreach (var controls in _fieldControls)
             {
                 try { controls.Dispose(); }

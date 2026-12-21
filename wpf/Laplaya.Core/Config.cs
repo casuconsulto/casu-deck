@@ -482,9 +482,8 @@ namespace Laplaya.Core
                 knownIds.Add(c.Id);
             foreach (var c in Player.PlayerCommands.All)
                 knownIds.Add(c.Id);
-            foreach (var c in Cast.CastCommands.All)
-                knownIds.Add(c.Id);
-            // declared module commands (la.pet, la.irc):
+            // declared module commands (la.pet, la.irc,
+            // la.cast since extraction):
             // bar buttons keep their meaning across a
             // module failure, dispatch names the dead
             // module instead of dropping the button

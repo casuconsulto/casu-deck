@@ -13,7 +13,21 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void PaletteFindsCastCommands()
         {
-            var registry = CommandRegistry.Default();
+            // declared module commands since the
+            // la.cast extraction: live registry =
+            // default + the generation's set;
+            // Default() alone is module-down
+            var registry = CommandRegistry
+                .DefaultWithModules(
+                    CastCommands.All);
+            Assert.DoesNotContain(
+                CommandRegistry.Default().Commands,
+                c => c.Id == "cast.open");
+            Assert.Contains(
+                CommandRegistry
+                    .DeclaredModuleCommands,
+                c => c.Id == "cast.open" &&
+                     c.Action == "cast-open");
             Assert.Equal("cast.youtube",
                 registry.Search("youtube tv")[0].Command.Id);
             // general popout entry (oz dec 18)

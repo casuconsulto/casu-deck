@@ -871,6 +871,9 @@ namespace Laplaya.Core.Hub
                 0, 60000),
 
             // ---- la.cast ([cast], docs/la-cast.md) ----
+            // enabled/device/ip/media_assistant_id are
+            // daemon rows; layout is the surface row
+            // la.cast declares (contract v10).
             B("cast", "enabled", "la.cast enabled",
                 "cast", true, DR,
                 "roku tv control over ecp; cast only " +

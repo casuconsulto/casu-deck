@@ -7,8 +7,13 @@ namespace Laplaya.Core.Cast
     // control from the palette. youtube/launch/remote/
     // input open the cast window (they need text or a
     // key grid); volume/mute/power fire straight at the
-    // daemon lane. dispatch cases live in
-    // MainWindow.Cast.cs.
+    // daemon lane. declared module commands since the
+    // la.cast extraction (dec 20 2026): the module
+    // registers these ids/actions verbatim, dispatch
+    // routes to its generation, absent generation is a
+    // named failure (bar chip/button + palette rows
+    // survive module-down). cast owner cast, legacy
+    // cast.* ids + cast-* actions preserved.
     public static class CastCommands
     {
         private static CommandDef C(string id, string title,

@@ -510,6 +510,7 @@ namespace LaplayaWpf
                     // first cast (oz dec 18: "does it have
                     // an interface?"); label is the state.
                     CastChip.Visibility = Visibility.Visible;
+                    PublishCastState(s);
                     _castWindow?.UpdateState(s.CastKnown,
                         s.CastDevice, s.CastBase,
                         s.CastLabel, s.CastLast,
