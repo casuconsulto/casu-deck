@@ -529,15 +529,33 @@ namespace CasuDeck.LaPet
             // stacked cat acts blend poses by
             // envelope (oz dec 19 20:01/20:03 cst:
             // interpolate, never snap to last act)
-            var catPose = PetForms.BlendPoses(acts
+            var poseInputs = acts
                 .Where(a => a.Behavior.Form ==
-                    PetForms.Cat)
+                    PetForms.Cat &&
+                    a.Behavior.Kind !=
+                        PetExamine.Kind)
                 .Select(a => (
                     PetForms.PoseFor(a.Behavior.Kind,
                         a.Progress(nowMs),
                         (int)(a.StartMs / 1000 % 2)),
                     a.Envelope(nowMs)))
-                .ToList());
+                .ToList();
+            // examine-content (oz dec 21): sequence
+            // phase pose (curious/poke/rub/knock)
+            // from the window's phase clock; core
+            // PoseFor does not know the module kind
+            if (Pet.ExaminePoseKind is { } exKind)
+            {
+                var exInst = acts.LastOrDefault(a =>
+                    a.Behavior.Kind ==
+                        PetExamine.Kind);
+                poseInputs.Add((
+                    PetForms.PoseFor(exKind,
+                        Pet.ExaminePoseProgress, 0),
+                    exInst?.Envelope(nowMs) ?? 0));
+            }
+            var catPose = PetForms.BlendPoses(
+                poseInputs);
             // locomotion (oz dec 19 19:58 cst):
             // bounding paddle while travelling,
             // breathing at rest; composes under
@@ -793,10 +811,13 @@ namespace CasuDeck.LaPet
                     if (vizMode != null &&
                         Pet.AudioActive)
                     {
-                        vizField = PetVizField.Density(
-                            vizMode, nx, ny,
-                            Pet.Audio.Current,
-                            Pet.Audio.Gram);
+                        // body-sized viewport, no
+                        // clamp slabs (oz dec 21
+                        // waveform blocks; PetViz.cs)
+                        vizField = PetVizViewport
+                            .Density(vizMode, nx, ny,
+                                Pet.Audio.Current,
+                                Pet.Audio.Gram);
                         vizW = vizEnv;
                     }
                     var baseW = Math.Max(0,
@@ -865,6 +886,26 @@ namespace CasuDeck.LaPet
                             cell, fontPx, nx, ny, size,
                             time, batt, alpha, blocks:
                             false);
+                        continue;
+                    }
+                    if (!eyeRing && vizSolid &&
+                        vizMode == "waveform")
+                    {
+                        // contour/area/zero-line read
+                        // as glyph weight, never
+                        // palette blocks (oz dec 21:
+                        // "bunch of blocks not
+                        // waveform")
+                        var g = PetVizField
+                            .IntensityGlyph(vizField);
+                        if (g == ' ') continue;
+                        DrawCell(dc, g.ToString(),
+                            col, row, cell, fontPx,
+                            nx, ny, size, time, batt,
+                            alpha, blocks: false,
+                            intensity: PetVizField
+                                .IntensityClass(
+                                    vizField) / 6.0);
                         continue;
                     }
                     if (!eyeRing && vizSolid &&

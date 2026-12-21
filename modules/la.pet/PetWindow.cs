@@ -98,6 +98,12 @@ namespace CasuDeck.LaPet
                     PetPerch.BehaviorId,
                     "probability") <= 0)
                 EndPerch("editor");
+            if (!_behaviorOverrides.IsEnabled(
+                    PetExamine.BehaviorId) ||
+                _behaviorOverrides.Param(
+                    PetExamine.BehaviorId,
+                    "probability") <= 0)
+                EndExamine("editor");
             SyncKeyboardGates();
         }
         private BatteryParams _batt = new();
@@ -300,8 +306,38 @@ namespace CasuDeck.LaPet
         {
             _perchConfig.Mode = mode;
             if (mode == PetPerchMode.Off)
+            {
                 EndPerch("surface_perching=off");
+                EndExamine("surface_perching=off");
+            }
         }
+        // examine-content (oz dec 21 00:45 cst):
+        // state under the act stack like perch;
+        // target geometry in memory only, dropped
+        // on end -- never ini/snapshot/log.
+        private string _examineState = "none";
+        private PetExamineTarget? _examine;
+        private PetExaminePhase _examinePhase =
+            PetExaminePhase.Approach;
+        private double _examinePhaseProgress;
+        private bool _examineRub, _examineKnock;
+        private int _examineTaps = 3;
+        private DateTime _examineRevalidateAt =
+            DateTime.MinValue;
+        private DateTime _lastExamineCheck =
+            DateTime.MinValue;
+        private int _examineCandidateCount;
+        public string ExamineState => _examineState;
+        public string? ExaminePoseKind =>
+            ExamineActive
+                ? PetExamineSequence.PoseKind(
+                    _examinePhase)
+                : null;
+        public double ExaminePoseProgress =>
+            PetExamineSequence.PoseProgress(
+                _examinePhase,
+                _examinePhaseProgress,
+                _examineTaps);
         private (double X, double Y) _wobbleLastSet;
 
         public PetWindow(IModuleHostContext host)
@@ -425,7 +461,10 @@ namespace CasuDeck.LaPet
                     PetPerchMode.Off ||
                 _settings.ReducedMotion ||
                 !_settings.Enabled)
+            {
                 EndPerch("settings");
+                EndExamine("settings");
+            }
             _stack.Cap = _settings.ActStackCap;
             _toy.Radius = EffectiveToySizePx / 2;
             // live toggles end a carry sanely: toy off
@@ -653,6 +692,7 @@ namespace CasuDeck.LaPet
         public void HidePet()
         {
             EndPerch("hidden");
+            EndExamine("hidden");
             if (_menu != null) _menu.IsOpen = false;
             _frame.Stop();
             _slow.Stop();
@@ -883,6 +923,7 @@ namespace CasuDeck.LaPet
             if (dx * dx + dy * dy >
                 Math.Pow(Width * 0.46, 2)) return;
             EndPerch("drag");
+            EndExamine("drag");
             _dragging = true;
             _dragMoved = false;
             _dragStart = PointToScreen(p);
@@ -953,6 +994,7 @@ namespace CasuDeck.LaPet
         {
             if (Exploding) return; // he is glyphs now
             EndPerch("poke");
+            EndExamine("poke");
             WakeFromLoaf();
             _lastInteract = DateTime.UtcNow;
             // poke while carrying may make him drop it
@@ -1047,6 +1089,40 @@ namespace CasuDeck.LaPet
                           "surface_perching=off)"
                         : "");
             }
+            // module-declared examine-content, same
+            // preview shape as cat-perch (window
+            // edges when surface_perching=off, uia
+            // only under the opt-in)
+            if (actId == PetExamine.BehaviorId)
+            {
+                if (Exploding)
+                    return "pet is glyphs right now; " +
+                        "preview after reassembly";
+                if (_settings.ReducedMotion)
+                    return actId + " unavailable " +
+                        "under reduced motion";
+                if (_host.CeremonyActive ||
+                    _fullscreenNow)
+                    return actId + " unavailable " +
+                        "during passkey ceremony / " +
+                        "fullscreen";
+                if (!stack) _stack.Clear();
+                _lastInteract = DateTime.UtcNow;
+                BeginExamine(manual: true);
+                DebugLog("preview " + actId);
+                return "previewing " + actId +
+                    " (approach/stare/tap/rub/" +
+                    "knock at a content block " +
+                    "edge)" +
+                    (_perchConfig.Mode ==
+                        PetPerchMode.Uia
+                        ? " (probing surfaces)"
+                        : _perchConfig.Mode ==
+                            PetPerchMode.Off
+                        ? " (window edges; " +
+                          "surface_perching=off)"
+                        : "");
+            }
             var act = PetBehaviors.ById(actId);
             if (act == null)
                 return "unknown act " + actId;
@@ -1067,14 +1143,28 @@ namespace CasuDeck.LaPet
             if (needsToy && !_toy.Visible)
                 RecallToy();
             if (act.Kind.StartsWith("viz-"))
+                // synthetic bands cover the whole
+                // sampled stay (oz dec 21 long viz
+                // durations), not the old 8s DurMs
                 _previewVizUntil = DateTime.UtcNow +
                     TimeSpan.FromMilliseconds(
-                        act.DurMs + 500);
+                        PetVizDurations.Range(act.Id,
+                            _behaviorOverrides)
+                            .MaxSec * 1000 *
+                        _behaviorOverrides
+                            .DurationScale(act.Id) +
+                        500);
             _lastInteract = DateTime.UtcNow;
             StartAct(act, manual: true);
             DebugLog("preview " + actId +
                 (stack ? " stacked" : ""));
             return "previewing " + actId +
+                (PetVizDurations.IsViz(act.Id)
+                    ? " (" + PetVizDurations
+                        .RangeLabel(act.Id,
+                            _behaviorOverrides) +
+                      " sampled)"
+                    : "") +
                 (stack ? " (stacked)" : "");
         }
 
@@ -1219,9 +1309,17 @@ namespace CasuDeck.LaPet
                 BeginPerch(manual);
                 return;
             }
+            if (act.Id == PetExamine.BehaviorId)
+            {
+                BeginExamine(manual);
+                return;
+            }
             if (act.Kind is "cat-zoomies" or "chase" or
                     "comet")
+            {
                 EndPerch(act.Kind);
+                EndExamine(act.Kind);
+            }
             if (act.Kind == "explode")
             {
                 if (_settings.ReducedMotion ||
@@ -1285,10 +1383,23 @@ namespace CasuDeck.LaPet
             if (PetToyCarry.ShouldDropFor(act))
                 DropToy(act.Id);
             _orbitEpoch++;
-            var dur = (int)(PetBehaviors
-                .SampleDuration(act, _rng.NextDouble) *
-                _behaviorOverrides.DurationScale(
-                    act.Id));
+            // viz forms stay longer (oz dec 21
+            // 00:44 cst): module sampled range
+            // 25-60s / spectrogram 35-90s defaults
+            // (tacitus inference, registry
+            // duration_min/max), generic duration
+            // % scales on top
+            var dur = PetVizDurations.IsViz(act.Id)
+                ? (int)(PetVizDurations.SampleMs(
+                        act.Id, _behaviorOverrides,
+                        _rng.NextDouble) *
+                    _behaviorOverrides.DurationScale(
+                        act.Id))
+                : (int)(PetBehaviors
+                    .SampleDuration(act,
+                        _rng.NextDouble) *
+                    _behaviorOverrides.DurationScale(
+                        act.Id));
             if (act.Kind == "cat-zoomies")
             {
                 // plan the desktop-wide path now;
@@ -1408,9 +1519,23 @@ namespace CasuDeck.LaPet
                  _toyChasing || _dragging))
                 return;
             EndPerch("replace");
+            EndExamine("replace");
             if (_carry.Carrying) DropToy("cat-perch");
             _floating = true;
             ApplySize();
+            ProbeSurfaces(probe =>
+                ContinuePerch(probe, manual));
+        }
+
+        // shared surface probe (perch + examine,
+        // oz dec 21): window geometry now, uia
+        // bounds on a background thread under the
+        // opt-in with the same wait budget/backoff.
+        // geometry only, local only throughout
+        // (PetPerchProbe privacy lines).
+        private void ProbeSurfaces(
+            Action<PetPerchProbeResult> done)
+        {
             var dpi = VisualTreeHelper.GetDpi(this);
             var probe = PetPerchProbe.ProbeWindows(
                 PerchExcludeHandles(), dpi.DpiScaleX,
@@ -1424,13 +1549,13 @@ namespace CasuDeck.LaPet
                 _perchUiaAbandoned < 2;
             if (!wantUia)
             {
-                ContinuePerch(probe, manual);
+                done(probe);
                 return;
             }
             // uia on a background thread with a wait
             // budget: slow/hung accessibility tree =
-            // perch on window edges this time, back
-            // off, never freeze the pet
+            // window edges this time, back off,
+            // never freeze the pet
             _perchProbeInFlight = true;
             var fg = probe.Foreground;
             var fgZ = probe.ForegroundZ;
@@ -1482,7 +1607,7 @@ namespace CasuDeck.LaPet
                                 TimeSpan.FromSeconds(
                                     30);
                     }
-                    ContinuePerch(probe, manual);
+                    done(probe);
                 });
             });
         }
@@ -1780,7 +1905,7 @@ namespace CasuDeck.LaPet
             if (_perchConfig.Mode == PetPerchMode.Off ||
                 !_settings.IdleActs ||
                 _settings.ReducedMotion || Exploding ||
-                PerchActive || _perchProbeInFlight ||
+                PerchActive || ExamineActive || _perchProbeInFlight ||
                 _stack.HasExclusive || _carry.Active ||
                 _toyChasing || _dragging ||
                 _host.CeremonyActive ||
@@ -1817,6 +1942,353 @@ namespace CasuDeck.LaPet
                     Math.Min(0.65, chance))
                 return false;
             BeginPerch(manual: false);
+            return true;
+        }
+
+        // ---- examine-content (oz dec 21 00:45) ----
+        // approach a content block edge, stare,
+        // paw tap/bat, rub, knock attempt. same
+        // surface geometry + probe as perch
+        // (geometry only, local only); active
+        // input / caret / cursor hard-avoided in
+        // scoring and re-checked while examining.
+        private bool ExamineActive =>
+            _examine != null && _examineState is
+                "seeking" or "examining";
+
+        private void BeginExamine(bool manual)
+        {
+            if (_perchProbeInFlight || Exploding ||
+                _settings.ReducedMotion ||
+                !_settings.Enabled ||
+                _host.CeremonyActive || _fullscreenNow)
+                return;
+            if (!manual &&
+                (_perchConfig.Mode ==
+                     PetPerchMode.Off ||
+                 !_behaviorOverrides.IsEnabled(
+                     PetExamine.BehaviorId) ||
+                 _behaviorOverrides.Param(
+                     PetExamine.BehaviorId,
+                     "probability") <= 0 ||
+                 _stack.HasExclusive || _carry.Active ||
+                 _toyChasing || _dragging))
+                return;
+            EndExamine("replace");
+            EndPerch("replace");
+            if (_carry.Carrying)
+                DropToy("examine-content");
+            _floating = true;
+            ApplySize();
+            ProbeSurfaces(probe =>
+                ContinueExamine(probe, manual));
+        }
+
+        private void ContinueExamine(
+            PetPerchProbeResult probe, bool manual)
+        {
+            if (_closed || Exploding ||
+                _host.CeremonyActive || _fullscreenNow)
+                return;
+            var wa = WorkArea();
+            var segments = PetPerch
+                .SegmentsFromWindows(probe.Windows,
+                    new PetRectD(wa.Left, wa.Top,
+                        wa.Width, wa.Height));
+            segments.AddRange(probe.UiaSegments);
+            var (mx, my) = CursorDips();
+            var body = Width / PetForms.FieldSpan;
+            var candidates = PetExamine.Score(
+                segments, new PetPerchContext
+                {
+                    PetX = _cx, PetY = _cy,
+                    Body = body,
+                    CursorX = mx, CursorY = my,
+                    Caret = probe.Caret,
+                    Focus = probe.Focus,
+                    WorkArea = new PetRectD(wa.Left,
+                        wa.Top, wa.Width, wa.Height),
+                    Occluders = probe.Windows,
+                }, _rng.NextDouble);
+            _examineCandidateCount =
+                candidates.Count;
+            if (candidates.Count == 0)
+            {
+                DebugLog(PetExamine
+                    .DescribeForAudit(
+                        _perchConfig.Mode,
+                        "no-block", null, null, 0,
+                        _perchProbeMs,
+                        _perchProbeNodes));
+                return;
+            }
+            var pick = candidates[0];
+            var dur = (int)(PetBehaviors
+                .SampleDuration(PetExamine.Behavior,
+                    _rng.NextDouble) *
+                _behaviorOverrides.DurationScale(
+                    PetExamine.BehaviorId));
+            var inst = _stack.Add(
+                PetExamine.Behavior,
+                DateTimeOffset.UtcNow
+                    .ToUnixTimeMilliseconds(), dur);
+            if (inst == null) return;
+            _examine = pick;
+            _examineState = "seeking";
+            _examinePhase =
+                PetExaminePhase.Approach;
+            _examinePhaseProgress = 0;
+            _examineTaps = (int)Math.Round(
+                _behaviorOverrides.Param(
+                    PetExamine.BehaviorId,
+                    "taps", 3));
+            _examineRub = _rng.NextDouble() * 100 <
+                _behaviorOverrides.Param(
+                    PetExamine.BehaviorId,
+                    "rub", 60);
+            _examineKnock = _rng.NextDouble() * 100 <
+                _behaviorOverrides.Param(
+                    PetExamine.BehaviorId,
+                    "knock", 35);
+            _examineRevalidateAt = DateTime.UtcNow +
+                TimeSpan.FromSeconds(1.5);
+            _lastActId = PetExamine.BehaviorId;
+            _lastRun[PetExamine.BehaviorId] =
+                DateTimeOffset.UtcNow
+                    .ToUnixTimeMilliseconds();
+            _orbitEpoch++;
+            _floating = true;
+            ApplySize();
+            _chaseUntil = DateTime.UtcNow +
+                TimeSpan.FromMilliseconds(dur + 1200);
+            _catFormUntil = DateTime.UtcNow +
+                TimeSpan.FromMilliseconds(dur) +
+                TimeSpan.FromSeconds(
+                    _settings.FormPreference == "cloud"
+                        ? 0 : _settings.FormLingerSecs);
+            DebugLog(PetExamine.DescribeForAudit(
+                _perchConfig.Mode,
+                manual ? "seeking-manual" : "seeking",
+                pick.Segment.Kind,
+                PetExaminePhase.Approach,
+                candidates.Count, _perchProbeMs,
+                _perchProbeNodes));
+            _canvas.InvalidateVisual();
+        }
+
+        private void EndExamine(string reason)
+        {
+            if (_examineState == "none" &&
+                _examine == null)
+                return;
+            DebugLog(PetExamine.DescribeForAudit(
+                _perchConfig.Mode, "end-" + reason,
+                _examine?.Segment.Kind,
+                ExamineActive ? _examinePhase : null,
+                _examineCandidateCount,
+                _perchProbeMs, _perchProbeNodes));
+            _examine = null;
+            _examineState = "none";
+            _stack.Remove(PetExamine.BehaviorId);
+            if (_floating)
+                _chaseUntil = DateTime.UtcNow +
+                    TimeSpan.FromMilliseconds(1100);
+        }
+
+        // per-frame examine upkeep: phase clock
+        // from act progress, arrival, facing the
+        // block, cursor intrusion, act expiry,
+        // ceremony gate. surface revalidation
+        // rides the slow tick.
+        private void ExamineFrame(DateTime now,
+            double dtSec, double mx, double my)
+        {
+            if (!ExamineActive) return;
+            if (_toyChasing || _carry.Active)
+            {
+                EndExamine("toy");
+                return;
+            }
+            if (_host.CeremonyActive)
+            {
+                EndExamine("ceremony");
+                return;
+            }
+            var inst = _stack.Acts.FirstOrDefault(
+                a => a.Behavior.Id ==
+                    PetExamine.BehaviorId);
+            if (inst == null)
+            {
+                EndExamine("done");
+                return;
+            }
+            var nowMs = DateTimeOffset.UtcNow
+                .ToUnixTimeMilliseconds();
+            var (phase, phaseProgress) =
+                PetExamineSequence.PhaseAt(
+                    inst.Progress(nowMs),
+                    _examineRub, _examineKnock);
+            if (phase != _examinePhase)
+                DebugLog(PetExamine
+                    .DescribeForAudit(
+                        _perchConfig.Mode,
+                        _examineState,
+                        _examine!.Segment.Kind,
+                        phase,
+                        _examineCandidateCount,
+                        _perchProbeMs,
+                        _perchProbeNodes));
+            _examinePhase = phase;
+            _examinePhaseProgress = phaseProgress;
+            var body = Width / PetForms.FieldSpan;
+            var dx = _examine!.CentreX - _cx;
+            var dy = _examine.CentreY - _cy;
+            var dist = Math.Sqrt(dx * dx + dy * dy);
+            if (_examineState == "seeking" &&
+                (dist < Math.Max(20, body * 0.16) ||
+                 phase >= PetExaminePhase.Stare))
+                _examineState = "examining";
+            if (_examineState == "examining")
+            {
+                // face the block (SE/SW sitting):
+                // paw side toward the edge so the
+                // tap lands on it
+                _heading = PetDirectional.TurnToward(
+                    _heading,
+                    _examine.Facing > 0
+                        ? Math.PI / 4
+                        : 3 * Math.PI / 4,
+                    dtSec);
+                _facing = _examine.Facing;
+                // cursor arriving at the body or
+                // the paw point ends it: hop off
+                // away from the hand
+                var pdx = mx - _examine.EdgeX;
+                var pdy = my - _examine.EdgeY;
+                if (_examine.BodyRect.Inflate(6)
+                        .Contains(mx, my) ||
+                    Math.Sqrt(pdx * pdx + pdy * pdy) <
+                        body * 0.4)
+                {
+                    var away = mx <= _cx ? 1 : -1;
+                    EndExamine("cursor");
+                    _vx = away * 7;
+                    _vy = -6;
+                }
+            }
+        }
+
+        // slow-tick revalidation: caret/focus has
+        // not arrived at the block, window-edge
+        // targets follow small movement. uia
+        // targets are not re-probed mid-act (act
+        // is 10-20s; caret check still runs) --
+        // no extra accessibility-tree cost.
+        private void ExamineRevalidate(DateTime now)
+        {
+            if (!ExamineActive ||
+                now < _examineRevalidateAt ||
+                _perchProbeInFlight)
+                return;
+            _examineRevalidateAt = now +
+                TimeSpan.FromSeconds(1.5);
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var probe = PetPerchProbe.ProbeWindows(
+                PerchExcludeHandles(), dpi.DpiScaleX,
+                dpi.DpiScaleY);
+            var body = Width / PetForms.FieldSpan;
+            if (probe.Caret is { } caret &&
+                (_examine!.BodyRect.Inflate(14)
+                    .Intersects(caret) ||
+                 caret.Inflate(body * 0.3).Contains(
+                     _examine.EdgeX,
+                     _examine.EdgeY)))
+            {
+                EndExamine("caret");
+                _vy = -6;
+                return;
+            }
+            if (probe.Focus is { } focus &&
+                !focus.IsEmpty &&
+                focus.Inflate(12).Contains(
+                    _examine!.EdgeX,
+                    _examine.EdgeY))
+            {
+                EndExamine("focus");
+                _vy = -6;
+                return;
+            }
+            var kind = _examine!.Segment.Kind;
+            if (kind is PetEdgeKind.WindowTop or
+                    PetEdgeKind.WindowBottom)
+            {
+                var wa = WorkArea();
+                var segments = PetPerch
+                    .SegmentsFromWindows(
+                        probe.Windows,
+                        new PetRectD(wa.Left, wa.Top,
+                            wa.Width, wa.Height));
+                var followed = PetExamine.Follow(
+                    _examine, segments, body);
+                if (followed == null)
+                {
+                    EndExamine("block-lost");
+                    return;
+                }
+                _examine = followed;
+            }
+        }
+
+        // idle examine sampler: own 4s gate like
+        // perch, probability param scales the
+        // share, registry cooldown (extended by
+        // its param) gates repeats. perch and
+        // examine never run together.
+        private bool MaybeExamine(DateTime now)
+        {
+            if (_perchConfig.Mode ==
+                    PetPerchMode.Off ||
+                !_settings.IdleActs ||
+                _settings.ReducedMotion || Exploding ||
+                ExamineActive || PerchActive ||
+                _perchProbeInFlight ||
+                _stack.HasExclusive || _carry.Active ||
+                _toyChasing || _dragging ||
+                _host.CeremonyActive ||
+                _fullscreenNow)
+                return false;
+            if ((now - _lastExamineCheck)
+                    .TotalSeconds < 4)
+                return false;
+            _lastExamineCheck = now;
+            if ((now - _lastInteract).TotalSeconds <
+                    15)
+                return false;
+            if (!_behaviorOverrides.IsEnabled(
+                    PetExamine.BehaviorId))
+                return false;
+            var probability = _behaviorOverrides
+                .Param(PetExamine.BehaviorId,
+                    "probability");
+            if (probability <= 0) return false;
+            var nowMs = DateTimeOffset.UtcNow
+                .ToUnixTimeMilliseconds();
+            if (_lastRun.TryGetValue(
+                    PetExamine.BehaviorId,
+                    out var last) &&
+                nowMs - last < PetExamine.Behavior
+                    .CooldownMs *
+                    _behaviorOverrides.Param(
+                        PetExamine.BehaviorId,
+                        "cooldown") / 100.0)
+                return false;
+            var chance = PetMotion.IdleChance(_batt,
+                    _settings.IdleIntensity) *
+                0.45 * probability / 100;
+            if (_rng.NextDouble() >
+                    Math.Min(0.65, chance))
+                return false;
+            BeginExamine(manual: false);
             return true;
         }
 
@@ -2120,7 +2592,14 @@ namespace CasuDeck.LaPet
             var (mx, my) = CursorDips();
             var gazeTargetX = mx;
             var gazeTargetY = my;
-            if (_toy.Visible && _toy.Moving &&
+            if (ExamineActive)
+            {
+                // stare at the block edge, not the
+                // cursor, while examining
+                gazeTargetX = _examine!.EdgeX;
+                gazeTargetY = _examine.EdgeY;
+            }
+            else if (_toy.Visible && _toy.Moving &&
                 !_carry.Carrying)
             {
                 gazeTargetX = _toy.X;
@@ -2154,6 +2633,7 @@ namespace CasuDeck.LaPet
             _prevCursorX = mx;
             _prevCursorY = my;
             PerchFrame(now, dtSec, mx, my);
+            ExamineFrame(now, dtSec, mx, my);
             // cursor motion alone does not reset idle
             // on desktop (global cursor moves constantly)
 
@@ -2231,12 +2711,23 @@ namespace CasuDeck.LaPet
                 var t = now.TimeOfDay.TotalSeconds;
                 var spec = new double[28];
                 var scope = new double[28];
+                var wave = new double[28];
                 for (int i = 0; i < 28; i++)
                 {
                     spec[i] = 0.25 + 0.65 * Math.Abs(
                         Math.Sin(t * 2.1 + i * 0.45));
                     scope[i] = Math.Sin(
                         t * 3.0 + i * 0.6) * 0.8;
+                    // peak envelope with beats and
+                    // quiet gaps, so the waveform
+                    // preview reads as a waveform
+                    wave[i] = Math.Min(1,
+                        (0.12 + 0.85 * Math.Abs(
+                            Math.Sin(t * 1.7 +
+                                i * 0.38))) *
+                        (0.45 + 0.55 * Math.Abs(
+                            Math.Sin(i * 0.55 -
+                                t * 0.9))));
                 }
                 _audio.Push(new AudioBandsFrame
                 {
@@ -2247,7 +2738,7 @@ namespace CasuDeck.LaPet
                     Mids = 0.55, Highs = 0.45,
                     Level = 0.65,
                     Spectrum = spec, Scope = scope,
-                    Wave = spec,
+                    Wave = wave,
                 }, now);
             }
             _audio.Tick(now, dtSec);
@@ -2459,6 +2950,24 @@ namespace CasuDeck.LaPet
                     wa.Right - size / 2 - 2);
                 desiredY = PetMath.Clamp(
                     _perch.SeatY,
+                    wa.Top + size / 2 + 2,
+                    wa.Bottom - size / 2 - 2);
+                speed = Math.Max(speed, 130);
+            }
+            else if (ExamineActive)
+            {
+                // approach staging -> contact centre
+                // per sequence phase; paw lands on
+                // the block edge at tap/rub/knock
+                var (ex, ey) = PetExamineSequence
+                    .DesiredCentre(_examine!,
+                        _examinePhase,
+                        _examinePhaseProgress,
+                        Width / PetForms.FieldSpan);
+                desiredX = PetMath.Clamp(ex,
+                    wa.Left + size / 2 + 2,
+                    wa.Right - size / 2 - 2);
+                desiredY = PetMath.Clamp(ey,
                     wa.Top + size / 2 + 2,
                     wa.Bottom - size / 2 - 2);
                 speed = Math.Max(speed, 130);
@@ -2829,6 +3338,7 @@ namespace CasuDeck.LaPet
                         AudioActive))
                     WakeFromLoaf();
                 else if (!loafing && !PerchActive &&
+                    !ExamineActive &&
                     _settings.IdleActs &&
                     !_settings.ReducedMotion &&
                     !Exploding &&
@@ -2848,7 +3358,9 @@ namespace CasuDeck.LaPet
             }
             AudioVizTick(now);
             PerchRevalidate(now);
+            ExamineRevalidate(now);
             if (MaybePerch(now)) return;
+            if (MaybeExamine(now)) return;
 
             if (!_settings.IdleActs ||
                 _settings.ReducedMotion || Exploding)
@@ -2930,6 +3442,13 @@ namespace CasuDeck.LaPet
                     _perchConfig.Mode, _perchState,
                     _perch?.Segment.Kind,
                     _perchCandidateCount,
+                    _perchProbeMs, _perchProbeNodes) +
+                " " + PetExamine.DescribeForAudit(
+                    _perchConfig.Mode, _examineState,
+                    _examine?.Segment.Kind,
+                    ExamineActive
+                        ? _examinePhase : null,
+                    _examineCandidateCount,
                     _perchProbeMs, _perchProbeNodes) +
                 " trail=" + _trail.Count +
                 " sparkles=" + _sparkles.Count +

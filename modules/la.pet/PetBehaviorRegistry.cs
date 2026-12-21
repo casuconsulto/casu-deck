@@ -111,13 +111,26 @@ namespace CasuDeck.LaPet
 
         // every behaviour the registry window lists:
         // core registry + module-declared cat-perch
-        // (PetPerch.cs header: module channel, no
-        // snapshot bump for a pet behaviour)
+        // and examine-content (PetPerch.cs header:
+        // module channel, no snapshot bump for a
+        // pet behaviour)
         public static IReadOnlyList<PetBehavior>
             AllBehaviors { get; } =
             PetBehaviors.All
-                .Concat(new[] { PetPerch.Behavior })
+                .Concat(new[]
+                {
+                    PetPerch.Behavior,
+                    PetExamine.Behavior,
+                })
                 .ToList();
+
+        // module-declared acts: probability persists
+        // in behavior_params, core action_weights
+        // parsing drops ids core does not know
+        public static bool IsModuleDeclared(
+            string id) =>
+            id == PetPerch.BehaviorId ||
+            id == PetExamine.BehaviorId;
 
         public static PetBehavior? ById(string id) =>
             AllBehaviors.FirstOrDefault(
@@ -134,6 +147,31 @@ namespace CasuDeck.LaPet
         {
             if (key == "cooldown") return (100, 500, 100);
             if (key == "duration") return (25, 300, 100);
+            // viz sampled duration range, seconds
+            // (oz dec 21 00:44 cst: stay longer;
+            // defaults tacitus inference, PetViz.cs)
+            if (PetVizDurations.IsViz(id) &&
+                key is "duration_min" or
+                    "duration_max")
+            {
+                var d = PetVizDurations
+                    .DefaultRange(id);
+                return (PetVizDurations.ParamMinSec,
+                    PetVizDurations.ParamMaxSec,
+                    key == "duration_min"
+                        ? d.MinSec : d.MaxSec);
+            }
+            if (id == PetExamine.BehaviorId)
+                return key switch
+                {
+                    "probability" => (0, 300, 100),
+                    // paw taps at the block edge
+                    "taps" => (1, 5, 3),
+                    // rub / knock phase inclusion %
+                    "rub" => (0, 100, 60),
+                    "knock" => (0, 100, 35),
+                    _ => null,
+                };
             if (id == PetPerch.BehaviorId)
                 return key switch
                 {
@@ -249,8 +287,8 @@ namespace CasuDeck.LaPet
             // behavior_params (core action_weights
             // drops unknown ids); every other act
             // reads the weights editor value
-            double W() => act.Id ==
-                    PetPerch.BehaviorId
+            double W() => PetBehaviorOverrides
+                    .IsModuleDeclared(act.Id)
                 ? overrides.Param(act.Id,
                     "probability")
                 : weights.TryGetValue(act.Id,
@@ -301,8 +339,20 @@ namespace CasuDeck.LaPet
                     BehaviorId = act.Id,
                     Key = "duration",
                     Label = "duration",
-                    Help = "scales sampled duration " +
-                        "range; 100% = registry range",
+                    Help = PetVizDurations.IsViz(
+                            act.Id)
+                        ? "scales sampled viz " +
+                          "duration " +
+                          PetVizDurations.RangeLabel(
+                              act.Id, overrides) +
+                          " (duration_min/max " +
+                          "below; defaults tacitus " +
+                          "inference, oz dec 21: viz " +
+                          "stays longer); 100% = " +
+                          "that range"
+                        : "scales sampled duration " +
+                          "range; 100% = registry " +
+                          "range",
                     Min = 25, Max = 300, Default = 100,
                     Value = overrides.Param(
                         act.Id, "duration"),
@@ -421,6 +471,129 @@ namespace CasuDeck.LaPet
                         "tail"),
                 });
             }
+            // viz duration range (oz dec 21 00:44
+            // cst): sampled min-max seconds, long
+            // defaults (tacitus inference, labelled);
+            // generic duration % scales on top
+            if (PetVizDurations.IsViz(act.Id))
+            {
+                var d = PetVizDurations
+                    .DefaultRange(act.Id);
+                settings.Add(new PetBehaviorSetting
+                {
+                    BehaviorId = act.Id,
+                    Key = "duration_min",
+                    Label = "duration_min",
+                    Help = "viz stays at least this " +
+                        "long (seconds, sampled " +
+                        "min-max with duration_max; " +
+                        "default " + d.MinSec +
+                        "s tacitus inference -- oz " +
+                        "dec 21 likes seeing viz " +
+                        "forms, they stay longer)",
+                    Min = PetVizDurations
+                        .ParamMinSec,
+                    Max = PetVizDurations
+                        .ParamMaxSec,
+                    Default = d.MinSec,
+                    Unit = "s", Step = 5,
+                    Value = overrides.Param(act.Id,
+                        "duration_min", d.MinSec),
+                });
+                settings.Add(new PetBehaviorSetting
+                {
+                    BehaviorId = act.Id,
+                    Key = "duration_max",
+                    Label = "duration_max",
+                    Help = "viz stays at most this " +
+                        "long before re-forming " +
+                        "(seconds; default " +
+                        d.MaxSec + "s tacitus " +
+                        "inference)",
+                    Min = PetVizDurations
+                        .ParamMinSec,
+                    Max = PetVizDurations
+                        .ParamMaxSec,
+                    Default = d.MaxSec,
+                    Unit = "s", Step = 5,
+                    Value = overrides.Param(act.Id,
+                        "duration_max", d.MaxSec),
+                });
+            }
+            // examine-content (oz dec 21 00:45 cst):
+            // approach a content block edge, stare,
+            // paw tap, rub, knock attempt. geometry
+            // only, local only (PetExamine.cs);
+            // surface source is the shared
+            // [pet] surface_perching switch.
+            if (act.Id == PetExamine.BehaviorId)
+            {
+                settings.Add(new PetBehaviorSetting
+                {
+                    BehaviorId = act.Id,
+                    Key = "surface_perching",
+                    Label = "surface_perching",
+                    Help = "[pet] surface_perching " +
+                        "(shared with cat-perch): " +
+                        "off = never examine; " +
+                        "window = window edges " +
+                        "only (geometry already " +
+                        "probed, default); uia = + " +
+                        "text-line / bubble / image " +
+                        "block edges from the " +
+                        "foreground app's " +
+                        "accessibility bounds, " +
+                        "opt-in, geometry only -- " +
+                        "text and names are never " +
+                        "read, logged or sent. " +
+                        "active input / caret / " +
+                        "cursor always avoided",
+                    Min = 0, Max = 2, Default = 1,
+                    Unit = "", Step = 1,
+                    Choices = new[]
+                        { "off", "window", "uia" },
+                    Value = (double)perchMode,
+                });
+                settings.Add(new PetBehaviorSetting
+                {
+                    BehaviorId = act.Id,
+                    Key = "taps",
+                    Label = "taps",
+                    Help = "paw taps/bats at the " +
+                        "block edge per examine " +
+                        "(visual only, never " +
+                        "clicks anything)",
+                    Min = 1, Max = 5, Default = 3,
+                    Unit = "", Step = 1,
+                    Value = overrides.Param(act.Id,
+                        "taps", 3),
+                });
+                settings.Add(new PetBehaviorSetting
+                {
+                    BehaviorId = act.Id,
+                    Key = "rub",
+                    Label = "rub",
+                    Help = "share of examines that " +
+                        "include rubbing against " +
+                        "the block edge %",
+                    Min = 0, Max = 100, Default = 60,
+                    Value = overrides.Param(act.Id,
+                        "rub", 60),
+                });
+                settings.Add(new PetBehaviorSetting
+                {
+                    BehaviorId = act.Id,
+                    Key = "knock",
+                    Label = "knock",
+                    Help = "share of examines that " +
+                        "end in a knock attempt " +
+                        "(one big paw swing at the " +
+                        "edge, visual only) %",
+                    Min = 0, Max = 100, Default = 35,
+                    Value = overrides.Param(act.Id,
+                        "knock", 35),
+                });
+            }
             return settings;
         }
 
@@ -452,8 +625,8 @@ namespace CasuDeck.LaPet
                 var entry = new PetPreviewEntry
                 {
                     Behavior = act,
-                    Multiplier = act.Id ==
-                            PetPerch.BehaviorId
+                    Multiplier = PetBehaviorOverrides
+                            .IsModuleDeclared(act.Id)
                         ? overrides.Param(act.Id,
                             "probability")
                         : weights.TryGetValue(act.Id,

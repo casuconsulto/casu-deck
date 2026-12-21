@@ -619,10 +619,42 @@ glyph field and with his own flair to it".
   panel / 343 are window layouts, not forms).
   sampled only from the audio pool while music
   plays (10s check, 30% roll, cooldowns 90-120s,
-  dur 8-9s, editor-weighted, 0 disables). glyph
+  editor-weighted, 0 disables). durations (oz
+  dec 21 00:44 cst: "viz behaviors stay longer,
+  likes seeing them"): module sampled ranges
+  25-60s (spectrogram 35-90s, history needs time
+  to fill), defaults tacitus inference labelled
+  in the behaviour registry window, editable per
+  act as `viz-*.duration_min` / `duration_max`
+  seconds (5-180) in `behavior_params`; generic
+  duration % scales on top. core registry dur
+  8-9s is superseded module-side (cat-perch
+  precedent, module channel, no snapshot bump);
+  preview shows the sampled range and synthetic
+  preview bands cover the whole stay. glyph
   field density from PetVizField (core, pure):
   spectrum silhouette bars + peak cap, scope trace,
   waveform envelope, spectrogram history columns.
+- waveform readability (oz dec 21 00:44 cst:
+  "waveform doesn't read, bunch of blocks not
+  waveform"). root causes: canvas fed field-span
+  coords (+-0.8) into a density fn documented
+  for +-0.5, so u clamped and outer columns
+  repeated edge amplitude as solid slabs; fill
+  was flat 0.5-1.0 with no contour or zero line;
+  blocks/meat_printer palettes drew alpha rects.
+  fix module-side (`PetViz.cs`): body-sized viz
+  viewport (half-extent 0.46 field units, outside
+  = void, no clamp slabs) for every viz mode;
+  waveform = mirrored peak-envelope area (fill
+  fades toward the edge) + bright connected
+  contour at +-height (neighbour-bridged
+  envelope) + always-visible zero line, rendered
+  as glyph-weight ramp forced over palette
+  blocks. fixture test: rendered column heights
+  correlate >0.95 with the input envelope, zero
+  line present in silence, contour brighter than
+  fill, outside viewport void.
   eye holes persist over the field, palette +
   battery + scars still apply, then re-forms.
   stacking: shape-class morph, last morph wins,
@@ -1605,6 +1637,65 @@ on oz's real apps (diagnostics probe_ms/nodes;
 dia/electron trees are the risk), whether default
 should flip to uia once cost is proven, pixel-edge
 capture go/no-go.
+
+## examine-content (oz dec 21 00:45 cst idea, built)
+
+the cat finds a block/chunk of content on screen
+and examines it like a mouse: approach the block
+edge, stare/curious, paw tap/bat the edge, rub
+against it, knock attempt, settle. module-declared
+behaviour `examine-content` merged into the
+registry window (cat-perch shape: probability in
+`behavior_params`, no core/contracts/shell seam,
+module channel). registry weight 0.9, cooldown
+150s, duration 10-20s sampled (defaults tacitus
+inference); params `examine-content.taps` (1-5,
+default 3), `.rub` (phase inclusion %, default
+60), `.knock` (default 35), plus enable/
+probability/cooldown/duration and the shared
+`[pet] surface_perching` source switch surfaced
+in its settings.
+
+targets reuse surface-perching edge segments
+exactly: window edges by default, uia text-line/
+bubble/image block edges only under
+`surface_perching=uia`. geometry only, local only:
+bounding rects + control types, text and names
+never requested, segments in memory for the act
+then dropped, nothing logged/persisted/transmitted
+(audit line is fixed vocabulary: mode/state/edge/
+phase/counts/probe cost). taskbar/work-area are
+furniture, never content. scorer prefers text
+lines > element bottom > image edges > window
+edges, corner contacts over mid-edge; hard-rejects
+targets covering/near the cursor (body, centre and
+paw-point radii), covering the typing caret, any
+paw point or body overlap with the focused element
+(active input -- stricter than perch), and occluded
+seats. contact geometry is PetContact: centre is
+placed so the cat-poke paw endpoint lands on the
+block edge point; gaze locks the edge while
+examining; heading faces the block (SE/SW sitting)
+so the paw side is toward it. sequence over act
+progress: approach (staging off the block) ->
+stare (cat-curious pose) -> taps (cat-poke cycles,
+one per tap) -> rub (cat-rub) -> knock (cat-knock
+swing) -> settle; rub/knock at 0% skip their phase.
+the knock is visual only -- it never clicks, drags
+or moves anything on screen, and the cursor is
+never touched. cursor arriving at body/paw point,
+caret/focus arriving at the block, surface loss,
+poke/drag/explode/ceremony/fullscreen/reduced-
+motion/editor-off all end it; perch and examine
+never run together. idle sampler on its own 4s
+gate like perch; manual preview previews on window
+edges when `surface_perching=off`, uia only under
+the opt-in.
+
+owed on device: examine feel (approach/stare/tap
+timing, paw-on-edge read, rub/knock share), block
+choice quality on oz's real apps in window vs uia
+mode, whether weight/cooldown defaults are right.
 
 ## open questions
 

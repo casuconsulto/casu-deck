@@ -230,7 +230,8 @@ namespace CasuDeck.LaPet
             PetBehavior act)
         {
             var enabled = _overrides.IsEnabled(act.Id);
-            var mult = act.Id == PetPerch.BehaviorId
+            var mult = PetBehaviorOverrides
+                    .IsModuleDeclared(act.Id)
                 ? _overrides.Param(act.Id,
                     "probability")
                 : _weights.TryGetValue(act.Id,
@@ -306,7 +307,24 @@ namespace CasuDeck.LaPet
             });
             left.Children.Add(new TextBlock
             {
-                Text = entry.Meta,
+                // viz dur in core meta is the old
+                // registry range; module sampled
+                // range (oz dec 21) rides along so
+                // preview shows the real stay
+                Text = entry.Meta +
+                    (PetVizDurations.IsViz(act.Id)
+                        ? " · viz dur " +
+                          PetVizDurations.RangeLabel(
+                              act.Id, _overrides) +
+                          " sampled (defaults " +
+                          "tacitus inference)"
+                        : act.Id ==
+                            PetExamine.BehaviorId
+                        ? " · approach/stare/tap/" +
+                          "rub/knock at a content " +
+                          "block edge, geometry " +
+                          "only"
+                        : ""),
                 FontSize = 11,
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = Brush("Muted", Colors.Gray),
@@ -474,8 +492,9 @@ namespace CasuDeck.LaPet
             {
                 case "probability":
                     value = Math.Round(value);
-                    if (s.BehaviorId ==
-                        PetPerch.BehaviorId)
+                    if (PetBehaviorOverrides
+                        .IsModuleDeclared(
+                            s.BehaviorId))
                         // module-declared act: params
                         // persist it, action_weights
                         // parsing would drop the id
@@ -494,11 +513,16 @@ namespace CasuDeck.LaPet
                     break;
                 case "cooldown":
                 case "duration":
+                case "duration_min":
+                case "duration_max":
                 case "distance":
                 case "legs":
                 case "speed":
                 case "loaf":
                 case "tail":
+                case "taps":
+                case "rub":
+                case "knock":
                     _overrides.SetParam(
                         s.BehaviorId, s.Key, value,
                         s.Default);
