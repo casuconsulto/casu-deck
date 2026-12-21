@@ -28,7 +28,7 @@ namespace CasuDeck.LaIrc
     //
     // channel proof (dec 20 2026): comment-only
     // changes ship snapshot-free on the la.irc channel;
-    // second proof verifies the pin-detach zombie fix.
+    // proofs verify drain unload (weakref dead, no zombie).
     // swap: host captures the snapshot (open window,
     // scroll, draft+caret, selection, grouping/
     // layout, pop-out geometry), drains this
