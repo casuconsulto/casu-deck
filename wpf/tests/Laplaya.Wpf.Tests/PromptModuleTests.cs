@@ -51,14 +51,14 @@ namespace Laplaya.Wpf.Tests
             var module = new PromptModule();
             Assert.Equal("la.prompt", module.Id);
             Assert.Equal(7, module.ContractVersion);
-            Assert.Equal(11, ContractVersion.Current);
+            Assert.Equal(12, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.True(ContractVersion
                 .IsCompatible(6, out _));
             Assert.False(ContractVersion
-                .IsCompatible(12, out var error));
-            Assert.Contains("12", error);
+                .IsCompatible(13, out var error));
+            Assert.Contains("13", error);
             Assert.StartsWith("0.1.", module.Version);
             Assert.DoesNotContain("snapshot",
                 module.Version);

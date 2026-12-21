@@ -40,8 +40,10 @@ namespace Laplaya.Core.Player
                 "volume-up"),
             C("volume-down", "volume down", "lower volume",
                 "volume-down"),
-            C("search", "search tracks",
-                "find tracks and playlists", "search", "find"),
+            // player.search is declared in
+            // SearchCommands (la.search module,
+            // dec 20 2026 extraction); id keeps
+            // player.* spelling.
             C("queue", "queue slideout", "show / hide the queue",
                 "queue", "up next"),
             // player.library / player.library-refresh

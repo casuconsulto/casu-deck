@@ -47,14 +47,17 @@ namespace Laplaya.Core.Tests
                 "theme-picker",
             };
 
-        // live registry shape when la.palette is
-        // loaded (dec 20 2026 extraction): hub.palette
-        // is declared module data, registered by the
-        // generation; Default() alone is the
+        // live registry shape when la.palette +
+        // la.search are loaded (dec 20 2026
+        // extractions): hub.palette + player.search
+        // are declared module data, registered by
+        // the generations; Default() alone is the
         // module-down shape
         private static CommandRegistry LiveRegistry() =>
             CommandRegistry.DefaultWithModules(
-                PaletteCommands.All);
+                PaletteCommands.All.Concat(
+                    Laplaya.Core.Player
+                        .SearchCommands.All));
 
 
         [Fact]

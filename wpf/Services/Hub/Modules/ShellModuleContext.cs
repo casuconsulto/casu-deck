@@ -2061,16 +2061,27 @@ namespace LaplayaWpf.Services
                 DaemonError = daemonError,
             };
 
-        public async Task<LibraryCatalogSnapshot>
+        public Task<LibraryCatalogSnapshot>
             LoadLibraryCatalogAsync(bool force,
                 Action<LibraryCatalogSnapshot>?
-                    onUpdated)
+                    onUpdated) =>
+            LoadCatalogAsync(force, onUpdated,
+                "library catalog load");
+
+        // one catalog load for the v9 library
+        // and v12 search seams: same shell
+        // cache, same wrap; only the refusal
+        // name differs per surface.
+        private async Task<LibraryCatalogSnapshot>
+            LoadCatalogAsync(bool force,
+                Action<LibraryCatalogSnapshot>?
+                    onUpdated, string what)
         {
-            if (Refuse("library catalog load"))
+            if (Refuse(what))
                 return new LibraryCatalogSnapshot
                 {
-                    DaemonError = "library catalog " +
-                        "refused: generation drained",
+                    DaemonError = what +
+                        " refused: generation drained",
                 };
             var snapshot = await _services.Library
                 .LoadAsync(force, fresh =>
@@ -2109,11 +2120,20 @@ namespace LaplayaWpf.Services
             return WrapCatalog(snapshot, daemonError);
         }
 
-        public async Task<
+        public Task<LibraryPlaylistsSnapshot>
+            FetchLibraryPlaylistsAsync() =>
+            FetchPlaylistsAsync(
+                "library playlists fetch");
+
+        // one playlists api fetch for the v9
+        // library and v12 search seams; the
+        // log/refusal label stays per-surface
+        // (compiled-in parity).
+        private async Task<
             LibraryPlaylistsSnapshot>
-            FetchLibraryPlaylistsAsync()
+            FetchPlaylistsAsync(string what)
         {
-            if (Refuse("library playlists fetch"))
+            if (Refuse(what))
                 return new LibraryPlaylistsSnapshot
                 {
                     Error = "playlists refused: " +
@@ -2140,8 +2160,7 @@ namespace LaplayaWpf.Services
             }
             catch (Exception ex)
             {
-                _services.Log.Error(
-                    "library playlists fetch", ex);
+                _services.Log.Error(what, ex);
                 return new LibraryPlaylistsSnapshot
                 {
                     Error = ex.Message,
@@ -2512,6 +2531,82 @@ namespace LaplayaWpf.Services
             string id, string url) =>
             _services.ScreenshotIndexer
                 .CompleteShare(id, url);
+
+        // la.search seam (contract v12): shell
+        // lends the shared catalog cache +
+        // playlists fetch + typed daemon verbs
+        // with the compiled-in search window's
+        // exact arg shapes; the module owns
+        // the window/surface. catalog state
+        // stays shell-side so search/library/
+        // pond/bar read one cache (stale 10m
+        // SWR), never a module copy.
+        public SearchConfigSnapshot
+            GetSearchConfig()
+        {
+            var cfg = _services.Config;
+            return new SearchConfigSnapshot
+            {
+                CatalogSourceUrl =
+                    _services.Library.SourceUrl,
+                RestoreState = cfg.RestoreState,
+            };
+        }
+
+        public Task<LibraryCatalogSnapshot>
+            LoadSearchCatalogAsync(bool force,
+                Action<LibraryCatalogSnapshot>?
+                    onUpdated) =>
+            LoadCatalogAsync(force, onUpdated,
+                "search catalog load");
+
+        public Task<LibraryPlaylistsSnapshot>
+            FetchSearchPlaylistsAsync() =>
+            FetchPlaylistsAsync(
+                "search playlists fetch");
+
+        // verbs ride the same generation-
+        // scoped send as the v9 library verbs
+        // (LibraryVerbAsync is the shared
+        // refuse+send; the what label is the
+        // surface name).
+        public Task<string> PlaySearchTrackAsync(
+            string trackId) =>
+            LibraryVerbAsync("search play",
+                "play-track",
+                Protocol.PlayTrackArgs(trackId));
+
+        public Task<string> QueueSearchTrackAsync(
+            string trackId, bool next) =>
+            LibraryVerbAsync("search queue",
+                "queue",
+                Protocol.QueueArgs(trackId, next));
+
+        public Task<string>
+            LoadSearchPlaylistAsync(
+                string playlistId, bool append,
+                bool next) =>
+            LibraryVerbAsync(
+                "search playlist load",
+                "playlist-load",
+                Protocol.PlaylistLoadArgs(
+                    playlistId, shuffle: false,
+                    play: !append, append: append,
+                    next: next));
+
+        public Task<string> BuildSearchQueueAsync(
+            string source, string query) =>
+            LibraryVerbAsync("search queue build",
+                "queue-build",
+                Protocol.QueueBuildArgs(source,
+                    query, shuffle: false,
+                    limit: 200));
+
+        public void ShowSearchQueue()
+        {
+            if (!Refuse("search queue slideout"))
+                _showQueue?.Invoke();
+        }
 
         public void ShowInfo(string message)
         {

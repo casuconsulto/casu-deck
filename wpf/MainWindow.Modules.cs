@@ -243,7 +243,7 @@ namespace LaplayaWpf
             {
                 _services.Log.Write(
                     "modules disabled by [hub] " +
-                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library + la.cast + la.screenshots absent (hotkeys/irc/approvals/palette/prompt/options/library/cast/screenshots unavailable; screenshot watcher paused, shots accumulate in the folder)");
+                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library + la.cast + la.screenshots + la.search absent (hotkeys/irc/approvals/palette/prompt/options/library/cast/screenshots/search unavailable; screenshot watcher paused, shots accumulate in the folder)");
                 return;
             }
             _services.Log.Write(

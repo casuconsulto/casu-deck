@@ -1355,6 +1355,11 @@ namespace Laplaya.Core.Hub
                 "written visualizer window option"),
             ("screenshots", "paused",
                 "written palette/tray pause toggle"),
+            ("search", "restore.json",
+                "written la.search restart-restore " +
+                "state (open/query+caret/selection/" +
+                "scroll/geometry; restoring never " +
+                "plays or queues)"),
             ("screenshots", "restore.json",
                 "written la.screenshots restart-" +
                 "restore state (search window " +

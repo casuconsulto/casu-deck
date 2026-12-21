@@ -188,9 +188,37 @@ namespace CasuDeck.Contracts
     // the manifest gate; last-good/bundled
     // holds screenshots until the shell
     // updates. MinSupported stays 1.
+    // v12 (oz dec 20 2026 continue
+    // extractions): la.search windowed
+    // module -- host lends the resolved
+    // search config snapshot (catalog
+    // source url for the loading line +
+    // [hub] restore_state; catalog
+    // endpoints/tokens never cross), the
+    // shared catalog seam (same shell
+    // LibraryService stale-while-
+    // revalidate cache la.library reads,
+    // so search/library/pond/bar never
+    // drift), the playlists api fetch
+    // (system playlists derived module-
+    // side through core, merged/deduped
+    // exactly as the compiled-in window
+    // did), typed queue/player verbs with
+    // the compiled-in search semantics
+    // (single-track play/queue, playlist
+    // load play-or-append, queue-build
+    // unshuffled limit 200 -- the v9
+    // library verbs shuffle and batch, so
+    // search gets its own names rather
+    // than bending library's), and the
+    // queue slideout request. a v12
+    // module on a v11 shell is refused by
+    // name at the manifest gate; last-
+    // good/bundled holds search until the
+    // shell updates. MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 11;
+        public const int Current = 12;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -952,6 +980,29 @@ namespace CasuDeck.Contracts
             Array.Empty<byte>();
         public string FileName { get; set; } = "";
         public string Title { get; set; } = "";
+    }
+
+    // resolved la.search config, as data
+    // (contract v12). the shell owns
+    // ini/env resolution; the module reads
+    // this at window construct + every
+    // refresh and never opens the ini for
+    // knobs. catalog endpoints/tokens are
+    // NOT here: catalog + playlists
+    // fetches are shell seams below.
+    public sealed class SearchConfigSnapshot
+    {
+        // data.json url, for the loading
+        // status line naming its source
+        // (never a token: the catalog fetch
+        // is shell-side)
+        public string CatalogSourceUrl { get; set; } =
+            "";
+        // [hub] restore_state: module
+        // restart-restore (ini [search]
+        // restore.json) honours the same
+        // switch the shell ui snapshot does.
+        public bool RestoreState { get; set; } = true;
     }
 
     // dialogue field controls (contract v5):
@@ -1937,6 +1988,91 @@ namespace CasuDeck.Contracts
             TakeScreenshotShare(string id) => null;
         void CompleteScreenshotShare(string id,
             string url) { }
+
+        // la.search seam (contract v12).
+        // default members keep older hosts/
+        // modules compatible; a v12 module
+        // never runs on them (manifest
+        // gate), so defaults are inert only.
+        // generation-scoped like the rest:
+        // drained generations are refused by
+        // the shell implementation, and a
+        // catalog onUpdated callback is
+        // dropped at drain so it cannot pin
+        // the old generation. catalog +
+        // playlists outcomes reuse the v9
+        // snapshot types: one shared catalog
+        // identity, never a search copy.
+        // every verb returns "" on success
+        // or the daemon/transport error
+        // text, with the compiled-in search
+        // window's exact arg shapes.
+        SearchConfigSnapshot GetSearchConfig() =>
+            new SearchConfigSnapshot();
+
+        // stale-while-revalidate catalog
+        // load, same shell cache as v9:
+        // cached paints immediately, stale
+        // (>10m) or force starts one shared
+        // background refresh and onUpdated
+        // fires when it settles.
+        Task<LibraryCatalogSnapshot>
+            LoadSearchCatalogAsync(bool force,
+                Action<LibraryCatalogSnapshot>?
+                    onUpdated) =>
+            Task.FromResult(
+                new LibraryCatalogSnapshot
+                {
+                    DaemonError =
+                        "search catalog unavailable",
+                });
+
+        // user playlists from the api;
+        // system playlists derive module-
+        // side from the catalog through core
+        // Playlists.SystemFromLibrary +
+        // Merge. error set = api fetch
+        // failed, system lists still
+        // searchable (compiled-in parity).
+        Task<LibraryPlaylistsSnapshot>
+            FetchSearchPlaylistsAsync() =>
+            Task.FromResult(
+                new LibraryPlaylistsSnapshot
+                {
+                    Error =
+                        "playlists unavailable",
+                });
+
+        // enter/double-click play: track
+        // plays now, playlist loads + plays
+        // (unshuffled). shift/ctrl+enter
+        // queue: track queues next/last,
+        // playlist appends next/last.
+        Task<string> PlaySearchTrackAsync(
+            string trackId) =>
+            Task.FromResult("player unavailable");
+        Task<string> QueueSearchTrackAsync(
+            string trackId, bool next) =>
+            Task.FromResult("player unavailable");
+        Task<string> LoadSearchPlaylistAsync(
+            string playlistId, bool append,
+            bool next) =>
+            Task.FromResult("player unavailable");
+
+        // queue all results: queue-build
+        // from the current query (source
+        // "search", or "all" for the empty
+        // query), unshuffled, limit 200 --
+        // deliberately not the v9 library
+        // build, which shuffles.
+        Task<string> BuildSearchQueueAsync(
+            string source, string query) =>
+            Task.FromResult("player unavailable");
+
+        // queue slideout is shell bar
+        // chrome; the search window asks
+        // after a queue-build, never owns.
+        void ShowSearchQueue() { }
 
         void ShowInfo(string message);
         void ShowError(string message);
