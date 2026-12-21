@@ -25,6 +25,7 @@ namespace CasuDeck.LaIrc
     {
         private bool _drained;
         private bool _forceClose;
+        private bool _everShown;
         private double? _pendingScrollOffset;
         private DispatcherTimer? _restoreTimer;
 
@@ -225,13 +226,39 @@ namespace CasuDeck.LaIrc
             AnsiViewerWindow.CloseAll();
             _client.Dispose();
             _forceClose = true;
+            // never-shown window: Close() before first
+            // Show may not raise Closed, leaving wpf
+            // window internals (and anything keyed off
+            // Closed) holding the generation -- gen 1/3
+            // zombies dec 20 2026, panel closed the
+            // whole time. show offscreen + transparent
+            // first so the real close path runs.
+            if (!_everShown)
+            {
+                try
+                {
+                    Left = -10000;
+                    Top = -10000;
+                    Opacity = 0;
+                    Show();
+                }
+                catch { /* close still attempted */ }
+            }
             try { Close(); }
             catch { /* already closed */ }
-            // drop template/binding roots into module
-            // types (conv rows) so nothing in the wpf
-            // caches keeps this generation alive
+            // drop template/binding/namescope roots
+            // into module types (conv rows) so nothing
+            // in the wpf caches keeps this generation
+            // alive
             ConvList.ItemsSource = null;
+            ConvList.ItemTemplate = null;
             UsersList.ItemsSource = null;
+            UsersList.ItemTemplate = null;
+            if (Content is System.Windows.FrameworkElement
+                    root)
+                root.Resources.Clear();
+            System.Windows.NameScope.SetNameScope(
+                this, null);
             Content = null;
         }
     }

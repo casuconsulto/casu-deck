@@ -129,6 +129,7 @@ namespace CasuDeck.LaIrc
             var scope = NameScope.GetNameScope(root);
             if (scope != null)
                 NameScope.SetNameScope(this, scope);
+            Loaded += (_, _) => _everShown = true;
 
             RootBorder = Named<Border>("RootBorder");
             Header = Named<Grid>("Header");
