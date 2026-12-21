@@ -51,12 +51,23 @@ namespace LaplayaWpf.Services
             if (res["HalftoneBrush"] is DrawingBrush hb &&
                 hb.Drawing is GeometryDrawing gd)
             {
-                if (hb.IsFrozen || gd.IsFrozen)
+                if (hb.IsFrozen)
                 {
                     hb = (DrawingBrush)hb.Clone();
                     gd = (GeometryDrawing)hb.Drawing;
-                    res["HalftoneBrush"] = hb;
                 }
+                // the drawing can be frozen while
+                // the brush is not (ci dec 21 2026
+                // reproduced the device throw with
+                // only the brush cloned: Clone shares
+                // an unfrozen parent's frozen child),
+                // so clone the drawing itself too
+                if (gd.IsFrozen)
+                {
+                    gd = (GeometryDrawing)gd.Clone();
+                    hb.Drawing = gd;
+                }
+                res["HalftoneBrush"] = hb;
                 gd.Brush = new SolidColorBrush(
                     Parse(halftoneTintHex));
             }
