@@ -180,6 +180,17 @@ namespace CasuDeck.LaThemes
                     cfg, clearManual: false);
                 _host.NotifyThemeApplied(CurrentId,
                     CurrentPalette);
+                // success is a log line, not just
+                // absence of the failure toast:
+                // diagnostics must be able to prove
+                // an activate apply landed (dec 21
+                // 2026 frozen-halftone failure was
+                // invisible in capped log tails)
+                _host.Log("la.themes applied: " +
+                    CurrentId +
+                    (CurrentPalette != ""
+                        ? "/" + CurrentPalette : "") +
+                    " (activate)");
             }
             catch (Exception ex)
             {
@@ -331,6 +342,11 @@ namespace CasuDeck.LaThemes
             // change (shell notification)
             _host.NotifyThemeApplied(theme.Id,
                 CurrentPalette);
+            _host.Log("la.themes applied: " +
+                theme.Id +
+                (CurrentPalette != ""
+                    ? "/" + CurrentPalette : "") +
+                " (pick)");
             _host.ShowInfo("theme: " +
                 theme.Name.ToLowerInvariant() +
                 (CurrentPalette != ""

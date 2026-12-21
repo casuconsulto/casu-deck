@@ -30,11 +30,36 @@ namespace LaplayaWpf.Services
                 SetBrush(res, kv.Key, kv.Value);
             if (accentHex != null)
                 SetBrush(res, "Accent", accentHex);
-            // halftone tile follows tint/accent
+            // halftone tile follows tint/accent.
+            // the Theme.xaml DrawingBrush is a
+            // baml-loaded freezable in a merged
+            // resource dictionary: wpf freezes it
+            // (SetBrush above already expects frozen
+            // solid brushes), so mutating its
+            // GeometryDrawing in place throws
+            // "cannot set a property ... read-only
+            // state" -- dec 21 2026 device: every
+            // la.themes activate apply failed on
+            // this line after the brushes had
+            // already mutated, texture/fonts/current
+            // never landed (pre-extraction boot
+            // apply caught it log-only, the v13
+            // activate guard finally toasted it).
+            // clone before retint when frozen, and
+            // slot the clone back so the next apply
+            // retints the live instance.
             if (res["HalftoneBrush"] is DrawingBrush hb &&
                 hb.Drawing is GeometryDrawing gd)
+            {
+                if (hb.IsFrozen || gd.IsFrozen)
+                {
+                    hb = (DrawingBrush)hb.Clone();
+                    gd = (GeometryDrawing)hb.Drawing;
+                    res["HalftoneBrush"] = hb;
+                }
                 gd.Brush = new SolidColorBrush(
                     Parse(halftoneTintHex));
+            }
         }
 
         public static void SetTextureBrush(
