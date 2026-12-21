@@ -28,6 +28,36 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void EmptyToastGuard()
+        {
+            // oz dec 21 03:45 cst: empty-message
+            // TypeLoadException -> ShowError("")
+            // -> persistent la.playa toast, no
+            // body, lone colon bar.
+            Assert.True(ToastText.IsEmptyToast(
+                "la.playa", ""));
+            Assert.True(ToastText.IsEmptyToast(
+                "la.playa", null));
+            Assert.True(ToastText.IsEmptyToast(
+                ":", ""));
+            Assert.True(ToastText.IsEmptyToast(
+                "", "  "));
+            Assert.True(ToastText.IsEmptyToast(
+                "casu-deck", "·"));
+            Assert.False(ToastText.IsEmptyToast(
+                "la.playa", "boom"));
+            Assert.False(ToastText.IsEmptyToast(
+                "approval: mcp request: hub-update",
+                ""));
+            Assert.False(ToastText.IsEmptyToast(
+                ":", "real body"));
+            Assert.False(ToastText.IsMeaningful(":"));
+            Assert.False(ToastText.IsMeaningful(null));
+            Assert.True(ToastText.IsMeaningful("a"));
+            Assert.True(ToastText.IsMeaningful("3"));
+        }
+
+        [Fact]
         public void LongPlainTextTruncatesWithPointer()
         {
             var toast = ToastText.ForToast(

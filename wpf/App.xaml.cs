@@ -472,7 +472,17 @@ namespace LaplayaWpf
             DispatcherUnhandledException += (_, args) =>
             {
                 services.Log.Error("ui exception (handled)", args.Exception);
-                _main?.ShowError(args.Exception.Message);
+                // some exceptions carry an empty
+                // Message (TypeLoadException dec 21
+                // 03:45 cst): name the type instead
+                // of raising an empty error toast.
+                var msg = args.Exception.Message;
+                _main?.ShowError(
+                    string.IsNullOrWhiteSpace(msg)
+                        ? "ui exception: " +
+                          args.Exception.GetType().Name +
+                          " (details in logs)"
+                        : msg);
                 args.Handled = true; // non-fatal: bar stays alive
             };
             TaskScheduler.UnobservedTaskException += (_, args) =>

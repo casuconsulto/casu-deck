@@ -60,6 +60,23 @@ namespace LaplayaWpf
             string originModule = "",
             int originGeneration = 0)
         {
+            // no empty toast fires (oz dec 21
+            // 03:45 cst): guard at the one raise
+            // seam every surface shares, named in
+            // the log with route/kind so the
+            // caller is findable.
+            if (ToastText.IsEmptyToast(title, body))
+            {
+                _services.Log.Write(
+                    "toast suppressed (empty " +
+                    "title/body): route=" +
+                    (route ?? "") + " kind=" +
+                    (kind ?? "") + " title=\"" +
+                    (title ?? "") + "\" body=\"" +
+                    (body ?? "") + "\" origin=" +
+                    originModule);
+                return;
+            }
             var request = new ToastRaiseRequest
             {
                 Title = title ?? "",
@@ -188,6 +205,8 @@ namespace LaplayaWpf
         private void FlashSubtitle(string message,
             bool error)
         {
+            if (!ToastText.IsMeaningful(message))
+                return;
             _flashText = ToastText
                 .ForSubtitle(message);
             _flashIsError = error;

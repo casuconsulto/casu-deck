@@ -220,6 +220,20 @@ namespace CasuDeck.LaToasts
         public void Raise(ToastRaiseRequest request)
         {
             if (_drained) return;
+            // defense in depth (oz dec 21 03:45
+            // cst empty toast): the shell bridge
+            // guards too, but a generation never
+            // renders an empty bar.
+            if (ToastText.IsEmptyToast(
+                    request.Title, request.Body))
+            {
+                _host?.Log(
+                    "toast suppressed in " +
+                    "la.toasts (empty title/body): " +
+                    "route=" + request.Route +
+                    " kind=" + request.Kind);
+                return;
+            }
             if (!_activated)
             {
                 _queued.Add(request);

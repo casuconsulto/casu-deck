@@ -11,6 +11,39 @@ namespace Laplaya.Core.Hub
     // (options daemon tree, logs) carry the real payload.
     public static class ToastText
     {
+        // empty-toast guard (oz dec 21 03:45 cst:
+        // black/green bar, lone colon, no body -- a
+        // TypeLoadException with an empty Message
+        // reached ShowError("") and raised a
+        // persistent error toast titled la.playa
+        // with no body). meaningful = carries a
+        // letter or digit; punctuation-only (":",
+        // "·", "-") and whitespace are empty. a
+        // toast fires only when its body is
+        // meaningful, or its title is meaningful
+        // and not just the app name (balloon
+        // raises title the app and put the real
+        // text in the body).
+        public static bool IsMeaningful(string? text)
+        {
+            foreach (var c in text ?? "")
+                if (char.IsLetterOrDigit(c))
+                    return true;
+            return false;
+        }
+
+        public static bool IsEmptyToast(
+            string? title, string? body)
+        {
+            if (IsMeaningful(body)) return false;
+            if (!IsMeaningful(title)) return true;
+            var t = (title ?? "").Trim()
+                .ToLowerInvariant();
+            return t == "la.playa" ||
+                t == "casu-deck" ||
+                t == "casu deck";
+        }
+
         public const int MaxBodyChars = 480;
         public const int MaxFlashChars = 160;
 
