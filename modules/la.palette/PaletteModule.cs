@@ -19,6 +19,10 @@ namespace CasuDeck.LaPalette
     // hub.palette, palette_group_by_owner, and
     // the palette window all say palette.
     //
+    // channel proof (dec 20 2026): this comment-only
+    // change ships snapshot-free on the la.palette
+    // channel.
+    //
     // owns the palette window, search surface
     // (fuzzy tiers title/id/keywords/owner/
     // description + keybind chord tiers in core,
