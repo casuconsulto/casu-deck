@@ -453,3 +453,8 @@ namespace Laplaya.Core.Hub
 // publish realign: carried la.pet manifest stale vs computed stamp (concurrent channel publishes); core touch rebuilds shell+modules atomically.
 
 // publish realign: selective ci carried shell from snapshot 346 after the failed first run; shell+module must publish atomically (pet references core PetTheme).
+
+// publish realign: la.themes channel build 28 landed ahead of the
+// v13 shell snapshot (ci 397-402 failed, 403 module-only); core
+// touch rebuilds shell+modules atomically so snapshot carries
+// contracts v13 + bundled la.themes together.
