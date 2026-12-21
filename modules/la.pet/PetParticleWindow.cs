@@ -9,11 +9,18 @@ using Laplaya.Core.Pet;
 
 namespace CasuDeck.LaPet
 {
-    // shared fullscreen glyph-particle window (slice
-    // 2): explode glyphs + jet trail + impact sparkle
+    // shared glyph-particle window (slice 2):
+    // explode glyphs + jet trail + impact sparkle
     // draw here, batched in one OnRender, no
-    // per-particle layout. covers the virtual-screen
-    // union (all monitors), transparent, topmost
+    // per-particle layout. sized to the bounding
+    // box of live particles (core
+    // PetParticleBounds) -- NEVER the virtual
+    // screen: a monitor-covering topmost window
+    // tripped windows automatic dnd's fullscreen
+    // rule while trail/sparkles lived (oz dec 21
+    // 2026: playing = dnd rapid toggle, chase =
+    // steady on, pet stops = off). transparent,
+    // topmost
     // (same named pet exception as the body; passkey
     // ceremony drop enumerates Application.Current
     // .Windows, so a shown particle window is dropped
@@ -40,19 +47,35 @@ namespace CasuDeck.LaPet
             Focusable = false;
             IsHitTestVisible = false;
             Content = _canvas;
-            PlaceOverVirtualScreen();
+            // start tiny + offscreen; first
+            // PlaceOver(bounds) sizes it to content
+            Left = -10000;
+            Top = -10000;
+            Width = 48;
+            Height = 48;
             SourceInitialized += (_, _) =>
                 ApplyClickThrough();
         }
 
         public PetParticleCanvas Canvas => _canvas;
 
-        public void PlaceOverVirtualScreen()
+        // place over the live-particle bounds
+        // (global dips, may be negative on
+        // multi-monitor). no-op when unchanged,
+        // so per-frame syncs don't churn
+        // SetWindowPos.
+        public void PlaceOver(PetRect bounds)
         {
-            Left = SystemParameters.VirtualScreenLeft;
-            Top = SystemParameters.VirtualScreenTop;
-            Width = SystemParameters.VirtualScreenWidth;
-            Height = SystemParameters.VirtualScreenHeight;
+            if (Left == bounds.X && Top == bounds.Y &&
+                Width == bounds.W &&
+                Height == bounds.H)
+                return;
+            Left = bounds.X;
+            Top = bounds.Y;
+            Width = bounds.W;
+            Height = bounds.H;
+            _canvas.OriginX = bounds.X;
+            _canvas.OriginY = bounds.Y;
         }
 
         // ex-style bits actually on the hwnd (wpf test
@@ -70,6 +93,10 @@ namespace CasuDeck.LaPet
 
         public const int WsExTransparent = 0x20;
         public const int WsExNoActivate = 0x08000000;
+        // tool window: no taskbar/alt-tab entry,
+        // one less shell surface for explorer's
+        // fullscreen/notification heuristics
+        public const int WsExToolWindow = 0x00000080;
         private const int GwlExStyle = -20;
 
         private void ApplyClickThrough()
@@ -79,7 +106,8 @@ namespace CasuDeck.LaPet
             if (hwnd == IntPtr.Zero) return;
             var style = GetWindowLong(hwnd, GwlExStyle);
             SetWindowLong(hwnd, GwlExStyle, style |
-                WsExTransparent | WsExNoActivate);
+                WsExTransparent | WsExNoActivate |
+                WsExToolWindow);
         }
 
         [DllImport("user32.dll")]

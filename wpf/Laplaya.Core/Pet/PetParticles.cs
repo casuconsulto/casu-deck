@@ -391,4 +391,70 @@ namespace Laplaya.Core.Pet
             return PetMath.Clamp(chance, 0, 1);
         }
     }
+
+    // particle window bounds (oz dec 21 2026 dnd
+    // bursts): the particle window used to cover
+    // the whole virtual screen, topmost, for as
+    // long as any trail/sparkle lived -- footfall
+    // puffs while chasing, audio sparkles while
+    // music played. a monitor-covering topmost
+    // window is exactly what windows automatic
+    // dnd's fullscreen-app rule looks for:
+    // playing = rapid toggle as particles came
+    // and went, chase = steady on, pet stops =
+    // trail expires = off. fix: the window is
+    // the bounding box of live particles, never
+    // the screen; empty = hidden immediately.
+    // bounds quantize to a coarse grid so the
+    // window doesn't resize every frame, pad
+    // absorbs glyph radius + motion between
+    // quanta.
+    public static class PetParticleBounds
+    {
+        public const double Pad = 72;
+        public const double Quantum = 48;
+
+        // null when no particles: caller hides
+        public static PetRect? Compute(
+            IEnumerable<(double X, double Y,
+                double FontPx)> points)
+        {
+            double minX = double.MaxValue,
+                minY = double.MaxValue,
+                maxX = double.MinValue,
+                maxY = double.MinValue;
+            var any = false;
+            foreach (var (x, y, fontPx) in points)
+            {
+                any = true;
+                var r = Math.Max(6, fontPx);
+                minX = Math.Min(minX, x - r);
+                minY = Math.Min(minY, y - r);
+                maxX = Math.Max(maxX, x + r);
+                maxY = Math.Max(maxY, y + r);
+            }
+            if (!any) return null;
+            var left = Math.Floor((minX - Pad) /
+                Quantum) * Quantum;
+            var top = Math.Floor((minY - Pad) /
+                Quantum) * Quantum;
+            var right = Math.Ceiling((maxX + Pad) /
+                Quantum) * Quantum;
+            var bottom = Math.Ceiling((maxY + Pad) /
+                Quantum) * Quantum;
+            return new PetRect(left, top,
+                Math.Max(Quantum, right - left),
+                Math.Max(Quantum, bottom - top));
+        }
+
+        // chase/moving trail bounds stay local:
+        // a footfall puff cloud around the pet
+        // is nowhere near monitor-covering
+        public static bool CoversMonitor(
+            PetRect bounds, PetRect monitor) =>
+            bounds.X <= monitor.X &&
+            bounds.Y <= monitor.Y &&
+            bounds.Right >= monitor.Right &&
+            bounds.Bottom >= monitor.Bottom;
+    }
 }

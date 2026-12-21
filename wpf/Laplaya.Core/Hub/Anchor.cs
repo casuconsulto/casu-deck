@@ -283,4 +283,39 @@ namespace Laplaya.Core
             return best;
         }
     }
+
+    // appbar reservation churn guard (oz dec 21
+    // 2026 dnd/tray/clock-doubling bursts):
+    // ABM_SETPOS can broadcast ABN_POSCHANGED,
+    // whose handler repositions, whose SETPOS
+    // broadcasts again -- a self-loop resizing
+    // the work area / taskbar in bursts. the
+    // break: query first (ABM_QUERYPOS is a
+    // question, not a commit), commit only
+    // when the shell-approved rect actually
+    // changed. taskbar really moved -> approved
+    // rect differs -> SETPOS lands. our own
+    // echo -> approved identical -> no commit,
+    // loop dies in one iteration.
+    public static class AppbarPlacement
+    {
+        // physical px; 1px tolerance absorbs
+        // dpi rounding jitter between queries
+        public static bool RectNearlyEqual(
+            RectD a, RectD b, double tol = 1) =>
+            Math.Abs(a.Left - b.Left) <= tol &&
+            Math.Abs(a.Top - b.Top) <= tol &&
+            Math.Abs(a.Width - b.Width) <= tol &&
+            Math.Abs(a.Height - b.Height) <= tol;
+
+        // registered=false (fresh ABM_NEW) always
+        // commits; otherwise commit only on a
+        // real approved-rect change
+        public static bool ShouldSetPos(
+            bool registered, RectD? lastApproved,
+            RectD queriedApproved) =>
+            !registered || lastApproved == null ||
+            !RectNearlyEqual(lastApproved.Value,
+                queriedApproved);
+    }
 }

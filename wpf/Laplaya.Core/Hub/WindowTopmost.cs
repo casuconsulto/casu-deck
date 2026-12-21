@@ -11,6 +11,29 @@ namespace Laplaya.Core.Hub
         Reassert,
     }
 
+    // why a reassert fired (logged verbatim;
+    // oz dec 21 2026 dnd/tray churn: the 1s
+    // poll reasserted every pinned window
+    // unconditionally, SetWindowPos churn
+    // with no evidence z-order was lost)
+    public enum WindowReassertReason
+    {
+        None,
+        // register / pin / fullscreen-end /
+        // ceremony-end: raise now
+        Immediate,
+        // WS_EX_TOPMOST bit gone: actually
+        // fell out of the topmost band
+        BitLost,
+        // foreground app changed: the moment
+        // a pinned window can end up buried
+        ForegroundChanged,
+        // slow backstop for a topmost window
+        // raised above us with no foreground
+        // change
+        Heartbeat,
+    }
+
     // always-on-top defaults (oz dec 18 2026 13:00 cst):
     // NOT default. only the click-outside-close transient
     // surfaces -- irc, prompt, palette -- plus cast
@@ -76,6 +99,58 @@ namespace Laplaya.Core.Hub
             !fullscreenHidden
                 ? WindowTopmostAction.Reassert
                 : WindowTopmostAction.None;
+
+        // heartbeat backstop cadence: front-of-
+        // band fights resolve at most this
+        // often in steady state, never per
+        // second (dec 21 2026 churn fix)
+        public const double HeartbeatSecs = 60;
+
+        // poll reassert decision with churn
+        // guards. Decide() above is the gate
+        // (pinned/visible/ceremony/fullscreen);
+        // this adds: only spend a SetWindowPos
+        // when z-order plausibly changed --
+        // topmost bit lost, foreground changed,
+        // or the heartbeat elapsed. steady
+        // state (music playing, one foreground
+        // app, pet pinned) spends zero.
+        // immediate=true for register/pin/
+        // transition callers, bypassing the
+        // churn guards but never the gate.
+        public static (WindowTopmostAction,
+            WindowReassertReason) DecideReassert(
+            bool pinned, bool visible,
+            bool ceremonyActive,
+            bool fullscreenHidden,
+            bool topmostBitSet,
+            bool foregroundChanged,
+            double secsSinceLastReassert,
+            bool immediate = false)
+        {
+            if (Decide(pinned, visible,
+                    ceremonyActive,
+                    fullscreenHidden) !=
+                WindowTopmostAction.Reassert)
+                return (WindowTopmostAction.None,
+                    WindowReassertReason.None);
+            if (immediate)
+                return (WindowTopmostAction.Reassert,
+                    WindowReassertReason.Immediate);
+            if (!topmostBitSet)
+                return (WindowTopmostAction.Reassert,
+                    WindowReassertReason.BitLost);
+            if (foregroundChanged)
+                return (WindowTopmostAction.Reassert,
+                    WindowReassertReason
+                        .ForegroundChanged);
+            if (secsSinceLastReassert >=
+                    HeartbeatSecs)
+                return (WindowTopmostAction.Reassert,
+                    WindowReassertReason.Heartbeat);
+            return (WindowTopmostAction.None,
+                WindowReassertReason.None);
+        }
 
         // fullscreen verdict for a foreground window.
         // covering the whole monitor is necessary but not

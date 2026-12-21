@@ -61,6 +61,13 @@ namespace LaplayaWpf.Services
         private readonly Log _log;
         private IntPtr _hwnd = IntPtr.Zero;
         private uint _edge;
+        // last shell-approved rect + churn
+        // counters (dec 21 2026 dnd/tray
+        // bursts): SETPOS only on real change,
+        // suppressions counted for diagnostics
+        private RectD? _lastApproved;
+        private int _setPosCount;
+        private int _suppressedCount;
 
         public AppBarService(Log log)
         {
@@ -140,13 +147,38 @@ namespace LaplayaWpf.Services
                 data.rc.Bottom = data.rc.Top + height;
             else
                 data.rc.Top = data.rc.Bottom - height;
-            SHAppBarMessage(ABM_SETPOS, ref data);
-            var approved = new RectD(data.rc.Left, data.rc.Top,
+            var queried = new RectD(data.rc.Left, data.rc.Top,
                 data.rc.Right - data.rc.Left,
                 data.rc.Bottom - data.rc.Top);
+            // churn guard (dec 21 2026): SETPOS
+            // broadcasts ABN_POSCHANGED, whose
+            // handler repositions into another
+            // SETPOS -- commit only when the
+            // approved rect actually changed, so
+            // the echo dies here. a real taskbar
+            // move changes the queried rect and
+            // still lands.
+            if (!AppbarPlacement.ShouldSetPos(
+                    registered: true, _lastApproved,
+                    queried))
+            {
+                _suppressedCount++;
+                if (_suppressedCount == 1 ||
+                    _suppressedCount % 20 == 0)
+                    _log.Write("appbar setpos suppressed" +
+                        " (approved unchanged " +
+                        Fmt(queried) + ") count=" +
+                        _suppressedCount +
+                        " setpos=" + _setPosCount);
+                return _lastApproved!.Value;
+            }
+            SHAppBarMessage(ABM_SETPOS, ref data);
+            _setPosCount++;
+            _lastApproved = queried;
             _log.Write("appbar setpos proposed=" + Fmt(proposed) +
-                " approved=" + Fmt(approved));
-            return approved;
+                " approved=" + Fmt(queried) +
+                " count=" + _setPosCount);
+            return queried;
         }
 
         // release the reservation: hide, quit, kill, anchor or
@@ -168,6 +200,7 @@ namespace LaplayaWpf.Services
             finally
             {
                 _hwnd = IntPtr.Zero;
+                _lastApproved = null;
             }
         }
 

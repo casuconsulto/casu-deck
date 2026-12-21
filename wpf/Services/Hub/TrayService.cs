@@ -250,15 +250,23 @@ namespace LaplayaWpf.Services
                     _icon.Icon = _badgeIcon ?? _baseIcon;
                     old?.Dispose();
                 }
-                _icon.Text = count > 0
+                // change-only (dec 21 2026 tray
+                // churn): _icon.Text set is a
+                // NIM_MODIFY to explorer even when
+                // identical; feed polls call this
+                // far more often than count changes
+                var tip = count > 0
                     ? "casu-deck · " + count +
                       (count == 1 ? " approval" : " approvals") +
                       " pending"
                     : "casu-deck";
-                if (_approvalsItem != null)
-                    _approvalsItem.Text = count > 0
-                        ? "approvals queue (" + count + " pending)"
-                        : "approvals queue";
+                if (_icon.Text != tip) _icon.Text = tip;
+                var item = count > 0
+                    ? "approvals queue (" + count + " pending)"
+                    : "approvals queue";
+                if (_approvalsItem != null &&
+                    _approvalsItem.Text != item)
+                    _approvalsItem.Text = item;
             }
             catch { }
         }

@@ -2316,10 +2316,45 @@ namespace CasuDeck.LaPet
                     _particleHandle = null;
                 };
             }
-            _particles.PlaceOverVirtualScreen();
-            _particles.Canvas.OriginX = _particles.Left;
-            _particles.Canvas.OriginY = _particles.Top;
             return _particles;
+        }
+
+        // particle window = bounding box of live
+        // particles, hidden the frame none live
+        // (dec 21 2026 dnd fix: never a monitor-
+        // covering topmost window; see core
+        // PetParticleBounds). explode glyphs
+        // count while exploding. returns the
+        // window when shown, null when hidden.
+        private PetParticleWindow? SyncParticleWindow()
+        {
+            var points =
+                new List<(double, double, double)>();
+            if (_explode != null)
+                foreach (var g in _explode)
+                    points.Add((g.X, g.Y, g.FontPx));
+            foreach (var t in _trail)
+                points.Add((t.X, t.Y, t.FontPx));
+            foreach (var sp in _sparkles)
+                points.Add((sp.X, sp.Y, sp.FontPx));
+            var bounds = PetParticleBounds
+                .Compute(points);
+            if (bounds == null)
+            {
+                _particles?.Hide();
+                return null;
+            }
+            var win = EnsureParticles();
+            win.Canvas.Trail = _trail;
+            win.Canvas.Sparkles = _sparkles;
+            if (_explode != null)
+                win.Canvas.Explode = _explode;
+            win.PlaceOver(bounds.Value);
+            if (!win.IsVisible &&
+                !_hiddenForFullscreen)
+                win.Show();
+            win.Canvas.InvalidateVisual();
+            return win;
         }
 
         private void StartExplode(PetBehavior act)
@@ -2367,10 +2402,7 @@ namespace CasuDeck.LaPet
             // no fade seam: particle window shows the
             // exact frame glyphs at their drawn spots
             // first, body hides in the same tick
-            var win = EnsureParticles();
-            win.Canvas.Explode = _explode;
-            win.Show();
-            win.Canvas.InvalidateVisual();
+            SyncParticleWindow();
             _canvas.Visibility = Visibility.Hidden;
             IsHitTestVisible = false;
             DebugLog("explode " + act.Id + " glyphs=" +
@@ -2397,7 +2429,7 @@ namespace CasuDeck.LaPet
                         p.Rot = 0;
                     }
                     _explodeFinalPainted = true;
-                    _particles?.Canvas.InvalidateVisual();
+                    SyncParticleWindow();
                     return;
                 }
                 FinishExplode();
@@ -2409,7 +2441,7 @@ namespace CasuDeck.LaPet
                 foreach (var p in _explode)
                     PetExplode.Step(p, _explodeElapsed,
                         dtSec / steps, view);
-            _particles?.Canvas.InvalidateVisual();
+            SyncParticleWindow();
         }
 
         private void FinishExplode()
@@ -2423,13 +2455,9 @@ namespace CasuDeck.LaPet
             SyncWindowPos();
             _explode = null;
             if (_particles != null)
-            {
                 _particles.Canvas.Explode =
                     new List<ExplodeParticle>();
-                if (_trail.Count == 0 &&
-                    _sparkles.Count == 0)
-                    _particles.Hide();
-            }
+            SyncParticleWindow();
             _canvas.Visibility = Visibility.Visible;
             IsHitTestVisible = true;
             _stack.Remove("explode-teleport");
@@ -3279,9 +3307,7 @@ namespace CasuDeck.LaPet
                     Show();
                     SyncToyWindow();
                     SyncKeyboardSubscription();
-                    if (_explode != null ||
-                        _trail.Count > 0)
-                        EnsureParticles().Show();
+                    SyncParticleWindow();
                 }
             }
             else
@@ -3678,8 +3704,9 @@ namespace CasuDeck.LaPet
             _trailPrevPhase = _gaitPhase;
             if (_trail.Count == 0 && _sparkles.Count == 0)
             {
-                if (_explode == null)
-                    _particles?.Hide();
+                // empty = hidden this frame (explode
+                // glyphs still count via sync)
+                SyncParticleWindow();
                 return;
             }
             var rects = _settings.GlyphPhysics == "off"
@@ -3705,12 +3732,7 @@ namespace CasuDeck.LaPet
                         null, "off"))
                     _sparkles.RemoveAt(i);
             }
-            var win = EnsureParticles();
-            win.Canvas.Trail = _trail;
-            win.Canvas.Sparkles = _sparkles;
-            if (!win.IsVisible &&
-                !_hiddenForFullscreen) win.Show();
-            win.Canvas.InvalidateVisual();
+            SyncParticleWindow();
         }
 
         private void SpawnImpactSparkle(double x,

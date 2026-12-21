@@ -43,6 +43,12 @@ namespace LaplayaWpf.Services
             // never this -- the poll reasserts from intent
             // (oz dec 20 2026 pet behind Dia).
             public bool Pinned;
+            // last actual SetWindowPos reassert
+            // (dec 21 2026 churn guard: poll
+            // reasserts only on bit-lost /
+            // foreground change / heartbeat)
+            public DateTime LastReassertUtc =
+                DateTime.MinValue;
         }
 
         private sealed class Handle :
@@ -84,6 +90,9 @@ namespace LaplayaWpf.Services
         // + topmost reassert for pinned windows.
         private readonly DispatcherTimer _pollTimer;
         private bool _fullscreen;
+        private IntPtr _lastForeground =
+            IntPtr.Zero;
+        private int _reassertCount;
 
         public ModuleWindowRegistry(Log log)
         {
@@ -124,7 +133,7 @@ namespace LaplayaWpf.Services
             // before/without waiting for the next poll).
             window.Topmost = entry.Pinned &&
                 !UiThread.CeremonyActive;
-            Reassert(entry, window);
+            Reassert(entry, window, immediate: true);
             EnsureTimer();
             _log.Write("module window registered: " +
                 moduleId + " gen " + generation + " " +
@@ -188,34 +197,67 @@ namespace LaplayaWpf.Services
             else
             {
                 w.Topmost = true;
-                Reassert(entry, w);
+                Reassert(entry, w, immediate: true);
             }
             EnsureTimer();
             StopTimerIfIdle();
         }
 
-        // z-order reassert (core WindowTopmost.Decide):
-        // pinned + visible + no ceremony + not
-        // fullscreen-hidden -> back to the front of the
-        // topmost band, SWP_NOACTIVATE so focus never
-        // moves. also repairs a Topmost flag the
-        // ceremony restore set missed.
-        private void Reassert(Entry entry, Window w)
+        // z-order reassert (core
+        // WindowTopmost.DecideReassert): pinned +
+        // visible + no ceremony + not fullscreen-
+        // hidden, and z-order plausibly changed
+        // (topmost bit lost / foreground changed /
+        // 60s heartbeat / immediate register-pin-
+        // transition) -> back to the front of the
+        // topmost band, SWP_NOACTIVATE so focus
+        // never moves. dec 21 2026: the poll used
+        // to SetWindowPos every pinned window
+        // every second unconditionally (dnd/tray
+        // churn bursts while music played, pet +
+        // toasts pinned); steady state now spends
+        // zero. every actual reassert logs its
+        // reason + running count so diagnostics
+        // can prove the rate.
+        private void Reassert(Entry entry, Window w,
+            bool immediate = false,
+            bool foregroundChanged = false)
         {
-            if (WindowTopmost.Decide(entry.Pinned,
-                    w.IsVisible, UiThread.CeremonyActive,
-                    entry.FullscreenHidden) !=
-                WindowTopmostAction.Reassert)
-                return;
             try
             {
-                if (!w.Topmost) w.Topmost = true;
                 var hwnd =
                     new WindowInteropHelper(w).Handle;
+                bool bitSet = hwnd != IntPtr.Zero &&
+                    (GetWindowLongPtr(hwnd, GwlExStyle)
+                        .ToInt64() & WsExTopmost) != 0;
+                double secs = entry.LastReassertUtc ==
+                        DateTime.MinValue
+                    ? double.MaxValue
+                    : (DateTime.UtcNow -
+                        entry.LastReassertUtc)
+                        .TotalSeconds;
+                var (action, reason) = WindowTopmost
+                    .DecideReassert(entry.Pinned,
+                        w.IsVisible,
+                        UiThread.CeremonyActive,
+                        entry.FullscreenHidden,
+                        bitSet, foregroundChanged,
+                        secs, immediate);
+                if (action !=
+                    WindowTopmostAction.Reassert)
+                    return;
+                if (!w.Topmost) w.Topmost = true;
                 if (hwnd == IntPtr.Zero) return;
                 SetWindowPos(hwnd, HwndTopmost,
                     0, 0, 0, 0,
                     WindowTopmost.ReassertFlags);
+                entry.LastReassertUtc = DateTime.UtcNow;
+                _reassertCount++;
+                _log.Write("topmost reassert " +
+                    entry.ModuleId + "/" +
+                    entry.Descriptor.Key +
+                    " reason=" + reason +
+                    " count=" + _reassertCount);
             }
             catch (Exception ex)
             {
@@ -322,9 +364,18 @@ namespace LaplayaWpf.Services
         {
             Prune();
             bool fs = ForegroundIsFullscreen();
+            var fg = GetForegroundWindow();
+            bool foregroundChanged =
+                fg != _lastForeground;
+            _lastForeground = fg;
             if (fs != _fullscreen)
             {
                 _fullscreen = fs;
+                // transitions were silent before
+                // dec 21 2026; dnd/fullscreen churn
+                // needs them in diagnostics
+                _log.Write("fullscreen foreground " +
+                    (fs ? "entered" : "exited"));
                 foreach (var e in _entries.ToArray())
                 {
                     if (!e.Descriptor.HideOnFullscreen)
@@ -343,11 +394,19 @@ namespace LaplayaWpf.Services
             }
             foreach (var e in _entries.ToArray())
                 if (e.WindowRef.TryGetTarget(out var w))
-                    Reassert(e, w);
+                    Reassert(e, w,
+                        foregroundChanged:
+                            foregroundChanged);
         }
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll",
+            EntryPoint = "GetWindowLongPtrW")]
+        private static extern IntPtr GetWindowLongPtr(
+            IntPtr hWnd, int nIndex);
+        private const int GwlExStyle = -20;
+        private const long WsExTopmost = 0x00000008;
         [DllImport("user32.dll")]
         private static extern bool IsZoomed(IntPtr hWnd);
         [DllImport("user32.dll")]

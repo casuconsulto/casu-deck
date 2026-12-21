@@ -147,11 +147,14 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
-        // slice 2 particle window: fullscreen union,
-        // topmost (named pet exception), click-through
-        // always (WS_EX_TRANSPARENT), never activates,
-        // and inside the passkey ceremony topmost-drop
-        // enumeration like every deck window.
+        // slice 2 particle window: bounds-sized
+        // (dec 21 2026 dnd fix: never virtual-
+        // screen/monitor-covering), topmost (named
+        // pet exception), click-through always
+        // (WS_EX_TRANSPARENT), never activates,
+        // tool window, and inside the passkey
+        // ceremony topmost-drop enumeration like
+        // every deck window.
         [Fact]
         public void ParticleWindowClickThroughTopmost()
         {
@@ -174,6 +177,9 @@ namespace Laplaya.Wpf.Tests
                     Assert.True((win.ExStyle &
                         PetParticleWindow
                             .WsExNoActivate) != 0);
+                    Assert.True((win.ExStyle &
+                        PetParticleWindow
+                            .WsExToolWindow) != 0);
                     var enumerated = false;
                     foreach (Window w in
                         Application.Current.Windows)
@@ -181,10 +187,16 @@ namespace Laplaya.Wpf.Tests
                             enumerated = true;
                     Assert.True(enumerated,
                         "ceremony drop includes it");
-                    Assert.Equal(
+                    // bounds-sized, not the screen:
+                    // a monitor-covering topmost
+                    // window trips windows dnd
+                    Assert.True(win.Width <
                         SystemParameters
-                            .VirtualScreenWidth,
-                        win.Width);
+                            .VirtualScreenWidth);
+                    win.PlaceOver(new PetRect(
+                        100, 100, 240, 192));
+                    Assert.Equal(240, win.Width);
+                    Assert.Equal(100, win.Left);
                 }
                 finally { win.Close(); }
             });
