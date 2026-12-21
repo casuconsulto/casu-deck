@@ -24,6 +24,9 @@ namespace CasuDeck.LaScreenshots
     // hub.screenshots*, tray "pause screenshots"
     // all say screenshots.
     //
+    // channel proof (dec 20 2026): comment-only
+    // change; module-only publish, snapshot-free.
+    //
     // headless + windowed, one module: the
     // watcher pipeline (Pictures\Screenshots +
     // Videos\Captures, debounce, sha dedupe,
