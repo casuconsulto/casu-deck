@@ -216,9 +216,37 @@ namespace CasuDeck.Contracts
     // name at the manifest gate; last-
     // good/bundled holds search until the
     // shell updates. MinSupported stays 1.
+    // v13 (oz dec 20 2026 23:55 cst process
+    // themes): la.themes windowed +
+    // cross-cutting module -- themes touch
+    // every window, so the seam splits
+    // ownership from lending: the module owns
+    // catalogue interpretation (core
+    // ThemeCatalogue/ThemeMaterial, generated
+    // definitions + drift gate unchanged),
+    // picker, hub.theme commands, material
+    // (texture tile + ambient drift +
+    // theme-enter) and font-chain decisions;
+    // the shell lends what only it can own --
+    // Application resource dictionary mutation
+    // (brush instances every window already
+    // references, texture brush slot), open-
+    // window enumeration, bundled-font
+    // application, the options manual font
+    // pick, ini, and the pet/options
+    // notification. Theme.xaml compiled
+    // defaults are the ground: module absent =
+    // named failure, current brushes keep
+    // rendering, never an unstyled deck. site
+    // preference sync stays the named not-yet
+    // (cookie shape only, no transport). a v13
+    // module on a v12 shell is refused by name
+    // at the manifest gate; last-good/bundled
+    // holds themes until the shell updates.
+    // MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 12;
+        public const int Current = 13;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
