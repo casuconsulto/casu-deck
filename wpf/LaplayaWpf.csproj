@@ -110,66 +110,70 @@
          own obj/bin too: this instance's properties differ
          from a direct la.pet reference (tests), and two
          parallel builds into one obj dir lock the dll
-         (ci snapshot 274). -->
+         (ci snapshot 274). intermediate dir is unique
+         per module: the Properties globals propagate to
+         contracts/core references, so a shared
+         obj\shell-bundle\ races every module build on
+         the same contracts obj dll (ci 385 CS2012). -->
     <ProjectReference Include="..\modules\la.pet\CasuDeck.LaPet.csproj"
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
-                      Properties="Version=$(LaPetSemver);InformationalVersion=$(LaPetVersion);ModuleVersion=$(LaPetVersion);ModuleBuild=$(LaPetBuild);ModuleHistoryUrl=$(LaPetHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
+                      Properties="Version=$(LaPetSemver);InformationalVersion=$(LaPetVersion);ModuleVersion=$(LaPetVersion);ModuleBuild=$(LaPetBuild);ModuleHistoryUrl=$(LaPetHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.pet\;OutputPath=bin\shell-bundle\" />
     <!-- la.keybinds headless module, same bundle
          shape as la.pet (oz dec 20 extract) -->
     <ProjectReference Include="..\modules\la.keybinds\CasuDeck.LaKeybinds.csproj"
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
-                      Properties="Version=$(LaKeybindsSemver);InformationalVersion=$(LaKeybindsVersion);ModuleVersion=$(LaKeybindsVersion);ModuleBuild=$(LaKeybindsBuild);ModuleHistoryUrl=$(LaKeybindsHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
+                      Properties="Version=$(LaKeybindsSemver);InformationalVersion=$(LaKeybindsVersion);ModuleVersion=$(LaKeybindsVersion);ModuleBuild=$(LaKeybindsBuild);ModuleHistoryUrl=$(LaKeybindsHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.keybinds\;OutputPath=bin\shell-bundle\" />
     <!-- la.irc windowed module, same bundle shape
          (oz dec 20 17:55 cst continue extractions);
          no compiled duplicate in the shell -->
     <ProjectReference Include="..\modules\la.irc\CasuDeck.LaIrc.csproj"
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
-                      Properties="Version=$(LaIrcSemver);InformationalVersion=$(LaIrcVersion);ModuleVersion=$(LaIrcVersion);ModuleBuild=$(LaIrcBuild);ModuleHistoryUrl=$(LaIrcHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
+                      Properties="Version=$(LaIrcSemver);InformationalVersion=$(LaIrcVersion);ModuleVersion=$(LaIrcVersion);ModuleBuild=$(LaIrcBuild);ModuleHistoryUrl=$(LaIrcHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.irc\;OutputPath=bin\shell-bundle\" />
     <!-- la.approvals windowed module, same bundle
          shape (oz dec 20 17:55 cst continue
          extractions); no compiled duplicate -->
     <ProjectReference Include="..\modules\la.approvals\CasuDeck.LaApprovals.csproj"
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
-                      Properties="Version=$(LaApprovalsSemver);InformationalVersion=$(LaApprovalsVersion);ModuleVersion=$(LaApprovalsVersion);ModuleBuild=$(LaApprovalsBuild);ModuleHistoryUrl=$(LaApprovalsHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
+                      Properties="Version=$(LaApprovalsSemver);InformationalVersion=$(LaApprovalsVersion);ModuleVersion=$(LaApprovalsVersion);ModuleBuild=$(LaApprovalsBuild);ModuleHistoryUrl=$(LaApprovalsHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.approvals\;OutputPath=bin\shell-bundle\" />
     <!-- la.palette windowed module, same bundle
          shape (oz dec 20 17:55 cst continue
          extractions); no compiled duplicate -->
     <ProjectReference Include="..\modules\la.palette\CasuDeck.LaPalette.csproj"
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
-                      Properties="Version=$(LaPaletteSemver);InformationalVersion=$(LaPaletteVersion);ModuleVersion=$(LaPaletteVersion);ModuleBuild=$(LaPaletteBuild);ModuleHistoryUrl=$(LaPaletteHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
+                      Properties="Version=$(LaPaletteSemver);InformationalVersion=$(LaPaletteVersion);ModuleVersion=$(LaPaletteVersion);ModuleBuild=$(LaPaletteBuild);ModuleHistoryUrl=$(LaPaletteHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.palette\;OutputPath=bin\shell-bundle\" />
     <!-- la.prompt windowed module, same bundle
          shape (oz dec 20 17:55 cst continue
          extractions); no compiled duplicate -->
     <ProjectReference Include="..\modules\la.prompt\CasuDeck.LaPrompt.csproj"
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
-                      Properties="Version=$(LaPromptSemver);InformationalVersion=$(LaPromptVersion);ModuleVersion=$(LaPromptVersion);ModuleBuild=$(LaPromptBuild);ModuleHistoryUrl=$(LaPromptHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
+                      Properties="Version=$(LaPromptSemver);InformationalVersion=$(LaPromptVersion);ModuleVersion=$(LaPromptVersion);ModuleBuild=$(LaPromptBuild);ModuleHistoryUrl=$(LaPromptHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.prompt\;OutputPath=bin\shell-bundle\" />
     <!-- la.options windowed module, same bundle
          shape (oz dec 20 17:55 cst continue
          extractions); no compiled duplicate -->
     <ProjectReference Include="..\modules\la.options\CasuDeck.LaOptions.csproj"
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
-                      Properties="Version=$(LaOptionsSemver);InformationalVersion=$(LaOptionsVersion);ModuleVersion=$(LaOptionsVersion);ModuleBuild=$(LaOptionsBuild);ModuleHistoryUrl=$(LaOptionsHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
+                      Properties="Version=$(LaOptionsSemver);InformationalVersion=$(LaOptionsVersion);ModuleVersion=$(LaOptionsVersion);ModuleBuild=$(LaOptionsBuild);ModuleHistoryUrl=$(LaOptionsHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.options\;OutputPath=bin\shell-bundle\" />
     <!-- la.library windowed module, same bundle
          shape (oz dec 20 17:55 cst continue
          extractions); no compiled duplicate -->
     <ProjectReference Include="..\modules\la.library\CasuDeck.LaLibrary.csproj"
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
-                      Properties="Version=$(LaLibrarySemver);InformationalVersion=$(LaLibraryVersion);ModuleVersion=$(LaLibraryVersion);ModuleBuild=$(LaLibraryBuild);ModuleHistoryUrl=$(LaLibraryHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
+                      Properties="Version=$(LaLibrarySemver);InformationalVersion=$(LaLibraryVersion);ModuleVersion=$(LaLibraryVersion);ModuleBuild=$(LaLibraryBuild);ModuleHistoryUrl=$(LaLibraryHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.library\;OutputPath=bin\shell-bundle\" />
     <!-- la.cast windowed module, same bundle
          shape (oz dec 20 17:55 cst continue
          extractions); no compiled duplicate -->
     <ProjectReference Include="..\modules\la.cast\CasuDeck.LaCast.csproj"
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
-                      Properties="Version=$(LaCastSemver);InformationalVersion=$(LaCastVersion);ModuleVersion=$(LaCastVersion);ModuleBuild=$(LaCastBuild);ModuleHistoryUrl=$(LaCastHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
+                      Properties="Version=$(LaCastSemver);InformationalVersion=$(LaCastVersion);ModuleVersion=$(LaCastVersion);ModuleBuild=$(LaCastBuild);ModuleHistoryUrl=$(LaCastHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.cast\;OutputPath=bin\shell-bundle\" />
     <!-- la.screenshots headless+windowed module,
          same bundle shape (oz dec 20 17:55 cst
          continue extractions); no compiled
@@ -177,7 +181,7 @@
     <ProjectReference Include="..\modules\la.screenshots\CasuDeck.LaScreenshots.csproj"
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
-                      Properties="Version=$(LaScreenshotsSemver);InformationalVersion=$(LaScreenshotsVersion);ModuleVersion=$(LaScreenshotsVersion);ModuleBuild=$(LaScreenshotsBuild);ModuleHistoryUrl=$(LaScreenshotsHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
+                      Properties="Version=$(LaScreenshotsSemver);InformationalVersion=$(LaScreenshotsVersion);ModuleVersion=$(LaScreenshotsVersion);ModuleBuild=$(LaScreenshotsBuild);ModuleHistoryUrl=$(LaScreenshotsHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.screenshots\;OutputPath=bin\shell-bundle\" />
     <PackageReference Include="Microsoft.Web.WebView2"
                       Version="1.0.2903.40" />
   </ItemGroup>
