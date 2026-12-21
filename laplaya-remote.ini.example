@@ -640,6 +640,15 @@
 ; glyph_emission_threshold=3 ; px/frame before shedding
 ;                       ; (desktop 3, web 5)
 ; glyph_physics=bounce ; off | bounce | full
+; surface_perching=window ; off | window | uia --
+;                       ; cat sits on screen edges,
+;                       ; tail draped over. window =
+;                       ; window/taskbar edges (default,
+;                       ; geometry only); uia = + text
+;                       ; lines/bubble/image edges from
+;                       ; foreground accessibility
+;                       ; bounds, opt-in, text/names
+;                       ; never read (docs/la-pet.md)
 ;                       ; (full = bounce + impact sparkle)
 ; particle_cap=90      ; max live trail glyphs
 ; action_weights=      ; per-act percent csv id=pct;

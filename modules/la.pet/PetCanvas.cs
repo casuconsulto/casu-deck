@@ -549,6 +549,21 @@ namespace CasuDeck.LaPet
                     settings.ReducedMotion);
             catPose = PetGait.Compose(catPose,
                 gaitPose);
+            // perch loaf (oz dec 20 21:47 cst):
+            // loaf pose blended in while perched,
+            // same shape as the cat-loaf act pose
+            if (Pet.PerchLoafBlend > 0.001)
+            {
+                var lb = Pet.PerchLoafBlend;
+                catPose.PawLScale *= 1 - lb;
+                catPose.PawRScale *= 1 - lb;
+                catPose.BodyScaleX *= 1 + 0.28 * lb;
+                catPose.BodyScaleY *= 1 - 0.20 * lb;
+                catPose.TailWrap = Math.Max(
+                    catPose.TailWrap, lb);
+                catPose.EarScale *= 1 - 0.25 * lb;
+                catPose.HeadY += 0.03 * lb;
+            }
             // ambient ears (oz dec 20 01:32 cst):
             // continuous micro-movement in cat/quad
             // forms, damped under act ear poses;
@@ -744,6 +759,30 @@ namespace CasuDeck.LaPet
                             (1 - Pet.StandBlend) +
                             quad * Pet.StandBlend,
                             tailExt);
+                        // tail drape over the perch
+                        // edge (oz dec 20 21:47 cst):
+                        // gravity hang below the edge
+                        // line on the tail side, ground
+                        // curl faded out under it so he
+                        // never grows a second tail
+                        if (Pet.PerchTailBlend > 0.001)
+                        {
+                            var drape = PetPerch
+                                .DrapeDensity(nx, ny,
+                                    Pet.PerchTailSide,
+                                    Pet.PerchTailBlend,
+                                    time / 60,
+                                    Pet.PerchEdgeNy,
+                                    0.34 * Pet
+                                        .PerchHangScale);
+                            var mask = PetPerch
+                                .GroundTailMask(nx, ny,
+                                    Pet.PerchTailSide) *
+                                Pet.PerchTailBlend;
+                            cat = Math.Max(
+                                cat * (1 - mask * 0.92),
+                                drape);
+                        }
                         baseField = cloud *
                             (1 - formBlend) +
                             cat * formBlend;

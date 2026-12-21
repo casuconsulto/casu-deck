@@ -1471,6 +1471,141 @@ visibly register"
   dashboard relay separately by parent; web cat
   acts + forms converge on these names.
 
+## surface perching (oz dec 20 21:47/21:48 cst, built)
+
+oz, screenshot of the cat perched over text: the cat
+notices screen content, preference is to sit on
+actual surfaces -- lines of text, bubble edges,
+screenshot edges, anything represented as an edge --
+tail hanging off the edge. generalized model: every
+source produces horizontal edge segments (geometry
+only), one scorer picks a seat, one tail-drape
+geometry renders the hang. sources in shipped order:
+
+- window/taskbar rects (default): the existing
+  EnumWindows geometry the jet trail already probes
+  (rects + hwnd only; titles were never read and
+  still are not). top edge = titlebar perch, bottom
+  edge = bubble shape at window scale (scores lower,
+  body covers lower window), taskbar top, work-area
+  bottom fallback ledge.
+- uia bounds (opt-in, `surface_perching=uia`):
+  foreground window only, content-view walk, element
+  bounding rects + control types from a cache request
+  that asks for exactly those two properties (never
+  Name); text/edit/document elements contribute
+  visible-range bounding rectangles -- the line boxes,
+  bottom of each is a text-line edge -- plus
+  selection rect as caret geometry. `GetText` is never
+  called; there is no code path that can return text.
+  bubble/card = element bottom edge, image = image
+  top/bottom edges. budgets: 700 nodes, depth 16,
+  140ms cooperative deadline, 24 text-pattern probes,
+  48 line rects; runs on a background thread with a
+  350ms wait -- a slow or hung accessibility tree
+  means perch on window edges this time, 30-60s
+  backoff, at most 2 abandoned probes, never a frozen
+  pet. probe cost (ms + nodes) lands in the debug
+  diagnostics line so the default can be revisited on
+  evidence from oz's actual apps.
+- pixel edge detection (evaluated, capture NOT
+  shipped): the only source that sees edges with no
+  representation -- image/screenshot content, canvas
+  apps, games. pure detector is built and tested
+  (`PetPerch.SegmentsFromLuminance`: horizontal
+  luminance-step runs, merged), measured on the vm
+  (release, synthetic grids): flat 960x540 grid
+  ~2.5ms, flat 1920x1080 ~32ms, worst-case noise
+  several times that -- so a shipped version must
+  downscale to <=540p before detecting, where the
+  detector is a few ms. the real cost is capture:
+  ~8MB/frame copy at 1080p plus gpu->cpu sync, and
+  the privacy shape is the worst of the three --
+  pixels in memory are screen content even if
+  discarded, screenshot-shaped. verdict: opt-in only
+  ever, region-limited (foreground window / around
+  the pet), 0.5-2hz, buffer reused and zeroed, no
+  storage/transmission, pet's own window excluded,
+  and only if uia coverage on oz's apps proves
+  insufficient. not in this slice.
+
+config: `[pet] surface_perching = off | window |
+uia`, default `window`, labelled in the behaviour
+registry window under cat-perch with the privacy
+shape spelled out. default justification: window
+edges reuse already-shipped geometry-only probing, so
+perching is on with zero new observation of other
+apps; uia text lines are oz's stated preference but
+probing another process's accessibility tree is a new
+kind of observation with perf/hang risk, so it is one
+explicit step up (keyboard-transform precedent).
+unknown values fall back to window, never to uia -- a
+typo must not opt anyone in. manual preview with
+`off` still previews on window edges (explicit ask);
+uia probing never starts without the opt-in.
+
+behaviour: `cat-perch`, module-declared and merged
+into the registry window (no core/contracts/shell
+seam needed -- window rects, caret and uia are all
+module-reachable -- so this publishes on the la.pet
+module channel, snapshot does not bump; ids/params
+stable for a later core move). probability persists
+in `behavior_params` (`cat-perch.probability`)
+because core `action_weights` parsing drops ids core
+does not know; cooldown/duration params as usual,
+plus `cat-perch.loaf` (loaf share %, default 35) and
+`cat-perch.tail` (hang length scale %). registry
+weight 1.1, cooldown 120s, duration 18-60s sampled
+(defaults tacitus inference). idle sampler rolls on
+its own 4s gate so follow/wander modes perch too;
+reduced motion / ceremony / fullscreen / exclusive
+act / carry / drag all stand it down, poke/drag/
+explode/cursor-arrival end it.
+
+seat + avoidance: seat centre = edge y minus seat
+offset (0.44 body sitting, 0.40 loaf, from the core
+silhouette base), sitting/loaf aligned on the edge,
+facing the viewer. scorer hard-rejects seats covering
+the cursor (inflated body + centre radius), covering
+the typing caret (`GetGUIThreadInfo` rect, geometry
+only; uia selection rect when opted in), uia seats
+inside the focused element (active input -- where oz
+is typing), and seats occluded by a front window;
+then preference: text line > element bottom > image
+edges > window top > taskbar > element top > window
+bottom > work-area, foreground bonus, end-adjacent
+bonus (tail hangs off the end into open space),
+travel cost, cursor comfort, jitter. while perched,
+revalidation every 1.5s follows small window
+movement, leaves on surface-lost, and vacates if the
+caret arrives under the body; cursor reaching the
+body hops him off away from it.
+
+tail drape: capsule chain from the sitting tail root
+out to the edge side, over the lip, hanging below
+the edge line under gravity -- sway grows toward the
+tip, tip curls in and dissolves into glyphs. blend
+grows/shrinks the hang on arrival/leaving; the
+ground-curl tail fades under a mask on the drape side
+so he never grows a second tail.
+
+privacy: geometry only, local only. segments live in
+memory for the decision and are dropped; nothing
+perch-shaped enters ini (except the config key),
+snapshot, logs or network. diagnostics/debug line is
+fixed vocabulary -- mode, state, edge kind, candidate
+count, probe ms/nodes -- no coordinates, source keys,
+titles or text; tests feed distinctive geometry and
+assert none of it appears (`DescribeForAudit`, same
+shape as the keyboard transform audit).
+
+owed on device: perch feel (seat alignment, tail
+drape read, end-seat preference), uia cost/coverage
+on oz's real apps (diagnostics probe_ms/nodes;
+dia/electron trees are the risk), whether default
+should flip to uia once cost is proven, pixel-edge
+capture go/no-go.
+
 ## open questions
 
 - settings sync endpoint: build it, or per-surface

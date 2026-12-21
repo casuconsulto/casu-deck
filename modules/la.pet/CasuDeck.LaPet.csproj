@@ -52,6 +52,14 @@
     <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
   </PropertyGroup>
   <ItemGroup>
+    <!-- uia geometry probe (surface perching,
+         opt-in): bounding rects + control types
+         only, never names/text. arrive with the wpf framework reference,
+         resolved from the host shared framework at
+         load; nothing ships beside the module dll
+         and no explicit reference is needed -->
+  </ItemGroup>
+  <ItemGroup>
     <!-- private: contracts + core resolve to the shell
          default context at load (shared type identity);
          shipping copies in the module artifact would be

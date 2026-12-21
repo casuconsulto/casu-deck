@@ -32,8 +32,17 @@ namespace CasuDeck.LaPet
         // (zoomies legs) carry their own
         public string Unit = "%";
         public double Step = 10;
+        // stepped choice settings (surface_perching
+        // off/window/uia): slider value indexes the
+        // labels, readout shows the word, not "1"
+        public string[]? Choices;
         public string Id => BehaviorId + "." + Key;
-        public string ValueLabel => IsBool
+        public string ValueLabel => Choices != null
+            ? Choices[Math.Max(0, Math.Min(
+                Choices.Length - 1, (int)Math.Round(
+                    Value)))] +
+              (Value != Default ? " *" : "")
+            : IsBool
             ? (Value > 0 ? "on" : "off")
             : Value.ToString("0",
                 CultureInfo.InvariantCulture) + Unit +
@@ -100,6 +109,20 @@ namespace CasuDeck.LaPet
         public double DurationScale(string id) =>
             Math.Max(0.1, Param(id, "duration") / 100.0);
 
+        // every behaviour the registry window lists:
+        // core registry + module-declared cat-perch
+        // (PetPerch.cs header: module channel, no
+        // snapshot bump for a pet behaviour)
+        public static IReadOnlyList<PetBehavior>
+            AllBehaviors { get; } =
+            PetBehaviors.All
+                .Concat(new[] { PetPerch.Behavior })
+                .ToList();
+
+        public static PetBehavior? ById(string id) =>
+            AllBehaviors.FirstOrDefault(
+                b => b.Id == id);
+
         // per-act extra parameters beyond
         // cooldown/duration (oz dec 20 18:18
         // zoomies distance/legs/speed): key ->
@@ -111,6 +134,19 @@ namespace CasuDeck.LaPet
         {
             if (key == "cooldown") return (100, 500, 100);
             if (key == "duration") return (25, 300, 100);
+            if (id == PetPerch.BehaviorId)
+                return key switch
+                {
+                    // probability lives here, not
+                    // action_weights: core parsing
+                    // drops ids core does not know
+                    "probability" => (0, 300, 100),
+                    // loaf share of perches %
+                    "loaf" => (0, 100, 35),
+                    // tail hang length scale %
+                    "tail" => (25, 200, 100),
+                    _ => null,
+                };
             if (id != "cat-zoomies") return null;
             return key switch
             {
@@ -136,7 +172,7 @@ namespace CasuDeck.LaPet
             var o = new PetBehaviorOverrides();
             if (section == null) return o;
             var known = new HashSet<string>(
-                PetBehaviors.All.Select(b => b.Id));
+                AllBehaviors.Select(b => b.Id));
             if (section.TryGetValue(
                     "behavior_disabled", out var dis))
                 foreach (var id in dis.Split(','))
@@ -174,7 +210,7 @@ namespace CasuDeck.LaPet
         }
 
         public string FormatDisabled() => string.Join(
-            ",", PetBehaviors.All
+            ",", AllBehaviors
                 .Where(b => Disabled.Contains(b.Id))
                 .Select(b => b.Id));
 
@@ -205,10 +241,20 @@ namespace CasuDeck.LaPet
             SettingsFor(PetBehavior act,
                 IReadOnlyDictionary<string, double>
                     weights,
-                PetBehaviorOverrides overrides)
+                PetBehaviorOverrides overrides,
+                PetPerchMode perchMode =
+                    PetPerchMode.Window)
         {
-            double W() => weights.TryGetValue(act.Id,
-                out var w) ? w : 100;
+            // cat-perch probability persists in
+            // behavior_params (core action_weights
+            // drops unknown ids); every other act
+            // reads the weights editor value
+            double W() => act.Id ==
+                    PetPerch.BehaviorId
+                ? overrides.Param(act.Id,
+                    "probability")
+                : weights.TryGetValue(act.Id,
+                    out var w) ? w : 100;
             var settings = new List<PetBehaviorSetting>
             {
                 new PetBehaviorSetting
@@ -322,6 +368,59 @@ namespace CasuDeck.LaPet
                             .SpeedDefault),
                 });
             }
+            // surface perching (oz dec 20 21:47 cst):
+            // source choice is the labelled config
+            // [pet] surface_perching, surfaced here
+            // so the opt-in is one slider step with
+            // its privacy shape spelled out
+            if (act.Id == PetPerch.BehaviorId)
+            {
+                settings.Add(new PetBehaviorSetting
+                {
+                    BehaviorId = act.Id,
+                    Key = "surface_perching",
+                    Label = "surface_perching",
+                    Help = "[pet] surface_perching: " +
+                        "off = never perch; window = " +
+                        "window/taskbar edges only " +
+                        "(geometry already probed for " +
+                        "the jet trail, default); uia " +
+                        "= + text lines / bubble / " +
+                        "image edges from the " +
+                        "foreground app's accessibility " +
+                        "bounds, opt-in, geometry only " +
+                        "-- text and names are never " +
+                        "read, logged or sent",
+                    Min = 0, Max = 2, Default = 1,
+                    Unit = "", Step = 1,
+                    Choices = new[]
+                        { "off", "window", "uia" },
+                    Value = (double)perchMode,
+                });
+                settings.Add(new PetBehaviorSetting
+                {
+                    BehaviorId = act.Id,
+                    Key = "loaf",
+                    Label = "loaf",
+                    Help = "share of perches taken " +
+                        "as a loaf instead of sitting",
+                    Min = 0, Max = 100, Default = 35,
+                    Value = overrides.Param(act.Id,
+                        "loaf", 35),
+                });
+                settings.Add(new PetBehaviorSetting
+                {
+                    BehaviorId = act.Id,
+                    Key = "tail",
+                    Label = "tail",
+                    Help = "tail hang length over " +
+                        "the edge; 100% = default " +
+                        "drape",
+                    Min = 25, Max = 200, Default = 100,
+                    Value = overrides.Param(act.Id,
+                        "tail"),
+                });
+            }
             return settings;
         }
 
@@ -333,13 +432,16 @@ namespace CasuDeck.LaPet
         public static List<PetRegistryRow> Search(
             IReadOnlyDictionary<string, double> weights,
             PetBehaviorOverrides overrides,
-            string? query)
+            string? query,
+            PetPerchMode perchMode =
+                PetPerchMode.Window)
         {
             var q = (query ?? "").Trim()
                 .ToLowerInvariant();
             var rows = new List<(PetRegistryRow Row,
                 int Score)>();
-            foreach (var act in PetBehaviors.All)
+            foreach (var act in
+                PetBehaviorOverrides.AllBehaviors)
             {
                 if (q == "")
                 {
@@ -350,8 +452,12 @@ namespace CasuDeck.LaPet
                 var entry = new PetPreviewEntry
                 {
                     Behavior = act,
-                    Multiplier = weights.TryGetValue(
-                        act.Id, out var w) ? w : 100,
+                    Multiplier = act.Id ==
+                            PetPerch.BehaviorId
+                        ? overrides.Param(act.Id,
+                            "probability")
+                        : weights.TryGetValue(act.Id,
+                            out var w) ? w : 100,
                 };
                 var score = Math.Max(
                     CommandRegistry.FuzzyScore(
@@ -362,7 +468,8 @@ namespace CasuDeck.LaPet
                     rows.Add((new PetRegistryRow
                         { Behavior = act }, score));
                 foreach (var s in SettingsFor(
-                    act, weights, overrides))
+                    act, weights, overrides,
+                    perchMode))
                 {
                     var ss = Math.Max(
                         CommandRegistry.FuzzyScore(

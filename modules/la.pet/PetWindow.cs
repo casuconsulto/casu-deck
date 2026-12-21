@@ -92,6 +92,12 @@ namespace CasuDeck.LaPet
                 DisarmCatch();
             if (EditorWeight("keyboard-transform") <= 0)
                 _keyboard.Reset();
+            if (!_behaviorOverrides.IsEnabled(
+                    PetPerch.BehaviorId) ||
+                _behaviorOverrides.Param(
+                    PetPerch.BehaviorId,
+                    "probability") <= 0)
+                EndPerch("editor");
             SyncKeyboardGates();
         }
         private BatteryParams _batt = new();
@@ -254,6 +260,48 @@ namespace CasuDeck.LaPet
             new();
         private long _wobbleBatStart = -1;
         private bool _kbChipShown;
+        // surface perching (oz dec 20 21:47 cst):
+        // state under the act stack like toy-carry;
+        // the cat-perch act instance owns duration,
+        // this owns the seat. geometry only, dropped
+        // on end -- never in ini or snapshot.
+        private PetPerchConfig _perchConfig =
+            new PetPerchConfig();
+        private string _perchState = "none";
+        private PetPerchCandidate? _perch;
+        private bool _perchLoaf;
+        private double _perchBlend;
+        private double _perchLoafBlend;
+        private int _perchTailSide = 1;
+        private DateTime _perchRevalidateAt =
+            DateTime.MinValue;
+        private DateTime _lastPerchCheck =
+            DateTime.MinValue;
+        private bool _perchProbeInFlight;
+        private int _perchUiaAbandoned;
+        private DateTime _perchUiaBackoffUntil =
+            DateTime.MinValue;
+        private double _perchProbeMs;
+        private int _perchProbeNodes;
+        private int _perchCandidateCount;
+        public PetPerchMode PerchMode =>
+            _perchConfig.Mode;
+        public string PerchState => _perchState;
+        public double PerchTailBlend => _perchBlend;
+        public int PerchTailSide => _perchTailSide;
+        public double PerchLoafBlend =>
+            _perchLoafBlend;
+        public double PerchEdgeNy => _perchLoaf
+            ? 0.40 : 0.44;
+        public double PerchHangScale =>
+            _behaviorOverrides.Param(
+                PetPerch.BehaviorId, "tail") / 100;
+        public void ApplyPerchMode(PetPerchMode mode)
+        {
+            _perchConfig.Mode = mode;
+            if (mode == PetPerchMode.Off)
+                EndPerch("surface_perching=off");
+        }
         private (double X, double Y) _wobbleLastSet;
 
         public PetWindow(IModuleHostContext host)
@@ -263,6 +311,8 @@ namespace CasuDeck.LaPet
             _behaviorOverrides =
                 PetBehaviorOverrides.Parse(
                     host.GetIniSection("pet"));
+            _perchConfig = PetPerchConfig.Parse(
+                host.GetIniSection("pet"));
             Title = "la.pet";
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
@@ -369,6 +419,13 @@ namespace CasuDeck.LaPet
             _behaviorOverrides =
                 PetBehaviorOverrides.Parse(
                     _host.GetIniSection("pet"));
+            _perchConfig = PetPerchConfig.Parse(
+                _host.GetIniSection("pet"));
+            if (_perchConfig.Mode ==
+                    PetPerchMode.Off ||
+                _settings.ReducedMotion ||
+                !_settings.Enabled)
+                EndPerch("settings");
             _stack.Cap = _settings.ActStackCap;
             _toy.Radius = EffectiveToySizePx / 2;
             // live toggles end a carry sanely: toy off
@@ -595,6 +652,7 @@ namespace CasuDeck.LaPet
 
         public void HidePet()
         {
+            EndPerch("hidden");
             if (_menu != null) _menu.IsOpen = false;
             _frame.Stop();
             _slow.Stop();
@@ -824,6 +882,7 @@ namespace CasuDeck.LaPet
             var dy = p.Y - Height / 2;
             if (dx * dx + dy * dy >
                 Math.Pow(Width * 0.46, 2)) return;
+            EndPerch("drag");
             _dragging = true;
             _dragMoved = false;
             _dragStart = PointToScreen(p);
@@ -893,6 +952,7 @@ namespace CasuDeck.LaPet
         public void Poke(bool manual = false)
         {
             if (Exploding) return; // he is glyphs now
+            EndPerch("poke");
             WakeFromLoaf();
             _lastInteract = DateTime.UtcNow;
             // poke while carrying may make him drop it
@@ -953,6 +1013,40 @@ namespace CasuDeck.LaPet
         // toy-disabled guards still refuse by name.
         public string PreviewAct(string actId, bool stack)
         {
+            // module-declared cat-perch previews
+            // through the same registry window path;
+            // surface_perching=off still previews on
+            // window edges (explicit ask, geometry
+            // already probed for the trail), but uia
+            // probing is never started without the
+            // opt-in
+            if (actId == PetPerch.BehaviorId)
+            {
+                if (Exploding)
+                    return "pet is glyphs right now; " +
+                        "preview after reassembly";
+                if (_settings.ReducedMotion)
+                    return actId + " unavailable " +
+                        "under reduced motion";
+                if (_host.CeremonyActive ||
+                    _fullscreenNow)
+                    return actId + " unavailable " +
+                        "during passkey ceremony / " +
+                        "fullscreen";
+                if (!stack) _stack.Clear();
+                _lastInteract = DateTime.UtcNow;
+                BeginPerch(manual: true);
+                DebugLog("preview " + actId);
+                return "previewing " + actId +
+                    (_perchConfig.Mode ==
+                        PetPerchMode.Uia
+                        ? " (probing surfaces)"
+                        : _perchConfig.Mode ==
+                            PetPerchMode.Off
+                        ? " (window edges; " +
+                          "surface_perching=off)"
+                        : "");
+            }
             var act = PetBehaviors.ById(actId);
             if (act == null)
                 return "unknown act " + actId;
@@ -1120,10 +1214,19 @@ namespace CasuDeck.LaPet
                 (_settings.ActionWeights.TryGetValue(
                     act.Id, out var w) && w == 0)))
                 return;
+            if (act.Id == PetPerch.BehaviorId)
+            {
+                BeginPerch(manual);
+                return;
+            }
+            if (act.Kind is "cat-zoomies" or "chase" or
+                    "comet")
+                EndPerch(act.Kind);
             if (act.Kind == "explode")
             {
                 if (_settings.ReducedMotion ||
                     Exploding) return;
+                EndPerch("explode");
                 DropToy("explode");
                 if (_keyboard.Active)
                 {
@@ -1257,6 +1360,464 @@ namespace CasuDeck.LaPet
             DebugLog("act " + act.Id + " stack=" +
                 _stack.Count);
             _canvas.InvalidateVisual();
+        }
+
+        // ---- surface perching (oz dec 20 21:47) ----
+        // choose a real edge (window/taskbar, plus
+        // opt-in uia text/bubble/image bounds), travel
+        // to the seat, sit/loaf aligned on the edge
+        // with the tail draped over it, leave when
+        // the cursor/caret arrives or the surface
+        // goes away. geometry only throughout
+        // (PetPerchProbe privacy lines).
+        private bool PerchActive =>
+            _perch != null && _perchState is
+                "seeking" or "perched";
+
+        private List<IntPtr> PerchExcludeHandles()
+        {
+            var list = new List<IntPtr>();
+            void Add(Window? w)
+            {
+                if (w == null) return;
+                var h = new WindowInteropHelper(w)
+                    .Handle;
+                if (h != IntPtr.Zero) list.Add(h);
+            }
+            Add(this);
+            Add(_toyWindow);
+            Add(_particles);
+            return list;
+        }
+
+        private void BeginPerch(bool manual)
+        {
+            if (_perchProbeInFlight || Exploding ||
+                _settings.ReducedMotion ||
+                !_settings.Enabled ||
+                _host.CeremonyActive || _fullscreenNow)
+                return;
+            if (!manual &&
+                (_perchConfig.Mode == PetPerchMode.Off ||
+                 !_behaviorOverrides.IsEnabled(
+                     PetPerch.BehaviorId) ||
+                 _behaviorOverrides.Param(
+                     PetPerch.BehaviorId,
+                     "probability") <= 0 ||
+                 _stack.HasExclusive || _carry.Active ||
+                 _toyChasing || _dragging))
+                return;
+            EndPerch("replace");
+            if (_carry.Carrying) DropToy("cat-perch");
+            _floating = true;
+            ApplySize();
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var probe = PetPerchProbe.ProbeWindows(
+                PerchExcludeHandles(), dpi.DpiScaleX,
+                dpi.DpiScaleY);
+            _perchProbeMs = probe.Ms;
+            _perchProbeNodes = 0;
+            var wantUia = _perchConfig.Mode ==
+                    PetPerchMode.Uia &&
+                DateTime.UtcNow >=
+                    _perchUiaBackoffUntil &&
+                _perchUiaAbandoned < 2;
+            if (!wantUia)
+            {
+                ContinuePerch(probe, manual);
+                return;
+            }
+            // uia on a background thread with a wait
+            // budget: slow/hung accessibility tree =
+            // perch on window edges this time, back
+            // off, never freeze the pet
+            _perchProbeInFlight = true;
+            var fg = probe.Foreground;
+            var fgZ = probe.ForegroundZ;
+            var sx = dpi.DpiScaleX;
+            var sy = dpi.DpiScaleY;
+            _ = Task.Run(async () =>
+            {
+                var uiaTask = Task.Run(() =>
+                    PetPerchProbe.ProbeUia(fg, fgZ,
+                        sx, sy));
+                var done = await Task.WhenAny(uiaTask,
+                    Task.Delay(350))
+                    .ConfigureAwait(false);
+                PetPerchProbeResult? uia = null;
+                var abandoned = done != uiaTask;
+                if (!abandoned)
+                {
+                    try { uia = await uiaTask
+                        .ConfigureAwait(false); }
+                    catch { uia = null; }
+                }
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    _perchProbeInFlight = false;
+                    if (_closed) return;
+                    if (abandoned)
+                    {
+                        _perchUiaAbandoned++;
+                        _perchUiaBackoffUntil =
+                            DateTime.UtcNow +
+                            TimeSpan.FromSeconds(60);
+                        DebugLog(PetPerch
+                            .DescribeForAudit(
+                                _perchConfig.Mode,
+                                "uia-timeout", null,
+                                0, 350, 0));
+                    }
+                    else if (uia != null)
+                    {
+                        _perchProbeMs = uia.Ms;
+                        _perchProbeNodes = uia.Nodes;
+                        probe.UiaSegments =
+                            uia.UiaSegments;
+                        if (probe.Caret == null)
+                            probe.Caret = uia.Caret;
+                        if (uia.Slow)
+                            _perchUiaBackoffUntil =
+                                DateTime.UtcNow +
+                                TimeSpan.FromSeconds(
+                                    30);
+                    }
+                    ContinuePerch(probe, manual);
+                });
+            });
+        }
+
+        private void ContinuePerch(
+            PetPerchProbeResult probe, bool manual)
+        {
+            if (_closed || Exploding ||
+                _host.CeremonyActive || _fullscreenNow)
+                return;
+            var wa = WorkArea();
+            var segments = PetPerch
+                .SegmentsFromWindows(probe.Windows,
+                    new PetRectD(wa.Left, wa.Top,
+                        wa.Width, wa.Height));
+            segments.AddRange(probe.UiaSegments);
+            var (mx, my) = CursorDips();
+            var loaf = _rng.NextDouble() * 100 <
+                _behaviorOverrides.Param(
+                    PetPerch.BehaviorId, "loaf", 35);
+            var body = Width / PetForms.FieldSpan;
+            var candidates = PetPerch.Score(segments,
+                new PetPerchContext
+                {
+                    PetX = _cx, PetY = _cy,
+                    Body = body,
+                    Loaf = loaf,
+                    CursorX = mx, CursorY = my,
+                    Caret = probe.Caret,
+                    Focus = probe.Focus,
+                    WorkArea = new PetRectD(wa.Left,
+                        wa.Top, wa.Width, wa.Height),
+                    Occluders = probe.Windows,
+                }, _rng.NextDouble);
+            _perchCandidateCount = candidates.Count;
+            if (candidates.Count == 0)
+            {
+                DebugLog(PetPerch.DescribeForAudit(
+                    _perchConfig.Mode, "no-surface",
+                    null, 0, _perchProbeMs,
+                    _perchProbeNodes));
+                return;
+            }
+            var pick = candidates[0];
+            var dur = (int)(PetBehaviors
+                .SampleDuration(PetPerch.Behavior,
+                    _rng.NextDouble) *
+                _behaviorOverrides.DurationScale(
+                    PetPerch.BehaviorId));
+            var inst = _stack.Add(PetPerch.Behavior,
+                DateTimeOffset.UtcNow
+                    .ToUnixTimeMilliseconds(), dur);
+            if (inst == null) return;
+            _perch = pick;
+            _perchLoaf = loaf;
+            _perchTailSide = pick.TailSide;
+            _perchState = "seeking";
+            _perchRevalidateAt = DateTime.UtcNow +
+                TimeSpan.FromSeconds(1.5);
+            _lastActId = PetPerch.BehaviorId;
+            _lastRun[PetPerch.BehaviorId] =
+                DateTimeOffset.UtcNow
+                    .ToUnixTimeMilliseconds();
+            _orbitEpoch++;
+            _floating = true;
+            ApplySize();
+            _chaseUntil = DateTime.UtcNow +
+                TimeSpan.FromMilliseconds(dur + 1200);
+            _catFormUntil = DateTime.UtcNow +
+                TimeSpan.FromMilliseconds(dur) +
+                TimeSpan.FromSeconds(
+                    _settings.FormPreference == "cloud"
+                        ? 0 : _settings.FormLingerSecs);
+            DebugLog(PetPerch.DescribeForAudit(
+                _perchConfig.Mode,
+                manual ? "seeking-manual" : "seeking",
+                pick.Segment.Kind, candidates.Count,
+                _perchProbeMs, _perchProbeNodes));
+            _canvas.InvalidateVisual();
+        }
+
+        private void EndPerch(string reason)
+        {
+            if (_perchState == "none" &&
+                _perch == null)
+                return;
+            DebugLog(PetPerch.DescribeForAudit(
+                _perchConfig.Mode, "end-" + reason,
+                _perch?.Segment.Kind,
+                _perchCandidateCount, _perchProbeMs,
+                _perchProbeNodes));
+            _perch = null;
+            _perchState = "none";
+            _stack.Remove(PetPerch.BehaviorId);
+            // drift off the edge, then home by the
+            // ordinary sometimes/off rule
+            if (_floating)
+                _chaseUntil = DateTime.UtcNow +
+                    TimeSpan.FromMilliseconds(1100);
+        }
+
+        // per-frame perch upkeep: arrival, tail/loaf
+        // blends, cursor intrusion, act expiry,
+        // ceremony gate. revalidation (surface still
+        // there / caret arrived) rides the slow tick.
+        private void PerchFrame(DateTime now,
+            double dtSec, double mx, double my)
+        {
+            var blendTarget = _perchState == "perched"
+                ? 1.0 : 0.0;
+            var step = dtSec / 0.45;
+            _perchBlend = PetMath.Clamp(
+                _perchBlend + PetMath.Clamp(
+                    blendTarget - _perchBlend,
+                    -step, step), 0, 1);
+            var loafTarget = _perchState ==
+                    "perched" && _perchLoaf ? 1.0 : 0.0;
+            _perchLoafBlend = PetMath.Clamp(
+                _perchLoafBlend + PetMath.Clamp(
+                    loafTarget - _perchLoafBlend,
+                    -step, step), 0, 1);
+            if (!PerchActive) return;
+            if (_toyChasing || _carry.Active)
+            {
+                EndPerch("toy");
+                return;
+            }
+            if (_host.CeremonyActive)
+            {
+                EndPerch("ceremony");
+                return;
+            }
+            if (!_stack.Acts.Any(a => a.Behavior.Id ==
+                    PetPerch.BehaviorId))
+            {
+                EndPerch("done");
+                return;
+            }
+            var body = Width / PetForms.FieldSpan;
+            var dx = _perch!.SeatX - _cx;
+            var dy = _perch.SeatY - _cy;
+            var dist = Math.Sqrt(dx * dx + dy * dy);
+            if (_perchState == "seeking" &&
+                dist < Math.Max(16, body * 0.10))
+            {
+                _perchState = "perched";
+                _vx *= 0.3; _vy *= 0.3;
+                DebugLog(PetPerch.DescribeForAudit(
+                    _perchConfig.Mode, "perched",
+                    _perch.Segment.Kind,
+                    _perchCandidateCount,
+                    _perchProbeMs, _perchProbeNodes));
+            }
+            if (_perchState == "perched")
+            {
+                // sit facing the viewer, aligned on
+                // the edge; tail side owns the drape
+                _heading = PetDirectional.TurnToward(
+                    _heading, Math.PI / 2, dtSec);
+                // cursor arriving at the body ends
+                // the perch: hop off away from it
+                if (_perch.BodyRect.Inflate(6)
+                        .Contains(mx, my))
+                {
+                    var away = mx <= _cx ? 1 : -1;
+                    EndPerch("cursor");
+                    _vx = away * 7;
+                    _vy = -6;
+                }
+            }
+        }
+
+        // slow-tick revalidation: surface still
+        // exists (follow small window movement),
+        // caret has not arrived under the body.
+        // window geometry every pass; uia refresh
+        // only for uia seats, same budgets/backoff.
+        private void PerchRevalidate(DateTime now)
+        {
+            if (!PerchActive ||
+                now < _perchRevalidateAt ||
+                _perchProbeInFlight)
+                return;
+            _perchRevalidateAt = now +
+                TimeSpan.FromSeconds(1.5);
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var probe = PetPerchProbe.ProbeWindows(
+                PerchExcludeHandles(), dpi.DpiScaleX,
+                dpi.DpiScaleY);
+            var uiaSeat = _perch!.Segment.Kind is
+                PetEdgeKind.UiaTextLine or
+                PetEdgeKind.UiaElementTop or
+                PetEdgeKind.UiaElementBottom or
+                PetEdgeKind.UiaImageTop or
+                PetEdgeKind.UiaImageBottom;
+            if (uiaSeat &&
+                _perchConfig.Mode == PetPerchMode.Uia &&
+                now >= _perchUiaBackoffUntil &&
+                _perchUiaAbandoned < 2)
+            {
+                _perchProbeInFlight = true;
+                var fg = probe.Foreground;
+                var fgZ = probe.ForegroundZ;
+                var sx = dpi.DpiScaleX;
+                var sy = dpi.DpiScaleY;
+                _ = Task.Run(async () =>
+                {
+                    var uiaTask = Task.Run(() =>
+                        PetPerchProbe.ProbeUia(fg, fgZ,
+                            sx, sy));
+                    var done = await Task.WhenAny(
+                        uiaTask, Task.Delay(350))
+                        .ConfigureAwait(false);
+                    PetPerchProbeResult? uia = null;
+                    if (done == uiaTask)
+                    {
+                        try { uia = await uiaTask
+                            .ConfigureAwait(false); }
+                        catch { uia = null; }
+                    }
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        _perchProbeInFlight = false;
+                        if (_closed || !PerchActive)
+                            return;
+                        if (uia == null)
+                        {
+                            _perchUiaAbandoned++;
+                            _perchUiaBackoffUntil =
+                                DateTime.UtcNow +
+                                TimeSpan.FromSeconds(
+                                    60);
+                            return;
+                        }
+                        _perchProbeMs = uia.Ms;
+                        _perchProbeNodes = uia.Nodes;
+                        probe.UiaSegments =
+                            uia.UiaSegments;
+                        if (probe.Caret == null)
+                            probe.Caret = uia.Caret;
+                        if (uia.Slow)
+                            _perchUiaBackoffUntil =
+                                DateTime.UtcNow +
+                                TimeSpan.FromSeconds(
+                                    30);
+                        PerchFollow(probe);
+                    });
+                });
+                return;
+            }
+            PerchFollow(probe);
+        }
+
+        private void PerchFollow(
+            PetPerchProbeResult probe)
+        {
+            if (!PerchActive) return;
+            // typing caret arrived under the body:
+            // vacate before covering the input
+            if (probe.Caret is { } caret &&
+                _perch!.BodyRect.Inflate(14)
+                    .Intersects(caret))
+            {
+                EndPerch("caret");
+                _vy = -6;
+                return;
+            }
+            var wa = WorkArea();
+            var segments = PetPerch
+                .SegmentsFromWindows(probe.Windows,
+                    new PetRectD(wa.Left, wa.Top,
+                        wa.Width, wa.Height));
+            segments.AddRange(probe.UiaSegments);
+            var body = Width / PetForms.FieldSpan;
+            var followed = PetPerch.Follow(_perch!,
+                segments, body, _perchLoaf);
+            if (followed == null)
+            {
+                EndPerch("surface-lost");
+                return;
+            }
+            _perch = followed;
+            _perchTailSide = followed.TailSide;
+        }
+
+        // idle perch sampler: own 4s gate so follow/
+        // wander modes perch too; probability param
+        // scales the share of idle checks, registry
+        // cooldown (extended by its param) gates
+        // repeats. returns true when a perch began
+        // (or is probing) so the idle act stands down
+        // that check.
+        private bool MaybePerch(DateTime now)
+        {
+            if (_perchConfig.Mode == PetPerchMode.Off ||
+                !_settings.IdleActs ||
+                _settings.ReducedMotion || Exploding ||
+                PerchActive || _perchProbeInFlight ||
+                _stack.HasExclusive || _carry.Active ||
+                _toyChasing || _dragging ||
+                _host.CeremonyActive ||
+                _fullscreenNow)
+                return false;
+            if ((now - _lastPerchCheck)
+                    .TotalSeconds < 4)
+                return false;
+            _lastPerchCheck = now;
+            if ((now - _lastInteract).TotalSeconds <
+                    15)
+                return false;
+            if (!_behaviorOverrides.IsEnabled(
+                    PetPerch.BehaviorId))
+                return false;
+            var probability = _behaviorOverrides
+                .Param(PetPerch.BehaviorId,
+                    "probability");
+            if (probability <= 0) return false;
+            var nowMs = DateTimeOffset.UtcNow
+                .ToUnixTimeMilliseconds();
+            if (_lastRun.TryGetValue(
+                    PetPerch.BehaviorId, out var last) &&
+                nowMs - last < PetPerch.Behavior
+                    .CooldownMs *
+                    _behaviorOverrides.Param(
+                        PetPerch.BehaviorId,
+                        "cooldown") / 100.0)
+                return false;
+            var chance = PetMotion.IdleChance(_batt,
+                    _settings.IdleIntensity) *
+                0.55 * probability / 100;
+            if (_rng.NextDouble() >
+                    Math.Min(0.65, chance))
+                return false;
+            BeginPerch(manual: false);
+            return true;
         }
 
         // ---- explode (slice 2) ----
@@ -1592,6 +2153,7 @@ namespace CasuDeck.LaPet
             }
             _prevCursorX = mx;
             _prevCursorY = my;
+            PerchFrame(now, dtSec, mx, my);
             // cursor motion alone does not reset idle
             // on desktop (global cursor moves constantly)
 
@@ -1786,6 +2348,7 @@ namespace CasuDeck.LaPet
             var size = Width;
             var mode = _settings.ChaseMode;
             var wantFloat = mode is "wander" or "follow" ||
+                PerchActive ||
                 now < _chaseUntil || _toyChasing ||
                 _carry.Active ||
                 (_catchArmed && _catchVerdict ==
@@ -1884,6 +2447,21 @@ namespace CasuDeck.LaPet
                 desiredX = _carry.DestX;
                 desiredY = _carry.DestY;
                 speed *= 0.55;
+            }
+            else if (PerchActive)
+            {
+                // travel to the seat, then hold it:
+                // spring settles him onto the edge,
+                // locomotion reads stationary = sit
+                desiredX = PetMath.Clamp(
+                    _perch!.SeatX,
+                    wa.Left + size / 2 + 2,
+                    wa.Right - size / 2 - 2);
+                desiredY = PetMath.Clamp(
+                    _perch.SeatY,
+                    wa.Top + size / 2 + 2,
+                    wa.Bottom - size / 2 - 2);
+                speed = Math.Max(speed, 130);
             }
             else if (MovementTarget(now, mx, my, wa,
                          size, out desiredX,
@@ -2161,6 +2739,7 @@ namespace CasuDeck.LaPet
         {
             if (_closed) return;
             _fullscreenNow = fullscreen;
+            if (fullscreen) EndPerch("fullscreen");
             if (fullscreen && _keyboard.Active)
             {
                 _keyboard.Reset();
@@ -2249,7 +2828,7 @@ namespace CasuDeck.LaPet
                         _keyboard.Active,
                         AudioActive))
                     WakeFromLoaf();
-                else if (!loafing &&
+                else if (!loafing && !PerchActive &&
                     _settings.IdleActs &&
                     !_settings.ReducedMotion &&
                     !Exploding &&
@@ -2268,6 +2847,8 @@ namespace CasuDeck.LaPet
                 }
             }
             AudioVizTick(now);
+            PerchRevalidate(now);
+            if (MaybePerch(now)) return;
 
             if (!_settings.IdleActs ||
                 _settings.ReducedMotion || Exploding)
@@ -2345,6 +2926,11 @@ namespace CasuDeck.LaPet
                     CultureInfo.InvariantCulture) +
                 // keyboard phase only, never key data
                 " keyboard=" + _keyboard.Phase +
+                " " + PetPerch.DescribeForAudit(
+                    _perchConfig.Mode, _perchState,
+                    _perch?.Segment.Kind,
+                    _perchCandidateCount,
+                    _perchProbeMs, _perchProbeNodes) +
                 " trail=" + _trail.Count +
                 " sparkles=" + _sparkles.Count +
                 " explode=" + (_explode?.Count ?? 0) +

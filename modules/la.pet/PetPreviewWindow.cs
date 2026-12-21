@@ -29,7 +29,8 @@ namespace CasuDeck.LaPet
             _preview;
         private readonly Action<
             Dictionary<string, double>,
-            PetBehaviorOverrides> _save;
+            PetBehaviorOverrides, PetPerchMode> _save;
+        private PetPerchMode _perchMode;
         private readonly Dictionary<string, double>
             _weights;
         private readonly PetBehaviorOverrides
@@ -48,13 +49,15 @@ namespace CasuDeck.LaPet
         public PetPreviewWindow(
             Dictionary<string, double> weights,
             PetBehaviorOverrides overrides,
+            PetPerchMode perchMode,
             Func<string, bool, string> preview,
             Action<Dictionary<string, double>,
-                PetBehaviorOverrides> save)
+                PetBehaviorOverrides, PetPerchMode> save)
         {
             _weights = new Dictionary<string, double>(
                 weights);
             _overrides = overrides;
+            _perchMode = perchMode;
             _preview = preview;
             _save = save;
             Title = "la.pet behaviour registry";
@@ -105,6 +108,7 @@ namespace CasuDeck.LaPet
                 _weights.Clear();
                 _overrides.Disabled.Clear();
                 _overrides.Params.Clear();
+                _perchMode = PetPerchMode.Window;
                 ScheduleSave();
                 Refresh("all behaviours reset to " +
                     "registry defaults");
@@ -178,7 +182,7 @@ namespace CasuDeck.LaPet
         {
             _saveTimer?.Stop();
             _save(new Dictionary<string, double>(
-                _weights), _overrides);
+                _weights), _overrides, _perchMode);
         }
 
         private void Refresh(string status = "",
@@ -187,7 +191,8 @@ namespace CasuDeck.LaPet
             _loading = true;
             int keep = _results.SelectedIndex;
             _shown = PetBehaviorRegistry.Search(
-                _weights, _overrides, _query.Text);
+                _weights, _overrides, _query.Text,
+                _perchMode);
             _results.Items.Clear();
             foreach (var row in _shown)
                 _results.Items.Add(row.IsSetting
@@ -225,8 +230,11 @@ namespace CasuDeck.LaPet
             PetBehavior act)
         {
             var enabled = _overrides.IsEnabled(act.Id);
-            var mult = _weights.TryGetValue(act.Id,
-                out var w) ? w : 100;
+            var mult = act.Id == PetPerch.BehaviorId
+                ? _overrides.Param(act.Id,
+                    "probability")
+                : _weights.TryGetValue(act.Id,
+                    out var w) ? w : 100;
             var entry = new PetPreviewEntry
             {
                 Behavior = act, Multiplier = mult,
@@ -364,7 +372,8 @@ namespace CasuDeck.LaPet
                 Margin = new Thickness(52, 2, 8, 8),
             };
             foreach (var s in PetBehaviorRegistry
-                .SettingsFor(act, _weights, _overrides))
+                .SettingsFor(act, _weights, _overrides,
+                    _perchMode))
             {
                 if (s.Key == "enabled") continue;
                 var grid = new Grid
@@ -427,7 +436,8 @@ namespace CasuDeck.LaPet
                         slider.Value);
                     readout.Text =
                         PetBehaviorRegistry.SettingsFor(
-                            act, _weights, _overrides)
+                            act, _weights, _overrides,
+                            _perchMode)
                             .First(x => x.Key ==
                                 setting.Key)
                             .ValueLabel;
@@ -464,16 +474,31 @@ namespace CasuDeck.LaPet
             {
                 case "probability":
                     value = Math.Round(value);
-                    if (value == 100)
+                    if (s.BehaviorId ==
+                        PetPerch.BehaviorId)
+                        // module-declared act: params
+                        // persist it, action_weights
+                        // parsing would drop the id
+                        _overrides.SetParam(
+                            s.BehaviorId, s.Key, value,
+                            s.Default);
+                    else if (value == 100)
                         _weights.Remove(s.BehaviorId);
                     else
                         _weights[s.BehaviorId] = value;
+                    break;
+                case "surface_perching":
+                    _perchMode = (PetPerchMode)
+                        Math.Max(0, Math.Min(2,
+                            (int)Math.Round(value)));
                     break;
                 case "cooldown":
                 case "duration":
                 case "distance":
                 case "legs":
                 case "speed":
+                case "loaf":
+                case "tail":
                     _overrides.SetParam(
                         s.BehaviorId, s.Key, value,
                         s.Default);

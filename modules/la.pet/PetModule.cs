@@ -179,6 +179,7 @@ namespace CasuDeck.LaPet
             _previewWindow = new PetPreviewWindow(
                 _pet!.Settings.ActionWeights,
                 _pet.BehaviorOverrides,
+                _pet.PerchMode,
                 (actId, stack) =>
                 {
                     if (!_pet!.Settings.Enabled)
@@ -187,7 +188,7 @@ namespace CasuDeck.LaPet
                         _pet.ShowPet();
                     return _pet.PreviewAct(actId, stack);
                 },
-                (weights, overrides) =>
+                (weights, overrides, perchMode) =>
                 {
                     // registry window edits persist to
                     // ini [pet] and apply live; empty
@@ -217,9 +218,20 @@ namespace CasuDeck.LaPet
                             Value = overrides
                                 .FormatParams(),
                         },
+                        // labelled config key is the
+                        // source of truth for the
+                        // perch source choice
+                        new ModuleIniWrite
+                        {
+                            Section = "pet",
+                            Key = "surface_perching",
+                            Value = PetPerchConfig
+                                .ModeName(perchMode),
+                        },
                     });
                     _pet!.ApplyBehaviorConfig(
                         weights, overrides);
+                    _pet.ApplyPerchMode(perchMode);
                 });
             _previewHandle = _host!.RegisterWindow(
                 _previewWindow,
