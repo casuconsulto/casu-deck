@@ -458,3 +458,6 @@ namespace Laplaya.Core.Hub
 // v13 shell snapshot (ci 397-402 failed, 403 module-only); core
 // touch rebuilds shell+modules atomically so snapshot carries
 // contracts v13 + bundled la.themes together.
+// publish realign retry: ci 405 snapshot died on concurrent la.pet
+// CS0149 (fixed ci 406 module-channel); core touch again so the
+// v13 shell+la.themes snapshot actually publishes.
