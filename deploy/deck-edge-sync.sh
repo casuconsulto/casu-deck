@@ -22,8 +22,16 @@
 # without a snapshot bump. channels sync every run --
 # even when the snapshot is unchanged -- artifact first,
 # channel json flips last, both hash-verified.
+# retention (oz, dec 21 2026): only the current edge is
+# kept -- rollback to a superseded mirror build is not a
+# foreseen need, github still holds the releases. every
+# run prunes to exactly the artifacts the current
+# version.json + channel manifests reference: current
+# whole zip, current shell/daemon, current artifact per
+# module (snapshot-named and channel-named), current
+# channel manifest per module. nothing accumulates.
 set -u
-DIR=/srv/deck-edge
+DIR=${DECK_EDGE_DIR:-/srv/deck-edge}
 BASE=https://up.casuconsulto.click/deck
 GH=https://github.com/casuconsulto/casu-deck/releases/download/edge
 mkdir -p "$DIR"
@@ -105,6 +113,74 @@ assert hashlib.sha256(data).hexdigest() == '$sha'
   done < "$tmp/channels.txt"
 }
 
+# prune to the current referenced set. manifest-driven,
+# never mtime-driven: a file survives iff version.json
+# or a current channel manifest names it. unparseable
+# version.json = no prune (fail safe, keep everything).
+prune_retention() {
+  python3 - "$DIR" <<'PYEOF'
+import glob, json, os, sys
+d = sys.argv[1]
+try:
+    v = json.load(open(os.path.join(d, "version.json")))
+except Exception:
+    print("sync: retention skipped, version.json unparseable")
+    sys.exit(0)
+keep = {"casu-deck.zip", "version.json"}
+def base(url):
+    return url.rstrip("/").rsplit("/", 1)[-1] if url else ""
+if base(v.get("zip_url", "")):
+    keep.add(base(v["zip_url"]))
+for c in v.get("components", []):
+    urls = c.get("artifact_urls") or []
+    if urls and base(urls[0]):
+        keep.add(base(urls[0]))
+for ch in v.get("module_channels", []):
+    mid = ch.get("id")
+    if not mid:
+        continue
+    keep.add(f"module-{mid}.json")
+    try:
+        c = json.load(open(os.path.join(
+            d, f"module-{mid}.json")))["component"]
+        urls = c.get("artifact_urls") or []
+        if urls and base(urls[0]):
+            keep.add(base(urls[0]))
+    except Exception:
+        pass
+pruned = freed = 0
+for pat in ("casu-deck*.zip", "module-*.json", "*.tmp"):
+    for f in glob.glob(os.path.join(d, pat)):
+        name = os.path.basename(f)
+        if name in keep or not os.path.isfile(f):
+            continue
+        freed += os.path.getsize(f)
+        os.remove(f)
+        pruned += 1
+        print(f"sync: retention pruned {name}")
+# casu-deck.zip is an alias of the current whole zip:
+# hardlink it, never a second full copy.
+whole = os.path.join(d, base(v.get("zip_url", "")))
+alias = os.path.join(d, "casu-deck.zip")
+try:
+    if os.path.isfile(whole) and (
+            not os.path.exists(alias) or
+            os.stat(whole).st_ino != os.stat(alias).st_ino):
+        if os.path.exists(alias):
+            freed += os.path.getsize(alias)
+            os.remove(alias)
+        os.link(whole, alias)
+        print("sync: retention hardlinked casu-deck.zip alias")
+except OSError as e:
+    print(f"sync: retention alias hardlink failed: {e}")
+print(f"sync: retention pruned {pruned} files, "
+      f"freed {freed / 1048576:.1f}mb, kept {len(keep)} referenced")
+PYEOF
+}
+
+# fixture tests source the functions without running sync
+if [ "${DECK_EDGE_SYNC_LIB:-}" = 1 ]; then return 0 2>/dev/null || exit 0; fi
+
 curl -fsSL --max-time 60 "$GH/version.json?t=$(date +%s)" -o "$tmp/gh-version.json" || exit 0
 build=$(python3 -c "import json;print(json.load(open('$tmp/gh-version.json'))['build'])" 2>/dev/null) || exit 0
 [ -n "$build" ] || exit 0
@@ -129,7 +205,7 @@ for c in v.get("components", []):
     if not os.path.isfile(os.path.join(d, name)):
         sys.exit(1)
 PYEOF
-  then sync_channels "$DIR/version.json"; exit 0; fi
+  then sync_channels "$DIR/version.json"; prune_retention; exit 0; fi
   echo "sync: build $build zip present, component artifacts missing; backfilling"
 fi
 curl -fsSL --max-time 600 "$GH/casu-deck.zip" -o "$tmp/casu-deck-$build.zip" || { echo "sync: zip download failed build $build"; exit 1; }
@@ -184,7 +260,7 @@ json.dump(v, open(f"{tmp}/version.json", "w"), indent=2)
 print(f"sync: build {build} verified {len(data)} bytes")
 PY
 mv "$tmp/casu-deck-$build.zip" "$DIR/casu-deck-$build.zip"
-cp "$DIR/casu-deck-$build.zip" "$DIR/casu-deck.zip.tmp" && mv "$DIR/casu-deck.zip.tmp" "$DIR/casu-deck.zip"
+ln -f "$DIR/casu-deck-$build.zip" "$DIR/casu-deck.zip"
 # component artifacts land before version.json flips, so
 # a client reading the new manifest finds them (or an
 # honest 404 + github fallback for any that failed).
@@ -193,12 +269,6 @@ for f in "$tmp"/casu-deck-*-"$build".zip; do
   mv "$f" "$DIR/$(basename "$f")"
 done
 cp "$tmp/version.json" "$DIR/version.json.tmp" && mv "$DIR/version.json.tmp" "$DIR/version.json"
-# keep newest 3 builds of each artifact family
-for pat in 'casu-deck-[0-9]*.zip' 'casu-deck-daemon-*.zip' \
-           'casu-deck-shell-*.zip'; do
-  ls -t "$DIR"/$pat 2>/dev/null | tail -n +4 | xargs -r rm -f
-done
-# module artifacts: several ids per build, keep more
-ls -t "$DIR"/casu-deck-module-*.zip 2>/dev/null | tail -n +13 | xargs -r rm -f
 sync_channels "$DIR/version.json"
+prune_retention
 echo "sync: mirrored build $build"
