@@ -33,6 +33,10 @@ namespace CasuDeck.LaPet
     // behavior_params because core action_weights
     // parsing drops ids core does not know. ids and
     // param names are stable for a later core move.
+    // channel publish: previous run failed core
+    // tests before publish, repack-only follow-up
+    // cannot carry the new pet version -- this
+    // touch forces the module rebuild.
     public enum PetPerchMode
     {
         Off = 0,
