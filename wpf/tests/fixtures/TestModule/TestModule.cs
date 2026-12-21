@@ -40,6 +40,8 @@ namespace TestModule
                     .Current;
         private readonly bool _extra = File.Exists(
             Path.Combine(Dir, "extra.txt"));
+        private readonly bool _legacy = File.Exists(
+            Path.Combine(Dir, "legacy.txt"));
         private readonly bool _failActivate = File.Exists(
             Path.Combine(Dir, "fail-activate.txt"));
 
@@ -75,6 +77,20 @@ namespace TestModule
                             Description =
                                 "fixture extra command",
                             Action = "test-extra",
+                            Keywords = "test fixture",
+                        });
+                if (_legacy)
+                    // pre-extraction id shape (la.irc
+                    // hub.irc*): id prefix is not the
+                    // palette module
+                    commands.Add(
+                        new ModuleCommandDescriptor
+                        {
+                            Id = "hub.legacy",
+                            Module = "test",
+                            Title = "legacy id",
+                            Description = "fixture legacy",
+                            Action = "test-legacy",
                             Keywords = "test fixture",
                         });
                 return commands;

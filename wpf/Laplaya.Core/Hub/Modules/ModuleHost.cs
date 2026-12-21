@@ -80,6 +80,18 @@ namespace Laplaya.Core.Hub.Modules
             public Func<IReadOnlyCollection<string>>
                 ReservedActions { get; set; } =
                 () => Array.Empty<string>();
+            // command ids exempt from the
+            // id-starts-with-module rule: first-party
+            // ids that predate extraction (la.irc keeps
+            // hub.irc* -- bar-button ini + keybind slug
+            // overrides point at them -- while its
+            // palette owner is irc). shell supplies the
+            // declared module command ids; anything not
+            // declared still must carry its module
+            // prefix.
+            public Func<IReadOnlyCollection<string>>
+                LegacyCommandIds { get; set; } =
+                () => Array.Empty<string>();
         }
 
         public sealed class GenerationInfo
@@ -1071,7 +1083,10 @@ namespace Laplaya.Core.Hub.Modules
                         "module, title, action: '" + d.Id +
                         "'");
                 if (!d.Id.StartsWith(d.Module + ".",
-                        StringComparison.OrdinalIgnoreCase))
+                        StringComparison.OrdinalIgnoreCase) &&
+                    !_options.LegacyCommandIds().Contains(
+                        d.Id,
+                        StringComparer.OrdinalIgnoreCase))
                     throw new InvalidOperationException(
                         "command id '" + d.Id +
                         "' must start with its module '" +

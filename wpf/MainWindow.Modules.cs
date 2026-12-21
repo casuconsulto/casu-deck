@@ -157,6 +157,10 @@ namespace LaplayaWpf
                                 .Select(c => c.Id) ??
                                 Enumerable.Empty<string>())
                             .ToList(),
+                    LegacyCommandIds = () =>
+                        CommandRegistry
+                            .DeclaredModuleCommands
+                            .Select(c => c.Id).ToList(),
                     ReservedActions = () =>
                         CommandRegistry.ModuleReservedActions
                             .Concat(_manifests?.Slot

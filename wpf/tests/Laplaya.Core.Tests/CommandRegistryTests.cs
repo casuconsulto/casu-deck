@@ -50,8 +50,17 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void EveryKeybindActionIsRegistered()
         {
+            // registered, or declared by a first-party
+            // module (la.irc ctrl+alt+win+i): the chord
+            // resolves either way, and dispatch names
+            // the dead module when its generation is
+            // down instead of silently doing nothing
             var actions = CommandRegistry.Default().Commands
-                .Select(c => c.Action).ToHashSet();
+                .Select(c => c.Action)
+                .Concat(CommandRegistry
+                    .DeclaredModuleCommands
+                    .Select(c => c.Action))
+                .ToHashSet();
             foreach (var bind in Keybinds.Defaults)
                 Assert.Contains(bind.Action, actions);
         }

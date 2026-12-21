@@ -131,7 +131,8 @@ namespace Laplaya.Core.Tests
             }
         }
 
-        private ModuleHost NewHost() => new ModuleHost(
+        private ModuleHost NewHost(
+            bool legacyIds = false) => new ModuleHost(
             new ModuleHost.Options
             {
                 ModulesDir = _modulesDir,
@@ -144,6 +145,9 @@ namespace Laplaya.Core.Tests
                     CommandRegistry.ModuleReservedIds,
                 ReservedActions = () =>
                     CommandRegistry.ModuleReservedActions,
+                LegacyCommandIds = () => legacyIds
+                    ? new[] { "hub.legacy" }
+                    : Array.Empty<string>(),
             });
 
         private static string FixtureDll()
@@ -180,6 +184,7 @@ namespace Laplaya.Core.Tests
                      {
                          "version.txt", "contract.txt",
                          "extra.txt", "fail-activate.txt",
+                         "legacy.txt",
                      })
             {
                 var stale = Path.Combine(dir, knob);
@@ -211,6 +216,32 @@ namespace Laplaya.Core.Tests
                 out var message, out var error), error);
             Assert.Equal("", error);
             return message ?? "";
+        }
+
+        // la.irc extraction: hub.irc* ids predate the
+        // module and must keep working (bar ini, slug
+        // overrides) under palette owner irc. host
+        // refuses undeclared off-prefix ids by name;
+        // declared legacy ids load.
+        [Fact]
+        public void LegacyCommandIdNeedsDeclaration()
+        {
+            Stage(_bundledDir, "1.0.0", dir =>
+                File.WriteAllText(
+                    Path.Combine(dir, "legacy.txt"), ""));
+            var refused = NewHost().LoadAll();
+            Assert.Single(refused);
+            Assert.False(refused[0].Ok);
+            Assert.Contains("hub.legacy",
+                refused[0].Error);
+
+            var host = NewHost(legacyIds: true);
+            var results = host.LoadAll();
+            Assert.Single(results);
+            Assert.True(results[0].Ok, results[0].Error);
+            Assert.Equal(2,
+                Assert.Single(host.States())
+                    .CommandCount);
         }
 
         [Fact]
