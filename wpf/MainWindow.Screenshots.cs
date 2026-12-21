@@ -1,49 +1,49 @@
 using System;
 using System.Threading.Tasks;
 using System.Windows;
-using Laplaya.Core.Hub;
-using LaplayaWpf.Hub;
-using LaplayaWpf.Services;
 
 namespace LaplayaWpf
 {
-    // screenshot indexer shell wiring (oz dec 16 2026):
-    // service lifecycle, upload toast + url clipboard,
-    // palette/tray actions. pipeline lives in
-    // Services/Hub/ScreenshotService.cs, pure logic in
-    // Laplaya.Core Hub/Screenshots.cs.
+    // la.screenshots shell seam wiring (contract
+    // v11, dec 20 2026 extraction): token
+    // provisioning + authenticated http live in
+    // Services/Hub/ScreenshotIndexerService.cs;
+    // watcher/queue/search live in the
+    // la.screenshots module generation. this
+    // partial owns only what the shell lends:
+    // indexer start, upload toast + url clipboard
+    // presentation, status balloon, share/slice
+    // routing into the module. no compiled-in
+    // duplicate pipeline/window in the shell.
     public partial class MainWindow
     {
-        private ScreenshotService? _screenshots;
-        private ScreenshotsWindow? _screenshotsWindow;
-
         private void InitScreenshots()
         {
             try
             {
-                _screenshots = new ScreenshotService(
-                    _services.Ini, _services.Log);
-                _screenshots.Uploaded +=
-                    OnScreenshotUploaded;
-                _screenshots.Start();
-                _services.ShareUpload =
-                    (png, name, title) =>
-                        _screenshots.UploadShareAsync(
-                            png, name, title);
+                // provisioning settles async; notify
+                // generations so the worker gate +
+                // status token source refresh
+                _services.ScreenshotIndexer
+                    .ProvisioningSettled += () =>
+                    Dispatcher.BeginInvoke(
+                        new Action(() =>
+                            _moduleHost?
+                                .NotifyConfigChanged()));
+                _services.ScreenshotIndexer.Start();
             }
             catch (Exception ex)
             {
                 _services.Log.Error(
-                    "screenshots init", ex);
+                    "screenshots indexer init", ex);
             }
         }
 
         private void DisposeScreenshots()
         {
-            try { _screenshotsWindow?.Close(); }
-            catch { }
-            try { _screenshots?.Dispose(); }
-            catch { }
+            _services.ScreenshotIndexer
+                .FailPendingShares(
+                    "shell shutting down");
         }
 
         // url zero friction: copy on upload + clickable
@@ -52,11 +52,6 @@ namespace LaplayaWpf
         // not clobber it -- toast click still copies.
         // clipboard holding an image (the snipping-tool
         // shot itself) is replaced by the url on purpose.
-        private void OnScreenshotUploaded(
-            ScreenshotRecord record, uint clipboardSeq) =>
-            ShowScreenshotUploadedToast(record.Url,
-                clipboardSeq);
-
         // la.screenshots seam presentation
         // (contract v11): shell owns clipboard
         // no-clobber + clickable toast + info
@@ -139,79 +134,6 @@ namespace LaplayaWpf
             }
         }
 
-        private void ShowScreenshots()
-        {
-            if (_screenshots == null)
-            {
-                ShowError("screenshots service not " +
-                    "started (see logs)");
-                return;
-            }
-            _ = _screenshots.ScanBackfillAsync();
-            if (_screenshotsWindow == null)
-            {
-                _screenshotsWindow =
-                    new ScreenshotsWindow(_screenshots,
-                        url => CopyScreenshotUrl(url));
-                Windows.WindowPin.Attach(_screenshotsWindow,
-                    _services.Ini, "screenshots");
-                _screenshotsWindow.Closed += (_, _) =>
-                    _screenshotsWindow = null;
-            }
-            if (!_screenshotsWindow.IsVisible)
-                _screenshotsWindow.Show();
-            _screenshotsWindow.Activate();
-            _screenshotsWindow.FocusQuery();
-        }
-
-        private async Task ScreenshotsStatusAsync()
-        {
-            if (_screenshots == null)
-            {
-                ShowError("screenshots service not " +
-                    "started (see logs)");
-                return;
-            }
-            await _screenshots.ScanBackfillAsync();
-            var text = _screenshots.StatusText();
-            _services.Log.Write("screenshots status: " +
-                text.Replace("\n", " | "));
-            ShowInfo(text.Split('\n')[0]);
-            _tray?.ShowBalloon("casu-deck screenshots",
-                text);
-        }
-
-        private async Task ToggleScreenshotsPauseAsync()
-        {
-            if (_screenshots == null)
-            {
-                ShowError("screenshots service not " +
-                    "started (see logs)");
-                return;
-            }
-            var paused = await _screenshots
-                .TogglePauseAsync();
-            ShowInfo(paused
-                ? "screenshots paused (nothing captured " +
-                  "or uploaded)"
-                : "screenshots resumed");
-        }
-
-        private void RetryScreenshots()
-        {
-            if (_screenshots == null)
-            {
-                ShowError("screenshots service not " +
-                    "started (see logs)");
-                return;
-            }
-            var n = _screenshots.RetryFailed();
-            ShowInfo(n > 0
-                ? "screenshots: retrying " + n +
-                  " failed rows"
-                : "screenshots: no failed rows parked");
-        }
-
         // la.screenshots status presentation
         // (contract v11): log + info first line
         // + balloon, compiled-in parity.
@@ -238,11 +160,12 @@ namespace LaplayaWpf
             var indexer = _services.ScreenshotIndexer;
             var id = indexer.ParkShare(png, fileName,
                 title);
+            var error = "";
             if (_moduleHost == null ||
                 !_moduleHost.TryExecuteModule(
                     "la.screenshots",
                     "screenshots-share:" + id,
-                    out _, out var error) ||
+                    out _, out error) ||
                 error != "")
             {
                 indexer.CompleteShare(id, "");
@@ -259,4 +182,3 @@ namespace LaplayaWpf
         }
     }
 }
-

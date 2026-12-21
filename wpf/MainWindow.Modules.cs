@@ -243,7 +243,7 @@ namespace LaplayaWpf
             {
                 _services.Log.Write(
                     "modules disabled by [hub] " +
-                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library + la.cast absent (hotkeys/irc/approvals/palette/prompt/options/library/cast unavailable)");
+                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library + la.cast + la.screenshots absent (hotkeys/irc/approvals/palette/prompt/options/library/cast/screenshots unavailable; screenshot watcher paused, shots accumulate in the folder)");
                 return;
             }
             _services.Log.Write(
@@ -426,6 +426,45 @@ namespace LaplayaWpf
                     st => st.Describe()));
             ShowError(action + ": la.cast module " +
                 "not loaded (" + detail + ")");
+        }
+
+        // la.screenshots actions (declared
+        // hub.screenshots* + tray entries):
+        // toast-named failure when the
+        // generation is down, bar/tray/palette
+        // rows survive module-down via declared
+        // commands; watcher paused by absence is
+        // the named fallback (pause ini state
+        // stands, backfill reports the pile
+        // when the module returns).
+        public void ExecuteScreenshotsAction(
+            string action)
+        {
+            if (_moduleHost == null)
+            {
+                ShowError("modules not initialized; " +
+                    action + " unavailable " +
+                    "(la.screenshots watcher paused)");
+                return;
+            }
+            if (_moduleHost.TryExecuteModule(
+                    "la.screenshots", action, out var message,
+                    out var error))
+            {
+                if (error != "") ShowError(error);
+                else if (message != null)
+                    ShowInfo(message);
+                return;
+            }
+            var states = _moduleHost.States();
+            var detail = states.Count == 0
+                ? "no modules loaded"
+                : string.Join("; ", states.Select(
+                    st => st.Describe()));
+            ShowError(action + ": la.screenshots " +
+                "module not loaded (" + detail +
+                "); watcher paused, shots " +
+                "accumulate in the folder");
         }
 
         // options debug section refresh after a

@@ -212,11 +212,21 @@ namespace LaplayaWpf
                 Pet = TogglePet,
                 IsPetOut = () =>
                     _services.Config.Pet.Enabled,
-                Screenshots = ShowScreenshots,
-                ScreenshotsPause = () => _ = Guard(
-                    ToggleScreenshotsPauseAsync),
+                // la.screenshots module actions
+                // (dec 20 2026 extraction): tray
+                // entries survive module-down via
+                // declared commands, dispatch names
+                // the dead module; pause check reads
+                // the persisted ini truth
+                Screenshots = () =>
+                    ExecuteScreenshotsAction(
+                        "screenshots"),
+                ScreenshotsPause = () =>
+                    ExecuteScreenshotsAction(
+                        "screenshots-pause"),
                 IsScreenshotsPaused = () =>
-                    _screenshots?.Paused ?? false,
+                    _services.Config.Screenshots
+                        .Paused,
                 DaemonStart = () => _ = Guard(DaemonStartAsync),
                 DaemonStop = () => _ = Guard(DaemonStopAsync),
                 DaemonStatus = () => _ = Guard(DaemonStatusAsync),
@@ -737,15 +747,19 @@ namespace LaplayaWpf
                     break;
                 case "cheatsheet": ToggleCheatSheet(); break;
                 case "daemon": await DaemonStatusAsync(); break;
-                case "screenshots": ShowScreenshots(); break;
+                // la.screenshots module actions
+                // (dec 20 2026 extraction): watcher
+                // is headless in the generation,
+                // search window module-owned;
+                // absent generation is a named
+                // dispatch failure, watcher paused
+                // by absence (shots accumulate,
+                // backfill reports on return)
+                case "screenshots":
                 case "screenshots-pause":
-                    await ToggleScreenshotsPauseAsync();
-                    break;
                 case "screenshots-status":
-                    await ScreenshotsStatusAsync();
-                    break;
                 case "screenshots-retry":
-                    RetryScreenshots();
+                    ExecuteScreenshotsAction(action);
                     break;
                 // la.cast module actions (dec 20
                 // 2026 extraction): window focus +

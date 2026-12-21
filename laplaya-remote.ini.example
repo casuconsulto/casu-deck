@@ -520,6 +520,19 @@
 ;   ride it; selection re-applies by track id.
 
 [screenshots]
+; la.screenshots is the la.screenshots hot-swap
+; module (dec 20 2026): watcher/queue/search in
+; the module generation; token provisioning +
+; authenticated http + toast/clipboard stay
+; shell-side behind the seam. module down =
+; named failure on bar/tray/palette, watcher
+; paused (shots accumulate, backfill reports
+; on return).
+; restore.json=            ; (written)
+;   la.screenshots restart restore: search
+;   window open/query/selection/scroll/
+;   geometry, honours [hub] restore_state;
+;   restoring never uploads/copies.
 ; screenshot indexer (deck): every folder screenshot
 ; auto-uploads to the up indexer (POST /img, public-
 ; by-url), url copied + toasted immediately; box

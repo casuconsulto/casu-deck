@@ -520,19 +520,17 @@ namespace LaplayaWpf.Services
             // = module down (named in log at the
             // routing site, caller keeps
             // clipboard/save).
-            if (_routeScreenshotShare != null &&
-                ModuleId != "la.screenshots")
-            {
-                var routed = await
-                    _routeScreenshotShare(png,
-                        fileName, altText)
-                        .ConfigureAwait(false);
-                if (routed != null) return routed;
-            }
-            var upload = _services.ShareUpload;
-            if (upload == null) return "";
-            return await upload(png, fileName, altText)
-                .ConfigureAwait(false);
+            if (_routeScreenshotShare == null ||
+                ModuleId == "la.screenshots")
+                return "";
+            var routed = await
+                _routeScreenshotShare(png,
+                    fileName, altText)
+                    .ConfigureAwait(false);
+            // null = module down, named in log at
+            // the routing site; no shell duplicate
+            // upload path behind the module
+            return routed ?? "";
         }
 
         public async Task<PasskeyLoginResult>

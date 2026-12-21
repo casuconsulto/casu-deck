@@ -1,0 +1,705 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using CasuDeck.Contracts;
+using CasuDeck.LaScreenshots;
+using Xunit;
+
+namespace Laplaya.Wpf.Tests
+{
+    // la.screenshots extraction (oz dec 20 17:55
+    // cst continue extractions): entry contract
+    // v11, commands/settings ownership (token/
+    // base/state rows stay shell seam), no baml,
+    // headless watcher upload + toast over the
+    // seam, pause gate, queue handoff across a
+    // generation swap with sha dedupe, search
+    // window query snapshot, share routing.
+    public sealed class ScreenshotsModuleTests
+    {
+        [Fact]
+        public void ManifestEntryResolves()
+        {
+            var entry = typeof(ScreenshotsModule)
+                .Assembly.GetType(
+                    "CasuDeck.LaScreenshots." +
+                    "ScreenshotsModule",
+                    throwOnError: true);
+            Assert.NotNull(entry);
+            Assert.True(typeof(ICasuModule)
+                .IsAssignableFrom(entry));
+            Assert.False(entry!.IsAbstract);
+        }
+
+        [Fact]
+        public void EntryContractV11CommandsSettings()
+        {
+            var module = new ScreenshotsModule();
+            Assert.Equal("la.screenshots", module.Id);
+            Assert.Equal(11, module.ContractVersion);
+            Assert.Equal(11, ContractVersion.Current);
+            Assert.True(ContractVersion
+                .IsCompatible(1, out _));
+            Assert.True(ContractVersion
+                .IsCompatible(10, out _));
+            Assert.False(ContractVersion
+                .IsCompatible(12, out var error));
+            Assert.Contains("12", error);
+            Assert.StartsWith("0.1.", module.Version);
+            Assert.Equal(
+                new[]
+                {
+                    "hub.screenshots",
+                    "hub.screenshots-pause",
+                    "hub.screenshots-status",
+                    "hub.screenshots-retry",
+                },
+                module.Commands.Select(c => c.Id));
+            Assert.All(module.Commands, c =>
+                Assert.Equal("screenshots", c.Module));
+            Assert.Equal(
+                new[]
+                {
+                    "screenshots", "screenshots-pause",
+                    "screenshots-status",
+                    "screenshots-retry",
+                },
+                module.Commands.Select(c => c.Action));
+            var keys = module.SettingsRows
+                .Select(r => r.Key).ToList();
+            Assert.All(module.SettingsRows, r =>
+                Assert.Equal("screenshots", r.Section));
+            Assert.Contains("enabled", keys);
+            Assert.Contains("watch_dirs", keys);
+            Assert.Contains("denylist_processes",
+                keys);
+            Assert.Contains("copy_url", keys);
+            // shell seam rows never declared by the
+            // module: token provisioning + http
+            // base + state dir stay shell-owned
+            Assert.DoesNotContain("token", keys);
+            Assert.DoesNotContain("token_file", keys);
+            Assert.DoesNotContain("base_url", keys);
+            Assert.DoesNotContain("state_dir", keys);
+        }
+
+        [Fact]
+        public void ReferencesContractsCoreOnlyNoBaml()
+        {
+            var asm = typeof(ScreenshotsModule)
+                .Assembly;
+            var refs = asm.GetReferencedAssemblies()
+                .Select(a => a.Name).ToList();
+            Assert.Contains("CasuDeck.Contracts", refs);
+            Assert.Contains("Laplaya.Core", refs);
+            Assert.DoesNotContain("LaplayaWpf", refs);
+            var resources =
+                asm.GetManifestResourceNames();
+            Assert.DoesNotContain(resources, r =>
+                r.EndsWith(".baml",
+                    StringComparison.OrdinalIgnoreCase));
+        }
+
+        [Fact]
+        public void DrainedRefusesByName()
+        {
+            var module = new ScreenshotsModule();
+            module.Initialize(new FakeHost());
+            module.Drain();
+            var ex = Assert.Throws<
+                InvalidOperationException>(() =>
+                module.ExecuteCommand("screenshots"));
+            Assert.Contains("la.screenshots",
+                ex.Message);
+        }
+
+        private static void WaitFor(
+            Func<bool> condition, string what)
+        {
+            for (int i = 0; i < 200; i++)
+            {
+                if (condition()) return;
+                Thread.Sleep(50);
+            }
+            Assert.True(condition(),
+                "timed out waiting: " + what);
+        }
+
+        private static string ReadQueue(FakeHost host)
+        {
+            var path = Path.Combine(host.StateDir,
+                "queue.json");
+            for (int i = 0; i < 20; i++)
+            {
+                try
+                {
+                    return File.Exists(path)
+                        ? File.ReadAllText(path) : "";
+                }
+                catch (IOException)
+                {
+                    Thread.Sleep(25);
+                }
+            }
+            return "";
+        }
+
+        private static ScreenshotHttpResult UploadOk(
+            bool deduped = false) =>
+            new ScreenshotHttpResult
+            {
+                StatusCode = 200,
+                Body = "{\"ok\":true,\"deduped\":" +
+                    (deduped ? "true" : "false") +
+                    ",\"id\":\"abc123\",\"url\":" +
+                    "\"https://up.example/img/abc123" +
+                    "/shot.webp\",\"status\":" +
+                    "\"uploaded\"}",
+            };
+
+        [Fact]
+        public void HeadlessWatcherUploadsAndToasts()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                host.HttpHandler = _ => UploadOk();
+                var module = new ScreenshotsModule();
+                module.Initialize(host);
+                module.Activate();
+                // headless: no window at activate
+                Assert.Null(host.RegisteredWindow);
+                File.WriteAllBytes(Path.Combine(
+                    host.WatchDir, "shot.png"),
+                    new byte[] { 1, 2, 3, 4 });
+                WaitFor(() => host.HttpRequests
+                    .Any(r => r.Path == "/img"),
+                    "upload post");
+                var req = host.HttpRequests
+                    .First(r => r.Path == "/img");
+                Assert.Equal("POST", req.Method);
+                Assert.Equal("folder",
+                    req.Fields["source"]);
+                Assert.Equal("url",
+                    req.Fields["privacy"]);
+                Assert.Equal(64,
+                    req.Fields["sha256"].Length);
+                WaitFor(() => host.Toasts.Count == 1,
+                    "uploaded toast");
+                Assert.Equal(
+                    "https://up.example/img/abc123" +
+                    "/shot.webp",
+                    host.Toasts[0].Url);
+                WaitFor(() => ReadQueue(host)
+                    .Contains("\"state\":\"done\""),
+                    "queue done");
+                // token never crosses: no field or
+                // log line carries a bearer value
+                Assert.DoesNotContain(host.Logs, l =>
+                    l.Contains("Bearer"));
+                module.Drain();
+                module.Dispose();
+            });
+        }
+
+        [Fact]
+        public void PauseGateSurvivesSwap()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost
+                {
+                    Paused = true,
+                };
+                host.HttpHandler = _ => UploadOk();
+                var module = new ScreenshotsModule();
+                module.Initialize(host);
+                module.Activate();
+                File.WriteAllBytes(Path.Combine(
+                    host.WatchDir, "paused.png"),
+                    new byte[] { 5, 6, 7 });
+                Thread.Sleep(1200);
+                Assert.Empty(host.HttpRequests);
+                var snapshot = module.CaptureSnapshot();
+                Assert.Contains("\"Paused\":true",
+                    snapshot);
+                module.Drain();
+                module.Dispose();
+
+                // next generation: pause handed
+                // across, still nothing uploads
+                var host2 = new FakeHost
+                {
+                    WatchDir = host.WatchDir,
+                    StateDir = host.StateDir,
+                    Paused = false,
+                };
+                host2.HttpHandler = _ => UploadOk();
+                var module2 = new ScreenshotsModule();
+                module2.Initialize(host2);
+                module2.RestoreSnapshot(snapshot);
+                module2.Activate();
+                Thread.Sleep(800);
+                Assert.Empty(host2.HttpRequests);
+
+                // resume: ini write + new shots flow
+                // (the paused shot is not retro-
+                // uploaded, by ruling)
+                module2.ExecuteCommand(
+                    "screenshots-pause");
+                WaitFor(() => host2.IniWrites.Any(w =>
+                    w.Section == "screenshots" &&
+                    w.Key == "paused" &&
+                    w.Value == "false"),
+                    "pause ini write");
+                File.WriteAllBytes(Path.Combine(
+                    host.WatchDir, "resumed.png"),
+                    new byte[] { 8, 9, 10, 11 });
+                WaitFor(() => host2.HttpRequests
+                    .Any(r => r.Path == "/img"),
+                    "resumed upload");
+                Assert.Single(host2.HttpRequests,
+                    r => r.Path == "/img");
+                module2.Drain();
+                module2.Dispose();
+            });
+        }
+
+        [Fact]
+        public void QueueSurvivesSwapNoDuplicate()
+        {
+            WpfTestHost.Run(() =>
+            {
+                // token missing: row parks captured
+                // in the durable queue, no attempts
+                // burned
+                var host = new FakeHost
+                {
+                    TokenProvisioned = false,
+                    TokenSource = "missing",
+                };
+                var module = new ScreenshotsModule();
+                module.Initialize(host);
+                module.Activate();
+                File.WriteAllBytes(Path.Combine(
+                    host.WatchDir, "pending.png"),
+                    new byte[] { 12, 13, 14 });
+                WaitFor(() => ReadQueue(host)
+                    .Contains("\"state\":\"captured\""),
+                    "captured row");
+                Assert.Empty(host.HttpRequests);
+                var snapshot = module.CaptureSnapshot();
+                Assert.Contains("PendingIds", snapshot);
+                module.Drain();
+                module.Dispose();
+
+                // next generation, token provisioned:
+                // pending row uploads exactly once
+                var host2 = new FakeHost
+                {
+                    WatchDir = host.WatchDir,
+                    StateDir = host.StateDir,
+                };
+                host2.HttpHandler = _ =>
+                    UploadOk(deduped: true);
+                var module2 = new ScreenshotsModule();
+                module2.Initialize(host2);
+                module2.RestoreSnapshot(snapshot);
+                module2.Activate();
+                WaitFor(() => host2.Toasts.Count == 1,
+                    "one toast after swap");
+                Thread.Sleep(800);
+                Assert.Single(host2.HttpRequests,
+                    r => r.Path == "/img");
+                Assert.Single(host2.Toasts);
+                Assert.Contains("\"state\":\"done\"",
+                    ReadQueue(host2));
+                module2.Drain();
+                module2.Dispose();
+            });
+        }
+
+        [Fact]
+        public void ShareRoutesThroughGeneration()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                host.HttpHandler = _ => UploadOk();
+                host.Shares["share1"] =
+                    new ScreenshotShareRequest
+                    {
+                        Id = "share1",
+                        Png = new byte[] { 1, 2 },
+                        FileName = "slice.png",
+                        Title = "irc slice",
+                    };
+                var module = new ScreenshotsModule();
+                module.Initialize(host);
+                module.Activate();
+                module.ExecuteCommand(
+                    "screenshots-share:share1");
+                WaitFor(() => host.CompletedShares
+                    .ContainsKey("share1"),
+                    "share completion");
+                Assert.Equal(
+                    "https://up.example/img/abc123" +
+                    "/shot.webp",
+                    host.CompletedShares["share1"]);
+                var req = host.HttpRequests
+                    .First(r => r.Path == "/img");
+                Assert.Equal("irc-share",
+                    req.Fields["source"]);
+                Assert.Equal("irc slice",
+                    req.Fields["title"]);
+                module.Drain();
+                module.Dispose();
+            });
+        }
+
+        private static void Flush(Window window)
+        {
+            window.Dispatcher.Invoke(() => { },
+                DispatcherPriority.Background);
+            window.UpdateLayout();
+        }
+
+        internal static IEnumerable<T> Descendants<T>(
+            DependencyObject root)
+            where T : DependencyObject
+        {
+            for (int i = 0; i < VisualTreeHelper
+                     .GetChildrenCount(root); i++)
+            {
+                var child = VisualTreeHelper
+                    .GetChild(root, i);
+                if (child is T hit) yield return hit;
+                foreach (var d in Descendants<T>(child))
+                    yield return d;
+            }
+        }
+
+        [Fact]
+        public void SearchWindowSnapshotHandoff()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                host.HttpHandler = req =>
+                    new ScreenshotHttpResult
+                    {
+                        StatusCode = 200,
+                        Body = "{\"ok\":true," +
+                            "\"results\":[{\"id\":" +
+                            "\"abc123\",\"url\":" +
+                            "\"https://up.example/" +
+                            "img/abc123/shot.webp\"," +
+                            "\"slug\":\"shot\"," +
+                            "\"status\":\"described\"}]}",
+                    };
+                var module = new ScreenshotsModule();
+                module.Initialize(host);
+                module.Activate();
+                module.ExecuteCommand("screenshots");
+                var window = host.RegisteredWindow;
+                Assert.NotNull(window);
+                Assert.True(window!.IsVisible);
+                Assert.Equal("screenshots",
+                    host.Descriptor!.Key);
+                Assert.False(
+                    host.Descriptor.DefaultPinned);
+                Assert.False(
+                    host.Descriptor.HideOnFullscreen);
+                Flush(window);
+                var query = Descendants<TextBox>(
+                    window).First();
+                query.Text = "lofi";
+                WaitFor(() =>
+                {
+                    Flush(window);
+                    return Descendants<TextBlock>(
+                        window).Any(t =>
+                        t.Text.Contains("shot.webp"));
+                }, "search rows");
+                Assert.Contains(host.HttpRequests, r =>
+                    r.Path.StartsWith(
+                        "/screenshots/search?q=lofi"));
+                var snapshot = module.CaptureSnapshot();
+                Assert.Contains("lofi", snapshot);
+                module.Drain();
+                module.Dispose();
+                Assert.Contains(host.IniWrites, w =>
+                    w.Section == "screenshots" &&
+                    w.Key == "restore.json");
+
+                // next generation reopens with the
+                // query; restoring uploads/copies
+                // nothing
+                var host2 = new FakeHost
+                {
+                    WatchDir = host.WatchDir,
+                    StateDir = host.StateDir,
+                };
+                host2.HttpHandler = host.HttpHandler;
+                var module2 = new ScreenshotsModule();
+                module2.Initialize(host2);
+                module2.RestoreSnapshot(snapshot);
+                module2.Activate();
+                var window2 = host2.RegisteredWindow;
+                Assert.NotNull(window2);
+                Flush(window2!);
+                Assert.Equal("lofi",
+                    Descendants<TextBox>(window2!)
+                        .First().Text);
+                Assert.Empty(host2.Copies);
+                Assert.DoesNotContain(
+                    host2.HttpRequests,
+                    r => r.Path == "/img");
+                module2.Drain();
+                module2.Dispose();
+            });
+        }
+
+        [Fact]
+        public void IncompatibleSnapshotFreshStart()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                var module = new ScreenshotsModule();
+                module.Initialize(host);
+                module.RestoreSnapshot(
+                    "{\"v\":99,\"open\":true}");
+                module.Activate();
+                Assert.Null(host.RegisteredWindow);
+                Assert.Contains(host.Logs, l =>
+                    l.Contains("incompatible"));
+                module.Dispose();
+            });
+        }
+
+        internal sealed class FakeHost :
+            IModuleHostContext
+        {
+            public string ModuleId => "la.screenshots";
+            public int Generation => 1;
+            public string Source => "bundled";
+            public string ModuleDir => "";
+            public string InstallDir => "";
+            public string CacheDir => "";
+            public string WatchDir { get; set; } =
+                Directory.CreateDirectory(Path.Combine(
+                    Path.GetTempPath(),
+                    "la-shots-watch-" +
+                    Guid.NewGuid().ToString("N")))
+                    .FullName;
+            public string StateDir { get; set; } =
+                Directory.CreateDirectory(Path.Combine(
+                    Path.GetTempPath(),
+                    "la-shots-state-" +
+                    Guid.NewGuid().ToString("N")))
+                    .FullName;
+            public bool Paused;
+            public bool TokenProvisioned = true;
+            public string TokenSource = "dpapi";
+            public Func<ScreenshotHttpRequest,
+                ScreenshotHttpResult>? HttpHandler;
+            public List<ScreenshotHttpRequest>
+                HttpRequests { get; } =
+                new List<ScreenshotHttpRequest>();
+            public List<(string Url, uint Seq)>
+                Toasts { get; } =
+                new List<(string, uint)>();
+            public List<string> Copies { get; } =
+                new List<string>();
+            public List<string> Logs { get; } =
+                new List<string>();
+            public List<ModuleIniWrite> IniWrites
+                { get; } = new List<ModuleIniWrite>();
+            public Dictionary<string, string> Ini
+                { get; } =
+                new Dictionary<string, string>();
+            public Dictionary<string,
+                ScreenshotShareRequest> Shares
+                { get; } = new Dictionary<string,
+                    ScreenshotShareRequest>();
+            public Dictionary<string, string>
+                CompletedShares { get; } =
+                new Dictionary<string, string>();
+            public ScreenshotsWindow? RegisteredWindow
+                { get; private set; }
+            public ModuleWindowDescriptor? Descriptor
+                { get; private set; }
+            private bool _pinned;
+            private readonly object _gate =
+                new object();
+
+            public void Log(string message)
+            {
+                lock (_gate) Logs.Add(message);
+            }
+            public void LogError(string message,
+                Exception? error) => Log(message);
+            public string? GetIniValue(string section,
+                string key) =>
+                Ini.TryGetValue(section + "." + key,
+                    out var v) ? v : null;
+            public IReadOnlyDictionary<string, string>
+                GetIniSection(string section) =>
+                new Dictionary<string, string>();
+            public Task SetIniValuesAsync(
+                IReadOnlyList<ModuleIniWrite> writes)
+            {
+                lock (_gate)
+                {
+                    IniWrites.AddRange(writes);
+                    foreach (var w in writes)
+                        Ini[w.Section + "." + w.Key] =
+                            w.Value ?? "";
+                }
+                return Task.CompletedTask;
+            }
+            public IModuleWindowHandle RegisterWindow(
+                object window,
+                ModuleWindowDescriptor descriptor,
+                Action<bool>? onFullscreenChanged = null)
+            {
+                _pinned = descriptor.DefaultPinned;
+                Descriptor = descriptor;
+                RegisteredWindow =
+                    window as ScreenshotsWindow;
+                return new DeadHandle(descriptor.Key);
+            }
+            public void RequestOptions(
+                string focusGroup) { }
+            public void RequestPalette(string mode) { }
+            public IDisposable SubscribeAudio(
+                Action<AudioBandsFrame> cb) =>
+                new NoopDisposable();
+            public bool CeremonyActive => false;
+            public IDisposable SubscribeKeycaps(
+                Action<KeycapEvent> cb,
+                Action<bool> ceremony) =>
+                new NoopDisposable();
+            public void ShowInfo(string message) =>
+                Log("info: " + message);
+            public void ShowError(string message) =>
+                Log("error: " + message);
+            public void AttachWindowDrag(
+                object window) { }
+            public void AttachWindowPin(object window,
+                string key) =>
+                AttachWindowPin(window, key, false);
+            public void AttachWindowPin(object window,
+                string key, bool pinned)
+            {
+                _pinned = pinned;
+                if (window is Window w)
+                    w.Topmost = pinned;
+            }
+            public bool IsWindowPinned(
+                object window) => _pinned;
+            public void BringWindowToFront(
+                object window, string label)
+            {
+                if (window is Window w && w.IsVisible)
+                    w.Activate();
+            }
+
+            public ScreenshotsConfigSnapshot
+                GetScreenshotsConfig() =>
+                new ScreenshotsConfigSnapshot
+                {
+                    Enabled = true,
+                    BaseUrl =
+                        "https://up.example",
+                    WatchDirs = new[] { WatchDir },
+                    StateDir = StateDir,
+                    Paused = Paused,
+                    Privacy = "url",
+                    SearchLimit = 50,
+                    DebounceMs = 1,
+                    TokenSource = TokenSource,
+                    TokenProvisioned =
+                        TokenProvisioned,
+                    RestoreState = true,
+                };
+
+            public Task<ScreenshotHttpResult>
+                ScreenshotIndexerHttpAsync(
+                    ScreenshotHttpRequest request,
+                    CancellationToken ct)
+            {
+                lock (_gate)
+                    HttpRequests.Add(request);
+                return Task.FromResult(
+                    HttpHandler?.Invoke(request) ??
+                    new ScreenshotHttpResult
+                    {
+                        Error = "no fake handler",
+                    });
+            }
+
+            public void ShowScreenshotUploaded(
+                string url, uint clipboardSeq)
+            {
+                lock (_gate)
+                    Toasts.Add((url, clipboardSeq));
+            }
+
+            public bool CopyScreenshotUrl(string url)
+            {
+                lock (_gate) Copies.Add(url);
+                return true;
+            }
+
+            public void ShowScreenshotStatus(
+                string text) =>
+                Log("status: " + text);
+
+            public ScreenshotShareRequest?
+                TakeScreenshotShare(string id)
+            {
+                lock (_gate)
+                {
+                    if (!Shares.TryGetValue(id,
+                            out var request))
+                        return null;
+                    Shares.Remove(id);
+                    return request;
+                }
+            }
+
+            public void CompleteScreenshotShare(
+                string id, string url)
+            {
+                lock (_gate)
+                    CompletedShares[id] = url;
+            }
+
+            private sealed class NoopDisposable :
+                IDisposable
+            {
+                public void Dispose() { }
+            }
+
+            private sealed class DeadHandle :
+                IModuleWindowHandle
+            {
+                public DeadHandle(string key) =>
+                    Key = key;
+                public string Key { get; }
+                public bool IsFullscreenHidden => false;
+                public void SetPinned(bool pinned) { }
+                public void Dispose() { }
+            }
+        }
+    }
+}

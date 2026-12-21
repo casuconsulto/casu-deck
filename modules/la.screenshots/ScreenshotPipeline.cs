@@ -3,71 +3,82 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Laplaya.Core;
+using CasuDeck.Contracts;
 using Laplaya.Core.Hub;
 
-namespace LaplayaWpf.Services
+namespace CasuDeck.LaScreenshots
 {
-    // screenshot indexer deck service (oz dec 16 2026
-    // 21:42 cst; box contract cloud-box/
-    // screenshot-indexer-contract.md). watcher ->
-    // debounce -> dedupe -> durable queue -> POST
-    // {base_url}/img bearer indexer token -> immediate
-    // url toast+clipboard. box transcodes webp q90,
-    // transcribes ocr, harness-describes, indexes;
-    // palette search reads GET /screenshots/search|recent
-    // with the local mirror as offline fallback.
+    // screenshot indexer pipeline, la.screenshots
+    // module half (oz dec 16 2026 21:42 cst; box
+    // contract cloud-box/
+    // screenshot-indexer-contract.md; extracted
+    // dec 20 2026 continue extractions, sequence
+    // after la.cast). watcher -> debounce ->
+    // dedupe -> durable queue -> POST /img through
+    // the shell indexer seam (contract v11: shell
+    // attaches base_url + scoped bearer, token
+    // provisioning/dpapi never cross to this
+    // generation) -> immediate url toast+clipboard
+    // presentation shell-side. box transcodes webp
+    // q90, transcribes ocr, harness-describes,
+    // indexes; search reads GET
+    // /screenshots/search|recent with the local
+    // mirror as offline fallback.
     //
-    // token provisioning (value never logged/chat/git):
-    // oz puts the indexer token in ini [screenshots]
-    // token= once (or token_file= path to a plaintext
-    // file); on startup the deck dpapi-encrypts it
-    // (current-user scope) to <state_dir>/
-    // indexer-token.dpapi and scrubs the plaintext
-    // (ini key removed / token file deleted). later
-    // starts decrypt from the dpapi file. env
-    // LAPLAYA_SCREENSHOTS_TOKEN is runtime-only and is
-    // not persisted. rotation: paste new token=, restart.
+    // headless + windowed justification: the
+    // watcher/queue is a headless service (own
+    // window/interface rule, oz dec 19: headless
+    // services are modules too) and the search
+    // window is its interface; one module owns
+    // both because they share the queue/mirror
+    // single-writer state -- splitting them would
+    // put two generations on queue.json.
     //
     // privacy: auto-upload all folder screenshots,
-    // privacy=url public-by-url (oz-approved); pause
-    // (palette/tray, persisted) captures/uploads nothing;
-    // denylist skips at capture; clipboard source toggle
-    // default OFF, not yet implemented (logs honestly).
+    // privacy=url public-by-url (oz-approved);
+    // pause (palette/tray, persisted) captures/
+    // uploads nothing and shots taken while paused
+    // are not retro-uploaded; denylist skips at
+    // capture; clipboard source toggle default OFF,
+    // not yet implemented (logs honestly).
     // originals never moved/deleted.
     //
-    // ocr: windows.media.ocr needs a windows-sdk TFM
-    // (net8.0-windows10.0.19041.0) or SDK contracts; this
-    // app targets plain net8.0-windows, so no deck ocr
-    // field is sent and the box transcribes (contract:
-    // deck ocr would win if sent; late ingest seam is
-    // ScreenshotWire.BuildIngestBody).
-    public sealed class ScreenshotService : IDisposable
+    // ocr: windows.media.ocr needs a windows-sdk
+    // TFM this app does not target, so no deck ocr
+    // field is sent and the box transcribes.
+    //
+    // swap: drain stops watchers + cancels loops
+    // and waits for them, so the next generation
+    // is the only queue.json writer; an upload in
+    // flight at drain stays captured (never marked
+    // done on a lost response) and retries under
+    // the new generation -- server sha256 dedupe
+    // makes that one url, never a duplicate.
+    // snapshot carries pause, debounce candidates,
+    // clipboard sequences, skip counters, pending
+    // ids; the durable queue itself rides
+    // queue.json on disk.
+    public sealed class ScreenshotPipeline :
+        IDisposable
     {
-        private static readonly HttpClient Http =
-            new HttpClient
-            {
-                Timeout = Timeout.InfiniteTimeSpan,
-            };
         private const long UploadCapBytes =
             10L * 1024 * 1024;
 
-        private readonly IniStore _ini;
-        private readonly Log _log;
+        private readonly IModuleHostContext _host;
         private readonly object _gate = new object();
         private readonly CancellationTokenSource _cts =
             new CancellationTokenSource();
         private readonly SemaphoreSlim _wake =
             new SemaphoreSlim(0, 1);
 
+        private ScreenshotsConfigSnapshot _snap =
+            new ScreenshotsConfigSnapshot();
         private ScreenshotQueue _queue =
             new ScreenshotQueue();
         private string _stateDir = "";
@@ -84,21 +95,19 @@ namespace LaplayaWpf.Services
             _clipboardSeqById =
                 new Dictionary<string, uint>();
         private bool _started;
+        private bool _drained;
         private bool _paused;
-        private string _indexerToken = "";
-        private string _tokenSource = "missing";
         private int _skippedDenylist;
         private int _skippedPaused;
         private ScreenshotBackfill.Plan? _backfillPlan;
         private DateTimeOffset _backfillScannedAt;
         private string _lastUploadedUrl = "";
+        private Task? _candidateLoop;
+        private Task? _workerLoop;
+        private ScreenshotPipelineState? _restore;
 
-        // raised on background threads; shell marshals.
-        // clipboardSeq = clipboard sequence at capture
-        // detect, so the shell can avoid clobbering text
-        // oz copied since.
-        public event Action<ScreenshotRecord, uint>?
-            Uploaded;
+        // queue/mirror changed; the search window
+        // refreshes. raised on background threads.
         public event Action? Changed;
 
         private sealed class Candidate
@@ -109,13 +118,20 @@ namespace LaplayaWpf.Services
             public string Title = "";
             public uint ClipboardSeq;
             public DateTimeOffset DetectedAt;
+            // restored across a generation swap:
+            // if the outgoing generation already
+            // enqueued+uploaded it after snapshot
+            // capture, the duplicate must not
+            // toast/clipboard a second time
+            public bool SuppressDuplicateToast;
         }
 
-        public ScreenshotService(IniStore ini, Log log)
+        public ScreenshotPipeline(
+            IModuleHostContext host)
         {
-            _ini = ini;
-            _log = log;
-            _paused = ini.Current.Screenshots.Paused;
+            _host = host;
+            _snap = host.GetScreenshotsConfig();
+            _paused = _snap.Paused;
         }
 
         public bool Paused => _paused;
@@ -123,38 +139,197 @@ namespace LaplayaWpf.Services
             Path.Combine(_stateDir, "queue.json");
         public string MirrorPath =>
             Path.Combine(_stateDir, "mirror.json");
-        private string TokenPath => Path.Combine(
-            _stateDir, "indexer-token.dpapi");
 
-        private AppConfig Cfg => _ini.Current;
-        private ScreenshotConfig SCfg => Cfg.Screenshots;
+        // fresh resolved config from the shell
+        // seam (ini/env resolution + token source
+        // shell-side; the value never crosses)
+        private ScreenshotsConfigSnapshot Snap()
+        {
+            _snap = _host.GetScreenshotsConfig();
+            return _snap;
+        }
+
+        // core config shape for the pure helpers
+        // (denylist, queue backoff, file test);
+        // token fields stay empty by construction
+        private ScreenshotConfig CoreCfg(
+            ScreenshotsConfigSnapshot snap) =>
+            new ScreenshotConfig
+            {
+                Enabled = snap.Enabled,
+                BaseUrl = snap.BaseUrl,
+                WatchDirs = snap.WatchDirs.ToList(),
+                Clipboard = snap.ClipboardSource,
+                Paused = _paused,
+                DenylistProcesses =
+                    snap.DenylistProcesses.ToList(),
+                DenylistTitles =
+                    snap.DenylistTitles.ToList(),
+                Privacy = snap.Privacy,
+                Ocr = snap.Ocr,
+                SearchLimit = snap.SearchLimit,
+                BackfillRecentDays =
+                    snap.BackfillRecentDays,
+                CopyUrl = snap.CopyUrl,
+                MaxAttempts = snap.MaxAttempts,
+                RetryBaseSecs = snap.RetryBaseSecs,
+                RetryMaxSecs = snap.RetryMaxSecs,
+                DebounceMs = snap.DebounceMs,
+            };
+
+        // snapshot handoff in (before Start):
+        // pause/candidates/sequences/counters
+        // from the outgoing generation
+        public void ApplyRestoreState(
+            ScreenshotPipelineState? state)
+        {
+            _restore = state;
+            if (state == null) return;
+            if (state.Paused.HasValue)
+                _paused = state.Paused.Value;
+            _skippedDenylist = state.SkippedDenylist;
+            _skippedPaused = state.SkippedPaused;
+            _lastUploadedUrl = state.LastUploadedUrl;
+            lock (_gate)
+            {
+                foreach (var kv in
+                             state.ClipboardSeqById)
+                    _clipboardSeqById[kv.Key] =
+                        kv.Value;
+            }
+        }
+
+        // snapshot handoff out: pause, pending
+        // queue ids (durable rows ride
+        // queue.json; ids name what was pending
+        // at capture), debounce candidates,
+        // clipboard sequences, counters. no
+        // token, no image bytes.
+        public ScreenshotPipelineState CaptureState()
+        {
+            lock (_gate)
+            {
+                return new ScreenshotPipelineState
+                {
+                    Paused = _paused,
+                    PendingIds = _queue.Records
+                        .Where(r => !r.IsTerminal)
+                        .Select(r => r.Id).ToArray(),
+                    Candidates = _candidates.Values
+                        .Select(c =>
+                            new ScreenshotCandidateState
+                            {
+                                Path = c.Path,
+                                Source = c.Source,
+                                Process = c.Process,
+                                Title = c.Title,
+                                ClipboardSeq =
+                                    c.ClipboardSeq,
+                                DetectedAt =
+                                    c.DetectedAt,
+                            }).ToList(),
+                    ClipboardSeqById =
+                        new Dictionary<string, uint>(
+                            _clipboardSeqById),
+                    SkippedDenylist =
+                        _skippedDenylist,
+                    SkippedPaused = _skippedPaused,
+                    LastUploadedUrl =
+                        _lastUploadedUrl,
+                };
+            }
+        }
 
         public void Start()
         {
-            if (_started) return;
+            if (_started || _drained) return;
             _started = true;
-            var cfg = Cfg;
-            var scfg = SCfg;
-            _stateDir = ResolveStateDir(cfg, scfg);
+            var snap = Snap();
+            _stateDir = snap.StateDir;
             try
             {
                 Directory.CreateDirectory(_stateDir);
             }
             catch (Exception ex)
             {
-                _log.Error("screenshots state dir " +
+                _host.LogError(
+                    "screenshots state dir " +
                     _stateDir, ex);
             }
             LoadStore();
-            var pictures = Environment.GetFolderPath(
-                Environment.SpecialFolder.MyPictures);
-            var videos = Environment.GetFolderPath(
-                Environment.SpecialFolder.MyVideos);
-            _watchDirs = scfg.ResolveWatchDirs(pictures,
-                videos);
+            _watchDirs = snap.WatchDirs.ToList();
             _tracker = new FileStabilityTracker(
-                scfg.DebounceMs);
-            foreach (var dir in _watchDirs)
+                snap.DebounceMs);
+            StartWatchers(_watchDirs);
+            // debounce candidates handed across the
+            // swap: a shot mid-stability-window at
+            // drain is not lost, and its duplicate
+            // toast is suppressed (outgoing
+            // generation may have landed it after
+            // snapshot capture)
+            if (_restore != null)
+            {
+                lock (_gate)
+                {
+                    foreach (var c in
+                                 _restore.Candidates)
+                        if (!_candidates.ContainsKey(
+                                c.Path))
+                            _candidates[c.Path] =
+                                new Candidate
+                                {
+                                    Path = c.Path,
+                                    Source = c.Source,
+                                    Process = c.Process,
+                                    Title = c.Title,
+                                    ClipboardSeq =
+                                        c.ClipboardSeq,
+                                    DetectedAt =
+                                        c.DetectedAt,
+                                    SuppressDuplicateToast =
+                                        true,
+                                };
+                }
+                if (_restore.PendingIds.Length > 0)
+                    _host.Log("screenshots: " +
+                        _restore.PendingIds.Length +
+                        " pending queue row(s) " +
+                        "handed across generation " +
+                        "swap (durable queue.json, " +
+                        "sha dedupe on retry)");
+                _restore = null;
+            }
+            _host.Log("screenshots: " +
+                (snap.Enabled ? "enabled" : "disabled") +
+                (_paused ? ", paused" : "") +
+                ", base " + snap.BaseUrl +
+                ", watching " +
+                string.Join("; ", _watchDirs) +
+                ", queue " + QueuePath + " (" +
+                _queue.Count + " records)" +
+                ", token " + snap.TokenSource +
+                ", clipboard source " +
+                (snap.ClipboardSource
+                    ? "on (not implemented yet)"
+                    : "off") +
+                ", backfill_recent_days=" +
+                snap.BackfillRecentDays);
+            if (snap.ClipboardSource)
+                _host.Log("screenshots: clipboard=true " +
+                    "but the clipboard source is a " +
+                    "later slice; folder screenshots " +
+                    "only");
+            _candidateLoop = Task.Run(() =>
+                CandidateLoopAsync(_cts.Token));
+            _workerLoop = Task.Run(() =>
+                WorkerLoopAsync(_cts.Token));
+            _ = Task.Run(ScanBackfillAsync);
+        }
+
+        private void StartWatchers(
+            List<string> dirs)
+        {
+            foreach (var dir in dirs)
             {
                 try
                 {
@@ -174,298 +349,62 @@ namespace LaplayaWpf.Services
                         NoteCandidate(e.FullPath);
                     w.Renamed += (_, e) =>
                         NoteCandidate(e.FullPath);
-                    w.Error += (_, e) => _log.Error(
+                    w.Error += (_, e) => _host.LogError(
                         "screenshots watcher " + dir,
                         e.GetException());
                     _watchers.Add(w);
                 }
                 catch (Exception ex)
                 {
-                    _log.Error("screenshots watch " + dir,
-                        ex);
+                    _host.LogError(
+                        "screenshots watch " + dir, ex);
                 }
             }
-            _log.Write("screenshots: " +
-                (scfg.Enabled ? "enabled" : "disabled") +
-                (_paused ? ", paused" : "") +
-                ", base " + scfg.BaseUrl +
-                ", watching " +
-                string.Join("; ", _watchDirs) +
-                ", queue " + QueuePath + " (" +
-                _queue.Count + " records)" +
-                ", clipboard source " +
-                (scfg.Clipboard
-                    ? "on (not implemented yet)"
-                    : "off") +
-                ", backfill_recent_days=" +
-                scfg.BackfillRecentDays);
-            if (scfg.Clipboard)
-                _log.Write("screenshots: clipboard=true " +
-                    "but the clipboard source is a later " +
-                    "slice; folder screenshots only");
-            _ = Task.Run(async () =>
-            {
-                await ProvisionTokenAsync()
-                    .ConfigureAwait(false);
-                Wake();
-            });
-            _ = Task.Run(() => CandidateLoopAsync(
-                _cts.Token));
-            _ = Task.Run(() => WorkerLoopAsync(
-                _cts.Token));
-            _ = Task.Run(ScanBackfillAsync);
         }
 
-        private string ResolveStateDir(AppConfig cfg,
-            ScreenshotConfig scfg)
+        private void StopWatchers()
         {
-            var raw = Environment
-                .ExpandEnvironmentVariables(
-                    scfg.StateDirRaw.Trim());
-            if (raw != "")
-                return Path.IsPathRooted(raw)
-                    ? raw
-                    : Path.Combine(cfg.CacheDir, raw);
-            return Path.Combine(cfg.CacheDir,
-                "casu-deck-screenshots");
-        }
-
-        // ---- token provisioning (dpapi) ----
-
-        private async Task ProvisionTokenAsync()
-        {
-            try
+            foreach (var w in _watchers)
             {
-                var scfg = SCfg;
-                var envToken = Environment
-                    .GetEnvironmentVariable(
-                        "LAPLAYA_SCREENSHOTS_TOKEN");
-                // ini token= (but not the env echo of it:
-                // resolver already merged env over ini, so
-                // treat a config token equal to env as env)
-                if (!string.IsNullOrEmpty(envToken) &&
-                    scfg.Token == envToken)
+                try
                 {
-                    _indexerToken = envToken;
-                    _tokenSource = "env";
-                    _log.Write("screenshots: indexer " +
-                        "token from env (runtime only, " +
-                        "not persisted)");
-                    return;
+                    w.EnableRaisingEvents = false;
+                    w.Dispose();
                 }
-                if (scfg.Token != "")
-                {
-                    await StoreTokenDpapiAsync(scfg.Token,
-                        "ini [screenshots] token")
-                        .ConfigureAwait(false);
-                    // scrub plaintext from ini; if the
-                    // scrub fails the token still works
-                    // this run but oz must remove it
-                    try
-                    {
-                        await _ini.SetAsync(
-                            "screenshots", "token", null)
-                            .ConfigureAwait(false);
-                        _log.Write("screenshots: ini " +
-                            "token scrubbed after dpapi " +
-                            "provisioning");
-                    }
-                    catch (Exception ex)
-                    {
-                        _log.Error("screenshots: could " +
-                            "not scrub ini token -- " +
-                            "remove [screenshots] token= " +
-                            "by hand", ex);
-                    }
-                    return;
-                }
-                if (scfg.TokenFile != "")
-                {
-                    var path = Environment
-                        .ExpandEnvironmentVariables(
-                            scfg.TokenFile);
-                    if (File.Exists(path))
-                    {
-                        var value = (await File
-                            .ReadAllTextAsync(path)
-                            .ConfigureAwait(false)).Trim();
-                        if (value != "")
-                        {
-                            await StoreTokenDpapiAsync(
-                                value, "token_file")
-                                .ConfigureAwait(false);
-                            try
-                            {
-                                File.Delete(path);
-                                _log.Write(
-                                    "screenshots: " +
-                                    "token_file scrubbed " +
-                                    "after dpapi " +
-                                    "provisioning");
-                            }
-                            catch (Exception ex)
-                            {
-                                _log.Error(
-                                    "screenshots: could " +
-                                    "not delete " +
-                                    "token_file -- " +
-                                    "delete it by hand",
-                                    ex);
-                            }
-                            return;
-                        }
-                    }
-                    _log.Write("screenshots: token_file " +
-                        "set but missing/empty; falling " +
-                        "back to dpapi store");
-                }
-                if (File.Exists(TokenPath))
-                {
-                    var plain = DpapiUnprotect(
-                        await File.ReadAllBytesAsync(
-                            TokenPath)
-                            .ConfigureAwait(false));
-                    if (!string.IsNullOrEmpty(plain))
-                    {
-                        _indexerToken = plain;
-                        _tokenSource = "dpapi";
-                        _log.Write("screenshots: indexer " +
-                            "token loaded from dpapi " +
-                            "store");
-                        return;
-                    }
-                    _log.Write("screenshots: dpapi token " +
-                        "store unreadable (different " +
-                        "user/machine?); re-provision " +
-                        "via [screenshots] token=");
-                }
-                _tokenSource = "missing";
-                _log.Write("screenshots: indexer token " +
-                    "not provisioned -- uploads will " +
-                    "retry/park. provision: put token= " +
-                    "under [screenshots] in " +
-                    "laplaya-remote.ini once and restart " +
-                    "the deck; it dpapi-encrypts + " +
-                    "scrubs the plaintext");
+                catch { }
             }
-            catch (Exception ex)
-            {
-                _log.Error("screenshots token " +
-                    "provisioning", ex);
-            }
+            _watchers.Clear();
         }
 
-        private async Task StoreTokenDpapiAsync(
-            string token, string source)
+        // config changed shell-side (options save,
+        // ini edit, token provisioning settled):
+        // refresh the snapshot, rebuild watchers
+        // when the resolved dirs/debounce moved,
+        // wake the worker (token may have just
+        // provisioned). state_dir is restart-
+        // scoped: the running queue stays put.
+        public void RefreshConfig()
         {
-            var cipher = DpapiProtect(token);
-            WriteAtomicBytes(TokenPath, cipher);
-            _indexerToken = token;
-            _tokenSource = "dpapi";
-            _log.Write("screenshots: indexer token " +
-                "provisioned from " + source +
-                " into dpapi store " + TokenPath);
-            await Task.CompletedTask
-                .ConfigureAwait(false);
-        }
-
-        // crypt32 dpapi, current-user scope. P/Invoke
-        // because ProtectedData needs a nuget package on
-        // this target; crypt32 is always present.
-        [StructLayout(LayoutKind.Sequential)]
-        private struct DataBlob
-        {
-            public int cbData;
-            public IntPtr pbData;
-        }
-
-        [DllImport("crypt32.dll", SetLastError = true)]
-        private static extern bool CryptProtectData(
-            ref DataBlob pDataIn, string? szDataDescr,
-            IntPtr pOptionalEntropy, IntPtr pvReserved,
-            IntPtr pPromptStruct, int dwFlags,
-            ref DataBlob pDataOut);
-
-        [DllImport("crypt32.dll", SetLastError = true)]
-        private static extern bool CryptUnprotectData(
-            ref DataBlob pDataIn, IntPtr ppszDataDescr,
-            IntPtr pOptionalEntropy, IntPtr pvReserved,
-            IntPtr pPromptStruct, int dwFlags,
-            ref DataBlob pDataOut);
-
-        [DllImport("kernel32.dll")]
-        private static extern IntPtr LocalFree(
-            IntPtr hMem);
-
-        private const int CryptProtectUiForbidden = 0x1;
-
-        private static byte[] DpapiProtect(string plain)
-        {
-            var bytes = Encoding.UTF8.GetBytes(plain);
-            var inBlob = new DataBlob
+            if (_drained) return;
+            var snap = Snap();
+            if (_started &&
+                (!snap.WatchDirs.SequenceEqual(
+                     _watchDirs,
+                     StringComparer
+                         .OrdinalIgnoreCase) ||
+                 _tracker == null))
             {
-                cbData = bytes.Length,
-                pbData = Marshal.AllocHGlobal(
-                    bytes.Length),
-            };
-            var outBlob = new DataBlob();
-            try
-            {
-                Marshal.Copy(bytes, 0, inBlob.pbData,
-                    bytes.Length);
-                if (!CryptProtectData(ref inBlob,
-                        "casu-deck screenshot indexer",
-                        IntPtr.Zero, IntPtr.Zero,
-                        IntPtr.Zero,
-                        CryptProtectUiForbidden,
-                        ref outBlob))
-                    throw new InvalidOperationException(
-                        "CryptProtectData failed: " +
-                        Marshal.GetLastWin32Error());
-                var cipher = new byte[outBlob.cbData];
-                Marshal.Copy(outBlob.pbData, cipher, 0,
-                    outBlob.cbData);
-                return cipher;
+                StopWatchers();
+                _watchDirs = snap.WatchDirs.ToList();
+                _tracker = new FileStabilityTracker(
+                    snap.DebounceMs);
+                StartWatchers(_watchDirs);
+                _host.Log("screenshots: watch dirs " +
+                    "now " + string.Join("; ",
+                        _watchDirs));
             }
-            finally
-            {
-                Marshal.FreeHGlobal(inBlob.pbData);
-                if (outBlob.pbData != IntPtr.Zero)
-                    LocalFree(outBlob.pbData);
-            }
-        }
-
-        private static string DpapiUnprotect(
-            byte[] cipher)
-        {
-            var inBlob = new DataBlob
-            {
-                cbData = cipher.Length,
-                pbData = Marshal.AllocHGlobal(
-                    cipher.Length),
-            };
-            var outBlob = new DataBlob();
-            try
-            {
-                Marshal.Copy(cipher, 0, inBlob.pbData,
-                    cipher.Length);
-                if (!CryptUnprotectData(ref inBlob,
-                        IntPtr.Zero, IntPtr.Zero,
-                        IntPtr.Zero, IntPtr.Zero,
-                        CryptProtectUiForbidden,
-                        ref outBlob))
-                    return "";
-                var plain = new byte[outBlob.cbData];
-                Marshal.Copy(outBlob.pbData, plain, 0,
-                    outBlob.cbData);
-                return Encoding.UTF8.GetString(plain);
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(inBlob.pbData);
-                if (outBlob.pbData != IntPtr.Zero)
-                    LocalFree(outBlob.pbData);
-            }
+            Wake();
+            Changed?.Invoke();
         }
 
         // ---- store ----
@@ -486,7 +425,7 @@ namespace LaplayaWpf.Services
                             "yyyyMMdd-HHmmss");
                     try { File.Move(QueuePath, bad); }
                     catch { }
-                    _log.Write("screenshots: queue store " +
+                    _host.Log("screenshots: queue store " +
                         "unreadable (" + error + "), " +
                         "moved to " + bad +
                         ", starting empty");
@@ -494,12 +433,12 @@ namespace LaplayaWpf.Services
                 }
                 _queue = queue;
                 if (dropped > 0)
-                    _log.Write("screenshots: dropped " +
+                    _host.Log("screenshots: dropped " +
                         dropped + " corrupt queue rows");
             }
             catch (Exception ex)
             {
-                _log.Error("screenshots load queue", ex);
+                _host.LogError("screenshots load queue", ex);
             }
         }
 
@@ -516,7 +455,7 @@ namespace LaplayaWpf.Services
             }
             catch (Exception ex)
             {
-                _log.Error("screenshots persist", ex);
+                _host.LogError("screenshots persist", ex);
             }
         }
 
@@ -550,7 +489,8 @@ namespace LaplayaWpf.Services
         {
             try
             {
-                if (!SCfg.IsScreenshotFile(path)) return;
+                if (!CoreCfg(Snap()).IsScreenshotFile(path))
+                    return;
                 lock (_gate)
                 {
                     if (_candidates.ContainsKey(path))
@@ -569,7 +509,7 @@ namespace LaplayaWpf.Services
             }
             catch (Exception ex)
             {
-                _log.Error("screenshots candidate", ex);
+                _host.LogError("screenshots candidate", ex);
             }
         }
 
@@ -637,7 +577,7 @@ namespace LaplayaWpf.Services
                 }
                 catch (Exception ex)
                 {
-                    _log.Error("screenshots candidate " +
+                    _host.LogError("screenshots candidate " +
                         "loop", ex);
                 }
             }
@@ -645,14 +585,13 @@ namespace LaplayaWpf.Services
 
         private async Task EnqueueAsync(Candidate cand)
         {
-            var cfg = await _ini.LoadAsync()
-                .ConfigureAwait(false);
-            var scfg = cfg.Screenshots;
-            if (!scfg.Enabled) return;
+            var snap = Snap();
+            var scfg = CoreCfg(snap);
+            if (!snap.Enabled) return;
             if (_paused)
             {
                 lock (_gate) { _skippedPaused++; }
-                _log.Write("screenshots: paused, " +
+                _host.Log("screenshots: paused, " +
                     "skipped " +
                     Path.GetFileName(cand.Path));
                 return;
@@ -662,7 +601,7 @@ namespace LaplayaWpf.Services
             if (deny != "")
             {
                 lock (_gate) { _skippedDenylist++; }
-                _log.Write("screenshots: skipped " +
+                _host.Log("screenshots: skipped " +
                     Path.GetFileName(cand.Path) +
                     " (" + deny + ")");
                 return;
@@ -679,7 +618,7 @@ namespace LaplayaWpf.Services
             }
             catch (Exception ex)
             {
-                _log.Write("screenshots: cannot read " +
+                _host.Log("screenshots: cannot read " +
                     cand.Path + ": " + ex.Message);
                 return;
             }
@@ -717,18 +656,20 @@ namespace LaplayaWpf.Services
             }
             if (!isNew)
             {
-                _log.Write("screenshots: duplicate " +
+                _host.Log("screenshots: duplicate " +
                     record.FileName + " (seen " +
                     record.SeenCount + "x), url " +
                     (record.Url == ""
                         ? "pending" : record.Url));
                 if (record.Url != "" &&
-                    cand.Source == "folder")
-                    Uploaded?.Invoke(record,
+                    cand.Source == "folder" &&
+                    !cand.SuppressDuplicateToast)
+                    _host.ShowScreenshotUploaded(
+                        record.Url,
                         cand.ClipboardSeq);
                 return;
             }
-            _log.Write("screenshots: captured " +
+            _host.Log("screenshots: captured " +
                 record.FileName + " (" + width + "x" +
                 height + ", " + bytes.Length +
                 " bytes" +
@@ -744,7 +685,8 @@ namespace LaplayaWpf.Services
         {
             try
             {
-                var scfg = SCfg;
+                var snap = Snap();
+                var scfg = CoreCfg(snap);
                 var files = new List<(string, long,
                     DateTimeOffset)>();
                 foreach (var dir in _watchDirs)
@@ -771,21 +713,21 @@ namespace LaplayaWpf.Services
                     plan = ScreenshotBackfill.Make(
                         files,
                         p => _queue.KnownPath(p),
-                        scfg.BackfillRecentDays,
+                        snap.BackfillRecentDays,
                         DateTimeOffset.Now);
                     _backfillPlan = plan;
                     _backfillScannedAt =
                         DateTimeOffset.Now;
                 }
-                _log.Write("screenshots: backfill pile " +
+                _host.Log("screenshots: backfill pile " +
                     plan.UnindexedCount +
                     " unindexed (" +
                     Mb(plan.UnindexedBytes) + "mb)" +
-                    (scfg.BackfillRecentDays > 0
+                    (snap.BackfillRecentDays > 0
                         ? "; enqueueing " +
                           plan.RecentPaths.Count +
                           " from the last " +
-                          scfg.BackfillRecentDays + "d"
+                          snap.BackfillRecentDays + "d"
                         : "; report only " +
                           "(backfill_recent_days=0)"));
                 foreach (var path in plan.RecentPaths)
@@ -800,7 +742,7 @@ namespace LaplayaWpf.Services
             }
             catch (Exception ex)
             {
-                _log.Error("screenshots backfill scan",
+                _host.LogError("screenshots backfill scan",
                     ex);
             }
         }
@@ -817,12 +759,13 @@ namespace LaplayaWpf.Services
             {
                 try
                 {
+                    var snap = Snap();
                     ScreenshotRecord? record;
                     lock (_gate)
                     {
                         record = _paused ||
-                                 !SCfg.Enabled ||
-                                 _indexerToken == ""
+                                 !snap.Enabled ||
+                                 !snap.TokenProvisioned
                             ? null
                             : _queue.NextDue(
                                 DateTimeOffset.Now);
@@ -860,7 +803,7 @@ namespace LaplayaWpf.Services
                 }
                 catch (Exception ex)
                 {
-                    _log.Error("screenshots worker", ex);
+                    _host.LogError("screenshots worker", ex);
                     try
                     {
                         await Task.Delay(1000, ct)
@@ -883,9 +826,8 @@ namespace LaplayaWpf.Services
         private async Task UploadAsync(
             ScreenshotRecord record)
         {
-            var cfg = await _ini.LoadAsync()
-                .ConfigureAwait(false);
-            var scfg = cfg.Screenshots;
+            var snap = Snap();
+            var scfg = CoreCfg(snap);
             try
             {
                 byte[] original;
@@ -921,7 +863,7 @@ namespace LaplayaWpf.Services
                             "capture and the new " +
                             "content is already " +
                             "indexed under another row");
-                    _log.Write("screenshots: " +
+                    _host.Log("screenshots: " +
                         record.FileName +
                         " changed since capture; " +
                         "re-keyed to current bytes");
@@ -934,70 +876,60 @@ namespace LaplayaWpf.Services
                         "after recompress (" +
                         bytes.Length + " bytes)");
 
-                using var form =
-                    new MultipartFormDataContent();
-                var fileContent =
-                    new ByteArrayContent(bytes);
-                fileContent.Headers.ContentType =
-                    new MediaTypeHeaderValue(
-                        UploadRules.ContentTypeFor(
-                            fileName));
-                form.Add(fileContent, "file", fileName);
-                form.Add(new StringContent(
-                    record.CapturedAt.ToString("o")),
-                    "captured_at");
-                form.Add(new StringContent(
-                    record.Source), "source");
+                // form fields are the module's
+                // contract construction; transport +
+                // bearer + base_url are the shell
+                // seam (contract v11)
+                var fields =
+                    new Dictionary<string, string>
+                    {
+                        ["captured_at"] = record
+                            .CapturedAt.ToString("o"),
+                        ["source"] = record.Source,
+                        // deck ocr omitted: no engine
+                        // in this TFM, box transcribes
+                        ["privacy"] = snap.Privacy,
+                        ["sha256"] = record.Sha256,
+                    };
                 if (record.Process != "")
-                    form.Add(new StringContent(
-                        record.Process), "app");
+                    fields["app"] = record.Process;
                 if (record.Title != "")
-                    form.Add(new StringContent(
-                        record.Title), "title");
-                // deck ocr omitted: no engine in this
-                // TFM, box transcribes (see class note)
-                form.Add(new StringContent(
-                    scfg.Privacy), "privacy");
-                form.Add(new StringContent(
-                    record.Sha256), "sha256");
-
-                using var req = new HttpRequestMessage(
-                    HttpMethod.Post,
-                    scfg.BaseUrl + "/img");
-                req.Headers.Authorization =
-                    new AuthenticationHeaderValue(
-                        "Bearer", _indexerToken);
-                req.Content = form;
-                using var timeout =
-                    new CancellationTokenSource(
-                        TimeSpan.FromMinutes(5));
-                using var linked = CancellationTokenSource
-                    .CreateLinkedTokenSource(_cts.Token,
-                        timeout.Token);
-                using var resp = await Http.SendAsync(
-                    req, linked.Token)
+                    fields["title"] = record.Title;
+                var http = await _host
+                    .ScreenshotIndexerHttpAsync(
+                        new ScreenshotHttpRequest
+                        {
+                            Method = "POST",
+                            Path = "/img",
+                            FileBytes = bytes,
+                            FileName = fileName,
+                            FileContentType = UploadRules
+                                .ContentTypeFor(fileName),
+                            Fields = fields,
+                            TimeoutSecs = 300,
+                        }, _cts.Token)
                     .ConfigureAwait(false);
-                var body = await resp.Content
-                    .ReadAsStringAsync()
-                    .ConfigureAwait(false);
-                var result = resp.IsSuccessStatusCode
+                if (http.Error != "")
+                    throw new Exception(http.Error);
+                var result = http.StatusCode is >= 200
+                        and < 300
                     ? ScreenshotWire.ParseUploadResult(
-                        body)
+                        http.Body)
                     : null;
                 if (result == null)
                 {
                     var detail = ScreenshotWire.ErrorOf(
-                        body, "");
+                        http.Body, "");
                     var message = "upload http " +
-                        (int)resp.StatusCode +
+                        http.StatusCode +
                         (detail == ""
                             ? "" : ": " + detail);
                     // permanent contract errors park;
                     // auth/config/network retry (token
                     // may be provisioned/rotated, box
                     // may come back)
-                    if ((int)resp.StatusCode == 413 ||
-                        (int)resp.StatusCode == 415)
+                    if (http.StatusCode == 413 ||
+                        http.StatusCode == 415)
                         throw new ParkException(message);
                     throw new Exception(message);
                 }
@@ -1012,15 +944,15 @@ namespace LaplayaWpf.Services
                     _clipboardSeqById.TryGetValue(
                         record.Id, out clipboardSeq);
                 }
-                _log.Write("screenshots: uploaded " +
+                _host.Log("screenshots: uploaded " +
                     record.FileName + " -> " +
                     result.Url +
                     (result.Deduped
                         ? " (deduped)" : "") +
                     " status=" + result.Status);
                 if (record.Source == "folder")
-                    Uploaded?.Invoke(record,
-                        clipboardSeq);
+                    _host.ShowScreenshotUploaded(
+                        result.Url, clipboardSeq);
             }
             catch (ParkException ex)
             {
@@ -1030,7 +962,7 @@ namespace LaplayaWpf.Services
                         DateTimeOffset.Now);
                     PersistLocked();
                 }
-                _log.Write("screenshots: parked " +
+                _host.Log("screenshots: parked " +
                     record.FileName + ": " + ex.Message);
             }
             catch (OperationCanceledException)
@@ -1047,7 +979,7 @@ namespace LaplayaWpf.Services
                         DateTimeOffset.Now);
                     PersistLocked();
                 }
-                _log.Write("screenshots: upload failed " +
+                _host.Log("screenshots: upload failed " +
                     "for " + record.FileName + ": " +
                     ex.Message +
                     (parked
@@ -1141,64 +1073,73 @@ namespace LaplayaWpf.Services
             return ms.ToArray();
         }
 
-        // share-image upload (oz dec 17 14:31 cst): same
-        // indexer endpoint/token as screenshots; returns
-        // public url, "" when no token or upload fails
-        // (caller keeps clipboard/save path regardless)
+        // share/slice upload (oz dec 17 14:31
+        // cst): same indexer endpoint + form
+        // family as folder screenshots, routed
+        // through this generation (contract v11
+        // pending pull/complete); returns public
+        // url, "" when unprovisioned or upload
+        // fails (caller keeps clipboard/save)
         public async Task<string> UploadShareAsync(
             byte[] png, string fileName, string title)
         {
-            if (_indexerToken == "" || png.Length == 0)
+            var snap = Snap();
+            if (!snap.TokenProvisioned ||
+                png.Length == 0)
                 return "";
             try
             {
-                var scfg = SCfg;
-                using var form =
-                    new MultipartFormDataContent();
-                var file = new ByteArrayContent(png);
-                file.Headers.ContentType =
-                    new MediaTypeHeaderValue("image/png");
-                form.Add(file, "file", fileName);
-                form.Add(new StringContent(
-                    DateTimeOffset.Now.ToString("o")),
-                    "captured_at");
-                form.Add(new StringContent("irc-share"),
-                    "source");
-                form.Add(new StringContent("casu-deck"),
-                    "app");
+                var fields =
+                    new Dictionary<string, string>
+                    {
+                        ["captured_at"] =
+                            DateTimeOffset.Now
+                                .ToString("o"),
+                        ["source"] = "irc-share",
+                        ["app"] = "casu-deck",
+                        ["privacy"] = snap.Privacy,
+                        ["sha256"] = ScreenshotWire
+                            .Sha256Hex(png),
+                    };
                 if (title != "")
-                    form.Add(new StringContent(title),
-                        "title");
-                form.Add(new StringContent(scfg.Privacy),
-                    "privacy");
-                form.Add(new StringContent(
-                    ScreenshotWire.Sha256Hex(png)),
-                    "sha256");
-                using var req = new HttpRequestMessage(
-                    HttpMethod.Post,
-                    scfg.BaseUrl + "/img");
-                req.Headers.Authorization =
-                    new AuthenticationHeaderValue(
-                        "Bearer", _indexerToken);
-                req.Content = form;
-                using var timeout =
-                    new CancellationTokenSource(
-                        TimeSpan.FromMinutes(2));
-                using var resp = await Http.SendAsync(
-                    req, timeout.Token)
+                    fields["title"] = title;
+                var http = await _host
+                    .ScreenshotIndexerHttpAsync(
+                        new ScreenshotHttpRequest
+                        {
+                            Method = "POST",
+                            Path = "/img",
+                            FileBytes = png,
+                            FileName = fileName,
+                            FileContentType =
+                                "image/png",
+                            Fields = fields,
+                            TimeoutSecs = 120,
+                        }, _cts.Token)
                     .ConfigureAwait(false);
-                var body = await resp.Content
-                    .ReadAsStringAsync()
-                    .ConfigureAwait(false);
-                var result = resp.IsSuccessStatusCode
+                if (http.Error != "")
+                {
+                    _host.Log("share upload: " +
+                        http.Error);
+                    return "";
+                }
+                var result = http.StatusCode is >= 200
+                        and < 300
                     ? ScreenshotWire.ParseUploadResult(
-                        body)
+                        http.Body)
                     : null;
                 return result?.Url ?? "";
             }
+            catch (OperationCanceledException)
+            {
+                // drain mid-share: completion is ""
+                // by the shell pending fail, named
+                // there; caller keeps clipboard/save
+                return "";
+            }
             catch (Exception ex)
             {
-                _log.Error("share upload", ex);
+                _host.LogError("share upload", ex);
                 return "";
             }
         }
@@ -1217,40 +1158,33 @@ namespace LaplayaWpf.Services
         public async Task<SearchOutcome> SearchAsync(
             string query, CancellationToken ct)
         {
-            var scfg = SCfg;
-            if (_indexerToken != "")
+            var snap = Snap();
+            if (snap.TokenProvisioned)
             {
                 try
                 {
                     var path = string.IsNullOrWhiteSpace(
                             query)
                         ? "/screenshots/recent?limit=" +
-                          scfg.SearchLimit
+                          snap.SearchLimit
                         : "/screenshots/search?q=" +
                           Uri.EscapeDataString(
                               query.Trim()) +
-                          "&limit=" + scfg.SearchLimit;
-                    using var req =
-                        new HttpRequestMessage(
-                            HttpMethod.Get,
-                            scfg.BaseUrl + path);
-                    req.Headers.Authorization =
-                        new AuthenticationHeaderValue(
-                            "Bearer", _indexerToken);
-                    using var timeout =
-                        new CancellationTokenSource(
-                            TimeSpan.FromSeconds(15));
-                    using var linked =
-                        CancellationTokenSource
-                            .CreateLinkedTokenSource(ct,
-                                timeout.Token);
-                    using var resp = await Http
-                        .SendAsync(req, linked.Token)
+                          "&limit=" + snap.SearchLimit;
+                    var http = await _host
+                        .ScreenshotIndexerHttpAsync(
+                            new ScreenshotHttpRequest
+                            {
+                                Method = "GET",
+                                Path = path,
+                                TimeoutSecs = 15,
+                            }, ct)
                         .ConfigureAwait(false);
-                    var body = await resp.Content
-                        .ReadAsStringAsync()
-                        .ConfigureAwait(false);
-                    var rows = resp.IsSuccessStatusCode
+                    if (http.Error != "")
+                        throw new Exception(http.Error);
+                    var body = http.Body;
+                    var rows = http.StatusCode is >= 200
+                            and < 300
                         ? ScreenshotWire
                             .ParseSearchResults(body)
                         : null;
@@ -1286,8 +1220,8 @@ namespace LaplayaWpf.Services
                             FromServer = true,
                         };
                     }
-                    _log.Write("screenshots: search http " +
-                        (int)resp.StatusCode +
+                    _host.Log("screenshots: search http " +
+                        http.StatusCode +
                         "; local mirror fallback");
                 }
                 catch (OperationCanceledException)
@@ -1297,7 +1231,7 @@ namespace LaplayaWpf.Services
                 }
                 catch (Exception ex)
                 {
-                    _log.Write("screenshots: search " +
+                    _host.Log("screenshots: search " +
                         "unreachable (" + ex.Message +
                         "); local mirror fallback");
                 }
@@ -1306,7 +1240,7 @@ namespace LaplayaWpf.Services
             lock (_gate)
             {
                 local = _queue.Search(query,
-                        scfg.SearchLimit)
+                        snap.SearchLimit)
                     .Select(ScreenshotWire.RowFromRecord)
                     .ToList();
             }
@@ -1314,31 +1248,38 @@ namespace LaplayaWpf.Services
             {
                 Rows = local,
                 FromServer = false,
-                Note = _indexerToken == ""
+                Note = !snap.TokenProvisioned
                     ? "local mirror (indexer token not " +
                       "provisioned)"
                     : "local mirror (box unreachable)",
             };
         }
 
-        // ---- shell surface ----
+        // ---- module surface ----
 
         public async Task<bool> TogglePauseAsync()
         {
             _paused = !_paused;
             try
             {
-                await _ini.SetAsync("screenshots",
-                    "paused",
-                    _paused ? "true" : "false")
-                    .ConfigureAwait(false);
+                await _host.SetIniValuesAsync(
+                    new[]
+                    {
+                        new ModuleIniWrite
+                        {
+                            Section = "screenshots",
+                            Key = "paused",
+                            Value = _paused
+                                ? "true" : "false",
+                        },
+                    }).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                _log.Error("screenshots persist pause",
+                _host.LogError("screenshots persist pause",
                     ex);
             }
-            _log.Write("screenshots: " +
+            _host.Log("screenshots: " +
                 (_paused
                     ? "paused (captures + uploads held; " +
                       "shots taken while paused are " +
@@ -1360,7 +1301,7 @@ namespace LaplayaWpf.Services
             }
             if (n > 0)
             {
-                _log.Write("screenshots: unparked " +
+                _host.Log("screenshots: unparked " +
                     n + " failed rows");
                 Wake();
                 Changed?.Invoke();
@@ -1370,6 +1311,7 @@ namespace LaplayaWpf.Services
 
         public string StatusText()
         {
+            var snap = Snap();
             lock (_gate)
             {
                 var counts = _queue.CountsByState();
@@ -1377,13 +1319,13 @@ namespace LaplayaWpf.Services
                     r => r.ServerStatus == "described");
                 var sb = new StringBuilder();
                 sb.Append("screenshots: ")
-                    .Append(SCfg.Enabled
+                    .Append(snap.Enabled
                         ? "enabled" : "disabled")
                     .Append(_paused ? ", paused" : "")
                     .Append(", base ")
-                    .Append(SCfg.BaseUrl)
+                    .Append(snap.BaseUrl)
                     .Append(", token ")
-                    .Append(_tokenSource)
+                    .Append(snap.TokenSource)
                     .Append("\nwatching ")
                     .Append(string.Join("; ",
                         _watchDirs))
@@ -1404,11 +1346,11 @@ namespace LaplayaWpf.Services
                     .Append(_skippedPaused)
                     .Append(" while paused")
                     .Append("\nclipboard source: ")
-                    .Append(SCfg.Clipboard
+                    .Append(snap.ClipboardSource
                         ? "on (not implemented yet)"
                         : "off")
                     .Append(", privacy=")
-                    .Append(SCfg.Privacy)
+                    .Append(snap.Privacy)
                     .Append(", ocr: box-side (no deck " +
                         "engine in this target)");
                 if (_backfillPlan != null)
@@ -1420,7 +1362,7 @@ namespace LaplayaWpf.Services
                             .UnindexedBytes))
                         .Append("mb), report only; " +
                             "backfill_recent_days=")
-                        .Append(SCfg.BackfillRecentDays)
+                        .Append(snap.BackfillRecentDays)
                         .Append(" (scanned ")
                         .Append(_backfillScannedAt
                             .ToLocalTime().ToString(
@@ -1492,19 +1434,85 @@ namespace LaplayaWpf.Services
             }
         }
 
-        public void Dispose()
+        // generation drain: stop watchers, cancel
+        // loops, wait for them to actually exit
+        // so this generation is never a second
+        // queue.json writer beside the next. an
+        // upload in flight cancels at the seam;
+        // its row stays captured and retries
+        // under the new generation (sha dedupe).
+        // timeout is named, never silent -- the
+        // host unload verify then names any
+        // zombie generation.
+        public void Drain()
         {
+            if (_drained) return;
+            _drained = true;
+            StopWatchers();
             try { _cts.Cancel(); } catch { }
-            foreach (var w in _watchers)
+            Wake();
+            var loops = new[]
+            {
+                _candidateLoop, _workerLoop,
+            }.Where(t => t != null)
+                .Cast<Task>().ToArray();
+            if (loops.Length > 0)
             {
                 try
                 {
-                    w.EnableRaisingEvents = false;
-                    w.Dispose();
+                    if (!Task.WaitAll(loops,
+                            TimeSpan.FromSeconds(5)))
+                        _host.Log(
+                            "screenshots: drain " +
+                            "timed out waiting for " +
+                            "pipeline loops; queue " +
+                            "rows stay durable in " +
+                            QueuePath);
                 }
-                catch { }
+                catch (AggregateException)
+                {
+                    // cancelled loops: expected
+                }
             }
-            Wake();
+            lock (_gate)
+            {
+                if (_stateDir != "") PersistLocked();
+            }
         }
+
+        public void Dispose() => Drain();
+    }
+
+    // snapshot handoff state (module-owned
+    // schema, serialized by ScreenshotsModule):
+    // pause, pending queue ids, debounce
+    // candidates, clipboard sequences, skip
+    // counters, last url. never a token, never
+    // image bytes; durable rows ride queue.json.
+    public sealed class ScreenshotPipelineState
+    {
+        public bool? Paused { get; set; }
+        public string[] PendingIds { get; set; } =
+            Array.Empty<string>();
+        public List<ScreenshotCandidateState>
+            Candidates { get; set; } =
+            new List<ScreenshotCandidateState>();
+        public Dictionary<string, uint>
+            ClipboardSeqById { get; set; } =
+            new Dictionary<string, uint>();
+        public int SkippedDenylist { get; set; }
+        public int SkippedPaused { get; set; }
+        public string LastUploadedUrl { get; set; } =
+            "";
+    }
+
+    public sealed class ScreenshotCandidateState
+    {
+        public string Path { get; set; } = "";
+        public string Source { get; set; } = "folder";
+        public string Process { get; set; } = "";
+        public string Title { get; set; } = "";
+        public uint ClipboardSeq { get; set; }
+        public DateTimeOffset DetectedAt { get; set; }
     }
 }

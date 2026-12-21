@@ -187,6 +187,21 @@ land a few counts higher -- daemon 0.1.72, shell
   la.options/la.library. contracts/core changes
   (the v10 seam) publish a snapshot with shell +
   all modules, as always.
+- `module:la.screenshots 0.1.<count>` (dec 20
+  2026 extraction) -- declared in the config at
+  base 0.1: first epoch as its own artifact,
+  build count incl. pre-extraction watcher/
+  window paths + contracts. bundled fallback
+  rides the shell publish
+  (`modules/la.screenshots/` dll +
+  hash-verified module.json, contract v11);
+  module-only changes publish the
+  la.screenshots channel snapshot-free like
+  la.pet/la.keybinds/la.irc/la.approvals/
+  la.palette/la.prompt/la.options/la.library/
+  la.cast. contracts/core changes (the v11
+  seam) publish a snapshot with shell + all
+  modules, as always.
 - `module:la.irc 0.1.<count>` (dec 20 2026
   extraction) -- declared in the config at base 0.1:
   first epoch as its own artifact, build count incl.

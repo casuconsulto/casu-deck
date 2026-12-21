@@ -35,6 +35,7 @@
     <ProjectReference Include="..\..\..\modules\la.options\CasuDeck.LaOptions.csproj" />
     <ProjectReference Include="..\..\..\modules\la.library\CasuDeck.LaLibrary.csproj" />
     <ProjectReference Include="..\..\..\modules\la.cast\CasuDeck.LaCast.csproj" />
+    <ProjectReference Include="..\..\..\modules\la.screenshots\CasuDeck.LaScreenshots.csproj" />
     <ProjectReference Include="..\..\CasuDeck.Contracts\CasuDeck.Contracts.csproj" />
   </ItemGroup>
 </Project>

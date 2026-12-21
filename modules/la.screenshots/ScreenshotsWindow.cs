@@ -8,20 +8,24 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using CasuDeck.Contracts;
 using Laplaya.Core.Hub;
-using LaplayaWpf.Services;
 
-namespace LaplayaWpf.Hub
+namespace CasuDeck.LaScreenshots
 {
-    // screenshot indexer search (oz dec 16 2026): query
-    // hits the box index (GET /screenshots/search, or
-    // /recent when empty) with thumbnails from the url;
-    // offline/token-missing falls back to the local
-    // mirror and says so. enter/double-click copies url.
+    // screenshot indexer search (oz dec 16 2026;
+    // la.screenshots module window dec 20 2026):
+    // query hits the box index (GET
+    // /screenshots/search, or /recent when empty)
+    // with thumbnails from the url; offline/token-
+    // missing falls back to the local mirror and
+    // says so. enter/double-click copies url
+    // through the shell clipboard seam. code-built,
+    // no xaml (loose-xaml rule by construction).
     public sealed class ScreenshotsWindow : Window
     {
-        private readonly ScreenshotService _service;
-        private readonly Action<string> _copyUrl;
+        private readonly IModuleHostContext _host;
+        private readonly ScreenshotPipeline _service;
         private readonly TextBox _query;
         private readonly TextBlock _status;
         private readonly ListBox _results;
@@ -31,11 +35,11 @@ namespace LaplayaWpf.Hub
         private int _searchSeq;
 
         public ScreenshotsWindow(
-            ScreenshotService service,
-            Action<string> copyUrl)
+            IModuleHostContext host,
+            ScreenshotPipeline service)
         {
+            _host = host;
             _service = service;
-            _copyUrl = copyUrl;
             Title = "casu-deck screenshots";
             Width = 760;
             Height = 640;
@@ -78,7 +82,10 @@ namespace LaplayaWpf.Hub
                     "empty = recent; enter copies url",
             };
             _query.TextChanged += (_, _) =>
-                _ = RefreshAsync();
+            {
+                if (!_suppressQueryRefresh)
+                    _ = RefreshAsync();
+            };
             _query.PreviewKeyDown += QueryKeyDown;
 
             _status = new TextBlock
@@ -177,7 +184,7 @@ namespace LaplayaWpf.Hub
                 _ = RefreshAsync();
                 _query.Focus();
             };
-            WindowDrag.Attach(this);
+            _host.AttachWindowDrag(this);
         }
 
         private void OnServiceChanged()
@@ -218,6 +225,19 @@ namespace LaplayaWpf.Hub
                     _results.Items.Add(Row(row));
                 if (_results.Items.Count > 0)
                     _results.SelectedIndex = 0;
+                if (_pendingRestore != null)
+                {
+                    var restore = _pendingRestore;
+                    _pendingRestore = null;
+                    if (restore.SelectedIndex >= 0 &&
+                        restore.SelectedIndex <
+                            _results.Items.Count)
+                        _results.SelectedIndex =
+                            restore.SelectedIndex;
+                    var scroll = FindScrollViewer();
+                    scroll?.ScrollToVerticalOffset(
+                        restore.ScrollOffset);
+                }
             }
             catch (OperationCanceledException)
             {
@@ -274,8 +294,98 @@ namespace LaplayaWpf.Hub
                     row.LocalState + ")";
                 return;
             }
-            _copyUrl(row.Url);
+            _host.CopyScreenshotUrl(row.Url);
             _status.Text = "copied " + row.Url;
+        }
+
+        public bool IsOpen => IsVisible;
+
+        // snapshot/restart state: query + caret,
+        // selection, scroll. restoring sets the
+        // query without a search per keystroke,
+        // refreshes once, then re-applies
+        // selection/scroll over the fresh rows;
+        // it never uploads or copies.
+        public ScreenshotsWindowState CaptureState()
+        {
+            var scroll = FindScrollViewer();
+            return new ScreenshotsWindowState
+            {
+                Query = _query.Text,
+                Caret = _query.CaretIndex,
+                SelectedIndex =
+                    _results.SelectedIndex,
+                ScrollOffset =
+                    scroll?.VerticalOffset ?? 0,
+            };
+        }
+
+        private ScreenshotsWindowState?
+            _pendingRestore;
+
+        public void RestoreState(
+            ScreenshotsWindowState state)
+        {
+            _pendingRestore = state;
+            _suppressQueryRefresh = true;
+            try
+            {
+                _query.Text = state.Query;
+                _query.CaretIndex = Math.Min(
+                    state.Caret, _query.Text.Length);
+            }
+            finally
+            {
+                _suppressQueryRefresh = false;
+            }
+            _ = RefreshAsync();
+        }
+
+        private bool _suppressQueryRefresh;
+
+        private ScrollViewer? FindScrollViewer()
+        {
+            for (int i = 0; i <
+                     VisualTreeHelper
+                         .GetChildrenCount(_results);
+                 i++)
+            {
+                var child = VisualTreeHelper
+                    .GetChild(_results, i);
+                if (child is ScrollViewer sv)
+                    return sv;
+                var nested = FindScrollViewer(child);
+                if (nested != null) return nested;
+            }
+            return null;
+        }
+
+        private static ScrollViewer?
+            FindScrollViewer(DependencyObject root)
+        {
+            for (int i = 0; i <
+                     VisualTreeHelper
+                         .GetChildrenCount(root);
+                 i++)
+            {
+                var child = VisualTreeHelper
+                    .GetChild(root, i);
+                if (child is ScrollViewer sv)
+                    return sv;
+                var nested = FindScrollViewer(child);
+                if (nested != null) return nested;
+            }
+            return null;
+        }
+
+        // generation drain: unhook pipeline
+        // events + close; a live window left
+        // behind would pin the generation.
+        public void DrainWindow()
+        {
+            _service.Changed -= OnServiceChanged;
+            _searchCts?.Cancel();
+            try { Close(); } catch { }
         }
 
         private Grid Row(ScreenshotWire.ServerRow row)

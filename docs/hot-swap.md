@@ -784,10 +784,87 @@ machine.
   window/client paths in the build count),
   snapshot-free module publishes after the
   extraction snapshot.
-- **inventory, in sequence after cast**: pet +
-  keybinds + irc + approvals + palette + prompt +
-  options + library + cast (done), screenshots,
-  search, themes, toasts. each surface extracts behind the same host
+- **la.screenshots extracted** (oz dec 20 2026
+  17:55 cst "continue extractions", sequence
+  after cast): `modules/la.screenshots`,
+  headless watcher + windowed search in one
+  module (they share the queue/mirror
+  single-writer state; splitting them would
+  put two generations on queue.json), contract
+  v11 (shell lends resolved [screenshots]
+  config snapshot -- watch/state dirs resolved
+  shell-side, token/token_file/provisioning
+  never cross, source + provisioned only --
+  authenticated indexer http seam: shell
+  attaches base_url + scoped bearer to a
+  relative path, module owns form fields;
+  toast + clipboard presentation: no-clobber
+  url copy + clickable toast shell-owned so
+  no module callback pins a generation;
+  status balloon; share/slice pending
+  pull/complete; window registration
+  ceremony/fullscreen + pin, commands/
+  settings/ini/log; v11 module on a v10 shell
+  refused by name at the manifest gate,
+  last-good/bundled holds screenshots until
+  the shell updates; MinSupported stays 1).
+  module owns watcher (Pictures\Screenshots +
+  Videos\Captures), debounce/stability, sha
+  dedupe, durable queue/mirror, upload
+  pipeline (bmp->png, >10mb jpeg recompress,
+  413/415 park, auth/network retry), search/
+  recent + mirror fallback + merge, backfill
+  report/recent enqueue, pause/denylist gates,
+  search window (thumbnails, enter copies
+  url), share/slice upload form (irc-share,
+  same endpoint). box transcodes webp q90,
+  ocr/describe/index async box-side; deck ocr
+  omitted (no engine in this target).
+  settings rows declared: pipeline rows;
+  base_url/token/token_file/state_dir stay
+  shell seam rows. token provisioning
+  unchanged (ini paste -> dpapi + scrub,
+  token_file, env runtime-only; choice
+  pending, not reinvented) and shell-owned:
+  the token never crosses the seam, rides a
+  snapshot, or logs; la.screenshots ini reads
+  of token/token_file are refused shell-side.
+  surface code-built, no xaml at all
+  (loose-xaml rule by construction, no baml).
+  snapshot handoff: pause, pending queue ids,
+  debounce candidates (duplicate toast
+  suppressed), clipboard sequences, skip
+  counters, last url, search window
+  open/query+caret/selection/scroll, pinned/
+  geometry; durable queue rides queue.json,
+  drain stops watchers and waits for loops so
+  generations never double-write/double-upload
+  (in-flight row stays captured, retries,
+  server sha dedupes to one url). restart
+  restore: ini [screenshots] restore.json
+  (window half only; pause persists in its
+  own ini key, queue on disk), honouring
+  [hub] restore_state; shell ui snapshot
+  never carried screenshots, no legacy seed;
+  restoring never uploads/copies. bundled
+  artifact + last-good fallback, no compiled
+  duplicate; module absent = named dispatch
+  failure on bar/tray/palette hub.screenshots*
+  (declared commands survive), watcher paused
+  by absence -- shots accumulate in the
+  folder, pause ini state stands, backfill
+  reports the pile on return; share upload
+  named-fails, irc caller keeps clipboard/
+  save. screenshots owner screenshots, hub.*
+  ids + screenshots* actions preserved. own
+  channel/version (0.1 epoch, legacy watcher/
+  window paths in the build count),
+  snapshot-free module publishes after the
+  extraction snapshot.
+- **inventory, in sequence after screenshots**:
+  pet + keybinds + irc + approvals + palette +
+  prompt + options + library + cast +
+  screenshots (done), search, themes, toasts. each surface extracts behind the same host
   contract: own artifact, own per-artifact version +
   build counter + history (docs/module-feed.md), own
   generation/last-good/rollback, commands + settings
