@@ -185,16 +185,19 @@ namespace CasuDeck.LaPet
             return density;
         }
 
-        // quad extension per cardinal, blended
-        // by heading weights like the field
+        // quad extension per direction, blended by
+        // the same nearest-pair 8-direction weights
+        // as the gait field (oz dec 20 21:03 cst):
+        // cardinals keep their authored extensions,
+        // diagonals continue the diagonal tail tip
+        // out of the rear corner
         public static double QuadDensity(
             double nx, double ny,
             PetForms.CatPose pose, double phase,
             double amplitude, double heading)
         {
             var a = PetMath.Clamp01(amplitude);
-            var (e, s, w, n) =
-                PetDirectional.Weights(heading);
+            var w = PetDirectional.Weights8(heading);
             var sway = 0.05 * Math.Sin(
                 phase * Math.PI * 2 + 1.2) * a +
                 pose.TailFlick;
@@ -206,15 +209,12 @@ namespace CasuDeck.LaPet
                     Capsule(x, y, -0.60 + sway,
                         -0.52, -0.56 + sway * 1.2,
                         -0.64, 0.022)));
-            var d = 0.0;
-            if (e > 0.001) d += e * East(nx, ny);
-            if (w > 0.001) d += w * East(-nx, ny);
-            if (s > 0.001)
+            double South()
             {
                 var ssway = 0.04 * Math.Sin(
                     phase * Math.PI * 2 + 1.2) * a +
                     pose.TailFlick;
-                d += s * Dens(Math.Min(
+                return Dens(Math.Min(
                     Capsule(nx, ny,
                         0.48 + ssway * 1.3, -0.02,
                         0.60 + ssway * 1.5, -0.20,
@@ -224,14 +224,52 @@ namespace CasuDeck.LaPet
                         0.62 + ssway * 1.6, -0.38,
                         0.018)));
             }
-            if (n > 0.001)
+            double North()
             {
                 var nsway = 0.07 * Math.Sin(
                     phase * Math.PI * 2 + 1.2) * a +
                     pose.TailFlick;
-                d += n * Dens(Capsule(nx, ny,
+                return Dens(Capsule(nx, ny,
                     nsway * 1.2, -0.48,
                     nsway * 1.5, -0.68, 0.020));
+            }
+            // diagonal tip (matches DiagonalDensity:
+            // rear-corner curve) continued up/out
+            double Diagonal(int sx, int sy)
+            {
+                var tipX = -sx * 0.46 + sway;
+                var tipY = sy > 0 ? -0.57 : -0.35;
+                return Dens(Math.Min(
+                    Capsule(nx, ny, tipX, tipY,
+                        tipX - sx * 0.04 + sway * 0.2,
+                        tipY - 0.14, 0.020),
+                    Capsule(nx, ny,
+                        tipX - sx * 0.04 + sway * 0.2,
+                        tipY - 0.14,
+                        tipX - sx * 0.02 + sway * 0.4,
+                        tipY - 0.24, 0.015)));
+            }
+            var d = 0.0;
+            for (var dir = 0; dir < 8; dir++)
+            {
+                if (w[dir] <= 0.001) continue;
+                var ext = dir switch
+                {
+                    PetDirectional.DirE =>
+                        East(nx, ny),
+                    PetDirectional.DirW =>
+                        East(-nx, ny),
+                    PetDirectional.DirS => South(),
+                    PetDirectional.DirN => North(),
+                    PetDirectional.DirSE =>
+                        Diagonal(1, 1),
+                    PetDirectional.DirSW =>
+                        Diagonal(-1, 1),
+                    PetDirectional.DirNW =>
+                        Diagonal(-1, -1),
+                    _ => Diagonal(1, -1),
+                };
+                d += w[dir] * ext;
             }
             if (ny < -0.62)
                 d *= PetMath.Clamp01(

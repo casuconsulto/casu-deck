@@ -1,49 +1,84 @@
 using System;
+using System.Collections.Generic;
 using Laplaya.Core.Pet;
 
 namespace CasuDeck.LaPet
 {
-    // directional locomotion (oz dec 20 13:48 cst:
-    // "the pet should have a walking animation for
-    // each cardinal direction and rotate between
-    // them as it moves as smoothly as possible").
-    // heading is a continuous angle (0 = east,
-    // pi/2 = south toward viewer, pi = west,
-    // -pi/2 = north away); the quad density field
-    // is a weighted blend of four cardinal gait
-    // fields, weights cos^2/sin^2 so diagonals are
-    // even blends and heading changes morph the
-    // silhouette instead of snap-flipping it.
-    // gait phase is untouched by heading -- legs
-    // keep their cycle through a turn.
-    // module-local on purpose: pet-only change
-    // publishes to the module channel, no snapshot.
+    // directional locomotion (oz dec 20 13:48 cst
+    // cardinal gaits; oz dec 20 21:03 cst 8-direction
+    // upgrade: "8 main directions N NE E SE S SW W NW
+    // animations, interpolate/smooth between two
+    // nearest while moving"). heading is a continuous
+    // angle (0 = east, pi/4 = southeast, pi/2 = south
+    // toward viewer, pi = west, -pi/2 = north away).
+    // eight authored gait fields -- the four diagonals
+    // are distinct fields (body axis diagonal, head/
+    // legs/tail placed diagonal-specific), not cardinal
+    // blends. the quad density at any heading is a
+    // smoothstep-weighted blend of only the two nearest
+    // direction fields, so heading changes morph the
+    // silhouette instead of snap-flipping it and the
+    // exact 8 headings show their own field pure.
+    // gait phase is untouched by heading -- legs keep
+    // their cycle through a turn. sitting faces the
+    // heading by the same nearest-pair blend (mirror
+    // weight + eye anchors). module-local on purpose:
+    // pet-only change publishes to the module channel,
+    // no snapshot.
     public static class PetDirectional
     {
-        // turn rate rad/sec (oz dec 20 14:28
-        // cst: facing left while moving right
-        // read odd -- 3.5 rad/s reversal took
-        // ~0.9s at up to 1800 dip/s travel).
-        // base 8 + error-scaled to 14: reversal
-        // ~0.3s, small corrections stay smooth
-        // blend, hysteresis is the speed gate
-        // in the window, not turn lag
+        // direction indices, clockwise from east
+        // (screen y grows south): E SE S SW W NW N NE
+        public const int DirE = 0;
+        public const int DirSE = 1;
+        public const int DirS = 2;
+        public const int DirSW = 3;
+        public const int DirW = 4;
+        public const int DirNW = 5;
+        public const int DirN = 6;
+        public const int DirNE = 7;
+
+        // leg indices: LF RF LH RH. walk offsets match
+        // profile quad (LF 0, RF .5, LH .75, RH .25);
+        // trot diagonal pairs LF+RH, RF+LH.
+        public const int LegLF = 0;
+        public const int LegRF = 1;
+        public const int LegLH = 2;
+        public const int LegRH = 3;
+        private static readonly double[] LegOffset =
+            { 0, 0.5, 0.75, 0.25 };
+
+        // turn rate rad/sec (oz dec 20 14:28 cst:
+        // facing left while moving right read odd --
+        // 3.5 rad/s reversal took ~0.9s at up to 1800
+        // dip/s travel). base 8 + error-scaled to 14:
+        // reversal ~0.3s, small corrections stay smooth
+        // blend, hysteresis is the speed gate in the
+        // window, not turn lag
         public const double TurnRateRadSec = 8;
 
-        public static (double E, double S,
-            double W, double N) Weights(
-            double heading)
+        public static double HeadingFor(int dir) =>
+            dir * Math.PI / 4;
+
+        // nearest-pair weights: only the two directions
+        // bracketing the heading are nonzero, smoothstep
+        // across the 45-degree sector (zero slope at each
+        // authored direction, so the morph eases into it),
+        // sum exactly 1. at an exact direction heading
+        // that field carries weight 1.
+        public static double[] Weights8(double heading)
         {
-            var c = Math.Cos(heading);
-            var s = Math.Sin(heading);
-            var e = Math.Max(0, c); e *= e;
-            var w = Math.Max(0, -c); w *= w;
-            var so = Math.Max(0, s); so *= so;
-            var n = Math.Max(0, -s); n *= n;
-            var sum = e + w + so + n;
-            if (sum <= 0) return (1, 0, 0, 0);
-            return (e / sum, so / sum, w / sum,
-                n / sum);
+            var w = new double[8];
+            var twoPi = Math.PI * 2;
+            var h = heading % twoPi;
+            if (h < 0) h += twoPi;
+            var sector = h / (Math.PI / 4);
+            var i = (int)Math.Floor(sector) % 8;
+            var frac = sector - Math.Floor(sector);
+            var s = frac * frac * (3 - 2 * frac);
+            w[i] = 1 - s;
+            w[(i + 1) % 8] = s;
+            return w;
         }
 
         // shortest-arc turn toward target, rate
@@ -64,42 +99,412 @@ namespace CasuDeck.LaPet
                 -step, step);
         }
 
+        // one authored direction field, pure
+        public static double DirectionDensity(int dir,
+            double nx, double ny,
+            PetForms.CatPose pose, double phase,
+            double amplitude)
+        {
+            switch (((dir % 8) + 8) % 8)
+            {
+                case DirE:
+                    return PetForms.QuadDensity(
+                        nx, ny, pose, phase, amplitude);
+                case DirSE:
+                    return DiagonalDensity(nx, ny,
+                        pose, phase, amplitude, 1, 1);
+                case DirS:
+                    return SouthDensity(nx, ny,
+                        pose, phase, amplitude);
+                case DirSW:
+                    return DiagonalDensity(nx, ny,
+                        pose, phase, amplitude, -1, 1);
+                case DirW:
+                    return PetForms.QuadDensity(
+                        -nx, ny, pose, phase, amplitude);
+                case DirNW:
+                    return DiagonalDensity(nx, ny,
+                        pose, phase, amplitude, -1, -1);
+                case DirN:
+                    return NorthDensity(nx, ny,
+                        pose, phase, amplitude);
+                default: // DirNE
+                    return DiagonalDensity(nx, ny,
+                        pose, phase, amplitude, 1, -1);
+            }
+        }
+
         public static double QuadDensity(
             double nx, double ny,
             PetForms.CatPose pose, double phase,
             double amplitude, double heading)
         {
-            var (e, s, w, n) = Weights(heading);
+            var w = Weights8(heading);
             var d = 0.0;
-            if (e > 0.001)
-                d += e * PetForms.QuadDensity(
-                    nx, ny, pose, phase, amplitude);
-            if (w > 0.001)
-                d += w * PetForms.QuadDensity(
-                    -nx, ny, pose, phase, amplitude);
-            if (s > 0.001)
-                d += s * SouthDensity(nx, ny,
-                    pose, phase, amplitude);
-            if (n > 0.001)
-                d += n * NorthDensity(nx, ny,
-                    pose, phase, amplitude);
+            for (var dir = 0; dir < 8; dir++)
+                if (w[dir] > 0.001)
+                    d += w[dir] * DirectionDensity(
+                        dir, nx, ny, pose, phase,
+                        amplitude);
             return PetMath.Clamp01(d);
         }
 
-        // eye anchors per cardinal, blended the
-        // same way; north = back of head, eyes
-        // converge + fade (visibility weight)
+        // eye anchors per direction, blended by the
+        // same nearest pair; north-ish (NE/NW/N) eyes
+        // converge + fade (visibility weight), south
+        // wide + full, diagonals three-quarter.
+        // order E SE S SW W NW N NE: cx cy sep visible
+        private static readonly double[,] EyeTable =
+        {
+            { 0.44, -0.17, 0.020, 1.0 },   // E
+            { 0.30, -0.18, 0.055, 1.0 },   // SE
+            { 0.00, -0.20, 0.085, 1.0 },   // S
+            { -0.30, -0.18, 0.055, 1.0 },  // SW
+            { -0.44, -0.17, 0.020, 1.0 },  // W
+            { -0.26, -0.26, 0.028, 0.35 }, // NW
+            { 0.00, -0.30, 0.000, 0.0 },   // N
+            { 0.26, -0.26, 0.028, 0.35 },  // NE
+        };
+
         public static (double Cx, double Cy,
             double Sep, double Visible) Eyes(
             double heading)
         {
-            var (e, s, w, n) = Weights(heading);
-            var cx = 0.44 * e - 0.44 * w;
-            var cy = -0.17 * (e + w) -
-                0.20 * s - 0.30 * n;
-            var sep = 0.02 * (e + w) + 0.085 * s;
-            var vis = 1 - n;
+            var w = Weights8(heading);
+            double cx = 0, cy = 0, sep = 0, vis = 0;
+            for (var dir = 0; dir < 8; dir++)
+            {
+                if (w[dir] <= 0) continue;
+                cx += w[dir] * EyeTable[dir, 0];
+                cy += w[dir] * EyeTable[dir, 1];
+                sep += w[dir] * EyeTable[dir, 2];
+                vis += w[dir] * EyeTable[dir, 3];
+            }
             return (cx, cy, sep, vis);
+        }
+
+        // sitting faces the heading: mirror weight
+        // (1 = east-facing sitting field as authored,
+        // 0 = mirrored west, 0.5 = south/north symmetric
+        // blend) + sitting eye anchors, nearest-pair
+        // blended like the gait. north sitting = back
+        // of head, eyes faded out; NE/NW partial.
+        // order E SE S SW W NW N NE:
+        // mirror cx cy sep visible (cy is pre-canvas
+        // offset, same convention as Eyes)
+        private static readonly double[,] SitTable =
+        {
+            { 1.00, 0.28, -0.25, 0.030, 1.0 },
+            { 0.85, 0.20, -0.25, 0.060, 1.0 },
+            { 0.50, 0.00, -0.25, 0.085, 1.0 },
+            { 0.15, -0.20, -0.25, 0.060, 1.0 },
+            { 0.00, -0.28, -0.25, 0.030, 1.0 },
+            { 0.15, -0.17, -0.29, 0.035, 0.35 },
+            { 0.50, 0.00, -0.32, 0.000, 0.0 },
+            { 0.85, 0.17, -0.29, 0.035, 0.35 },
+        };
+
+        public static (double Mirror, double Cx,
+            double Cy, double Sep, double Visible)
+            SittingFace(double heading)
+        {
+            var w = Weights8(heading);
+            double m = 0, cx = 0, cy = 0, sep = 0,
+                vis = 0;
+            for (var dir = 0; dir < 8; dir++)
+            {
+                if (w[dir] <= 0) continue;
+                m += w[dir] * SitTable[dir, 0];
+                cx += w[dir] * SitTable[dir, 1];
+                cy += w[dir] * SitTable[dir, 2];
+                sep += w[dir] * SitTable[dir, 3];
+                vis += w[dir] * SitTable[dir, 4];
+            }
+            return (m, cx, cy, sep, vis);
+        }
+
+        // diagonal gait field (SE/SW toward viewer,
+        // NE/NW away): body axis runs diagonal in a
+        // projected frame -- u = head direction on
+        // screen (x full, y foreshortened 0.38: screen
+        // y is depth), v = perpendicular. hips sit
+        // opposite the travel corner, head at the travel
+        // corner (bigger/lower toward viewer, smaller/
+        // higher away), four legs placed along the axis
+        // with near/far side separation and ground lines
+        // split by side, tail curves out of the rear
+        // corner and up. leg beats match profile walk
+        // (LF 0, RF .5, LH .75, RH .25; near-front = LF,
+        // far-hind = RH so trot pairs stay diagonal).
+        public static double DiagonalDensity(
+            double nx, double ny,
+            PetForms.CatPose pose, double phase,
+            double amplitude, int sx, int sy)
+        {
+            var a = PetMath.Clamp01(amplitude);
+            var toward = sy > 0;
+            var k = toward ? 1.0 : 0.88; // depth scale
+            var ux = sx / Math.Sqrt(1 + 0.38 * 0.38);
+            var uy = sy * 0.38 /
+                Math.Sqrt(1 + 0.38 * 0.38);
+            var vx = -uy;
+            var vy = ux;
+            var cx = 0.0;
+            var cy = toward ? 0.02 : -0.02;
+            var flex = 0.02 * Math.Sin(
+                phase * Math.PI * 2) * a;
+            var bob = 0.016 * Math.Sin(
+                phase * Math.PI * 4 + 0.6) * a;
+            // body barrel along the diagonal axis,
+            // chest toward travel, hips opposite
+            var axisAng = Math.Atan2(uy, ux);
+            var d = EllipseRot(nx, ny + flex,
+                cx - ux * 0.03, cy - uy * 0.03,
+                0.33 * k, 0.16 * k, axisAng);
+            d = Math.Min(d, Ellipse(nx, ny,
+                cx + ux * 0.16, cy + uy * 0.16,
+                0.17 * k, 0.155 * k));
+            d = Math.Min(d, Ellipse(nx, ny,
+                cx - ux * 0.26, cy - uy * 0.26,
+                0.18 * k, 0.165 * k));
+            // head at the travel corner, muzzle
+            // pushed further along the axis
+            var hx = cx + ux * 0.40 + pose.HeadX * sx;
+            var hy = cy + uy * 0.40 -
+                (toward ? 0.22 : 0.13) +
+                pose.HeadY + bob;
+            var headR = toward ? 0.150 : 0.115;
+            d = Math.Min(d, Capsule(nx, ny,
+                cx + ux * 0.18, cy + uy * 0.18 - 0.04,
+                hx, hy + 0.05, 0.085 * k));
+            d = Math.Min(d, Ellipse(nx, ny, hx, hy,
+                headR, headR * 0.90));
+            d = Math.Min(d, Ellipse(nx, ny,
+                hx + ux * 0.11, hy + uy * 0.11 + 0.03,
+                0.070 * k, 0.055 * k));
+            // ears split across the head perp axis:
+            // far ear smaller/higher, near ear bigger
+            d = Math.Min(d, Ear(nx, ny,
+                hx - vx * 0.085 * sx,
+                hy - 0.085 * k - Math.Abs(vy) * 0.02,
+                0.12 * k * pose.EarScale *
+                    pose.EarLScale, 0.050 * k,
+                pose.EarLTilt));
+            d = Math.Min(d, Ear(nx, ny,
+                hx + vx * 0.085 * sx,
+                hy - 0.075 * k,
+                0.105 * k * pose.EarScale *
+                    pose.EarRScale, 0.047 * k,
+                pose.EarRTilt));
+            // tail out of the rear corner, curving up:
+            // SE tail upper-left, NE tail left-mid --
+            // placement is diagonal-specific, never the
+            // cardinal center/side curl
+            var sway = 0.05 * Math.Sin(
+                phase * Math.PI * 2 + 1.2) * a +
+                pose.TailFlick;
+            var tbx = cx - ux * 0.36;
+            var tby = cy - uy * 0.36 - 0.04;
+            var tmx = tbx - sx * 0.16;
+            var tmy = tby - 0.20;
+            var ttx = tmx + sx * 0.03 + sway;
+            var tty = tmy - 0.22;
+            d = Math.Min(d, Capsule(nx, ny, tbx, tby,
+                tmx, tmy, 0.034 * k));
+            d = Math.Min(d, Capsule(nx, ny, tmx, tmy,
+                ttx, tty, 0.027 * k));
+            // four legs along the axis: front pair at
+            // the chest, hind pair at the hips, near
+            // side lower/bigger, far side higher/thinner.
+            // foot swing runs along the travel axis.
+            double Leg(double along, double side,
+                double off, double r)
+            {
+                var hipX = cx + ux * along +
+                    vx * side;
+                var hipY = cy + uy * along +
+                    vy * side + 0.05;
+                var near = vy * side > 0;
+                var groundY = near ? 0.42 : 0.355;
+                var t = (phase + off) % 1;
+                if (t < 0) t += 1;
+                var swing = Math.Sin(t * Math.PI * 2);
+                var lift = Math.Max(0, Math.Sin(
+                    t * Math.PI * 2 + 0.9));
+                var footX = hipX + vx * side * 0.35 +
+                    ux * 0.09 * swing * a;
+                var footY = groundY -
+                    0.08 * lift * a +
+                    uy * 0.03 * swing * a;
+                var kneeX = (hipX + footX) / 2;
+                var kneeY = (hipY + footY) / 2;
+                var leg = Capsule(nx, ny, hipX, hipY,
+                    kneeX, kneeY, r);
+                leg = Math.Min(leg, Capsule(nx, ny,
+                    kneeX, kneeY, footX, footY,
+                    r * 0.85));
+                leg = Math.Min(leg, Ellipse(nx, ny,
+                    footX + ux * 0.02, footY + 0.02,
+                    0.055 * k, 0.032 * k));
+                return leg;
+            }
+            // near side is +v when vy>0 (SE/NW frame)
+            // else -v; assign beats so LF/RH and RF/LH
+            // stay the diagonal pairs in every diagonal
+            var nearSide = vy > 0 ? 0.13 : -0.13;
+            d = Math.Min(d, Leg(0.20, -nearSide, 0.5,
+                0.030 * k));  // RF far-front
+            d = Math.Min(d, Leg(-0.24, -nearSide, 0.25,
+                0.030 * k));  // RH far-hind
+            d = Math.Min(d, Leg(0.20, nearSide, 0,
+                0.038 * k));  // LF near-front
+            d = Math.Min(d, Leg(-0.24, nearSide, 0.75,
+                0.038 * k));  // LH near-hind
+            return Soft(d, ny);
+        }
+
+        // paw contact anchors per direction/leg, field
+        // units, matching the authored fields (profile
+        // feet, south front/hind paws, north hind feet +
+        // front peek, diagonal frame feet). the walking
+        // glyph trail issues from these points.
+        public static (double X, double Y) PawAnchor(
+            int dir, int leg)
+        {
+            switch (((dir % 8) + 8) % 8)
+            {
+                case DirE:
+                    return leg switch
+                    {
+                        LegLF => (0.30, 0.36),
+                        LegRF => (0.22, 0.36),
+                        LegLH => (-0.30, 0.36),
+                        _ => (-0.22, 0.36),
+                    };
+                case DirW:
+                    var e = PawAnchor(DirE, leg);
+                    return (-e.X, e.Y);
+                case DirS:
+                    return leg switch
+                    {
+                        LegLF => (-0.15, 0.40),
+                        LegRF => (0.15, 0.40),
+                        LegLH => (-0.30, 0.42),
+                        _ => (0.30, 0.42),
+                    };
+                case DirN:
+                    return leg switch
+                    {
+                        LegLF => (-0.24, -0.02),
+                        LegRF => (0.24, -0.02),
+                        LegLH => (-0.17, 0.46),
+                        _ => (0.17, 0.46),
+                    };
+                case DirSE:
+                    return DiagonalPaw(1, 1, leg);
+                case DirSW:
+                    return DiagonalPaw(-1, 1, leg);
+                case DirNW:
+                    return DiagonalPaw(-1, -1, leg);
+                default:
+                    return DiagonalPaw(1, -1, leg);
+            }
+        }
+
+        private static (double X, double Y)
+            DiagonalPaw(int sx, int sy, int leg)
+        {
+            var ux = sx / Math.Sqrt(1 + 0.38 * 0.38);
+            var uy = sy * 0.38 /
+                Math.Sqrt(1 + 0.38 * 0.38);
+            var vx = -uy;
+            var vy = ux;
+            var nearSide = vy > 0 ? 0.13 : -0.13;
+            double along, side;
+            switch (leg)
+            {
+                case LegLF:
+                    along = 0.20; side = nearSide; break;
+                case LegRF:
+                    along = 0.20; side = -nearSide; break;
+                case LegLH:
+                    along = -0.24; side = nearSide; break;
+                default:
+                    along = -0.24; side = -nearSide; break;
+            }
+            var hipX = ux * along + vx * side;
+            var near = vy * side > 0;
+            var footX = hipX + vx * side * 0.35;
+            var footY = (near ? 0.42 : 0.355) + 0.02;
+            return (footX, footY);
+        }
+
+        // paw contact point at a heading/phase: anchors
+        // nearest-pair blended, plus foot swing along
+        // the projected travel axis. at a footfall the
+        // lift is zero and the point is on the ground
+        // line of its side.
+        public static (double X, double Y) PawContact(
+            double heading, int leg, double phase,
+            double amplitude)
+        {
+            var w = Weights8(heading);
+            double x = 0, y = 0;
+            for (var dir = 0; dir < 8; dir++)
+            {
+                if (w[dir] <= 0) continue;
+                var p = PawAnchor(dir, leg);
+                x += w[dir] * p.X;
+                y += w[dir] * p.Y;
+            }
+            var a = PetMath.Clamp01(amplitude);
+            var t = (phase + LegOffset[leg]) % 1;
+            if (t < 0) t += 1;
+            var swing = Math.Sin(t * Math.PI * 2);
+            var lift = Math.Max(0, Math.Sin(
+                t * Math.PI * 2 + 0.9));
+            var tx = Math.Cos(heading);
+            var ty = Math.Sin(heading) * 0.45;
+            var tl = Math.Sqrt(tx * tx + ty * ty);
+            if (tl > 0) { tx /= tl; ty /= tl; }
+            x += tx * 0.09 * swing * a;
+            y += ty * 0.03 * swing * a -
+                0.08 * lift * a;
+            return (x, y);
+        }
+
+        // gait phase at which a leg's foot lands:
+        // lift = max(0, sin(2pi(phase+off)+0.9)) returns
+        // to zero descending at 2pi(phase+off)+0.9 = pi
+        public static double FootfallPhase(int leg)
+        {
+            var p = (Math.PI - 0.9) / (Math.PI * 2) -
+                LegOffset[leg];
+            p %= 1;
+            if (p < 0) p += 1;
+            return p;
+        }
+
+        // legs whose footfall phase was crossed moving
+        // prev -> cur (wrap-aware; a jump of a full
+        // cycle or more reports each leg once)
+        public static List<int> Footfalls(
+            double prev, double cur)
+        {
+            var legs = new List<int>();
+            var delta = cur - prev;
+            delta %= 1;
+            if (delta < 0) delta += 1;
+            if (delta <= 0) return legs;
+            for (var leg = 0; leg < 4; leg++)
+            {
+                var at = FootfallPhase(leg) - prev;
+                at %= 1;
+                if (at < 0) at += 1;
+                if (at > 0 && at <= delta)
+                    legs.Add(leg);
+            }
+            return legs;
         }
 
         // south: walking toward viewer. head big
@@ -268,6 +673,7 @@ namespace CasuDeck.LaPet
             return Soft(d, ny);
         }
 
+
         private static double Soft(double d,
             double ny)
         {
@@ -286,6 +692,20 @@ namespace CasuDeck.LaPet
             var dx = (nx - cx) / rx;
             var dy = (ny - cy) / ry;
             return (Math.Sqrt(dx * dx + dy * dy) -
+                1) * Math.Min(rx, ry);
+        }
+
+        private static double EllipseRot(double nx,
+            double ny, double cx, double cy,
+            double rx, double ry, double ang)
+        {
+            var dx = nx - cx;
+            var dy = ny - cy;
+            var c = Math.Cos(ang);
+            var s = Math.Sin(ang);
+            var lx = (dx * c + dy * s) / rx;
+            var ly = (-dx * s + dy * c) / ry;
+            return (Math.Sqrt(lx * lx + ly * ly) -
                 1) * Math.Min(rx, ry);
         }
 
@@ -319,9 +739,46 @@ namespace CasuDeck.LaPet
             return d;
         }
     }
+
+    // walking glyph trail (oz dec 20 21:04 cst:
+    // instead of a jetstream behind the pet while
+    // walking -- "looks pooping glyphs" -- glyphs
+    // issue from step/paw contact points timed to
+    // gait footfalls, a small puff/settle at each
+    // step; the jet act keeps its jetstream). pure
+    // decision + sizing here; the window spawns.
+    public static class PetStepTrail
+    {
+        public enum Mode
+        {
+            None,
+            StepPuffs,
+            Jetstream,
+        }
+
+        // jet acts are the dart-movement acts (comet,
+        // cat-zoomies): they keep the rear jetstream.
+        // ordinary walking locomotion gets paw puffs.
+        public static Mode ModeFor(bool jetAct,
+            bool moving)
+        {
+            if (jetAct) return Mode.Jetstream;
+            return moving ? Mode.StepPuffs : Mode.None;
+        }
+
+        // glyphs per footfall from the emission
+        // setting (100 default -> 3, 0 -> none);
+        // four footfalls per gait cycle
+        public static int PuffsPerStep(
+            double glyphEmission)
+        {
+            if (glyphEmission <= 0) return 0;
+            return Math.Clamp(
+                1 + (int)Math.Round(glyphEmission / 50),
+                1, 6);
+        }
+    }
 }
 
-// channel publish carries directional gaits
-// fixture centroid
-// centroid threshold
-// head width fixture
+// channel publish carries 8-direction gaits +
+// paw-contact step trail

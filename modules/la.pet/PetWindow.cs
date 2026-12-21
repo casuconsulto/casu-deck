@@ -155,6 +155,9 @@ namespace CasuDeck.LaPet
         private readonly List<EmissionParticle>
             _sparkles = new();
         private double _emissionAcc;
+        // gait phase at last trail step: footfall
+        // crossing detection for paw puffs
+        private double _trailPrevPhase;
         private List<PhysicsRect> _panes = new();
         private DateTime _panesAt = DateTime.MinValue;
         // explode state: elapsed accumulates in Frame
@@ -2399,14 +2402,20 @@ namespace CasuDeck.LaPet
             finally { _batteryFetching = false; }
         }
 
-        // ---- jet trail (slice 2) ----
+        // ---- glyph trail ----
 
-        // fast movement sheds glyphs opposite travel,
-        // gravity + bounce (web emissionFrame). density
-        // + speed-threshold settings live-wired; caps:
-        // particle_cap particles, 80/s rate, adaptive
-        // shedding in core EmissionRate. reduced
-        // motion = off. glyph = current palette glyphs.
+        // walking: glyphs puff from paw contact points
+        // timed to gait footfalls, small settle under
+        // gravity (oz dec 20 21:04 cst -- rear jetstream
+        // while walking "looks pooping glyphs"). jet
+        // acts (dart movement: comet, cat-zoomies) keep
+        // the slice-2 jetstream: fast movement sheds
+        // glyphs opposite travel, gravity + bounce (web
+        // emissionFrame). density + speed-threshold
+        // settings live-wired; caps: particle_cap
+        // particles, 80/s jet rate, adaptive shedding in
+        // core EmissionRate. reduced motion = off.
+        // glyph = current palette glyphs.
         private void StepTrail(double dtSec, double dtMs)
         {
             var wa = WorkArea();
@@ -2418,14 +2427,98 @@ namespace CasuDeck.LaPet
             {
                 var speed = Math.Sqrt(_vx * _vx +
                     _vy * _vy); // dip/frame at 60fps
-                var rate = PetMotion.EmissionRate(speed,
-                    _settings.GlyphEmission, dtMs,
-                    _settings.GlyphEmissionThreshold);
-                _emissionAcc += rate * dtSec;
                 var ramp = PetTheme.Ramp(_settings, _settings.ThemeId)
                     .Replace(" ", "");
                 if (ramp.Length == 0) ramp = "*#@";
                 var panes = SamplePanes();
+                var jetAct = _stack.Acts.Any(a =>
+                    a.Behavior.Movement ==
+                        PetMovement.Dart);
+                var mode = PetStepTrail.ModeFor(jetAct,
+                    _loco.Moving && _standBlend > 0.5);
+                if (mode == PetStepTrail.Mode.StepPuffs &&
+                    _loco.SpeedDipSec > Math.Max(30,
+                        _settings.GlyphEmissionThreshold *
+                            15))
+                {
+                    // one puff per footfall crossed since
+                    // last frame, issued at that paw's
+                    // contact point for the heading
+                    var puffs = PetStepTrail
+                        .PuffsPerStep(
+                            _settings.GlyphEmission);
+                    foreach (var leg in PetDirectional
+                        .Footfalls(_trailPrevPhase,
+                            _gaitPhase))
+                    {
+                        var contact = PetDirectional
+                            .PawContact(_heading, leg,
+                                PetDirectional
+                                    .FootfallPhase(leg),
+                                _gaitAmplitude);
+                        // field units -> dip: window
+                        // spans FieldSpan field units
+                        var px = _cx + contact.X /
+                            PetForms.FieldSpan * Width;
+                        var py = _cy + contact.Y /
+                            PetForms.FieldSpan * Width;
+                        for (var i = 0; i < puffs &&
+                             _trail.Count <
+                                 _settings.ParticleCap;
+                             i++)
+                        {
+                            var ch = ramp[_rng.Next(
+                                ramp.Length)].ToString();
+                            _trail.Add(
+                                new EmissionParticle
+                            {
+                                Ch = ch,
+                                Block = ch.Length == 1 &&
+                                    PetPalettes
+                                        .BlockDensity(
+                                            ch[0]) != null,
+                                X = px + (_rng
+                                    .NextDouble() - 0.5) *
+                                    Width * 0.03,
+                                Y = py + (_rng
+                                    .NextDouble() - 0.5) *
+                                    Width * 0.02,
+                                PassId = PetEmission
+                                    .PassPaneAt(panes,
+                                        px, py),
+                                // small puff/settle:
+                                // slight backward drift
+                                // + lateral spread, up a
+                                // touch, gravity settles
+                                Vx = -Math.Cos(_heading) *
+                                        Math.Min(60,
+                                            _loco
+                                                .SpeedDipSec *
+                                                0.12) +
+                                    (_rng.NextDouble() -
+                                        0.5) * 55,
+                                Vy = -25 -
+                                    _rng.NextDouble() * 45,
+                                Hue = _rng.NextDouble() *
+                                    360,
+                                FontPx = 9 +
+                                    _rng.NextDouble() * 8,
+                                Spin = (_rng.NextDouble() -
+                                    0.5) * 3,
+                                Life = 0.45 +
+                                    _rng.NextDouble() *
+                                    0.35,
+                            });
+                        }
+                    }
+                }
+                var rate = mode ==
+                        PetStepTrail.Mode.Jetstream
+                    ? PetMotion.EmissionRate(speed,
+                        _settings.GlyphEmission, dtMs,
+                        _settings.GlyphEmissionThreshold)
+                    : 0;
+                _emissionAcc += rate * dtSec;
                 while (_emissionAcc >= 1 &&
                        _trail.Count <
                            _settings.ParticleCap)
@@ -2477,6 +2570,7 @@ namespace CasuDeck.LaPet
                 }
                 if (_emissionAcc > 2) _emissionAcc = 2;
             }
+            _trailPrevPhase = _gaitPhase;
             if (_trail.Count == 0 && _sparkles.Count == 0)
             {
                 if (_explode == null)

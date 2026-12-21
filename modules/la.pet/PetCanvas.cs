@@ -578,25 +578,43 @@ namespace CasuDeck.LaPet
             // eyes ride the avatar head (centre
             // -0.235): cloud -0.04 -> cat -0.25
             var stand = Pet.StandBlend;
-            // directional eyes (oz dec 20 13:48):
-            // anchors blend by heading like the
-            // field; north = back of head, eye
-            // holes fade out instead of floating
+            // directional eyes (oz dec 20 13:48;
+            // 8-direction oz dec 20 21:03): anchors
+            // per direction, nearest-pair blended like
+            // the field, sitting and standing alike;
+            // north-ish = back of head, eye holes fade
+            // (hash-gated below) instead of floating
             var dirEyes = PetDirectional.Eyes(
                 Pet.Heading);
+            var sitFace = PetDirectional.SittingFace(
+                Pet.Heading);
+            // asymmetric paw pose (bat/contact acts)
+            // takes the nearest mirror whole -- blending
+            // would ghost the paw to both sides
+            var pawAsym = Math.Abs(catPose.PawLDx) +
+                Math.Abs(catPose.PawLDy) +
+                Math.Abs(catPose.PawRDx) +
+                Math.Abs(catPose.PawRDy) > 0.02;
+            var sitMirror = pawAsym
+                ? (sitFace.Mirror >= 0.5 ? 1 : 0)
+                : sitFace.Mirror;
             var eyeCx = formBlend * (
-                (catPose.HeadX * Pet.Facing + 0.005) *
+                (sitFace.Cx + catPose.HeadX *
+                    (sitMirror * 2 - 1) + 0.005) *
                     (1 - stand) +
                 dirEyes.Cx * stand);
             var eyeCy = formBlend * (
-                (-0.21 + catPose.HeadY) *
-                    (1 - stand) +
+                (sitFace.Cy + 0.04 +
+                    catPose.HeadY) * (1 - stand) +
                 (dirEyes.Cy + 0.04 +
                     catPose.HeadY) * stand);
-            var eyeSep = 0.085 * (1 - stand) +
+            var eyeSep = sitFace.Sep * (1 - stand) +
                 dirEyes.Sep * stand;
-            var eyesVisible = stand < 0.5 ||
-                dirEyes.Visible > 0.35;
+            // cloud form keeps its eye holes; only
+            // the cat form fades them north-ish
+            var eyeVisible = Math.Max(1 - formBlend,
+                sitFace.Visible * (1 - stand) +
+                dirEyes.Visible * stand);
             var eyeL = (-eyeSep +
                 gazeX * 0.03 + eyeCx,
                 -0.04 + gazeY * 0.03 + eyeCy);
@@ -653,10 +671,21 @@ namespace CasuDeck.LaPet
                     var baseField = cloud;
                     if (formBlend > 0)
                     {
-                        var sitting =
-                            PetForms.CatDensity(
-                                nx * Pet.Facing, ny,
-                                catPose);
+                        // sitting faces heading (oz dec
+                        // 20 21:03): nearest-pair mirror
+                        // blend, south/north symmetric
+                        var sitting = sitMirror > 0.98
+                            ? PetForms.CatDensity(
+                                nx, ny, catPose)
+                            : sitMirror < 0.02
+                            ? PetForms.CatDensity(
+                                -nx, ny, catPose)
+                            : sitMirror *
+                                PetForms.CatDensity(
+                                    nx, ny, catPose) +
+                              (1 - sitMirror) *
+                                PetForms.CatDensity(
+                                    -nx, ny, catPose);
                         // quadruped while travelling
                         // (oz dec 19 20:19): stand
                         // blend sitting<->walking
@@ -672,10 +701,20 @@ namespace CasuDeck.LaPet
                         // (oz dec 20 14:43): module
                         // density continues core tip
                         // sitting + quad cardinals
+                        var sitTail = sitMirror > 0.98
+                            ? PetTail.SittingDensity(
+                                nx, ny, catPose)
+                            : sitMirror < 0.02
+                            ? PetTail.SittingDensity(
+                                -nx, ny, catPose)
+                            : sitMirror *
+                                PetTail.SittingDensity(
+                                    nx, ny, catPose) +
+                              (1 - sitMirror) *
+                                PetTail.SittingDensity(
+                                    -nx, ny, catPose);
                         var tailExt = Math.Max(
-                            PetTail.SittingDensity(
-                                nx * Pet.Facing, ny,
-                                catPose) *
+                            sitTail *
                                 (1 - Pet.StandBlend),
                             PetTail.QuadDensity(
                                 nx, ny, catPose,
@@ -733,9 +772,11 @@ namespace CasuDeck.LaPet
                                 _audioChurn) : 0);
                     if (!vizSolid &&
                         hash > density * 1.15) continue;
-                    // eye holes (hidden heading
-                    // north: back of head)
-                    if (!blink && eyesVisible &&
+                    // eye holes; north-ish headings
+                    // fade them out cell by cell
+                    // (hash < visibility) instead of
+                    // popping at a threshold
+                    if (!blink && hash < eyeVisible &&
                         (Near(nx, ny, eyeL) ||
                          Near(nx, ny, eyeR)))
                         continue;

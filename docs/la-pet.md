@@ -432,8 +432,10 @@ foreground process -> scope + modifiers.
   palette drawn as alpha rects (web perf lesson:
   block glyph text is the slow path). frame work is
   bounded ~400 glyph draws worst case.
-- jet trail (slice 2 built): cap `[pet]
-  particle_cap` 90, rate cap 80/s, adaptive shedding
+- glyph trail (slice 2 jet trail; oz dec 20
+  21:04 walking = paw-contact puffs at footfalls,
+  jet acts keep jetstream): cap `[pet]
+  particle_cap` 90, jet rate cap 80/s, adaptive shedding
   on frame time (>25ms half, >40ms quarter) in core
   `EmissionRate`; one batched OnRender in the shared
   particle window, no per-particle layout, blocks
@@ -483,7 +485,7 @@ web feature -> desktop equivalent -> slice.
 | scroll-follow + scroll intensity | no page scroll on desktop; candidate: wheel-over-pet / foreground scroll detection. settings keys kept for parity, act disabled until designed | 3 |
 | explode actual frame glyphs, radial scatter, reassemble elsewhere, no fade | core plan/step ported slice 2 (slice 1 spec wrongly claimed already ported; only EmissionRate was) + fullscreen click-through particle window, frame snapshot from petcanvas, body hidden whole act, final reassembled frame then same-tick restore | 2 built |
 | explode-idle spontaneous | idle pool (weight 0.25, cooldown 0) + wander pool force-included, teleport excluded there (web) | 2 built |
-| jet-stream trail: gravity, bounce viewport/panes, density + speed threshold | shared particle window, density 100 / threshold 3 defaults (desktop retune from web 5, inference: ordinary chase/wander must visibly shed), cap `[pet] particle_cap` 90, 80/s, shedding >25ms half >40ms quarter | 2 built |
+| jet-stream trail: gravity, bounce viewport/panes, density + speed threshold | shared particle window, density 100 / threshold 3 defaults (desktop retune from web 5, inference: ordinary chase/wander must visibly shed), cap `[pet] particle_cap` 90, 80/s, shedding >25ms half >40ms quarter; oz dec 20 21:04 walking trail = paw-contact puffs at footfalls, jetstream only for jet (dart) acts | 2 built, trail reworked dec 20 |
 | glyph physics off/bounce/full, page-element rects, wobble | desktop panes = visible top-level window rects via EnumWindows (rects+hwnd only, titles never read), innermost-wins, pass-through pane under pet; full = bounce + impact sparkle (cannot wobble other apps) | 2 built |
 | glyph palettes: theme/ascii/blocks/braille/binary/hex/katakana/runes/symbols/custom + 16 gigglebitch exact | all 26 options, exact ramps, custom sanitize | 1 |
 | theme palette = per-theme ramp (24 themes) | theme resolves to full-ascii until deck themes land (themes spec); named gap | 3 |
@@ -1120,17 +1122,20 @@ converge on.
   arch pose fields per act today; a named
   mood-state layer is next slice.
 
-## directional locomotion (oz dec 20 13:48)
+## directional locomotion (oz dec 20 13:48;
+## 8-direction oz dec 20 21:03)
 
-- walking animation per cardinal direction,
-  rotating between them as smoothly as
-  possible: heading is a continuous angle
-  tracking velocity (turn-rate limited
-  shortest arc, 8+error-scaled rad/s after
-  oz dec 20 14:28 facing-lag fix), quad
-  density = cos^2/sin^2 weighted blend of
-  four cardinal gait fields, diagonals even
-  blends, no snap flips. gait phase is
+- walking animation for the 8 main directions
+  N NE E SE S SW W NW, interpolating smoothly
+  between the two nearest while moving: heading
+  is a continuous angle tracking velocity
+  (turn-rate limited shortest arc, 8+error-scaled
+  rad/s after oz dec 20 14:28 facing-lag fix),
+  quad density = smoothstep-weighted blend of
+  only the two nearest authored direction fields
+  (weights sum 1, exact direction = that field
+  pure, zero slope at each direction so the morph
+  eases into it), no snap flips. gait phase is
   distance-driven and untouched by heading:
   legs keep their cycle through a turn.
 - east/west: profile quad (mirrored). south
@@ -1143,12 +1148,39 @@ converge on.
   hind legs step, front paws peek past
   shoulders. leg beat offsets match profile
   walk so blends agree.
-- eye anchors blend by heading the same way;
-  north = back of head, eye holes fade out.
-  idle keeps last heading; sitting faces it
-  (facing mirror + gaze). module-local math
-  (`PetDirectional`) so pet-only publishes
+- diagonals are distinct authored fields, not
+  cardinal blends: body axis runs diagonal in a
+  projected frame (x full, y foreshortened --
+  screen y is depth), head at the travel corner
+  (bigger/lower toward viewer SE/SW, smaller/
+  higher away NE/NW), four legs placed along
+  the axis with near/far side separation and
+  split ground lines, tail curves out of the
+  rear corner and up. trot diagonal pairs stay
+  diagonal in every direction. fixtures pin
+  diagonal-vs-cardinal-blend field difference,
+  centroid/head/tail/leg placement per diagonal.
+- eye anchors per direction, nearest-pair
+  blended the same way; north-ish (NE/NW/N) =
+  back of head, eye holes converge and fade
+  out cell by cell. idle keeps last heading;
+  sitting faces it by the same blend (mirror
+  weight east 1 -> south/north symmetric 0.5 ->
+  west 0, sitting eye anchors + north fade;
+  asymmetric paw acts take the nearest mirror
+  whole so the paw never ghosts). module-local
+  math (`PetDirectional`) so pet-only publishes
   stay on the module channel, no snapshot.
+- walking glyph trail (oz dec 20 21:04): glyphs
+  issue from step/paw contact points timed to
+  gait footfalls (four per cycle, leg beats
+  above), a small puff/settle at each step --
+  no rear jetstream while walking ("looks
+  pooping glyphs"). jet acts (dart movement:
+  comet, cat-zoomies) keep the jetstream.
+  emission setting scales puffs per step
+  (100 -> 3, 0 -> none); paw anchors per
+  direction/leg match the authored fields.
 - velocity caps per mode (oz dec 20 14:28,
   defaults inference, module-local
   `PetLocomotion`): ordinary 430 dip/s,

@@ -7,8 +7,11 @@ using Xunit;
 namespace Laplaya.Wpf.Tests
 {
     // directional locomotion (oz dec 20 13:48
-    // cst): cardinal gaits, heading blend
-    // continuity, gait phase preserved
+    // cst cardinal gaits; oz dec 20 21:03 cst
+    // 8-direction upgrade + 21:04 paw-contact
+    // step trail): authored diagonal fields,
+    // nearest-pair heading blend continuity, gait
+    // phase preserved, footfall-timed puffs
     public class PetDirectionalTests
     {
         private static double Mass(
@@ -47,22 +50,247 @@ namespace Laplaya.Wpf.Tests
         }
 
         [Fact]
-        public void WeightsCardinalAndDiagonal()
+        public void WeightsEightDirections()
         {
-            var e = PetDirectional.Weights(0);
-            Assert.True(e.E > 0.99);
-            var s = PetDirectional.Weights(
-                Math.PI / 2);
-            Assert.True(s.S > 0.99);
-            var n = PetDirectional.Weights(
-                -Math.PI / 2);
-            Assert.True(n.N > 0.99);
-            var diag = PetDirectional.Weights(
+            // exact direction headings: that field
+            // pure, weight 1, others 0
+            for (var dir = 0; dir < 8; dir++)
+            {
+                var w = PetDirectional.Weights8(
+                    PetDirectional.HeadingFor(dir));
+                Assert.True(w[dir] > 0.999,
+                    $"dir {dir} weight {w[dir]}");
+                Assert.Equal(1, w.Sum(), 6);
+            }
+            // diagonal heading is its own direction,
+            // not an E/S even blend
+            var se = PetDirectional.Weights8(
                 Math.PI / 4);
-            Assert.InRange(diag.E, 0.49, 0.51);
-            Assert.InRange(diag.S, 0.49, 0.51);
-            Assert.Equal(1, diag.E + diag.S +
-                diag.W + diag.N, 6);
+            Assert.True(se[PetDirectional.DirSE] >
+                0.999);
+            Assert.True(se[PetDirectional.DirE] <
+                0.001);
+            Assert.True(se[PetDirectional.DirS] <
+                0.001);
+            // between directions: only the two
+            // nearest (adjacent) fields nonzero,
+            // weights sum to 1, mid-sector even
+            for (var h = -Math.PI; h < Math.PI;
+                h += 0.17)
+            {
+                var w = PetDirectional.Weights8(h);
+                Assert.Equal(1, w.Sum(), 6);
+                var nz = Enumerable.Range(0, 8)
+                    .Where(d => w[d] > 0.001)
+                    .ToList();
+                Assert.True(nz.Count <= 2,
+                    $"h {h} nonzero {nz.Count}");
+                if (nz.Count == 2)
+                    Assert.True(
+                        (nz[0] + 1) % 8 == nz[1] ||
+                        (nz[1] + 1) % 8 == nz[0],
+                        $"h {h} pair {nz[0]},{nz[1]}");
+            }
+            var mid = PetDirectional.Weights8(
+                Math.PI / 8);
+            Assert.InRange(
+                mid[PetDirectional.DirE], 0.49, 0.51);
+            Assert.InRange(
+                mid[PetDirectional.DirSE], 0.49, 0.51);
+        }
+
+        [Fact]
+        public void DiagonalFixturesDistinct()
+        {
+            var pose = new PetForms.CatPose();
+            double F(double h, double nx,
+                double ny) =>
+                PetDirectional.QuadDensity(nx, ny,
+                    pose, 0.1, 1, h);
+            // diagonals are authored fields, not
+            // cardinal blends: mean field difference
+            // from the 50/50 cardinal blend is large
+            foreach (var (diag, a, b) in new[]
+            {
+                (Math.PI / 4, 0.0, Math.PI / 2),
+                (3 * Math.PI / 4, Math.PI,
+                    Math.PI / 2),
+                (-Math.PI / 4, 0.0, -Math.PI / 2),
+                (-3 * Math.PI / 4, Math.PI,
+                    -Math.PI / 2),
+            })
+            {
+                var sum = 0.0;
+                for (var i = 0; i <= 40; i++)
+                for (var j = 0; j <= 40; j++)
+                {
+                    var nx = -0.8 + i / 40.0 * 1.6;
+                    var ny = -0.8 + j / 40.0 * 1.6;
+                    sum += Math.Abs(F(diag, nx, ny) -
+                        0.5 * F(a, nx, ny) -
+                        0.5 * F(b, nx, ny));
+                }
+                var mean = sum / (41 * 41);
+                Assert.True(mean > 0.05,
+                    $"diag {diag} vs blend {mean}");
+            }
+            // centroid: SE sits between E and S in y
+            // (body axis diagonal, toward viewer);
+            // NE/NW centroid x flips with travel side
+            (double X, double Y) Centroid(double h)
+            {
+                var m = Mass((x, y) => F(h, x, y),
+                    (x, y) => true);
+                return (Mass(
+                        (x, y) => x * F(h, x, y),
+                        (x, y) => true) / m,
+                    Mass((x, y) => y * F(h, x, y),
+                        (x, y) => true) / m);
+            }
+            Assert.True(Centroid(Math.PI / 4).Y >
+                Centroid(0).Y);
+            Assert.True(Centroid(Math.PI / 4).Y <
+                Centroid(Math.PI / 2).Y);
+            Assert.True(Centroid(-Math.PI / 4).X >
+                0.005);
+            Assert.True(Centroid(-3 * Math.PI / 4).X <
+                -0.005);
+            // head placement: NE head mass upper-
+            // right, NW mirrored; SE head right
+            var neHead = Mass(
+                (x, y) => F(-Math.PI / 4, x, y),
+                (x, y) => x > 0.25 && y < -0.02);
+            var nwHead = Mass(
+                (x, y) => F(-3 * Math.PI / 4, x, y),
+                (x, y) => x > 0.25 && y < -0.02);
+            Assert.True(neHead > nwHead + 40,
+                $"ne head {neHead} nw {nwHead}");
+            // tail placement: SE tail upper-left
+            // corner, SW upper-right, neither center
+            var seTail = Mass(
+                (x, y) => F(Math.PI / 4, x, y),
+                (x, y) => x < -0.35 && y < -0.25);
+            var swTail = Mass(
+                (x, y) => F(3 * Math.PI / 4, x, y),
+                (x, y) => x < -0.35 && y < -0.25);
+            Assert.True(seTail > swTail + 20,
+                $"se tail {seTail} sw {swTail}");
+            // legs: diagonal low mass on both sides
+            // (four legs along the axis, not the
+            // south front pair or profile row)
+            foreach (var h in new[]
+                { Math.PI / 4, 3 * Math.PI / 4,
+                  -Math.PI / 4, -3 * Math.PI / 4 })
+            {
+                var lowL = Mass((x, y) => F(h, x, y),
+                    (x, y) => y > 0.30 && x < -0.1);
+                var lowR = Mass((x, y) => F(h, x, y),
+                    (x, y) => y > 0.30 && x > 0.1);
+                Assert.True(lowL > 20 && lowR > 20,
+                    $"h {h} legs {lowL}/{lowR}");
+            }
+            // eyes per direction: SE three-quarter,
+            // NE/NW faded, N hidden, S wide
+            var seEyes = PetDirectional.Eyes(
+                Math.PI / 4);
+            Assert.InRange(seEyes.Cx, 0.25, 0.35);
+            Assert.InRange(seEyes.Sep, 0.04, 0.07);
+            Assert.True(seEyes.Visible > 0.99);
+            var neEyes = PetDirectional.Eyes(
+                -Math.PI / 4);
+            Assert.InRange(neEyes.Visible, 0.2, 0.5);
+            Assert.True(PetDirectional
+                .Eyes(-Math.PI / 2).Visible < 0.01);
+            // sitting faces heading nearest/blend
+            Assert.True(PetDirectional
+                .SittingFace(0).Mirror > 0.99);
+            Assert.True(PetDirectional
+                .SittingFace(Math.PI).Mirror < 0.01);
+            Assert.InRange(PetDirectional
+                .SittingFace(Math.PI / 2).Mirror,
+                0.49, 0.51);
+            Assert.InRange(PetDirectional
+                .SittingFace(Math.PI / 4).Mirror,
+                0.8, 0.9);
+            Assert.True(PetDirectional
+                .SittingFace(-Math.PI / 2).Visible <
+                0.01);
+            Assert.InRange(PetDirectional
+                .SittingFace(-Math.PI / 4).Visible,
+                0.2, 0.5);
+        }
+
+        [Fact]
+        public void StepTrailPawContacts()
+        {
+            // mode: jet act keeps jetstream, walking
+            // gets paw puffs, idle nothing
+            Assert.Equal(PetStepTrail.Mode.Jetstream,
+                PetStepTrail.ModeFor(true, true));
+            Assert.Equal(PetStepTrail.Mode.Jetstream,
+                PetStepTrail.ModeFor(true, false));
+            Assert.Equal(PetStepTrail.Mode.StepPuffs,
+                PetStepTrail.ModeFor(false, true));
+            Assert.Equal(PetStepTrail.Mode.None,
+                PetStepTrail.ModeFor(false, false));
+            Assert.Equal(3,
+                PetStepTrail.PuffsPerStep(100));
+            Assert.Equal(0,
+                PetStepTrail.PuffsPerStep(0));
+            // footfall timing: LF lands at phase
+            // ~0.357, one leg per quarter cycle,
+            // four per cycle, wrap-aware, none
+            // between footfalls
+            Assert.InRange(
+                PetDirectional.FootfallPhase(
+                    PetDirectional.LegLF), 0.34, 0.37);
+            var one = PetDirectional.Footfalls(
+                0.30, 0.40);
+            Assert.Equal(new[]
+                { PetDirectional.LegLF }, one);
+            Assert.Empty(PetDirectional.Footfalls(
+                0.40, 0.55));
+            var cycle = PetDirectional.Footfalls(
+                0.0, 0.999);
+            Assert.Equal(4, cycle.Count);
+            var wrap = PetDirectional.Footfalls(
+                0.95, 0.15);
+            Assert.Contains(
+                PetDirectional.LegRH, wrap);
+            // emission positions are the paw contacts:
+            // near that leg's anchor for the heading,
+            // never the rear-center jetstream origin
+            foreach (var h in new[]
+                { 0.0, Math.PI / 4, Math.PI / 2,
+                  3 * Math.PI / 4, Math.PI,
+                  -Math.PI / 4, -Math.PI / 2 })
+            {
+                var dir = (int)Math.Round(
+                    h / (Math.PI / 4));
+                var rearX = -0.30 * Math.Cos(h);
+                var rearY = -0.30 * Math.Sin(h);
+                for (var leg = 0; leg < 4; leg++)
+                {
+                    var c = PetDirectional.PawContact(
+                        h, leg,
+                        PetDirectional.FootfallPhase(
+                            leg), 1);
+                    var anchor = PetDirectional
+                        .PawAnchor(dir, leg);
+                    var dAnchor = Math.Sqrt(
+                        Math.Pow(c.X - anchor.X, 2) +
+                        Math.Pow(c.Y - anchor.Y, 2));
+                    Assert.True(dAnchor < 0.12,
+                        $"h {h} leg {leg} anchor " +
+                        $"dist {dAnchor}");
+                    var dRear = Math.Sqrt(
+                        Math.Pow(c.X - rearX, 2) +
+                        Math.Pow(c.Y - rearY, 2));
+                    Assert.True(dRear > 0.14,
+                        $"h {h} leg {leg} rear " +
+                        $"dist {dRear}");
+                }
+            }
         }
 
         [Fact]
@@ -133,7 +361,8 @@ namespace Laplaya.Wpf.Tests
         public void HeadingBlendContinuous()
         {
             // small heading step -> small field
-            // change everywhere (no snap flip)
+            // change everywhere, incl. across the
+            // authored diagonals (no snap flip)
             for (var h = -Math.PI; h < Math.PI;
                 h += 0.3)
                 Assert.True(
@@ -167,6 +396,16 @@ namespace Laplaya.Wpf.Tests
                 .QuadDensity(-0.13, 0.45, pose,
                     0.6, 1, Math.PI / 2);
             Assert.NotEqual(same, shifted);
+            // diagonal legs keep phase through a
+            // heading change: same phase at SE vs
+            // phase-shifted SE differ at a paw point
+            var diagSame = PetDirectional.QuadDensity(
+                0.13, 0.44, pose, 0.1, 1,
+                Math.PI / 4);
+            var diagShifted = PetDirectional
+                .QuadDensity(0.13, 0.44, pose, 0.6, 1,
+                    Math.PI / 4);
+            Assert.NotEqual(diagSame, diagShifted);
         }
         [Fact]
         public void HeadingErrorBoundedInTravel()
@@ -314,9 +553,19 @@ namespace Laplaya.Wpf.Tests
             Assert.True(north > 0.5,
                 $"north tail ext {north}");
             // extents: no tail density at walls
+            // diagonal tail extension mass beyond
+            // the rear-corner tip, inside the field
+            var seExt = Mass((x, y) =>
+                PetTail.QuadDensity(x, y, pose,
+                    0.1, 1, Math.PI / 4),
+                (x, y) => x < -0.35 && y < -0.55);
+            Assert.True(seExt > 0.5,
+                $"se tail ext {seExt}");
             foreach (var h in new[]
-                { 0.0, Math.PI / 2, Math.PI,
-                  -Math.PI / 2 })
+                { 0.0, Math.PI / 4, Math.PI / 2,
+                  3 * Math.PI / 4, Math.PI,
+                  -3 * Math.PI / 4, -Math.PI / 2,
+                  -Math.PI / 4 })
             {
                 var wall = Mass((x, y) =>
                     PetTail.QuadDensity(x, y,
