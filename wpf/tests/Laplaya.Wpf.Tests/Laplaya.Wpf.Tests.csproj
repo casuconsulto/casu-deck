@@ -30,6 +30,7 @@
     <ProjectReference Include="..\..\..\modules\la.keybinds\CasuDeck.LaKeybinds.csproj" />
     <ProjectReference Include="..\..\..\modules\la.irc\CasuDeck.LaIrc.csproj" />
     <ProjectReference Include="..\..\..\modules\la.approvals\CasuDeck.LaApprovals.csproj" />
+    <ProjectReference Include="..\..\..\modules\la.palette\CasuDeck.LaPalette.csproj" />
     <ProjectReference Include="..\..\CasuDeck.Contracts\CasuDeck.Contracts.csproj" />
   </ItemGroup>
 </Project>

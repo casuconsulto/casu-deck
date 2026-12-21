@@ -259,7 +259,11 @@ namespace Laplaya.Core.Tests
                 c => c.Id == "hub.prompt");
             Assert.Equal("prompt the deck", prompt.Title);
             // code commands untouched by the swap
+            // (hub.palette is la.palette declared
+            // data now, not a code command)
             Assert.Contains(registry.Commands,
+                c => c.Id == "hub.options");
+            Assert.DoesNotContain(registry.Commands,
                 c => c.Id == "hub.palette");
             Assert.Contains(registry.Commands,
                 c => c.Module == "player");

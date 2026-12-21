@@ -33,9 +33,21 @@ namespace LaplayaWpf
             var commands = Registry.Commands;
             foreach (var id in _services.Config.BarButtonIds)
             {
+                // declared module commands keep
+                // their bar button across a module
+                // failure (hub.palette/hub.irc/
+                // hub.approvals): click dispatch
+                // names the dead module instead of
+                // the button vanishing
                 var cmd = commands.FirstOrDefault(c =>
                     string.Equals(c.Id, id,
-                        StringComparison.OrdinalIgnoreCase));
+                        StringComparison.OrdinalIgnoreCase))
+                    ?? CommandRegistry
+                        .DeclaredModuleCommands
+                        .FirstOrDefault(c =>
+                            string.Equals(c.Id, id,
+                                StringComparison
+                                    .OrdinalIgnoreCase));
                 if (cmd == null)
                 {
                     _services.Log.Write("warning: [bar] buttons: '" +

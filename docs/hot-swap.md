@@ -498,8 +498,55 @@ machine.
   version (0.1 epoch, legacy queue/card paths in
   the build count), snapshot-free module
   publishes after the extraction snapshot.
-- **inventory, in sequence after approvals**: pet +
-  keybinds + irc + approvals (done), palette, prompt,
+- **la.palette extracted** (oz dec 20 17:55 cst
+  "continue extractions", sequence after
+  approvals): `modules/la.palette`, windowed,
+  contract v6 (shell lends the one composed
+  command registry snapshot/dispatch -- module
+  command aggregation incl. theme commands +
+  pet.preview, core fuzzy tiers title/id/
+  keywords/owner/description + keybind chord
+  tiers shared, no duplicate registry -- bind
+  table/rebind persistence + la.keybinds
+  capture suspend/resume, window registration
+  topmost/ceremony/fullscreen tracking + pin
+  chrome, settings/ini/log; v6 module on v5
+  shell refused by name at the manifest gate,
+  last-good/bundled holds the palette until
+  the shell updates; MinSupported stays 1).
+  module owns the palette window/search
+  surface (group-by-owner default on, ini
+  [ui] palette_group_by_owner toggle,
+  description wrap), keybind rows (right
+  arrow expands, capture/rebind, duplicates
+  block, overlaps warn), pet preview
+  sub-mode, pinned presentation (default
+  pinned, ini [windows] topmost.palette;
+  pin-button toggle moves registry intent so
+  the reassert poll cannot undo an unpin).
+  markup loose xaml embedded resource parsed
+  by XamlReader, never compiled baml.
+  snapshot handoff: open/query/saved query/
+  pet-preview mode/selection/expanded action/
+  group toggle/pinned; capture state never
+  rides it -- drain ends capture, resumes
+  hotkeys, discards the half-captured chord
+  unpersisted. no restart restore (transient
+  surface, deliberately not reopened on
+  boot). palette owner palette, hub.palette
+  id + bar-button ini + sem-palette/
+  router-palette slugs preserved (bar button
+  survives module-down via declared commands,
+  click names the dead module). bundled
+  artifact + last-good fallback, no compiled
+  duplicate; module absent = named dispatch
+  failure, ctrl+alt+win+/ and ctrl+alt+win+c
+  never silent dead. own channel/version
+  (0.1 epoch, legacy window paths in the
+  build count), snapshot-free module
+  publishes after the extraction snapshot.
+- **inventory, in sequence after palette**: pet +
+  keybinds + irc + approvals + palette (done), prompt,
   options, library, cast, screenshots, search, themes,
   toasts. each surface extracts behind the same host
   contract: own artifact, own per-artifact version +
@@ -875,7 +922,7 @@ must not regress them.
 | shell-state file (pid/build/hotkeys) | snapshot | durable file, rewritten startup + ~60s; stale between death and next boot, diagnostics must age-check it | `ShellState.cs`, `MainWindow.xaml.cs` WriteShellState |
 | dialogue cards / approvals queue / audit / agent views (shell rendering) | holder (daemon-owned) | shell windows die; daemon re-presents pending from status, shell re-renders. card-local state (typed other-text, pause interaction) is shell-only and dies | `wpf/MainWindow.Dialogues.cs`, `wpf/Hub/DialogueWindow.xaml.cs`, `ApprovalsWindow.xaml.cs`, `ViewWindow.xaml.cs` |
 | toasts (click routing, expiry) | snapshot | transient by design; pending approvals re-surface via queue/badge, toast click target dies with shell | `wpf/Laplaya.Core/Hub/ToastRouter.cs`, `wpf/Services/Hub/ToastWindow.cs` |
-| palette query/selection | snapshot | transient, deliberately not restored | `wpf/Hub/PaletteWindow.xaml.cs`, `MainWindow.Restore.cs` header |
+| palette query/selection | snapshot | la.palette generation snapshot handoff (open/query/selection/expanded/group/pinned); transient across restart, deliberately not restored; capture state never snapshots | `modules/la.palette/PaletteModule.cs` |
 
 ### daemon (go process)
 

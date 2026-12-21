@@ -229,59 +229,6 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
-        [Fact]
-        public void PalettePetPreviewSubModeDispatches()
-        {
-            WpfTestHost.Run(() =>
-            {
-                var dispatched = new List<string>();
-                var palette = new PaletteWindow(
-                    CommandRegistry.Default(),
-                    new List<KeybindDef>(),
-                    dispatched.Add,
-                    petPreviewEntries: () =>
-                        PetPreview.Entries(
-                            new Dictionary<string,
-                                double>
-                            { ["cat-loaf"] = 0 }));
-                try
-                {
-                    palette.Show();
-                    palette.EnterPetPreview();
-                    var results = (ListBox)palette
-                        .FindName("Results");
-                    Assert.Equal(
-                        PetBehaviors.All.Count,
-                        results.Items.Count);
-                    var query = (TextBox)palette
-                        .FindName("QueryBox");
-                    query.Text = "cat-loaf";
-                    Assert.True(
-                        results.Items.Count >= 1);
-                    results.SelectedIndex = 0;
-                    // enter via private RunSelected
-                    var run = typeof(PaletteWindow)
-                        .GetMethod("RunSelected",
-                            System.Reflection
-                                .BindingFlags.Instance |
-                            System.Reflection
-                                .BindingFlags.NonPublic);
-                    Assert.NotNull(run);
-                    run!.Invoke(palette,
-                        new object[] { false });
-                    Assert.Contains(
-                        "pet-preview-act:cat-loaf",
-                        dispatched);
-                    run.Invoke(palette,
-                        new object[] { true });
-                    Assert.Contains(
-                        "pet-preview-stack:cat-loaf",
-                        dispatched);
-                }
-                finally { palette.Close(); }
-            });
-        }
-
         // keyboard transform (oz dec 19): opt-in
         // default off = no subscription at all (shell
         // observer unregistered, no key observation);

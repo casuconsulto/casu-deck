@@ -58,6 +58,10 @@
     <LaApprovalsVersion>0.1.0</LaApprovalsVersion>
     <LaApprovalsBuild>0</LaApprovalsBuild>
     <LaApprovalsHistoryUrl></LaApprovalsHistoryUrl>
+    <LaPaletteSemver>0.1.0</LaPaletteSemver>
+    <LaPaletteVersion>0.1.0</LaPaletteVersion>
+    <LaPaletteBuild>0</LaPaletteBuild>
+    <LaPaletteHistoryUrl></LaPaletteHistoryUrl>
     <!-- per-monitor dpi: anchored bar must land on the real
          work-area edge at any scaling -->
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -111,6 +115,13 @@
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
                       Properties="Version=$(LaApprovalsSemver);InformationalVersion=$(LaApprovalsVersion);ModuleVersion=$(LaApprovalsVersion);ModuleBuild=$(LaApprovalsBuild);ModuleHistoryUrl=$(LaApprovalsHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
+    <!-- la.palette windowed module, same bundle
+         shape (oz dec 20 17:55 cst continue
+         extractions); no compiled duplicate -->
+    <ProjectReference Include="..\modules\la.palette\CasuDeck.LaPalette.csproj"
+                      ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion"
+                      Properties="Version=$(LaPaletteSemver);InformationalVersion=$(LaPaletteVersion);ModuleVersion=$(LaPaletteVersion);ModuleBuild=$(LaPaletteBuild);ModuleHistoryUrl=$(LaPaletteHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
     <PackageReference Include="Microsoft.Web.WebView2"
                       Version="1.0.2903.40" />
   </ItemGroup>
@@ -304,6 +315,37 @@
     <WriteLinesToFile
         File="$(PublishDir)modules\la.approvals\module.json"
         Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.approvals&quot;,&quot;version&quot;:&quot;$(LaApprovalsVersion)&quot;,&quot;build&quot;:$(LaApprovalsBuild),&quot;history_url&quot;:&quot;$(LaApprovalsHistoryUrl)&quot;,&quot;contract_version&quot;:5,&quot;assembly&quot;:&quot;CasuDeck.LaApprovals.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaApprovals.ApprovalsModule&quot;,&quot;sha256&quot;:&quot;$(LaApprovalsSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <!-- bundled la.palette artifact, mirror of la.pet -->
+  <PropertyGroup>
+    <LaPaletteDll>$(MSBuildProjectDirectory)\..\modules\la.palette\bin\shell-bundle\CasuDeck.LaPalette.dll</LaPaletteDll>
+  </PropertyGroup>
+  <Target Name="BundleLaPaletteModule" AfterTargets="Build"
+          Condition="Exists('$(LaPaletteDll)')">
+    <GetFileHash Files="$(LaPaletteDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaPaletteSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(OutDir)modules\la.palette" />
+    <Copy SourceFiles="$(LaPaletteDll)"
+          DestinationFolder="$(OutDir)modules\la.palette" />
+    <WriteLinesToFile
+        File="$(OutDir)modules\la.palette\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.palette&quot;,&quot;version&quot;:&quot;$(LaPaletteVersion)&quot;,&quot;build&quot;:$(LaPaletteBuild),&quot;history_url&quot;:&quot;$(LaPaletteHistoryUrl)&quot;,&quot;contract_version&quot;:6,&quot;assembly&quot;:&quot;CasuDeck.LaPalette.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPalette.PaletteModule&quot;,&quot;sha256&quot;:&quot;$(LaPaletteSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <Target Name="BundleLaPaletteModulePublish"
+          AfterTargets="Publish"
+          Condition="Exists('$(LaPaletteDll)') And '$(PublishDir)' != ''">
+    <GetFileHash Files="$(LaPaletteDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaPaletteSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(PublishDir)modules\la.palette" />
+    <Copy SourceFiles="$(LaPaletteDll)"
+          DestinationFolder="$(PublishDir)modules\la.palette" />
+    <WriteLinesToFile
+        File="$(PublishDir)modules\la.palette\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.palette&quot;,&quot;version&quot;:&quot;$(LaPaletteVersion)&quot;,&quot;build&quot;:$(LaPaletteBuild),&quot;history_url&quot;:&quot;$(LaPaletteHistoryUrl)&quot;,&quot;contract_version&quot;:6,&quot;assembly&quot;:&quot;CasuDeck.LaPalette.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPalette.PaletteModule&quot;,&quot;sha256&quot;:&quot;$(LaPaletteSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

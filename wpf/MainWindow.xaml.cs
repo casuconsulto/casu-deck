@@ -37,7 +37,6 @@ namespace LaplayaWpf
             new Dictionary<string, VisualizerWindow>();
         private CheatSheetWindow? _cheat;
         private ThemePickerWindow? _themes;
-        private PaletteWindow? _palette;
         private PromptWindow? _prompt;
         private ManifestService? _manifests;
         // composed whole per read (shell + manifest +
@@ -1776,71 +1775,23 @@ namespace LaplayaWpf
                 .Cast<object>().ToList();
         }
 
-        // hub command palette: registry view, dispatch goes
-        // through the same path as a keybind (oz dec 15 2026)
-        public void ShowPalette()
-        {
-            if (_palette == null) TogglePalette();
-            else _palette.FocusQuery();
-        }
+        // la.palette is a hot-swap module (dec 20
+        // 2026 extraction): chords/bar/options/
+        // pet.preview route through the module
+        // host; absent module is a named dispatch
+        // failure, never a silent dead
+        // ctrl+alt+win+/ or ctrl+alt+win+c.
+        public void ShowPalette() =>
+            ExecuteModuleAction("palette-show");
 
         // pet.preview: palette in registry-dispatch
         // sub-mode (oz dec 19 16:19 cst)
-        public void ShowPetPreviewPalette()
-        {
-            if (_palette == null) TogglePalette();
-            _palette?.Show();
-            _palette?.EnterPetPreview();
-        }
+        public void ShowPetPreviewPalette() =>
+            ExecuteModuleAction(
+                "palette-pet-preview");
 
-        public void TogglePalette()
-        {
-            if (_palette != null)
-            {
-                _palette.TryClose();
-                _palette = null;
-                return;
-            }
-            _palette = new PaletteWindow(
-                Registry, _binds,
-                action => _ = Guard(
-                    () => DispatchActionAsync(action)),
-                applyBind: async (slug, value) =>
-                {
-                    await _services.Ini.SetManyAsync(new[]
-                        { ("keybinds", slug, value) });
-                    var result = await RebindHotkeysAsync();
-                    return (result, _binds);
-                },
-                suspendHotkeys: SuspendHotkeys,
-                resumeHotkeys: ResumeHotkeysAsync,
-                doubleTapMs: _services.Config.DoubleTapMs,
-                groupByOwner: () =>
-                    _services.Config.PaletteGroupByOwner,
-                petPreviewEntries: () =>
-                {
-                    var warnings =
-                        new System.Collections.Generic
-                            .List<string>();
-                    var settings = PetSettingsResolver
-                        .Resolve(_services.Ini
-                            .SectionValuesCached("pet"),
-                            warnings);
-                    return PetPreview.Entries(
-                        settings.ActionWeights);
-                });
-            Windows.WindowPin.Attach(_palette,
-                _services.Ini, "palette",
-                reserveSpace: true);
-            _palette.LogSink = m => _services.Log.Write(m);
-            var palette = _palette;
-            palette.Closed += (_, _) =>
-            {
-                if (_palette == palette) _palette = null;
-            };
-            _palette.Show();
-            _palette.FocusQuery();
-        }
+        public void TogglePalette() =>
+            ExecuteModuleAction("palette");
 
         // freeform prompt element (oz dec 15 2026):
         // double-alt. dispatch is stateless cold dispatch

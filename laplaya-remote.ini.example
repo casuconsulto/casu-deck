@@ -63,9 +63,10 @@
 ;                       hidden unless requested (toggle
 ;                       in options, palette hub.debug).
 ;                       env LAPLAYA_SHOW_DEBUG
-; palette_group_by_owner=true ; palette results grouped
-;                       by owner, best-match group first;
-;                       false = pure relevance order.
+; palette_group_by_owner=true ; la.palette results
+;                       grouped by owner, best-match
+;                       group first; false = pure
+;                       relevance order.
 ;                       env LAPLAYA_PALETTE_GROUP_BY_OWNER
 ; theme=hub           ; site catalogue theme id
 ;                       (palette hub.theme picks)

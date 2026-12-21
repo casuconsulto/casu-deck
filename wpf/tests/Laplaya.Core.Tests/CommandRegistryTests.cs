@@ -47,6 +47,16 @@ namespace Laplaya.Core.Tests
                 "theme-picker",
             };
 
+        // live registry shape when la.palette is
+        // loaded (dec 20 2026 extraction): hub.palette
+        // is declared module data, registered by the
+        // generation; Default() alone is the
+        // module-down shape
+        private static CommandRegistry LiveRegistry() =>
+            CommandRegistry.DefaultWithModules(
+                PaletteCommands.All);
+
+
         [Fact]
         public void EveryKeybindActionIsRegistered()
         {
@@ -101,7 +111,7 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void PaletteSearchFindsByFuzzyTitleAndKeywords()
         {
-            var registry = CommandRegistry.Default();
+            var registry = LiveRegistry();
             Assert.Equal("player.search",
                 registry.Search("srch")[0].Command.Id);
             Assert.Equal("hub.audit",
@@ -214,7 +224,7 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void PaletteSearchByKeybindChordAndKey()
         {
-            var registry = CommandRegistry.Default();
+            var registry = LiveRegistry();
             var binds = registry.ResolveBinds(null).Binds;
             // exact chord, separators interchangeable
             Assert.Equal("hub.daemon",
@@ -245,7 +255,7 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void PaletteSearchUnboundAndOverrideBinds()
         {
-            var registry = CommandRegistry.Default();
+            var registry = LiveRegistry();
             var binds = registry.ResolveBinds(null).Binds;
             var unbound = registry.Search("unbound", binds);
             Assert.Contains(unbound,
@@ -272,7 +282,7 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void EmptyQueryListsEverythingWithKeybindsJoined()
         {
-            var registry = CommandRegistry.Default();
+            var registry = LiveRegistry();
             var binds = Keybinds.Resolve(null).Binds;
             var entries = registry.Search("", binds);
             Assert.Equal(registry.Commands.Count, entries.Count);
@@ -334,6 +344,38 @@ namespace Laplaya.Core.Tests
             Assert.Equal("ctrl+alt+win+c", bind.Display);
             Assert.False(Keybinds.IsNarratorCombo(
                 bind.Modifiers, bind.VirtualKey));
+        }
+
+        [Fact]
+        public void PaletteCommandDeclaredModuleDownShape()
+        {
+            // la.palette declared (dec 20 2026
+            // extraction): hub.palette id + chords
+            // stay bindable/reserved when the
+            // generation is down, owner palette
+            Assert.Contains(
+                CommandRegistry.DeclaredModuleCommands,
+                c => c.Id == "hub.palette" &&
+                     c.Action == "palette" &&
+                     c.Module == "palette");
+            Assert.DoesNotContain(
+                CommandRegistry.Default().Commands,
+                c => c.Id == "hub.palette");
+            Assert.Contains("hub.palette",
+                CommandRegistry.ReservedCommandIds);
+            var binds = CommandRegistry.Default()
+                .ResolveBinds(null).Binds;
+            Assert.Contains(binds, b =>
+                b.Slug == "router-palette" &&
+                b.Display == "ctrl+alt+win+/");
+            Assert.Contains(binds, b =>
+                b.Slug == "sem-palette" &&
+                b.Display == "ctrl+alt+win+c");
+            // theme commands stay hub registry data
+            // the palette surface searches
+            Assert.Contains(LiveRegistry().Commands,
+                c => c.Id == "hub.theme" &&
+                     c.Module == "hub");
         }
 
         [Fact]
@@ -400,7 +442,7 @@ namespace Laplaya.Core.Tests
                 HotkeyModifiers.Ctrl | HotkeyModifiers.Win, 0x50));
             // palette surface shows router chord + fallback;
             // prompt surface shows double-alt
-            var entries = CommandRegistry.Default().Search("",
+            var entries = LiveRegistry().Search("",
                 Keybinds.Resolve(null).Binds);
             var palette = entries.Single(
                 e => e.Command.Id == "hub.palette");

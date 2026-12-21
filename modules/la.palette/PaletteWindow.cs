@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -7,32 +8,47 @@ using System.Windows.Media;
 using System.Threading.Tasks;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using CasuDeck.Contracts;
 using Laplaya.Core;
 using Laplaya.Core.Hub;
 using Laplaya.Core.Pet;
-using LaplayaWpf.Services;
 
-namespace LaplayaWpf.Hub
+namespace CasuDeck.LaPalette
 {
-    // hub-owned command palette (oz dec 15 2026): type the
-    // thing instead of remembering its keybind. a view of the
-    // command registry -- modules register commands, the
-    // palette never hardcodes a list. running a command hands
-    // its action back to the shell dispatcher, same path a
-    // keybind takes.
+    // command palette (oz dec 15 2026): type the
+    // thing instead of remembering its keybind. a
+    // view of the one command registry -- modules
+    // register commands, the palette never
+    // hardcodes a list. running a command hands
+    // its action back to the shell dispatcher,
+    // same path a keybind takes.
+    // la.palette module (dec 20 2026 extraction,
+    // sequence after la.approvals): loose xaml +
+    // host seam (contracts v6). the shell lends
+    // the composed registry snapshot (theme +
+    // pet.preview commands included; core search
+    // tiers title/id/keywords/owner/description
+    // + keybind chord tiers shared, no module
+    // registry copy), dispatch, bind table +
+    // rebind persistence, la.keybinds capture
+    // suspend/resume, pet preview entries,
+    // transient focus, pin chrome. the module
+    // owns this window, the search surface, the
+    // rebind capture ui, and the pet preview
+    // sub-mode.
     public partial class PaletteWindow : Window
     {
-        private readonly CommandRegistry _registry;
-        private IReadOnlyList<KeybindDef> _binds;
-        private readonly Action<string> _dispatch;
-        // keybind editing lives here now (oz dec 18 2026
-        // 13:06 cst): expand a command, capture actual keys,
-        // persist [keybinds] ini + rebind live via shell.
-        private readonly Func<string, string?,
-            Task<(string, IReadOnlyList<KeybindDef>)>>? _applyBind;
-        private readonly Action? _suspendHotkeys;
-        private readonly Func<Task>? _resumeHotkeys;
-        private readonly int _doubleTapMs;
+        private readonly IModuleHostContext _host;
+        private CommandRegistry _registry =
+            new CommandRegistry();
+        private IReadOnlyList<KeybindDef> _binds =
+            new List<KeybindDef>();
+        // keybind editing lives here now (oz dec 18
+        // 2026 13:06 cst): expand a command (right
+        // arrow / keybind button), capture actual
+        // keys, persist [keybinds] ini + rebind
+        // live via the shell seam. duplicates
+        // block, overlaps warn (core KeybindEdit).
         private string? _expandedAction;
         private string? _captureSlug;
         private KeyCaptureSession? _capture;
@@ -42,13 +58,17 @@ namespace LaplayaWpf.Hub
         // row -> entry index; -1 = owner group header
         // (oz dec 20 2026 14:53 cst)
         private List<int> _rowEntry = new List<int>();
-        private readonly Func<bool>? _groupByOwner;
-        // pet.preview sub-mode (oz dec 19 16:19 cst):
-        // palette-native registry dispatch, fuzzy like
-        // commands. provider reads live registry +
-        // editor weights each entry into the mode.
-        private readonly Func<List<PetPreviewEntry>>?
-            _petPreviewEntries;
+        // group-by-owner (oz dec 20 2026 14:53
+        // cst): ini [ui] palette_group_by_owner,
+        // default on, read live through the seam;
+        // a snapshot handoff may pin the value
+        // until the next config change.
+        private bool? _groupOverride;
+        // pet.preview sub-mode (oz dec 19 16:19
+        // cst): palette-native registry dispatch,
+        // fuzzy like commands. entries read live
+        // registry + editor weights through the
+        // seam each refresh.
         private bool _petPreview;
         private List<PetPreviewEntry> _petEntries =
             new List<PetPreviewEntry>();
@@ -56,30 +76,16 @@ namespace LaplayaWpf.Hub
         private readonly TransientLifecycle _lifecycle =
             new TransientLifecycle();
         private bool _focusLogged;
-        public Action<string>? LogSink { get; set; }
+        private bool _everShown;
+        private bool _drained;
+        private string _pendingSelectedId = "";
 
-        public PaletteWindow(CommandRegistry registry,
-            IReadOnlyList<KeybindDef> binds, Action<string> dispatch,
-            Func<string, string?,
-                Task<(string, IReadOnlyList<KeybindDef>)>>? applyBind = null,
-            Action? suspendHotkeys = null,
-            Func<Task>? resumeHotkeys = null,
-            int doubleTapMs = DoubleTapDetector.DefaultWindowMs,
-            Func<List<PetPreviewEntry>>?
-                petPreviewEntries = null,
-            Func<bool>? groupByOwner = null)
+        public PaletteWindow(IModuleHostContext host)
         {
-            InitializeComponent();
-            _registry = registry;
-            _binds = binds;
-            _dispatch = dispatch;
-            _applyBind = applyBind;
-            _suspendHotkeys = suspendHotkeys;
-            _resumeHotkeys = resumeHotkeys;
-            _doubleTapMs = doubleTapMs;
-            _petPreviewEntries = petPreviewEntries;
-            _groupByOwner = groupByOwner;
-            WindowDrag.Attach(this);
+            _host = host;
+            LoadLooseXaml();
+            RefreshRegistrySnapshot();
+            _host.AttachWindowDrag(this);
             Header.MouseLeftButtonDown += (_, e) =>
             {
                 if (e.ButtonState == MouseButtonState.Pressed) DragMove();
@@ -100,8 +106,12 @@ namespace LaplayaWpf.Hub
             Results.MouseDoubleClick += (_, _) => RunSelected(
                 (Keyboard.Modifiers &
                  ModifierKeys.Shift) != 0);
-            Loaded += (_, _) => _lifecycle.MarkShown(
-                DateTimeOffset.Now);
+            Loaded += (_, _) =>
+            {
+                _everShown = true;
+                _lifecycle.MarkShown(
+                    DateTimeOffset.Now);
+            };
             Loaded += (_, _) => { FocusQuery(); Refresh(); };
             ContentRendered += (_, _) => FocusQuery();
             Activated += (_, _) =>
@@ -116,6 +126,7 @@ namespace LaplayaWpf.Hub
             // owned child windows keep it alive
             Deactivated += (_, _) =>
             {
+                if (_drained) return;
                 // settled + activated only; never during
                 // closing/opening transient (oz dec 16
                 // 2026 prompt lifecycle race, same shape)
@@ -135,16 +146,117 @@ namespace LaplayaWpf.Hub
 
         public void FocusQuery()
         {
-            if (!_lifecycle.CanShow) return;
-            var log = _focusLogged ? null : LogSink;
+            if (_drained || !_lifecycle.CanShow)
+                return;
+            bool log = !_focusLogged;
             _focusLogged = true;
-            TransientFocus.Ensure(this, QueryBox, log,
-                "palette");
+            _host.FocusTransientWindow(this, QueryBox,
+                "palette", log);
+        }
+
+        // ---- snapshot handoff state (module) ----
+        // query/selection/pinned/group ride the
+        // generation snapshot; capture state never
+        // does (see DrainWindow).
+        internal bool IsOpen => IsVisible;
+        internal string QueryText => QueryBox.Text;
+        internal string SavedQuery => _savedQuery;
+        internal bool PetPreviewMode => _petPreview;
+        internal string? ExpandedAction =>
+            _expandedAction;
+        internal bool GroupByOwnerEffective =>
+            _groupOverride ??
+            _host.GetPaletteConfig().GroupByOwner;
+        internal string? CapturingSlug =>
+            _captureSlug;
+        internal string StatusText => _status;
+        internal string SelectedId
+        {
+            get
+            {
+                int i = Results.SelectedIndex;
+                if (_petPreview)
+                    return i >= 0 &&
+                        i < _petEntries.Count
+                        ? _petEntries[i].Behavior.Id
+                        : "";
+                i = SelectedEntryIndex();
+                return i >= 0 && i < _entries.Count
+                    ? _entries[i].Command.Id : "";
+            }
+        }
+
+        internal void RestoreState(string query,
+            string savedQuery, bool petPreview,
+            string selectedId,
+            string? expandedAction, bool groupByOwner)
+        {
+            _savedQuery = savedQuery;
+            _petPreview = petPreview;
+            _expandedAction = expandedAction;
+            _groupOverride = groupByOwner;
+            _pendingSelectedId = selectedId;
+            HeadingText.Text = petPreview
+                ? "pet preview · behaviour registry"
+                : "command palette";
+            _status = "";
+            // TextChanged refreshes; set even when
+            // equal so selection restore applies
+            if (QueryBox.Text == query) Refresh();
+            else QueryBox.Text = query;
+        }
+
+        internal void ApplyConfigChanged()
+        {
+            // config wins over a handoff group pin
+            _groupOverride = null;
+            if (!_drained && IsVisible) Refresh();
+        }
+
+        private void RefreshRegistrySnapshot()
+        {
+            var snapshot =
+                _host.GetPaletteRegistry();
+            _registry = snapshot.Registry
+                as CommandRegistry ??
+                new CommandRegistry();
+            _binds = snapshot.Binds
+                .OfType<KeybindDef>().ToList();
+        }
+
+        // generation drain: end any capture first
+        // (hotkeys resume, half-captured chord
+        // discarded, never persisted), stop the
+        // timer, real close path even when never
+        // shown (la.irc zombie lesson), drop
+        // namescope/content roots.
+        internal void DrainWindow()
+        {
+            if (_drained) return;
+            if (_capture != null) EndCapture();
+            _drained = true;
+            _captureTimer?.Stop();
+            _captureTimer = null;
+            if (!_everShown)
+            {
+                try
+                {
+                    Left = -10000;
+                    Top = -10000;
+                    Opacity = 0;
+                    Show();
+                }
+                catch { /* close still attempted */ }
+            }
+            try { Close(); }
+            catch { /* already closed */ }
+            Results.Items.Clear();
+            NameScope.SetNameScope(this, null);
+            Content = null;
         }
 
         public void EnterPetPreview()
         {
-            if (_petPreviewEntries == null) return;
             if (!_petPreview)
                 _savedQuery = QueryBox.Text;
             _petPreview = true;
@@ -171,7 +283,7 @@ namespace LaplayaWpf.Hub
         {
             if (_petPreview) { RefreshPetPreview(); return; }
             int keep = SelectedEntryIndex();
-            bool group = _groupByOwner?.Invoke() ?? true;
+            bool group = GroupByOwnerEffective;
             _entries = _registry.Search(
                 QueryBox.Text, _binds, group);
             Results.Items.Clear();
@@ -189,7 +301,15 @@ namespace LaplayaWpf.Hub
                 Results.Items.Add(Row(entry));
                 _rowEntry.Add(i);
             }
-            SelectEntry(keep);
+            if (_pendingSelectedId != "")
+            {
+                int at = _entries.FindIndex(e =>
+                    e.Command.Id ==
+                    _pendingSelectedId);
+                _pendingSelectedId = "";
+                SelectEntry(at >= 0 ? at : keep);
+            }
+            else SelectEntry(keep);
             FooterText.Text = _status != "" ? _status :
                 (group ? "grouped by owner · " : "") +
                 "up/down picks, enter runs, right expands keybind " +
@@ -200,7 +320,8 @@ namespace LaplayaWpf.Hub
         private void RefreshPetPreview()
         {
             int keep = Results.SelectedIndex;
-            var all = _petPreviewEntries!();
+            var all = _host.GetPetPreviewEntries()
+                .OfType<PetPreviewEntry>().ToList();
             _rowEntry = new List<int>();
             _petEntries = PetPreview.Search(
                 all, QueryBox.Text);
@@ -209,6 +330,14 @@ namespace LaplayaWpf.Hub
             {
                 Results.Items.Add(PetRow(entry));
                 _rowEntry.Add(_rowEntry.Count);
+            }
+            if (_pendingSelectedId != "")
+            {
+                int at = _petEntries.FindIndex(e =>
+                    e.Behavior.Id ==
+                    _pendingSelectedId);
+                _pendingSelectedId = "";
+                if (at >= 0) keep = at;
             }
             if (Results.Items.Count > 0)
                 Results.SelectedIndex = Math.Max(0,
@@ -424,12 +553,14 @@ namespace LaplayaWpf.Hub
             return panel;
         }
 
-        private void StartCapture(string slug)
+        internal void StartCapture(string slug)
         {
             if (_capture != null) EndCapture();
             _captureSlug = slug;
-            _capture = new KeyCaptureSession(_doubleTapMs);
-            _suspendHotkeys?.Invoke();
+            _capture = new KeyCaptureSession(
+                _host.GetPaletteConfig()
+                    .DoubleTapMs);
+            _host.SuspendHotkeysForCapture();
             _status = "capturing " + slug + ": press a chord, " +
                 "modifier-only combo, or double-tap. esc " +
                 "cancels, backspace clears. global hotkeys " +
@@ -501,11 +632,16 @@ namespace LaplayaWpf.Hub
             _captureSlug = null;
             _captureTimer?.Stop();
             _captureTimer = null;
-            if (_resumeHotkeys != null)
-                _ = _resumeHotkeys();
+            _ = _host.ResumeHotkeysAfterCaptureAsync();
         }
 
-        private async Task ApplyBindAsync(string slug,
+        internal void ExpandAction(string action)
+        {
+            _expandedAction = action;
+            Refresh();
+        }
+
+        internal async Task ApplyBindAsync(string slug,
             string? spec)
         {
             var plan = KeybindEdit.Plan(_registry, _binds,
@@ -517,15 +653,13 @@ namespace LaplayaWpf.Hub
                 Refresh();
                 return;
             }
-            if (_applyBind == null)
-            {
-                _status = "keybind editing unavailable here";
-                Refresh();
-                return;
-            }
-            var (message, binds) =
-                await _applyBind(slug, plan.IniValue);
-            _binds = binds;
+            var result = await _host
+                .ApplyPaletteBindAsync(slug,
+                    plan.IniValue);
+            if (result.Binds.Count > 0)
+                _binds = result.Binds
+                    .OfType<KeybindDef>().ToList();
+            var message = result.Message;
             _status = slug + " = " +
                 (plan.EffectiveSpec == "" ? "(unbound)"
                     : plan.EffectiveSpec) + ". " + message +
@@ -611,22 +745,22 @@ namespace LaplayaWpf.Hub
                         ? " · disabled in editor, " +
                           "preview bypasses"
                         : "");
-                _dispatch(PetPreview.ActionFor(
-                    entry.Behavior.Id, stack));
+                _host.DispatchCommand(
+                    PetPreview.ActionFor(
+                        entry.Behavior.Id, stack));
                 Refresh();
                 return;
             }
             i = SelectedEntryIndex();
             if (i < 0 || i >= _entries.Count) return;
             string action = _entries[i].Command.Action;
-            if (action == PetPreview.OpenAction &&
-                _petPreviewEntries != null)
+            if (action == PetPreview.OpenAction)
             {
                 EnterPetPreview();
                 return;
             }
             TryClose();
-            _dispatch(action);
+            _host.DispatchCommand(action);
         }
 
         private void CloseBtn_Click(object sender, RoutedEventArgs e) =>
