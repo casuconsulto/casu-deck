@@ -243,10 +243,12 @@ namespace CasuDeck.LaScreenshots
             {
                 // superseded by a newer query
             }
-            catch
+            catch (Exception ex)
             {
                 // refresh racing teardown must not take
-                // the deck down
+                // the deck down; named, never silent
+                _host.LogError(
+                    "screenshots search refresh", ex);
             }
         }
 

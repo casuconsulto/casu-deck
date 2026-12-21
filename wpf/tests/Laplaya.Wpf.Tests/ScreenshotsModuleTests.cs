@@ -141,7 +141,11 @@ namespace Laplaya.Wpf.Tests
                 Thread.Sleep(25);
             }
             var logs = host == null ? "" :
-                " logs: " + string.Join(" | ",
+                " http: [" + string.Join(", ",
+                    host.HttpRequests.Select(
+                        r => r.Method + " " +
+                            r.Path)) + "] logs: " +
+                string.Join(" | ",
                     host.Logs.TakeLast(12));
             Assert.True(condition(),
                 "timed out waiting: " + what + logs);
