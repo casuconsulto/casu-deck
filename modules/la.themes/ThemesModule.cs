@@ -12,6 +12,16 @@ using Laplaya.Core.Hub;
 
 namespace CasuDeck.LaThemes
 {
+    // channel proof (dec 21 2026): comment-only
+    // module change; ci must publish the
+    // la.themes channel snapshot-free. also the
+    // retry vehicle: snapshot 407 install left
+    // la.themes feed-staged/failed on device
+    // (old v12 shell refused contract 13 swap,
+    // marker kept; new shell boot did not take
+    // it), channel swap into running v13 shell
+    // is the recovery path under test.
+    //
     // la.themes entry (oz dec 19 15:43 boundary
     // rule: own window/interface = own
     // hotswappable module; dec 20 23:55 cst
