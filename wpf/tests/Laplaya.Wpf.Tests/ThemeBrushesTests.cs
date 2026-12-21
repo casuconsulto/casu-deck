@@ -22,6 +22,52 @@ namespace Laplaya.Wpf.Tests
     // which is how this shipped green.
     public sealed class ThemeBrushesTests
     {
+        // structure tokens land in the shared
+        // resources styles bind; ground brushes
+        // forced opaque (appbar chrome)
+        [Fact]
+        public void ApplyStructureAndOpaqueGround()
+        {
+            WpfTestHost.Run(() =>
+            {
+                ThemeBrushes.ApplyStructure(
+                    0, 999, 16, 3);
+                var res =
+                    Application.Current.Resources;
+                Assert.Equal(0,
+                    ((CornerRadius)res[
+                        "ThemeRadiusCard"])
+                    .TopLeft);
+                Assert.Equal(24,
+                    ((CornerRadius)res[
+                        "ThemeRadiusControl"])
+                    .TopLeft);
+                Assert.Equal(16,
+                    ((CornerRadius)res[
+                        "ThemeRadiusSheet"])
+                    .TopLeft);
+                Assert.Equal(3,
+                    ((Thickness)res[
+                        "ThemeBorderWidth"]).Left);
+                ThemeBrushes.Apply(
+                    new Dictionary<string, string>
+                    {
+                        ["Bg"] = "#80112233",
+                        ["Panel"] = "#80112233",
+                    }, null, "#2e4a38");
+                foreach (var key in
+                         new[] { "Bg", "Panel" })
+                {
+                    var brush =
+                        Assert.IsType<
+                            SolidColorBrush>(
+                            res[key]);
+                    Assert.Equal(255,
+                        brush.Color.A);
+                }
+            });
+        }
+
         private static Color HalftoneColor()
         {
             var res = Application.Current.Resources;

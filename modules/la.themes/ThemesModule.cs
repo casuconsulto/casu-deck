@@ -376,6 +376,11 @@ namespace CasuDeck.LaThemes
             _host!.ApplyThemeBrushes(map, accent,
                 colors.TryGetValue("tint",
                     out var tint) ? tint : "#2e4a38");
+            _host.ApplyThemeStructure(
+                theme.RadiusCardPx,
+                theme.RadiusControlPx,
+                theme.RadiusSheetPx,
+                theme.BorderWidthPx);
             _material.ApplyTexture(theme, cfg.Motion,
                 brush => _host.SetThemeTextureBrush(
                     brush));

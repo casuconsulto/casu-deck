@@ -27,6 +27,7 @@ namespace CasuDeck.LaThemes
     internal sealed class ThemeMaterialRenderer
     {
         private TranslateTransform? _textureShift;
+        private DrawingBrush? _textureBrush;
 
         public bool MotionAllowed { get; private set; }
             = true;
@@ -43,10 +44,30 @@ namespace CasuDeck.LaThemes
                     SystemParameters
                         .ClientAreaAnimation);
             var tile = ThemeMaterial.Tile(theme);
-            _textureShift?.BeginAnimation(
-                TranslateTransform.YProperty, null);
+            StopShiftAnimation();
             var brush = BuildTileBrush(theme, tile);
+            _textureBrush = brush;
             setTextureBrush(brush);
+            // slotting into the shell resource
+            // dictionary can freeze the brush +
+            // transform (oz dec 21 2026 toast:
+            // frozen TranslateTransform Y
+            // animation threw on apply). if the
+            // shift froze, re-slot a clone with a
+            // fresh transform and animate that;
+            // never BeginAnimation a frozen
+            // freezable.
+            if (_textureShift != null &&
+                _textureShift.IsFrozen)
+            {
+                var clone = (DrawingBrush)
+                    brush.Clone();
+                _textureShift =
+                    new TranslateTransform();
+                clone.Transform = _textureShift;
+                _textureBrush = clone;
+                setTextureBrush(clone);
+            }
             var ambient = ThemeMaterial.Slot(theme,
                 "ambient");
             if (!MotionAllowed || ambient == null ||
@@ -68,15 +89,26 @@ namespace CasuDeck.LaThemes
             {
                 RepeatBehavior = RepeatBehavior.Forever,
             };
-            _textureShift.BeginAnimation(
-                TranslateTransform.YProperty, drift);
+            if (!_textureShift.IsFrozen)
+                _textureShift.BeginAnimation(
+                    TranslateTransform.YProperty,
+                    drift);
+        }
+
+        private void StopShiftAnimation()
+        {
+            if (_textureShift != null &&
+                !_textureShift.IsFrozen)
+                _textureShift.BeginAnimation(
+                    TranslateTransform.YProperty,
+                    null);
         }
 
         public void StopDrift()
         {
-            _textureShift?.BeginAnimation(
-                TranslateTransform.YProperty, null);
+            StopShiftAnimation();
             _textureShift = null;
+            _textureBrush = null;
         }
 
         private DrawingBrush BuildTileBrush(
@@ -156,24 +188,64 @@ namespace CasuDeck.LaThemes
             };
         }
 
+        // transparent overlay windows are exempt
+        // by property, not name list (oz dec 21
+        // 2026: grey dot-grid panel travelled
+        // with the pet; toy window same): a
+        // window that allows transparency, has a
+        // transparent ground, and whose content
+        // is not a grounded panel Border is an
+        // overlay layer (pet/particles/toy/
+        // ghost) -- texture belongs on chrome
+        // surfaces, not floating layers. the
+        // appbar (transparent window, Bg-grounded
+        // root Border) and toasts (Panel-grounded
+        // root Border) stay included: chrome
+        // must stay grounded opaque per theme.
+        public static bool IsOverlayExempt(
+            Window window)
+        {
+            if (!window.AllowsTransparency)
+                return false;
+            if (window.Background is
+                    SolidColorBrush ground &&
+                ground.Color.A != 0)
+                return false;
+            if (window.Content is Border root &&
+                root.Background is
+                    SolidColorBrush rootGround &&
+                rootGround.Color.A != 0)
+                return false;
+            return true;
+        }
+
         // inject the texture overlay above a
         // window's ground, below its content,
         // once per window. root Border (bar/
         // palette/options/irc shape): wrap its
         // child; anything else: wrap content.
         // ansi art windows never attach (art
-        // keeps its black ground, themes spec).
-        // the overlay references the texture
-        // brush by resource key, so it survives
+        // keeps its black ground, themes spec);
+        // transparent overlays exempt above, and
+        // an overlay attached by an older build
+        // is detached on the next apply. the
+        // overlay references the texture brush
+        // by resource key, so it survives
         // generation swaps and module-down.
         public static void AttachTexture(Window window)
         {
+            if (IsOverlayExempt(window))
+            {
+                DetachTexture(window);
+                return;
+            }
             if (window.Tag as string == "theme-texture")
                 return;
             var overlay = new Border
             {
                 IsHitTestVisible = false,
                 CornerRadius = new CornerRadius(10),
+                Tag = "theme-texture-overlay",
             };
             overlay.SetResourceReference(
                 Border.BackgroundProperty,
@@ -197,6 +269,54 @@ namespace CasuDeck.LaThemes
             }
             else return;
             window.Tag = "theme-texture";
+        }
+
+        public static void DetachTexture(Window window)
+        {
+            if (window.Tag as string != "theme-texture")
+                return;
+            window.Tag = null;
+            if (window.Content is Border root &&
+                root.Child is Grid grid)
+            {
+                var child = Unwrap(grid);
+                if (child != null)
+                {
+                    grid.Children.Clear();
+                    root.Child = child;
+                }
+                return;
+            }
+            if (window.Content is Grid contentGrid)
+            {
+                var child = Unwrap(contentGrid);
+                if (child != null)
+                {
+                    contentGrid.Children.Clear();
+                    window.Content = child;
+                }
+            }
+        }
+
+        private static UIElement? Unwrap(Grid grid)
+        {
+            UIElement? child = null;
+            foreach (UIElement el in grid.Children)
+            {
+                // tagged overlay, or the untagged
+                // overlay an older build attached
+                // (hit-test-invisible border first
+                // in the wrap grid)
+                if (el is Border b &&
+                    (b.Tag as string ==
+                        "theme-texture-overlay" ||
+                     !b.IsHitTestVisible))
+                    continue;
+                child = el;
+            }
+            if (child != null)
+                grid.Children.Remove(child);
+            return child;
         }
 
         // theme-enter slot: opacity settle over

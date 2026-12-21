@@ -137,6 +137,146 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
+
+        // oz dec 21 2026: grey dot-grid panel
+        // travelled with the pet, toy window
+        // same -- transparent overlay windows
+        // exempt by property, grounded chrome
+        // (appbar/toast root Border) included,
+        // older-build overlay detached
+        [Fact]
+        public void TransparentOverlaysExemptGroundedChromeIncluded()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var petLike = new Window
+                {
+                    AllowsTransparency = true,
+                    Background = Brushes.Transparent,
+                    Content = new Canvas(),
+                };
+                Assert.True(ThemeMaterialRenderer
+                    .IsOverlayExempt(petLike));
+                ThemeMaterialRenderer
+                    .AttachTexture(petLike);
+                Assert.IsType<Canvas>(
+                    petLike.Content);
+                Assert.Null(petLike.Tag);
+
+                var appbarLike = new Window
+                {
+                    AllowsTransparency = true,
+                    Background = Brushes.Transparent,
+                    Content = new Border
+                    {
+                        Background =
+                            new SolidColorBrush(
+                                Colors.Black),
+                        Child = new TextBlock
+                        {
+                            Text = "bar",
+                        },
+                    },
+                };
+                Assert.False(ThemeMaterialRenderer
+                    .IsOverlayExempt(appbarLike));
+                ThemeMaterialRenderer
+                    .AttachTexture(appbarLike);
+                Assert.Equal("theme-texture",
+                    appbarLike.Tag);
+                var root = Assert.IsType<Border>(
+                    appbarLike.Content);
+                Assert.IsType<Grid>(root.Child);
+
+                // older build attached to an overlay:
+                // next apply detaches it
+                var stale = new Window
+                {
+                    AllowsTransparency = true,
+                    Background = Brushes.Transparent,
+                    Tag = "theme-texture",
+                };
+                var canvas = new Canvas();
+                var wrap = new Grid();
+                wrap.Children.Add(new Border
+                {
+                    IsHitTestVisible = false,
+                });
+                wrap.Children.Add(canvas);
+                stale.Content = wrap;
+                ThemeMaterialRenderer
+                    .AttachTexture(stale);
+                Assert.Same(canvas, stale.Content);
+                Assert.Null(stale.Tag);
+            });
+        }
+
+        // oz dec 21 2026 toast: frozen
+        // TranslateTransform Y animation threw
+        // on apply after the brush slotted into
+        // the resource dictionary
+        [Fact]
+        public void FrozenTextureShiftNeverAnimated()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var renderer =
+                    new ThemeMaterialRenderer();
+                var theme = ThemeCatalogue.All
+                    .First(t => t.Animation
+                        .ContainsKey("ambient"));
+                // slotter freezes like the shell
+                // resource dictionary can
+                renderer.ApplyTexture(theme, "on",
+                    brush =>
+                    {
+                        if (brush is
+                                System.Windows.Media
+                                    .Freezable f &&
+                            f.CanFreeze)
+                            f.Freeze();
+                    });
+                renderer.StopDrift();
+            });
+        }
+
+        // structure tokens (oz dec 21 2026):
+        // every definition carries radius/
+        // borderWidth, parsed not hand-copied;
+        // background tokens all opaque (chrome
+        // transparency is not a theme move)
+        [Fact]
+        public void CatalogueStructureTokensParsedOpaqueChrome()
+        {
+            Assert.Equal(24, ThemeCatalogue.All.Count);
+            foreach (var t in ThemeCatalogue.All)
+            {
+                Assert.True(t.BorderWidthPx >= 1,
+                    t.Id + " borderWidth");
+                var colors = t.EffectiveColors(null);
+                var map = ThemeCatalogue
+                    .BrushMap(colors);
+                foreach (var key in
+                         new[] { "Bg", "Panel",
+                                 "Panel2" })
+                {
+                    var hex = map[key].TrimStart('#');
+                    Assert.True(hex.Length == 6,
+                        t.Id + " " + key + " " +
+                        map[key]);
+                }
+            }
+            var bbs = ThemeCatalogue.All
+                .First(t => t.Id == "bbs");
+            Assert.Equal(0, bbs.RadiusCardPx);
+            Assert.Equal(3, bbs.BorderWidthPx);
+            var classic = ThemeCatalogue.All
+                .First(t => t.Id == "classic");
+            Assert.Equal(16, classic.RadiusCardPx);
+            Assert.Equal(10,
+                classic.RadiusControlPx);
+        }
+
         private static void Pump()
         {
             var frame = new DispatcherFrame();

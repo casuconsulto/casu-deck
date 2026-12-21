@@ -2281,6 +2281,22 @@ namespace CasuDeck.Contracts
         // (ThemeTextureBrush key).
         void SetThemeTextureBrush(object brush) { }
 
+        // structure tokens (oz dec 21 2026:
+        // themes are reskins, palettes are
+        // sub-themes): radius/borderWidth from
+        // the generated definition, applied to
+        // the shared style resources so controls
+        // re-shape with the theme, not just
+        // re-color. shadow/density/chrome are
+        // not in the definitions (named gaps);
+        // accent/font_lock/manual overrides are
+        // the escape hatch and stay untouched.
+        void ApplyThemeStructure(
+            double radiusCardPx,
+            double radiusControlPx,
+            double radiusSheetPx,
+            double borderWidthPx) { }
+
         // every open deck window, as objects
         // (wpf Window): texture overlay
         // attach + theme-enter targets. the

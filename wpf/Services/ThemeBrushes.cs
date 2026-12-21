@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
@@ -27,7 +28,9 @@ namespace LaplayaWpf.Services
         {
             var res = Application.Current.Resources;
             foreach (var kv in brushes)
-                SetBrush(res, kv.Key, kv.Value);
+                SetBrush(res, kv.Key, kv.Value,
+                    opaque: kv.Key is "Bg" or
+                        "Panel" or "Panel2");
             if (accentHex != null)
                 SetBrush(res, "Accent", accentHex);
             // halftone tile follows tint/accent.
@@ -84,6 +87,38 @@ namespace LaplayaWpf.Services
             }
         }
 
+        // structure token resources the shared
+        // styles bind by DynamicResource
+        // (Theme.xaml ThemeRadius*/ThemeBorder):
+        // a theme apply re-shapes controls, not
+        // just re-colors them. pill radius
+        // (999px in definitions) clamps to a
+        // sane control radius; border clamps
+        // 1..4 so a definition can thicken
+        // chrome without breaking layout.
+        public static void ApplyStructure(
+            double radiusCardPx,
+            double radiusControlPx,
+            double radiusSheetPx,
+            double borderWidthPx)
+        {
+            var res = Application.Current.Resources;
+            static double ClampRadius(double v) =>
+                Math.Max(0, Math.Min(24, v));
+            res["ThemeRadiusCard"] =
+                new CornerRadius(
+                    ClampRadius(radiusCardPx));
+            res["ThemeRadiusControl"] =
+                new CornerRadius(
+                    ClampRadius(radiusControlPx));
+            res["ThemeRadiusSheet"] =
+                new CornerRadius(
+                    ClampRadius(radiusSheetPx));
+            res["ThemeBorderWidth"] =
+                new Thickness(Math.Max(1,
+                    Math.Min(4, borderWidthPx)));
+        }
+
         public static void SetTextureBrush(
             object brush)
         {
@@ -98,9 +133,20 @@ namespace LaplayaWpf.Services
 
         public static void SetBrush(
             ResourceDictionary res, string key,
-            string hex)
+            string hex, bool opaque = false)
         {
             var color = Parse(hex);
+            // chrome grounding (oz dec 21 2026
+            // appbar suddenly transparent): no
+            // definition carries a chrome-
+            // transparency token and every
+            // background/surface token is opaque
+            // hex, so transparency is accidental,
+            // never a theme move -- ground
+            // brushes are forced opaque here.
+            if (opaque)
+                color = Color.FromRgb(color.R,
+                    color.G, color.B);
             if (res[key] is SolidColorBrush brush &&
                 !brush.IsFrozen)
                 brush.Color = color;

@@ -85,6 +85,20 @@ namespace Laplaya.Core.Hub
         public string OverlayKind { get; set; } = "";
         public double OverlayIntensity { get; set; }
         public string Marker { get; set; } = "";
+        // structure tokens (oz dec 21 2026:
+        // themes are reskins, palettes sub-themes):
+        // radius/borderWidth carried by every
+        // generated definition; shadow/density/
+        // chrome-transparency are NOT in the
+        // definitions -- named gaps, never
+        // invented values. selection/focus ride
+        // highlight/onHighlight colors, typography
+        // rides FontPreferred + font_lock/manual
+        // escape hatch.
+        public double RadiusCardPx { get; set; } = 6;
+        public double RadiusControlPx { get; set; } = 4;
+        public double RadiusSheetPx { get; set; } = 6;
+        public double BorderWidthPx { get; set; } = 1;
         public Dictionary<string, ThemeAnim> Animation
         { get; set; } = new Dictionary<string, ThemeAnim>();
         public PetThemeFeature? Pet { get; set; }
@@ -262,6 +276,20 @@ namespace Laplaya.Core.Hub
                         t.OverlayIntensity =
                             Num(ovl, "intensity");
                     }
+                    if (st.TryGetProperty("radius",
+                            out var rad) &&
+                        rad.ValueKind ==
+                            JsonValueKind.Object)
+                    {
+                        t.RadiusCardPx = ParsePx(
+                            Str(rad, "card"));
+                        t.RadiusControlPx = ParsePx(
+                            Str(rad, "control"));
+                        t.RadiusSheetPx = ParsePx(
+                            Str(rad, "sheet"));
+                    }
+                    t.BorderWidthPx = ParsePx(
+                        Str(st, "borderWidth"));
                     if (st.TryGetProperty("marker",
                             out var mk))
                         t.Marker = mk.GetString() ?? "";

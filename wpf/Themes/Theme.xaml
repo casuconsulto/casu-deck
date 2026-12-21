@@ -21,6 +21,18 @@
     <SolidColorBrush x:Key="SelectionInk" Color="#FFFFFF" />
     <SolidColorBrush x:Key="SelectionMuted" Color="#CBD5E1" />
     <SolidColorBrush x:Key="Line" Color="#2A2A32" />
+    <!-- structure tokens (oz dec 21 2026: themes
+         are reskins, palettes sub-themes):
+         radius/borderWidth from the generated
+         definition, replaced live by la.themes
+         through ThemeBrushes.ApplyStructure;
+         control templates bind DynamicResource
+         so an apply re-shapes, not just
+         re-colors. defaults = hub-ish ground. -->
+    <CornerRadius x:Key="ThemeRadiusCard">6</CornerRadius>
+    <CornerRadius x:Key="ThemeRadiusControl">4</CornerRadius>
+    <CornerRadius x:Key="ThemeRadiusSheet">6</CornerRadius>
+    <Thickness x:Key="ThemeBorderWidth">1</Thickness>
 
     <!-- deck fonts (oz dec 16 23:03 cst): shuretechmono
          body, bigblueterm emphasis; bundled in Fonts/,
@@ -90,7 +102,7 @@
         <Setter Property="Foreground" Value="{DynamicResource Ink}" />
         <Setter Property="Background" Value="{DynamicResource Panel2}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ThemeBorderWidth}" />
         <Setter Property="Width" Value="34" />
         <Setter Property="Height" Value="34" />
         <Setter Property="FontSize" Value="14" />
@@ -132,7 +144,7 @@
         <Setter Property="Foreground" Value="{DynamicResource Ink}" />
         <Setter Property="Background" Value="{DynamicResource Panel2}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ThemeBorderWidth}" />
         <Setter Property="Padding" Value="9,4" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="Cursor" Value="Hand" />
@@ -143,7 +155,7 @@
                     <Border x:Name="Bd" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            CornerRadius="{DynamicResource ThemeRadiusControl}" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center"
                                           VerticalAlignment="Center" />
                     </Border>
@@ -179,7 +191,7 @@
         <Setter Property="Foreground" Value="{DynamicResource Muted}" />
         <Setter Property="Background" Value="{DynamicResource Panel2}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ThemeBorderWidth}" />
         <Setter Property="Padding" Value="7,4" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="Cursor" Value="Hand" />
@@ -190,7 +202,7 @@
                     <Border x:Name="Bd" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            CornerRadius="{DynamicResource ThemeRadiusControl}" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center"
                                           VerticalAlignment="Center" />
                     </Border>
@@ -310,7 +322,7 @@
         <Setter Property="Foreground" Value="{DynamicResource Ink}" />
         <Setter Property="Background" Value="{DynamicResource Panel2}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ThemeBorderWidth}" />
         <Setter Property="Padding" Value="7,5" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="CaretBrush" Value="{DynamicResource Accent}" />
@@ -335,7 +347,7 @@
                     <Border x:Name="Bd" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="4">
+                            CornerRadius="{DynamicResource ThemeRadiusControl}">
                         <ScrollViewer x:Name="PART_ContentHost"
                                       Style="{StaticResource StockScrollViewer}" />
                     </Border>
@@ -357,7 +369,7 @@
         <Setter Property="Foreground" Value="{DynamicResource Ink}" />
         <Setter Property="Background" Value="{DynamicResource Panel2}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ThemeBorderWidth}" />
         <Setter Property="Padding" Value="7,5" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="CaretBrush" Value="{DynamicResource Accent}" />
@@ -370,7 +382,7 @@
                     <Border x:Name="Bd" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="4">
+                            CornerRadius="{DynamicResource ThemeRadiusControl}">
                         <ScrollViewer x:Name="PART_ContentHost"
                                       Style="{StaticResource StockScrollViewer}" />
                     </Border>
@@ -419,7 +431,7 @@
         <Setter Property="Foreground" Value="{DynamicResource Ink}" />
         <Setter Property="Background" Value="{DynamicResource Panel}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ThemeBorderWidth}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="ItemContainerStyle"
@@ -436,7 +448,7 @@
         <Setter Property="Foreground" Value="{DynamicResource Ink}" />
         <Setter Property="Background" Value="{DynamicResource Panel2}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ThemeBorderWidth}" />
         <Setter Property="Padding" Value="7,5" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Template">
@@ -518,7 +530,7 @@
         <Setter Property="Foreground" Value="{DynamicResource Ink}" />
         <Setter Property="Background" Value="{DynamicResource Panel}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ThemeBorderWidth}" />
         <Setter Property="Padding" Value="8,6" />
         <Setter Property="Template">
             <Setter.Value>
@@ -526,7 +538,7 @@
                     <Border Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="4"
+                            CornerRadius="{DynamicResource ThemeRadiusControl}"
                             Padding="{TemplateBinding Padding}">
                         <DockPanel>
                             <ToggleButton DockPanel.Dock="Top"
@@ -931,7 +943,7 @@
         <Setter Property="Foreground" Value="{DynamicResource Ink}" />
         <Setter Property="Background" Value="{DynamicResource Panel}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ThemeBorderWidth}" />
         <Setter Property="FontSize" Value="12" />
     </Style>
     <Style TargetType="MenuItem">

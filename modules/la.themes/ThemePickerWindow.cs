@@ -196,7 +196,24 @@ namespace CasuDeck.LaThemes
                         "\ntexture: " +
                         (t.TextureKind == ""
                             ? "none" : t.TextureKind) +
-                        " · font: " + t.FontPreferred,
+                        " · font: " + t.FontPreferred +
+                        // structure tokens named so a
+                        // reskin reads deliberate:
+                        // radius/border/marker from
+                        // the definition; chrome stays
+                        // opaque (no definition carries
+                        // chrome transparency)
+                        "\nstructure: radius " +
+                        t.RadiusCardPx + "/" +
+                        t.RadiusControlPx + "/" +
+                        t.RadiusSheetPx +
+                        " · border " +
+                        t.BorderWidthPx + "px" +
+                        (t.Marker != ""
+                            ? " · marker " +
+                              t.Marker.Trim()
+                            : "") +
+                        " · chrome opaque",
                     FontWeight = active
                         ? FontWeights.Bold
                         : FontWeights.Normal,
