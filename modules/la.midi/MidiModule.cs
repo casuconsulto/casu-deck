@@ -1,3 +1,4 @@
+// la.midi channel proof (dec 21 2026): comment-only change so selective ci publishes module-la.midi on its own channel, snapshot untouched.
 using System;
 using System.Collections.Generic;
 using System.Linq;
