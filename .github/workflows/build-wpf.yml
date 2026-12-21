@@ -1,3 +1,4 @@
+# contracts v14 + structure tokens: full snapshot build (carry base predates contracts change)
 name: build-wpf
 
 on:
