@@ -26,6 +26,8 @@ namespace CasuDeck.LaIrc
     // resolved config snapshot. no -- tacitus tag
     // anywhere on this surface.
     //
+    // channel proof (dec 20 2026): this comment-only
+    // change ships snapshot-free on the la.irc channel.
     // swap: host captures the snapshot (open window,
     // scroll, draft+caret, selection, grouping/
     // layout, pop-out geometry), drains this
