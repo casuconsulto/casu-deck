@@ -358,3 +358,5 @@ namespace CasuDeck.LaPet
         }
     }
 }
+
+// publish realign with shell snapshot (core PetTheme dependency).
