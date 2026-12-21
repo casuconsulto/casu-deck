@@ -321,7 +321,7 @@ namespace LaplayaWpf
                 case "audit": ToggleAudit(); break;
                 case "approvals": ToggleApprovalsQueue(); break;
                 case "toasts-dismiss-all":
-                    ExecuteToastsAction(action);
+                    ExecuteToastsAction(intent);
                     break;
                 case "irc": ToggleIrc(); break;
                 case "eq": ShowEq(); break;
@@ -736,6 +736,9 @@ namespace LaplayaWpf
                     ExecuteModuleAction(action); break;
                 case "audit": ToggleAudit(); break;
                 case "approvals": ToggleApprovalsQueue(); break;
+                case "toasts-dismiss-all":
+                    ExecuteToastsAction(action);
+                    break;
                 case "irc": ToggleIrc(); break;
                 case "irc-next": ExecuteModuleAction("irc-next"); break;
                 case "irc-prev": ExecuteModuleAction("irc-prev"); break;

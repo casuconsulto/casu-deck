@@ -2782,6 +2782,18 @@ namespace LaplayaWpf.Services
                     accentHex, halftoneTintHex);
         }
 
+        public void ApplyThemeStructure(
+            double radiusCardPx,
+            double radiusControlPx,
+            double radiusSheetPx,
+            double borderWidthPx)
+        {
+            if (!Refuse("theme structure"))
+                ThemeBrushes.ApplyStructure(
+                    radiusCardPx, radiusControlPx,
+                    radiusSheetPx, borderWidthPx);
+        }
+
         public void SetThemeTextureBrush(
             object brush)
         {
@@ -2999,6 +3011,12 @@ namespace LaplayaWpf.Services
             _pinnedWindows.Clear();
             _windows.UnregisterGeneration(ModuleId,
                 Generation);
+        }
+
+        private sealed class DeadDisposable :
+            IDisposable
+        {
+            public void Dispose() { }
         }
 
         private sealed class DeadHandle :
