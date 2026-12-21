@@ -277,8 +277,9 @@ namespace Laplaya.Wpf.Tests
                 ((Expander)window.FindName(
                         "AllSettingsExpander"))
                     .IsExpanded = true;
-                ((PasswordBox)window.FindName(
-                        "PasscodeBox")).Password =
+                var passcode = (PasswordBox)window
+                    .FindName("PasscodeBox");
+                passcode.Password =
                     "hunter2-test-passcode";
                 var snapshot = module.CaptureSnapshot();
                 Assert.NotNull(snapshot);
@@ -288,8 +289,10 @@ namespace Laplaya.Wpf.Tests
                 Assert.DoesNotContain(
                     "hunter2-test-passcode", snapshot);
                 module.Drain();
-                Assert.Equal("", ((PasswordBox)window
-                    .FindName("PasscodeBox")).Password);
+                // drain clears secret fields (and
+                // drops content/namescope, so hold the
+                // box reference across it)
+                Assert.Equal("", passcode.Password);
                 module.Dispose();
             });
         }
