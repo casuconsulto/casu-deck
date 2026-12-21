@@ -159,7 +159,10 @@ namespace CasuDeck.LaPet
             var offsetX = xf.OffsetX;
             var offsetY = xf.OffsetY;
             var scale = xf.Scale;
-            var rotate = xf.RotateDeg;
+            // wall flip rotation composes over act
+            // transforms (oz dec 20 18:19)
+            var rotate = xf.RotateDeg +
+                Pet.ZoomiesRotationDeg;
             var amp = xf.Amp;
             var droop = xf.Droop;
             var ghostAlpha = xf.GhostAlpha;
@@ -984,6 +987,15 @@ namespace CasuDeck.LaPet
         {
             var scars = Math.Min(12, settings.Scars);
             var ramp = PetTheme.Ramp(settings, settings.ThemeId);
+            // different glyph per orbit slot (oz
+            // dec 20 18:19: always same glyph was
+            // the bug), reshuffled on acts + slow
+            // time bucket; per-slot hue/palette
+            // colour unchanged
+            var glyphs = PetOrbitGlyphs.Glyphs(
+                scars, ramp,
+                PetOrbitGlyphs.EpochFor(time,
+                    Pet?.OrbitEpoch ?? 0));
             for (var i = 0; i < scars; i++)
             {
                 var angle = time / 60 + i *
@@ -992,10 +1004,8 @@ namespace CasuDeck.LaPet
                     Math.Cos(angle) * size * 0.52;
                 var y = ActualHeight / 2 +
                     Math.Sin(angle) * size * 0.52;
-                var idx = Math.Max(1, ramp.Length / 2);
-                var ch = ramp[idx].ToString();
-                if (ch == " ") ch = "*";
-                var text = Glyph(ch, size * 0.07,
+                var text = Glyph(glyphs[i],
+                    size * 0.07,
                     BrushFor(i * 47 % 360, 0.8, 0.7,
                         0.85));
                 dc.DrawText(text, new Point(x, y));

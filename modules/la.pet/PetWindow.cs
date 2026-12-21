@@ -138,6 +138,16 @@ namespace CasuDeck.LaPet
         private double _zoomX, _zoomY;
         private DateTime _zoomUntil =
             DateTime.MinValue;
+        // desktop-wide zoomies run (oz dec 20
+        // 18:18/18:19): planned multi-leg path +
+        // wall flips; orbit glyph epoch reshuffles
+        // on acts (canvas reads both)
+        private PetZoomiesRun? _zoomiesRun;
+        private long _orbitEpoch;
+        public long OrbitEpoch => _orbitEpoch;
+        public double ZoomiesRotationDeg =>
+            _zoomiesRun?.RotationDeg ?? 0;
+        private double _frameDtSec = 1.0 / 60;
         private bool _catKnockBatted;
         private int _catPokeTap = -1;
         private readonly List<EmissionParticle> _trail =
@@ -684,6 +694,35 @@ namespace CasuDeck.LaPet
             return SystemParameters.WorkArea;
         }
 
+        // union of every monitor's work area, dips
+        // (zoomies legs cross monitors; the
+        // per-monitor WorkArea clamp would pin him
+        // at the seam). same coordinate shape as
+        // WorkArea().
+        private Rect DesktopWorkBounds()
+        {
+            try
+            {
+                var dpi = VisualTreeHelper.GetDpi(this);
+                var union = Rect.Empty;
+                foreach (var screen in System.Windows
+                    .Forms.Screen.AllScreens)
+                {
+                    var wa = screen.WorkingArea;
+                    var r = new Rect(
+                        wa.Left / dpi.DpiScaleX,
+                        wa.Top / dpi.DpiScaleY,
+                        wa.Width / dpi.DpiScaleX,
+                        wa.Height / dpi.DpiScaleY);
+                    union = union.IsEmpty
+                        ? r : Rect.Union(union, r);
+                }
+                if (!union.IsEmpty) return union;
+            }
+            catch { /* primary below */ }
+            return SystemParameters.WorkArea;
+        }
+
         private void PlaceHome()
         {
             var wa = SystemParameters.WorkArea;
@@ -1139,10 +1178,38 @@ namespace CasuDeck.LaPet
             // exclusive kinds own the body: drop first
             if (PetToyCarry.ShouldDropFor(act))
                 DropToy(act.Id);
+            _orbitEpoch++;
             var dur = (int)(PetBehaviors
                 .SampleDuration(act, _rng.NextDouble) *
                 _behaviorOverrides.DurationScale(
                     act.Id));
+            if (act.Kind == "cat-zoomies")
+            {
+                // plan the desktop-wide path now;
+                // duration derives from path length
+                // + wall flips at the speed param
+                var zp = PetZoomiesParams
+                    .FromOverrides(
+                        _behaviorOverrides);
+                var bounds = DesktopWorkBounds();
+                var plan = PetZoomiesPlanner.Plan(
+                    _cx, _cy, bounds.Left,
+                    bounds.Top, bounds.Right,
+                    bounds.Bottom, Width / 2 + 2,
+                    zp, _rng.NextDouble);
+                _zoomiesRun = new PetZoomiesRun(
+                    plan, zp, Width);
+                dur = (int)(plan.EstimatedDurMs(
+                    zp.SpeedDipSec) *
+                    _behaviorOverrides.DurationScale(
+                        act.Id));
+                DebugLog("zoomies legs=" +
+                    plan.Legs.Count + " walls=" +
+                    plan.WallCount + " dist=" +
+                    (int)plan.TotalLength +
+                    " diag=" + (int)plan.Diagonal +
+                    " dur=" + dur);
+            }
             if (act.Kind is "chase" or "comet")
                 dur = (int)(act.DurMs * 100 /
                     Math.Max(25, _settings.ChaseSpeed));
@@ -1449,8 +1516,17 @@ namespace CasuDeck.LaPet
             if (_pokeAmp > 0)
                 _pokeAmp = Math.Max(0,
                     _pokeAmp - dtFrames * 1.4);
+            _frameDtSec = dtSec;
+            var zoomiesWasActive = _zoomiesRun !=
+                null && _stack.Acts.Any(a =>
+                    a.Behavior.Kind == "cat-zoomies");
             _stack.Prune(DateTimeOffset.UtcNow
                 .ToUnixTimeMilliseconds());
+            if (zoomiesWasActive &&
+                (_zoomiesRun!.Done || !_stack.Acts
+                    .Any(a => a.Behavior.Kind ==
+                        "cat-zoomies")))
+                EndZoomies();
             // form morph: ~0.8s density-field blend
             // toward the target form (preference cat
             // = mostly cat; auto/cloud = cat while a
@@ -1564,7 +1640,13 @@ namespace CasuDeck.LaPet
                         a.Behavior.Kind)) &&
                 Math.Abs(mx - _cx) > 4)
                 _facing = mx >= _cx ? 1 : -1;
-            if (speedDipSec > 15 &&
+            if (_zoomiesRun?.HeadingOverride is
+                    double flipHeading)
+                // wall climb/flip pose owns heading:
+                // vertical up the wall, reversing to
+                // the outbound leg through the flip
+                _heading = flipHeading;
+            else if (speedDipSec > 15 &&
                 (dxMove != 0 || dyMove != 0))
                 _heading = PetDirectional
                     .TurnToward(_heading,
@@ -1858,6 +1940,13 @@ namespace CasuDeck.LaPet
             var cap = PetLocomotion.CapFor(
                 zooming, lunging, chasing,
                 _settings.ChaseSpeed);
+            // zoomies speed parameter scales the
+            // 1750 dart cap; comet keeps 1750,
+            // ordinary locomotion stays slow
+            if (_zoomiesRun != null && _stack.Acts
+                    .Any(a => a.Behavior.Kind ==
+                        "cat-zoomies"))
+                cap = _zoomiesRun.Params.SpeedDipSec;
             if (_wanderState == "rest" &&
                 mode == "wander") cap *= 0.45;
             var (nx, ny, nvx, nvy) =
@@ -1865,12 +1954,26 @@ namespace CasuDeck.LaPet
                 _cx - wa.Left, _cy - wa.Top, _vx, _vy,
                 desiredX - wa.Left, desiredY - wa.Top,
                 cap, dtFrames);
+            // zoomies clamp to the desktop union
+            // (legs cross monitors), everything
+            // else to the current work area
+            var clampL = wa.Left + size / 2 + 2;
+            var clampR = wa.Right - size / 2 - 2;
+            var clampT = wa.Top + size / 2 + 2;
+            var clampB = wa.Bottom - size / 2 - 2;
+            if (_zoomiesRun != null && _stack.Acts
+                    .Any(a => a.Behavior.Kind ==
+                        "cat-zoomies"))
+            {
+                clampL = _zoomiesRun.Plan.Left;
+                clampR = _zoomiesRun.Plan.Right;
+                clampT = _zoomiesRun.Plan.Top;
+                clampB = _zoomiesRun.Plan.Bottom;
+            }
             _cx = PetMath.Clamp(nx + wa.Left,
-                wa.Left + size / 2 + 2,
-                wa.Right - size / 2 - 2);
+                clampL, clampR);
             _cy = PetMath.Clamp(ny + wa.Top,
-                wa.Top + size / 2 + 2,
-                wa.Bottom - size / 2 - 2);
+                clampT, clampB);
             _vx = nvx; _vy = nvy;
             SyncWindowPos();
         }
@@ -1884,6 +1987,24 @@ namespace CasuDeck.LaPet
         // clamps to the work area, runs the spring.
         // poke sparkle at the cursor is visual only
         // -- oz's actual cursor is never moved.
+        // zoomies end: settle, or loaf chance
+        // (oz dec 20 18:18 "ends settle/loaf
+        // chance"). loaf respects the editor
+        // (StartAct non-manual gate) and only
+        // lands on an empty stage.
+        private void EndZoomies()
+        {
+            _zoomiesRun = null;
+            _orbitEpoch++;
+            _stack.Remove("cat-zoomies");
+            _vx *= 0.25; _vy *= 0.25;
+            if (_stack.Count == 0 &&
+                !_settings.ReducedMotion &&
+                _rng.NextDouble() < 0.45)
+                StartAct(PetBehaviors.ById(
+                    "cat-loaf"));
+        }
+
         private bool MovementTarget(DateTime now,
             double mx, double my, Rect wa, double size,
             out double desiredX, out double desiredY,
@@ -1905,6 +2026,20 @@ namespace CasuDeck.LaPet
             double ClampY(double y) => PetMath.Clamp(y,
                 wa.Top + size / 2 + 2,
                 wa.Bottom - size / 2 - 2);
+            if (inst.Behavior.Kind == "cat-zoomies" &&
+                _zoomiesRun != null)
+            {
+                // planned legs: desired overshoots
+                // turn points, wall points enter
+                // climb/flip; gait heading follows
+                // translation through the legs
+                var (zx, zy) = _zoomiesRun.Desired(
+                    _cx, _cy, _frameDtSec);
+                desiredX = zx;
+                desiredY = zy;
+                speed = Math.Max(speed, 200);
+                return true;
+            }
             if (inst.Behavior.Movement ==
                     PetMovement.Dart &&
                 now >= _zoomUntil)

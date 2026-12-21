@@ -27,11 +27,16 @@ namespace CasuDeck.LaPet
         public string Help = "";
         public bool IsBool;
         public double Min, Max, Default, Value;
+        // unit suffix + slider step; percent
+        // params keep "%"/10, absolute params
+        // (zoomies legs) carry their own
+        public string Unit = "%";
+        public double Step = 10;
         public string Id => BehaviorId + "." + Key;
         public string ValueLabel => IsBool
             ? (Value > 0 ? "on" : "off")
             : Value.ToString("0",
-                CultureInfo.InvariantCulture) + "%" +
+                CultureInfo.InvariantCulture) + Unit +
               (Value != Default ? " *" : "");
         public string SearchText =>
             (Id + " " + BehaviorId + " " + Key + " " +
@@ -95,6 +100,36 @@ namespace CasuDeck.LaPet
         public double DurationScale(string id) =>
             Math.Max(0.1, Param(id, "duration") / 100.0);
 
+        // per-act extra parameters beyond
+        // cooldown/duration (oz dec 20 18:18
+        // zoomies distance/legs/speed): key ->
+        // (min, max, default). parse + settings
+        // panel both read this table.
+        public static (double Min, double Max,
+            double Default)? ParamSpec(
+            string id, string key)
+        {
+            if (key == "cooldown") return (100, 500, 100);
+            if (key == "duration") return (25, 300, 100);
+            if (id != "cat-zoomies") return null;
+            return key switch
+            {
+                "distance" => (
+                    PetZoomiesParams.DistanceMin,
+                    PetZoomiesParams.DistanceMax,
+                    PetZoomiesParams.DistanceDefault),
+                "legs" => (
+                    PetZoomiesParams.LegsMin,
+                    PetZoomiesParams.LegsMax,
+                    PetZoomiesParams.LegsDefault),
+                "speed" => (
+                    PetZoomiesParams.SpeedMin,
+                    PetZoomiesParams.SpeedMax,
+                    PetZoomiesParams.SpeedDefault),
+                _ => null,
+            };
+        }
+
         public static PetBehaviorOverrides Parse(
             IReadOnlyDictionary<string, string>? section)
         {
@@ -122,18 +157,18 @@ namespace CasuDeck.LaPet
                     var id = key.Substring(0, dot);
                     var param = key.Substring(dot + 1);
                     if (!known.Contains(id)) continue;
-                    if (param != "cooldown" &&
-                        param != "duration") continue;
+                    var spec = ParamSpec(id, param);
+                    if (spec == null) continue;
                     if (!double.TryParse(kv[1].Trim(),
                             NumberStyles.Float,
                             CultureInfo.InvariantCulture,
                             out var v) ||
                         !double.IsFinite(v)) continue;
-                    var hi = param == "cooldown"
-                        ? 500 : 300;
-                    v = Math.Round(Math.Max(10,
-                        Math.Min(hi, v)));
-                    if (v != 100) o.Params[key] = v;
+                    v = Math.Round(Math.Max(
+                        spec.Value.Min,
+                        Math.Min(spec.Value.Max, v)));
+                    if (v != spec.Value.Default)
+                        o.Params[key] = v;
                 }
             return o;
         }
@@ -174,7 +209,7 @@ namespace CasuDeck.LaPet
         {
             double W() => weights.TryGetValue(act.Id,
                 out var w) ? w : 100;
-            return new List<PetBehaviorSetting>
+            var settings = new List<PetBehaviorSetting>
             {
                 new PetBehaviorSetting
                 {
@@ -227,6 +262,67 @@ namespace CasuDeck.LaPet
                         act.Id, "duration"),
                 },
             };
+            // zoomies path parameters (oz dec 20
+            // 18:18): how far, how many legs, how
+            // fast -- desktop-scale by default
+            if (act.Id == "cat-zoomies")
+            {
+                settings.Add(new PetBehaviorSetting
+                {
+                    BehaviorId = act.Id,
+                    Key = "distance",
+                    Label = "distance",
+                    Help = "leg length scale; 100% " +
+                        "= 0.40-0.75x desktop " +
+                        "diagonal per leg",
+                    Min = PetZoomiesParams
+                        .DistanceMin,
+                    Max = PetZoomiesParams
+                        .DistanceMax,
+                    Default = PetZoomiesParams
+                        .DistanceDefault,
+                    Value = overrides.Param(act.Id,
+                        "distance",
+                        PetZoomiesParams
+                            .DistanceDefault),
+                });
+                settings.Add(new PetBehaviorSetting
+                {
+                    BehaviorId = act.Id,
+                    Key = "legs",
+                    Label = "legs",
+                    Help = "legs per zoomies run, " +
+                        "sharp turns + wall flips " +
+                        "between them",
+                    Min = PetZoomiesParams.LegsMin,
+                    Max = PetZoomiesParams.LegsMax,
+                    Default = PetZoomiesParams
+                        .LegsDefault,
+                    Unit = "",
+                    Step = 1,
+                    Value = overrides.Param(act.Id,
+                        "legs",
+                        PetZoomiesParams.LegsDefault),
+                });
+                settings.Add(new PetBehaviorSetting
+                {
+                    BehaviorId = act.Id,
+                    Key = "speed",
+                    Label = "speed",
+                    Help = "dart speed; 100% = " +
+                        "1750 dip/s, ordinary " +
+                        "travel stays slow",
+                    Min = PetZoomiesParams.SpeedMin,
+                    Max = PetZoomiesParams.SpeedMax,
+                    Default = PetZoomiesParams
+                        .SpeedDefault,
+                    Value = overrides.Param(act.Id,
+                        "speed",
+                        PetZoomiesParams
+                            .SpeedDefault),
+                });
+            }
+            return settings;
         }
 
         // fuzzy over behaviours AND their settings:

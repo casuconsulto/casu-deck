@@ -397,10 +397,10 @@ namespace CasuDeck.LaPet
                 {
                     Minimum = s.Min,
                     Maximum = s.Max,
-                    TickFrequency = 10,
+                    TickFrequency = s.Step,
                     IsSnapToTickEnabled = true,
-                    SmallChange = 10,
-                    LargeChange = 50,
+                    SmallChange = s.Step,
+                    LargeChange = s.Step * 5,
                     Value = s.Value,
                     ToolTip = s.Id + " -- " + s.Help,
                     VerticalAlignment =
@@ -471,8 +471,12 @@ namespace CasuDeck.LaPet
                     break;
                 case "cooldown":
                 case "duration":
+                case "distance":
+                case "legs":
+                case "speed":
                     _overrides.SetParam(
-                        s.BehaviorId, s.Key, value);
+                        s.BehaviorId, s.Key, value,
+                        s.Default);
                     break;
             }
         }

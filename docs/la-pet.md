@@ -468,7 +468,7 @@ web feature -> desktop equivalent -> slice.
 | gaze toy priority (toy moving) | toy wins gaze while dragging/moving, cursor otherwise | 2 built |
 | blink (battery blink rate) | blink period 240/blink | 1 |
 | poke flinch, click ladder 3/5/8/13/21/34 | poke + persisted clicks, minclicks gates | 1 |
-| 5 quick pokes scatter + scars (cap 12, orbiting) | same, persisted scars | 1 |
+| 5 quick pokes scatter + scars (cap 12, orbiting) | same, persisted scars; orbiting glyphs differ per slot (theme-ramp glyphs, reshuffled on acts + slow time bucket, per-slot palette/battery hues retained; oz dec 20 18:19) | 1 |
 | 5 quick pokes floating = explode-teleport | guaranteed explode (editor 0 blocks, manual wins) | 2 built |
 | 38-entry registry, affinity-weighted sampling | ported registry + sampler, multiplicative affinity; +13 desktop toy-carry/toy-catch/cat = 51 | 1, toy follow-ups |
 | act rendering: hop/wave/spin/nap/yawn/hiccup/scatter/echo/melt/shrink/loop/dive/flinch | transform/density approximations per kind | 1 |
@@ -953,9 +953,33 @@ converge on.
   - `cat-tail-flick` (idle+click, 1.3s, cd 60s,
     agitation): tail-flick equivalent, quick side
     flicks of the whole cloud.
-  - `cat-zoomies` (idle, 2.8s, cd 150s,
-    energy/pace): sudden darts to nearby points at
-    high speed, jitter amp up.
+  - `cat-zoomies` (idle, cd 150s, energy/pace):
+    desktop-wide cat zoomies (oz dec 20 18:18
+    cst, replacing short spot + little jumpy
+    close darts): planned multi-leg path across
+    the union of monitor work areas, leg length
+    0.40-0.75x desktop diagonal at distance
+    100%, sharp turns (>=~60deg), wall endpoints
+    where he runs up the wall (vertical climb
+    pose), backflips off (full rotation, heading
+    reversal) and lands running into the next
+    leg (oz 18:19 wall bounces). duration
+    derives from path length + flips at the
+    speed parameter, not the registry 2.8s.
+    registry parameters in the behaviour window
+    expandable settings (beside enabled/
+    probability/cooldown/duration): distance
+    25-250% default 100, legs 2-12 default 6,
+    speed 40-200% default 100 (= 1750 dip/s
+    dart cap kept; ordinary locomotion stays
+    slow), persisted `behavior_params`
+    `cat-zoomies.distance/legs/speed`, only
+    non-defaults. directional gait follows
+    heading through legs; climb/flip pose owns
+    heading; ends settle, 45% loaf chance on an
+    empty stage (editor-gated). module-local
+    planner/runner (`PetZoomies.cs`), comet
+    keeps the old short dart.
   - `cat-stare` (idle, 4.2s, cd 160s, calm/glitch):
     sits and stares at the cursor, stillness is
     the act.
@@ -1227,7 +1251,9 @@ converge on.
 - persistence ini `[pet]`: `action_weights`
   (existing), `behavior_disabled` (comma ids),
   `behavior_params` (`id.cooldown=pct`,
-  `id.duration=pct`); only non-defaults persist,
+  `id.duration=pct`, plus per-act parameters
+  where declared -- `cat-zoomies.distance/legs/
+  speed`); only non-defaults persist,
   unknown ids/params dropped, values clamped.
   disabled = never sampled and non-manual start
   refused; manual preview still works and is
