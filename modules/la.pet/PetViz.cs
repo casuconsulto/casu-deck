@@ -189,7 +189,7 @@ namespace CasuDeck.LaPet
             {
                 // faint area texture: reads as
                 // body, never competes with line
-                density = 0.10 + 0.14 *
+                density = 0.06 + 0.10 *
                     (1 - d / Math.Max(half, 0.01));
             }
             // line envelope: distance from
@@ -202,12 +202,12 @@ namespace CasuDeck.LaPet
             var dist = Math.Abs(d - half) /
                 Math.Sqrt(1 + slope * slope);
             var line = Math.Exp(
-                -Math.Pow(dist / 0.020, 2));
+                -Math.Pow(dist / 0.032, 2));
             density = Math.Max(density, line);
             // zero-crossing line: always present,
             // thin, under the envelope line
-            if (d < 0.012)
-                density = Math.Max(density, 0.80);
+            if (d < 0.020)
+                density = Math.Max(density, 0.88);
             return PetMath.Clamp01(density);
         }
     }
