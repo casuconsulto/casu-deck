@@ -40,6 +40,10 @@ namespace Laplaya.Core.Pet
         public bool IdleActs = true;
         public double IdleIntensity = 100;
         public string GlyphPalette = "theme";
+        // active deck theme id ([ui] theme, stamped by
+        // the module host resolve; not a [pet] key).
+        // glyph_palette=theme follows its ramp/colour.
+        public string ThemeId = "hub";
         public string GlyphPaletteCustom = "";
         public double GlyphRotation = 50;
         public double GlyphEmission = 100;
@@ -193,6 +197,7 @@ namespace Laplaya.Core.Pet
             IdleActs = IdleActs,
             IdleIntensity = IdleIntensity,
             GlyphPalette = GlyphPalette,
+            ThemeId = ThemeId,
             GlyphPaletteCustom = GlyphPaletteCustom,
             GlyphRotation = GlyphRotation,
             GlyphEmission = GlyphEmission,
@@ -262,8 +267,8 @@ namespace Laplaya.Core.Pet
             " `.'_-,~:^\";!/\\*|><r+)(?=c[]lvL7%zx}{Ttfis1JYjCuno2IywF4a53eVkXhS$PZAmG#9E6UpqbdK80OH&DNRWgQ@MB";
 
         // density-ordered ramps, space = void. theme is
-        // absent: it means the deck theme ramp (hub
-        // identity = Full until deck themes land).
+        // absent: it means the active deck theme's ramp
+        // (PetTheme.FeatureFor, generated from pet.js).
         // gigglebitch 16 imported exact (oz dec 18).
         public static readonly IReadOnlyDictionary<
             string, string> All =
@@ -326,8 +331,8 @@ namespace Laplaya.Core.Pet
                 : null;
         }
 
-        // theme palette resolves to full-ascii until
-        // deck themes land (docs/la-pet.md slice 3)
+        // theme palette resolves via PetTheme.Ramp;
+        // this overload's default is the hub identity
         public static string Ramp(PetSettings settings) =>
             Ramp(settings, Full);
 

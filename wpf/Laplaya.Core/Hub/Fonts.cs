@@ -30,9 +30,26 @@ namespace Laplaya.Core.Hub
             ", Consolas, monospace";
 
         // bundled families resolve from the Fonts/ pack
-        // folder whether or not they are installed
-        public static IReadOnlyList<string> Bundled { get; } =
-            new[] { BodyFamily, EmphasisFamily };
+        // folder whether or not they are installed.
+        // body/emphasis full faces plus every catalogue
+        // theme face (subset ttf, generated list from
+        // themes fonts/manifest.json -- never hand-copy
+        // the family names here).
+        private static IReadOnlyList<string>? _bundled;
+        public static IReadOnlyList<string> Bundled =>
+            _bundled ??= BuildBundled();
+
+        private static IReadOnlyList<string> BuildBundled()
+        {
+            var list = new List<string>
+                { BodyFamily, EmphasisFamily };
+            foreach (var font in ThemeCatalogue.Fonts)
+                if (!list.Any(b => string.Equals(b,
+                        font.Family,
+                        StringComparison.OrdinalIgnoreCase)))
+                    list.Add(font.Family);
+            return list;
+        }
 
         public static bool IsBundled(string family) =>
             Bundled.Any(b => string.Equals(b, family.Trim(),

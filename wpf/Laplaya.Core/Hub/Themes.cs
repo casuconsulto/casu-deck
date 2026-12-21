@@ -13,6 +13,49 @@ namespace Laplaya.Core.Hub
     // (themes/themes/<id>.json) by deploy/sync-themes.py
     // into wpf/Themes/themes.generated.json, embedded
     // here; never hand-copy a theme into deck code.
+    // one animation slot (theme-enter/ambient/hover/
+    // press/open/focus/select) from the definition:
+    // name/duration/easing/intensity. the deck renders
+    // theme-enter + ambient generically (ThemeMaterial);
+    // other slots are carried for parity, not invented.
+    public sealed class ThemeAnim
+    {
+        public string Name { get; set; } = "";
+        public double DurationMs { get; set; }
+        public string Easing { get; set; } = "";
+        public double Intensity { get; set; } = 1;
+        public int Iteration { get; set; } = 1;
+    }
+
+    // pet feature row from themes pet.js FEATURES,
+    // generated into the catalogue: per-theme glyph ramp
+    // + colour mode (rainbow/hue/duo/shades/bands/
+    // pastel/ink). manual glyph_palette wins over the
+    // ramp; colour always follows the theme (web parity).
+    public sealed class PetThemeFeature
+    {
+        public string Glyphs { get; set; } = "";
+        public string Color { get; set; } = "rainbow";
+        public double? Hue { get; set; }
+        public double? Hue2 { get; set; }
+        public double Dim { get; set; } = 1;
+        public string Bg { get; set; } = "";
+        public List<string> Shades { get; set; } =
+            new List<string>();
+    }
+
+    // bundled theme font face from fonts/manifest.json:
+    // slug -> family; files are the subset woff2 names,
+    // converted to ttf in wpf/Fonts by
+    // deploy/sync-theme-fonts.py (wpf cannot load woff2).
+    public sealed class ThemeFont
+    {
+        public string Slug { get; set; } = "";
+        public string Family { get; set; } = "";
+        public List<string> Files { get; set; } =
+            new List<string>();
+    }
+
     public sealed class ThemePalette
     {
         public string Id { get; set; } = "";
@@ -29,8 +72,22 @@ namespace Laplaya.Core.Hub
         public string Origin { get; set; } = "";
         public string Scheme { get; set; } = "dark";
         public string FontPreferred { get; set; } = "";
-        public string Texture { get; set; } = "";
+        // texture/overlay material (not-yets slice):
+        // kind/intensity/scale from structure; living
+        // carries resting kind + named effects (the
+        // resting material renders, living effects are
+        // the honest partial label).
+        public string TextureKind { get; set; } = "";
+        public double TextureIntensity { get; set; }
+        public double TextureScalePx { get; set; }
+        public string TextureResting { get; set; } = "";
+        public string TextureEffects { get; set; } = "";
+        public string OverlayKind { get; set; } = "";
+        public double OverlayIntensity { get; set; }
         public string Marker { get; set; } = "";
+        public Dictionary<string, ThemeAnim> Animation
+        { get; set; } = new Dictionary<string, ThemeAnim>();
+        public PetThemeFeature? Pet { get; set; }
         public Dictionary<string, string> Colors { get; set; } =
             new Dictionary<string, string>();
         public Dictionary<string, string>? ColorsDark { get; set; }
@@ -62,8 +119,61 @@ namespace Laplaya.Core.Hub
     public static class ThemeCatalogue
     {
         private static IReadOnlyList<ThemeDef>? _all;
+        private static IReadOnlyList<ThemeFont>? _fonts;
         public static IReadOnlyList<ThemeDef> All =>
             _all ??= Load();
+        public static IReadOnlyList<ThemeFont> Fonts =>
+            _fonts ??= LoadFonts();
+
+        // preferred slug -> bundled family; "system"
+        // has no file (site stack Arial/Helvetica),
+        // unknown slug = null (caller keeps its chain).
+        public static string? FontFamilyForSlug(
+            string? slug)
+        {
+            var s = (slug ?? "").Trim().ToLowerInvariant();
+            if (s == "system")
+                return "Segoe UI, Arial, sans-serif";
+            return Fonts.FirstOrDefault(f => f.Slug == s)
+                ?.Family;
+        }
+
+        private static IReadOnlyList<ThemeFont> LoadFonts()
+        {
+            var asm = typeof(ThemeCatalogue).Assembly;
+            using var stream = asm.GetManifestResourceStream(
+                "Laplaya.Core.themes.generated.json")
+                ?? throw new InvalidOperationException(
+                    "embedded themes.generated.json missing");
+            using var reader = new StreamReader(stream);
+            return ParseFonts(reader.ReadToEnd());
+        }
+
+        public static IReadOnlyList<ThemeFont> ParseFonts(
+            string json)
+        {
+            using var doc = JsonDocument.Parse(json);
+            var list = new List<ThemeFont>();
+            if (!doc.RootElement.TryGetProperty("fonts",
+                    out var fonts))
+                return list;
+            foreach (var el in fonts.EnumerateArray())
+            {
+                var f = new ThemeFont
+                {
+                    Slug = el.GetProperty("slug")
+                        .GetString() ?? "",
+                    Family = el.GetProperty("family")
+                        .GetString() ?? "",
+                };
+                if (el.TryGetProperty("files", out var files))
+                    foreach (var file in files
+                                 .EnumerateArray())
+                        f.Files.Add(file.GetString() ?? "");
+                list.Add(f);
+            }
+            return list;
+        }
 
         public static ThemeDef? Find(string? id) =>
             All.FirstOrDefault(t => t.Id ==
@@ -120,12 +230,105 @@ namespace Laplaya.Core.Hub
                 if (el.TryGetProperty("structure",
                         out var st))
                 {
+                    double Num(JsonElement e, string k) =>
+                        e.TryGetProperty(k, out var v) &&
+                        v.ValueKind == JsonValueKind.Number
+                            ? v.GetDouble() : 0;
+                    string Str(JsonElement e, string k) =>
+                        e.TryGetProperty(k, out var v) &&
+                        v.ValueKind == JsonValueKind.String
+                            ? v.GetString()! : "";
                     if (st.TryGetProperty("texture",
-                            out var tex))
-                        t.Texture = tex.GetString() ?? "";
+                            out var tex) &&
+                        tex.ValueKind ==
+                            JsonValueKind.Object)
+                    {
+                        t.TextureKind = Str(tex, "kind");
+                        t.TextureIntensity =
+                            Num(tex, "intensity");
+                        t.TextureScalePx = ParsePx(
+                            Str(tex, "scale"));
+                        t.TextureResting =
+                            Str(tex, "resting");
+                        t.TextureEffects =
+                            Str(tex, "effects");
+                    }
+                    if (st.TryGetProperty("overlay",
+                            out var ovl) &&
+                        ovl.ValueKind ==
+                            JsonValueKind.Object)
+                    {
+                        t.OverlayKind = Str(ovl, "kind");
+                        t.OverlayIntensity =
+                            Num(ovl, "intensity");
+                    }
                     if (st.TryGetProperty("marker",
                             out var mk))
                         t.Marker = mk.GetString() ?? "";
+                }
+                if (el.TryGetProperty("animation",
+                        out var anim))
+                    foreach (var slot in anim
+                                 .EnumerateObject())
+                    {
+                        var a = slot.Value;
+                        string AS(string k) =>
+                            a.TryGetProperty(k, out var v) &&
+                            v.ValueKind ==
+                                JsonValueKind.String
+                                ? v.GetString()! : "";
+                        t.Animation[slot.Name] =
+                            new ThemeAnim
+                            {
+                                Name = AS("name"),
+                                DurationMs = ParseDurationMs(
+                                    AS("duration")),
+                                Easing = AS("easing"),
+                                Intensity =
+                                    a.TryGetProperty(
+                                        "intensity",
+                                        out var inten) &&
+                                    inten.ValueKind ==
+                                        JsonValueKind.Number
+                                        ? inten.GetDouble()
+                                        : 1,
+                                Iteration =
+                                    a.TryGetProperty(
+                                        "iteration",
+                                        out var iter) &&
+                                    iter.ValueKind ==
+                                        JsonValueKind.Number
+                                        ? iter.GetInt32()
+                                        : 1,
+                            };
+                    }
+                if (el.TryGetProperty("pet", out var pet))
+                {
+                    string PS(string k) =>
+                        pet.TryGetProperty(k, out var v) &&
+                        v.ValueKind == JsonValueKind.String
+                            ? v.GetString()! : "";
+                    double? PN(string k) =>
+                        pet.TryGetProperty(k, out var v) &&
+                        v.ValueKind == JsonValueKind.Number
+                            ? v.GetDouble() : null;
+                    var feature = new PetThemeFeature
+                    {
+                        Glyphs = PS("glyphs"),
+                        Color = PS("color") == ""
+                            ? "rainbow" : PS("color"),
+                        Hue = PN("hue"),
+                        Hue2 = PN("hue2"),
+                        Dim = PN("dim") ?? 1,
+                        Bg = PS("bg"),
+                    };
+                    if (pet.TryGetProperty("shades",
+                            out var shades))
+                        foreach (var shade in shades
+                                     .EnumerateArray())
+                            feature.Shades.Add(
+                                shade.GetString() ?? "");
+                    t.Pet = feature;
                 }
                 if (el.TryGetProperty("palettes",
                         out var pals))
@@ -143,6 +346,37 @@ namespace Laplaya.Core.Hub
                 list.Add(t);
             }
             return list;
+        }
+
+        // "6px" -> 6; ""/junk -> 0 (caller defaults)
+        public static double ParsePx(string? raw)
+        {
+            var text = (raw ?? "").Trim()
+                .Replace("px", "");
+            return double.TryParse(text,
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo
+                    .InvariantCulture, out var v)
+                ? v : 0;
+        }
+
+        // "700ms" -> 700, "7s" -> 7000, junk -> 0
+        public static double ParseDurationMs(string? raw)
+        {
+            var text = (raw ?? "").Trim().ToLowerInvariant();
+            var factor = 1.0;
+            if (text.EndsWith("ms"))
+                text = text.Substring(0, text.Length - 2);
+            else if (text.EndsWith("s"))
+            {
+                factor = 1000;
+                text = text.Substring(0, text.Length - 1);
+            }
+            return double.TryParse(text,
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo
+                    .InvariantCulture, out var v)
+                ? v * factor : 0;
         }
 
         // token -> deck brush key. accent override (ini)

@@ -235,8 +235,20 @@ namespace Laplaya.Core.Hub
                 "has palettes (terminal/bbs/phosphor)"),
             B("ui", "font_lock", "font lock",
                 "appearance", false, Live,
-                "locked font wins over theme font " +
-                "preference"),
+                "on: [ui] font wins in every theme; " +
+                "off: body font follows the theme's " +
+                "preferred bundled face"),
+            E("ui", "motion", "theme motion",
+                "appearance", "auto", Live,
+                "theme-enter/ambient material; auto " +
+                "follows the system animation setting " +
+                "(reduced-motion), off = stillness",
+                new[] { "auto", "on", "off" }),
+            T("ui", "palettes", "theme palettes",
+                "appearance", "", Live,
+                "per-theme palette memory " +
+                "(theme=palette,...), managed by " +
+                "hub.theme; site cookie shape"),
             T("ui", "accent", "accent color override",
                 "appearance", "", Live,
                 "hex override; empty = theme positive " +
@@ -936,8 +948,11 @@ namespace Laplaya.Core.Hub
                 "scroll-follow sensitivity", 0, 200),
             E("pet", "glyph_palette", "glyph palette",
                 "pet", "theme", Live,
-                "density ramp he is made of; custom " +
-                "uses glyph_palette_custom",
+                "density ramp he is made of; theme = " +
+                "the active deck theme's ramp + colour, " +
+                "a manual palette wins over the theme " +
+                "ramp (colour still follows theme); " +
+                "custom uses glyph_palette_custom",
                 Pet.PetPalettes.Choices()),
             T("pet", "glyph_palette_custom",
                 "custom glyph ramp", "pet", "", Live,

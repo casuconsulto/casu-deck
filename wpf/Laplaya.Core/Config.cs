@@ -32,7 +32,15 @@ namespace Laplaya.Core
         // over theme font preference.
         public string Theme { get; set; } = "hub";
         public string ThemePalette { get; set; } = "";
+        // [ui] palettes: per-theme palette memory,
+        // cookie-shape (theme=palette,...); picker
+        // restores a theme's palette on return.
+        public string ThemePalettes { get; set; } = "";
         public bool FontLock { get; set; }
+        // [ui] motion=auto|on|off: theme motion
+        // material; auto = system animation setting
+        // (reduced-motion), off = stillness.
+        public string Motion { get; set; } = "auto";
         public bool AlwaysOnTop { get; set; } = false;
         // [cast] layout: opt-in ordered cast popout
         // elements (CastLayout.Parse); "" = all.
@@ -402,8 +410,11 @@ namespace Laplaya.Core
                 Accent = ini.Get("ui", "accent", ""),
                 Theme = ini.Get("ui", "theme", "hub"),
                 ThemePalette = ini.Get("ui", "palette", ""),
+                ThemePalettes = ini.Get("ui", "palettes", ""),
                 FontLock = IniValues.Bool(
                     ini.Get("ui", "font_lock", ""), false),
+                Motion = Hub.ThemeMaterial.NormalizeMotion(
+                    ini.Get("ui", "motion", "")),
                 AlwaysOnTop = IniValues.Bool(ini.Get("ui", "always_on_top", ""), false),
                 CastLayout = ini.Get("cast", "layout", ""),
                 Fade = IniValues.Bool(ini.Get("ui", "fade", ""), true),
