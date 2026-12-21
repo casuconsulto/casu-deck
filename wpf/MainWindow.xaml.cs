@@ -1727,6 +1727,55 @@ namespace LaplayaWpf
                 m => _services.Log.Write(m), "cheat");
         }
 
+        // la.palette host seam (contract v6, dec 20
+        // 2026 continue extractions): the shell
+        // composes the one registry (code + manifest
+        // + loaded modules, theme + pet.preview
+        // commands included) and lends a snapshot;
+        // the module owns the surface. bind
+        // persistence + re-register stay shell /
+        // la.keybinds; pet preview entries read live
+        // editor weights from ini [pet].
+        public CasuDeck.Contracts
+            .PaletteRegistrySnapshot
+            PaletteRegistrySnapshot() =>
+            new CasuDeck.Contracts
+                .PaletteRegistrySnapshot
+            {
+                Registry = Registry,
+                Binds = _binds.Cast<object>().ToList(),
+            };
+
+        public async Task<CasuDeck.Contracts
+            .PaletteBindResult> ApplyPaletteBindAsync(
+            string slug, string? value)
+        {
+            await _services.Ini.SetManyAsync(new[]
+                { ("keybinds", slug, value) });
+            var result = await RebindHotkeysAsync();
+            return new CasuDeck.Contracts
+                .PaletteBindResult
+            {
+                Message = result,
+                Binds = _binds.Cast<object>().ToList(),
+            };
+        }
+
+        public IReadOnlyList<object>
+            PetPreviewEntryObjects()
+        {
+            var warnings =
+                new System.Collections.Generic
+                    .List<string>();
+            var settings = PetSettingsResolver
+                .Resolve(_services.Ini
+                    .SectionValuesCached("pet"),
+                    warnings);
+            return PetPreview.Entries(
+                    settings.ActionWeights)
+                .Cast<object>().ToList();
+        }
+
         // hub command palette: registry view, dispatch goes
         // through the same path as a keybind (oz dec 15 2026)
         public void ShowPalette()

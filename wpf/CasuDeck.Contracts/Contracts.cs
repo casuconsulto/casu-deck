@@ -65,9 +65,24 @@ namespace CasuDeck.Contracts
     // manifest gate; last-good/bundled holds
     // approvals until the shell updates.
     // MinSupported stays 1.
+    // v6 (oz dec 20 2026 continue extractions):
+    // la.palette windowed module -- host lends
+    // the one composed command registry snapshot
+    // (shell code + manifest + every loaded
+    // module, theme commands and pet.preview
+    // included; core search logic shared, no
+    // module registry copy), command dispatch,
+    // the resolved bind table + rebind
+    // persistence, keybinds-module capture
+    // suspend/resume, pet preview entries,
+    // transient focus, and pin intent. a v6
+    // module on a v5 shell is refused by name
+    // at the manifest gate; last-good/bundled
+    // holds the palette until the shell updates.
+    // MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 5;
+        public const int Current = 6;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -347,6 +362,52 @@ namespace CasuDeck.Contracts
             Array.Empty<string>();
         public string CanonicalRender { get; set; } = "";
         public string CanonicalHash { get; set; } = "";
+    }
+
+    // resolved la.palette config, as data
+    // (contract v6). the shell owns ini/env
+    // resolution (AppConfig [ui]
+    // palette_group_by_owner, double-tap
+    // window); the module reads this snapshot
+    // on every refresh/capture so options
+    // saves apply live, and never opens the
+    // ini for knobs.
+    public sealed class PaletteConfigSnapshot
+    {
+        public bool GroupByOwner { get; set; } = true;
+        public int DoubleTapMs { get; set; } = 350;
+    }
+
+    // the one command registry + resolved bind
+    // table, as a snapshot (contract v6).
+    // registry/binds cross as objects (core
+    // CommandRegistry / KeybindDef list, shared
+    // core identity like the approvals feed):
+    // composition stays shell-owned and atomic,
+    // search/rebind-plan logic stays core, and
+    // the module owns only the surface -- no
+    // duplicate registry to drift. a snapshot
+    // is taken when the palette opens (and on
+    // rebind), matching the compiled-in
+    // surface's freshness.
+    public sealed class PaletteRegistrySnapshot
+    {
+        public object? Registry { get; set; }
+        public IReadOnlyList<object> Binds
+            { get; set; } = Array.Empty<object>();
+    }
+
+    // rebind outcome (contract v6): the shell
+    // persisted [keybinds] + re-registered via
+    // la.keybinds; message is the registration
+    // report line, binds the fresh resolved
+    // table (core KeybindDef objects) the
+    // surface re-renders from.
+    public sealed class PaletteBindResult
+    {
+        public string Message { get; set; } = "";
+        public IReadOnlyList<object> Binds
+            { get; set; } = Array.Empty<object>();
     }
 
     // dialogue field controls (contract v5):
@@ -699,6 +760,94 @@ namespace CasuDeck.Contracts
             string expectedCanonicalHash) =>
             Task.FromResult(
                 "proposal signing unavailable");
+
+        // la.palette seam (contract v6). default
+        // members keep older hosts/modules
+        // compatible; a v6 module never runs on
+        // them (manifest gate), so defaults are
+        // inert only. generation-scoped like the
+        // rest: drained generations are refused
+        // by the shell implementation.
+        PaletteConfigSnapshot GetPaletteConfig() =>
+            new PaletteConfigSnapshot();
+
+        // composed registry + resolved binds
+        // snapshot (see PaletteRegistrySnapshot).
+        PaletteRegistrySnapshot
+            GetPaletteRegistry() =>
+            new PaletteRegistrySnapshot();
+
+        // run one registry action through the
+        // shell dispatcher -- the same path a
+        // keybind takes, module actions and
+        // theme-set:<id> included. unknown/dead
+        // module actions are named shell-side,
+        // never silent.
+        void DispatchCommand(string action) { }
+
+        // persist one [keybinds] override (value
+        // null removes it) + re-register chords
+        // through la.keybinds. the module plans
+        // first through core KeybindEdit
+        // (duplicates block, overlaps warn);
+        // this seam only persists + rebinds.
+        Task<PaletteBindResult> ApplyPaletteBindAsync(
+            string slug, string? iniValue) =>
+            Task.FromResult(new PaletteBindResult
+            {
+                Message =
+                    "keybind editing unavailable",
+            });
+
+        // capture suspend/resume: while the
+        // palette listens for actual keys, the
+        // la.keybinds generation unregisters
+        // every chord + the double-tap hook so
+        // capturing ctrl+alt+win+c cannot fire
+        // the palette; resume re-registers from
+        // ini. drain during capture resumes --
+        // a half-captured chord never persists
+        // and chords never stay suspended.
+        void SuspendHotkeysForCapture() { }
+        Task ResumeHotkeysAfterCaptureAsync() =>
+            Task.CompletedTask;
+
+        // pet preview sub-mode entries (core
+        // PetPreviewEntry objects, live editor
+        // weights): read on every preview
+        // refresh, dispatch rides
+        // DispatchCommand pet-preview-act:<id>.
+        IReadOnlyList<object>
+            GetPetPreviewEntries() =>
+            Array.Empty<object>();
+
+        // transient-window foreground focus
+        // (shell TransientFocus ladder: borrow
+        // foreground rights, focus the box,
+        // verify, retry, log the verdict when
+        // log is set). box crosses as object
+        // (wpf TextBox).
+        void FocusTransientWindow(object window,
+            object? box, string label, bool log) { }
+
+        // explicit pin intent for a module
+        // window: like AttachWindowPin, but the
+        // caller's pinned value (snapshot
+        // handoff, else ini [windows]
+        // topmost.<key>, else the surface
+        // default) is authoritative for this
+        // attach -- the async ini re-read does
+        // not override it. toggles still
+        // persist to ini shell-side.
+        void AttachWindowPin(object window,
+            string key, bool pinned) =>
+            AttachWindowPin(window, key);
+
+        // current pin intent (registry intent,
+        // not the ceremony-dropped Topmost
+        // flag): snapshot handoff reads this so
+        // a swap mid-ceremony keeps the pin.
+        bool IsWindowPinned(object window) => false;
 
         void ShowInfo(string message);
         void ShowError(string message);

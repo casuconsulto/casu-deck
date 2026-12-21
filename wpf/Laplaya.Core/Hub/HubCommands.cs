@@ -53,9 +53,11 @@ namespace Laplaya.Core.Hub
         private static IReadOnlyList<CommandDef> Static
             { get; } = new[]
         {
-            C("palette", "command palette",
-                "type to find and run any command", "palette",
-                "commands fuzzy launcher"),
+            // hub.palette is declared in
+            // PaletteCommands (la.palette module,
+            // dec 20 2026 extraction); theme commands
+            // above stay hub-owned registry data the
+            // palette surface searches.
             // hub.prompt is declared in
             // manifests/hub-prompt.manifest.json and generated
             // into the registry from there (manifest proof

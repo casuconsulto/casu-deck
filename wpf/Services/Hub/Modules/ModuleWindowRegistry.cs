@@ -236,6 +236,37 @@ namespace LaplayaWpf.Services
                 }
         }
 
+        // pin intent for one window, if
+        // registered (la.palette snapshot
+        // handoff: intent, not the ceremony-
+        // dropped Topmost flag). null = not a
+        // registered module window.
+        public bool? PinnedIntent(Window window)
+        {
+            Prune();
+            foreach (var e in _entries)
+                if (e.WindowRef.TryGetTarget(
+                        out var w) &&
+                    ReferenceEquals(w, window))
+                    return e.Pinned;
+            return null;
+        }
+
+        // pin-button toggle on a module window
+        // (shell WindowPin): move registry
+        // intent with it, or the reassert poll
+        // undoes an unpin within a second.
+        // ApplyPinned respects the ceremony.
+        public void SyncPinned(Window window,
+            bool pinned)
+        {
+            foreach (var e in _entries.ToArray())
+                if (e.WindowRef.TryGetTarget(
+                        out var w) &&
+                    ReferenceEquals(w, window))
+                    SetPinned(e, pinned);
+        }
+
         // live registered windows, for the ceremony
         // drop. transient strong refs only.
         public List<Window> RegisteredWindows()

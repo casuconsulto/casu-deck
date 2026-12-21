@@ -167,7 +167,17 @@ namespace LaplayaWpf
                                     : new List<string>(),
                             foregroundFullscreen:
                                 ForegroundIsFullscreen,
-                            bindDisplay: BindDisplay),
+                            bindDisplay: BindDisplay,
+                            paletteRegistry:
+                                PaletteRegistrySnapshot,
+                            applyPaletteBind:
+                                ApplyPaletteBindAsync,
+                            suspendHotkeysForCapture:
+                                SuspendHotkeys,
+                            resumeHotkeysAfterCapture:
+                                ResumeHotkeysAsync,
+                            petPreviewEntries:
+                                PetPreviewEntryObjects),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot
@@ -202,7 +212,7 @@ namespace LaplayaWpf
             {
                 _services.Log.Write(
                     "modules disabled by [hub] " +
-                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals absent (hotkeys/irc/approvals unavailable)");
+                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette absent (hotkeys/irc/approvals/palette unavailable)");
                 return;
             }
             _services.Log.Write(

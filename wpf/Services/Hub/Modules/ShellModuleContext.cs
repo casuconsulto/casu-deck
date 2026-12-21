@@ -55,6 +55,18 @@ namespace LaplayaWpf.Services
         private readonly Func<bool>? _foregroundFullscreen;
         private readonly Func<string, string>?
             _bindDisplay;
+        private readonly Func<
+            PaletteRegistrySnapshot>?
+            _paletteRegistry;
+        private readonly Func<string, string?,
+            Task<PaletteBindResult>>?
+            _applyPaletteBind;
+        private readonly Action?
+            _suspendHotkeysForCapture;
+        private readonly Func<Task>?
+            _resumeHotkeysAfterCapture;
+        private readonly Func<IReadOnlyList<object>>?
+            _petPreviewEntries;
         private bool _drained;
 
         public string ModuleId { get; }
@@ -93,7 +105,17 @@ namespace LaplayaWpf.Services
             Func<IReadOnlyList<string>>?
                 visibleApprovalToastIds = null,
             Func<bool>? foregroundFullscreen = null,
-            Func<string, string>? bindDisplay = null)
+            Func<string, string>? bindDisplay = null,
+            Func<PaletteRegistrySnapshot>?
+                paletteRegistry = null,
+            Func<string, string?,
+                Task<PaletteBindResult>>?
+                applyPaletteBind = null,
+            Action? suspendHotkeysForCapture = null,
+            Func<Task>?
+                resumeHotkeysAfterCapture = null,
+            Func<IReadOnlyList<object>>?
+                petPreviewEntries = null)
         {
             _services = services;
             _windows = windows;
@@ -124,6 +146,13 @@ namespace LaplayaWpf.Services
             _foregroundFullscreen =
                 foregroundFullscreen;
             _bindDisplay = bindDisplay;
+            _paletteRegistry = paletteRegistry;
+            _applyPaletteBind = applyPaletteBind;
+            _suspendHotkeysForCapture =
+                suspendHotkeysForCapture;
+            _resumeHotkeysAfterCapture =
+                resumeHotkeysAfterCapture;
+            _petPreviewEntries = petPreviewEntries;
         }
 
         private bool Refuse(string what)
@@ -390,6 +419,30 @@ namespace LaplayaWpf.Services
             _pinnedWindows.Add(
                 new WeakReference<Window>(w));
         }
+
+        // la.palette explicit pin (contract v6):
+        // snapshot/ini/default intent is
+        // authoritative for this attach; the
+        // async ini re-read must not override a
+        // handoff pin whose ini write lagged.
+        public void AttachWindowPin(object window,
+            string key, bool pinned)
+        {
+            if (window is not Window w)
+                throw new ArgumentException(
+                    "module window must be a wpf Window");
+            if (Refuse("window pin")) return;
+            WindowPin.Attach(w, _services.Ini, key,
+                defaultPinned: pinned,
+                iniWins: false);
+            _pinnedWindows.Add(
+                new WeakReference<Window>(w));
+        }
+
+        public bool IsWindowPinned(object window) =>
+            window is Window w &&
+            (_windows.PinnedIntent(w) ??
+             WindowPin.IsPinned(w));
 
         public void BringWindowToFront(object window,
             string label)
@@ -744,6 +797,97 @@ namespace LaplayaWpf.Services
                     "and read the new bytes first");
             return await signer.AnswerAsync(payload,
                 approve, hwnd).ConfigureAwait(false);
+        }
+
+        // la.palette seam (contract v6): shell
+        // lends the composed registry snapshot,
+        // dispatch, bind persistence + capture
+        // suspend/resume (la.keybinds owns the
+        // chords), pet preview entries, and
+        // transient focus; the module owns the
+        // palette window/search/rebind surface.
+        public PaletteConfigSnapshot
+            GetPaletteConfig()
+        {
+            var cfg = _services.Config;
+            return new PaletteConfigSnapshot
+            {
+                GroupByOwner =
+                    cfg.PaletteGroupByOwner,
+                DoubleTapMs = cfg.DoubleTapMs,
+            };
+        }
+
+        public PaletteRegistrySnapshot
+            GetPaletteRegistry() =>
+            _drained || _paletteRegistry == null
+                ? new PaletteRegistrySnapshot()
+                : _paletteRegistry();
+
+        public void DispatchCommand(string action)
+        {
+            // same shell dispatcher a hotkey
+            // takes (MainWindow.DispatchActionAsync
+            // via the dispatchHotkey callback)
+            if (!Refuse("command dispatch"))
+                _dispatchHotkey?.Invoke(action);
+        }
+
+        public async Task<PaletteBindResult>
+            ApplyPaletteBindAsync(string slug,
+                string? iniValue)
+        {
+            if (Refuse("palette rebind") ||
+                _applyPaletteBind == null)
+                return new PaletteBindResult
+                {
+                    Message = "keybind editing " +
+                        "unavailable (generation " +
+                        "drained)",
+                };
+            return await _applyPaletteBind(slug,
+                iniValue).ConfigureAwait(false);
+        }
+
+        public void SuspendHotkeysForCapture()
+        {
+            if (!Refuse("capture suspend"))
+                _suspendHotkeysForCapture?.Invoke();
+        }
+
+        public async Task
+            ResumeHotkeysAfterCaptureAsync()
+        {
+            // deliberately not Refuse-gated on
+            // the resume itself: drain during
+            // capture calls this from the module's
+            // Drain, before context dispose, and
+            // chords must come back even if the
+            // generation is on its way out. the
+            // shell callback is idempotent
+            // (re-register from ini).
+            if (_resumeHotkeysAfterCapture != null)
+                await _resumeHotkeysAfterCapture()
+                    .ConfigureAwait(false);
+        }
+
+        public IReadOnlyList<object>
+            GetPetPreviewEntries() =>
+            _drained || _petPreviewEntries == null
+                ? Array.Empty<object>()
+                : _petPreviewEntries();
+
+        public void FocusTransientWindow(
+            object window, object? box,
+            string label, bool log)
+        {
+            if (window is not Window w) return;
+            if (Refuse("transient focus")) return;
+            TransientFocus.Ensure(w,
+                box as TextBox,
+                log ? m => _services.Log.Write(m)
+                    : null,
+                label);
         }
 
         public void ShowInfo(string message)

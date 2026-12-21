@@ -107,7 +107,8 @@ namespace Laplaya.Core.Hub
             DeclaredModuleCommands { get; } =
             Pet.PetCommands.All
                 .Concat(IrcCommands.All)
-                .Concat(ApprovalsCommands.All).ToList();
+                .Concat(ApprovalsCommands.All)
+                .Concat(PaletteCommands.All).ToList();
 
         // actions a manifest function may bind: every
         // code-registered dispatch action, plus "prompt"

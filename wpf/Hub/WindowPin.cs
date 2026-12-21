@@ -68,9 +68,17 @@ namespace LaplayaWpf.Windows
         // Toggle/ToggleActive skip it; SetPinned still
         // works so config (ui always_on_top) stays the
         // bar's authority.
+        // iniWins=false (la.palette explicit pin,
+        // contract v6): defaultPinned is the
+        // authoritative intent for this attach
+        // (snapshot handoff); the async ini
+        // re-read below is skipped so a lagging
+        // ini write cannot override the handoff.
+        // toggles still persist.
         public static void Attach(Window window, IniStore? ini,
             string key, bool? defaultPinned = null,
-            bool reserveSpace = true, bool showButton = true)
+            bool reserveSpace = true, bool showButton = true,
+            bool iniWins = true)
         {
             if (Entries.ContainsKey(window)) return;
             var entry = new Entry
@@ -105,7 +113,7 @@ namespace LaplayaWpf.Windows
                 entry.SaveTimer?.Stop();
                 Entries.Remove(window);
             };
-            if (ini != null && showButton)
+            if (ini != null && showButton && iniWins)
             {
                 _ = LoadAsync(window, entry,
                     window.Topmost);
@@ -300,6 +308,17 @@ namespace LaplayaWpf.Windows
             bool pinned, bool persist)
         {
             window.Topmost = pinned;
+            // module windows: pin intent lives in
+            // the shell registry too (its poll
+            // reasserts Topmost from intent), so a
+            // pin-button toggle must move intent
+            // or the poll undoes the toggle within
+            // a second (la.palette/irc default-
+            // pinned surfaces). ceremony drop sets
+            // Topmost directly, never through
+            // here, so intent survives it.
+            ModuleWindowRegistry.Shared
+                ?.SyncPinned(window, pinned);
             if (Entries.TryGetValue(window, out var entry))
             {
                 RefreshButton(entry, pinned);
