@@ -253,6 +253,22 @@ namespace LaplayaWpf.Windows
             catch { /* default stands */ }
         }
 
+        // generation drain detach (la.irc extraction):
+        // a module window that was never shown never
+        // raises Closed, so the Closed cleanup above
+        // never runs and Entries would root the
+        // collectible generation forever (gen 3 zombie,
+        // dec 20 2026). the shell module context calls
+        // this at drain for every window it pinned.
+        public static void Detach(Window window)
+        {
+            if (Entries.TryGetValue(window, out var entry))
+            {
+                entry.SaveTimer?.Stop();
+                Entries.Remove(window);
+            }
+        }
+
         public static bool IsPinned(Window window) =>
             window.Topmost;
 

@@ -351,6 +351,8 @@ namespace LaplayaWpf.Services
                     "module window must be a wpf Window");
             if (Refuse("window pin")) return;
             WindowPin.Attach(w, _services.Ini, key);
+            _pinnedWindows.Add(
+                new WeakReference<Window>(w));
         }
 
         public void BringWindowToFront(object window,
@@ -364,6 +366,9 @@ namespace LaplayaWpf.Services
 
         private readonly List<IDisposable>
             _textSelections = new List<IDisposable>();
+        private readonly List<WeakReference<Window>>
+            _pinnedWindows =
+                new List<WeakReference<Window>>();
 
         public IDisposable AttachTextSelection(
             object scope,
@@ -447,6 +452,13 @@ namespace LaplayaWpf.Services
             // collectible (la.irc extraction)
             try { _dismissIrcToasts?.Invoke(); }
             catch { /* drain continues */ }
+            // pin entries root the window until Closed;
+            // a never-shown module window never raises
+            // it (la.irc gen 3 zombie, dec 20 2026)
+            foreach (var weak in _pinnedWindows)
+                if (weak.TryGetTarget(out var pinned))
+                    WindowPin.Detach(pinned);
+            _pinnedWindows.Clear();
             _windows.UnregisterGeneration(ModuleId,
                 Generation);
         }

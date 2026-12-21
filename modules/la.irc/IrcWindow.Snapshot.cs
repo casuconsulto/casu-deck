@@ -227,6 +227,12 @@ namespace CasuDeck.LaIrc
             _forceClose = true;
             try { Close(); }
             catch { /* already closed */ }
+            // drop template/binding roots into module
+            // types (conv rows) so nothing in the wpf
+            // caches keeps this generation alive
+            ConvList.ItemsSource = null;
+            UsersList.ItemsSource = null;
+            Content = null;
         }
     }
 }
