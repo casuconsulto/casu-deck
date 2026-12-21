@@ -15,6 +15,10 @@ using Laplaya.Core.Hub;
 
 namespace CasuDeck.LaCast
 {
+    // channel proof (dec 20 2026): comment-only
+    // module change; ci must publish the
+    // la.cast channel snapshot-free.
+    //
     // la.cast entry (oz dec 19 15:43 boundary
     // rule: own window/interface = own
     // hotswappable module; dec 20 17:55 cst
