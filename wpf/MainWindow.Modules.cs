@@ -180,7 +180,7 @@ namespace LaplayaWpf
             {
                 _services.Log.Write(
                     "modules disabled by [hub] " +
-                    "modules_enabled=false; la.pet + la.keybinds absent (hotkeys unavailable)");
+                    "modules_enabled=false; la.pet + la.keybinds + la.irc absent (hotkeys/irc unavailable)");
                 return;
             }
             _services.Log.Write(
@@ -249,6 +249,29 @@ namespace LaplayaWpf
             if (error != "")
                 _services.Log.Write("module action " +
                     action + ": " + error);
+            return ok && error == "";
+        }
+
+        // shell-only lifecycle action on one named
+        // module (la.irc legacy ui-snapshot seed);
+        // named log refusal, never silent.
+        public bool ExecuteModuleActionFor(
+            string moduleId, string action)
+        {
+            if (_moduleHost == null)
+            {
+                _services.Log.Write(moduleId +
+                    " action unavailable: modules not " +
+                    "initialized");
+                return false;
+            }
+            bool ok = _moduleHost.TryExecuteModule(
+                moduleId, action, out _, out var error);
+            if (!ok || error != "")
+                _services.Log.Write(moduleId +
+                    " action failed: " +
+                    (error != "" ? error
+                        : "module not loaded"));
             return ok && error == "";
         }
 

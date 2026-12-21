@@ -6,7 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Laplaya.Core.Hub;
 
-namespace LaplayaWpf.Hub
+namespace CasuDeck.LaIrc
 {
     // renders a ShareImageCard to a themed png (oz dec 17
     // 14:31 cst): deck panel/ink/accent + mono/emphasis

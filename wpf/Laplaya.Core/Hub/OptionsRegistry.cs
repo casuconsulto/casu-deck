@@ -563,7 +563,8 @@ namespace Laplaya.Core.Hub
             B("hub", "modules_enabled", "modules enabled",
                 "hub", true, RS,
                 "hot-swap tier 2 kill switch: off = no " +
-                "module loads (la.pet absent, named in " +
+                "module loads (la.pet/la.keybinds/la.irc " +
+                "absent, named in " +
                 "log/options). env LAPLAYA_MODULES_ENABLED"),
             I("hub", "module_unload_timeout_secs",
                 "module unload timeout (secs)", "hub",
@@ -1308,6 +1309,9 @@ namespace Laplaya.Core.Hub
                 "written passcode session"),
             ("bouncer", "session_exp",
                 "written session expiry"),
+            ("bouncer", "restore.json",
+                "written la.irc restart-restore state " +
+                "(open/scroll/draft/layout; no session)"),
             ("bouncer", "ansi_inline",
                 "written art inline/collapsed view toggle"),
             ("bouncer", "describe_images",

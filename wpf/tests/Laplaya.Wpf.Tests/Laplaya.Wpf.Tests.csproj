@@ -28,6 +28,7 @@
          the module) -->
     <ProjectReference Include="..\..\..\modules\la.pet\CasuDeck.LaPet.csproj" />
     <ProjectReference Include="..\..\..\modules\la.keybinds\CasuDeck.LaKeybinds.csproj" />
+    <ProjectReference Include="..\..\..\modules\la.irc\CasuDeck.LaIrc.csproj" />
     <ProjectReference Include="..\..\CasuDeck.Contracts\CasuDeck.Contracts.csproj" />
   </ItemGroup>
 </Project>

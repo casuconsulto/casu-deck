@@ -8,7 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Laplaya.Core.Hub;
 
-namespace LaplayaWpf.Windows
+namespace CasuDeck.LaIrc
 {
     // ansi art popout (oz dec 16 2026, web art viewer
     // parity): just the block, black ground, exact lines,
@@ -207,6 +207,15 @@ namespace LaplayaWpf.Windows
             };
             // no SizeChanged refit: sizing happens once
             // at open (above), manual resize stands
+        }
+
+        // generation drain: viewers are module windows;
+        // closing them drops the static open list so
+        // the collectible context can die.
+        internal static void CloseAll()
+        {
+            foreach (var v in Open.ToList())
+                if (!v._closing) v.Close();
         }
     }
 

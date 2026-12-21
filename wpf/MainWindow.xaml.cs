@@ -50,7 +50,6 @@ namespace LaplayaWpf
         // closed instead of kill+reopen (oz dec 18 2026
         // 14:56 cst, ctrl+alt+win+p daemon status)
         private OptionsFocus _optionsFocus = OptionsFocus.None;
-        private IrcWindow? _ircWindow;
         private LogsWindow? _logsWindow;
         private GhostWindow? _ghost;
 
@@ -742,18 +741,17 @@ namespace LaplayaWpf
                 case "audit": ToggleAudit(); break;
                 case "approvals": ToggleApprovalsQueue(); break;
                 case "irc": ToggleIrc(); break;
-                case "irc-next": IrcAction(w => w.NavStep(1)); break;
-                case "irc-prev": IrcAction(w => w.NavStep(-1)); break;
-                case "irc-back": IrcAction(w => w.NavBack()); break;
-                case "irc-forward": IrcAction(w => w.NavForward()); break;
-                case "irc-unread": IrcAction(w => w.NavUnread()); break;
-                case "irc-part": IrcAction(w => w.PartCurrent()); break;
-                case "irc-join": IrcAction(w => w.FocusJoin()); break;
-                case "irc-search": IrcAction(w => w.FocusSearch()); break;
+                case "irc-next": ExecuteModuleAction("irc-next"); break;
+                case "irc-prev": ExecuteModuleAction("irc-prev"); break;
+                case "irc-back": ExecuteModuleAction("irc-back"); break;
+                case "irc-forward": ExecuteModuleAction("irc-forward"); break;
+                case "irc-unread": ExecuteModuleAction("irc-unread"); break;
+                case "irc-part": ExecuteModuleAction("irc-part"); break;
+                case "irc-join": ExecuteModuleAction("irc-join"); break;
+                case "irc-search": ExecuteModuleAction("irc-search"); break;
                 case "irc-notify-cycle":
-                    IrcAction(w => w.CycleNotifyMode()); break;
                 case "irc-notify-patterns":
-                    IrcAction(w => w.OpenNotifyEditor()); break;
+                    ExecuteModuleAction(action); break;
                 case "bar": ToggleBar(); break;
                 case "pin-toggle":
                     if (!Windows.WindowPin.ToggleActive())
@@ -1834,46 +1832,13 @@ namespace LaplayaWpf
             _prompt.FocusPrompt();
         }
 
-        // la.irc slide-out (oz dec 16 2026): created once,
-        // hidden not closed -- ws connection + unread counts
-        // survive toggling
-        private IrcWindow EnsureIrc()
-        {
-            if (_ircWindow == null)
-            {
-                _ircWindow = new IrcWindow(_services);
-                Windows.WindowPin.Attach(_ircWindow,
-                    _services.Ini, "irc");
-                // irc notification toasts are deck-owned
-                // toast windows; click opens the conversation
-                _ircWindow.ToastSink = (title, text, click) =>
-                    _tray?.ShowClickableBalloon(title, text,
-                        click, route: "irc", kind: "irc");
-                _ircWindow.PanelOpened = () =>
-                    _tray?.DismissIrcNotifications();
-            }
-            return _ircWindow;
-        }
-
-        public void ToggleIrc()
-        {
-            var w = EnsureIrc();
-            bool opening = !w.IsVisible;
-            w.TogglePanel();
-            if (opening)
-                Services.TransientFocus.BringToFront(w,
-                    m => _services.Log.Write(m), "irc");
-        }
-
-        // palette irc-* commands: open panel, then act
-        private void IrcAction(Action<IrcWindow> action)
-        {
-            var w = EnsureIrc();
-            w.ShowPanel();
-            Services.TransientFocus.BringToFront(w,
-                m => _services.Log.Write(m), "irc");
-            action(w);
-        }
+        // la.irc is a hot-swap module (dec 20 2026
+        // extraction): the chord/palette/tray route
+        // through the module host; absent module is a
+        // named dispatch failure, never a silent dead
+        // ctrl+alt+win+i.
+        public void ToggleIrc() =>
+            ExecuteModuleAction("irc");
 
         public void ShowOptions(bool focusAuth = false,
             bool focusFonts = false,

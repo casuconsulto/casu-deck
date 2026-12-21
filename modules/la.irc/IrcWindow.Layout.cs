@@ -8,7 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Laplaya.Core.Hub;
 
-namespace LaplayaWpf.Windows
+namespace CasuDeck.LaIrc
 {
     // la.irc grouping (oz dec 16 2026 21:02 cst): render
     // from the shared layout doc (daemon /state/layout,
@@ -202,8 +202,7 @@ namespace LaplayaWpf.Windows
             if (!_prefsLoaded) return;
             var json = System.Text.Json.JsonSerializer
                 .Serialize(_collapsed.ToList());
-            _ = _services.Ini.SetAsync("bouncer",
-                "layout_collapsed.json", json);
+            SaveIni("layout_collapsed.json", json);
         }
 
         // selecting a conversation inside a collapsed
@@ -232,14 +231,13 @@ namespace LaplayaWpf.Windows
         private void SaveLayoutCache()
         {
             if (!_prefsLoaded) return;
-            _ = _services.Ini.SetAsync("bouncer",
-                "layout.json", _layout.CacheJson());
+            SaveIni("layout.json", _layout.CacheJson());
         }
 
         private void LayoutNote(string note)
         {
             SendStatusText.Text = note;
-            _services.Log.Write("irc layout: " + note);
+            _host.Log("irc layout: " + note);
         }
 
         private void NoteFutureLayout()
@@ -346,7 +344,7 @@ namespace LaplayaWpf.Windows
                                 authoritative: true);
                             return;
                         case 422:
-                            _services.Log.Write(
+                            _host.Log(
                                 "irc layout PUT 422 (client " +
                                 "bug): " + error);
                             LayoutNote("layout write refused " +
@@ -389,7 +387,7 @@ namespace LaplayaWpf.Windows
             if (status != 200)
             {
                 if (status != 401)
-                    _services.Log.Write("irc layout GET " +
+                    _host.Log("irc layout GET " +
                         status + ": " + error);
                 return;
             }
@@ -446,9 +444,8 @@ namespace LaplayaWpf.Windows
             ConvList.PreviewMouseLeftButtonDown += (_, e) =>
             {
                 if (!IsGrip(e.OriginalSource)) return;
-                var item = VisualAncestor
-                    .ContainerFromElement(ConvList,
-                        e.OriginalSource as DependencyObject)
+                var item = _host.ContainerFromElement(
+                    ConvList, e.OriginalSource)
                     as ListBoxItem;
                 if (item?.DataContext is ConvRow row &&
                     row.Row.Kind !=
@@ -521,7 +518,7 @@ namespace LaplayaWpf.Windows
             };
         }
 
-        private static bool IsGrip(object source)
+        private bool IsGrip(object source)
         {
             var node = source as DependencyObject;
             while (node != null)
@@ -530,7 +527,8 @@ namespace LaplayaWpf.Windows
                     (fe.Tag as string) == "drag-grip")
                     return true;
                 if (node is ListBoxItem) return false;
-                node = VisualAncestor.ParentOf(node);
+                node = _host.VisualParentOf(node)
+                    as DependencyObject;
             }
             return false;
         }

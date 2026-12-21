@@ -50,6 +50,10 @@
     <LaKeybindsVersion>0.1.0</LaKeybindsVersion>
     <LaKeybindsBuild>0</LaKeybindsBuild>
     <LaKeybindsHistoryUrl></LaKeybindsHistoryUrl>
+    <LaIrcSemver>0.1.0</LaIrcSemver>
+    <LaIrcVersion>0.1.0</LaIrcVersion>
+    <LaIrcBuild>0</LaIrcBuild>
+    <LaIrcHistoryUrl></LaIrcHistoryUrl>
     <!-- per-monitor dpi: anchored bar must land on the real
          work-area edge at any scaling -->
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -89,6 +93,13 @@
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
                       Properties="Version=$(LaKeybindsSemver);InformationalVersion=$(LaKeybindsVersion);ModuleVersion=$(LaKeybindsVersion);ModuleBuild=$(LaKeybindsBuild);ModuleHistoryUrl=$(LaKeybindsHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
+    <!-- la.irc windowed module, same bundle shape
+         (oz dec 20 17:55 cst continue extractions);
+         no compiled duplicate in the shell -->
+    <ProjectReference Include="..\modules\la.irc\CasuDeck.LaIrc.csproj"
+                      ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion"
+                      Properties="Version=$(LaIrcSemver);InformationalVersion=$(LaIrcVersion);ModuleVersion=$(LaIrcVersion);ModuleBuild=$(LaIrcBuild);ModuleHistoryUrl=$(LaIrcHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
     <PackageReference Include="Microsoft.Web.WebView2"
                       Version="1.0.2903.40" />
   </ItemGroup>
@@ -218,6 +229,38 @@
     <WriteLinesToFile
         File="$(PublishDir)modules\la.keybinds\module.json"
         Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.keybinds&quot;,&quot;version&quot;:&quot;$(LaKeybindsVersion)&quot;,&quot;build&quot;:$(LaKeybindsBuild),&quot;history_url&quot;:&quot;$(LaKeybindsHistoryUrl)&quot;,&quot;contract_version&quot;:3,&quot;assembly&quot;:&quot;CasuDeck.LaKeybinds.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaKeybinds.KeybindsModule&quot;,&quot;sha256&quot;:&quot;$(LaKeybindsSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+
+  <!-- bundled la.irc artifact, mirror of la.pet -->
+  <PropertyGroup>
+    <LaIrcDll>$(MSBuildProjectDirectory)\..\modules\la.irc\bin\shell-bundle\CasuDeck.LaIrc.dll</LaIrcDll>
+  </PropertyGroup>
+  <Target Name="BundleLaIrcModule" AfterTargets="Build"
+          Condition="Exists('$(LaIrcDll)')">
+    <GetFileHash Files="$(LaIrcDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaIrcSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(OutDir)modules\la.irc" />
+    <Copy SourceFiles="$(LaIrcDll)"
+          DestinationFolder="$(OutDir)modules\la.irc" />
+    <WriteLinesToFile
+        File="$(OutDir)modules\la.irc\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.irc&quot;,&quot;version&quot;:&quot;$(LaIrcVersion)&quot;,&quot;build&quot;:$(LaIrcBuild),&quot;history_url&quot;:&quot;$(LaIrcHistoryUrl)&quot;,&quot;contract_version&quot;:4,&quot;assembly&quot;:&quot;CasuDeck.LaIrc.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaIrc.IrcModule&quot;,&quot;sha256&quot;:&quot;$(LaIrcSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <Target Name="BundleLaIrcModulePublish"
+          AfterTargets="Publish"
+          Condition="Exists('$(LaIrcDll)') And '$(PublishDir)' != ''">
+    <GetFileHash Files="$(LaIrcDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaIrcSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(PublishDir)modules\la.irc" />
+    <Copy SourceFiles="$(LaIrcDll)"
+          DestinationFolder="$(PublishDir)modules\la.irc" />
+    <WriteLinesToFile
+        File="$(PublishDir)modules\la.irc\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.irc&quot;,&quot;version&quot;:&quot;$(LaIrcVersion)&quot;,&quot;build&quot;:$(LaIrcBuild),&quot;history_url&quot;:&quot;$(LaIrcHistoryUrl)&quot;,&quot;contract_version&quot;:4,&quot;assembly&quot;:&quot;CasuDeck.LaIrc.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaIrc.IrcModule&quot;,&quot;sha256&quot;:&quot;$(LaIrcSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

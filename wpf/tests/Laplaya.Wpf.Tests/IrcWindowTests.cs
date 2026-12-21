@@ -7,19 +7,111 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Threading.Tasks;
+using CasuDeck.Contracts;
+using CasuDeck.LaIrc;
 using Laplaya.Core.Hub;
-using LaplayaWpf.Services;
 using LaplayaWpf.Windows;
 using Xunit;
 
 namespace Laplaya.Wpf.Tests
 {
-    // la.irc slide-out (oz dec 16 2026): xaml must load and
-    // construct without touching the network (client starts
-    // on first show, not in the constructor) -- the class of
-    // bug core tests cannot see.
+    // la.irc slide-out (oz dec 16 2026; module since
+    // dec 20 extraction): loose xaml must load and
+    // construct without touching the network (client
+    // starts on first show, not in the constructor) --
+    // the class of bug core tests cannot see. fake
+    // host lends the contracts v4 seam; editor mode
+    // rides LAPLAYA_EDITOR_MODE like the shell config
+    // resolver did.
     public sealed class IrcWindowTests
     {
+        private sealed class FakeHost : IModuleHostContext
+        {
+            public string ModuleId => "la.irc";
+            public int Generation => 1;
+            public string Source => "bundled";
+            public string ModuleDir => "";
+            public string InstallDir => "";
+            public string CacheDir => "";
+            public Dictionary<string, string> BouncerIni
+                { get; } = new Dictionary<string, string>();
+            public List<string> Logs { get; } =
+                new List<string>();
+            public List<string> Registered { get; } =
+                new List<string>();
+            public void Log(string message) =>
+                Logs.Add(message);
+            public void LogError(string message,
+                Exception? error) =>
+                Logs.Add(message + ": " + error);
+            public string? GetIniValue(string section,
+                string key) =>
+                section == "bouncer" &&
+                BouncerIni.TryGetValue(key, out var v)
+                    ? v : null;
+            public IReadOnlyDictionary<string, string>
+                GetIniSection(string section) =>
+                section == "bouncer"
+                    ? BouncerIni
+                    : new Dictionary<string, string>();
+            public Task SetIniValuesAsync(
+                IReadOnlyList<ModuleIniWrite> writes)
+            {
+                foreach (var w in writes)
+                    if (w.Section == "bouncer")
+                    {
+                        if (w.Value == null)
+                            BouncerIni.Remove(w.Key);
+                        else BouncerIni[w.Key] = w.Value;
+                    }
+                return Task.CompletedTask;
+            }
+            public IModuleWindowHandle RegisterWindow(
+                object window,
+                ModuleWindowDescriptor descriptor,
+                Action<bool>? onFullscreenChanged = null)
+            {
+                Registered.Add(descriptor.Key);
+                return new DeadHandle(descriptor.Key);
+            }
+            public void RequestOptions(string focusGroup)
+                { }
+            public void RequestPalette(string mode) { }
+            public IDisposable SubscribeAudio(
+                Action<AudioBandsFrame> cb) =>
+                new NoopDisposable();
+            public bool CeremonyActive => false;
+            public IDisposable SubscribeKeycaps(
+                Action<KeycapEvent> cb,
+                Action<bool> ceremony) =>
+                new NoopDisposable();
+            public IrcConfigSnapshot GetIrcConfig() =>
+                new IrcConfigSnapshot
+                {
+                    EditorMode = Environment
+                        .GetEnvironmentVariable(
+                            "LAPLAYA_EDITOR_MODE")
+                        ?? "readline",
+                };
+            public void ShowInfo(string message) { }
+            public void ShowError(string message) { }
+            private sealed class NoopDisposable :
+                IDisposable
+            {
+                public void Dispose() { }
+            }
+            private sealed class DeadHandle :
+                IModuleWindowHandle
+            {
+                public DeadHandle(string key) => Key = key;
+                public string Key { get; }
+                public bool IsFullscreenHidden => false;
+                public void SetPinned(bool pinned) { }
+                public void Dispose() { }
+            }
+        }
+
         [Fact]
         public void ConstructionLoadsWithoutNetwork()
         {
@@ -31,9 +123,7 @@ namespace Laplaya.Wpf.Tests
                     Guid.NewGuid().ToString("N")));
                 Environment.SetEnvironmentVariable(
                     "LAPLAYA_DIR", dir.FullName);
-                var services = new AppServices();
-
-                var window = new IrcWindow(services);
+                var window = new IrcWindow(new FakeHost());
                 Assert.NotNull(
                     (TextBox)window.FindName("Composer"));
                 Assert.NotNull(
@@ -70,7 +160,7 @@ namespace Laplaya.Wpf.Tests
                     Guid.NewGuid().ToString("N")));
                 Environment.SetEnvironmentVariable(
                     "LAPLAYA_DIR", dir.FullName);
-                var window = new IrcWindow(new AppServices());
+                var window = new IrcWindow(new FakeHost());
                 var flags = BindingFlags.NonPublic |
                     BindingFlags.Instance;
                 typeof(IrcWindow).GetField("_ansiInline",
@@ -161,8 +251,9 @@ namespace Laplaya.Wpf.Tests
                     Guid.NewGuid().ToString("N")));
                 Environment.SetEnvironmentVariable(
                     "LAPLAYA_DIR", dir.FullName);
-                var window = new IrcWindow(new AppServices());
-                // same attach EnsureIrc uses: reserveSpace
+                var window = new IrcWindow(new FakeHost());
+                // same attach module Initialize uses via
+                // host.AttachWindowPin: reserveSpace
                 // default true, ini null (no persistence)
                 WindowPin.Attach(window, null, "irc");
                 var notify = (Button)window
@@ -283,7 +374,7 @@ namespace Laplaya.Wpf.Tests
                 try
                 {
                     var window = new IrcWindow(
-                        new AppServices());
+                        new FakeHost());
                     var composer = (TextBox)window
                         .FindName("Composer");
                     var modeText = (TextBlock)window
@@ -349,7 +440,7 @@ namespace Laplaya.Wpf.Tests
                 try
                 {
                     var window = new IrcWindow(
-                        new AppServices());
+                        new FakeHost());
                     var composer = (TextBox)window
                         .FindName("Composer");
                     var modeText = (TextBlock)window
@@ -463,7 +554,7 @@ namespace Laplaya.Wpf.Tests
                 try
                 {
                     var window = new IrcWindow(
-                        new AppServices());
+                        new FakeHost());
                     var composer = (TextBox)window
                         .FindName("Composer");
                     var modeText = (TextBlock)window
@@ -598,7 +689,7 @@ namespace Laplaya.Wpf.Tests
                     Guid.NewGuid().ToString("N")));
                 Environment.SetEnvironmentVariable(
                     "LAPLAYA_DIR", dir.FullName);
-                var window = new IrcWindow(new AppServices());
+                var window = new IrcWindow(new FakeHost());
                 var flags = BindingFlags.NonPublic |
                     BindingFlags.Instance;
                 typeof(IrcWindow).GetField("_ansiInline",
@@ -692,6 +783,50 @@ namespace Laplaya.Wpf.Tests
                         artBlock.ContentEnd).Text.IndexOf(
                             IrcWrap.WordJoiner) < 0);
                 window.Hide();
+            });
+        }
+
+        // generation snapshot handoff (dec 20
+        // extraction): draft/caret/selection/scroll
+        // ride the json; session/token never do.
+        [Fact]
+        public void SnapshotRoundTripNoSecrets()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                host.BouncerIni["session"] =
+                    "secret-session-value";
+                host.BouncerIni["token"] =
+                    "secret-token-value";
+                var window = new IrcWindow(host);
+                var composer = (TextBox)window
+                    .FindName("Composer");
+                composer.Text = "draft in progress";
+                composer.CaretIndex = 5;
+                var json = window.CaptureSnapshotJson();
+                Assert.DoesNotContain(
+                    "secret-session-value", json);
+                Assert.DoesNotContain(
+                    "secret-token-value", json);
+                Assert.DoesNotContain("\"session\"", json);
+                Assert.DoesNotContain("\"token\"", json);
+
+                var next = new IrcWindow(new FakeHost());
+                bool open = next.RestoreSnapshotJson(json);
+                Assert.False(open);
+                var nextComposer = (TextBox)next
+                    .FindName("Composer");
+                Assert.Equal("draft in progress",
+                    nextComposer.Text);
+                Assert.Equal(5, nextComposer.CaretIndex);
+                // incompatible schema: named refusal,
+                // host starts fresh
+                Assert.Throws<InvalidOperationException>(
+                    () => next.RestoreSnapshotJson(
+                        "{\"schema\":99}"));
+                window.Hide();
+                next.Hide();
             });
         }
 

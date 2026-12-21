@@ -15,21 +15,24 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Microsoft.Win32;
 using Laplaya.Core.Hub;
-using LaplayaWpf.Services;
-using LaplayaWpf.Hub;
+using CasuDeck.Contracts;
 
-namespace LaplayaWpf.Windows
+namespace CasuDeck.LaIrc
 {
-    // la.irc slide-out (oz dec 16 2026 ~14:04 cst): working
-    // bouncer client against [bouncer] base_url.
-    // defaults to a right-edge slide-out panel; pop-out
-    // floats it. hide (esc/close/toggle) keeps the ws
-    // connection + unread counts alive; the window is
-    // created once and reused. state/reducer in core Irc.cs,
-    // transport in BouncerClient; this file only renders.
+    // la.irc slide-out (oz dec 16 2026 ~14:04 cst;
+    // extracted to modules/la.irc dec 20 2026, contract
+    // v4): working bouncer client against [bouncer]
+    // base_url. defaults to a right-edge slide-out
+    // panel; pop-out floats it. hide (esc/close/toggle)
+    // keeps the ws connection + unread counts alive;
+    // the window is created once per generation and
+    // reused. state/reducer in core Irc.cs, transport
+    // in BouncerClient; this file only renders. the
+    // shell lends config/toast/pin/selection through
+    // IModuleHostContext; no shell types here.
     public partial class IrcWindow : Window
     {
-        private readonly AppServices _services;
+        private readonly IModuleHostContext _host;
         private readonly BouncerClient _client;
         private readonly IrcState _state = new IrcState();
         private readonly ObservableCollection<ConvRow> _convRows =
@@ -89,8 +92,10 @@ namespace LaplayaWpf.Windows
         private bool _searchLoading;
         // notifications (oz dec 16 15:32 cst): settings from
         // ini [bouncer] notify.json, matcher/coalescer in
-        // core; toast delivery is the shell's tray balloon,
-        // injected by MainWindow (click opens conversation)
+        // core; toast delivery is the shell's tray balloon
+        // through the host seam (contract v4, click opens
+        // conversation; opening the panel clears pending
+        // notifications, oz dec 18 14:01 cst)
         private IrcNotifySettings _notify =
             new IrcNotifySettings();
         // pattern editor chip lists (oz dec 16 23:57 cst:
@@ -111,12 +116,6 @@ namespace LaplayaWpf.Windows
         private bool _usersHidden;
         private System.Windows.Threading.DispatcherTimer?
             _coalesceTimer;
-        public Action<string, string, Action>? ToastSink
-        { get; set; }
-        // fired on every ShowPanel (toggle, palette action,
-        // toast click, restore): opening irc clears its
-        // pending notifications (oz dec 18 14:01 cst).
-        public Action? PanelOpened { get; set; }
 
         private sealed class ConvRow : INotifyPropertyChanged
         {
@@ -209,26 +208,51 @@ namespace LaplayaWpf.Windows
             return b;
         }
 
-        public IrcWindow(AppServices services)
+        // resolved config snapshot, fresh from the
+        // shell on every read (options live tier)
+        private IrcConfigSnapshot Cfg =>
+            _host.GetIrcConfig();
+
+        internal IModuleHostContext Host => _host;
+
+        // ini state writes through the host seam
+        // ([bouncer] prefs/layout/notify/restore)
+        internal void SaveIni(string key, string? value)
         {
-            InitializeComponent();
-            _services = services;
-            _client = new BouncerClient(services.Ini,
-                services.Log);
+            _ = _host.SetIniValuesAsync(new[]
+            {
+                new ModuleIniWrite
+                {
+                    Section = "bouncer", Key = key,
+                    Value = value,
+                },
+            });
+        }
+
+        public IrcWindow(IModuleHostContext host)
+        {
+            _host = host;
+            LoadLooseXaml();
+            _client = new BouncerClient(host);
             ApplyConfigKnobs();
             ApplyTerminalComposer();
             _client.Envelope += env =>
-                Dispatcher.BeginInvoke(
-                    new Action(() => OnEnvelope(env)));
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!_drained) OnEnvelope(env);
+                }));
             _client.ConnectionChanged += text =>
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
+                    if (_drained) return;
                     _connectionText = text;
                     RefreshStatus();
                 }));
             _client.NeedsLogin += () =>
-                Dispatcher.BeginInvoke(
-                    new Action(ShowLogin));
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!_drained) ShowLogin();
+                }));
             ConvList.ItemsSource = _convRows;
             UsersList.ItemsSource = _userRows;
             SlashPopup.PlacementTarget = Composer;
@@ -276,9 +300,8 @@ namespace LaplayaWpf.Windows
             // the menu acts on the header
             ConvList.PreviewMouseRightButtonDown += (_, e) =>
             {
-                var item = VisualAncestor
-                    .ContainerFromElement(ConvList,
-                        e.OriginalSource as DependencyObject)
+                var item = _host.ContainerFromElement(
+                    ConvList, e.OriginalSource)
                     as ListBoxItem;
                 if (item?.DataContext is ConvRow row)
                 {
@@ -306,7 +329,10 @@ namespace LaplayaWpf.Windows
             _coalesceTimer.Start();
             Closing += (_, e) =>
             {
-                // hide, never close: connection + unread live
+                // hide, never close: connection + unread
+                // live. generation drain forces the real
+                // close so the context can collect.
+                if (_forceClose) return;
                 e.Cancel = true;
                 HidePanel();
             };
@@ -316,7 +342,7 @@ namespace LaplayaWpf.Windows
                 if (UsersList.SelectedItem is string u)
                     OpenDm(StripPrefix(u));
             };
-            _ = LoadPrefsAsync();
+            LoadPrefs();
             RefreshStatus();
         }
 
@@ -327,35 +353,38 @@ namespace LaplayaWpf.Windows
         // never a message context menu.
         private void AttachTextSelection()
         {
-            _ = new TextSelection(MsgScroll, () =>
-                TextSelection.BlocksUnder(MsgPanel)
-                    .Concat(TextSelection
-                        .BlocksUnder(PendingPanel))
+            _host.AttachTextSelection(MsgScroll, () =>
+                _host.TextBlocksUnder(MsgPanel)
+                    .Concat(_host.TextBlocksUnder(
+                        PendingPanel))
                     .ToList());
-            _ = new TextSelection(TopicText,
-                () => new List<TextBlock> { TopicText });
-            _ = new TextSelection(Header, () =>
-                TextSelection.BlocksUnder(Header));
-            _ = new TextSelection(UsersGrid, () =>
-                TextSelection.BlocksUnder(UsersGrid));
-            _ = new TextSelection(BannerText,
-                () => new List<TextBlock> { BannerText });
-            _ = new TextSelection(SendStatusText,
-                () => new List<TextBlock>
+            _host.AttachTextSelection(TopicText,
+                () => new List<object> { TopicText });
+            _host.AttachTextSelection(Header, () =>
+                _host.TextBlocksUnder(Header).ToList());
+            _host.AttachTextSelection(UsersGrid, () =>
+                _host.TextBlocksUnder(UsersGrid)
+                    .ToList());
+            _host.AttachTextSelection(BannerText,
+                () => new List<object> { BannerText });
+            _host.AttachTextSelection(SendStatusText,
+                () => new List<object>
                     { SendStatusText });
-            _ = new TextSelection(SearchResults, () =>
-                TextSelection.BlocksUnder(SearchResults));
+            _host.AttachTextSelection(SearchResults, () =>
+                _host.TextBlocksUnder(SearchResults)
+                    .ToList());
             // conversations: intercept down so a drag
             // selects text instead of switching; a click
             // replays as the conversation switch
-            _ = new TextSelection(ConvList,
-                () => TextSelection.BlocksUnder(ConvList),
+            _host.AttachTextSelection(ConvList,
+                () => _host.TextBlocksUnder(ConvList)
+                    .ToList(),
                 interceptDown: e =>
                 {
-                    var item = VisualAncestor
-                        .ContainerFromElement(ConvList,
-                            e.OriginalSource
-                                as DependencyObject)
+                    var item = _host.ContainerFromElement(
+                        ConvList,
+                        ((MouseButtonEventArgs)e)
+                            .OriginalSource)
                         as ListBoxItem;
                     return item?.DataContext is ConvRow row
                         ? row : null;
@@ -376,30 +405,31 @@ namespace LaplayaWpf.Windows
                 },
                 // the grip drags the row (grouping); the
                 // text drag-selects. neither eats the other.
-                ignoreDown: e => IsGrip(e.OriginalSource));
+                ignoreDown: e => IsGrip(
+                    ((MouseButtonEventArgs)e)
+                        .OriginalSource));
         }
 
         // [bouncer] user= fallback (else "": no mention
         // match, dm/join wait for hello) -- never a baked nick
         private string OwnUserOrConfigured() =>
             _state.OwnUser != "" ? _state.OwnUser
-                : _services.Config.BouncerUser;
+                : Cfg.BouncerUser;
 
         private void ApplyConfigKnobs()
         {
-            var cfg = _services.Config;
+            var cfg = Cfg;
             _state.MaxMessagesPerConversation =
                 cfg.BouncerMaxMessages;
             _coalescer.WindowSecs =
                 cfg.BouncerNotifyCoalesceSecs;
         }
 
-        private async Task LoadPrefsAsync()
+        private void LoadPrefs()
         {
             try
             {
-                var v = await _services.Ini
-                    .SectionValuesAsync("bouncer");
+                var v = _host.GetIniSection("bouncer");
                 string Get(string k) =>
                     v.TryGetValue(k, out var x) ? x.Trim() : "";
                 _ = Dispatcher.BeginInvoke(new Action(() =>
@@ -438,7 +468,7 @@ namespace LaplayaWpf.Windows
             }
             catch (Exception ex)
             {
-                _services.Log.Error("irc prefs", ex);
+                _host.LogError("irc prefs", ex);
                 _prefsLoaded = true;
             }
         }
@@ -446,8 +476,7 @@ namespace LaplayaWpf.Windows
         private void SavePref(string key, bool on)
         {
             if (!_prefsLoaded) return;
-            _ = _services.Ini.SetAsync("bouncer", key,
-                on ? "1" : "0");
+            SaveIni(key, on ? "1" : "0");
         }
 
         private void AnsiInline_Changed(object sender,
@@ -475,7 +504,7 @@ namespace LaplayaWpf.Windows
 
         public void ShowPanel()
         {
-            PanelOpened?.Invoke();
+            _host.NotifyIrcPanelOpened();
             _ = _client.StartAsync();
             var marker = _state.SetPanelVisible(true);
             if (marker != "")
@@ -497,6 +526,7 @@ namespace LaplayaWpf.Windows
             // backlog for the rest, unread from markers
             _ = SyncPanelAsync();
             FocusInput();
+            ScheduleRestorePersist();
         }
 
         private async Task SyncPanelAsync()
@@ -513,7 +543,7 @@ namespace LaplayaWpf.Windows
             }
             else if (error != "login needed")
             {
-                _services.Log.Write(
+                _host.Log(
                     "irc sync conversations: " + error);
             }
             if (_state.SelectedId != "")
@@ -536,11 +566,13 @@ namespace LaplayaWpf.Windows
             SlashPopup.IsOpen = false;
             _state.SetPanelVisible(false);
             Hide();
+            ScheduleRestorePersist();
         }
 
         // ---- ui state restore (oz dec 16 2026 21:32
-        // cst): selection + composer draft + pop-out ride
-        // the shell snapshot across restart/update ----
+        // cst): selection + composer draft + pop-out;
+        // generation snapshot + ini restore.json since
+        // extraction (IrcWindow.Snapshot.cs) ----
         public string SelectedConversationId =>
             _state.SelectedId;
         public string ComposerDraft => Composer.Text;
@@ -865,7 +897,7 @@ namespace LaplayaWpf.Windows
             }
             else
             {
-                _services.Log.Write(
+                _host.Log(
                     "irc resync conversations: " + error);
             }
             PrefetchBacklog();
@@ -918,6 +950,7 @@ namespace LaplayaWpf.Windows
             _ = LoadRecentAsync(id, force: true);
             _ = LoadUsersAsync(id);
             if (focusComposer) FocusInput();
+            ScheduleRestorePersist();
         }
 
         private void ShowAll_Changed(object sender,
@@ -950,7 +983,7 @@ namespace LaplayaWpf.Windows
             }
             catch (Exception ex)
             {
-                _services.Log.Error("irc prefetch", ex);
+                _host.LogError("irc prefetch", ex);
             }
         }
 
@@ -967,7 +1000,7 @@ namespace LaplayaWpf.Windows
             if (msgs == null)
             {
                 if (error != "login needed")
-                    _services.Log.Write(
+                    _host.Log(
                         "irc recent " + conversation + ": " +
                         error);
                 return;
@@ -998,7 +1031,7 @@ namespace LaplayaWpf.Windows
             if (users == null)
             {
                 if (error != "login needed")
-                    _services.Log.Write(
+                    _host.Log(
                         "irc users " + conversation + ": " +
                         error);
                 return;
@@ -1143,6 +1176,7 @@ namespace LaplayaWpf.Windows
                 _stickToBottom = true;
                 ScrollToBottomSoon();
             }
+            else ApplyPendingScroll();
         }
 
         // collapsed ansi segments (oz dec 16 22:50 cst):
@@ -1322,11 +1356,23 @@ namespace LaplayaWpf.Windows
                     {
                         var viewer = new AnsiViewerWindow(
                             artLines,
-                            _services.Config.AnsiFontCap,
-                            _services.Config.AnsiFontFloor);
-                        WindowPin.Attach(viewer,
-                            _services.Ini, "ansi",
-                            reserveSpace: true);
+                            Cfg.AnsiFontCap,
+                            Cfg.AnsiFontFloor);
+                        _host.AttachWindowPin(viewer,
+                            "ansi");
+                        var handle =
+                            _host.RegisterWindow(viewer,
+                            new ModuleWindowDescriptor
+                            {
+                                Key = "ansi",
+                                Title = "ansi art",
+                                DefaultPinned = false,
+                                HideOnFullscreen =
+                                    false,
+                                ClickThrough = false,
+                            });
+                        viewer.Closed +=
+                            (_, _) => handle.Dispose();
                         viewer.Show();
                     };
                     tb.Inlines.Add(link);
@@ -1491,7 +1537,7 @@ namespace LaplayaWpf.Windows
                     item.Click += (_, _) => act();
                     menu.Items.Add(item);
                 }
-                var selection = TextSelection.CurrentText;
+                var selection = _host.CurrentTextSelection;
                 if (selection != "")
                     Add("copy selection", () =>
                         CopyToClipboard(selection));
@@ -1568,7 +1614,7 @@ namespace LaplayaWpf.Windows
                 m == null ? "" : _state.SelectedId;
             RebuildMessages(scrollToBottom: false);
             if (m != null)
-                ToastSink?.Invoke("slice image",
+                _host.ShowIrcToast("slice image",
                     "start set -- right-click the " +
                     "last message to export the range",
                     () => { });
@@ -1604,8 +1650,8 @@ namespace LaplayaWpf.Windows
             }
             catch (Exception ex)
             {
-                _services.Log.Error("slice image", ex);
-                ToastSink?.Invoke("slice image",
+                _host.LogError("slice image", ex);
+                _host.ShowIrcToast("slice image",
                     "failed: " + ex.Message, () => { });
             }
         }
@@ -1622,8 +1668,8 @@ namespace LaplayaWpf.Windows
             }
             catch (Exception ex)
             {
-                _services.Log.Error("share image", ex);
-                ToastSink?.Invoke("share image",
+                _host.LogError("share image", ex);
+                _host.ShowIrcToast("share image",
                     "failed: " + ex.Message, () => { });
             }
         }
@@ -1638,7 +1684,7 @@ namespace LaplayaWpf.Windows
                 if (mode == "copy")
                 {
                     Clipboard.SetImage(bmp);
-                    ToastSink?.Invoke(label,
+                    _host.ShowIrcToast(label,
                         "png copied -- paste into facebook",
                         () => { });
                     return;
@@ -1659,7 +1705,7 @@ namespace LaplayaWpf.Windows
                     {
                         File.WriteAllBytes(
                             dlg.FileName, png);
-                        ToastSink?.Invoke(label,
+                        _host.ShowIrcToast(label,
                             "saved " + dlg.FileName,
                             () => { });
                     }
@@ -1668,29 +1714,22 @@ namespace LaplayaWpf.Windows
                 // upload: clipboard image first so facebook
                 // paste works even if upload is unprovisioned
                 Clipboard.SetImage(bmp);
-                var upload = _services.ShareUpload;
-                if (upload == null)
-                {
-                    ToastSink?.Invoke(label,
-                        "png copied (upload not wired)",
-                        () => { });
-                    return;
-                }
                 _ = Task.Run(async () =>
                 {
-                    var url = await upload(png,
-                        fileName, altText);
+                    var url = await _host
+                        .ShareUploadAsync(png,
+                            fileName, altText);
                     await Dispatcher.InvokeAsync(() =>
                     {
                         if (url != "")
                         {
                             CopyToClipboard(url);
-                            ToastSink?.Invoke(
+                            _host.ShowIrcToast(
                                 label, url,
                                 () => CopyToClipboard(url));
                         }
                         else
-                            ToastSink?.Invoke(
+                            _host.ShowIrcToast(
                                 label,
                                 "upload unavailable -- " +
                                 "png is on clipboard",
@@ -1700,8 +1739,8 @@ namespace LaplayaWpf.Windows
             }
             catch (Exception ex)
             {
-                _services.Log.Error(label, ex);
-                ToastSink?.Invoke(label,
+                _host.LogError(label, ex);
+                _host.ShowIrcToast(label,
                     "failed: " + ex.Message, () => { });
             }
         }
@@ -1910,6 +1949,7 @@ namespace LaplayaWpf.Windows
                     _mentionNick + ": "))
                 _mentionNick = null;
             UpdateSlashPopup();
+            ScheduleRestorePersist();
         }
 
         private List<string> CompletionChannels() =>
@@ -2493,7 +2533,7 @@ namespace LaplayaWpf.Windows
             }
             catch (Exception ex)
             {
-                _services.Log.Error("irc paste", ex);
+                _host.LogError("irc paste", ex);
             }
             return false;
         }
@@ -2506,7 +2546,7 @@ namespace LaplayaWpf.Windows
                 long size = 0;
                 try { size = new FileInfo(path).Length; }
                 catch { }
-                var capCfg = _services.Config;
+                var capCfg = Cfg;
                 var check = UploadRules.Check(name,
                     UploadRules.ContentTypeFor(name), size,
                     UploadRules.MbToBytes(capCfg.UploadImageCapMb),
@@ -2957,8 +2997,7 @@ namespace LaplayaWpf.Windows
         private void SaveNotify()
         {
             if (!_prefsLoaded) return;
-            _ = _services.Ini.SetAsync("bouncer",
-                "notify.json", _notify.ToJson());
+            SaveIni("notify.json", _notify.ToJson());
         }
 
         private void RefreshNotifyButton()
@@ -3010,7 +3049,7 @@ namespace LaplayaWpf.Windows
             if (!IrcNotifyScope.ShouldNotify(
                     env.Conversation, env.User,
                     OwnUserOrConfigured(),
-                    _services.Config.BouncerNotifyTacitus))
+                    Cfg.BouncerNotifyTacitus))
                 return;
             var conv = _state.VisibleConversations(true)
                 .FirstOrDefault(c =>
@@ -3056,7 +3095,7 @@ namespace LaplayaWpf.Windows
                 (count > 1 ? " (" + count + " messages)" : "");
             var body = count > 1
                 ? count + " new — latest: " + text : text;
-            ToastSink?.Invoke(title, body, () =>
+            _host.ShowIrcToast(title, body, () =>
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     ShowPanel();
@@ -3082,7 +3121,7 @@ namespace LaplayaWpf.Windows
             {
                 if (!IrcNotifyScope.ShouldNotify(conv, "",
                         OwnUserOrConfigured(),
-                        _services.Config
+                        Cfg
                             .BouncerNotifyTacitus))
                     continue;
                 var name = _state.VisibleConversations(true)
@@ -3311,8 +3350,8 @@ namespace LaplayaWpf.Windows
         }
 
         // ---- panel navigation (oz dec 16 15:33 cst) ----
-        // panel-local binds only; palette commands in
-        // HubCommands call the same public methods after
+        // panel-local binds only; palette commands
+        // call the same public methods after
         // opening the panel.
 
         public void FocusJoin()
@@ -3415,13 +3454,13 @@ namespace LaplayaWpf.Windows
                 return;
 
             if (ctrl && !shift && !alt && key == Key.C &&
-                TextSelection.CurrentText != "" &&
+                _host.CurrentTextSelection != "" &&
                 !(Keyboard.FocusedElement is TextBox box &&
                   !box.IsReadOnly) &&
                 !(Keyboard.FocusedElement is PasswordBox))
             {
                 CopyToClipboard(
-                    TextSelection.CurrentText);
+                    _host.CurrentTextSelection);
                 e.Handled = true;
                 return;
             }

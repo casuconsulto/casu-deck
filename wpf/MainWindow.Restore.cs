@@ -89,19 +89,11 @@ namespace LaplayaWpf
             Add("approvals", _approvalsWindow);
             Add("audit", _auditWindow);
             Add("prompt", _prompt);
-            Add("irc", _ircWindow);
 
-            if (_ircWindow != null)
-            {
-                snap.Irc = new UiSnapshot.IrcSnapshot
-                {
-                    Open = _ircWindow.IsVisible,
-                    PopOut = _ircWindow.PopOut,
-                    Selected =
-                        _ircWindow.SelectedConversationId,
-                    Draft = _ircWindow.ComposerDraft,
-                };
-            }
+            // irc open/selection/draft: la.irc module
+            // persists ini [bouncer] restore.json since
+            // extraction; snap.Irc stays schema-compat
+            // for the one legacy seed below.
             // prompt draft: live window captures through its
             // view into the manifest store; closed, the
             // store (hub/prompt-text) is where the draft
@@ -419,37 +411,43 @@ namespace LaplayaWpf
                 }
             }
 
-            // irc: seed selection/draft/pop-out, then
-            // ShowPanel syncs like a manual open. geometry
-            // only sticks when popped out -- slide-out
-            // placement is SlideIn's, by design.
-            if (snap.Irc.Open && intent != "irc")
+            // irc legacy seed (first boot after the
+            // dec 20 extraction): the old shell ui
+            // snapshot may carry open/pop-out/
+            // selection/draft/geometry; hand it to the
+            // la.irc module once, after which its ini
+            // restore.json owns restart state. absent
+            // module is named in the log, not silent.
+            if ((snap.Irc.Open ||
+                 snap.Irc.Selected != "" ||
+                 snap.Irc.Draft != "") &&
+                !IniHasIrcRestoreJson())
             {
-                var irc = EnsureIrc();
-                if (!irc.IsVisible)
+                var seed = new System.Text.Json.Nodes
+                    .JsonObject
                 {
-                    irc.RestoreSnapshotState(snap.Irc.PopOut,
-                        snap.Irc.Selected, snap.Irc.Draft);
-                    irc.ShowPanel();
-                    if (snap.Irc.PopOut &&
-                        geometry.TryGetValue("irc",
-                            out var ircGeom))
-                        ApplyGeometry(irc, ircGeom);
-                    restored.Add("irc" +
-                        (snap.Irc.Selected != ""
-                            ? " (" + snap.Irc.Selected + ")"
-                            : ""));
+                    ["open"] = snap.Irc.Open &&
+                        intent != "irc",
+                    ["pop_out"] = snap.Irc.PopOut,
+                    ["selected"] = snap.Irc.Selected,
+                    ["draft"] = snap.Irc.Draft,
+                };
+                if (snap.Irc.PopOut &&
+                    geometry.TryGetValue("irc",
+                        out var ircGeom))
+                {
+                    seed["left"] = ircGeom.Left;
+                    seed["top"] = ircGeom.Top;
+                    seed["width"] = ircGeom.Width;
+                    seed["height"] = ircGeom.Height;
                 }
-            }
-            else if (snap.Irc.Selected != "" ||
-                     snap.Irc.Draft != "")
-            {
-                // panel was closed but the draft/selection
-                // still restore into the (hidden) window so
-                // the next manual open lands on them
-                EnsureIrc().RestoreSnapshotState(
-                    snap.Irc.PopOut, snap.Irc.Selected,
-                    snap.Irc.Draft);
+                if (ExecuteModuleActionFor("la.irc",
+                        "irc-restore-legacy:" +
+                        seed.ToJsonString()))
+                    restored.Add("irc (legacy seed" +
+                        (snap.Irc.Selected != ""
+                            ? " " + snap.Irc.Selected
+                            : "") + ")");
             }
 
             // bar last: hiding it closes the queue panel
@@ -530,5 +528,9 @@ namespace LaplayaWpf
                 Math.Max(geom.Top, work.Top),
                 Math.Max(work.Top, work.Bottom - height));
         }
+        private bool IniHasIrcRestoreJson() =>
+            _services.Ini.SectionValuesCached("bouncer")
+                .TryGetValue("restore.json", out var v) &&
+            v != "";
     }
 }

@@ -269,7 +269,8 @@ jobs:
           $shellVer = $cv.components.shell
           $petVer = $cv.components.'module:la.pet'
           $kbVer = $cv.components.'module:la.keybinds'
-          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keybinds $($kbVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
+          $ircVer = $cv.components.'module:la.irc'
+          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keybinds $($kbVer.stamp); la.irc $($ircVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
           $proj = Get-ChildItem wpf -Filter *.csproj | Select-Object -First 1
           dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
@@ -279,6 +280,8 @@ jobs:
             -p:LaPetBuild=$($petVer.build) -p:LaPetHistoryUrl=$($petVer.history_url) `
             -p:LaKeybindsSemver=$($kbVer.semver) -p:LaKeybindsVersion=$($kbVer.stamp) `
             -p:LaKeybindsBuild=$($kbVer.build) -p:LaKeybindsHistoryUrl=$($kbVer.history_url) `
+            -p:LaIrcSemver=$($ircVer.semver) -p:LaIrcVersion=$($ircVer.stamp) `
+            -p:LaIrcBuild=$($ircVer.build) -p:LaIrcHistoryUrl=$($ircVer.history_url) `
             -o dist-wpf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe casu-deck.exe }
@@ -463,6 +466,19 @@ jobs:
           if ($kbManifest.version -ne $kbVer.stamp) { throw "la.keybinds manifest version $($kbManifest.version) != computed $($kbVer.stamp)" }
           if ($kbManifest.build -ne $kbVer.build) { throw "la.keybinds manifest build $($kbManifest.build) != computed $($kbVer.build)" }
           Write-Host "packaging ok: modules/la.keybinds v$($kbManifest.version) sha256 verified"
+          foreach ($f in 'modules/la.irc/CasuDeck.LaIrc.dll','modules/la.irc/module.json') {
+            if (-not (Test-Path "dist-wpf/$f")) { throw "missing bundled $f" }
+          }
+          $ircManifest = Get-Content dist-wpf/modules/la.irc/module.json -Raw | ConvertFrom-Json
+          $ircHash = (Get-FileHash dist-wpf/modules/la.irc/CasuDeck.LaIrc.dll -Algorithm SHA256).Hash.ToLower()
+          if ($ircManifest.sha256 -ne $ircHash) { throw "la.irc manifest sha256 $($ircManifest.sha256) != dll $ircHash" }
+          if ($ircManifest.id -ne 'la.irc') { throw "la.irc manifest id wrong: $($ircManifest.id)" }
+          if ($ircManifest.entry_type -ne 'CasuDeck.LaIrc.IrcModule') { throw "la.irc manifest entry_type wrong: $($ircManifest.entry_type)" }
+          if ($ircManifest.contract_version -ne 4) { throw "la.irc contract_version wrong: $($ircManifest.contract_version)" }
+          $ircVer = $cv.components.'module:la.irc'
+          if ($ircManifest.version -ne $ircVer.stamp) { throw "la.irc manifest version $($ircManifest.version) != computed $($ircVer.stamp)" }
+          if ($ircManifest.build -ne $ircVer.build) { throw "la.irc manifest build $($ircManifest.build) != computed $($ircVer.build)" }
+          Write-Host "packaging ok: modules/la.irc v$($ircManifest.version) sha256 verified"
           $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
           if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
           Write-Host "packaging ok: casu-deck.exe + laplaya-wpf.exe forwarder stub ($aliasSize bytes)"

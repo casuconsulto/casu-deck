@@ -112,6 +112,14 @@ land a few counts higher -- daemon 0.1.72, shell
   `wpf/Laplaya.Core/Pet`, `wpf/CasuDeck.Contracts`).
   new modules default to `0.1.<count>` until an epoch
   is declared in the config.
+- `module:la.irc 0.1.<count>` (dec 20 2026
+  extraction) -- declared in the config at base 0.1:
+  first epoch as its own artifact, build count incl.
+  pre-extraction window/client paths + contracts.
+  bundled fallback rides the shell publish
+  (`modules/la.irc/` dll + hash-verified module.json,
+  contract v4); module-only changes publish the
+  la.irc channel snapshot-free like la.pet/la.keybinds.
 
 surfaces: ci stamps shell/module assemblies
 (`AssemblyInformationalVersion`; the shell csproj strips

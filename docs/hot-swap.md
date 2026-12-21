@@ -403,8 +403,45 @@ machine.
   fallback; module absent = named hotkey failure in
   rebind result + diagnostics, never silent dead chords.
   own channel/version, snapshot-free module publishes.
-- **inventory, in sequence after keybinds**: pet
-  (done, tier 2), irc, approvals, palette, prompt,
+- **la.irc extracted** (oz dec 20 17:55 cst "continue
+  extractions"): `modules/la.irc`, windowed, contract
+  v4 (shell lends window registration/topmost/
+  ceremony/fullscreen + pin chrome, commands, settings
+  rows, ini/log, toast sink, share upload, passkey
+  login, vim shell, text selection, resolved config
+  snapshot; v4 module on v3 shell refused by name at
+  the manifest gate, last-good/bundled holds irc until
+  the shell updates; MinSupported stays 1 so older
+  generations remain last-good candidates). module owns
+  slide-out/pop-out window, bouncer client (ws + rest,
+  api.casuconsulto.click/bownser/*), ansi viewer,
+  notifications/patterns, grouping/pin/layout, composer
+  (readline/vim, slash, caret), share/slice export.
+  markup ships as loose xaml embedded resource parsed
+  by XamlReader, never compiled baml (baml roots module
+  types in the default context and pins the
+  generation). snapshot handoff: open window, scroll,
+  draft+caret, selection, grouping/layout cache,
+  collapsed groups, pop-out geometry; session/token
+  never ride the snapshot or logs -- the client reads
+  ini [bouncer] session at connect, a 401 parks in
+  memory only, next generation retries the ini session
+  like a hub reload. restart restore: module persists
+  the same snapshot debounced to ini [bouncer]
+  restore.json (honouring [hub] restore_state); the
+  shell ui snapshot seeds it once on first boot after
+  extraction, then stops carrying irc state. palette
+  group owner is irc; command ids keep hub.irc*
+  spelling (bar-button ini + keybind slugs point at
+  them). bundled artifact + last-good fallback, no
+  compiled duplicate in the shell; module absent =
+  named dispatch failure, never a silent dead
+  ctrl+alt+win+i. own channel/version (0.1 epoch,
+  legacy window/client paths in the build count),
+  snapshot-free module publishes after the extraction
+  snapshot.
+- **inventory, in sequence after irc**: pet + keybinds
+  + irc (done), approvals, palette, prompt,
   options, library, cast, screenshots, search, themes,
   toasts. each surface extracts behind the same host
   contract: own artifact, own per-artifact version +

@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using Laplaya.Core.Hub;
-using LaplayaWpf.Hub;
+using CasuDeck.LaIrc;
 using Xunit;
 
 namespace Laplaya.Wpf.Tests

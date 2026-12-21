@@ -7,7 +7,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Laplaya.Core.Hub;
 
-namespace LaplayaWpf.Windows
+namespace CasuDeck.LaIrc
 {
     // la.irc terminal composer (oz dec 16 22:51 cst):
     // readline editing + history + reverse search (core
@@ -34,6 +34,7 @@ namespace LaplayaWpf.Windows
         private string _caretStyle = "halfblock";
         private double _caretGapPx = 2;
         private bool _applyingEdit;
+        private bool _composerHandlersWired;
 
         [DllImport("user32.dll")]
         private static extern uint GetCaretBlinkTime();
@@ -45,7 +46,7 @@ namespace LaplayaWpf.Windows
 
         private void ApplyTerminalComposer()
         {
-            var cfg = _services.Config;
+            var cfg = Cfg;
             _readline.SetHistoryMax(cfg.ComposerHistoryMax);
             // enter sends; send button opt-in only
             // (oz dec 16 23:06 cst)
@@ -53,7 +54,8 @@ namespace LaplayaWpf.Windows
                 ? Visibility.Visible
                 : Visibility.Collapsed;
             _caretGapPx = cfg.CaretGapPx;
-            _editorMode = cfg.EditorMode;
+            _editorMode = EditorModes.Normalize(
+                cfg.EditorMode);
             _vim.NormalEnterSends =
                 cfg.VimNormalEnterSends;
             RenderComposerPrompt();
@@ -69,12 +71,16 @@ namespace LaplayaWpf.Windows
                 ? (Brush)FindResource("Accent")
                 : Brushes.Transparent;
             StartCaretBlink(cfg.CaretBlinkMs);
-            Composer.AddHandler(
-                ScrollViewer.ScrollChangedEvent,
-                new ScrollChangedEventHandler(
-                    (_, _) => UpdateCaret()));
-            Composer.SizeChanged +=
-                (_, _) => UpdateCaret();
+            if (!_composerHandlersWired)
+            {
+                _composerHandlersWired = true;
+                Composer.AddHandler(
+                    ScrollViewer.ScrollChangedEvent,
+                    new ScrollChangedEventHandler(
+                        (_, _) => UpdateCaret()));
+                Composer.SizeChanged +=
+                    (_, _) => UpdateCaret();
+            }
             UpdateCaret();
         }
 
@@ -82,7 +88,7 @@ namespace LaplayaWpf.Windows
         // system entries pass through (DeckFonts)
         private static FontFamily ComposerFontFamily(
             string chain) =>
-            LaplayaWpf.Services.FontResources.Family(chain,
+            IrcFonts.Family(chain,
                 DeckFonts.DefaultBody);
 
         private void StartCaretBlink(int configMs)
@@ -242,7 +248,7 @@ namespace LaplayaWpf.Windows
         private void RenderComposerPrompt()
         {
             if (_revSearch != null) return;
-            var glyph = _services.Config.ComposerPrompt;
+            var glyph = Cfg.ComposerPrompt;
             RefreshEditorModeLight();
             ComposerPrompt.Text = glyph;
             VimModeText.Visibility =
@@ -260,8 +266,9 @@ namespace LaplayaWpf.Windows
         // caller ahead of this in insert mode.
         private void RefreshEditorModeLight()
         {
-            var cfg = _services.Config;
-            _editorMode = cfg.EditorMode;
+            var cfg = Cfg;
+            _editorMode = EditorModes.Normalize(
+                cfg.EditorMode);
             _vim.NormalEnterSends = cfg.VimNormalEnterSends;
         }
 
@@ -271,10 +278,12 @@ namespace LaplayaWpf.Windows
             // options must apply without window reopen
             // (oz dec 17 vim not doing anything -- mode
             // was cached at construction only)
-            var cfg = _services.Config;
-            if (cfg.EditorMode != _editorMode)
+            var cfg = Cfg;
+            if (EditorModes.Normalize(cfg.EditorMode)
+                    != _editorMode)
             {
-                _editorMode = cfg.EditorMode;
+                _editorMode = EditorModes.Normalize(
+                    cfg.EditorMode);
                 _vim.Reset(VimMode.Insert);
                 RenderComposerPrompt();
             }
@@ -399,9 +408,8 @@ namespace LaplayaWpf.Windows
             RunVimShellAsync(string command, bool insert)
         {
             SendStatusText.Text = "!" + command + " ...";
-            string output = await LaplayaWpf.Services
-                .VimShell.RunAsync(
-                    _services.Config.VimShell, command);
+            string output = await _host
+                .RunVimShellAsync(Cfg.VimShell, command);
             if (insert)
             {
                 int at = Composer.CaretIndex;
@@ -422,7 +430,7 @@ namespace LaplayaWpf.Windows
         private bool TryCtrlA()
         {
             long now = Environment.TickCount64;
-            if (_services.Config.SelectAllDoubleCtrlA &&
+            if (Cfg.SelectAllDoubleCtrlA &&
                 _ctrlATap.Tap(now))
             {
                 Composer.SelectAll();

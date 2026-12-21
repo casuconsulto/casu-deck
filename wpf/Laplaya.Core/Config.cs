@@ -71,7 +71,7 @@ namespace Laplaya.Core
         // env LAPLAYA_MANIFEST_DIR wins.
         public string ManifestDirRaw { get; set; } = "";
         // [hub] modules_enabled: tier 2 kill switch.
-        // false = no module loads (la.pet absent, named
+        // false = no module loads (modules absent, named
         // in log/options), shell otherwise unchanged.
         public bool ModulesEnabled { get; set; } = true;
         // [hub] module_unload_timeout_secs: weakref

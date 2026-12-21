@@ -7,11 +7,13 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using CasuDeck.Contracts;
 using Laplaya.Core.Hub;
 
-namespace LaplayaWpf.Services
+namespace CasuDeck.LaIrc
 {
-    // la.irc transport (oz dec 16 2026): wpf-direct client of
+    // la.irc transport (oz dec 16 2026; extracted to
+    // modules/la.irc dec 20 2026): wpf-direct client of
     // the bownser api-host contract ([bouncer] base_url).
     // no daemon
     // involvement -- the deck is one more client, same as
@@ -24,13 +26,15 @@ namespace LaplayaWpf.Services
     // is any token.
     public sealed class BouncerClient : IDisposable
     {
-        private static readonly HttpClient Http = new HttpClient
+        // instance, not static: a static handler pool
+        // would outlive the generation and pin the
+        // collectible context (la.irc extraction)
+        private readonly HttpClient Http = new HttpClient
         {
             Timeout = TimeSpan.FromSeconds(20),
         };
 
-        private readonly IniStore _ini;
-        private readonly Log _log;
+        private readonly IModuleHostContext _host;
         private readonly CancellationTokenSource _cts =
             new CancellationTokenSource();
         private readonly SemaphoreSlim _sendGate =
@@ -54,10 +58,9 @@ namespace LaplayaWpf.Services
         public bool HasToken => _token != "";
         public string BaseUrl => _baseUrl;
 
-        public BouncerClient(IniStore ini, Log log)
+        public BouncerClient(IModuleHostContext host)
         {
-            _ini = ini;
-            _log = log;
+            _host = host;
         }
 
         // read ini [bouncer] and start the connect loop.
@@ -78,13 +81,12 @@ namespace LaplayaWpf.Services
 
         private async Task ReloadConfigAsync()
         {
-            var values = await _ini.SectionValuesAsync("bouncer")
-                .ConfigureAwait(false);
+            var values = _host.GetIniSection("bouncer");
             string Get(string key) =>
                 values.TryGetValue(key, out var v) ? v.Trim() : "";
             // endpoints from the config layer (ini/env/default
             // + upload-token derived from base host there)
-            var cfg = _ini.Current;
+            var cfg = _host.GetIrcConfig();
             _uploadTokenUrl = cfg.BouncerUploadTokenUrl;
             _baseUrl = cfg.BouncerBaseUrl;
             var token = Get("token");
@@ -107,13 +109,22 @@ namespace LaplayaWpf.Services
                 {
                     _token = "";
                     _tokenIsSession = false;
-                    _log.Write("irc: stored session " +
+                    _host.Log("irc: stored session " +
                         "expired (session_exp passed); " +
                         "clearing");
-                    await _ini.SetManyAsync(new[]
+                    await _host.SetIniValuesAsync(new[]
                     {
-                        ("bouncer", "session", (string?)null),
-                        ("bouncer", "session_exp", (string?)null),
+                        new ModuleIniWrite
+                        {
+                            Section = "bouncer",
+                            Key = "session", Value = null,
+                        },
+                        new ModuleIniWrite
+                        {
+                            Section = "bouncer",
+                            Key = "session_exp",
+                            Value = null,
+                        },
                     }).ConfigureAwait(false);
                 }
             }
@@ -150,7 +161,7 @@ namespace LaplayaWpf.Services
             }
             catch (Exception ex)
             {
-                _log.Error("irc login", ex);
+                _host.LogError("irc login", ex);
                 return "login failed: " + ex.Message;
             }
         }
@@ -160,10 +171,11 @@ namespace LaplayaWpf.Services
         public async Task<string> LoginPasskeyAsync(
             IntPtr hwnd)
         {
-            var (body, error) = await PasskeyAuth.LoginAsync(
+            var result = await _host.PasskeyLoginAsync(
                 _baseUrl, hwnd).ConfigureAwait(false);
-            if (error != "") return error;
-            return await AcceptSessionAsync(body, "passkey")
+            if (result.Error != "") return result.Error;
+            return await AcceptSessionAsync(result.Body,
+                    "passkey")
                 .ConfigureAwait(false);
         }
 
@@ -173,15 +185,23 @@ namespace LaplayaWpf.Services
             if (!IrcWire.TryParseAuth(body, out var token,
                     out var exp))
                 return "login failed: no session in reply";
-            await _ini.SetManyAsync(new[]
+            await _host.SetIniValuesAsync(new[]
             {
-                ("bouncer", "session", (string?)token),
-                ("bouncer", "session_exp",
-                    (string?)exp.ToString()),
+                new ModuleIniWrite
+                {
+                    Section = "bouncer", Key = "session",
+                    Value = token,
+                },
+                new ModuleIniWrite
+                {
+                    Section = "bouncer",
+                    Key = "session_exp",
+                    Value = exp.ToString(),
+                },
             }).ConfigureAwait(false);
             _token = token;
             _tokenIsSession = true;
-            _log.Write("irc: " + method +
+            _host.Log("irc: " + method +
                 " session established (24h ttl)");
             ConnectionChanged?.Invoke("connecting");
             return "";
@@ -218,7 +238,7 @@ namespace LaplayaWpf.Services
                     // 401 on upgrade surfaces here on some
                     // stacks; probe rest to tell auth expiry
                     // from a plain drop
-                    _log.Write("irc ws dropped: " + ex.Message);
+                    _host.Log("irc ws dropped: " + ex.Message);
                     if (await ProbeUnauthorizedAsync(ct)
                             .ConfigureAwait(false))
                     {
@@ -229,7 +249,7 @@ namespace LaplayaWpf.Services
                 }
                 catch (Exception ex)
                 {
-                    _log.Error("irc connect loop", ex);
+                    _host.LogError("irc connect loop", ex);
                 }
                 Connected = false;
                 if (ct.IsCancellationRequested) break;
@@ -244,7 +264,7 @@ namespace LaplayaWpf.Services
                 catch (OperationCanceledException) { break; }
                 backoffSec = Math.Min(backoffSec * 2,
                     Math.Max(1,
-                        _ini.Current.BouncerReconnectMaxSecs));
+                        _host.GetIrcConfig().BouncerReconnectMaxSecs));
             }
         }
 
@@ -260,7 +280,7 @@ namespace LaplayaWpf.Services
             _ws = ws;
             Connected = true;
             ConnectionChanged?.Invoke("connected");
-            _log.Write("irc ws connected (resume seq " +
+            _host.Log("irc ws connected (resume seq " +
                 _lastSeq + ")");
             using var pingCts =
                 CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -336,7 +356,7 @@ namespace LaplayaWpf.Services
         // delete made this undiagnosable.
         private async Task DropSessionAsync(string reason)
         {
-            _log.Write("irc: session parked (" + reason +
+            _host.Log("irc: session parked (" + reason +
                 "); ini session preserved, login offered");
             _token = "";
             _tokenIsSession = false;
@@ -356,7 +376,7 @@ namespace LaplayaWpf.Services
             await ReloadConfigAsync().ConfigureAwait(false);
             if (_token != "")
             {
-                _log.Write("irc: session restored from " +
+                _host.Log("irc: session restored from " +
                     "ini on refresh");
                 ConnectionChanged?.Invoke("connecting");
             }
@@ -528,7 +548,7 @@ namespace LaplayaWpf.Services
                         IrcWire.ErrorOf(mintBody, ""));
                 var fileName =
                     System.IO.Path.GetFileName(filePath);
-                var capCfg = _ini.Current;
+                var capCfg = _host.GetIrcConfig();
                 var capCheck = UploadRules.Check(fileName,
                     UploadRules.ContentTypeFor(fileName),
                     new System.IO.FileInfo(filePath).Length,
@@ -578,7 +598,7 @@ namespace LaplayaWpf.Services
             }
             catch (Exception ex)
             {
-                _log.Error("irc upload", ex);
+                _host.LogError("irc upload", ex);
                 return (null, "upload failed: " + ex.Message);
             }
         }
@@ -608,7 +628,7 @@ namespace LaplayaWpf.Services
             }
             catch (Exception ex)
             {
-                _log.Write("irc ws send failed: " + ex.Message);
+                _host.Log("irc ws send failed: " + ex.Message);
                 return false;
             }
             finally { _sendGate.Release(); }
@@ -783,6 +803,7 @@ namespace LaplayaWpf.Services
         {
             _cts.Cancel();
             try { _ws?.Abort(); } catch { }
+            Http.Dispose();
             _cts.Dispose();
         }
     }
