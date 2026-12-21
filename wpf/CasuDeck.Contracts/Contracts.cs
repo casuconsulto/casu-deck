@@ -244,9 +244,46 @@ namespace CasuDeck.Contracts
     // at the manifest gate; last-good/bundled
     // holds themes until the shell updates.
     // MinSupported stays 1.
+    // v14 (oz dec 20 2026 23:55 cst process
+    // toasts, final in sequence): la.toasts
+    // windowed + cross-cutting module -- every
+    // surface raises toasts, so the seam splits
+    // ownership from lending: the module owns
+    // the toast windows/stack/routing/durations/
+    // drag-dismiss/hover-pause/aggregate
+    // dwelling (core ToastRouter/ToastDurations/
+    // ToastDrag/ToastText unchanged); the shell
+    // lends the raise entry points every surface
+    // already calls (approval/irc/screenshot/
+    // info/error sinks reroute through one shell
+    // bridge into the generation), click-target
+    // dispatch back to shell/modules by route
+    // string (approval:<id>:queue|card,
+    // irc:<conversation>, screenshot:<url>,
+    // copy:<text>; legacy callback toasts ride a
+    // shell-held click token, never a module
+    // callback, so pending toasts survive a
+    // generation swap in the snapshot without
+    // pinning it), the visible-approval-target
+    // report the approve/veto keybinds read
+    // (queue > card > recent visible toast,
+    // core ApprovalsQueue precedence), ini
+    // config, window registration (ceremony
+    // topmost drop + reassert; toasts are not
+    // fullscreen-suppressed -- approval
+    // visibility wins), and the appbar subtitle
+    // flash fallback. module absent = named
+    // raise failure in the log + subtitle flash;
+    // approval queue/badge/card paths are
+    // untouched, so approval visibility never
+    // depends on the toast stack. a v14 module
+    // on a v13 shell is refused by name at the
+    // manifest gate; last-good/bundled holds
+    // toasts until the shell updates.
+    // MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 13;
+        public const int Current = 14;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -1058,6 +1095,75 @@ namespace CasuDeck.Contracts
         public string UiFontEmphasis { get; set; } =
             "";
         public bool RestoreState { get; set; } = true;
+    }
+
+    // resolved la.toasts config, as data
+    // (contract v14). the shell owns ini/env
+    // resolution ([hub] toast_secs +
+    // toast_<kind>_secs per kind, toast_stack_max,
+    // balloon_throttle_secs, legacy
+    // balloon_clickable_secs seeding toast_secs);
+    // the module reads this at every raise (the
+    // compiled-in tray sink read live config per
+    // toast, so options saves apply to the next
+    // toast) and never opens the ini for knobs.
+    // durations: 0 = persistent, per-kind -1
+    // inherits toast_secs, approval/proposal
+    // dwell by default (core ToastDurations).
+    public sealed class ToastsConfigSnapshot
+    {
+        public int ToastSecs { get; set; }
+        public int ToastApprovalSecs { get; set; } = -1;
+        public int ToastProposalSecs { get; set; } = -1;
+        public int ToastIrcSecs { get; set; } = -1;
+        public int ToastScreenshotSecs { get; set; } = -1;
+        public int ToastInfoSecs { get; set; } = -1;
+        public int ToastErrorSecs { get; set; } = -1;
+        public int ToastStackMax { get; set; } = 8;
+        public int BalloonThrottleSecs { get; set; } = 20;
+        public bool RestoreState { get; set; } = true;
+    }
+
+    // one toast raise, shell -> la.toasts
+    // generation (contract v14). route is the
+    // click target identity the shell dispatches
+    // on click (approval:<id>:queue|card,
+    // irc:<conversation>, screenshot:<url>,
+    // copy:<text>, info, error); kind is the
+    // duration/eviction class (core
+    // ToastDurations vocabulary). clickToken is
+    // set only for legacy callback raises
+    // (pre-v14 ShowIrcToast closures): the
+    // callback itself stays shell-side keyed by
+    // token, so the toast (and its snapshot
+    // handoff across a toasts generation swap)
+    // carries no module reference. aggregateKey
+    // non-empty = dwelling aggregate (irc
+    // messages stack as one, latest wins).
+    public sealed class ToastRaiseRequest
+    {
+        public string Title { get; set; } = "";
+        public string Body { get; set; } = "";
+        public string Route { get; set; } = "";
+        public string Kind { get; set; } = "";
+        public string ClickToken { get; set; } = "";
+        public string AggregateKey { get; set; } = "";
+    }
+
+    // the la.toasts generation's sink, held
+    // shell-side for exactly one generation
+    // (subscribe in Initialize, dropped at drain
+    // dispose, so it cannot pin a dead
+    // generation). raises/dismisses that arrive
+    // before Activate (boot load order, swap
+    // cutover) queue module-side and flush after
+    // the snapshot restore, in arrival order.
+    public interface IToastSink
+    {
+        void Raise(ToastRaiseRequest request);
+        void DismissRoutePrefix(string prefix);
+        void DismissAggregate(string aggregateKey);
+        void DismissClickToken(string clickToken);
     }
 
     // dialogue field controls (contract v5):
@@ -2205,6 +2311,76 @@ namespace CasuDeck.Contracts
         // current-theme readouts.
         void NotifyThemeApplied(string themeId,
             string paletteId) { }
+
+        // la.toasts seam (contract v14).
+        // default members keep older hosts/
+        // modules compatible; a v14 module
+        // never runs on them (manifest gate),
+        // so defaults are inert only.
+        // generation-scoped like the rest:
+        // drained generations are refused by
+        // the shell implementation. only the
+        // la.toasts generation may subscribe /
+        // dispatch / report; every other
+        // module raises through ShowToast (or
+        // the older named sinks, which the
+        // shell bridge reroutes into the same
+        // stack).
+        ToastsConfigSnapshot GetToastsConfig() =>
+            new ToastsConfigSnapshot();
+
+        IDisposable SubscribeToasts(
+            IToastSink sink) =>
+            new ContractsDeadDisposable();
+
+        // a toast was clicked: shell dispatches
+        // by route (queue/card/irc/screenshot/
+        // copy) or fires the shell-held legacy
+        // callback named by clickToken, exactly
+        // once. unknown route/token is a named
+        // log line, never a silent dead click.
+        void DispatchToastClick(string route,
+            string clickToken) { }
+
+        // stack state report after every stack
+        // change: approval ids whose toast is
+        // actually on screen, most recent
+        // first (the y/n/u visible-target
+        // query reads this cache; precedence
+        // queue > card > toast stays core),
+        // plus the live stack count for
+        // diagnostics honesty.
+        void ReportToastState(
+            IReadOnlyList<string>
+                visibleApprovalIds,
+            int stackCount) { }
+
+        // a toast settled without a click
+        // (dismissed/expired/evicted/resolved):
+        // shell drops the legacy click callback
+        // for clickToken. generation-swap drain
+        // does NOT report settled -- pending
+        // toasts ride the snapshot and their
+        // tokens must survive it.
+        void ToastSettled(string route,
+            string clickToken, string how) { }
+
+        // generic route-routed raise for any
+        // module surface (contract v14):
+        // click dispatch is by route string
+        // shell-side, so the toast survives
+        // both the raising module's swap and
+        // the toasts swap. la.irc message/
+        // share toasts raise here; the v4
+        // ShowIrcToast callback sink remains
+        // for older generations.
+        void ShowToast(string title, string body,
+            string route, string kind) { }
+
+        // settle toasts by route prefix without
+        // firing click targets (generic form
+        // of DismissApprovalToasts).
+        void DismissToasts(string routePrefix) { }
 
         void ShowInfo(string message);
         void ShowError(string message);

@@ -138,18 +138,8 @@ namespace LaplayaWpf
                                 _ = Guard(() =>
                                     DispatchActionAsync(action)),
                             reportHotkeys: OnHotkeyReport,
-                            showIrcToast: (title, text,
-                                click) =>
-                                _tray?.ShowClickableBalloon(
-                                    title, text, click,
-                                    route: "irc",
-                                    kind: "irc"),
-                            ircPanelOpened: () =>
-                                _tray?
-                                    .DismissIrcNotifications(),
-                            dismissIrcToasts: () =>
-                                _tray?
-                                    .DismissIrcNotifications(),
+                            ircPanelOpened:
+                                DismissIrcNotifications,
                             subscribeApprovalsFeed:
                                 SubscribeApprovalsFeed,
                             setApprovalsBadge:
@@ -157,14 +147,9 @@ namespace LaplayaWpf
                             showApprovalToast:
                                 ShowApprovalToast,
                             dismissApprovalToasts:
-                                prefix => _tray?
-                                    .DismissToastsByRoutePrefix(
-                                        prefix),
+                                DismissToastsByRoutePrefix,
                             visibleApprovalToastIds:
-                                () => _tray != null
-                                    ? _tray
-                                        .VisibleApprovalToastIds()
-                                    : new List<string>(),
+                                VisibleApprovalToastIds,
                             foregroundFullscreen:
                                 ForegroundIsFullscreen,
                             bindDisplay: BindDisplay,
@@ -218,7 +203,17 @@ namespace LaplayaWpf
                                         force: true);
                                 },
                             themesRoute:
-                                RouteThemesToModuleAsync),
+                                RouteThemesToModuleAsync,
+                            raiseToast: RaiseToast,
+                            subscribeToasts:
+                                SubscribeToasts,
+                            dispatchToastClick:
+                                DispatchToastClick,
+                            reportToastState:
+                                ReportToastState,
+                            toastSettled: ToastSettled,
+                            dropToastOrigin:
+                                DropToastOrigin),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot

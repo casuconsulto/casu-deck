@@ -228,6 +228,9 @@ namespace LaplayaWpf
                 Quit = Quit,
                 Kill = () => _ = Guard(KillPlayerAsync),
             }, _services.Log, () => _services.Config);
+            // la.toasts seam backing until the
+            // generation subscribes (contract v14)
+            SubscribeTrayToastAdapter();
             InitScreenshots();
             InitModules();
 
@@ -320,6 +323,8 @@ namespace LaplayaWpf
                 case "logs": ShowLogs(); break;
                 case "audit": ToggleAudit(); break;
                 case "approvals": ToggleApprovalsQueue(); break;
+                case "toasts-dismiss-all":
+                    DismissAllToasts(); break;
                 case "irc": ToggleIrc(); break;
                 case "eq": ShowEq(); break;
                 case "viz": ShowVisualizer("panel"); break;
@@ -2053,11 +2058,9 @@ namespace LaplayaWpf
                 Dispatcher.InvokeAsync(() => ShowError(message));
                 return;
             }
-            _flashText = Laplaya.Core.Hub.ToastText.ForSubtitle(message);
-            _flashIsError = true;
-            _flashUntil = DateTime.Now.AddSeconds(8);
-            UpdateSubtitle();
-            _tray?.ShowBalloon("la.playa", message, error: true);
+            FlashSubtitle(message, error: true);
+            RaiseBalloon("la.playa", message,
+                error: true);
         }
 
         public void ShowInfo(string message)
@@ -2067,10 +2070,7 @@ namespace LaplayaWpf
                 Dispatcher.InvokeAsync(() => ShowInfo(message));
                 return;
             }
-            _flashText = Laplaya.Core.Hub.ToastText.ForSubtitle(message);
-            _flashIsError = false;
-            _flashUntil = DateTime.Now.AddSeconds(5);
-            UpdateSubtitle();
+            FlashSubtitle(message, error: false);
         }
 
         // concise subtitle publish (oz dec 20 14:49)

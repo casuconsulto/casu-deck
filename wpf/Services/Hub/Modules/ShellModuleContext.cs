@@ -129,6 +129,26 @@ namespace LaplayaWpf.Services
         // keeps rendering either way).
         private readonly Func<string,
             Task<string?>>? _themesRoute;
+        // la.toasts bridge (contract v14): raise
+        // entry for every surface, sink
+        // subscription + click dispatch + stack
+        // report for the la.toasts generation
+        // only, origin cleanup at drain.
+        private readonly Action<string, string,
+            string, string, Action?, string, int>?
+            _raiseToast;
+        private readonly Func<IToastSink, int,
+            IDisposable>? _subscribeToasts;
+        private readonly Action<string, string>?
+            _dispatchToastClick;
+        private readonly Action<
+            IReadOnlyList<string>, int>?
+            _reportToastState;
+        private readonly Action<string, string,
+            string>? _toastSettled;
+        private readonly Action<string, int>?
+            _dropToastOrigin;
+        private IDisposable? _toastSubscription;
         private bool _drained;
 
         public string ModuleId { get; }
@@ -210,7 +230,20 @@ namespace LaplayaWpf.Services
             Action<string, string>?
                 themesApplied = null,
             Func<string, Task<string?>>?
-                themesRoute = null)
+                themesRoute = null,
+            Action<string, string, string, string,
+                Action?, string, int>?
+                raiseToast = null,
+            Func<IToastSink, int, IDisposable>?
+                subscribeToasts = null,
+            Action<string, string>?
+                dispatchToastClick = null,
+            Action<IReadOnlyList<string>, int>?
+                reportToastState = null,
+            Action<string, string, string>?
+                toastSettled = null,
+            Action<string, int>?
+                dropToastOrigin = null)
         {
             _services = services;
             _windows = windows;
@@ -270,6 +303,13 @@ namespace LaplayaWpf.Services
                 themesClearManualFont;
             _themesApplied = themesApplied;
             _themesRoute = themesRoute;
+            _raiseToast = raiseToast;
+            _subscribeToasts = subscribeToasts;
+            _dispatchToastClick =
+                dispatchToastClick;
+            _reportToastState = reportToastState;
+            _toastSettled = toastSettled;
+            _dropToastOrigin = dropToastOrigin;
         }
 
         private bool Refuse(string what)
@@ -533,9 +573,15 @@ namespace LaplayaWpf.Services
         public void ShowIrcToast(string title,
             string text, Action onClick)
         {
+            // legacy callback form: the bridge
+            // holds the callback shell-side keyed
+            // by click token + origin generation
+            // (contract v14), so the toast never
+            // pins this generation
             if (!Refuse("irc toast"))
-                _showIrcToast?.Invoke(title, text,
-                    onClick);
+                _raiseToast?.Invoke(title, text,
+                    "irc", "irc", onClick, ModuleId,
+                    Generation);
         }
 
         public void NotifyIrcPanelOpened()
@@ -2788,6 +2834,102 @@ namespace LaplayaWpf.Services
             if (!Refuse("info")) _showInfo(message);
         }
 
+
+        // ---- la.toasts seam (contract v14) ----
+
+        public ToastsConfigSnapshot
+            GetToastsConfig()
+        {
+            var cfg = _services.Config;
+            return new ToastsConfigSnapshot
+            {
+                ToastSecs = cfg.ToastSecs,
+                ToastApprovalSecs =
+                    cfg.ToastApprovalSecs,
+                ToastProposalSecs =
+                    cfg.ToastProposalSecs,
+                ToastIrcSecs = cfg.ToastIrcSecs,
+                ToastScreenshotSecs =
+                    cfg.ToastScreenshotSecs,
+                ToastInfoSecs = cfg.ToastInfoSecs,
+                ToastErrorSecs =
+                    cfg.ToastErrorSecs,
+                ToastStackMax = cfg.ToastStackMax,
+                BalloonThrottleSecs =
+                    cfg.BalloonThrottleSecs,
+                RestoreState = cfg.RestoreState,
+            };
+        }
+
+        private bool RefuseToasts(string what)
+        {
+            if (Refuse(what)) return true;
+            if (ModuleId == "la.toasts")
+                return false;
+            _services.Log.Write("module " +
+                ModuleId + " gen " + Generation +
+                " " + what + " refused: only the " +
+                "la.toasts generation owns the " +
+                "toast stack");
+            return true;
+        }
+
+        public IDisposable SubscribeToasts(
+            IToastSink sink)
+        {
+            if (RefuseToasts("toast subscribe") ||
+                _subscribeToasts == null)
+                return new DeadDisposable();
+            _toastSubscription =
+                _subscribeToasts(sink, Generation);
+            return _toastSubscription;
+        }
+
+        public void DispatchToastClick(
+            string route, string clickToken)
+        {
+            if (!RefuseToasts("toast click"))
+                _dispatchToastClick?.Invoke(route,
+                    clickToken);
+        }
+
+        public void ReportToastState(
+            IReadOnlyList<string>
+                visibleApprovalIds,
+            int stackCount)
+        {
+            if (!RefuseToasts("toast state"))
+                _reportToastState?.Invoke(
+                    visibleApprovalIds, stackCount);
+        }
+
+        public void ToastSettled(string route,
+            string clickToken, string how)
+        {
+            if (!RefuseToasts("toast settled"))
+                _toastSettled?.Invoke(route,
+                    clickToken, how);
+        }
+
+        public void ShowToast(string title,
+            string body, string route, string kind)
+        {
+            if (!Refuse("toast"))
+                _raiseToast?.Invoke(title, body,
+                    route, kind, null, ModuleId,
+                    Generation);
+        }
+
+        public void DismissToasts(
+            string routePrefix)
+        {
+            // generic dismiss rides the same
+            // bridge path as approval dismiss
+            if (!Refuse("toast dismiss"))
+                _dismissApprovalToasts?.Invoke(
+                    routePrefix);
+        }
+
         public void ShowError(string message)
         {
             if (!Refuse("error")) _showError(message);
@@ -2829,12 +2971,25 @@ namespace LaplayaWpf.Services
                 catch { /* drain continues */ }
             }
             _textSelections.Clear();
-            // toast click callbacks reference the old
-            // generation's window; dismissing them at
-            // drain is what keeps the generation
-            // collectible (la.irc extraction)
-            try { _dismissIrcToasts?.Invoke(); }
+            // toast origin cleanup (contract v14):
+            // legacy callbacks this generation
+            // raised drop + their toasts settle;
+            // la.irc drain also clears the irc
+            // aggregate. other generations' drain
+            // must NOT clear toasts -- pending
+            // toasts survive swaps by route/token.
+            // the la.toasts subscription drops here
+            // so a dead generation is never raised
+            // into and cannot pin itself.
+            try
+            {
+                _dropToastOrigin?.Invoke(ModuleId,
+                    Generation);
+            }
             catch { /* drain continues */ }
+            try { _toastSubscription?.Dispose(); }
+            catch { /* drain continues */ }
+            _toastSubscription = null;
             // pin entries root the window until Closed;
             // a never-shown module window never raises
             // it (la.irc gen 3 zombie, dec 20 2026)

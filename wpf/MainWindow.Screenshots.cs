@@ -89,14 +89,12 @@ namespace LaplayaWpf
                         copied = CopyScreenshotUrl(url,
                             quiet: true);
                 }
-                _tray?.ShowClickableBalloon(
-                    "screenshot uploaded",
+                RaiseToast("screenshot uploaded",
                     url + (copied
                         ? "\n(copied; click copies again)"
                         : "\n(click to copy url)"),
-                    () => CopyScreenshotUrl(url),
-                    route: "screenshot",
-                    kind: "screenshot");
+                    "screenshot:" + url,
+                    "screenshot");
                 ShowInfo("screenshot: " + url +
                     (copied ? " (copied)" : ""));
             }));
@@ -143,7 +141,7 @@ namespace LaplayaWpf
             _services.Log.Write("screenshots status: " +
                 text.Replace("\n", " | "));
             ShowInfo(text.Split('\n')[0]);
-            _tray?.ShowBalloon("casu-deck screenshots",
+            RaiseBalloon("casu-deck screenshots",
                 text);
         }
 

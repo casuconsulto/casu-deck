@@ -201,38 +201,18 @@ namespace LaplayaWpf
             }
         }
 
-        // la.approvals toast sink (contract v5):
-        // click routes by route string, never a
-        // module callback, so persistent toasts
-        // survive a generation swap unpinned.
+        // la.approvals toast sink (contract v5,
+        // rerouted v14): route-encoded click
+        // target through the la.toasts bridge --
+        // queue/card dispatch shell-side by route
+        // string, never a module callback, so
+        // persistent toasts survive both the
+        // approvals and toasts generation swaps.
+        // module absent = named log + subtitle
+        // flash; queue/badge/card untouched.
         private void ShowApprovalToast(string title,
-            string body, string route, string kind)
-        {
-            if (_tray == null)
-            {
-                ShowInfo(title + " \u00b7 " + body);
-                return;
-            }
-            _tray.ShowClickableBalloon(title, body, () =>
-            {
-                _services.Log.Write(
-                    "approval toast routing: " + route);
-                var rest = route.StartsWith(
-                        "approval:",
-                        StringComparison.Ordinal)
-                    ? route.Substring("approval:".Length)
-                    : "";
-                var sep = rest.LastIndexOf(':');
-                if (sep <= 0) return;
-                var id = rest.Substring(0, sep);
-                if (rest.Substring(sep + 1) == "card")
-                    OpenDialogueCard(id);
-                else
-                    OpenApprovalsQueue(id);
-                // both route through the module host;
-                // absent generation names itself
-            }, route: route, kind: kind);
-        }
+            string body, string route, string kind) =>
+            RaiseToast(title, body, route, kind);
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();

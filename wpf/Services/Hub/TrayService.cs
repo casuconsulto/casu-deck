@@ -411,6 +411,8 @@ namespace LaplayaWpf.Services
         // 14:08 cst). route shape approval:<id>:queue|card;
         // proposal toasts share the route but resolve to
         // non-approvals in core, so y/n never answers them.
+        public int ToastCount => _toasts.Count;
+
         public List<string> VisibleApprovalToastIds()
         {
             var ids = new List<string>();
