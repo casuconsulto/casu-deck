@@ -154,12 +154,12 @@ namespace Laplaya.Wpf.Tests
                     var scrollRow = rows.First(r =>
                         (r.Label.ToolTip?.ToString() ??
                             "").Contains(
-                            "scroll_intensity"));
+                            "strip_width"));
                     // search filters + auto-expands
                     var search = (TextBox)window
                         .FindName(
                             "AllSettingsSearchBox");
-                    search.Text = "scroll intensity";
+                    search.Text = "strip width";
                     Flush(window);
                     Assert.Equal(Visibility.Visible,
                         scrollRow.Visibility);
@@ -181,9 +181,9 @@ namespace Laplaya.Wpf.Tests
                             Button.ClickEvent));
                     Flush(window);
                     Assert.Contains(host.SettingSaves, s =>
-                        s.Section == "pet" &&
-                        s.Key == "scroll_intensity" &&
-                        s.Value == "100");
+                        s.Section == "ui" &&
+                        s.Key == "strip_width" &&
+                        s.Value == "88");
 
                     // theme combo applies via seam
                     var theme = (ComboBox)window

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
@@ -90,62 +91,34 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
-        // oz dec 19 13:57 cst: palette pet.settings did
-        // nothing useful -- plain ShowOptions, pet group
-        // collapsed inside collapsed all-settings.
+        // oz dec 21 2026: pet settings moved to the
+        // theme window; options all-settings carries
+        // no pet group, only a pointer.
         [Fact]
-        public void FocusPetExpandsAllSettingsAndPetGroup()
+        public void OptionsHasNoPetGroup()
         {
             WpfTestHost.Run(() =>
             {
-                var dir = Directory.CreateDirectory(Path.Combine(
-                    Path.GetTempPath(),
-                    "laplaya-wpf-tests-" +
-                    Guid.NewGuid().ToString("N")));
-                Environment.SetEnvironmentVariable(
-                    "LAPLAYA_DIR", dir.FullName);
                 var window = new OptionsWindow(
                     new OptionsModuleTests.FakeHost(),
                     () => { });
                 window.Show();
                 window.UpdateLayout();
-                // build all-settings synchronously (the
-                // async load path does the same, then
-                // consumes _focusPet)
                 typeof(OptionsWindow).GetMethod(
                     "BuildAllSettings",
                     BindingFlags.Instance |
                     BindingFlags.NonPublic)!.Invoke(window,
                     Array.Empty<object>());
                 window.UpdateLayout();
-
-                var all = (Expander)window.FindName(
-                    "AllSettingsExpander");
-                Assert.False(all.IsExpanded);
-
-                window.FocusSection(false, false, false,
-                    focusPet: true);
-                window.Dispatcher.Invoke(
-                    () => { }, DispatcherPriority.Background);
-                window.UpdateLayout();
-
-                Assert.True(all.IsExpanded);
                 var panel = (StackPanel)window.FindName(
                     "AllSettingsPanel");
-                Expander? pet = null;
-                foreach (var child in panel.Children)
-                    if (child is Expander e &&
-                        (e.Header as string) == "pet")
-                        pet = e;
-                Assert.NotNull(pet);
-                Assert.True(pet!.IsExpanded);
-                Assert.Equal(Visibility.Visible,
-                    pet.Visibility);
-                var inner = (ScrollViewer)window.FindName(
-                    "AllSettingsScroll");
-                Assert.True(inner.VerticalOffset > 0,
-                    "inner offset " +
-                    inner.VerticalOffset);
+                Assert.DoesNotContain(
+                    panel.Children.OfType<Expander>(),
+                    e => (e.Header as string) == "pet");
+                Assert.Contains(
+                    panel.Children.OfType<TextBlock>(),
+                    b => b.Text.Contains(
+                        "pet settings: theme window"));
                 window.Close();
             });
         }
