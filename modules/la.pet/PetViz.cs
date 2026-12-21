@@ -208,7 +208,10 @@ namespace CasuDeck.LaPet
             // thin, under the envelope line
             if (d < 0.020)
                 density = Math.Max(density, 0.88);
-            return PetMath.Clamp01(density);
+            density = PetMath.Clamp01(density);
+            // gaussian tail is not ink: far
+            // outside the envelope reads void
+            return density < 0.001 ? 0 : density;
         }
     }
 
