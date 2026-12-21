@@ -12,9 +12,9 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Laplaya.Core;
 using Laplaya.Core.Hub;
-using LaplayaWpf.Services;
+using CasuDeck.Contracts;
 
-namespace LaplayaWpf.Windows
+namespace CasuDeck.LaApprovals
 {
     // approvals queue (oz dec 16 2026 ~02:21 cst): the hub
     // view every pending approval goes to. canonical list +
@@ -25,9 +25,13 @@ namespace LaplayaWpf.Windows
     // closing the queue does NOT pause veto timers -- lapsing
     // unseen is the point for updates; focusing/typing in
     // other-text does pause, and the paused state shows.
+    // la.approvals module (dec 20 2026 extraction):
+    // loose xaml + host seam (contracts v5); the
+    // shell lends daemon verbs, badge/toast chrome,
+    // and the proposal passkey signer.
     public partial class ApprovalsWindow : Window
     {
-        private readonly AppServices _services;
+        private readonly IModuleHostContext _host;
         private readonly Func<PendingDialogue, string, string?,
             string?, Task> _answer;
         private readonly Action<string, bool> _setPaused;
@@ -64,14 +68,14 @@ namespace LaplayaWpf.Windows
             public event PropertyChangedEventHandler? PropertyChanged;
         }
 
-        public ApprovalsWindow(AppServices services,
+        public ApprovalsWindow(IModuleHostContext host,
             Func<PendingDialogue, string, string?, string?, Task> answer,
             Action<string, bool> setPaused,
             Action<string> openCard)
         {
-            InitializeComponent();
-            WindowDrag.Attach(this);
-            _services = services;
+            LoadLooseXaml();
+            host.AttachWindowDrag(this);
+            _host = host;
             _answer = answer;
             _setPaused = setPaused;
             _openCard = openCard;
@@ -100,10 +104,10 @@ namespace LaplayaWpf.Windows
                 if (Selected != null)
                     _setPaused(Selected.Id, false);
             };
-            ShortcutTooltip.Apply(YesBtn, "approve",
-                "approve-top", _services.Binds);
-            ShortcutTooltip.Apply(NoBtn, "veto",
-                "veto-top", _services.Binds);
+            host.ApplyShortcutTooltip(YesBtn, "approve",
+                "approve-top");
+            host.ApplyShortcutTooltip(NoBtn, "veto",
+                "veto-top");
             _tick = new DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(250),
@@ -234,10 +238,10 @@ namespace LaplayaWpf.Windows
             DetailTitle.Text = d.DisplayTitle;
             DetailMeta.Text = ApprovalsQueue.DetailMeta(
                 d, DateTimeOffset.Now);
-            BodyHost.Content = FieldControls.MakeReadOnlyText(
+            BodyHost.Content = _host.MakeReadOnlyText(
                 d.DisplayBody);
             ArgsHost.Content = d.ArgsJson != "" && d.ArgsJson != "{}"
-                ? FieldControls.MakeReadOnlyText(
+                ? _host.MakeReadOnlyText(
                     "args: " + d.ArgsJson, muted: true, fontSize: 11)
                 : null;
             PauseBtn.Content = d.Paused
@@ -256,7 +260,7 @@ namespace LaplayaWpf.Windows
             OtherSubmitPanel.Visibility = proposal
                 ? Visibility.Collapsed : Visibility.Visible;
             if (proposal)
-                ArgsHost.Content = FieldControls.MakeReadOnlyText(
+                ArgsHost.Content = _host.MakeReadOnlyText(
                     "yes/no here triggers passkey auth " +
                     "(windows hello / passkey picker) and " +
                     "signs the canonical proposal bytes. " +
@@ -310,32 +314,36 @@ namespace LaplayaWpf.Windows
             RefreshDetail();
             try
             {
-                var signer = new ProposalSigner(
-                    _services.Config.ApprovalRelayUrl);
-                StatusText.Text = "fetching proposal…";
-                var payload = await signer.FetchAsync(
-                    d.Id, d.ProposalKind);
+                StatusText.Text = "fetching proposal\u2026";
+                var payload = await _host
+                    .FetchProposalAsync(
+                        d.Id, d.ProposalKind);
                 if (!payload.Ok)
                 {
                     StatusText.Text = "refusing to sign: " +
                         string.Join("; ", payload.Problems);
                     return;
                 }
-                // what oz signs is the canonical bytes; show
-                // them before the passkey picker opens
-                ArgsHost.Content = FieldControls.MakeReadOnlyText(
-                    payload.RenderCanonical(), fontSize: 11);
-                StatusText.Text = "passkey auth…";
+                // what oz signs is the canonical bytes;
+                // render them before the passkey picker
+                // opens. the shell signer re-fetches and
+                // refuses on canonical-hash mismatch, so
+                // rendered bytes are signed bytes.
+                ArgsHost.Content = _host.MakeReadOnlyText(
+                    payload.CanonicalRender, fontSize: 11);
+                StatusText.Text = "passkey auth\u2026";
                 var hwnd = new System.Windows.Interop
                     .WindowInteropHelper(this).Handle;
-                StatusText.Text = await signer.AnswerAsync(
-                    payload, approve, hwnd);
+                StatusText.Text = await _host
+                    .SignProposalAsync(d.Id,
+                        d.ProposalKind, approve, hwnd,
+                        payload.CanonicalHash);
             }
             catch (Exception ex)
             {
                 StatusText.Text = "signing failed: " +
-                    ex.Message + " — approve link still works";
-                _services.Log.Error("proposal signing", ex);
+                    ex.Message + " \u2014 approve link still works";
+                _host.LogError("proposal signing", ex);
             }
             finally
             {
@@ -494,6 +502,7 @@ namespace LaplayaWpf.Windows
 
         private void ShowHistory(bool history)
         {
+            HistoryShowing = history;
             PendingPanel.Visibility = history
                 ? Visibility.Collapsed : Visibility.Visible;
             HistoryPanel.Visibility = history
@@ -527,21 +536,22 @@ namespace LaplayaWpf.Windows
         {
             try
             {
-                var resp = await _services.Protocol.SendAsync(
-                    ApprovalHistory.Verb,
-                    ApprovalHistory.Args(50,
-                        append ? _historyNext : "",
-                        HistoryFilter(HistoryKindBox),
-                        HistoryFilter(HistoryResolutionBox),
-                        refresh),
-                    quiet: true);
+                var resp = await _host
+                    .QueryDaemonVerbAsync(
+                        ApprovalHistory.Verb,
+                        ApprovalHistory.Args(50,
+                            append ? _historyNext : "",
+                            HistoryFilter(HistoryKindBox),
+                            HistoryFilter(
+                                HistoryResolutionBox),
+                            refresh).ToJsonString());
                 if (!resp.Ok)
                 {
                     HistorySyncText.Text =
                         "history unavailable (older daemon?)";
                     return;
                 }
-                var page = ApprovalHistory.Parse(resp.Raw);
+                var page = ApprovalHistory.Parse(resp.RawJson);
                 if (!append)
                 {
                     _history.Clear();
@@ -586,6 +596,34 @@ namespace LaplayaWpf.Windows
                 ? _history[idx].Title + "\n\n" +
                   _history[idx].DetailText()
                 : "select a history entry";
+        }
+
+        // generation snapshot surface: tab, other
+        // draft, selection (pending cards themselves
+        // are daemon-owned and re-present via feed)
+        public bool HistoryShowing { get; private set; }
+        public string OtherText => OtherBox.Text;
+        public string OtherKind => _otherKind;
+
+        public void RestoreQueueState(bool history,
+            string otherText, string otherKind)
+        {
+            if (otherKind == Dialogue.OtherYesAnd ||
+                otherKind == Dialogue.OtherNoInstead)
+                _otherKind = otherKind;
+            OtherBox.Text = otherText ?? "";
+            RefreshOtherKind();
+            ShowHistory(history);
+        }
+
+        // drain: stop the tick and close for real.
+        // a never-shown window still gets a real
+        // close so pin/registry entries release
+        // (la.irc zombie lesson, dec 20 2026).
+        public void DrainWindow()
+        {
+            _tick.Stop();
+            try { Close(); } catch { }
         }
 
         private void CloseBtn_Click(object sender, RoutedEventArgs e) =>

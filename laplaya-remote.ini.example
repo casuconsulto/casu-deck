@@ -185,6 +185,9 @@
 ; crossfade_secs=4    ; (written) unified go/wpf default
 
 [approval]
+; restore.json is la.approvals module state (queue
+; open/selected/tab, written by the module, honours
+; [hub] restore_state) -- not a knob, do not edit.
 ; mcp gate (docs/mcp-dialogues.md): mcp-origin commands
 ; resolve through the approval policy into the hub
 ; approvals queue; local control never gates.

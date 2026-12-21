@@ -7,9 +7,10 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Laplaya.Core;
-using LaplayaWpf.Services;
+using System.Text.Json;
+using CasuDeck.Contracts;
 
-namespace LaplayaWpf.Windows
+namespace CasuDeck.LaApprovals
 {
     // one mcp approval/dialogue card (oz dec 14 2026,
     // docs/mcp-dialogues.md). topmost, alt-draggable.
@@ -20,11 +21,14 @@ namespace LaplayaWpf.Windows
     // (approve with an addition) or no-instead (deny with a
     // counter-instruction). keys: y/n/o when not typing,
     // ctrl+enter submit, esc snooze.
+    // la.approvals module (dec 20 2026 extraction):
+    // loose xaml + host seam (contracts v5); field
+    // controls are the shell's one renderer.
     public partial class DialogueWindow : Window
     {
-        private readonly AppServices _services;
+        private readonly IModuleHostContext _host;
         private readonly PendingDialogue _dialogue;
-        private readonly FieldControls _fields;
+        private readonly IApprovalFieldControls _fields;
         private readonly DispatcherTimer _countdown;
         private bool _resolved;   // answered or daemon-dropped
         private bool _sending;
@@ -33,20 +37,23 @@ namespace LaplayaWpf.Windows
         public string DialogueId => _dialogue.Id;
         public PendingDialogue Pending => _dialogue;
 
-        // answered ok (id); snoozed with draft answers to
-        // restore when the card returns
+        // answered ok (id); snoozed with draft answers
+        // (json) to restore when the card returns
         public event Action<string>? Answered;
-        public event Action<string,
-            Dictionary<string, FieldAnswer>>? Snoozed;
+        public event Action<string, string>? Snoozed;
+
+        // live draft for the generation snapshot
+        // (in-memory handoff only, never persisted)
+        public string DraftJson => _fields.CollectJson();
 
         public DialogueWindow(PendingDialogue dialogue, int queueCount,
-            AppServices services,
-            IReadOnlyDictionary<string, FieldAnswer>? draft = null,
+            IModuleHostContext host,
+            string? draftJson = null,
             Action<bool>? pauseChanged = null)
         {
-            InitializeComponent();
-            WindowDrag.Attach(this);
-            _services = services;
+            LoadLooseXaml();
+            host.AttachWindowDrag(this);
+            _host = host;
             _dialogue = dialogue;
             Title = dialogue.DisplayTitle;
             Header.MouseLeftButtonDown += (_, e) =>
@@ -77,11 +84,11 @@ namespace LaplayaWpf.Windows
             if (!dialogue.IsApproval)
                 OriginText.Text = "from " + origin +
                     " · answers go back to the agent";
-            BodyHost.Content = FieldControls.MakeReadOnlyText(
+            BodyHost.Content = _host.MakeReadOnlyText(
                 dialogue.DisplayBody);
             if (dialogue.ArgsJson != "" && dialogue.ArgsJson != "{}")
             {
-                ArgsHost.Content = FieldControls.MakeReadOnlyText(
+                ArgsHost.Content = _host.MakeReadOnlyText(
                     "args: " + dialogue.ArgsJson, muted: true,
                     fontSize: 11);
             }
@@ -110,12 +117,12 @@ namespace LaplayaWpf.Windows
                     },
                 };
             }
-            ShortcutTooltip.ApplyText(SubmitBtn, "send answer",
-                "ctrl+enter");
-            _fields = new FieldControls(renderFields,
+            host.ApplyShortcutTooltipText(SubmitBtn,
+                "send answer", "ctrl+enter");
+            _fields = host.CreateFieldControls(
+                renderFields,
                 RefreshSubmitState,
                 bigDecision: dialogue.IsApproval,
-                binds: _services.Binds,
                 decisionPicked: decision =>
                 {
                     // approval yes/no are the whole answer:
@@ -128,7 +135,7 @@ namespace LaplayaWpf.Windows
             if (pauseChanged != null && dialogue.IsApproval)
                 _fields.OtherFocusChanged += pauseChanged;
             FieldsHost.Content = _fields.Root;
-            _fields.Restore(draft);
+            _fields.RestoreJson(draftJson);
             UpdateQueue(queueCount);
             RefreshSubmitState();
 
@@ -139,7 +146,11 @@ namespace LaplayaWpf.Windows
             _countdown.Tick += (_, _) => UpdateCountdown();
             _countdown.Start();
             UpdateCountdown();
-            Closed += (_, _) => _countdown.Stop();
+            Closed += (_, _) =>
+            {
+                _countdown.Stop();
+                _fields.Dispose();
+            };
             Closing += OnClosing;
             PreviewKeyDown += OnPreviewKeyDown;
         }
@@ -181,11 +192,16 @@ namespace LaplayaWpf.Windows
                 : (Brush)FindResource("Muted");
         }
 
+        private Dictionary<string, FieldAnswer> Collect() =>
+            JsonSerializer.Deserialize<Dictionary<string,
+                FieldAnswer>>(_fields.CollectJson()) ??
+            new Dictionary<string, FieldAnswer>();
+
         private void RefreshSubmitState()
         {
             if (_sending) return;
             var errors = Dialogue.ValidateAnswers(_dialogue,
-                _fields.Collect());
+                Collect());
             SubmitBtn.IsEnabled = errors.Count == 0;
             if (errors.Count == 0) HideError();
         }
@@ -205,7 +221,7 @@ namespace LaplayaWpf.Windows
         private async Task SubmitAsync()
         {
             if (_sending || _resolved) return;
-            var answers = _fields.Collect();
+            var answers = Collect();
             var errors = Dialogue.ValidateAnswers(_dialogue, answers);
             if (errors.Count > 0)
             {
@@ -222,8 +238,10 @@ namespace LaplayaWpf.Windows
                     _dialogue, answers, via: "wpf");
                 // no daemon respawn from a card: if it died, the
                 // dialogue died with it; surface that instead
-                var error = await _services.SendAsync(
-                    Dialogue.AnswerVerb, args, ensureDaemon: false);
+                var error = await _host
+                    .SendDaemonVerbAsync(
+                        Dialogue.AnswerVerb,
+                        args.ToJsonString());
                 if (error != "")
                 {
                     ShowError(error);
@@ -231,7 +249,7 @@ namespace LaplayaWpf.Windows
                     RefreshSubmitState();
                     return;
                 }
-                _services.Log.Write("mcp " + _dialogue.Kind +
+                _host.Log("mcp " + _dialogue.Kind +
                     " answered: " + _dialogue.DisplayTitle +
                     " (" + _dialogue.Id + ") via wpf");
                 _resolved = true;
@@ -240,7 +258,7 @@ namespace LaplayaWpf.Windows
             }
             catch (Exception ex)
             {
-                _services.Log.Error("dialogue answer", ex);
+                _host.LogError("dialogue answer", ex);
                 ShowError(ex.Message);
                 _sending = false;
                 RefreshSubmitState();
@@ -251,7 +269,7 @@ namespace LaplayaWpf.Windows
         {
             if (_resolved || _snoozeFired) return;
             _snoozeFired = true;
-            Snoozed?.Invoke(_dialogue.Id, _fields.Collect());
+            Snoozed?.Invoke(_dialogue.Id, _fields.CollectJson());
             Close();
         }
 
@@ -262,7 +280,7 @@ namespace LaplayaWpf.Windows
             if (!_resolved && !_snoozeFired)
             {
                 _snoozeFired = true;
-                Snoozed?.Invoke(_dialogue.Id, _fields.Collect());
+                Snoozed?.Invoke(_dialogue.Id, _fields.CollectJson());
             }
         }
 
@@ -305,6 +323,18 @@ namespace LaplayaWpf.Windows
                     e.Handled = true;
                     break;
             }
+        }
+
+        // drain: no snooze, no answer -- the next
+        // generation re-presents from the daemon
+        // feed + snapshot draft. real close even
+        // if never shown (la.irc zombie lesson).
+        public void DrainWindow()
+        {
+            _resolved = true;
+            _countdown.Stop();
+            _fields.Dispose();
+            try { Close(); } catch { }
         }
 
         private void SnoozeBtn_Click(object sender, RoutedEventArgs e) =>

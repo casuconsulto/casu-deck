@@ -510,10 +510,21 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void ApprovalsCommandAndBindRegistered()
         {
-            var registry = CommandRegistry.Default();
-            Assert.Contains(registry.Commands,
+            // la.approvals declared module command
+            // (dec 20 2026 extraction): ids reserved +
+            // bindable when the generation is down,
+            // registered by the loaded module
+            Assert.Contains(
+                CommandRegistry.DeclaredModuleCommands,
                 c => c.Id == "hub.approvals" &&
-                     c.Action == "approvals");
+                     c.Action == "approvals" &&
+                     c.Module == "approvals");
+            Assert.Contains(
+                CommandRegistry.DeclaredModuleCommands,
+                c => c.Action == "approve-top");
+            var registry = CommandRegistry.Default();
+            Assert.DoesNotContain(registry.Commands,
+                c => c.Id == "hub.approvals");
             var binds = Keybinds.Resolve(null).Binds;
             Assert.Contains(binds, b =>
                 b.Action == "approvals" &&

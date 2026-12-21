@@ -102,15 +102,15 @@ namespace Laplaya.Wpf.Tests
             Assert.Equal("la.keybinds", module.Id);
             Assert.Equal(3, module.ContractVersion);
             Assert.Empty(module.SettingsRows);
-            // contracts v4 since la.irc extraction;
-            // v3 generations stay loadable (last-good),
-            // v5 is refused by name
-            Assert.Equal(4, ContractVersion.Current);
+            // contracts v5 since la.approvals
+            // extraction; v3 generations stay
+            // loadable (last-good), v6 refused by name
+            Assert.Equal(5, ContractVersion.Current);
             Assert.True(ContractVersion.IsCompatible(3,
                 out _));
-            Assert.False(ContractVersion.IsCompatible(5,
+            Assert.False(ContractVersion.IsCompatible(6,
                 out var error));
-            Assert.Contains("5", error);
+            Assert.Contains("6", error);
         }
 
         [Fact]

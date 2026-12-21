@@ -1,18 +1,12 @@
-<Window x:Class="LaplayaWpf.Windows.ApprovalsWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="casu-deck approvals" Width="920" Height="620"
-        MinWidth="720" MinHeight="480"
-        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="CanResizeWithGrip" Topmost="False" ShowInTaskbar="False"
-        WindowStartupLocation="CenterScreen">
+        Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}"
+        BorderThickness="1" CornerRadius="12" Padding="16">
     <!-- approvals queue (oz dec 16 2026): every pending
          approval, canonical list + detail. countdowns say
          what silence does; y/n/u keybinds act only on the
          selected entry while it is visible in this viewport
          (or on a visible card), never a hidden queue head. -->
-    <Border Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}"
-            BorderThickness="1" CornerRadius="12" Padding="16">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -28,15 +22,14 @@
                 <TextBlock x:Name="CountText" Style="{StaticResource MutedText}"
                            HorizontalAlignment="Right" VerticalAlignment="Center"
                            Margin="0,0,44,0" />
-                <Button Content="×" ToolTip="close (esc) — timers keep running"
+                <Button x:Name="CloseBtn" Content="×" ToolTip="close (esc) — timers keep running"
                         HorizontalAlignment="Right" VerticalAlignment="Center"
-                        MinWidth="34" Style="{StaticResource ChipButton}"
-                        Click="CloseBtn_Click" />
+                        MinWidth="34" Style="{StaticResource ChipButton}" />
             </Grid>
 
             <WrapPanel Grid.Row="1" Margin="0,10,0,0">
-                <Button x:Name="PendingTabBtn" Content="pending" Margin="0,0,8,0" Style="{StaticResource PrimaryButton}" Click="PendingTabBtn_Click" />
-                <Button x:Name="HistoryTabBtn" Content="history" Style="{StaticResource ChipButton}" Click="HistoryTabBtn_Click" />
+                <Button x:Name="PendingTabBtn" Content="pending" Margin="0,0,8,0" Style="{StaticResource PrimaryButton}" />
+                <Button x:Name="HistoryTabBtn" Content="history" Style="{StaticResource ChipButton}" />
             </WrapPanel>
 
             <Grid Grid.Row="2" x:Name="HistoryPanel" Margin="0,12,0,0" Visibility="Collapsed">
@@ -46,10 +39,10 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <WrapPanel Grid.Row="0">
-                    <ComboBox x:Name="HistoryKindBox" MinWidth="150" Margin="0,0,8,8" SelectionChanged="HistoryFilter_Changed" />
-                    <ComboBox x:Name="HistoryResolutionBox" MinWidth="170" Margin="0,0,8,8" SelectionChanged="HistoryFilter_Changed" />
-                    <Button x:Name="HistoryRefreshBtn" Content="refresh / sync" Margin="0,0,8,8" Style="{StaticResource ChipButton}" Click="HistoryRefreshBtn_Click" />
-                    <Button x:Name="HistoryMoreBtn" Content="load older" Margin="0,0,8,8" Style="{StaticResource ChipButton}" Click="HistoryMoreBtn_Click" />
+                    <ComboBox x:Name="HistoryKindBox" MinWidth="150" Margin="0,0,8,8" />
+                    <ComboBox x:Name="HistoryResolutionBox" MinWidth="170" Margin="0,0,8,8" />
+                    <Button x:Name="HistoryRefreshBtn" Content="refresh / sync" Margin="0,0,8,8" Style="{StaticResource ChipButton}" />
+                    <Button x:Name="HistoryMoreBtn" Content="load older" Margin="0,0,8,8" Style="{StaticResource ChipButton}" />
                 </WrapPanel>
                 <Grid Grid.Row="1">
                     <Grid.ColumnDefinitions>
@@ -57,8 +50,7 @@
                         <ColumnDefinition Width="300" MinWidth="240" />
                     </Grid.ColumnDefinitions>
                     <ListBox x:Name="HistoryList" Style="{StaticResource DarkListBox}"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             SelectionChanged="HistoryList_SelectionChanged">
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <TextBlock Text="{Binding Text}" FontFamily="{DynamicResource FontMono}" FontSize="11.5" TextWrapping="Wrap" />
@@ -81,8 +73,7 @@
                 <Grid Grid.Column="0">
                     <ListBox x:Name="QueueList"
                              Style="{StaticResource DarkListBox}"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             SelectionChanged="QueueList_SelectionChanged">
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <TextBlock Text="{Binding Text}"
@@ -112,29 +103,25 @@
                         <ContentControl x:Name="ArgsHost" Margin="0,8,0,0" />
 
                         <WrapPanel x:Name="ProposalPanel" Margin="0,14,0,0" Visibility="Collapsed">
-                            <Button x:Name="ProposalYesBtn" Content="yes — sign with passkey" Margin="0,0,8,8" MinWidth="160" Style="{StaticResource PrimaryButton}" Click="ProposalYesBtn_Click" />
-                            <Button x:Name="ProposalNoBtn" Content="no — sign denial" Margin="0,0,8,8" MinWidth="140" Style="{StaticResource ChipButton}" Click="ProposalNoBtn_Click" />
-                            <Button x:Name="OpenApproveBtn" Content="open approve link instead" Margin="0,0,8,8" Style="{StaticResource ChipButton}" Click="OpenApproveBtn_Click" />
-                            <Button x:Name="CopyApproveBtn" Content="copy approve link" Margin="0,0,8,8" Style="{StaticResource ChipButton}" Click="CopyApproveBtn_Click" />
+                            <Button x:Name="ProposalYesBtn" Content="yes — sign with passkey" Margin="0,0,8,8" MinWidth="160" Style="{StaticResource PrimaryButton}" />
+                            <Button x:Name="ProposalNoBtn" Content="no — sign denial" Margin="0,0,8,8" MinWidth="140" Style="{StaticResource ChipButton}" />
+                            <Button x:Name="OpenApproveBtn" Content="open approve link instead" Margin="0,0,8,8" Style="{StaticResource ChipButton}" />
+                            <Button x:Name="CopyApproveBtn" Content="copy approve link" Margin="0,0,8,8" Style="{StaticResource ChipButton}" />
                         </WrapPanel>
                         <WrapPanel x:Name="AnswerPanel" Margin="0,14,0,0">
                             <Button x:Name="YesBtn" Content="yes"
                                     Margin="0,0,8,8" MinWidth="96"
-                                    Style="{StaticResource PrimaryButton}"
-                                    Click="YesBtn_Click" />
+                                    Style="{StaticResource PrimaryButton}" />
                             <Button x:Name="NoBtn" Content="no / veto"
                                     Margin="0,0,8,8" MinWidth="96"
-                                    Style="{StaticResource ChipButton}"
-                                    Click="NoBtn_Click" />
+                                    Style="{StaticResource ChipButton}" />
                             <Button x:Name="PauseBtn" Content="pause timer"
                                     Margin="0,0,8,8"
                                     ToolTip="hold the countdown while you decide; closing the queue does not pause it"
-                                    Style="{StaticResource ChipButton}"
-                                    Click="PauseBtn_Click" />
+                                    Style="{StaticResource ChipButton}" />
                             <Button x:Name="CardBtn" Content="open card"
                                     Margin="0,0,8,8"
-                                    Style="{StaticResource ChipButton}"
-                                    Click="CardBtn_Click" />
+                                    Style="{StaticResource ChipButton}" />
                         </WrapPanel>
 
                         <TextBlock x:Name="OtherLabel" Text="other — reply with text"
@@ -143,12 +130,10 @@
                         <WrapPanel x:Name="OtherKindPanel" Margin="0,6,0,6">
                             <Button x:Name="YesAndBtn" Content="yes, and:"
                                     Margin="0,0,8,6"
-                                    Style="{StaticResource ChipButton}"
-                                    Click="YesAndBtn_Click" />
+                                    Style="{StaticResource ChipButton}" />
                             <Button x:Name="NoInsteadBtn" Content="no, instead:"
                                     Margin="0,0,8,6"
-                                    Style="{StaticResource ChipButton}"
-                                    Click="NoInsteadBtn_Click" />
+                                    Style="{StaticResource ChipButton}" />
                         </WrapPanel>
                         <TextBox x:Name="OtherBox"
                                  Style="{StaticResource DarkTextBox}"
@@ -160,8 +145,7 @@
                             <Button x:Name="OtherSubmitBtn"
                                     Content="send other"
                                     Margin="0,0,8,8"
-                                    Style="{StaticResource PrimaryButton}"
-                                    Click="OtherSubmitBtn_Click" />
+                                    Style="{StaticResource PrimaryButton}" />
                             <TextBlock x:Name="HintText"
                                        Style="{StaticResource MutedText}"
                                        TextWrapping="Wrap"
@@ -177,4 +161,3 @@
                        TextWrapping="Wrap" Margin="0,10,0,0" />
         </Grid>
     </Border>
-</Window>

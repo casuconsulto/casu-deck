@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- la.approvals: windowed hot-swap module (oz dec 19
+       15:43 boundary rule, dec 20 17:55 cst continue
+       extractions): queue/card/history windows +
+       proposal surfacing extracted from the shell. contracts + core
+       ONLY. the surface markup ships as loose xaml
+       embedded resource parsed by XamlReader, never
+       compiled baml (baml roots module types in the
+       default context and pins the generation).
+       own channel/version, snapshot-free publishes
+       (docs/module-feed.md). version per-artifact,
+       ci stamps like la.pet. -->
+  <PropertyGroup>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <AssemblyName>CasuDeck.LaApprovals</AssemblyName>
+    <RootNamespace>CasuDeck.LaApprovals</RootNamespace>
+    <Version>0.1.0</Version>
+    <ModuleVersion>0.1.0</ModuleVersion>
+    <ModuleBuild>0</ModuleBuild>
+    <ModuleHistoryUrl></ModuleHistoryUrl>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\wpf\CasuDeck.Contracts\CasuDeck.Contracts.csproj" Private="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion" />
+    <ProjectReference Include="..\..\wpf\Laplaya.Core\Laplaya.Core.csproj" Private="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- loose xaml: embedded, not a compiled Page -->
+    <Page Remove="ApprovalsWindow.xaml" />
+    <Page Remove="DialogueWindow.xaml" />
+    <EmbeddedResource Include="ApprovalsWindow.xaml"
+                      LogicalName="CasuDeck.LaApprovals.ApprovalsWindow.xaml" />
+    <EmbeddedResource Include="DialogueWindow.xaml"
+                      LogicalName="CasuDeck.LaApprovals.DialogueWindow.xaml" />
+  </ItemGroup>
+  <Target Name="GenerateModuleManifest" AfterTargets="Publish">
+    <GetFileHash Files="$(PublishDir)CasuDeck.LaApprovals.dll" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaApprovalsDllSha256" />
+    </GetFileHash>
+    <WriteLinesToFile
+        File="$(PublishDir)module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.approvals&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:5,&quot;assembly&quot;:&quot;CasuDeck.LaApprovals.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaApprovals.ApprovalsModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaApprovalsDllSha256)').ToLowerInvariant())&quot;}"
+        Overwrite="true" />
+  </Target>
+</Project>

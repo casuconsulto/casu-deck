@@ -86,7 +86,10 @@ namespace LaplayaWpf
             Add("cheatsheet", _cheat);
             Add("options", _options);
             Add("logs", _logsWindow);
-            Add("approvals", _approvalsWindow);
+            // approvals queue open/geometry: la.approvals
+            // module persists ini [approval] restore.json
+            // since extraction; legacy geometry seeds once
+            // below.
             Add("audit", _auditWindow);
             Add("prompt", _prompt);
 
@@ -391,8 +394,6 @@ namespace LaplayaWpf
             Open("options", "options", () => _options,
                 () => ShowOptions());
             Open("logs", "logs", () => _logsWindow, ShowLogs);
-            Open("approvals", "approvals",
-                () => _approvalsWindow, ToggleApprovalsQueue);
             Open("audit", "audit", () => _auditWindow,
                 ToggleAudit);
             if (snap.Prompt.Open && intent != "prompt" &&
@@ -448,6 +449,34 @@ namespace LaplayaWpf
                         (snap.Irc.Selected != ""
                             ? " " + snap.Irc.Selected
                             : "") + ")");
+            }
+
+            // approvals legacy seed (first boot after
+            // the dec 20 extraction): old shell ui
+            // snapshot geometry for an open queue hands
+            // to la.approvals once; its ini restore.json
+            // owns restart state after. absent module
+            // is named in the log, not silent.
+            if (geometry.TryGetValue("approvals",
+                    out var approvalsGeom) &&
+                intent != "approvals" &&
+                !IniHasApprovalsRestoreJson())
+            {
+                var seed = new System.Text.Json.Nodes
+                    .JsonObject
+                {
+                    ["open"] = true,
+                    ["left"] = approvalsGeom.Left,
+                    ["top"] = approvalsGeom.Top,
+                    ["width"] = approvalsGeom.Width,
+                    ["height"] = approvalsGeom.Height,
+                };
+                if (ExecuteModuleActionFor(
+                        "la.approvals",
+                        "approvals-restore-legacy:" +
+                        seed.ToJsonString()))
+                    restored.Add(
+                        "approvals (legacy seed)");
             }
 
             // bar last: hiding it closes the queue panel
@@ -528,6 +557,11 @@ namespace LaplayaWpf
                 Math.Max(geom.Top, work.Top),
                 Math.Max(work.Top, work.Bottom - height));
         }
+        private bool IniHasApprovalsRestoreJson() =>
+            _services.Ini.SectionValuesCached("approval")
+                .TryGetValue("restore.json", out var v) &&
+            v != "";
+
         private bool IniHasIrcRestoreJson() =>
             _services.Ini.SectionValuesCached("bouncer")
                 .TryGetValue("restore.json", out var v) &&

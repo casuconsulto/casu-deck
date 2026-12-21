@@ -112,6 +112,18 @@ land a few counts higher -- daemon 0.1.72, shell
   `wpf/Laplaya.Core/Pet`, `wpf/CasuDeck.Contracts`).
   new modules default to `0.1.<count>` until an epoch
   is declared in the config.
+- `module:la.approvals 0.1.<count>` (dec 20 2026
+  extraction) -- declared in the config at base
+  0.1: first epoch as its own artifact, build
+  count incl. pre-extraction queue/card window
+  paths + contracts. bundled fallback rides the
+  shell publish (`modules/la.approvals/` dll +
+  hash-verified module.json, contract v5);
+  module-only changes publish the la.approvals
+  channel snapshot-free like la.pet/la.keybinds/
+  la.irc. contracts/core changes (the v5 seam)
+  publish a snapshot with shell + all modules,
+  as always.
 - `module:la.irc 0.1.<count>` (dec 20 2026
   extraction) -- declared in the config at base 0.1:
   first epoch as its own artifact, build count incl.
@@ -366,7 +378,8 @@ remaining snapshot bumps are honest ones: daemon, shell,
 contracts/core (shell+modules), workflow/versioning,
 docs-only repack. extraction inventory that feeds this
 (docs/hot-swap.md boundary ruling): keybinds first
-(headless), then irc, approvals, palette, prompt,
+(headless), then irc, approvals (done dec 20
+2026), palette, prompt,
 options, library, cast, screenshots, search, themes,
 toasts -- each extracted module automatically gets its
 own channel, version, and snapshot-free publishes.

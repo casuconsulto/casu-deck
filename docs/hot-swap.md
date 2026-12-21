@@ -440,8 +440,66 @@ machine.
   legacy window/client paths in the build count),
   snapshot-free module publishes after the extraction
   snapshot.
-- **inventory, in sequence after irc**: pet + keybinds
-  + irc (done), approvals, palette, prompt,
+- **la.approvals extracted** (oz dec 20 17:55 cst
+  "continue extractions", sequence after irc):
+  `modules/la.approvals` (la.* namespace + the
+  surface's own vocabulary -- queue, ini
+  [approval], policy classes, hub.approvals all
+  say approvals), windowed, contract v5 (shell
+  lends daemon pending-dialogue feed + verb
+  send/query, tray/bar badge, route-routed
+  approval toast sink, fullscreen probe, bind
+  display, window drag/tooltips, read-only text
+  + dialogue field controls -- one renderer
+  shared with agent views, never a module copy
+  -- and the proposal passkey signing seam; v5
+  module on v4 shell refused by name at the
+  manifest gate, last-good/bundled holds
+  approvals until the shell updates;
+  MinSupported stays 1). module owns queue/card/
+  history windows, proposal surfacing ui, and
+  presentation: tiers queue|toast|card floors,
+  escalation re-toasts, visible-only approve/
+  veto/view (ctrl+alt+win+y/n/u, view-first,
+  never a hidden item), universal approve any
+  kind. daemon owns cards + policy ask/veto/
+  always classes + timers; shell owns ceremony
+  topmost drop (window registration) and native
+  webauthn signing (rp approve.casuconsulto.click,
+  user verification required): fetch canonical
+  -> render in queue detail -> sign re-fetches
+  and refuses on canonical-hash mismatch, so
+  rendered bytes are signed bytes; nonce/
+  assertion/secrets never cross the seam, ride
+  a snapshot, or log. persistent toasts stay
+  shell chrome until the toasts slice; the seam
+  is route-routed (approval:<id>:queue|card) so
+  toasts survive a generation swap without
+  pinning it and visible-toast targets stay
+  honest. markup loose xaml embedded resource
+  parsed by XamlReader, never compiled baml.
+  snapshot handoff: queue open/selected/tab/
+  other-draft, card draft, seen/just-answered/
+  escalation/toasted state -- pending cards
+  persist across swap without re-toast/re-pop;
+  drafts in-memory only. restart restore: ini
+  [approval] restore.json (queue open/selected/
+  tab); shell ui snapshot seeds once from legacy
+  queue geometry, then stops carrying it. audit
+  readout stays shell (views + audit tail span
+  more than approvals; opens cards via module
+  action). palette owner approvals, hub.*
+  command ids preserved (bar-button ini +
+  keybind slugs point at them). bundled artifact
+  + last-good fallback, no compiled duplicate;
+  module absent = named dispatch failure,
+  approve chords never silent dead, badge still
+  counts from the shell feed copy. own channel/
+  version (0.1 epoch, legacy queue/card paths in
+  the build count), snapshot-free module
+  publishes after the extraction snapshot.
+- **inventory, in sequence after approvals**: pet +
+  keybinds + irc + approvals (done), palette, prompt,
   options, library, cast, screenshots, search, themes,
   toasts. each surface extracts behind the same host
   contract: own artifact, own per-artifact version +

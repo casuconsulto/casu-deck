@@ -270,7 +270,8 @@ jobs:
           $petVer = $cv.components.'module:la.pet'
           $kbVer = $cv.components.'module:la.keybinds'
           $ircVer = $cv.components.'module:la.irc'
-          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keybinds $($kbVer.stamp); la.irc $($ircVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
+          $apprVer = $cv.components.'module:la.approvals'
+          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keybinds $($kbVer.stamp); la.irc $($ircVer.stamp); la.approvals $($apprVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
           $proj = Get-ChildItem wpf -Filter *.csproj | Select-Object -First 1
           dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
@@ -282,6 +283,8 @@ jobs:
             -p:LaKeybindsBuild=$($kbVer.build) -p:LaKeybindsHistoryUrl=$($kbVer.history_url) `
             -p:LaIrcSemver=$($ircVer.semver) -p:LaIrcVersion=$($ircVer.stamp) `
             -p:LaIrcBuild=$($ircVer.build) -p:LaIrcHistoryUrl=$($ircVer.history_url) `
+            -p:LaApprovalsSemver=$($apprVer.semver) -p:LaApprovalsVersion=$($apprVer.stamp) `
+            -p:LaApprovalsBuild=$($apprVer.build) -p:LaApprovalsHistoryUrl=$($apprVer.history_url) `
             -o dist-wpf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe casu-deck.exe }
@@ -479,6 +482,19 @@ jobs:
           if ($ircManifest.version -ne $ircVer.stamp) { throw "la.irc manifest version $($ircManifest.version) != computed $($ircVer.stamp)" }
           if ($ircManifest.build -ne $ircVer.build) { throw "la.irc manifest build $($ircManifest.build) != computed $($ircVer.build)" }
           Write-Host "packaging ok: modules/la.irc v$($ircManifest.version) sha256 verified"
+          foreach ($f in 'modules/la.approvals/CasuDeck.LaApprovals.dll','modules/la.approvals/module.json') {
+            if (-not (Test-Path "dist-wpf/$f")) { throw "missing bundled $f" }
+          }
+          $apprManifest = Get-Content dist-wpf/modules/la.approvals/module.json -Raw | ConvertFrom-Json
+          $apprHash = (Get-FileHash dist-wpf/modules/la.approvals/CasuDeck.LaApprovals.dll -Algorithm SHA256).Hash.ToLower()
+          if ($apprManifest.sha256 -ne $apprHash) { throw "la.approvals manifest sha256 $($apprManifest.sha256) != dll $apprHash" }
+          if ($apprManifest.id -ne 'la.approvals') { throw "la.approvals manifest id wrong: $($apprManifest.id)" }
+          if ($apprManifest.entry_type -ne 'CasuDeck.LaApprovals.ApprovalsModule') { throw "la.approvals manifest entry_type wrong: $($apprManifest.entry_type)" }
+          if ($apprManifest.contract_version -ne 5) { throw "la.approvals contract_version wrong: $($apprManifest.contract_version)" }
+          $apprVer = $cv.components.'module:la.approvals'
+          if ($apprManifest.version -ne $apprVer.stamp) { throw "la.approvals manifest version $($apprManifest.version) != computed $($apprVer.stamp)" }
+          if ($apprManifest.build -ne $apprVer.build) { throw "la.approvals manifest build $($apprManifest.build) != computed $($apprVer.build)" }
+          Write-Host "packaging ok: modules/la.approvals v$($apprManifest.version) sha256 verified"
           $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
           if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
           Write-Host "packaging ok: casu-deck.exe + laplaya-wpf.exe forwarder stub ($aliasSize bytes)"

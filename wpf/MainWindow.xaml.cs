@@ -731,13 +731,14 @@ namespace LaplayaWpf
                 case "theme-picker": ShowThemePicker(); break;
                 case "debug": ShowOptions(focusDebug: true); break;
                 case "logs": ShowLogs(); break;
+                // la.approvals module actions (dec 20
+                // 2026 extraction): visible-only routing
+                // is module-owned; absent generation is
+                // a named dispatch failure
                 case "approve-top":
-                    await AnswerTopCardAsync(Dialogue.DecisionYes);
-                    break;
                 case "veto-top":
-                    await AnswerTopCardAsync(Dialogue.DecisionNo);
-                    break;
-                case "other-focus-top": OtherFocusTopCard(); break;
+                case "other-focus-top":
+                    ExecuteModuleAction(action); break;
                 case "audit": ToggleAudit(); break;
                 case "approvals": ToggleApprovalsQueue(); break;
                 case "irc": ToggleIrc(); break;

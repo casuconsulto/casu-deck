@@ -9,58 +9,30 @@ using LaplayaWpf.Windows;
 
 namespace LaplayaWpf
 {
-    // mcp dialogues/approvals + agent views + audit readout
-    // (oz dec 14 + dec 16 2026, docs/mcp-dialogues.md). the
-    // status poll is the only feed. approvals land in the
-    // approvals queue (canonical surface, ctrl+alt+win+s)
-    // and present by daemon-resolved tier (oz dec 16 22:37
-    // cst, docs/card-bus.md): queue = queue + persistent
-    // bar/tray badge, toast = + windows system toast (click
-    // opens queue on that card), card = + modal card pop
-    // (fullscreen-respecting config). expiry escalation
-    // re-toasts at half-life + final minute. dialogues
-    // default card tier. views update panels in place
-    // (present:true pops, pinned panels persist with ini
-    // layout), audit_tail feeds the readout window.
-    // keybinds ctrl+alt+win+y/n/u are the universal
-    // approve set (oz dec 18 15:25 cst): any kind, view-
-    // first, ONLY on an item visible on screen (queue
-    // selection in viewport, card, or toast) -- never a
-    // hidden queue head (oz dec 16/17, matrix in core
-    // ApprovalsQueue.RouteKeybind). ctrl+alt+win+a audit.
+    // mcp dialogues/approvals feed + agent views +
+    // audit readout + hub lifecycle actions. queue/
+    // card/history windows + presentation live in
+    // the la.approvals module (dec 20 2026
+    // extraction, contracts v5): the status poll
+    // forwards parsed pending dialogues to the
+    // loaded generation, shell keeps its own copy
+    // for the audit readout, and lends badge/toast
+    // chrome + fullscreen probe + bind display.
+    // visible-only approve/veto/view routing is
+    // module-owned (core ApprovalsQueue guard);
+    // dispatch here names the dead module when the
+    // generation is down, never a silent chord.
     public partial class MainWindow
     {
-        private DialogueWindow? _dialogueCard;
         private AuditWindow? _auditWindow;
-        private ApprovalsWindow? _approvalsWindow;
-        private readonly DialogueSnooze _snooze = new DialogueSnooze();
         private List<PendingDialogue> _pending =
             new List<PendingDialogue>();
         private List<AgentView> _views = new List<AgentView>();
         private List<AuditEntry> _auditTail = new List<AuditEntry>();
-        private readonly HashSet<string> _seenDialogueIds =
-            new HashSet<string>();
         private readonly HashSet<string> _seenViewIds =
             new HashSet<string>();
         private readonly HashSet<string> _loggedParseErrors =
             new HashSet<string>();
-        private readonly Dictionary<string,
-            Dictionary<string, FieldAnswer>> _dialogueDrafts =
-            new Dictionary<string, Dictionary<string, FieldAnswer>>();
-        // answered locally, not yet confirmed gone by a poll:
-        // keeps the queue advancing without re-popping it
-        private readonly HashSet<string> _justAnswered =
-            new HashSet<string>();
-        // presentation escalation stage already fired per
-        // card id (core ApprovalPresentation schedule)
-        private readonly Dictionary<string, int>
-            _escalationFired = new Dictionary<string, int>();
-        private readonly HashSet<string> _cardDeferredLogged =
-            new HashSet<string>();
-        // last surface_seq toasted per id: a daemon bump
-        // (repeat publish escalated past dedupe) re-toasts
-        private readonly Dictionary<string, int>
-            _toastedSurfaceSeq = new Dictionary<string, int>();
 
         // la.approvals feed sink (contract v5): the
         // loaded generation subscribes; the status
@@ -162,7 +134,7 @@ namespace LaplayaWpf
                     _services.Log.Write("mcp: " + error);
             }
             _auditTail = status.AuditTail;
-            ProcessDialogues(status.PendingDialogues);
+            _pending = status.PendingDialogues;
             _approvalsFeedSink?.Invoke(
                 status.PendingDialogues
                     .Cast<object>().ToList());
@@ -175,233 +147,37 @@ namespace LaplayaWpf
             }
         }
 
-        // ---- dialogue cards ----
+        // ---- la.approvals routing (module-owned
+        // surface; absent generation is a named
+        // dispatch failure, never silent) ----
 
-        private void ProcessDialogues(
-            List<PendingDialogue> pending)
+        public void ToggleApprovalsQueue() =>
+            ExecuteModuleAction("approvals");
+
+        public void OpenApprovalsQueue(
+            string selectId = "")
         {
-            var previousIds = new HashSet<string>(
-                _pending.Select(d => d.Id));
-            _pending = pending;
-            var pendingIds = new HashSet<string>(
-                pending.Select(d => d.Id));
-            _justAnswered.RemoveWhere(id => !pendingIds.Contains(id));
-            _seenDialogueIds.RemoveWhere(
-                id => !pendingIds.Contains(id));
-            foreach (var id in _dialogueDrafts.Keys.ToList())
-                if (!pendingIds.Contains(id))
-                    _dialogueDrafts.Remove(id);
-            _snooze.Prune(pendingIds);
-            foreach (var id in _escalationFired.Keys.ToList())
-                if (!pendingIds.Contains(id))
-                    _escalationFired.Remove(id);
-            _cardDeferredLogged.RemoveWhere(
-                id => !pendingIds.Contains(id));
-            foreach (var id in _toastedSurfaceSeq.Keys.ToList())
-                if (!pendingIds.Contains(id))
-                    _toastedSurfaceSeq.Remove(id);
-            // resolved/expired/answered elsewhere: clear
-            // that card's (possibly persistent) toast;
-            // stack moves up. presentation only -- the
-            // daemon approval timer already settled it.
-            foreach (var id in previousIds)
-                if (!pendingIds.Contains(id) ||
-                    _justAnswered.Contains(id))
-                    _tray?.DismissToastsByRoutePrefix(
-                        "approval:" + id + ":");
-
-            foreach (var d in pending)
-            {
-                if (_seenDialogueIds.Add(d.Id) &&
-                    !_justAnswered.Contains(d.Id))
-                {
-                    _services.Log.Write("mcp " + d.Kind +
-                        " pending: " + d.DisplayTitle +
-                        " (" + d.Id + ")");
-                    ShowInfo(d.IsProposal
-                        ? "local-agent proposal: " + d.DisplayTitle +
-                          " · sign with passkey (" +
-                          BindDisplay("approvals") + " for queue)"
-                        : d.IsApproval
-                        ? "mcp approval queued: " + d.DisplayTitle +
-                          " · " + Dialogue.FormatApprovalCountdown(
-                              d, DateTimeOffset.Now) +
-                          " (" + BindDisplay("approvals") +
-                          " for the queue)"
-                        : "mcp dialogue: " + d.DisplayTitle);
-                    if (ApprovalPresentation.Toasts(d))
-                    {
-                        ToastApproval(d, escalated: false);
-                        // first sight late in its window:
-                        // arrival toast covers this stage,
-                        // don't double-toast via escalation
-                        _escalationFired[d.Id] =
-                            ApprovalPresentation
-                                .EscalationStage(d,
-                                    DateTimeOffset.Now,
-                                    _services.Config
-                                        .ApprovalEscalationFinalSecs);
-                    }
-                    _toastedSurfaceSeq[d.Id] = d.SurfaceSeq;
-                }
-                else if (!_justAnswered.Contains(d.Id) &&
-                    ApprovalPresentation.Toasts(d) &&
-                    d.SurfaceSeq > (_toastedSurfaceSeq
-                        .TryGetValue(d.Id, out var seq)
-                        ? seq : 0))
-                {
-                    // repeat publish escalated daemon-side
-                    // (same id past the dedupe window):
-                    // re-surface, don't stay deduped silent
-                    _toastedSurfaceSeq[d.Id] = d.SurfaceSeq;
-                    _services.Log.Write(
-                        "mcp " + d.Kind +
-                        " re-surfaced (surface_seq " +
-                        d.SurfaceSeq + "): " +
-                        d.DisplayTitle + " (" + d.Id + ")");
-                    ToastApproval(d, escalated: true);
-                }
-            }
-
-            UpdateApprovalsBadge();
-            EscalateApprovals();
-            if (_approvalsWindow != null &&
-                _approvalsWindow.IsVisible)
-                _approvalsWindow.Update(EffectivePending());
-
-            if (_dialogueCard != null)
-            {
-                if (!pendingIds.Contains(_dialogueCard.DialogueId) ||
-                    _justAnswered.Contains(_dialogueCard.DialogueId))
-                {
-                    var card = _dialogueCard;
-                    _dialogueCard = null;
-                    card.CloseResolved();
-                }
-                else
-                {
-                    _dialogueCard.UpdateQueue(EffectivePending().Count);
-                    return;
-                }
-            }
-            ShowNextCard();
+            if (!ExecuteModuleActionFor("la.approvals",
+                    "approvals-open-queue:" + selectId))
+                ShowError("approvals queue unavailable: " +
+                    "la.approvals module not loaded " +
+                    "(pending cards stay parked " +
+                    "daemon-side)");
         }
 
-        private List<PendingDialogue> EffectivePending() =>
-            _pending.Where(d => !_justAnswered.Contains(d.Id))
-                .ToList();
-
-        private void ShowNextCard()
-        {
-            if (_dialogueCard != null) return;
-            var effective = EffectivePending();
-            // card tier pops (dialogues default card;
-            // approvals only when tier says so -- queue/toast
-            // approvals never steal focus). fullscreen
-            // config defers the pop, toast+badge carry it,
-            // poll re-checks when the screen clears.
-            var poppable = effective
-                .Where(ApprovalPresentation.PopsCard).ToList();
-            var next = _snooze.NextToShow(poppable,
-                DateTimeOffset.Now);
-            if (next == null) return;
-            if (_services.Config
-                    .ApprovalCardRespectFullscreen &&
-                ForegroundIsFullscreen())
-            {
-                if (_cardDeferredLogged.Add(next.Id))
-                    _services.Log.Write(
-                        "approval card pop deferred " +
-                        "(fullscreen foreground): " +
-                        next.DisplayTitle + " (" + next.Id +
-                        ") -- toast + badge carry it");
-                return;
-            }
-            _cardDeferredLogged.Remove(next.Id);
-            ShowCard(next, effective.Count);
-        }
-
-        private void ShowCard(PendingDialogue dialogue, int queueCount)
-        {
-            _dialogueDrafts.TryGetValue(dialogue.Id, out var draft);
-            var card = new DialogueWindow(dialogue, queueCount,
-                _services, draft,
-                paused => SetApprovalPaused(dialogue.Id, paused));
-            card.Answered += id =>
-            {
-                _justAnswered.Add(id);
-                _dialogueDrafts.Remove(id);
-                _snooze.Clear(id);
-                if (ReferenceEquals(_dialogueCard, card))
-                    _dialogueCard = null;
-                ShowInfo("answered: " + dialogue.DisplayTitle);
-                ShowNextCard();
-            };
-            card.Snoozed += (id, answers) =>
-            {
-                _snooze.Snooze(id, DateTimeOffset.Now);
-                _dialogueDrafts[id] = answers;
-                if (ReferenceEquals(_dialogueCard, card))
-                    _dialogueCard = null;
-                _services.Log.Write("mcp card snoozed ~30s: " +
-                    dialogue.DisplayTitle + " (" + id + ")");
-                ShowNextCard();
-            };
-            Windows.WindowPin.Attach(card,
-                _services.Ini, "dialogue");
-            _dialogueCard = card;
-            Services.TransientFocus.BringToFront(
-                card,
-                m => _services.Log.Write(m), "card");
-        }
-
-        // audit window double-click / other-focus keybind:
-        // bring this card up now, snooze or not
         private void OpenDialogueCard(string id)
         {
-            var dialogue = EffectivePending()
-                .FirstOrDefault(d => d.Id == id);
-            if (dialogue == null)
-            {
-                ShowInfo("that card is no longer pending");
-                return;
-            }
-            if (dialogue.IsProposal)
-            {
-                // proposals sign from queue detail (canonical
-                // bytes + passkey); a dialogue card would
-                // render them as a plain dialogue and its
-                // submit could only be refused daemon-side
-                OpenApprovalsQueue(id);
-                return;
-            }
-            _snooze.Clear(id);
-            if (_dialogueCard != null &&
-                _dialogueCard.DialogueId == id)
-            {
-                Services.TransientFocus.BringToFront(
-                    _dialogueCard,
-                    m => _services.Log.Write(m), "dialogue");
-                return;
-            }
-            if (_dialogueCard != null)
-            {
-                // snooze whatever is up so this one can show;
-                // it returns after its snooze if still pending
-                var current = _dialogueCard;
-                _dialogueCard = null;
-                _snooze.Snooze(current.DialogueId,
-                    DateTimeOffset.Now);
-                current.CloseResolved();
-            }
-            ShowCard(dialogue, EffectivePending().Count);
+            if (!ExecuteModuleActionFor("la.approvals",
+                    "approvals-open-card:" + id))
+                ShowError("card unavailable: " +
+                    "la.approvals module not loaded");
         }
 
-        // ---- approval presentation (oz dec 16 22:37) ----
+        // ---- approval badge/toast chrome (shell-owned) ----
 
         private void UpdateApprovalsBadge() =>
             SetApprovalsBadge(ApprovalsQueue
-                .QueueEntries(EffectivePending()).Count);
+                .QueueEntries(_pending).Count);
 
         // shell-owned badge chrome (tray count +
         // bar button); la.approvals owns the count
@@ -423,53 +199,6 @@ namespace LaplayaWpf
                     : "approvals queue (" +
                       BindDisplay("approvals") + ")";
             }
-        }
-
-        // deck-owned toast window (winforms balloon tips
-        // become shell toasts whose click event never
-        // arrived -- oz dec 16 23:04 cst): click opens the
-        // queue focused on this card, or the card itself
-        // at card tier. route label logs the click path.
-        private void ToastApproval(PendingDialogue d,
-            bool escalated)
-        {
-            var now = DateTimeOffset.Now;
-            var title = (escalated ? "still pending: " : "") +
-                ApprovalPresentation.ToastTitle(d);
-            var body = ApprovalPresentation.ToastBody(d, now);
-            var id = d.Id;
-            // queue detail only holds approval+proposal;
-            // dialogue/unknown kinds view as cards even at
-            // toast/queue tier, else the click lands on a
-            // queue that cannot select them
-            var card = ApprovalPresentation.PopsCard(d) ||
-                (!d.IsApproval && !d.IsProposal);
-            if (_tray != null)
-            {
-                // one toast per card: escalation replaces
-                // the arrival toast instead of stacking a
-                // second persistent copy
-                _tray.DismissToastsByRoutePrefix(
-                    "approval:" + id + ":", "replaced");
-                _tray.ShowClickableBalloon(title, body, () =>
-                {
-                    _services.Log.Write(
-                        "approval toast routing: " +
-                        (card ? "open card " : "open queue ") +
-                        id);
-                    if (card) OpenDialogueCard(id);
-                    else OpenApprovalsQueue(id);
-                }, route: "approval:" + id + ":" +
-                    (card ? "card" : "queue"),
-                    kind: d.IsProposal
-                        ? "proposal" : "approval");
-            }
-            else
-                ShowInfo(title + " · " + body);
-            _services.Log.Write("approval toast" +
-                (escalated ? " (escalation)" : "") + ": " +
-                d.DisplayTitle + " (" + id + ", tier " +
-                ApprovalPresentation.TierOf(d) + ")");
         }
 
         // la.approvals toast sink (contract v5):
@@ -500,32 +229,9 @@ namespace LaplayaWpf
                     OpenDialogueCard(id);
                 else
                     OpenApprovalsQueue(id);
+                // both route through the module host;
+                // absent generation names itself
             }, route: route, kind: kind);
-        }
-
-        // half-life + final-minute re-toast (core schedule);
-        // final minute also re-pops a snoozed card-tier card
-        private void EscalateApprovals()
-        {
-            if (!_services.Config.ApprovalEscalation) return;
-            var now = DateTimeOffset.Now;
-            foreach (var d in EffectivePending())
-            {
-                if (!ApprovalPresentation.Toasts(d)) continue;
-                var stage = ApprovalPresentation
-                    .EscalationStage(d, now,
-                        _services.Config
-                            .ApprovalEscalationFinalSecs);
-                _escalationFired.TryGetValue(d.Id,
-                    out var fired);
-                if (stage <= fired) continue;
-                _escalationFired[d.Id] = stage;
-                ToastApproval(d, escalated: true);
-                if (stage == ApprovalPresentation
-                        .StageFinalMinute &&
-                    ApprovalPresentation.PopsCard(d))
-                    _snooze.Clear(d.Id);
-            }
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -610,239 +316,6 @@ namespace LaplayaWpf
                         IsZoomed(fg), own);
             }
             catch { return false; }
-        }
-
-        // ---- approvals queue (oz dec 16 2026) ----
-
-        public void ToggleApprovalsQueue()
-        {
-            if (_approvalsWindow != null &&
-                _approvalsWindow.IsVisible)
-            {
-                _approvalsWindow.Close();
-                return;
-            }
-            OpenApprovalsQueue();
-        }
-
-        // open (never toggle-close) the queue, optionally
-        // focused on one card -- toast/badge click target
-        public void OpenApprovalsQueue(string selectId = "")
-        {
-            if (_approvalsWindow == null)
-            {
-                _approvalsWindow = new ApprovalsWindow(
-                    _services,
-                    (d, decision, otherKind, text) =>
-                        AnswerApprovalAsync(d, decision,
-                            otherKind, text, via: "wpf"),
-                    SetApprovalPaused,
-                    OpenDialogueCard);
-                Windows.WindowPin.Attach(_approvalsWindow,
-                    _services.Ini, "approvals");
-                _approvalsWindow.Closed += (_, _) =>
-                    _approvalsWindow = null;
-            }
-            _approvalsWindow.Update(EffectivePending());
-            if (selectId != "") _approvalsWindow.Select(selectId);
-            Services.TransientFocus.BringToFront(
-                _approvalsWindow,
-                m => _services.Log.Write(m), "approvalsWindow");
-        }
-
-        // what is honestly on screen right now, for the
-        // visible-only keybind guard (core ApprovalsQueue)
-        private ApprovalVisibility CurrentVisibility() =>
-            new ApprovalVisibility
-            {
-                QueueVisible = _approvalsWindow != null &&
-                    _approvalsWindow.QueueOnScreen,
-                QueueSelectedId =
-                    _approvalsWindow?.SelectedId ?? "",
-                QueueVisibleIds = _approvalsWindow != null
-                    ? new HashSet<string>(
-                        _approvalsWindow.VisibleIds)
-                    : new HashSet<string>(),
-                CardVisibleId = _dialogueCard != null &&
-                    _dialogueCard.IsVisible &&
-                    _dialogueCard.WindowState !=
-                        System.Windows.WindowState.Minimized
-                    ? _dialogueCard.DialogueId : "",
-                ToastVisibleIds = _tray != null
-                    ? _tray.VisibleApprovalToastIds()
-                    : new List<string>(),
-            };
-
-        // interacting pauses the timer (other-text focus in
-        // queue/card); hiding surfaces never calls this
-        private void SetApprovalPaused(string id, bool paused)
-        {
-            _ = Guard(async () =>
-            {
-                var error = await _services.SendAsync(
-                    Dialogue.PauseVerb,
-                    Dialogue.BuildPauseArgs(id, paused),
-                    ensureDaemon: false);
-                if (error != "")
-                    _services.Log.Write(
-                        "dialogue-pause failed (" + id + "): " +
-                        error);
-            });
-        }
-
-        private async Task AnswerApprovalAsync(
-            PendingDialogue target, string decision,
-            string? otherKind, string? text, string via)
-        {
-            var args = Dialogue.BuildApprovalAnswerArgs(
-                target, decision, otherKind, text, via: via);
-            var error = await _services.SendAsync(
-                Dialogue.AnswerVerb, args, ensureDaemon: false);
-            if (error != "")
-            {
-                ShowError(error);
-                return;
-            }
-            _services.Log.Write("mcp approval " +
-                (decision == Dialogue.DecisionYes ? "approved"
-                    : decision == Dialogue.DecisionNo ? "vetoed"
-                    : "other") +
-                " via " + via + ": " + target.DisplayTitle +
-                " (" + target.Id + ")");
-            _justAnswered.Add(target.Id);
-            _dialogueDrafts.Remove(target.Id);
-            _snooze.Clear(target.Id);
-            ShowInfo((decision == Dialogue.DecisionYes
-                    ? "approved: "
-                    : decision == Dialogue.DecisionNo
-                        ? "vetoed: " : "answered: ") +
-                target.DisplayTitle);
-            if (_dialogueCard != null &&
-                _dialogueCard.DialogueId == target.Id)
-            {
-                var card = _dialogueCard;
-                _dialogueCard = null;
-                card.CloseResolved();
-            }
-            _approvalsWindow?.Update(EffectivePending());
-            UpdateApprovalsBadge();
-            ShowNextCard();
-        }
-
-        // ctrl+alt+win+y / n / u: universal approve
-        // keybind (oz dec 18 15:25 cst), routing matrix in
-        // core ApprovalsQueue.RouteKeybind. visible-only
-        // hard rule unchanged: no visible target = no-op,
-        // never fall through to a hidden item of any kind.
-        // view-first: toast-only approval opens the queue
-        // detail and answers nothing that press; dialogue/
-        // unknown kinds open their card, never blind-
-        // answered; proposals open queue + canonical bytes
-        // before the passkey picker.
-        private async Task AnswerTopCardAsync(string decision)
-        {
-            var key = decision == Dialogue.DecisionYes
-                ? ApprovalsQueue.KeybindKey.Approve
-                : ApprovalsQueue.KeybindKey.Deny;
-            var (target, action, surface) =
-                ApprovalsQueue.RouteKeybind(
-                    EffectivePending(), CurrentVisibility(),
-                    key);
-            switch (action)
-            {
-                case ApprovalsQueue.KeybindAction.SignProposal:
-                    OpenApprovalsQueue(target!.Id);
-                    _services.Log.Write(
-                        "proposal keybind " +
-                        (decision == Dialogue.DecisionYes
-                            ? "approve" : "deny") +
-                        " -> passkey signing: " +
-                        target.DisplayTitle +
-                        " (" + target.Id + ", " +
-                        surface + ")");
-                    if (_approvalsWindow != null)
-                        await _approvalsWindow
-                            .SignSelectedProposalAsync(
-                                decision ==
-                                    Dialogue.DecisionYes);
-                    return;
-                case ApprovalsQueue.KeybindAction.Answer:
-                    await AnswerApprovalAsync(target!, decision,
-                        null, null, via: "keybind");
-                    return;
-                case ApprovalsQueue.KeybindAction.ViewQueue:
-                    // toast-only approval: detail first
-                    OpenApprovalsQueue(target!.Id);
-                    ShowInfo("viewing: " +
-                        target.DisplayTitle + " · " +
-                        BindDisplay(decision ==
-                                Dialogue.DecisionYes
-                            ? "approve-top" : "veto-top") +
-                        " again to " +
-                        (decision == Dialogue.DecisionYes
-                            ? "approve" : "veto"));
-                    _services.Log.Write(
-                        "approval keybind view-first (toast): " +
-                        target.DisplayTitle + " (" +
-                        target.Id + ")");
-                    return;
-                case ApprovalsQueue.KeybindAction.ViewCard:
-                    OpenDialogueCard(target!.Id);
-                    ShowInfo(target.Kind + ": " +
-                        target.DisplayTitle +
-                        " · answer on the card");
-                    _services.Log.Write(
-                        "keybind view-first (" + target.Kind +
-                        "): " + target.DisplayTitle + " (" +
-                        target.Id + ", " + surface + ")");
-                    return;
-                default:
-                    var pending = EffectivePending().Count;
-                    ShowInfo(pending > 0
-                        ? "nothing visible to answer -- " +
-                          BindDisplay("approvals") +
-                          " opens the queue (" + pending +
-                          " pending, keybinds never act blind)"
-                        : "nothing pending");
-                    _services.Log.Write(
-                        "approval keybind no-op: no visible " +
-                        "target (" + pending +
-                        " pending hidden)");
-                    return;
-            }
-        }
-
-        // ctrl+alt+win+u: view/other on the visible entry,
-        // same matrix: proposal -> queue detail, approval
-        // selected in queue -> its other box (pauses the
-        // timer), anything else visible -> its card with
-        // other focused. nothing visible = no-op.
-        private void OtherFocusTopCard()
-        {
-            var (target, action, _) =
-                ApprovalsQueue.RouteKeybind(
-                    EffectivePending(), CurrentVisibility(),
-                    ApprovalsQueue.KeybindKey.View);
-            switch (action)
-            {
-                case ApprovalsQueue.KeybindAction.ViewQueue:
-                    OpenApprovalsQueue(target!.Id);
-                    return;
-                case ApprovalsQueue.KeybindAction
-                        .FocusOtherQueue:
-                    _approvalsWindow?.FocusOther();
-                    return;
-                case ApprovalsQueue.KeybindAction
-                        .FocusOtherCard:
-                    OpenDialogueCard(target!.Id);
-                    _dialogueCard?.FocusOther();
-                    return;
-                default:
-                    ShowInfo("nothing visible -- " +
-                        BindDisplay("approvals") +
-                        " opens the queue");
-                    return;
-            }
         }
 
         // ---- audit window ----
@@ -1020,9 +493,9 @@ namespace LaplayaWpf
 
         private void CloseDialogueWindows()
         {
-            try { _dialogueCard?.CloseResolved(); } catch { }
             try { _auditWindow?.Close(); } catch { }
-            try { _approvalsWindow?.Close(); } catch { }
+            // queue/card windows are la.approvals-
+            // owned; DrainModules closes them
             foreach (var window in _viewWindows.Values.ToList())
             {
                 try { window.CloseGone(); } catch { }
