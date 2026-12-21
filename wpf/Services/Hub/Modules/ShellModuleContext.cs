@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -67,6 +68,17 @@ namespace LaplayaWpf.Services
             _resumeHotkeysAfterCapture;
         private readonly Func<IReadOnlyList<object>>?
             _petPreviewEntries;
+        private readonly Func<
+            PromptManifestSnapshot>?
+            _promptManifest;
+        private readonly Func<
+            Action<PromptManifestSnapshot>,
+            IDisposable>? _subscribePromptManifest;
+        private readonly Func<string, string?,
+            string?, Action<string>?,
+            CancellationToken,
+            Task<PromptDispatchResult>>?
+            _dispatchPrompt;
         private bool _drained;
 
         public string ModuleId { get; }
@@ -115,7 +127,16 @@ namespace LaplayaWpf.Services
             Func<Task>?
                 resumeHotkeysAfterCapture = null,
             Func<IReadOnlyList<object>>?
-                petPreviewEntries = null)
+                petPreviewEntries = null,
+            Func<PromptManifestSnapshot>?
+                promptManifest = null,
+            Func<Action<PromptManifestSnapshot>,
+                IDisposable>?
+                subscribePromptManifest = null,
+            Func<string, string?, string?,
+                Action<string>?, CancellationToken,
+                Task<PromptDispatchResult>>?
+                dispatchPrompt = null)
         {
             _services = services;
             _windows = windows;
@@ -153,6 +174,10 @@ namespace LaplayaWpf.Services
             _resumeHotkeysAfterCapture =
                 resumeHotkeysAfterCapture;
             _petPreviewEntries = petPreviewEntries;
+            _promptManifest = promptManifest;
+            _subscribePromptManifest =
+                subscribePromptManifest;
+            _dispatchPrompt = dispatchPrompt;
         }
 
         private bool Refuse(string what)
@@ -890,6 +915,113 @@ namespace LaplayaWpf.Services
                 label);
         }
 
+        public void FocusTransientWindow(
+            object window, object? box,
+            string label, bool log,
+            bool preserveCaret)
+        {
+            if (window is not Window w) return;
+            if (Refuse("transient focus")) return;
+            TransientFocus.Ensure(w,
+                box as TextBox,
+                log ? m => _services.Log.Write(m)
+                    : null,
+                label,
+                preserveCaret: preserveCaret);
+        }
+
+        // la.prompt seam (contract v7): shell
+        // lends resolved config (no secrets),
+        // the manifest slot snapshot + change
+        // subscription, and harness dispatch
+        // (bootstrap/auth/http/history shell-
+        // side); the module owns the window,
+        // renderer, composer, and history
+        // presentation.
+        public PromptConfigSnapshot
+            GetPromptConfig()
+        {
+            var cfg = _services.Config;
+            var prompt = cfg.Prompt;
+            return new PromptConfigSnapshot
+            {
+                Error = prompt.Error,
+                DispatchEnabled =
+                    prompt.DispatchEnabled,
+                EndpointHost =
+                    Uri.TryCreate(prompt.Endpoint,
+                        UriKind.Absolute, out var uri)
+                        ? uri.Host : prompt.Endpoint,
+                Pack = prompt.Pack,
+                Tier = prompt.Tier,
+                RoutingClass = prompt.RoutingClass,
+                LocalFirst = prompt.LocalFirst,
+                CarryContextDefault =
+                    prompt.CarryContextDefault,
+                EditorMode =
+                    EditorModes.Name(cfg.EditorMode),
+                VimShell = cfg.VimShell,
+                VimNormalEnterSends =
+                    cfg.VimNormalEnterSends,
+                SelectAllDoubleCtrlA =
+                    cfg.SelectAllDoubleCtrlA,
+                RestoreState = cfg.RestoreState,
+            };
+        }
+
+        public PromptManifestSnapshot
+            GetPromptManifest() =>
+            _drained || _promptManifest == null
+                ? new PromptManifestSnapshot()
+                : _promptManifest();
+
+        private IDisposable? _promptManifestSub;
+
+        public IDisposable SubscribePromptManifest(
+            Action<PromptManifestSnapshot>
+                onChanged)
+        {
+            if (Refuse("prompt manifest " +
+                    "subscription") ||
+                _subscribePromptManifest == null)
+                return new DeadHandle(
+                    "prompt-manifest");
+            // generation-scoped: drain disposes,
+            // so the shell watcher never calls a
+            // dead generation or pins it
+            _promptManifestSub =
+                _subscribePromptManifest(snapshot =>
+                {
+                    if (!_drained)
+                        onChanged(snapshot);
+                });
+            return _promptManifestSub;
+        }
+
+        public async Task<PromptDispatchResult>
+            DispatchPromptAsync(string prompt,
+                string? carriedPrompt,
+                string? carriedReply,
+                Action<string>? phase,
+                CancellationToken cancel)
+        {
+            if (Refuse("prompt dispatch") ||
+                _dispatchPrompt == null)
+                return new PromptDispatchResult
+                {
+                    Status = "failed",
+                    Prompt = prompt,
+                    ErrorKind =
+                        "dispatch_unavailable",
+                    ErrorDetail =
+                        "prompt dispatch refused: " +
+                        "generation drained",
+                };
+            return await _dispatchPrompt(prompt,
+                carriedPrompt, carriedReply, phase,
+                cancel).ConfigureAwait(false);
+        }
+
         public void ShowInfo(string message)
         {
             if (!Refuse("info")) _showInfo(message);
@@ -909,6 +1041,8 @@ namespace LaplayaWpf.Services
             _keycapSub = null;
             _approvalsFeedSub?.Dispose();
             _approvalsFeedSub = null;
+            _promptManifestSub?.Dispose();
+            _promptManifestSub = null;
             foreach (var controls in _fieldControls)
             {
                 try { controls.Dispose(); }

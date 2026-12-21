@@ -493,7 +493,9 @@ namespace Laplaya.Core
                 knownIds.Add(c.Id);
             foreach (var c in Hub.ModuleCommands.All)
                 knownIds.Add(c.Id);
-            knownIds.Add("hub.prompt"); // manifest-generated
+            // hub.prompt arrives via DeclaredModuleCommands
+            // (la.prompt) above; bar button survives
+            // module-down, dispatch names the failure
             var bar = Hub.BarButtons.Parse(barRaw, knownIds);
             cfg.BarButtonIds = bar.Ids;
             cfg.Warnings.AddRange(bar.Warnings);

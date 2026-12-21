@@ -177,12 +177,23 @@ namespace LaplayaWpf
                             resumeHotkeysAfterCapture:
                                 ResumeHotkeysAsync,
                             petPreviewEntries:
-                                PetPreviewEntryObjects),
+                                PetPreviewEntryObjects,
+                            promptManifest: () =>
+                                PromptManifestSnapshot(),
+                            subscribePromptManifest:
+                                SubscribePromptManifest,
+                            dispatchPrompt:
+                                DispatchPromptAsync),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot
                                 .Current.Commands()
-                                .Select(c => c.Id) ??
+                                .Select(c => c.Id)
+                                .Except(CommandRegistry
+                                    .DeclaredModuleCommands
+                                    .Select(c => c.Id),
+                                    StringComparer
+                                        .OrdinalIgnoreCase) ??
                                 Enumerable.Empty<string>())
                             .ToList(),
                     LegacyCommandIds = () =>
@@ -193,7 +204,12 @@ namespace LaplayaWpf
                         CommandRegistry.ModuleReservedActions
                             .Concat(_manifests?.Slot
                                 .Current.Commands()
-                                .Select(c => c.Action) ??
+                                .Select(c => c.Action)
+                                .Except(CommandRegistry
+                                    .DeclaredModuleCommands
+                                    .Select(c => c.Action),
+                                    StringComparer
+                                        .OrdinalIgnoreCase) ??
                                 Enumerable.Empty<string>())
                             .ToList(),
                 });
@@ -212,7 +228,7 @@ namespace LaplayaWpf
             {
                 _services.Log.Write(
                     "modules disabled by [hub] " +
-                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette absent (hotkeys/irc/approvals/palette unavailable)");
+                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette + la.prompt absent (hotkeys/irc/approvals/palette/prompt unavailable)");
                 return;
             }
             _services.Log.Write(

@@ -58,10 +58,12 @@ namespace Laplaya.Core.Hub
             // dec 20 2026 extraction); theme commands
             // above stay hub-owned registry data the
             // palette surface searches.
-            // hub.prompt is declared in
-            // manifests/hub-prompt.manifest.json and generated
-            // into the registry from there (manifest proof
-            // surface, oz dec 15 2026) -- not hand-registered.
+            // hub.prompt is declared in PromptCommands
+            // (la.prompt module, dec 20 2026
+            // extraction); the interface manifest still
+            // declares it as a surface function and
+            // its generated entry serves the registry
+            // only while the module is down.
             C("bar", "show / hide bar",
                 "toggle the anchored bar or strip", "bar"),
             C("cheatsheet", "keybinds list",

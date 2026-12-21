@@ -108,25 +108,36 @@ namespace Laplaya.Core.Hub
             Pet.PetCommands.All
                 .Concat(IrcCommands.All)
                 .Concat(ApprovalsCommands.All)
-                .Concat(PaletteCommands.All).ToList();
+                .Concat(PaletteCommands.All)
+                .Concat(PromptCommands.All).ToList();
 
         // actions a manifest function may bind: every
-        // code-registered dispatch action, plus "prompt"
-        // (its command is manifest-declared, its dispatch
-        // case is shell code). hub built-ins join in the
-        // parser. anything else is an unbound function and
+        // code-registered dispatch action plus every
+        // declared module action ("prompt" included
+        // since la.prompt extraction dec 20 2026: the
+        // manifest surface function binds the module
+        // action). hub built-ins join in the parser.
+        // anything else is an unbound function and
         // rejects the manifest load.
         public static IReadOnlyCollection<string> ManifestActions { get; } =
             CodeCommands.Select(c => c.Action)
                 .Concat(DeclaredModuleCommands
                     .Select(c => c.Action))
-                .Concat(new[] { "prompt" })
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
         // command ids a manifest may not claim.
+        // hub.prompt is the one exception (la.prompt
+        // extraction): the interface manifest
+        // legitimately declares it as a surface
+        // function, so it stays claimable there;
+        // Compose resolves the registry slot (loaded
+        // module wins, manifest entry serves while
+        // the module is down).
         public static IReadOnlyCollection<string> ReservedCommandIds { get; } =
             CodeCommands.Select(c => c.Id)
                 .Concat(DeclaredModuleCommands
+                    .Where(c => !PromptCommands.All
+                        .Any(p => p.Id == c.Id))
                     .Select(c => c.Id))
                 .ToList();
 
@@ -139,7 +150,7 @@ namespace Laplaya.Core.Hub
         public static IReadOnlyCollection<string>
             ModuleReservedActions { get; } =
             CodeCommands.Select(c => c.Action)
-                .Concat(new[] { "prompt" }).ToList();
+                .ToList();
 
         // registry = code commands + one manifest's generated
         // commands, rebuilt whole on every hot reload so the
@@ -165,9 +176,24 @@ namespace Laplaya.Core.Hub
         {
             var registry = new CommandRegistry();
             registry.RegisterAll(CodeCommands);
-            registry.RegisterAll(manifest.Commands());
-            if (moduleCommands != null)
-                registry.RegisterAll(moduleCommands);
+            var modules = moduleCommands?.ToList();
+            // a loaded module registration wins its id
+            // over the manifest-generated entry
+            // (hub.prompt: manifest surface function +
+            // la.prompt command are the same command;
+            // the manifest entry serves only while the
+            // module generation is down, so the
+            // palette/bar entry survives and dispatch
+            // names the dead module). duplicate ids
+            // anywhere else still throw.
+            var moduleIds = new HashSet<string>(
+                modules?.Select(c => c.Id) ??
+                    Enumerable.Empty<string>(),
+                StringComparer.OrdinalIgnoreCase);
+            registry.RegisterAll(manifest.Commands()
+                .Where(c => !moduleIds.Contains(c.Id)));
+            if (modules != null)
+                registry.RegisterAll(modules);
             return registry;
         }
 

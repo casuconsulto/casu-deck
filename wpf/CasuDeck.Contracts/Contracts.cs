@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace CasuDeck.Contracts
@@ -80,9 +81,26 @@ namespace CasuDeck.Contracts
     // at the manifest gate; last-good/bundled
     // holds the palette until the shell updates.
     // MinSupported stays 1.
+    // v7 (oz dec 20 2026 continue extractions):
+    // la.prompt windowed module -- host lends
+    // the resolved prompt/editor config snapshot
+    // (no token/onboarding secret ever crosses),
+    // the prompt manifest slot snapshot + change
+    // subscription (manifest file watching stays
+    // shell; the module owns the renderer +
+    // composer), and the harness dispatch seam
+    // (bootstrap assembly, auth selection, http,
+    // history/outbox append stay shell-side with
+    // the secrets; the outcome crosses with its
+    // provenance line + harness-agent title
+    // already computed, never tacitus). a v7
+    // module on a v6 shell is refused by name
+    // at the manifest gate; last-good/bundled
+    // holds the prompt until the shell updates.
+    // MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 6;
+        public const int Current = 7;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -408,6 +426,95 @@ namespace CasuDeck.Contracts
         public string Message { get; set; } = "";
         public IReadOnlyList<object> Binds
             { get; set; } = Array.Empty<object>();
+    }
+
+    // resolved la.prompt config, as data
+    // (contract v7). the shell owns ini/env
+    // resolution (AppConfig [prompt] + editor
+    // knobs shared with la.irc); the module
+    // reads this snapshot at construct + every
+    // refresh. the [prompt] token, onboarding
+    // token, and [bouncer] session are NOT
+    // here: dispatch auth is a shell seam
+    // below and secrets never cross into a
+    // collectible generation, snapshot, or log.
+    public sealed class PromptConfigSnapshot
+    {
+        // named config error; non-empty disables
+        // dispatch (never a silent fallback)
+        public string Error { get; set; } = "";
+        public bool DispatchEnabled { get; set; } = true;
+        // endpoint host only, for the idle status
+        // line naming where prompt text leaves to
+        public string EndpointHost { get; set; } = "";
+        public string Pack { get; set; } = "medium";
+        public string Tier { get; set; } = "public";
+        public string RoutingClass { get; set; } =
+            "decision";
+        public bool LocalFirst { get; set; } = true;
+        public bool CarryContextDefault { get; set; }
+        // core EditorModes name (plain|readline|
+        // vim); module normalizes through core
+        public string EditorMode { get; set; } =
+            "readline";
+        public string VimShell { get; set; } = "wsl";
+        public bool VimNormalEnterSends { get; set; } =
+            true;
+        public bool SelectAllDoubleCtrlA { get; set; } =
+            true;
+        // [hub] restore_state: module restart-
+        // restore (ini [prompt] restore.json)
+        // honours the same switch the shell ui
+        // snapshot does.
+        public bool RestoreState { get; set; } = true;
+    }
+
+    // the prompt interface manifest slot, as a
+    // snapshot (contract v7). manifest + state
+    // cross as objects (core InterfaceManifest
+    // / ManifestStateStore, shared core
+    // identity like the palette registry): the
+    // shell owns file resolution/watching/
+    // last-good validation, the module owns
+    // rendering the surface + composer state
+    // by object id. ok=false means the last
+    // edit was rejected and manifest is the
+    // last good still up (error banner text in
+    // LastError), matching the compiled-in
+    // surface's hot-reload contract.
+    public sealed class PromptManifestSnapshot
+    {
+        public object? Manifest { get; set; }
+        public object? State { get; set; }
+        public string SourceLabel { get; set; } = "";
+        public string LastError { get; set; } = "";
+        public bool Ok { get; set; } = true;
+    }
+
+    // harness dispatch outcome (contract v7):
+    // status answered|failed|cancelled|
+    // outbox_only, error kind verbatim from
+    // the route/harness, and the provenance
+    // line + title computed shell-side from
+    // the core outcome (provider/model/pack/
+    // tier/routing/bootstrap stamps/usage) so
+    // what the module renders is exactly what
+    // the history jsonl recorded. title names
+    // the harness agent + model, never
+    // tacitus. prompt/reply cross for the
+    // carry-context history the module owns;
+    // neither is logged by the seam.
+    public sealed class PromptDispatchResult
+    {
+        public string Status { get; set; } = "failed";
+        public string Prompt { get; set; } = "";
+        public string Reply { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string Provenance { get; set; } = "";
+        public string ErrorKind { get; set; } = "";
+        public string ErrorDetail { get; set; } = "";
+        public long LatencyMs { get; set; }
+        public bool OutboxAppended { get; set; }
     }
 
     // dialogue field controls (contract v5):
@@ -848,6 +955,81 @@ namespace CasuDeck.Contracts
         // flag): snapshot handoff reads this so
         // a swap mid-ceremony keeps the pin.
         bool IsWindowPinned(object window) => false;
+
+        // la.prompt seam (contract v7). default
+        // members keep older hosts/modules
+        // compatible; a v7 module never runs on
+        // them (manifest gate), so defaults are
+        // inert only. generation-scoped like the
+        // rest: drained generations are refused
+        // by the shell implementation.
+        PromptConfigSnapshot GetPromptConfig() =>
+            new PromptConfigSnapshot();
+
+        // current manifest slot snapshot (see
+        // PromptManifestSnapshot). read at
+        // window construct + every change.
+        PromptManifestSnapshot
+            GetPromptManifest() =>
+            new PromptManifestSnapshot();
+
+        // manifest hot-reload subscription:
+        // fires after every load attempt (ok =
+        // surface swapped, !ok = rejected, last
+        // good stays up) on the watcher thread;
+        // the module marshals to its ui thread.
+        // dispose unsubscribes; drain disposes,
+        // so a dead generation is never called
+        // and cannot pin itself through the
+        // shell watcher.
+        IDisposable SubscribePromptManifest(
+            Action<PromptManifestSnapshot>
+                onChanged) =>
+            new ContractsDeadDisposable();
+
+        // stateless cold dispatch to 343-harness
+        // via the api host (docs/prompt-
+        // harness.md): shell assembles the
+        // onboarding bootstrap fresh, selects
+        // auth ([prompt] token override, else
+        // [bouncer] passcode session; neither =
+        // honest auth_unavailable, never sends
+        // bare), posts, maps the error kind
+        // verbatim, and appends the history
+        // jsonl (+ outbox fallback when
+        // configured). carried prompt/reply are
+        // the module's explicit carry-context
+        // history, marked as carried shell-side
+        // and recorded in the log. phase reports
+        // "assembling bootstrap"/"dispatching";
+        // cancel aborts and logs cancelled (no
+        // outbox fallback -- oz chose to stop).
+        Task<PromptDispatchResult>
+            DispatchPromptAsync(string prompt,
+                string? carriedPrompt,
+                string? carriedReply,
+                Action<string>? phase,
+                CancellationToken cancel) =>
+            Task.FromResult(new PromptDispatchResult
+            {
+                Status = "failed",
+                Prompt = prompt,
+                ErrorKind = "dispatch_unavailable",
+                ErrorDetail =
+                    "prompt dispatch unavailable",
+            });
+
+        // transient focus with the caret/
+        // selection preserved exactly (prompt
+        // draft across dismiss/reopen + swap
+        // handoff); the v6 overload resets the
+        // caret to the end, which would move a
+        // restored selection.
+        void FocusTransientWindow(object window,
+            object? box, string label, bool log,
+            bool preserveCaret) =>
+            FocusTransientWindow(window, box,
+                label, log);
 
         void ShowInfo(string message);
         void ShowError(string message);

@@ -1801,6 +1801,110 @@ namespace LaplayaWpf
         // fall back to the outbox when configured.
         private PromptDispatchService? _promptDispatch;
 
+        private ManifestService EnsureManifests()
+        {
+            if (_manifests == null)
+            {
+                _manifests = new ManifestService(
+                    _services.Log);
+                _manifests.Initialize(_services.ExeDir,
+                    System.IO.Path.GetDirectoryName(
+                        _services.Ini.IniPath) ??
+                        _services.ExeDir,
+                    _services.Config.ManifestDirRaw);
+            }
+            return _manifests;
+        }
+
+        // la.prompt host seam (contract v7, dec 20
+        // 2026 continue extractions): the shell
+        // keeps manifest file resolution/watching/
+        // last-good validation and the dispatch
+        // service (bootstrap assembly, auth
+        // selection with the [prompt] token /
+        // [bouncer] session / onboarding token,
+        // http, history/outbox append -- secrets
+        // never cross into the collectible
+        // generation); the module owns the window,
+        // manifest renderer, composer, and
+        // carry-context history presentation.
+        public CasuDeck.Contracts
+            .PromptManifestSnapshot
+            PromptManifestSnapshot(bool ok = true)
+        {
+            var manifests = EnsureManifests();
+            return new CasuDeck.Contracts
+                .PromptManifestSnapshot
+            {
+                Manifest = manifests.Slot.Current,
+                State = manifests.Slot.State,
+                SourceLabel = manifests.SourceLabel,
+                LastError = manifests.Slot.LastError,
+                Ok = ok,
+            };
+        }
+
+        public IDisposable SubscribePromptManifest(
+            Action<CasuDeck.Contracts
+                .PromptManifestSnapshot> onChanged)
+        {
+            var manifests = EnsureManifests();
+            void Handler(ManifestLoadResult result) =>
+                onChanged(PromptManifestSnapshot(
+                    result.Ok));
+            manifests.Changed += Handler;
+            return new PromptManifestSubscription(
+                () => manifests.Changed -= Handler);
+        }
+
+        private sealed class
+            PromptManifestSubscription : IDisposable
+        {
+            private Action? _dispose;
+            public PromptManifestSubscription(
+                Action dispose) => _dispose = dispose;
+            public void Dispose()
+            {
+                _dispose?.Invoke();
+                _dispose = null;
+            }
+        }
+
+        public async Task<CasuDeck.Contracts
+            .PromptDispatchResult> DispatchPromptAsync(
+            string prompt, string? carriedPrompt,
+            string? carriedReply,
+            Action<string>? phase,
+            CancellationToken cancel)
+        {
+            _promptDispatch ??= new
+                PromptDispatchService(_services.Ini,
+                    _services.Log);
+            var outcome = await _promptDispatch
+                .DispatchAsync(prompt, carriedPrompt,
+                    carriedReply, phase, cancel);
+            var cfg = _promptDispatch.CurrentConfig;
+            return new CasuDeck.Contracts
+                .PromptDispatchResult
+            {
+                Status = outcome.Status,
+                Prompt = outcome.Prompt,
+                Reply = outcome.Reply,
+                // provenance + title computed from
+                // the core outcome exactly as the
+                // history jsonl recorded them:
+                // harness agent + model, never
+                // tacitus
+                Title = outcome.Title,
+                Provenance = outcome.Provenance(cfg),
+                ErrorKind = outcome.ErrorKind,
+                ErrorDetail = outcome.ErrorDetail,
+                LatencyMs = outcome.LatencyMs,
+                OutboxAppended =
+                    outcome.OutboxAppended,
+            };
+        }
+
         public void TogglePrompt()
         {
             if (_prompt != null)
@@ -1809,17 +1913,10 @@ namespace LaplayaWpf
                 _prompt = null;
                 return;
             }
-            if (_manifests == null)
-            {
-                _manifests = new ManifestService(_services.Log);
-                _manifests.Initialize(_services.ExeDir,
-                    System.IO.Path.GetDirectoryName(
-                        _services.Ini.IniPath) ?? _services.ExeDir,
-                    _services.Config.ManifestDirRaw);
-            }
+            var manifests = EnsureManifests();
             _promptDispatch ??= new PromptDispatchService(
                 _services.Ini, _services.Log);
-            _prompt = new PromptWindow(_manifests,
+            _prompt = new PromptWindow(manifests,
                 _promptDispatch,
                 action => _ = Guard(
                     () => DispatchActionAsync(action)),
