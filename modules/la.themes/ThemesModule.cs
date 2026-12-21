@@ -180,7 +180,7 @@ namespace CasuDeck.LaThemes
                     cfg, clearManual: false);
                 _host.NotifyThemeApplied(CurrentId,
                     CurrentPalette);
-                // applied log line dec 21 2026: success is a log line, not just
+                // applied log line dec 21 2026 (snapshot publish): success is a log line, not just
                 // absence of the failure toast:
                 // diagnostics must be able to prove
                 // an activate apply landed (dec 21
