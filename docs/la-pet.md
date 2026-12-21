@@ -62,10 +62,16 @@ the end.
 - click-through everywhere except the pet body: the
   window is exactly the pet bounding box, per-pixel
   alpha passes clicks through transparent corners, a
-  near-invisible body ellipse is the hit area. click
-  on body = poke (click ladder); drag body = move
-  home. glyphs alone would be too sparse a hit target,
-  hence the ellipse.
+  near-invisible body-core ellipse is the hit area
+  (0.50x0.44 body units, retuned dec 21 2026: the
+  tail-to-ear ellipse ate clicks meant for the app
+  below). click on body = poke (click ladder); drag
+  body = move home; right-click body = menu. glyphs
+  alone would be too sparse a hit target, hence the
+  ellipse. `[pet] click_through=true` (palette
+  `pet.click-through`, context menu, theme-window
+  pet section) makes the whole body pass clicks
+  through; `pet.poke` still pokes intentionally.
 - always-on-top: **explicit new exception** to oz's
   dec 18 rule (topmost not default except
   irc/prompt/palette/click-outside/cast), by oz's
@@ -135,11 +141,13 @@ the end.
 - desktop persistence: ini `[pet]` section, same keys
   in snake_case, same defaults, same ranges, same
   legacy migrations (`zoom_chase`, `probability`,
-  `always`). options in app: the `pet` group in the
-  all-settings expandable pane (registry-driven,
-  searchable), every key live-applied through
-  `MainWindow.RefreshFromConfig` ->
-  `RefreshPetFromConfig`. ini-only would be unfinished
+  `always`). settings in app: the theme window's
+  pet settings tab (oz dec 21 2026: pet settings
+  belong in the theme window, not options;
+  `pet.settings` and the pet context menu open it
+  there, options carries only a pointer), every
+  `[pet]` registry row searchable + live-applied.
+  ini-only would be unfinished
   (oz dec 16); nothing here is ini-only except written
   state (clicks/scars/pos), which is excluded from the
   options registry with reasons.
@@ -153,7 +161,7 @@ the end.
   clicks/scars progression would need its own field in
   any of those; today progression is per-surface.
 - action probability editor (slice 2 built): nested
-  expandable pane in the pet options group, 51
+  expandable pane in the theme-window pet section, 51
   sliders 0-300% step 10 with % readout (`*` =
   changed, text not colour), filter field, reset-all,
   capped scroll, only changed values persist to
@@ -162,15 +170,10 @@ the end.
   `pet.poke` (palette/keybind; body clicks are not
   manual, web manual-api parity). slice 1 text-row
   stopgap removed, registry row kept for parity.
-  eventual home (oz dec 19 14:16 cst): theme settings
-  with pet settings inside it becomes its own
-  view/picker outside the options dialog (theme
-  component lane); the options pet group is interim
-  and the all-options pane gets redesigned
-  separately. the editor is built component-shaped
-  (`PetActionWeightsEditor`, host supplies raw value
-  + save callback + styles) so it moves into the
-  theme view without a rewrite.
+  home landed dec 21 2026 (oz dec 19 14:16 cst
+  direction): theme window pet tab; the editor
+  component (`PetActionWeightsEditor`) moved
+  without a rewrite, link-compiled into la.themes.
 - act stacking (oz dec 19 14:02 cst, desktop
   divergence from web single-act): clicking never
   interrupts a running act. concurrent acts compose

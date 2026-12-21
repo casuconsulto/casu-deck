@@ -360,6 +360,15 @@ namespace Laplaya.Core.Tests
             Assert.Contains("pet-poke", actions);
             Assert.Contains("pet-toy", actions);
             Assert.Contains("pet-toggle", actions);
+            Assert.Contains("pet-click-through",
+                actions);
+            // click-through checked state rides the
+            // menu (oz dec 21 2026)
+            Assert.Contains(
+                PetContextMenu.Build("wander",
+                    clickThrough: true),
+                m => m.Action == "pet-click-through" &&
+                     m.Checked);
             var follow = menu.Single(
                 m => m.Label == "follow mode");
             Assert.Equal(4, follow.Children.Count);
@@ -454,6 +463,19 @@ namespace Laplaya.Core.Tests
                      o.Kind == OptionKind.Enum);
             Assert.Contains("pet",
                 OptionsRegistry.Groups);
+            Assert.Contains(pet,
+                o => o.Key == "click_through" &&
+                     o.Kind == OptionKind.Bool &&
+                     o.Default == "false");
+            // click_through resolves, default off
+            Assert.False(PetSettingsResolver.Resolve(
+                new Dictionary<string, string>())
+                .ClickThrough);
+            Assert.True(PetSettingsResolver.Resolve(
+                new Dictionary<string, string>
+                {
+                    ["click_through"] = "true",
+                }).ClickThrough);
         }
     }
 }

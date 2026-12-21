@@ -29,11 +29,29 @@
     <ModuleBuild>0</ModuleBuild>
     <ModuleHistoryUrl></ModuleHistoryUrl>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- linked SettingRow/editor compile internal
+         here (public in la.options) so test/shell
+         consumers referencing both modules see one
+         public type -->
+    <DefineConstants>$(DefineConstants);CASUDECK_LINKED_UI</DefineConstants>
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- pet settings tab renders the shared setting
+         rows (oz dec 21 2026: pet settings in the
+         theme window). SettingRow +
+         PetActionWeightsEditor stay single-sourced in
+         la.options and link-compile here;
+         deploy/select_components.py maps edits to
+         those files onto both modules. -->
+    <Compile Include="..\la.options\SettingRow.cs"
+             Link="SettingRow.cs" />
+    <Compile Include="..\la.options\PetActionWeightsEditor.cs"
+             Link="PetActionWeightsEditor.cs" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\wpf\CasuDeck.Contracts\CasuDeck.Contracts.csproj" Private="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion" />

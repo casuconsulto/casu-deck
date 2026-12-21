@@ -250,6 +250,14 @@ namespace CasuDeck.LaThemes
                 OpenPicker(restore: false);
                 return null;
             }
+            // pet.settings / pet context menu (oz dec
+            // 21 2026): theme window, pet tab.
+            if (action == "theme-picker-pet")
+            {
+                OpenPicker(restore: false,
+                    focusPet: true);
+                return null;
+            }
             if (action.StartsWith("theme-set:",
                     StringComparison.Ordinal))
             {
@@ -448,11 +456,14 @@ namespace CasuDeck.LaThemes
             return ini != null && ini.Trim() == "1";
         }
 
-        private void OpenPicker(bool restore)
+        private void OpenPicker(bool restore,
+            bool focusPet = false)
         {
             if (_host == null || _drained) return;
             if (_picker != null)
             {
+                if (focusPet)
+                    _picker.FocusPetSection();
                 _host.BringWindowToFront(_picker,
                     "themes");
                 return;
@@ -470,31 +481,45 @@ namespace CasuDeck.LaThemes
                         ThemeCatalogue.Find(CurrentId)
                         ?? ThemeCatalogue.Default);
                 },
-                // pet settings bundled inside the
-                // picker (oz dec 19, restated dec
-                // 21 2026)
-                petPalette: () =>
-                    _host.GetIniValue("pet",
-                        "glyph_palette") ?? "theme",
-                applyPetPalette: async id =>
+                // pet settings live in this window
+                // (oz dec 21 2026): every [pet]
+                // registry row, raw ini in, validated
+                // ini write + config refresh out --
+                // the same live-apply the options pet
+                // group had, one home now.
+                petRaw: key =>
+                    _host.GetIniValue("pet", key),
+                savePet: async (def, value) =>
                 {
+                    string? write = value;
+                    if (value != null && value != "")
+                    {
+                        if (!OptionsRegistry.TryValidate(
+                                def, value,
+                                out var normalized,
+                                out var error))
+                            return error;
+                        write = normalized;
+                    }
+                    else write = null;
                     await _host.SetIniValuesAsync(
                         new[]
                         {
                             new ModuleIniWrite
                             {
                                 Section = "pet",
-                                Key =
-                                    "glyph_palette",
-                                Value = id,
+                                Key = def.Key,
+                                Value = write,
                             },
                         });
                     _host.RequestConfigRefresh();
                     _host.Log("la.themes pet " +
-                        "glyph palette -> " + id);
-                },
-                openPetSettings: () =>
-                    _host.RequestOptions("pet"));
+                        def.Key + " -> " +
+                        (write ?? "(default)"));
+                    return null;
+                });
+            if (focusPet)
+                picker.FocusPetSection();
             _picker = picker;
             _pickerHandle = _host.RegisterWindow(
                 picker,

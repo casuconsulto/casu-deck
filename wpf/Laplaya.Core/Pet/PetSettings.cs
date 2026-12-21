@@ -23,6 +23,14 @@ namespace Laplaya.Core.Pet
         public double SizePx = 150;
         public bool ReducedMotion;
         public bool HideOnFullscreen = true;
+        // click-through (oz dec 21 2026: pet eating
+        // mouse clicks is annoying sometimes): on =
+        // body clicks pass to the app below, no poke/
+        // drag/menu from the body; poke stays reachable
+        // via palette pet.poke, toggle via palette
+        // pet.click-through / theme-window pet section.
+        // default off: intentional poke is the norm.
+        public bool ClickThrough;
         public int Clicks;
         public int Scars;
         public double? PosX;
@@ -183,6 +191,7 @@ namespace Laplaya.Core.Pet
             SizePx = SizePx,
             ReducedMotion = ReducedMotion,
             HideOnFullscreen = HideOnFullscreen,
+            ClickThrough = ClickThrough,
             Clicks = Clicks,
             Scars = Scars,
             PosX = PosX,
@@ -542,6 +551,8 @@ namespace Laplaya.Core.Pet
                 s.ReducedMotion);
             s.HideOnFullscreen = Bool(
                 "hide_on_fullscreen", s.HideOnFullscreen);
+            s.ClickThrough = Bool(
+                "click_through", s.ClickThrough);
             s.Clicks = Math.Max(0,
                 (int)Num("clicks", 0));
             s.Scars = Math.Max(0, (int)Num("scars", 0));

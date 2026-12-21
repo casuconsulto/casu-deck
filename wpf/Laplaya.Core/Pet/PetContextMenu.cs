@@ -6,9 +6,9 @@ namespace Laplaya.Core.Pet
     // "getting to pet options should be possible by
     // right clicking pet or some such"). every item
     // routes through a pet command action, settings
-    // included, so the destination can move (options
-    // focusPet today, theme view later) without the
-    // menu changing. follow modes are actions too:
+    // included: pet settings opens the theme window
+    // pet section (oz dec 21 2026). follow modes are
+    // actions too:
     // pet-follow-<mode> handled by the module.
     public sealed class PetMenuItem
     {
@@ -35,7 +35,8 @@ namespace Laplaya.Core.Pet
             };
 
         public static List<PetMenuItem> Build(
-            string chaseMode)
+            string chaseMode,
+            bool clickThrough = false)
         {
             var follow = new PetMenuItem
             {
@@ -76,6 +77,12 @@ namespace Laplaya.Core.Pet
                     Action = "pet-toy",
                 },
                 follow,
+                new PetMenuItem
+                {
+                    Label = "click through",
+                    Action = "pet-click-through",
+                    Checked = clickThrough,
+                },
                 new PetMenuItem
                 {
                     Label = "hide pet",

@@ -7,7 +7,11 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using Laplaya.Core.Pet;
 
+#if CASUDECK_LINKED_UI
+namespace CasuDeck.LaThemes.LinkedUi
+#else
 namespace CasuDeck.LaOptions
+#endif
 {
     // action probability editor component (oz dec 18
     // 19:14; dec 19 14:16 cst: pet settings' eventual
@@ -17,7 +21,11 @@ namespace CasuDeck.LaOptions
     // save callback, and style lookup; nothing here
     // knows about OptionsWindow, so the pane moves
     // into the theme view without a rewrite.
+#if CASUDECK_LINKED_UI
+    internal static class PetActionWeightsEditor
+#else
     public static class PetActionWeightsEditor
+#endif
     {
     // action probability editor (oz dec 18 19:14,
     // slice 2): nested expandable pane, 51 sliders

@@ -947,8 +947,10 @@ namespace Laplaya.Core.Hub
 
             // ---- la.pet ([pet], docs/la-pet.md) ----
             // keys/defaults mirror web pet settings;
-            // group renders as one expandable pane in
-            // all-settings (oz expandable pattern)
+            // group renders in the theme window's pet
+            // section (oz dec 21 2026: pet settings
+            // live in the theme window, not options;
+            // options all-settings skips this group)
             B("pet", "enabled", "la.pet enabled",
                 "pet", true, Live,
                 "desktop tacitus pet overlay; palette " +
@@ -1333,6 +1335,13 @@ namespace Laplaya.Core.Hub
                 "hide on fullscreen", "pet", true, Live,
                 "step aside while a fullscreen app " +
                 "owns the screen"),
+            B("pet", "click_through",
+                "click through pet", "pet", false, Live,
+                "body clicks pass to the app below: " +
+                "no poke/drag/menu from the pet body " +
+                "(oz dec 21 2026, eating clicks). " +
+                "pet.poke in the palette still pokes; " +
+                "pet.click-through toggles this"),
         };
 
         // written/state/secret-managed keys that are NOT

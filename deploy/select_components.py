@@ -106,6 +106,13 @@ def select(changed, modules):
             mid = rest.split("/", 1)[0]
             if mid in modules:
                 mark("module:" + mid, p)
+                # shared setting-row source link-compiles
+                # into la.themes' pet settings tab (oz
+                # dec 21 2026): an edit there rebuilds
+                # both modules, never one stale.
+                if p in ("modules/la.options/SettingRow.cs",
+                         "modules/la.options/PetActionWeightsEditor.cs"):
+                    mark("module:la.themes", p)
             else:
                 # a module dir ci discovery does not know
                 # yet: fail safe, build everything so the

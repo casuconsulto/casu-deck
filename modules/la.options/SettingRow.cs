@@ -8,7 +8,11 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Laplaya.Core.Hub;
 
+#if CASUDECK_LINKED_UI
+namespace CasuDeck.LaThemes.LinkedUi
+#else
 namespace CasuDeck.LaOptions
+#endif
 {
     // one setting, one line (oz dec 19 2026 screenshot:
     // "things should be on one line and shouldn't be
@@ -45,7 +49,11 @@ namespace CasuDeck.LaOptions
     // it. text saves on enter or the set button, never
     // on focus loss -- a half-typed value tabbed away
     // from is not a save.
+#if CASUDECK_LINKED_UI
+    internal sealed class SettingRow : StackPanel
+#else
     public sealed class SettingRow : StackPanel
+#endif
     {
         public const double RowHeight = 38;
         public const double ControlWidth = 196;

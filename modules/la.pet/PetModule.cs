@@ -86,9 +86,9 @@ namespace CasuDeck.LaPet
             _host = host;
             _pet = new PetWindow(host);
             // right-click menu routes through the same
-            // command actions as palette/keybinds, so
-            // pet.settings destination can move (theme
-            // view later) without menu changes
+            // command actions as palette/keybinds;
+            // pet.settings opens the theme window pet
+            // section (oz dec 21 2026)
             _pet.CommandRouter =
                 action => ExecuteCommand(action);
         }
@@ -124,8 +124,17 @@ namespace CasuDeck.LaPet
                 case "pet-toggle":
                     return Toggle();
                 case "pet-settings":
-                    _host.RequestOptions("pet");
+                    // theme window, pet section (oz dec
+                    // 21 2026: still wrong place in
+                    // options). shell routes
+                    // theme-picker-pet to la.themes;
+                    // absent themes = named failure
+                    // shell-side, never silent options.
+                    _host.DispatchCommand(
+                        "theme-picker-pet");
                     return null;
+                case "pet-click-through":
+                    return ToggleClickThrough();
                 case "pet-poke":
                     if (!_pet.Settings.Enabled)
                         return Toggle();
@@ -269,6 +278,27 @@ namespace CasuDeck.LaPet
             _pet.ApplySettings(settings);
             return "la.pet follow: " +
                 PetContextMenu.FollowLabel(normalized);
+        }
+
+        private string ToggleClickThrough()
+        {
+            var on = !_pet!.Settings.ClickThrough;
+            _ = _host!.SetIniValuesAsync(new[]
+            {
+                new ModuleIniWrite
+                {
+                    Section = "pet",
+                    Key = "click_through",
+                    Value = on ? "true" : "false",
+                },
+            });
+            var settings = _pet.Settings.Clone();
+            settings.ClickThrough = on;
+            _pet.ApplySettings(settings);
+            return on
+                ? "la.pet click-through on " +
+                  "(pet.poke still pokes)"
+                : "la.pet click-through off";
         }
 
         private string Toggle()

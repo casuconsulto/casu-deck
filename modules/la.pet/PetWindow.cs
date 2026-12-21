@@ -364,6 +364,8 @@ namespace CasuDeck.LaPet
             Focusable = false;
             Content = _canvas;
             ApplySize();
+            SourceInitialized += (_, _) =>
+                ApplyClickThroughStyle();
             _canvas.Pet = this;
             MouseLeftButtonDown += OnMouseDown;
             MouseRightButtonDown += OnRightMouseDown;
@@ -478,6 +480,7 @@ namespace CasuDeck.LaPet
             }
             var wasEnabled = _settings.Enabled;
             _settings = settings.Clone();
+            ApplyClickThroughStyle();
             _behaviorOverrides =
                 PetBehaviorOverrides.Parse(
                     _host.GetIniSection("pet"));
@@ -539,6 +542,54 @@ namespace CasuDeck.LaPet
             SyncToyWindow();
             _canvas.InvalidateVisual();
         }
+
+        // click-through (oz dec 21 2026): ws_ex
+        // transparent on the body window only -- the
+        // toy stays grabbable, palette pet.poke still
+        // pokes, toggle back via palette/context (when
+        // off) / theme-window pet section. handler
+        // guards below are belt to this brace (a click
+        // already queued when the style flips).
+        internal bool ClickThroughStyleApplied
+        {
+            get
+            {
+                var hwnd = new WindowInteropHelper(this)
+                    .Handle;
+                return hwnd != IntPtr.Zero &&
+                    (GetWindowLong(hwnd, GwlExStyle) &
+                     WsExTransparent) != 0;
+            }
+        }
+
+        private const int GwlExStyle = -20;
+        private const int WsExTransparent = 0x20;
+
+        private void ApplyClickThroughStyle()
+        {
+            var hwnd = new WindowInteropHelper(this)
+                .Handle;
+            if (hwnd == IntPtr.Zero) return;
+            var style = GetWindowLong(hwnd,
+                GwlExStyle);
+            var want = _settings.ClickThrough
+                ? style | WsExTransparent
+                : style & ~WsExTransparent;
+            if (want != style)
+                SetWindowLong(hwnd, GwlExStyle, want);
+            if (_settings.ClickThrough)
+            {
+                _dragging = false;
+                if (_menu != null) _menu.IsOpen = false;
+            }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern int GetWindowLong(
+            IntPtr hWnd, int nIndex);
+        [DllImport("user32.dll")]
+        private static extern int SetWindowLong(
+            IntPtr hWnd, int nIndex, int dwNewLong);
 
         private void ApplySize()
         {
@@ -963,7 +1014,8 @@ namespace CasuDeck.LaPet
         private void OnRightMouseDown(object sender,
             MouseButtonEventArgs e)
         {
-            if (_dragging || !InBody(e.GetPosition(this)))
+            if (_settings.ClickThrough || _dragging ||
+                !InBody(e.GetPosition(this)))
                 return;
             e.Handled = true;
             ShowContextMenu(this);
@@ -985,7 +1037,8 @@ namespace CasuDeck.LaPet
                 StaysOpen = false,
             };
             foreach (var item in PetContextMenu.Build(
-                         _settings.ChaseMode))
+                         _settings.ChaseMode,
+                         _settings.ClickThrough))
                 menu.Items.Add(MenuItemFor(item));
             _menu = menu;
             menu.IsOpen = true;
@@ -1018,7 +1071,8 @@ namespace CasuDeck.LaPet
             MouseButtonEventArgs e)
         {
             var p = e.GetPosition(this);
-            if (!InBody(p)) return;
+            if (_settings.ClickThrough || !InBody(p))
+                return;
             if (_menu != null) _menu.IsOpen = false;
             EndPerch("drag");
             EndExamine("drag");

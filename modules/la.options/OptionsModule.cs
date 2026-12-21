@@ -159,7 +159,12 @@ namespace CasuDeck.LaOptions
                     ToggleOptions(OptionsFocus.Auth);
                     return null;
                 case "options-pet":
-                    ToggleOptions(OptionsFocus.Pet);
+                    // pet settings moved to the theme
+                    // window (oz dec 21 2026); legacy
+                    // action reroutes, never opens a
+                    // pet-less options
+                    _host.DispatchCommand(
+                        "theme-picker-pet");
                     return null;
                 case "options-refresh-modules":
                     _window?.RefreshModules();

@@ -38,8 +38,21 @@ namespace CasuDeck.LaOptions
         {
             if (_allSettingsBuilt) return;
             _allSettingsBuilt = true;
+            // pet settings live in the theme window
+            // (oz dec 21 2026): no pet group here, a
+            // pointer instead of a duplicate surface.
+            AllSettingsPanel.Children.Add(
+                new TextBlock
+                {
+                    Text = "pet settings: theme " +
+                        "window, pet settings tab " +
+                        "(palette: pet settings)",
+                    Margin = new Thickness(0, 4, 0, 4),
+                    TextWrapping = TextWrapping.Wrap,
+                });
             foreach (var group in OptionsRegistry.Groups)
             {
+                if (group == "pet") continue;
                 var panel = new StackPanel();
                 var expander = new Expander
                 {

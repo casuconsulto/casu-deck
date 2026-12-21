@@ -455,6 +455,33 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
+        // oz dec 21 2026: pet settings in the theme
+        // window, context/palette entry lands on the
+        // pet tab; every [pet] registry row renders
+        // and saves through ini.
+        [Fact]
+        public void PickerPetSettingsTab()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                var module = new ThemesModule();
+                module.Initialize(host);
+                module.Activate();
+                module.ExecuteCommand(
+                    "theme-picker-pet");
+                var picker = host.RegisteredWindow!;
+                Assert.True(picker.HasPetSection);
+                Assert.Equal(1, picker.SelectedTab);
+                var petDefs = OptionsRegistry.All
+                    .Count(o => o.Section == "pet");
+                Assert.Equal(petDefs,
+                    picker.PetRowCount);
+                module.Drain();
+                module.Dispose();
+            });
+        }
+
         [Fact]
         public void SnapshotHandoffPickerState()
         {

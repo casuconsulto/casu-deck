@@ -1,26 +1,40 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using CasuDeck.LaThemes.LinkedUi;
 using Laplaya.Core.Hub;
 using Laplaya.Core.Pet;
 
 namespace CasuDeck.LaThemes
 {
     // theme picker (la.themes module, dec 20 2026
-    // extraction; moved from the shell verbatim in
-    // shape): 24 catalogue themes, swatches from
+    // extraction): 24 catalogue themes, swatches from
     // tokens, selected = checkmark + bold (never
     // color alone, oz protanomaly), palette row
     // where the theme has palettes (remembered per
-    // theme), texture/font material named per row,
-    // partial label only where material is not
-    // rendered (living effects). click applies
-    // live + persists through the module.
+    // theme), texture/font material named per row.
+    // click applies live + persists through the
+    // module.
+    //
+    // pet settings live HERE (oz dec 19, restated
+    // dec 21 2026 "still in the wrong place, they
+    // should be in the theme window"): second tab
+    // renders every [pet] registry row (SettingRow
+    // linked from la.options -- the component was
+    // built for this move) + the action-probability
+    // editor, searchable, live ini writes through
+    // the module. options all-settings no longer
+    // carries a pet group. pet.settings / pet
+    // context menu open this window on the pet tab
+    // (theme-picker-pet).
     public sealed class ThemePickerWindow : Window
     {
-        private readonly Func<string, string?, System.Threading.Tasks.Task>
+        private readonly Func<string, string?, Task>
             _apply;
         private readonly Func<string> _currentId;
         private readonly Func<string> _currentPalette;
@@ -31,46 +45,50 @@ namespace CasuDeck.LaThemes
         {
             MinWidth = 180,
         };
+        private readonly TabControl _tabs =
+            new TabControl();
+        private readonly StackPanel _petRows =
+            new StackPanel();
+        private readonly List<(FrameworkElement Row,
+            string Search)> _petSearch =
+            new List<(FrameworkElement, string)>();
         private ThemeDef? _selected;
         private bool _refreshing;
-        // pet settings bundled inside the theme
-        // picker (oz dec 19, restated dec 21
-        // 2026): pet appearance lives with the
-        // theme it follows -- glyph palette
-        // here, full pet settings one click
-        // away. null in tests = section absent.
-        private readonly ComboBox? _petPalette;
-        internal bool HasPetSection =>
-            _petPalette != null;
+        internal bool HasPetSection { get; }
+        internal int PetRowCount => _petRows.Children.Count;
+        internal int SelectedTab =>
+            _tabs.SelectedIndex;
 
         public ThemePickerWindow(
-            Func<string, string?, System.Threading.Tasks.Task> apply,
+            Func<string, string?, Task> apply,
             Func<string> currentId,
             Func<string> currentPalette,
             Action<ThemePickerWindow> onLoaded,
-            Func<string>? petPalette = null,
-            Func<string,
-                System.Threading.Tasks.Task>?
-                applyPetPalette = null,
-            Action? openPetSettings = null)
+            Func<string, string?>? petRaw = null,
+            Func<OptionDef, string?,
+                Task<string?>>? savePet = null)
         {
             _apply = apply;
             _currentId = currentId;
             _currentPalette = currentPalette;
             _onLoaded = onLoaded;
             Title = "themes";
-            Width = 460;
-            Height = 560;
-            MinWidth = 380;
-            MinHeight = 320;
+            Width = 560;
+            Height = 640;
+            MinWidth = 460;
+            MinHeight = 360;
             WindowStartupLocation =
                 WindowStartupLocation.CenterScreen;
             SetResourceReference(BackgroundProperty, "Bg");
             SetResourceReference(ForegroundProperty, "Ink");
             SetResourceReference(FontFamilyProperty,
                 "FontMono");
-            var root = new DockPanel { Margin =
-                new Thickness(10) };
+
+            // ---- themes tab ----
+            var themesRoot = new DockPanel
+            {
+                Margin = new Thickness(10),
+            };
             var head = new TextBlock
             {
                 Text = "themes — click applies live",
@@ -80,7 +98,7 @@ namespace CasuDeck.LaThemes
             head.SetResourceReference(
                 TextBlock.ForegroundProperty, "Accent");
             DockPanel.SetDock(head, Dock.Top);
-            root.Children.Add(head);
+            themesRoot.Children.Add(head);
             var paletteRow = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
@@ -94,66 +112,105 @@ namespace CasuDeck.LaThemes
             });
             paletteRow.Children.Add(_palettes);
             DockPanel.SetDock(paletteRow, Dock.Bottom);
-            root.Children.Add(paletteRow);
-            if (petPalette != null &&
-                applyPetPalette != null)
-            {
-                var petRow = new StackPanel
-                {
-                    Orientation =
-                        Orientation.Horizontal,
-                    Margin = new Thickness(0, 8, 0, 0),
-                };
-                petRow.Children.Add(new TextBlock
-                {
-                    Text = "pet glyph palette: ",
-                    VerticalAlignment =
-                        VerticalAlignment.Center,
-                });
-                _petPalette = new ComboBox
-                {
-                    MinWidth = 150,
-                };
-                foreach (var choice in
-                    PetPalettes.Choices())
-                    _petPalette.Items.Add(choice);
-                _petPalette.SelectedItem =
-                    petPalette();
-                _petPalette.SelectionChanged +=
-                    async (_, _) =>
-                    {
-                        if (_petPalette
-                                .SelectedItem is
-                            string id)
-                            await applyPetPalette(id);
-                    };
-                petRow.Children.Add(_petPalette);
-                if (openPetSettings != null)
-                {
-                    var all = new Button
-                    {
-                        Content =
-                            "all pet settings",
-                        Margin = new Thickness(
-                            8, 0, 0, 0),
-                        Padding = new Thickness(
-                            8, 2, 8, 2),
-                    };
-                    all.Click += (_, _) =>
-                        openPetSettings();
-                    petRow.Children.Add(all);
-                }
-                DockPanel.SetDock(petRow,
-                    Dock.Bottom);
-                root.Children.Add(petRow);
-            }
-            root.Children.Add(new ScrollViewer
+            themesRoot.Children.Add(paletteRow);
+            themesRoot.Children.Add(new ScrollViewer
             {
                 Content = _list,
                 VerticalScrollBarVisibility =
                     ScrollBarVisibility.Auto,
             });
-            Content = root;
+            _tabs.Items.Add(new TabItem
+            {
+                Header = "themes",
+                Content = themesRoot,
+            });
+
+            // ---- pet settings tab ----
+            HasPetSection = petRaw != null &&
+                savePet != null;
+            if (HasPetSection)
+            {
+                var petRoot = new DockPanel
+                {
+                    Margin = new Thickness(10),
+                };
+                var petHead = new TextBlock
+                {
+                    Text = "pet settings — applies live",
+                    FontSize = 14,
+                    Margin = new Thickness(0, 0, 0, 8),
+                };
+                petHead.SetResourceReference(
+                    TextBlock.ForegroundProperty,
+                    "Accent");
+                DockPanel.SetDock(petHead, Dock.Top);
+                petRoot.Children.Add(petHead);
+                var search = new TextBox
+                {
+                    Margin = new Thickness(0, 0, 0, 8),
+                    ToolTip = "search pet settings",
+                };
+                search.TextChanged += (_, _) =>
+                {
+                    var q = search.Text.Trim()
+                        .ToLowerInvariant();
+                    foreach (var (row, text)
+                             in _petSearch)
+                        row.Visibility =
+                            q == "" ||
+                            text.Contains(q)
+                                ? Visibility.Visible
+                                : Visibility.Collapsed;
+                };
+                DockPanel.SetDock(search, Dock.Top);
+                petRoot.Children.Add(search);
+                foreach (var def in OptionsRegistry.All
+                             .Where(o =>
+                                 o.Section == "pet"))
+                {
+                    FrameworkElement row;
+                    if (def.Key == "action_weights")
+                    {
+                        row = PetActionWeightsEditor
+                            .Build(
+                                petRaw!(def.Key) ?? "",
+                                async text =>
+                                {
+                                    await savePet!(
+                                        def, text);
+                                },
+                                name => (Style)
+                                    FindResource(name));
+                    }
+                    else
+                    {
+                        row = SettingRow.ForOption(
+                            def,
+                            petRaw!(def.Key) ?? "",
+                            async value =>
+                                await savePet!(
+                                    def, value),
+                            key => TryFindResource(key));
+                    }
+                    _petRows.Children.Add(row);
+                    _petSearch.Add((row,
+                        (def.Label + " " + def.Key +
+                         " " + def.Help)
+                        .ToLowerInvariant()));
+                }
+                petRoot.Children.Add(new ScrollViewer
+                {
+                    Content = _petRows,
+                    VerticalScrollBarVisibility =
+                        ScrollBarVisibility.Auto,
+                });
+                _tabs.Items.Add(new TabItem
+                {
+                    Header = "pet settings",
+                    Content = petRoot,
+                });
+            }
+            Content = _tabs;
             _palettes.SelectionChanged += async (_, _) =>
             {
                 // Refresh() rebuilds the combo and
@@ -176,6 +233,14 @@ namespace CasuDeck.LaThemes
             };
             Loaded += (_, _) => _onLoaded(this);
             Refresh();
+        }
+
+        // pet.settings / context menu entry: land on
+        // the pet tab, not themes.
+        internal void FocusPetSection()
+        {
+            if (HasPetSection)
+                _tabs.SelectedIndex = 1;
         }
 
         // snapshot handoff + tests: picker state

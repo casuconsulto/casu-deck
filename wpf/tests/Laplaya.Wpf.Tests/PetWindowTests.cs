@@ -263,10 +263,15 @@ namespace Laplaya.Wpf.Tests
                 4, 4, 240, 240));
             Assert.False(PetHitArea.ContainsWindowPoint(
                 236, 120, 240, 240));
+            // dec 21 retune: tail fringe passes
+            // through (0.58 body was inside the old
+            // 0.64 ellipse, outside body-core 0.50)
+            Assert.False(PetHitArea.ContainsWindowPoint(
+                120 + 87, 120, 240, 240));
             // shrink act (scale 0.28) floors the target
             var (rx, ry) = PetHitArea.Radii(150, 0.28);
-            Assert.True(rx >= 150 * 0.38);
-            Assert.True(ry >= 150 * 0.34);
+            Assert.True(rx >= 150 * 0.32);
+            Assert.True(ry >= 150 * 0.29);
 
             WpfTestHost.Run(() =>
             {

@@ -314,6 +314,7 @@ namespace LaplayaWpf
                 case "options": ShowOptions(); break;
                 case "fonts": ShowOptions(focusFonts: true); break;
                 case "theme-picker":
+                case "theme-picker-pet":
                     ExecuteThemesAction(intent);
                     break;
                 case "debug": ShowOptions(focusDebug: true); break;
@@ -732,6 +733,7 @@ namespace LaplayaWpf
                 case "options": ShowOptions(); break;
                 case "fonts": ShowOptions(focusFonts: true); break;
                 case "theme-picker":
+                case "theme-picker-pet":
                     ExecuteThemesAction(action);
                     break;
                 case "debug": ShowOptions(focusDebug: true); break;
@@ -825,16 +827,23 @@ namespace LaplayaWpf
                     ExecuteCastAction(action); break;
                 case "pet-toggle": TogglePet(); break;
                 case "pet-settings":
-                    // pet module down: options pet group
-                    // is the fallback; options module
-                    // down is then a named failure
+                    // pet settings live in the theme
+                    // window (oz dec 21 2026). pet
+                    // module routes there itself; pet
+                    // module down still opens the theme
+                    // window pet tab; themes down is a
+                    // named failure, never options.
                     if (_moduleHost != null &&
                         _moduleHost.OwnsAction(
                             "pet-settings"))
                         ExecuteModuleAction(
                             "pet-settings");
                     else
-                        ShowOptions(focusPet: true);
+                        ExecuteThemesAction(
+                            "theme-picker-pet");
+                    break;
+                case "pet-click-through":
+                    ExecuteModuleAction(action);
                     break;
                 case "pet-poke": PokePet(); break;
                 case "pet-toy": RecallPetToy(); break;
@@ -1865,7 +1874,11 @@ namespace LaplayaWpf
             if (focusAuth)
                 ExecuteOptionsAction("options-auth");
             else if (focusPet)
-                ExecuteOptionsAction("options-pet");
+                // pet settings home is the theme
+                // window (oz dec 21 2026); every
+                // legacy focus-pet path lands there
+                ExecuteThemesAction(
+                    "theme-picker-pet");
             else if (focusFonts)
                 ExecuteModuleAction("fonts");
             else if (focusDebug)

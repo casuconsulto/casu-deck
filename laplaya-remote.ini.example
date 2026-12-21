@@ -816,6 +816,7 @@
 ; battery_poll_mins=5
 ; reduced_motion=false ; still frame, no float motion
 ; hide_on_fullscreen=true ; step aside for fullscreen apps
+; click_through=false ; body clicks pass through; palette pet.poke still pokes, pet.click-through toggles
 ; clicks=0             ; (written) click-ladder total
 ; scars=0              ; (written) stray-glyph count
 ; pos_x=               ; (written) home position, dips

@@ -24,16 +24,22 @@ namespace CasuDeck.LaPet
     public static class PetHitArea
     {
         // radii in body units (body = window /
-        // FieldSpan). rx reaches the sitting tail tip
-        // (0.58) and most of the quad length (+-0.64);
-        // ry reaches ear tip (-0.525) / paws (0.45).
-        public const double RadiusXBody = 0.64;
-        public const double RadiusYBody = 0.54;
+        // FieldSpan). dec 21 2026 retune (oz: pet
+        // eating mouse clicks is annoying): the first
+        // ellipse (0.64x0.54, tail-tip to ear-tip)
+        // covered most of the window and swallowed
+        // clicks meant for the app below. body-core
+        // now (0.50x0.44, ~36% less area): head/body/
+        // paws poke + menu, tail tip / ear fringe /
+        // quad extremes pass through. full pass-
+        // through is [pet] click_through.
+        public const double RadiusXBody = 0.50;
+        public const double RadiusYBody = 0.44;
         // shrink act scales the body to 0.28x; the hit
         // ellipse floors here so a shrunk pet is still
         // pokeable/menuable instead of a 20px target.
-        public const double MinRadiusXBody = 0.38;
-        public const double MinRadiusYBody = 0.34;
+        public const double MinRadiusXBody = 0.32;
+        public const double MinRadiusYBody = 0.29;
 
         public static (double Rx, double Ry) Radii(
             double bodyPx, double actScale)

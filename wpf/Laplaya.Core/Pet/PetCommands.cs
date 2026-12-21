@@ -54,10 +54,17 @@ namespace Laplaya.Core.Pet
                 "pet-toggle",
                 "pet tacitus glitch overlay companion"),
             C("settings", "pet settings",
-                "la.pet options: follow mode, palette, " +
-                "battery, size",
+                "la.pet settings in the theme window: " +
+                "follow mode, palette, battery, size",
                 "pet-settings",
-                "pet settings options palette follow"),
+                "pet settings theme palette follow"),
+            C("click-through", "pet: click through",
+                "toggle pet body click-through: clicks " +
+                "pass to the app below, no poke/drag/" +
+                "menu from the body (pet.poke still " +
+                "pokes)",
+                "pet-click-through",
+                "pet click through clicks pass mouse"),
             C("poke", "pet: poke",
                 "poke the pet (click ladder act)",
                 "pet-poke", "pet poke click flinch"),
