@@ -231,8 +231,7 @@ namespace Laplaya.Wpf.Tests
                     brush =>
                     {
                         if (brush is
-                                System.Windows.Media
-                                    .Freezable f &&
+                                System.Windows.Freezable f &&
                             f.CanFreeze)
                             f.Freeze();
                     });

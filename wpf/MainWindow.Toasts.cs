@@ -6,7 +6,7 @@ using Laplaya.Core.Hub;
 
 namespace LaplayaWpf
 {
-    // la.toasts shell bridge (contract v14, oz dec
+    // la.toasts shell bridge (contract v14, snapshot publish, oz dec
     // 20 2026 23:55 cst process toasts, final in
     // sequence): every surface raises toasts
     // through here -- approval/irc/screenshot/

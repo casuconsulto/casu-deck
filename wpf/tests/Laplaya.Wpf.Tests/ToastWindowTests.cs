@@ -1,4 +1,5 @@
 using LaplayaWpf.Services;
+using CasuDeck.LaToasts;
 using Xunit;
 
 namespace Laplaya.Wpf.Tests
