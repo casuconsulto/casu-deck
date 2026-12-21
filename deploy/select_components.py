@@ -107,6 +107,9 @@ def select(changed, modules):
             if mid in modules:
                 mark("module:" + mid, p)
                 # shared setting-row source link-compiles
+                # (force full snapshot: prior run
+                # failed tests, carry base predates
+                # the pet-settings move)
                 # into la.themes' pet settings tab (oz
                 # dec 21 2026): an edit there rebuilds
                 # both modules, never one stale.
