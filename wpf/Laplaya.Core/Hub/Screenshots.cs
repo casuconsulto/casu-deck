@@ -33,8 +33,10 @@ namespace Laplaya.Core.Hub
     // this file is the pure core: [screenshots] config,
     // denylist, debounce, queue record/state/store/mirror
     // json, dedupe, local search, backfill planning,
-    // contract wire parse. watcher/http/dpapi/clipboard/
-    // toast live in the wpf service.
+    // contract wire parse. watcher/queue/search live
+    // in modules/la.screenshots; token provisioning +
+    // authenticated http + toast/clipboard are the
+    // shell seam (contract v11).
     public sealed class ScreenshotConfig
     {
         public const string DefaultBaseUrl =
@@ -140,6 +142,27 @@ namespace Laplaya.Core.Hub
                 dirs.Add(Path.Combine(videosDir,
                     "Captures"));
             return dirs;
+        }
+
+        // state dir resolution, shared by the
+        // shell token seam (indexer-token.dpapi)
+        // and the la.screenshots module
+        // (queue.json + mirror.json) so the two
+        // halves can never resolve different
+        // dirs: explicit state_dir (%ENV%
+        // expanded, relative = under cache_dir),
+        // else <cache_dir>/casu-deck-screenshots.
+        public string ResolveStateDir(string cacheDir)
+        {
+            var raw = Environment
+                .ExpandEnvironmentVariables(
+                    StateDirRaw.Trim());
+            if (raw != "")
+                return Path.IsPathRooted(raw)
+                    ? raw
+                    : Path.Combine(cacheDir, raw);
+            return Path.Combine(cacheDir,
+                "casu-deck-screenshots");
         }
     }
 

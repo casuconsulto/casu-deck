@@ -189,7 +189,16 @@ namespace LaplayaWpf
                             subscribeCastState:
                                 SubscribeCastState,
                             castRoute:
-                                RouteCastToModuleAsync),
+                                RouteCastToModuleAsync,
+                            showScreenshotUploaded:
+                                ShowScreenshotUploadedToast,
+                            copyScreenshotUrl:
+                                url => CopyScreenshotUrl(
+                                    url),
+                            showScreenshotStatus:
+                                ShowScreenshotStatusToast,
+                            routeScreenshotShare:
+                                RouteScreenshotShareAsync),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot

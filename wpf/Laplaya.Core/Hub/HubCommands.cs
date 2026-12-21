@@ -88,31 +88,9 @@ namespace Laplaya.Core.Hub
             C("daemon", "daemon status",
                 "health, library, session readout", "daemon",
                 "health status"),
-            // screenshot indexer (oz dec 16 2026): folder
-            // screenshots auto-upload to up + index into a
-            // local mirror; search copies urls, pause is
-            // the privacy gate, status reports the pile
-            C("screenshots", "screenshots search",
-                "search indexed screenshots by ocr/" +
-                "description/title; enter copies the url",
-                "screenshots",
-                "screenshot index search url image capture"),
-            C("screenshots-pause",
-                "screenshots: pause / resume",
-                "toggle screenshot auto-upload pause " +
-                "(persisted in ini)",
-                "screenshots-pause",
-                "screenshot pause resume privacy stop"),
-            C("screenshots-status", "screenshots status",
-                "queue counts, watching dirs, unindexed " +
-                "backfill pile (report only)",
-                "screenshots-status",
-                "screenshot status counts backfill queue"),
-            C("screenshots-retry",
-                "screenshots: retry failed",
-                "unpark failed screenshot pipeline rows",
-                "screenshots-retry",
-                "screenshot retry failed parked"),
+            // hub.screenshots* are declared in
+            // ScreenshotsCommands (la.screenshots
+            // module, dec 20 2026 extraction).
             C("kill", "kill player",
                 "wpf + daemon, no confirm", "kill",
                 "quit exit stop everything"),

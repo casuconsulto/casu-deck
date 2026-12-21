@@ -121,6 +121,56 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void StateDirResolvesSharedBySeamAndModule()
+        {
+            // contract v11: shell token seam and
+            // la.screenshots queue resolve the same
+            // dir through this one helper
+            var cfg = Cfg("");
+            Assert.EndsWith("casu-deck-screenshots",
+                cfg.ResolveStateDir("/cache"));
+            var rel = Cfg("[screenshots]\n" +
+                "state_dir=shots-state\n");
+            Assert.Equal(
+                System.IO.Path.Combine("/cache",
+                    "shots-state"),
+                rel.ResolveStateDir("/cache"));
+            var abs = Cfg("[screenshots]\n" +
+                "state_dir=/elsewhere/shots\n");
+            Assert.Equal("/elsewhere/shots",
+                abs.ResolveStateDir("/cache"));
+        }
+
+        [Fact]
+        public void DeclaredCommandsKeepHubIds()
+        {
+            // la.screenshots extraction: ids/actions
+            // preserved (bar-button ini points at
+            // hub.screenshots), owner screenshots,
+            // declared so dispatch names the dead
+            // module when the generation is down
+            Assert.Equal(
+                new[]
+                {
+                    "hub.screenshots",
+                    "hub.screenshots-pause",
+                    "hub.screenshots-status",
+                    "hub.screenshots-retry",
+                },
+                ScreenshotsCommands.All.Select(
+                    c => c.Id));
+            Assert.All(ScreenshotsCommands.All, c =>
+                Assert.Equal("screenshots", c.Module));
+            Assert.All(ScreenshotsCommands.All, c =>
+                Assert.Contains(c,
+                    CommandRegistry
+                        .DeclaredModuleCommands));
+            Assert.DoesNotContain(
+                CommandRegistry.CodeCommands,
+                c => c.Module == "screenshots");
+        }
+
+        [Fact]
         public void DenylistWildcardAndSubstring()
         {
             var cfg = Cfg("");

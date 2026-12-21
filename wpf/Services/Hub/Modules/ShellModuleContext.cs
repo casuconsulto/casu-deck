@@ -94,6 +94,19 @@ namespace LaplayaWpf.Services
         // library cast survives module-down.
         private readonly Func<string, string,
             Task<string?>>? _castRoute;
+        // la.screenshots presentation + share
+        // routing (contract v11): toast/clipboard
+        // shell-owned, share parks + routes into
+        // the la.screenshots generation (null =
+        // module down, named at the call site).
+        private readonly Action<string, uint>?
+            _showScreenshotUploaded;
+        private readonly Func<string, bool>?
+            _copyScreenshotUrl;
+        private readonly Action<string>?
+            _showScreenshotStatus;
+        private readonly Func<byte[], string, string,
+            Task<string?>>? _routeScreenshotShare;
         private bool _drained;
 
         public string ModuleId { get; }
@@ -159,7 +172,16 @@ namespace LaplayaWpf.Services
                 IDisposable>? subscribeCastState =
                 null,
             Func<string, string, Task<string?>>?
-                castRoute = null)
+                castRoute = null,
+            Action<string, uint>?
+                showScreenshotUploaded = null,
+            Func<string, bool>?
+                copyScreenshotUrl = null,
+            Action<string>?
+                showScreenshotStatus = null,
+            Func<byte[], string, string,
+                Task<string?>>?
+                routeScreenshotShare = null)
         {
             _services = services;
             _windows = windows;
@@ -206,6 +228,13 @@ namespace LaplayaWpf.Services
             _subscribeCastState =
                 subscribeCastState;
             _castRoute = castRoute;
+            _showScreenshotUploaded =
+                showScreenshotUploaded;
+            _copyScreenshotUrl = copyScreenshotUrl;
+            _showScreenshotStatus =
+                showScreenshotStatus;
+            _routeScreenshotShare =
+                routeScreenshotShare;
         }
 
         private bool Refuse(string what)
@@ -234,6 +263,23 @@ namespace LaplayaWpf.Services
         private bool OptionsSecretKey(string section,
             string key)
         {
+            // la.screenshots (contract v11): the
+            // indexer token + its provisioning file
+            // are shell-seam secrets; the module
+            // reads every other [screenshots] key
+            // through the resolved snapshot, never
+            // these two by ini.
+            if (ModuleId == "la.screenshots" &&
+                string.Equals(section, "screenshots",
+                    StringComparison
+                        .OrdinalIgnoreCase) &&
+                (string.Equals(key, "token",
+                     StringComparison
+                         .OrdinalIgnoreCase) ||
+                 string.Equals(key, "token_file",
+                     StringComparison
+                         .OrdinalIgnoreCase)))
+                return true;
             if (ModuleId != "la.options") return false;
             if (string.Equals(section, "bouncer",
                     StringComparison.OrdinalIgnoreCase) &&
@@ -266,7 +312,9 @@ namespace LaplayaWpf.Services
         {
             var values = _services.Ini
                 .SectionValuesCached(section);
-            if (ModuleId != "la.options") return values;
+            if (ModuleId != "la.options" &&
+                ModuleId != "la.screenshots")
+                return values;
             return values
                 .Where(kv => !OptionsSecretKey(section,
                     kv.Key))
@@ -465,6 +513,22 @@ namespace LaplayaWpf.Services
             byte[] png, string fileName, string altText)
         {
             if (Refuse("share upload")) return "";
+            // contract v11: share/slice upload is
+            // la.screenshots surface (same indexer
+            // endpoint/form as folder shots);
+            // routed through its generation, null
+            // = module down (named in log at the
+            // routing site, caller keeps
+            // clipboard/save).
+            if (_routeScreenshotShare != null &&
+                ModuleId != "la.screenshots")
+            {
+                var routed = await
+                    _routeScreenshotShare(png,
+                        fileName, altText)
+                        .ConfigureAwait(false);
+                if (routed != null) return routed;
+            }
             var upload = _services.ShareUpload;
             if (upload == null) return "";
             return await upload(png, fileName, altText)
@@ -2351,6 +2415,106 @@ namespace LaplayaWpf.Services
                 "station-mode",
                 Protocol.StationModeArgs("cast"));
 
+
+        // la.screenshots seam (contract v11):
+        // shell lends resolved config (token
+        // source/provisioned only, never the
+        // value), authenticated indexer http,
+        // toast/clipboard/status presentation,
+        // and share pending pull/complete. the
+        // module owns watcher/debounce/sha
+        // dedupe/durable queue/upload form/
+        // search+mirror/pause/denylist.
+        public ScreenshotsConfigSnapshot
+            GetScreenshotsConfig()
+        {
+            var cfg = _services.Config;
+            var scfg = cfg.Screenshots;
+            var pictures = Environment.GetFolderPath(
+                Environment.SpecialFolder.MyPictures);
+            var videos = Environment.GetFolderPath(
+                Environment.SpecialFolder.MyVideos);
+            return new ScreenshotsConfigSnapshot
+            {
+                Enabled = scfg.Enabled,
+                BaseUrl = scfg.BaseUrl,
+                WatchDirs = scfg.ResolveWatchDirs(
+                    pictures, videos).ToArray(),
+                StateDir = scfg.ResolveStateDir(
+                    cfg.CacheDir),
+                ClipboardSource = scfg.Clipboard,
+                Paused = scfg.Paused,
+                DenylistProcesses =
+                    scfg.DenylistProcesses.ToArray(),
+                DenylistTitles =
+                    scfg.DenylistTitles.ToArray(),
+                Privacy = scfg.Privacy,
+                Ocr = scfg.Ocr,
+                SearchLimit = scfg.SearchLimit,
+                BackfillRecentDays =
+                    scfg.BackfillRecentDays,
+                CopyUrl = scfg.CopyUrl,
+                MaxAttempts = scfg.MaxAttempts,
+                RetryBaseSecs = scfg.RetryBaseSecs,
+                RetryMaxSecs = scfg.RetryMaxSecs,
+                DebounceMs = scfg.DebounceMs,
+                TokenSource = _services
+                    .ScreenshotIndexer.TokenSource,
+                TokenProvisioned = _services
+                    .ScreenshotIndexer.TokenProvisioned,
+                RestoreState = cfg.RestoreState,
+            };
+        }
+
+        public async Task<ScreenshotHttpResult>
+            ScreenshotIndexerHttpAsync(
+                ScreenshotHttpRequest request,
+                CancellationToken ct)
+        {
+            if (Refuse("screenshots indexer http"))
+                return new ScreenshotHttpResult
+                {
+                    Error = "screenshots indexer " +
+                        "http refused: generation " +
+                        "drained",
+                };
+            return await _services.ScreenshotIndexer
+                .SendAsync(request, ct)
+                .ConfigureAwait(false);
+        }
+
+        public void ShowScreenshotUploaded(
+            string url, uint clipboardSeq)
+        {
+            if (!Refuse("screenshot uploaded toast"))
+                _showScreenshotUploaded?.Invoke(url,
+                    clipboardSeq);
+        }
+
+        public bool CopyScreenshotUrl(string url) =>
+            !Refuse("screenshot copy url") &&
+            (_copyScreenshotUrl?.Invoke(url) ??
+                false);
+
+        public void ShowScreenshotStatus(
+            string text)
+        {
+            if (!Refuse("screenshot status"))
+                _showScreenshotStatus?.Invoke(text);
+        }
+
+        public ScreenshotShareRequest?
+            TakeScreenshotShare(string id) =>
+            _drained
+                ? null
+                : _services.ScreenshotIndexer
+                    .TakeShare(id);
+
+        public void CompleteScreenshotShare(
+            string id, string url) =>
+            _services.ScreenshotIndexer
+                .CompleteShare(id, url);
+
         public void ShowInfo(string message)
         {
             if (!Refuse("info")) _showInfo(message);
@@ -2376,6 +2540,15 @@ namespace LaplayaWpf.Services
             _promptManifestSub = null;
             _castStateSub?.Dispose();
             _castStateSub = null;
+            // shares parked for the drained
+            // la.screenshots generation complete
+            // "" by name; the irc caller keeps
+            // clipboard/save (contract v11)
+            if (ModuleId == "la.screenshots")
+                _services.ScreenshotIndexer
+                    .FailPendingShares(
+                        "la.screenshots generation " +
+                        Generation + " drained");
             foreach (var controls in _fieldControls)
             {
                 try { controls.Dispose(); }

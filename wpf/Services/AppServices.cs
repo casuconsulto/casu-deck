@@ -88,6 +88,12 @@ namespace LaplayaWpf.Services
         // registers only while a module subscribes,
         // ceremony/password gates inside
         public KeycapObserver Keycaps { get; }
+        // screenshot indexer shell seam (contract
+        // v11): token provisioning + authenticated
+        // http + share parking; la.screenshots
+        // owns watcher/queue/search behind it.
+        public ScreenshotIndexerService
+            ScreenshotIndexer { get; }
 
         // live eq state, loaded from [audio] eq_json, edited by
         // the eq popup / options, sent to the daemon on change
@@ -125,6 +131,8 @@ namespace LaplayaWpf.Services
                 () => Ini.Current, Protocol);
             Audio = new AudioBandPublisher(this);
             Keycaps = new KeycapObserver(Log);
+            ScreenshotIndexer =
+                new ScreenshotIndexerService(Ini, Log);
         }
 
         public async Task InitializeAsync()

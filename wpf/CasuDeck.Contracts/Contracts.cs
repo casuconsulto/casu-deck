@@ -163,9 +163,34 @@ namespace CasuDeck.Contracts
     // name at the manifest gate; last-good/
     // bundled holds cast until the shell
     // updates. MinSupported stays 1.
+    // v11 (oz dec 20 2026 continue
+    // extractions): la.screenshots headless
+    // watcher + windowed search module --
+    // host lends the resolved [screenshots]
+    // config snapshot (watch dirs + state
+    // dir resolved shell-side; the indexer
+    // token, token_file, and provisioning
+    // never cross -- token source/provisioned
+    // only), the authenticated indexer http
+    // seam (shell attaches the scoped bearer
+    // + base_url to a relative path; the
+    // module owns form fields, queue, dedupe,
+    // search/merge), toast + clipboard
+    // presentation (url copy no-clobber +
+    // clickable toast shell-owned, so no
+    // module callback pins a generation),
+    // and the share/slice upload pending
+    // pull/complete (irc share routes
+    // through the la.screenshots generation;
+    // module down = named failure, caller
+    // keeps clipboard/save). a v11 module
+    // on a v10 shell is refused by name at
+    // the manifest gate; last-good/bundled
+    // holds screenshots until the shell
+    // updates. MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 10;
+        public const int Current = 11;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -828,6 +853,105 @@ namespace CasuDeck.Contracts
         public string Last { get; set; } = "";
         public string Error { get; set; } = "";
         public string Mode { get; set; } = "";
+    }
+
+
+    // resolved la.screenshots config, as
+    // data (contract v11). the shell owns
+    // ini/env resolution + the secret seam:
+    // [screenshots] token/token_file and
+    // dpapi provisioning stay shell-side and
+    // never cross, ride a snapshot, or log;
+    // only the token source name +
+    // provisioned flag cross, for status +
+    // the worker gate. watch dirs resolve
+    // shell-side (Pictures\Screenshots +
+    // Videos\Captures defaults, explicit
+    // watch_dirs replaces whole); state dir
+    // resolves shell-side (queue.json +
+    // mirror.json live there, module-owned;
+    // indexer-token.dpapi beside them is
+    // shell-owned and the module never
+    // opens it).
+    public sealed class ScreenshotsConfigSnapshot
+    {
+        public bool Enabled { get; set; } = true;
+        public string BaseUrl { get; set; } = "";
+        public string[] WatchDirs { get; set; } =
+            Array.Empty<string>();
+        public string StateDir { get; set; } = "";
+        public bool ClipboardSource { get; set; }
+        public bool Paused { get; set; }
+        public string[] DenylistProcesses
+            { get; set; } = Array.Empty<string>();
+        public string[] DenylistTitles
+            { get; set; } = Array.Empty<string>();
+        public string Privacy { get; set; } = "url";
+        public bool Ocr { get; set; } = true;
+        public int SearchLimit { get; set; } = 50;
+        public int BackfillRecentDays { get; set; }
+        public bool CopyUrl { get; set; } = true;
+        public int MaxAttempts { get; set; } = 5;
+        public int RetryBaseSecs { get; set; } = 30;
+        public int RetryMaxSecs { get; set; } = 1800;
+        public int DebounceMs { get; set; } = 800;
+        // env | dpapi | missing (never a value)
+        public string TokenSource { get; set; } =
+            "missing";
+        public bool TokenProvisioned { get; set; }
+        public bool RestoreState { get; set; } = true;
+    }
+
+    // one authenticated indexer http call
+    // (contract v11): relative path under
+    // [screenshots] base_url (POST /img,
+    // GET /screenshots/search|recent). the
+    // shell attaches the scoped bearer;
+    // file bytes + form fields are the
+    // module's contract construction.
+    public sealed class ScreenshotHttpRequest
+    {
+        public string Method { get; set; } = "GET";
+        public string Path { get; set; } = "";
+        public byte[]? FileBytes { get; set; }
+        public string FileName { get; set; } = "";
+        public string FileContentType { get; set; } =
+            "";
+        public Dictionary<string, string> Fields
+            { get; set; } =
+            new Dictionary<string, string>();
+        public int TimeoutSecs { get; set; } = 30;
+    }
+
+    // indexer http outcome: Error "" means
+    // an http response arrived (any status;
+    // the module owns status semantics --
+    // 413/415 park, auth/network retry).
+    // Error set = no response: token not
+    // provisioned (named), transport, or
+    // drained generation.
+    public sealed class ScreenshotHttpResult
+    {
+        public int StatusCode { get; set; }
+        public string Body { get; set; } = "";
+        public string Error { get; set; } = "";
+    }
+
+    // one pending share/slice upload the
+    // shell parked for the la.screenshots
+    // generation (contract v11): irc share
+    // png + name + title; the module pulls
+    // it by id, uploads through the same
+    // indexer seam, completes with the url
+    // ("" = failed/unprovisioned, caller
+    // keeps clipboard/save).
+    public sealed class ScreenshotShareRequest
+    {
+        public string Id { get; set; } = "";
+        public byte[] Png { get; set; } =
+            Array.Empty<byte>();
+        public string FileName { get; set; } = "";
+        public string Title { get; set; } = "";
     }
 
     // dialogue field controls (contract v5):
@@ -1743,6 +1867,76 @@ namespace CasuDeck.Contracts
         // state machine owns the rest.
         Task<string> CastModeAsync() =>
             Task.FromResult("cast unavailable");
+
+
+        // la.screenshots seam (contract v11).
+        // default members keep older hosts/
+        // modules compatible; a v11 module
+        // never runs on them (manifest gate),
+        // so defaults are inert only.
+        // generation-scoped like the rest:
+        // drained generations are refused by
+        // name. the indexer token never
+        // crosses this seam in either
+        // direction.
+        ScreenshotsConfigSnapshot
+            GetScreenshotsConfig() =>
+            new ScreenshotsConfigSnapshot();
+
+        // authenticated indexer http: shell
+        // attaches base_url + scoped bearer
+        // to the relative path. cancellation
+        // is the module drain/search
+        // supersede signal and must abort
+        // the send (a drained generation
+        // never completes an upload behind
+        // the new generation's queue).
+        Task<ScreenshotHttpResult>
+            ScreenshotIndexerHttpAsync(
+                ScreenshotHttpRequest request,
+                CancellationToken ct) =>
+            Task.FromResult(
+                new ScreenshotHttpResult
+                {
+                    Error = "screenshots indexer " +
+                        "seam unavailable",
+                });
+
+        // upload landed: shell owns the url
+        // clipboard no-clobber decision
+        // (clipboardSeq = sequence at capture
+        // detect; text copied since is never
+        // clobbered, the snipping-tool image
+        // is replaced on purpose), the
+        // clickable toast (click copies
+        // again, shell callback so no module
+        // generation is pinned), and the info
+        // line. [screenshots] copy_url is
+        // read shell-side.
+        void ShowScreenshotUploaded(string url,
+            uint clipboardSeq) { }
+
+        // search-window enter/double-click
+        // copy: shell clipboard + info/error
+        // line; true = copied.
+        bool CopyScreenshotUrl(string url) => false;
+
+        // status readout: shell log + info
+        // first line + balloon, as the
+        // compiled-in surface did.
+        void ShowScreenshotStatus(string text) { }
+
+        // share/slice pending pull/complete:
+        // the shell parks the png and routes
+        // an internal action to this
+        // generation; take removes it (null =
+        // already taken/expired), complete
+        // resolves the irc caller exactly
+        // once. drain completes "" by name.
+        ScreenshotShareRequest?
+            TakeScreenshotShare(string id) => null;
+        void CompleteScreenshotShare(string id,
+            string url) { }
 
         void ShowInfo(string message);
         void ShowError(string message);

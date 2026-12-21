@@ -1355,6 +1355,12 @@ namespace Laplaya.Core.Hub
                 "written visualizer window option"),
             ("screenshots", "paused",
                 "written palette/tray pause toggle"),
+            ("screenshots", "restore.json",
+                "written la.screenshots restart-" +
+                "restore state (search window " +
+                "open/query/selection/scroll/" +
+                "geometry; restoring never " +
+                "uploads)"),
             ("windows", "topmost.*",
                 "written per-window always-on-top pins; " +
                 "toggled from each window"),

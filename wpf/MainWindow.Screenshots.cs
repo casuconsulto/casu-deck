@@ -53,11 +53,23 @@ namespace LaplayaWpf
         // clipboard holding an image (the snipping-tool
         // shot itself) is replaced by the url on purpose.
         private void OnScreenshotUploaded(
-            ScreenshotRecord record, uint clipboardSeq)
+            ScreenshotRecord record, uint clipboardSeq) =>
+            ShowScreenshotUploadedToast(record.Url,
+                clipboardSeq);
+
+        // la.screenshots seam presentation
+        // (contract v11): shell owns clipboard
+        // no-clobber + clickable toast + info
+        // line; the module calls this with the
+        // landed url + capture-time clipboard
+        // sequence. toast click copies again
+        // through a shell callback, so no module
+        // generation is pinned by a live toast.
+        public void ShowScreenshotUploadedToast(
+            string url, uint clipboardSeq)
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                var url = record.Url;
                 if (url == "") return;
                 var copied = false;
                 if (_services.Config.Screenshots.CopyUrl)
@@ -106,7 +118,7 @@ namespace LaplayaWpf
             catch { return 0; }
         }
 
-        private bool CopyScreenshotUrl(string url,
+        public bool CopyScreenshotUrl(string url,
             bool quiet = false)
         {
             try
@@ -199,5 +211,52 @@ namespace LaplayaWpf
                   " failed rows"
                 : "screenshots: no failed rows parked");
         }
+
+        // la.screenshots status presentation
+        // (contract v11): log + info first line
+        // + balloon, compiled-in parity.
+        public void ShowScreenshotStatusToast(
+            string text)
+        {
+            _services.Log.Write("screenshots status: " +
+                text.Replace("\n", " | "));
+            ShowInfo(text.Split('\n')[0]);
+            _tray?.ShowBalloon("casu-deck screenshots",
+                text);
+        }
+
+        // share/slice routing (contract v11):
+        // park the png shell-side, route the
+        // internal action to the la.screenshots
+        // generation, await its completion.
+        // null = module down (named log; caller
+        // keeps clipboard/save).
+        public async Task<string?>
+            RouteScreenshotShareAsync(byte[] png,
+                string fileName, string title)
+        {
+            var indexer = _services.ScreenshotIndexer;
+            var id = indexer.ParkShare(png, fileName,
+                title);
+            if (_moduleHost == null ||
+                !_moduleHost.TryExecuteModule(
+                    "la.screenshots",
+                    "screenshots-share:" + id,
+                    out _, out var error) ||
+                error != "")
+            {
+                indexer.CompleteShare(id, "");
+                _services.Log.Write(
+                    "share upload: la.screenshots " +
+                    "module not loaded" +
+                    (error != "" ? " (" + error + ")"
+                        : "") +
+                    "; clipboard/save stands");
+                return null;
+            }
+            return await indexer.ShareCompletion(id)
+                .ConfigureAwait(false);
+        }
     }
 }
+
