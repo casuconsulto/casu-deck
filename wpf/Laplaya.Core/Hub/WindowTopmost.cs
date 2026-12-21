@@ -1,5 +1,16 @@
 namespace Laplaya.Core.Hub
 {
+    // what the shell should do with a registered module
+    // window's z-order on a given tick / registration /
+    // pin change. Reassert = SetWindowPos(HWND_TOPMOST,
+    // ReassertFlags); None = leave the window exactly
+    // where it is.
+    public enum WindowTopmostAction
+    {
+        None,
+        Reassert,
+    }
+
     // always-on-top defaults (oz dec 18 2026 13:00 cst):
     // NOT default. only the click-outside-close transient
     // surfaces -- irc, prompt, palette -- plus cast
@@ -15,11 +26,80 @@ namespace Laplaya.Core.Hub
     // topmost.<key> still override per window. reason:
     // topmost deck windows bury the windows passkey
     // picker, ceremony looks like a freeze.
+    //
+    // topmost is not set-once (oz dec 20 2026 18:11 cst:
+    // pet hidden behind maximized Dia). two holes: the
+    // fullscreen probe was rect-only, so a maximized
+    // window covering its monitor read as fullscreen and
+    // the pet hid; and nothing ever reasserted z-order,
+    // so any window that fell out of the topmost band
+    // (ceremony restore set missed it, registered
+    // mid-ceremony, swap/handoff) stayed buried. the
+    // decision + fullscreen verdict live here pure so
+    // the transitions are unit-testable; the shell
+    // registry owns the win32 calls.
     public static class WindowTopmost
     {
         public static bool DefaultPinned(string key) =>
             key == "irc" || key == "prompt" ||
             key == "palette" || key == "cast" ||
             key == "pet";
+
+        // SetWindowPos flags for a reassert: move/size
+        // untouched, and SWP_NOACTIVATE above all -- the
+        // pet is ShowActivated=false/Focusable=false and
+        // a reassert must never steal focus from the
+        // foreground app (Dia keeps typing).
+        public const uint SwpNoSize = 0x0001;
+        public const uint SwpNoMove = 0x0002;
+        public const uint SwpNoActivate = 0x0010;
+        public const uint ReassertFlags =
+            SwpNoMove | SwpNoSize | SwpNoActivate;
+
+        // the reassert state machine. pinned = the
+        // window's pin intent (descriptor default, moved
+        // only by an explicit SetPinned -- never by the
+        // ceremony drop or a lost z-order fight, which is
+        // the whole point: intent survives both).
+        // reassert only a pinned, visible window, and
+        // never during the passkey ceremony (the picker
+        // owns the screen; reassert resumes on the first
+        // poll after it ends, which also rescues windows
+        // registered mid-ceremony or missed by the
+        // restore set) and never while fullscreen-hidden
+        // (true fullscreen video/F11 keeps the screen;
+        // the show on fullscreen end reasserts).
+        public static WindowTopmostAction Decide(
+            bool pinned, bool visible,
+            bool ceremonyActive, bool fullscreenHidden) =>
+            pinned && visible && !ceremonyActive &&
+            !fullscreenHidden
+                ? WindowTopmostAction.Reassert
+                : WindowTopmostAction.None;
+
+        // fullscreen verdict for a foreground window.
+        // covering the whole monitor is necessary but not
+        // sufficient: a maximized window covers its
+        // monitor too (Dia maximized was the dec 20 bug --
+        // pet hid behind a plain browser window), so
+        // maximized (win32 IsZoomed) is excluded. true
+        // fullscreen (video, F11, games) is not maximized
+        // in the win32 sense and still counts. our own
+        // windows never count.
+        public static bool IsFullscreenForeground(
+            bool coversMonitor, bool maximized,
+            bool isOwnWindow) =>
+            coversMonitor && !maximized && !isOwnWindow;
+
+        // rect half of the probe: window rect covers the
+        // monitor rect on every edge (fullscreen windows
+        // often overshoot by a pixel or two).
+        public static bool CoversMonitor(
+            int left, int top, int right, int bottom,
+            int monitorLeft, int monitorTop,
+            int monitorRight, int monitorBottom) =>
+            left <= monitorLeft && top <= monitorTop &&
+            right >= monitorRight &&
+            bottom >= monitorBottom;
     }
 }

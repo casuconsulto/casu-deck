@@ -71,13 +71,30 @@ the end.
   irc/prompt/palette/click-outside/cast), by oz's
   dec 19 request for a desktop pet. named in
   `WindowTopmost.DefaultPinned("pet")` with the reason.
-  it must never cover the passkey ceremony: the
-  ceremony topmost-drop (`UiThread.DropTopmostAsync`,
-  build 255) enumerates `Application.Current.Windows`
-  and clears `Topmost` on every topmost deck window,
-  restoring after. verified by reading the code; the
-  pet window is an ordinary shown `Window`, so it is
-  included with zero registration. wpf test pins the
+  shell-owned since hot-swap tier 2: the pet registers
+  its windows (body/toy/particles, all
+  `DefaultPinned=true`) with `ModuleWindowRegistry`,
+  which tracks pin intent per window (descriptor
+  default, moved only by explicit `SetPinned`) and
+  reasserts z-order -- `SetWindowPos(HWND_TOPMOST,
+  SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE)`, focus never
+  moves -- on register/`SetPinned(true)` immediately
+  (swap/handoff) and on the registry's existing 1s
+  poll for every pinned visible window. topmost is
+  not set-once (oz dec 20 2026 18:11 cst: pet hidden
+  behind maximized Dia; a window that fell out of the
+  topmost band stayed buried). decision is pure core
+  (`WindowTopmost.Decide(pinned, visible, ceremony,
+  fullscreenHidden)`, unit-tested transitions). it
+  must never cover the passkey ceremony: the ceremony
+  topmost-drop (`UiThread.DropTopmostAsync`)
+  enumerates `Application.Current.Windows` plus the
+  registry's registered windows and clears `Topmost`,
+  restoring after; the poll reassert is gated off for
+  the whole ceremony and resumes on the first poll
+  after, which also rescues windows registered
+  mid-ceremony or missed by the restore set (they
+  start unpinned, intent intact). wpf test pins the
   overlay defaults + enumeration membership.
 - multi-monitor + dpi: movement bounds = work area of
   the monitor containing the pet centre
@@ -88,11 +105,19 @@ the end.
   equivalent of the web viewport clamp.
 - fullscreen apps: `[pet] hide_on_fullscreen`
   (default true) steps aside when the foreground
-  window covers its whole monitor and is not a deck
-  window (same probe shape as approvals
-  respect-fullscreen), restores when it ends. probe
-  failure = not fullscreen (show, never silently
-  swallow the pet).
+  window covers its whole monitor, is not maximized,
+  and is not a deck window (same probe shape as
+  approvals respect-fullscreen; both probes share the
+  core verdict `WindowTopmost.IsFullscreenForeground`),
+  restores when it ends. maximized is excluded via
+  win32 `IsZoomed` (oz dec 20 2026: rect-only probe
+  read maximized Dia as fullscreen and hid the pet;
+  true fullscreen video/F11/games are not maximized
+  and still hide it). while fullscreen-hidden the
+  topmost reassert is gated off; the show on
+  fullscreen end reasserts on the same poll tick.
+  probe failure = not fullscreen (show, never
+  silently swallow the pet).
 - home position persists; size `[pet] size_px`
   (64-400, default 150), float size scales by
   `float_size` % while out.

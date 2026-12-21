@@ -447,6 +447,8 @@ namespace LaplayaWpf
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
         [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool IsZoomed(IntPtr hWnd);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern bool GetWindowRect(IntPtr hWnd,
             out NativeRect rect);
         [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -478,22 +480,28 @@ namespace LaplayaWpf
         }
 
         // foreground window covering its whole monitor
-        // (game/video fullscreen). our own windows never
-        // count; any probe failure = not fullscreen (pop
-        // rather than silently swallow the card).
+        // (game/video fullscreen), maximized excluded --
+        // a maximized browser covers its monitor too and
+        // must not defer the card (same rect-only bug
+        // that hid the pet behind Dia, oz dec 20 2026;
+        // verdict in core WindowTopmost). our own
+        // windows never count; any probe failure = not
+        // fullscreen (pop rather than silently swallow
+        // the card).
         private bool ForegroundIsFullscreen()
         {
             try
             {
                 var fg = GetForegroundWindow();
                 if (fg == IntPtr.Zero) return false;
+                bool own = false;
                 foreach (var w in System.Windows.Application
                              .Current.Windows)
                 {
                     var helper = new System.Windows.Interop
                         .WindowInteropHelper(
                             (System.Windows.Window)w);
-                    if (helper.Handle == fg) return false;
+                    if (helper.Handle == fg) own = true;
                 }
                 if (!GetWindowRect(fg, out var rect))
                     return false;
@@ -506,10 +514,16 @@ namespace LaplayaWpf
                 if (mon == IntPtr.Zero ||
                     !GetMonitorInfo(mon, ref info))
                     return false;
-                return rect.Left <= info.Monitor.Left &&
-                    rect.Top <= info.Monitor.Top &&
-                    rect.Right >= info.Monitor.Right &&
-                    rect.Bottom >= info.Monitor.Bottom;
+                return WindowTopmost
+                    .IsFullscreenForeground(
+                        WindowTopmost.CoversMonitor(
+                            rect.Left, rect.Top,
+                            rect.Right, rect.Bottom,
+                            info.Monitor.Left,
+                            info.Monitor.Top,
+                            info.Monitor.Right,
+                            info.Monitor.Bottom),
+                        IsZoomed(fg), own);
             }
             catch { return false; }
         }

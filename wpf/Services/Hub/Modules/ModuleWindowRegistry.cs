@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using CasuDeck.Contracts;
+using Laplaya.Core.Hub;
 
 namespace LaplayaWpf.Services
 {
@@ -36,6 +37,12 @@ namespace LaplayaWpf.Services
                 new ModuleWindowDescriptor();
             public Action<bool>? OnFullscreenChanged;
             public bool FullscreenHidden;
+            // pin intent: descriptor default, moved only
+            // by explicit SetPinned. the ceremony drop and
+            // lost z-order fights change Window.Topmost,
+            // never this -- the poll reasserts from intent
+            // (oz dec 20 2026 pet behind Dia).
+            public bool Pinned;
         }
 
         private sealed class Handle :
@@ -73,18 +80,19 @@ namespace LaplayaWpf.Services
         private readonly Log _log;
         private readonly List<Entry> _entries =
             new List<Entry>();
-        private readonly DispatcherTimer _fullscreenTimer;
+        // one 1s poll rides both jobs: fullscreen probe
+        // + topmost reassert for pinned windows.
+        private readonly DispatcherTimer _pollTimer;
         private bool _fullscreen;
 
         public ModuleWindowRegistry(Log log)
         {
             _log = log;
-            _fullscreenTimer = new DispatcherTimer
+            _pollTimer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromSeconds(1),
             };
-            _fullscreenTimer.Tick += (_, _) =>
-                PollFullscreen();
+            _pollTimer.Tick += (_, _) => Poll();
         }
 
         public IModuleWindowHandle Register(
@@ -103,14 +111,21 @@ namespace LaplayaWpf.Services
                 OnFullscreenChanged = onFullscreenChanged,
                 FullscreenHidden = _fullscreen &&
                     descriptor.HideOnFullscreen,
+                Pinned = descriptor.DefaultPinned,
             };
             _entries.Add(entry);
             // shell applies the topmost ask; ceremony
-            // drop overrides it temporarily regardless
-            window.Topmost = descriptor.DefaultPinned;
-            if (descriptor.HideOnFullscreen &&
-                !_fullscreenTimer.IsEnabled)
-                _fullscreenTimer.Start();
+            // drop overrides it temporarily regardless --
+            // including a window registered mid-ceremony,
+            // which the drop already ran past: it starts
+            // unpinned and the poll reasserts it once the
+            // ceremony ends. immediate reassert covers
+            // swap/handoff (new generation window shown
+            // before/without waiting for the next poll).
+            window.Topmost = entry.Pinned &&
+                !UiThread.CeremonyActive;
+            Reassert(entry, window);
+            EnsureTimer();
             _log.Write("module window registered: " +
                 moduleId + " gen " + generation + " " +
                 descriptor.Key + " pinned=" +
@@ -153,10 +168,72 @@ namespace LaplayaWpf.Services
             if (!entry.WindowRef.TryGetTarget(out var w))
                 return;
             if (w.Dispatcher.CheckAccess())
-                w.Topmost = pinned;
+                ApplyPinned(entry, w, pinned);
             else
                 w.Dispatcher.BeginInvoke(new Action(
-                    () => w.Topmost = pinned));
+                    () => ApplyPinned(entry, w, pinned)));
+        }
+
+        // ui thread only (poll + register + SetPinned all
+        // marshal here), so entry state stays single-
+        // threaded. pinning during the ceremony records
+        // intent but does not raise the window over the
+        // picker; the poll resumes it after.
+        private void ApplyPinned(Entry entry, Window w,
+            bool pinned)
+        {
+            entry.Pinned = pinned;
+            if (!pinned || UiThread.CeremonyActive)
+                w.Topmost = false;
+            else
+            {
+                w.Topmost = true;
+                Reassert(entry, w);
+            }
+            EnsureTimer();
+            StopTimerIfIdle();
+        }
+
+        // z-order reassert (core WindowTopmost.Decide):
+        // pinned + visible + no ceremony + not
+        // fullscreen-hidden -> back to the front of the
+        // topmost band, SWP_NOACTIVATE so focus never
+        // moves. also repairs a Topmost flag the
+        // ceremony restore set missed.
+        private void Reassert(Entry entry, Window w)
+        {
+            if (WindowTopmost.Decide(entry.Pinned,
+                    w.IsVisible, UiThread.CeremonyActive,
+                    entry.FullscreenHidden) !=
+                WindowTopmostAction.Reassert)
+                return;
+            try
+            {
+                if (!w.Topmost) w.Topmost = true;
+                var hwnd =
+                    new WindowInteropHelper(w).Handle;
+                if (hwnd == IntPtr.Zero) return;
+                SetWindowPos(hwnd, HwndTopmost,
+                    0, 0, 0, 0,
+                    WindowTopmost.ReassertFlags);
+            }
+            catch (Exception ex)
+            {
+                _log.Error("module " + entry.ModuleId +
+                    " topmost reassert", ex);
+            }
+        }
+
+        private void EnsureTimer()
+        {
+            foreach (var e in _entries)
+                if (e.Descriptor.HideOnFullscreen ||
+                    e.Pinned)
+                {
+                    if (!_pollTimer.IsEnabled)
+                        _pollTimer.Start();
+                    return;
+                }
         }
 
         // live registered windows, for the ceremony
@@ -192,44 +269,62 @@ namespace LaplayaWpf.Services
         {
             bool any = false;
             foreach (var e in _entries)
-                if (e.Descriptor.HideOnFullscreen)
+                if (e.Descriptor.HideOnFullscreen ||
+                    e.Pinned)
                     any = true;
-            if (!any && _fullscreenTimer.IsEnabled)
-                _fullscreenTimer.Stop();
+            if (!any && _pollTimer.IsEnabled)
+                _pollTimer.Stop();
         }
 
         // ---- fullscreen tracking (probe moved from
         // la.pet, same shape as approvals
         // respect-fullscreen): foreground window covers
-        // its whole monitor and is not a deck window.
-        // probe failure = not fullscreen (show, never
-        // silently swallow a module window). ----
+        // its whole monitor, is not maximized, and is
+        // not a deck window. probe failure = not
+        // fullscreen (show, never silently swallow a
+        // module window). the same 1s tick reasserts
+        // topmost for pinned visible windows, after the
+        // fullscreen callbacks so a pet just shown again
+        // reasserts on the same tick. ----
 
-        private void PollFullscreen()
+        private void Poll()
         {
             Prune();
             bool fs = ForegroundIsFullscreen();
-            if (fs == _fullscreen) return;
-            _fullscreen = fs;
-            foreach (var e in _entries.ToArray())
+            if (fs != _fullscreen)
             {
-                if (!e.Descriptor.HideOnFullscreen)
-                    continue;
-                e.FullscreenHidden = fs;
-                try
+                _fullscreen = fs;
+                foreach (var e in _entries.ToArray())
                 {
-                    e.OnFullscreenChanged?.Invoke(fs);
-                }
-                catch (Exception ex)
-                {
-                    _log.Error("module " + e.ModuleId +
-                        " fullscreen callback", ex);
+                    if (!e.Descriptor.HideOnFullscreen)
+                        continue;
+                    e.FullscreenHidden = fs;
+                    try
+                    {
+                        e.OnFullscreenChanged?.Invoke(fs);
+                    }
+                    catch (Exception ex)
+                    {
+                        _log.Error("module " + e.ModuleId +
+                            " fullscreen callback", ex);
+                    }
                 }
             }
+            foreach (var e in _entries.ToArray())
+                if (e.WindowRef.TryGetTarget(out var w))
+                    Reassert(e, w);
         }
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")]
+        private static extern bool IsZoomed(IntPtr hWnd);
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(
+            IntPtr hWnd, IntPtr hWndInsertAfter,
+            int x, int y, int cx, int cy, uint flags);
+        private static readonly IntPtr HwndTopmost =
+            new IntPtr(-1);
         [DllImport("user32.dll")]
         private static extern bool GetWindowRect(
             IntPtr hWnd, out NativeRect rect);
@@ -262,6 +357,7 @@ namespace LaplayaWpf.Services
             {
                 var fg = GetForegroundWindow();
                 if (fg == IntPtr.Zero) return false;
+                bool own = false;
                 var app = Application.Current;
                 if (app != null)
                     foreach (Window w in app.Windows)
@@ -269,7 +365,7 @@ namespace LaplayaWpf.Services
                         var helper =
                             new WindowInteropHelper(w);
                         if (helper.Handle == fg)
-                            return false;
+                            own = true;
                     }
                 if (!GetWindowRect(fg, out var rect))
                     return false;
@@ -282,10 +378,22 @@ namespace LaplayaWpf.Services
                 if (mon == IntPtr.Zero ||
                     !GetMonitorInfo(mon, ref info))
                     return false;
-                return rect.Left <= info.Monitor.Left &&
-                    rect.Top <= info.Monitor.Top &&
-                    rect.Right >= info.Monitor.Right &&
-                    rect.Bottom >= info.Monitor.Bottom;
+                // maximized excluded (IsZoomed): a
+                // maximized browser covers its monitor
+                // exactly like fullscreen video does, and
+                // rect-only hid the pet behind Dia
+                // (oz dec 20 2026 18:11 cst). verdict in
+                // core WindowTopmost, unit-tested.
+                return WindowTopmost
+                    .IsFullscreenForeground(
+                        WindowTopmost.CoversMonitor(
+                            rect.Left, rect.Top,
+                            rect.Right, rect.Bottom,
+                            info.Monitor.Left,
+                            info.Monitor.Top,
+                            info.Monitor.Right,
+                            info.Monitor.Bottom),
+                        IsZoomed(fg), own);
             }
             catch { return false; }
         }
