@@ -76,6 +76,22 @@ namespace CasuDeck.LaPet
             return brush;
         }
 
+        private Brush BrushForHex(string hex, double alpha)
+        {
+            var key = hex.GetHashCode() * 10 +
+                (int)(alpha * 9);
+            if (_brushes.TryGetValue(key, out var hit))
+                return hit;
+            var color = (Color)ColorConverter
+                .ConvertFromString(hex);
+            color.A = (byte)(PetMath.Clamp01(alpha) * 255);
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            if (_brushes.Count > 512) _brushes.Clear();
+            _brushes[key] = brush;
+            return brush;
+        }
+
         private static (byte R, byte G, byte B) Hsl(
             double h, double s, double l)
         {
@@ -297,7 +313,7 @@ namespace CasuDeck.LaPet
             // caps are density clusters hash-culled
             // into ramp glyphs like the cat/cloud
             // fields, gaps + rim dissolve included
-            var ramp = PetPalettes.Ramp(settings);
+            var ramp = PetTheme.Ramp(settings, settings.ThemeId);
             var kbCols = 56;
             var kbCell = boardW / kbCols;
             var kbRows = (int)Math.Ceiling(
@@ -468,7 +484,7 @@ namespace CasuDeck.LaPet
             IReadOnlyList<PetActInstance> acts,
             long nowMs, double alpha)
         {
-            var ramp = PetPalettes.Ramp(settings);
+            var ramp = PetTheme.Ramp(settings, settings.ThemeId);
             var blocks = settings.GlyphPalette is
                 "blocks" or "meat_printer";
             var cols = 28;
@@ -769,7 +785,11 @@ namespace CasuDeck.LaPet
                     if (ch == " ") continue;
                     DrawCell(dc, ch, col, row, cell,
                         fontPx, nx, ny, size, time, batt,
-                        alpha, blocks);
+                        alpha, blocks, -1,
+                        ramp.Length > 1
+                            ? (double)idx /
+                                (ramp.Length - 1)
+                            : 0.5);
                 }
             }
         }
@@ -787,7 +807,8 @@ namespace CasuDeck.LaPet
             double fontPx, double nx, double ny,
             double size, double time,
             BatteryParams batt, double alpha,
-            bool blocks, double intensity = -1)
+            bool blocks, double intensity = -1,
+            double density = 0.5)
         {
             var x = (col + 0.5) * cell -
                 size * PetForms.FieldSpan / 2;
@@ -802,19 +823,33 @@ namespace CasuDeck.LaPet
             // intensity >= 0: hue/light reinforce
             // glyph-weight class (cool->hot), never
             // carry the read alone
+            // theme colour mode (web colorFor): manual
+            // glyph palette wins the ramp only, colour
+            // always follows the active theme. intensity
+            // cells (viz) keep their cool->hot read.
+            var feature = PetTheme.FeatureFor(
+                Pet?.Settings.ThemeId);
+            var themeColor = PetTheme.ColorFor(feature,
+                (nx + 0.5) * 28, (ny + 0.5) * 28, 28,
+                density, time, batt.Saturation,
+                batt.Brightness, 0);
             var hue = intensity >= 0
                 ? 250 - 250 * intensity
-                : (nx + 0.5) * 300 + time * 0.6 +
-                    (ny + 0.5) * 60;
-            var sat = PetMath.Clamp01(0.85 *
-                batt.Saturation);
+                : themeColor.Hue;
+            var sat = PetMath.Clamp01(intensity >= 0
+                ? 0.85 * batt.Saturation
+                : themeColor.Sat);
             var light = PetMath.Clamp(
-                0.62 * batt.Brightness +
-                _audioBright +
                 (intensity >= 0
-                    ? (intensity - 0.5) * 0.3 : 0),
+                    ? 0.62 * batt.Brightness +
+                        (intensity - 0.5) * 0.3
+                    : themeColor.Light) + _audioBright,
                 0.15, 0.92);
-            var brush = BrushFor(hue, sat, light, alpha);
+            var brush = intensity < 0 &&
+                    themeColor.Hex != null
+                ? BrushForHex(themeColor.Hex,
+                    alpha * themeColor.Alpha)
+                : BrushFor(hue, sat, light, alpha);
             if (_captureFrame)
             {
                 // frame snapshot for explode: apply the
@@ -904,7 +939,7 @@ namespace CasuDeck.LaPet
             PetSettings settings, double size,
             double progress)
         {
-            var ramp = PetPalettes.Ramp(settings);
+            var ramp = PetTheme.Ramp(settings, settings.ThemeId);
             for (var i = 0; i < 40; i++)
             {
                 var h1 = PetMath.Hash(i, 31, 7);
@@ -948,7 +983,7 @@ namespace CasuDeck.LaPet
             double time)
         {
             var scars = Math.Min(12, settings.Scars);
-            var ramp = PetPalettes.Ramp(settings);
+            var ramp = PetTheme.Ramp(settings, settings.ThemeId);
             for (var i = 0; i < scars; i++)
             {
                 var angle = time / 60 + i *

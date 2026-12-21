@@ -296,6 +296,11 @@ namespace CasuDeck.LaPet
             var warnings = new List<string>();
             var settings = PetSettingsResolver.Resolve(
                 host.GetIniSection("pet"), warnings);
+            // theme following: [ui] theme rides along so
+            // glyph_palette=theme re-palettes live on
+            // the config-change notification
+            settings.ThemeId =
+                host.GetIniValue("ui", "theme") ?? "hub";
             foreach (var w in warnings) host.Log(w);
             return settings;
         }
@@ -2282,7 +2287,7 @@ namespace CasuDeck.LaPet
                     _settings.GlyphEmission, dtMs,
                     _settings.GlyphEmissionThreshold);
                 _emissionAcc += rate * dtSec;
-                var ramp = PetPalettes.Ramp(_settings)
+                var ramp = PetTheme.Ramp(_settings, _settings.ThemeId)
                     .Replace(" ", "");
                 if (ramp.Length == 0) ramp = "*#@";
                 var panes = SamplePanes();
@@ -3041,7 +3046,7 @@ namespace CasuDeck.LaPet
                 SpawnImpactSparkle(_toy.X, _toy.Y);
                 DebugLog("cat knock: toy batted");
             }
-            var ramp = PetPalettes.Ramp(_settings)
+            var ramp = PetTheme.Ramp(_settings, _settings.ThemeId)
                 .Replace(" ", "");
             if (ramp.Length > 0)
                 // glyph churn: the ball is a bunch of

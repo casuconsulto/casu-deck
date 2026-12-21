@@ -70,7 +70,13 @@
 ; theme=hub           ; site catalogue theme id
 ;                       (palette hub.theme picks)
 ; palette=            ; sub-theme palette id
-; font_lock=0         ; font wins over theme pref
+; palettes=           ; per-theme palette memory
+;                       (theme=palette,...), picker-managed
+; font_lock=0         ; 1: [ui] font wins every theme;
+;                       0: body follows theme bundled face
+; motion=auto         ; theme-enter/ambient material;
+;                       auto=system animation setting
+;                       (reduced-motion), on, off
 ; accent=             ; hex override, empty=theme
 ; anchor=bottom-right ; corners + edge-centers, flush to the
 ;                       work-area edges; alt-drag snaps.
