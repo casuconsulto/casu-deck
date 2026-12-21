@@ -1728,3 +1728,24 @@ mode, whether weight/cooldown defaults are right.
 - guide states include builder (6), doc lists 5.
 - any scatter increments scars, not only 5-poke.
 - some theme motion labels have no draw branch.
+
+## dnd/tray churn (oz dec 21 2026)
+
+windows dnd rapid-toggled while music played, stayed on while
+the pet chased the toy (paused), turned off when the pet
+stopped; tray clock doubling, dnd/speaker icon bursts. no
+smtc/toast/focus-assist posting exists in the deck. root
+candidate: the particle window covered the whole virtual
+screen, topmost, for as long as any trail/sparkle lived
+(footfall puffs chasing, audio sparkles playing) -- a
+monitor-covering topmost window is what windows automatic
+dnd's fullscreen-app rule looks for. fix: particle window is
+the live-particle bounding box (core PetParticleBounds,
+quantized), hidden the frame empty, WS_EX_TOOLWINDOW.
+same-class churn guards: module-window topmost reassert only
+on bit-lost/foreground-change/60s heartbeat (was every pinned
+window every second; reasons + count log), appbar ABM_SETPOS
+only when the approved rect changed (breaks the
+SETPOS -> ABN_POSCHANGED -> reposition self-loop; suppressions
+counted), tray approvals text change-only. device check owed:
+dnd steady while playing/chasing, tray clock single.
