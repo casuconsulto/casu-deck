@@ -1534,7 +1534,7 @@ namespace CasuDeck.LaPet
         // geometry only, local only throughout
         // (PetPerchProbe privacy lines).
         private void ProbeSurfaces(
-            Action<PetPerchProbeResult> done)
+            Action<PetPerchProbeResult> finish)
         {
             var dpi = VisualTreeHelper.GetDpi(this);
             var probe = PetPerchProbe.ProbeWindows(
@@ -1549,7 +1549,7 @@ namespace CasuDeck.LaPet
                 _perchUiaAbandoned < 2;
             if (!wantUia)
             {
-                done(probe);
+                finish(probe);
                 return;
             }
             // uia on a background thread with a wait
@@ -1607,7 +1607,7 @@ namespace CasuDeck.LaPet
                                 TimeSpan.FromSeconds(
                                     30);
                     }
-                    done(probe);
+                    finish(probe);
                 });
             });
         }
