@@ -1005,6 +1005,33 @@ namespace CasuDeck.Contracts
         public bool RestoreState { get; set; } = true;
     }
 
+    // resolved la.themes config, as data
+    // (contract v13). the shell owns ini/env
+    // resolution ([ui] theme/palette/palettes/
+    // accent/font/font_emphasis/font_lock/
+    // motion + [hub] restore_state); the
+    // module reads this at activate + every
+    // apply and never opens the ini for
+    // knobs. catalogue definitions are core
+    // data (embedded generated json, drift-
+    // gated against the site catalogue), not
+    // config, so they do not cross here.
+    public sealed class ThemesConfigSnapshot
+    {
+        public string Theme { get; set; } = "hub";
+        public string Palette { get; set; } = "";
+        // per-theme palette memory, ini shape
+        // (theme=palette,...; site cookie shape)
+        public string Palettes { get; set; } = "";
+        public string Accent { get; set; } = "";
+        public string Motion { get; set; } = "auto";
+        public bool FontLock { get; set; }
+        public string UiFont { get; set; } = "";
+        public string UiFontEmphasis { get; set; } =
+            "";
+        public bool RestoreState { get; set; } = true;
+    }
+
     // dialogue field controls (contract v5):
     // shell-owned renderer shared with agent
     // views (one yes/no/other renderer, never a
@@ -2073,6 +2100,83 @@ namespace CasuDeck.Contracts
         // chrome; the search window asks
         // after a queue-build, never owns.
         void ShowSearchQueue() { }
+
+        // la.themes seam (contract v13).
+        // default members keep older hosts/
+        // modules compatible; a v13 module
+        // never runs on them (manifest
+        // gate), so defaults are inert only.
+        // generation-scoped like the rest:
+        // drained generations are refused by
+        // the shell implementation, so a
+        // dead generation can never re-skin
+        // the deck behind the new one. the
+        // brush dictionary itself never
+        // crosses: the module computes token
+        // -> brush-key hex values through
+        // core and the shell mutates the
+        // shared brush instances every open
+        // window already references (static
+        // + dynamic resource alike re-skin
+        // live). the texture brush is
+        // module-built material (framework
+        // DrawingBrush, no module types) and
+        // crosses as object for the shell to
+        // slot into the dictionary; overlays
+        // referencing it by key survive a
+        // generation swap, and a module-down
+        // deck keeps the last applied theme
+        // rendering on the compiled defaults.
+        ThemesConfigSnapshot GetThemesConfig() =>
+            new ThemesConfigSnapshot();
+
+        // mutate shared brushes: map is
+        // brush key -> hex (core BrushMap
+        // output); accentHex non-null wins
+        // the Accent key (ini override,
+        // module-normalized); halftoneTintHex
+        // re-tints the halftone tile ground.
+        void ApplyThemeBrushes(
+            IReadOnlyDictionary<string, string>
+                brushes,
+            string? accentHex,
+            string halftoneTintHex) { }
+
+        // slot the module-built texture tile
+        // brush into the shared dictionary
+        // (ThemeTextureBrush key).
+        void SetThemeTextureBrush(object brush) { }
+
+        // every open deck window, as objects
+        // (wpf Window): texture overlay
+        // attach + theme-enter targets. the
+        // module owns the material, the
+        // shell owns which windows exist.
+        IReadOnlyList<object> GetOpenWindows() =>
+            Array.Empty<object>();
+
+        // bundled-font resource application:
+        // chains are the module's decision
+        // (theme preferred face vs font_lock
+        // vs manual pick), the pack-uri font
+        // families are shell resources.
+        void ApplyThemeFonts(string bodyChain,
+            string emphasisChain) { }
+
+        // options manual font pick (local
+        // until the next theme change, cookie
+        // contract parity): shell-held state
+        // the module reads for its font-chain
+        // decision and clears on a theme pick.
+        string? ManualFontChain => null;
+        void ClearManualFontChain() { }
+
+        // an apply landed: shell re-palettes
+        // the pet off the ini change and
+        // refreshes options/diagnostics
+        // current-theme readouts.
+        void NotifyThemeApplied(string themeId,
+            string paletteId) { }
 
         void ShowInfo(string message);
         void ShowError(string message);

@@ -57,7 +57,8 @@ namespace Laplaya.Core.Tests
             CommandRegistry.DefaultWithModules(
                 PaletteCommands.All.Concat(
                     Laplaya.Core.Player
-                        .SearchCommands.All));
+                        .SearchCommands.All).Concat(
+                    ThemesCommands.All));
 
 
         [Fact]
@@ -189,7 +190,7 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void PaletteSearchThemeTopsIncidentalLetters()
         {
-            var registry = CommandRegistry.Default();
+            var registry = LiveRegistry();
             var top = registry.Search("theme")
                 .Take(3).Select(e => e.Command.Id).ToList();
             // theme commands exist now (dec 20 build):
@@ -374,11 +375,22 @@ namespace Laplaya.Core.Tests
             Assert.Contains(binds, b =>
                 b.Slug == "sem-palette" &&
                 b.Display == "ctrl+alt+win+c");
-            // theme commands stay hub registry data
-            // the palette surface searches
+            // theme commands are la.themes declared
+            // data (dec 20 2026 extraction): hub.*
+            // ids survive module-down, palette
+            // group owner is themes
+            Assert.Contains(
+                CommandRegistry
+                    .DeclaredModuleCommands,
+                c => c.Id == "hub.theme" &&
+                     c.Action == "theme-picker" &&
+                     c.Module == "themes");
+            Assert.DoesNotContain(
+                CommandRegistry.Default().Commands,
+                c => c.Id == "hub.theme");
             Assert.Contains(LiveRegistry().Commands,
                 c => c.Id == "hub.theme" &&
-                     c.Module == "hub");
+                     c.Module == "themes");
         }
 
         [Fact]

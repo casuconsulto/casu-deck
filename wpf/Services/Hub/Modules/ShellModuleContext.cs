@@ -107,6 +107,19 @@ namespace LaplayaWpf.Services
             _showScreenshotStatus;
         private readonly Func<byte[], string, string,
             Task<string?>>? _routeScreenshotShare;
+        // la.themes lending (contract v13): the
+        // options manual font pick is shell-held
+        // state; an apply notifies pet/options
+        // through the shell. brush dictionary
+        // mutation + bundled fonts are lent
+        // directly below (ThemeBrushes /
+        // FontResources), no delegate needed.
+        private readonly Func<string?>?
+            _themesManualFontChain;
+        private readonly Action?
+            _themesClearManualFont;
+        private readonly Action<string, string>?
+            _themesApplied;
         private bool _drained;
 
         public string ModuleId { get; }
@@ -181,7 +194,12 @@ namespace LaplayaWpf.Services
                 showScreenshotStatus = null,
             Func<byte[], string, string,
                 Task<string?>>?
-                routeScreenshotShare = null)
+                routeScreenshotShare = null,
+            Func<string?>?
+                themesManualFontChain = null,
+            Action? themesClearManualFont = null,
+            Action<string, string>?
+                themesApplied = null)
         {
             _services = services;
             _windows = windows;
@@ -235,6 +253,11 @@ namespace LaplayaWpf.Services
                 showScreenshotStatus;
             _routeScreenshotShare =
                 routeScreenshotShare;
+            _themesManualFontChain =
+                themesManualFontChain;
+            _themesClearManualFont =
+                themesClearManualFont;
+            _themesApplied = themesApplied;
         }
 
         private bool Refuse(string what)
@@ -2606,6 +2629,97 @@ namespace LaplayaWpf.Services
         {
             if (!Refuse("search queue slideout"))
                 _showQueue?.Invoke();
+        }
+
+        // la.themes seam (contract v13): shell
+        // lends the resource dictionary
+        // mutation, texture brush slot, open-
+        // window enumeration, bundled-font
+        // application, manual font pick state,
+        // and the pet/options apply
+        // notification; the module owns
+        // catalogue/picker/commands/material/
+        // font-chain decisions. drained
+        // generations are refused by name, so
+        // a dead generation cannot re-skin
+        // the deck behind the new one; a
+        // module-down deck keeps the last
+        // applied brushes rendering.
+        public ThemesConfigSnapshot
+            GetThemesConfig()
+        {
+            var cfg = _services.Config;
+            return new ThemesConfigSnapshot
+            {
+                Theme = cfg.Theme,
+                Palette = cfg.ThemePalette,
+                Palettes = cfg.ThemePalettes,
+                Accent = cfg.Accent,
+                Motion = cfg.Motion,
+                FontLock = cfg.FontLock,
+                UiFont = cfg.UiFont,
+                UiFontEmphasis =
+                    cfg.UiFontEmphasis,
+                RestoreState = cfg.RestoreState,
+            };
+        }
+
+        public void ApplyThemeBrushes(
+            IReadOnlyDictionary<string, string>
+                brushes,
+            string? accentHex,
+            string halftoneTintHex)
+        {
+            if (!Refuse("theme brushes"))
+                ThemeBrushes.Apply(brushes,
+                    accentHex, halftoneTintHex);
+        }
+
+        public void SetThemeTextureBrush(
+            object brush)
+        {
+            if (!Refuse("theme texture brush"))
+                ThemeBrushes.SetTextureBrush(brush);
+        }
+
+        public IReadOnlyList<object>
+            GetOpenWindows()
+        {
+            if (_drained)
+                return Array.Empty<object>();
+            var windows = new List<object>();
+            foreach (Window window in
+                     Application.Current.Windows)
+                windows.Add(window);
+            return windows;
+        }
+
+        public void ApplyThemeFonts(
+            string bodyChain,
+            string emphasisChain)
+        {
+            if (!Refuse("theme fonts"))
+                FontResources.Apply(bodyChain,
+                    emphasisChain);
+        }
+
+        public string? ManualFontChain =>
+            _drained
+                ? null
+                : _themesManualFontChain?.Invoke();
+
+        public void ClearManualFontChain()
+        {
+            if (!Refuse("theme manual font clear"))
+                _themesClearManualFont?.Invoke();
+        }
+
+        public void NotifyThemeApplied(
+            string themeId, string paletteId)
+        {
+            if (!Refuse("theme applied notify"))
+                _themesApplied?.Invoke(themeId,
+                    paletteId);
         }
 
         public void ShowInfo(string message)

@@ -198,7 +198,25 @@ namespace LaplayaWpf
                             showScreenshotStatus:
                                 ShowScreenshotStatusToast,
                             routeScreenshotShare:
-                                RouteScreenshotShareAsync),
+                                RouteScreenshotShareAsync,
+                            themesManualFontChain:
+                                () => _manualBodyChain,
+                            themesClearManualFont:
+                                () => _manualBodyChain =
+                                    null,
+                            themesApplied:
+                                (themeId, paletteId) =>
+                                {
+                                    // pet re-palettes
+                                    // live off the ini
+                                    // change; options
+                                    // current-theme
+                                    // readout re-reads
+                                    // on open
+                                    RefreshPetFromConfig();
+                                    WriteShellState(
+                                        force: true);
+                                }),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot
@@ -243,7 +261,7 @@ namespace LaplayaWpf
             {
                 _services.Log.Write(
                     "modules disabled by [hub] " +
-                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library + la.cast + la.screenshots + la.search absent (hotkeys/irc/approvals/palette/prompt/options/library/cast/screenshots/search unavailable; screenshot watcher paused, shots accumulate in the folder)");
+                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library + la.cast + la.screenshots + la.search + la.themes absent (hotkeys/irc/approvals/palette/prompt/options/library/cast/screenshots/search/themes unavailable, current theme keeps rendering; screenshot watcher paused, shots accumulate in the folder)");
                 return;
             }
             _services.Log.Write(

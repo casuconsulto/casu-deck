@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 
 namespace Laplaya.Core.Hub
 {
@@ -20,44 +19,19 @@ namespace Laplaya.Core.Hub
                 Keywords = keywords,
             };
 
-        private static IReadOnlyList<CommandDef>? _all;
-        public static IReadOnlyList<CommandDef> All =>
-            _all ??= Build();
-
-        private static IReadOnlyList<CommandDef> Build() =>
-            Static.Concat(ThemeCommands()).ToList();
-
-        // theme.set.<id> per catalogue theme so palette
-        // search "theme" / "paper" / "vhs" lands (oz
-        // dec 20 2026). generated from the catalogue,
-        // never hand-listed.
-        private static IEnumerable<CommandDef>
-            ThemeCommands()
-        {
-            yield return C("theme", "theme picker",
-                "all 24 site themes, live apply, " +
-                "swatches + palettes", "theme-picker",
-                "theme appearance reskin colors");
-            foreach (var t in ThemeCatalogue.All)
-                yield return C("theme.set." + t.Id,
-                    "theme: " + t.Name.ToLowerInvariant(),
-                    t.Description + " (" + t.Scheme +
-                    (t.Palettes.Count > 0
-                        ? ", " + t.Palettes.Count +
-                          " palettes" : "") + ")",
-                    "theme-set:" + t.Id,
-                    "theme appearance " + t.Id + " " +
-                    t.Origin);
-        }
+        public static IReadOnlyList<CommandDef> All
+            { get; } = Static;
 
         private static IReadOnlyList<CommandDef> Static
             { get; } = new[]
         {
             // hub.palette is declared in
             // PaletteCommands (la.palette module,
-            // dec 20 2026 extraction); theme commands
-            // above stay hub-owned registry data the
-            // palette surface searches.
+            // dec 20 2026 extraction). hub.theme /
+            // hub.theme.set.<id> are declared in
+            // ThemesCommands (la.themes module,
+            // dec 20 2026 extraction); ids keep
+            // hub.* spelling.
             // hub.prompt is declared in PromptCommands
             // (la.prompt module, dec 20 2026
             // extraction); the interface manifest still
