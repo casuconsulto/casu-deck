@@ -69,7 +69,11 @@
 ;                       relevance order.
 ;                       env LAPLAYA_PALETTE_GROUP_BY_OWNER
 ; theme=hub           ; site catalogue theme id
-;                       (palette hub.theme picks)
+;                       (palette hub.theme picks;
+;                       la.themes hot-swap module,
+;                       dec 20 2026 -- module down
+;                       = named failure, current
+;                       theme keeps rendering)
 ; palette=            ; sub-theme palette id
 ; palettes=           ; per-theme palette memory
 ;                       (theme=palette,...), picker-managed

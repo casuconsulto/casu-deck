@@ -34,7 +34,6 @@ namespace LaplayaWpf
         private readonly Dictionary<string, VisualizerWindow> _vizWindows =
             new Dictionary<string, VisualizerWindow>();
         private CheatSheetWindow? _cheat;
-        private ThemePickerWindow? _themes;
         private ManifestService? _manifests;
         // composed whole per read (shell + manifest +
         // loaded modules); see MainWindow.Modules.cs
@@ -157,18 +156,13 @@ namespace LaplayaWpf
             _appbar = cfg.Appbar;
             if (_appbar) _anchor = AnchorMath.AppbarAnchor(_anchor);
             _appBar = new AppBarService(_services.Log);
-            try
-            {
-                Services.ThemeService.Apply(cfg.Theme,
-                    cfg.ThemePalette, cfg.Accent,
-                    cfg.Motion);
-                Services.ThemeService
-                    .AttachTextureToOpenWindows();
-            }
-            catch (Exception ex)
-            { _services.Log.Error("theme " + cfg.Theme, ex); }
-            try { ApplyThemeFonts(); }
-            catch (Exception ex) { _services.Log.Error("fonts", ex); }
+            // theme apply is la.themes Activate
+            // (dec 20 2026 extraction): until the
+            // module loads, Theme.xaml compiled
+            // defaults render -- never unstyled.
+            // module absent = named failure, the
+            // defaults (or last applied theme)
+            // keep rendering.
             RefreshFromConfig();
             // [state] volume initial (daemon snapshot wins
             // once it lands)
@@ -320,7 +314,9 @@ namespace LaplayaWpf
                 case "prompt": TogglePrompt(); break;
                 case "options": ShowOptions(); break;
                 case "fonts": ShowOptions(focusFonts: true); break;
-                case "theme-picker": ShowThemePicker(); break;
+                case "theme-picker":
+                    ExecuteThemesAction(intent);
+                    break;
                 case "debug": ShowOptions(focusDebug: true); break;
                 case "logs": ShowLogs(); break;
                 case "audit": ToggleAudit(); break;
@@ -655,16 +651,20 @@ namespace LaplayaWpf
 
         private async Task DispatchActionAsync(string action)
         {
-            // pet preview act dispatch (palette sub-mode):
-            // parameterized action, routes to module
+            // la.themes parameterized action
+            // (palette hub.theme.set.<id>): routes
+            // to the module generation, absent =
+            // named failure, current theme keeps
+            // rendering
             if (action.StartsWith("theme-set:",
                     StringComparison.Ordinal))
             {
-                await ApplyThemeAsync(
-                    action.Substring("theme-set:".Length),
-                    null);
+                ExecuteThemesAction(action);
                 return;
             }
+            // pet preview act dispatch (palette
+            // sub-mode): parameterized action,
+            // routes to module
             if (PetPreview.TryParseAction(action,
                     out _, out _))
             {
@@ -722,7 +722,9 @@ namespace LaplayaWpf
                 case "prompt": TogglePrompt(); break;
                 case "options": ShowOptions(); break;
                 case "fonts": ShowOptions(focusFonts: true); break;
-                case "theme-picker": ShowThemePicker(); break;
+                case "theme-picker":
+                    ExecuteThemesAction(action);
+                    break;
                 case "debug": ShowOptions(focusDebug: true); break;
                 case "logs": ShowLogs(); break;
                 // la.approvals module actions (dec 20
@@ -1431,7 +1433,9 @@ namespace LaplayaWpf
         public void RefreshFromConfig()
         {
             var cfg = _services.Config;
-            ApplyThemeFonts();
+            // theme fonts re-apply through
+            // la.themes OnConfigChanged (notified
+            // by RefreshPetFromConfig below)
             Windows.WindowPin.SetPinned(this,
                 cfg.AlwaysOnTop, persist: true);
             RebuildBarButtons();
@@ -1446,22 +1450,6 @@ namespace LaplayaWpf
             _manualBodyChain = bodyChain;
             Services.FontResources.Apply(bodyChain,
                 emphasisChain);
-        }
-
-        // body font: manual local pick, else font_lock
-        // chain, else theme preferred bundled face.
-        public void ApplyThemeFonts()
-        {
-            var cfg = _services.Config;
-            var theme = Laplaya.Core.Hub.ThemeCatalogue
-                .Find(Services.ThemeService.CurrentId)
-                ?? Laplaya.Core.Hub.ThemeCatalogue.Default;
-            var body = _manualBodyChain ??
-                Laplaya.Core.Hub.ThemeMaterial
-                    .BodyFontChain(theme, cfg.FontLock,
-                        cfg.UiFont);
-            Services.FontResources.Apply(body,
-                cfg.UiFontEmphasis);
         }
 
         public void ApplyAccent(string accentHex)
@@ -1479,7 +1467,7 @@ namespace LaplayaWpf
             }
             if (converted is Color color)
             {
-                Services.ThemeService.SetBrush(
+                Services.ThemeBrushes.SetBrush(
                     Application.Current.Resources,
                     "Accent", accentHex.Trim());
             }
@@ -1489,73 +1477,6 @@ namespace LaplayaWpf
                     "accent must be a hex color like #7cfc9a, got \"" +
                     accentHex + "\"");
             }
-        }
-
-        // paletteId null = restore the theme's
-        // remembered palette (cookie shape); "" =
-        // explicit none, recorded as cleared.
-        public async Task ApplyThemeAsync(string themeId,
-            string? paletteId)
-        {
-            var pref = new Laplaya.Core.Hub
-                .ThemePreference
-            {
-                Palettes = Laplaya.Core.Hub
-                    .ThemePreference.DecodePalettes(
-                        _services.Config.ThemePalettes),
-            };
-            var effectivePalette = paletteId ??
-                pref.PaletteFor(
-                    themeId.Trim().ToLowerInvariant());
-            var theme = Services.ThemeService.Apply(
-                themeId, effectivePalette,
-                _services.Config.Accent,
-                _services.Config.Motion);
-            pref.RecordPick(theme.Id,
-                Services.ThemeService.CurrentPalette,
-                DateTimeOffset.UtcNow);
-            _manualBodyChain = null;
-            ApplyThemeFonts();
-            Services.ThemeService
-                .AttachTextureToOpenWindows();
-            foreach (System.Windows.Window window in
-                     System.Windows.Application.Current
-                         .Windows)
-                Services.ThemeService.PlayEnter(window,
-                    theme);
-            await _services.Ini.SetManyAsync(
-                new (string, string, string?)[]
-                {
-                    ("ui", "theme", theme.Id),
-                    ("ui", "palette",
-                        Services.ThemeService
-                            .CurrentPalette),
-                    ("ui", "palettes",
-                        Laplaya.Core.Hub.ThemePreference
-                            .EncodePalettes(pref.Palettes)),
-                });
-            // pet re-palettes live off the ini change
-            RefreshPetFromConfig();
-            ShowInfo("theme: " +
-                theme.Name.ToLowerInvariant() +
-                (Services.ThemeService.CurrentPalette != ""
-                    ? " / " + Services.ThemeService
-                        .CurrentPalette : ""));
-        }
-
-        public void ShowThemePicker()
-        {
-            if (_themes != null)
-            {
-                _themes.Activate();
-                return;
-            }
-            _themes = new ThemePickerWindow(
-                ApplyThemeAsync);
-            Windows.WindowPin.Attach(_themes,
-                _services.Ini, "themes");
-            _themes.Closed += (_, _) => _themes = null;
-            _themes.Show();
         }
 
         // ---- windows / host ----

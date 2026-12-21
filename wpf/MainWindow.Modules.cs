@@ -216,7 +216,9 @@ namespace LaplayaWpf
                                     RefreshPetFromConfig();
                                     WriteShellState(
                                         force: true);
-                                }),
+                                },
+                            themesRoute:
+                                RouteThemesToModuleAsync),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot
@@ -514,6 +516,58 @@ namespace LaplayaWpf
                     s => s.Describe()));
             ShowError(action + ": la.search module " +
                 "not loaded (" + detail + ")");
+        }
+
+        // la.themes actions (declared hub.theme /
+        // hub.theme.set.<id> + internal ini-edit
+        // apply): toast-named failure when the
+        // generation is down, palette/options
+        // rows survive module-down via declared
+        // commands, and the current theme keeps
+        // rendering on the shell brushes.
+        public void ExecuteThemesAction(
+            string action)
+        {
+            if (_moduleHost == null)
+            {
+                ShowError("modules not " +
+                    "initialized; " + action +
+                    " unavailable (current theme " +
+                    "keeps rendering)");
+                return;
+            }
+            if (_moduleHost.TryExecuteModule(
+                    "la.themes", action, out _,
+                    out var error))
+            {
+                if (error != "") ShowError(error);
+                return;
+            }
+            var states = _moduleHost.States();
+            var detail = states.Count == 0
+                ? "no modules loaded"
+                : string.Join("; ", states.Select(
+                    s => s.Describe()));
+            ShowError(action + ": la.themes module " +
+                "not loaded (" + detail +
+                "); current theme keeps rendering");
+        }
+
+        // options seam route: error text, or
+        // null when no la.themes generation is
+        // loaded (caller names it; ini untouched,
+        // current theme keeps rendering).
+        public Task<string?> RouteThemesToModuleAsync(
+            string action)
+        {
+            if (_moduleHost == null)
+                return Task.FromResult<string?>(null);
+            if (_moduleHost.TryExecuteModule(
+                    "la.themes", action, out _,
+                    out var error))
+                return Task.FromResult<string?>(
+                    error);
+            return Task.FromResult<string?>(null);
         }
 
         // options debug section refresh after a

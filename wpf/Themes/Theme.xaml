@@ -37,7 +37,7 @@
     <Style x:Key="StockScrollViewer" TargetType="ScrollViewer" />
 
     <!-- theme texture tile: replaced live by
-         ThemeService from the theme definition
+         la.themes from the theme definition
          (scanlines/grid/halftone/ruled/paper/
          tracking); transparent until first apply -->
     <SolidColorBrush x:Key="ThemeTextureBrush"

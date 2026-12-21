@@ -22,9 +22,10 @@ namespace LaplayaWpf.Services
         Task ApplyAnchorAsync(string anchor);
         Task ApplyAppbarAsync(bool on);
         void ApplyAccent(string accentHex);
-        Task ApplyThemeAsync(string themeId,
-            string? paletteId);
-        void ShowThemePicker();
+        // theme apply/picker reroute through the
+        // la.themes generation in
+        // ShellModuleContext (dec 20 2026
+        // extraction); not shell actions anymore
         void ApplyFonts(string bodyChain,
             string emphasisChain);
         void RefreshFromConfig();

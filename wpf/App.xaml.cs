@@ -259,9 +259,13 @@ namespace LaplayaWpf
                                     }
                                     if (themeChanged)
                                     {
-                                        _main?.ApplyThemeAsync(
-                                            cfg.Theme,
-                                            cfg.ThemePalette);
+                                        // la.themes owns
+                                        // apply; absent =
+                                        // named failure,
+                                        // current theme
+                                        // keeps rendering
+                                        _main?.ExecuteThemesAction(
+                                            "themes-apply-ini");
                                         lastTheme = cfg.Theme;
                                         lastPalette =
                                             cfg.ThemePalette;

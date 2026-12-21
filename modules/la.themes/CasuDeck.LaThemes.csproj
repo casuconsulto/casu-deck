@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- la.themes: windowed + cross-cutting hot-swap
+       module (oz dec 19 15:43 boundary rule, dec 20
+       23:55 cst process themes, sequence after
+       la.search): picker + catalogue interpretation
+       + material/font application extracted from the
+       shell; brush dictionary mutation, bundled
+       fonts, ini, pet/options notification stay
+       shell-side behind the contracts v13 seam.
+       contracts + core ONLY. the surface is
+       code-built, no xaml at all: the loose xaml
+       rule (never compiled baml, which roots module
+       types in the default context and pins the
+       generation) holds by construction. own
+       channel/version, snapshot-free publishes
+       (docs/module-feed.md). version per-artifact,
+       ci stamps like la.pet. -->
+  <PropertyGroup>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <AssemblyName>CasuDeck.LaThemes</AssemblyName>
+    <RootNamespace>CasuDeck.LaThemes</RootNamespace>
+    <Version>0.1.0</Version>
+    <ModuleVersion>0.1.0</ModuleVersion>
+    <ModuleBuild>0</ModuleBuild>
+    <ModuleHistoryUrl></ModuleHistoryUrl>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\wpf\CasuDeck.Contracts\CasuDeck.Contracts.csproj" Private="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion" />
+    <ProjectReference Include="..\..\wpf\Laplaya.Core\Laplaya.Core.csproj" Private="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion" />
+  </ItemGroup>
+  <Target Name="GenerateModuleManifest" AfterTargets="Publish">
+    <GetFileHash Files="$(PublishDir)CasuDeck.LaThemes.dll" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaThemesDllSha256" />
+    </GetFileHash>
+    <WriteLinesToFile
+        File="$(PublishDir)module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.themes&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:13,&quot;assembly&quot;:&quot;CasuDeck.LaThemes.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaThemes.ThemesModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaThemesDllSha256)').ToLowerInvariant())&quot;}"
+        Overwrite="true" />
+  </Target>
+</Project>

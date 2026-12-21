@@ -919,10 +919,71 @@ machine.
   window paths in the build count),
   snapshot-free module publishes after the
   extraction snapshot.
-- **inventory, in sequence after search**:
+- **la.themes extracted** (oz dec 20 2026
+  23:55 cst process themes, sequence after
+  search): `modules/la.themes`, windowed +
+  cross-cutting (every window consumes the
+  brushes), contract v13 (shell lends the
+  Application brush dictionary mutation +
+  texture slot -- Theme.xaml compiled defaults
+  are the ground a module-down deck renders
+  on -- open-window enumeration for texture
+  attach + theme-enter, bundled-font
+  application, the options manual font pick,
+  ini, and the pet/options apply notification;
+  v13 module on a v12 shell refused by name
+  at the manifest gate, last-good/bundled
+  holds themes until the shell updates;
+  MinSupported stays 1). module owns
+  catalogue interpretation (core
+  ThemeCatalogue/ThemeMaterial, generated
+  definitions + sync-themes drift gate
+  unchanged), picker (24 themes, swatches,
+  checkmark+bold never colour alone, palette
+  row remembered per theme, partial label
+  only for living effects), material
+  (texture tile + ambient drift +
+  theme-enter, motion/reduced-motion gated),
+  palette memory, and font-chain decisions
+  (manual pick > font_lock > theme bundled
+  face). activate applies the configured (or
+  snapshot-carried) theme silently; a pick
+  (picker/palette hub.theme.set.<id>/options
+  combo/ini edit) persists [ui]
+  theme/palette/palettes + toasts + plays
+  enter, compiled-in parity; options save
+  re-applies fonts only (OnConfigChanged),
+  accent apply stays shell brush lending.
+  site preference sync remains the named
+  not-yet (cookie shape in core, no transport
+  exists to lend). settings rows declared:
+  [ui] theme/palette/palettes/font_lock/
+  motion/accent. surface code-built, no xaml
+  at all (loose-xaml rule by construction, no
+  baml); texture overlay + brush are
+  framework types referencing the dictionary
+  by key, so they survive generation swaps.
+  snapshot handoff: picker open/pinned/
+  geometry + current theme/palette (snapshot
+  theme wins over ini on swap). no restart
+  restore: picker is transient (la.palette
+  precedent), theme persists in ini and
+  activate re-applies it. bundled artifact +
+  last-good fallback, no compiled duplicate
+  picker/service in the shell; module absent
+  = named dispatch failure on hub.theme/
+  theme-set/options combo+picker/ini edit,
+  current theme keeps rendering, never an
+  unstyled deck. themes owner themes, hub.*
+  ids preserved. own channel/version (0.1
+  epoch, legacy picker/service/core catalogue
+  paths in the build count), snapshot-free
+  module publishes after the extraction
+  snapshot.
+- **inventory, in sequence after themes**:
   pet + keybinds + irc + approvals + palette +
   prompt + options + library + cast +
-  screenshots + search (done), themes, toasts. each surface extracts behind the same host
+  screenshots + search + themes (done), toasts. each surface extracts behind the same host
   contract: own artifact, own per-artifact version +
   build counter + history (docs/module-feed.md), own
   generation/last-good/rollback, commands + settings

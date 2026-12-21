@@ -7,7 +7,7 @@ namespace Laplaya.Core.Hub
     // theme material (not-yets slice dec 20 2026):
     // texture/overlay kinds + animation slots rendered
     // from the generated definitions, never hand-copied.
-    // pure spec logic here; ThemeService turns a tile
+    // pure spec logic here; la.themes turns a tile
     // spec into a DrawingBrush and runs the storyboards.
     // a theme is partial only where material genuinely
     // is not rendered (living effects); declared-none

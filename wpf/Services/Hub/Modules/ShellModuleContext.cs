@@ -120,6 +120,15 @@ namespace LaplayaWpf.Services
             _themesClearManualFont;
         private readonly Action<string, string>?
             _themesApplied;
+        // options theme combo/picker routing into
+        // the la.themes generation (contract v8
+        // seam, rerouted at v13 extraction):
+        // action -> error text, or null when no
+        // themes generation is loaded and the
+        // caller names the failure (current theme
+        // keeps rendering either way).
+        private readonly Func<string,
+            Task<string?>>? _themesRoute;
         private bool _drained;
 
         public string ModuleId { get; }
@@ -199,7 +208,9 @@ namespace LaplayaWpf.Services
                 themesManualFontChain = null,
             Action? themesClearManualFont = null,
             Action<string, string>?
-                themesApplied = null)
+                themesApplied = null,
+            Func<string, Task<string?>>?
+                themesRoute = null)
         {
             _services = services;
             _windows = windows;
@@ -258,6 +269,7 @@ namespace LaplayaWpf.Services
             _themesClearManualFont =
                 themesClearManualFont;
             _themesApplied = themesApplied;
+            _themesRoute = themesRoute;
         }
 
         private bool Refuse(string what)
@@ -1270,7 +1282,13 @@ namespace LaplayaWpf.Services
                 Accent = cfg.Accent,
                 ThemeIds = ThemeCatalogue.All
                     .Select(t => t.Id).ToArray(),
-                CurrentThemeId = ThemeService.CurrentId,
+                // ini truth normalized through the
+                // catalogue (unknown id renders hub
+                // default in la.themes, and options
+                // shows that, compiled-in parity)
+                CurrentThemeId = (ThemeCatalogue
+                    .Find(cfg.Theme)
+                    ?? ThemeCatalogue.Default).Id,
                 AlwaysOnTop = cfg.AlwaysOnTop,
                 Fade = cfg.Fade,
                 CrossfadeOn = cfg.CrossfadeOn,
@@ -1591,9 +1609,28 @@ namespace LaplayaWpf.Services
                     Error = "theme unavailable " +
                         "(generation drained)",
                 };
-            await _optionsActions!
-                .ApplyThemeAsync(themeId, null)
-                .ConfigureAwait(false);
+            // rerouted through the la.themes
+            // generation (dec 20 2026 extraction);
+            // module down = named error, current
+            // theme keeps rendering, ini untouched
+            var error = _themesRoute == null
+                ? null
+                : await _themesRoute(
+                    "theme-set:" + themeId)
+                    .ConfigureAwait(false);
+            if (error == null)
+                return new OptionsResult
+                {
+                    Error = "theme unavailable " +
+                        "(la.themes module not " +
+                        "loaded; current theme " +
+                        "keeps rendering)",
+                };
+            if (error != "")
+                return new OptionsResult
+                {
+                    Error = error,
+                };
             return new OptionsResult
             {
                 Status = "theme " + themeId +
@@ -1603,8 +1640,32 @@ namespace LaplayaWpf.Services
 
         public void ShowOptionsThemePicker()
         {
-            if (!OptionsRefuse("options theme picker"))
-                _optionsActions!.ShowThemePicker();
+            if (OptionsRefuse("options theme picker"))
+                return;
+            // rerouted through la.themes; down =
+            // named error toast, never silent
+            var route = _themesRoute;
+            if (route == null)
+            {
+                _showError("theme picker " +
+                    "unavailable (la.themes module " +
+                    "not loaded; current theme " +
+                    "keeps rendering)");
+                return;
+            }
+            _ = route("theme-picker")
+                .ContinueWith(t =>
+                {
+                    if (t.Result == null)
+                        _showError("theme picker " +
+                            "unavailable (la.themes " +
+                            "module not loaded; " +
+                            "current theme keeps " +
+                            "rendering)");
+                    else if (t.Result != "")
+                        _showError(t.Result);
+                },
+                TaskScheduler.Default);
         }
 
         public async Task<OptionsResult>

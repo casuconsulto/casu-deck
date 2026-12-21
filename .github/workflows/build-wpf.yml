@@ -278,7 +278,8 @@ jobs:
           $castVer = $cv.components.'module:la.cast'
           $screenshotsVer = $cv.components.'module:la.screenshots'
           $searchVer = $cv.components.'module:la.search'
-          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keybinds $($kbVer.stamp); la.irc $($ircVer.stamp); la.approvals $($apprVer.stamp); la.palette $($palVer.stamp); la.prompt $($promptVer.stamp); la.options $($optionsVer.stamp); la.library $($libraryVer.stamp); la.cast $($castVer.stamp); la.screenshots $($screenshotsVer.stamp); la.search $($searchVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
+          $themesVer = $cv.components.'module:la.themes'
+          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keybinds $($kbVer.stamp); la.irc $($ircVer.stamp); la.approvals $($apprVer.stamp); la.palette $($palVer.stamp); la.prompt $($promptVer.stamp); la.options $($optionsVer.stamp); la.library $($libraryVer.stamp); la.cast $($castVer.stamp); la.screenshots $($screenshotsVer.stamp); la.search $($searchVer.stamp); la.themes $($themesVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
           $proj = Get-ChildItem wpf -Filter *.csproj | Select-Object -First 1
           dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
@@ -306,6 +307,8 @@ jobs:
             -p:LaScreenshotsBuild=$($screenshotsVer.build) -p:LaScreenshotsHistoryUrl=$($screenshotsVer.history_url) `
             -p:LaSearchSemver=$($searchVer.semver) -p:LaSearchVersion=$($searchVer.stamp) `
             -p:LaSearchBuild=$($searchVer.build) -p:LaSearchHistoryUrl=$($searchVer.history_url) `
+            -p:LaThemesSemver=$($themesVer.semver) -p:LaThemesVersion=$($themesVer.stamp) `
+            -p:LaThemesBuild=$($themesVer.build) -p:LaThemesHistoryUrl=$($themesVer.history_url) `
             -o dist-wpf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe casu-deck.exe }
@@ -604,9 +607,23 @@ jobs:
           if ($searchManifest.entry_type -ne 'CasuDeck.LaSearch.SearchModule') { throw "la.search manifest entry_type wrong: $($searchManifest.entry_type)" }
           if ($searchManifest.contract_version -ne 12) { throw "la.search contract_version wrong: $($searchManifest.contract_version)" }
           $searchVer = $cv.components.'module:la.search'
+          $themesVer = $cv.components.'module:la.themes'
           if ($searchManifest.version -ne $searchVer.stamp) { throw "la.search manifest version $($searchManifest.version) != computed $($searchVer.stamp)" }
           if ($searchManifest.build -ne $searchVer.build) { throw "la.search manifest build $($searchManifest.build) != computed $($searchVer.build)" }
           Write-Host "packaging ok: modules/la.search v$($searchManifest.version) sha256 verified"
+          foreach ($f in 'modules/la.themes/CasuDeck.LaThemes.dll','modules/la.themes/module.json') {
+            if (-not (Test-Path "dist-wpf/$f")) { throw "missing bundled $f" }
+          }
+          $themesManifest = Get-Content dist-wpf/modules/la.themes/module.json -Raw | ConvertFrom-Json
+          $themesHash = (Get-FileHash dist-wpf/modules/la.themes/CasuDeck.LaThemes.dll -Algorithm SHA256).Hash.ToLower()
+          if ($themesManifest.sha256 -ne $themesHash) { throw "la.themes manifest sha256 $($themesManifest.sha256) != dll $themesHash" }
+          if ($themesManifest.id -ne 'la.themes') { throw "la.themes manifest id wrong: $($themesManifest.id)" }
+          if ($themesManifest.entry_type -ne 'CasuDeck.LaThemes.ThemesModule') { throw "la.themes manifest entry_type wrong: $($themesManifest.entry_type)" }
+          if ($themesManifest.contract_version -ne 13) { throw "la.themes contract_version wrong: $($themesManifest.contract_version)" }
+          $themesVer = $cv.components.'module:la.themes'
+          if ($themesManifest.version -ne $themesVer.stamp) { throw "la.themes manifest version $($themesManifest.version) != computed $($themesVer.stamp)" }
+          if ($themesManifest.build -ne $themesVer.build) { throw "la.themes manifest build $($themesManifest.build) != computed $($themesVer.build)" }
+          Write-Host "packaging ok: modules/la.themes v$($themesManifest.version) sha256 verified"
           $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
           if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
           Write-Host "packaging ok: casu-deck.exe + laplaya-wpf.exe forwarder stub ($aliasSize bytes)"

@@ -5,80 +5,48 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Laplaya.Core.Hub;
 
-namespace LaplayaWpf.Services
+namespace CasuDeck.LaThemes
 {
-    // live theme apply: mutate the shared brush
-    // instances' colors so StaticResource and
-    // DynamicResource references alike re-skin every
-    // open window (bar/palette/options/irc/toasts)
-    // without restart. accent ini override wins over
-    // the theme positive token when set.
-    //
-    // material (not-yets slice dec 20 2026): texture
-    // tile brush built from the definition with the
-    // site recipes (themes generate.py: ink mixes +
-    // intensity as layer opacity), attached above each
-    // window's ground and below its content;
-    // theme-enter settle + ambient texture drift from
-    // the animation slots, both gated by [ui] motion /
-    // system reduced-motion. living renders its
-    // resting texture; living effects stay the honest
-    // partial label in the picker.
-    public static class ThemeService
+    // theme material rendering (moved from the
+    // shell ThemeService, dec 20 2026 extraction):
+    // texture tile brush built from the definition
+    // with the site recipes (themes generate.py:
+    // ink mixes + intensity as layer opacity),
+    // attached above each window's ground and
+    // below its content; theme-enter settle +
+    // ambient texture drift from the animation
+    // slots, both gated by [ui] motion / system
+    // reduced-motion. living renders its resting
+    // texture; living effects stay the honest
+    // partial label in the picker. the brush is
+    // framework types only -- it slots into the
+    // shell dictionary (contract v13) and keeps
+    // rendering after this generation drains,
+    // with the drift stopped at drain so a dead
+    // generation never keeps acting.
+    internal sealed class ThemeMaterialRenderer
     {
-        public static string CurrentId { get; private set; }
-            = "hub";
-        public static string CurrentPalette { get; private set; }
-            = "";
-        public static bool MotionAllowed { get; private set; }
+        private TranslateTransform? _textureShift;
+
+        public bool MotionAllowed { get; private set; }
             = true;
 
-        private static DrawingBrush? _textureBrush;
-        private static TranslateTransform? _textureShift;
-
-        public static ThemeDef Apply(string? themeId,
-            string? paletteId, string? accentOverride,
-            string? motion = null)
+        // build + slot the texture brush, start
+        // ambient drift when the theme declares
+        // it and motion allows.
+        public void ApplyTexture(ThemeDef theme,
+            string? motion,
+            Action<object> setTextureBrush)
         {
-            var theme = ThemeCatalogue.Find(themeId)
-                ?? ThemeCatalogue.Default;
-            var colors = theme.EffectiveColors(paletteId);
-            var map = ThemeCatalogue.BrushMap(colors);
-            var res = Application.Current.Resources;
-            foreach (var kv in map)
-                SetBrush(res, kv.Key, kv.Value);
-            if (ThemeTokens.TryNormalizeAccent(
-                    accentOverride, out var accent))
-                SetBrush(res, "Accent", accent);
-            // halftone tile follows tint/accent
-            if (res["HalftoneBrush"] is DrawingBrush hb &&
-                hb.Drawing is GeometryDrawing gd)
-                gd.Brush = new SolidColorBrush(
-                    Parse(colors.TryGetValue("tint",
-                        out var tint) ? tint : "#2e4a38"));
-            MotionAllowed = ThemeMaterial.MotionAllowed(
-                motion, SystemParameters.ClientAreaAnimation);
-            ApplyTexture(theme);
-            CurrentId = theme.Id;
-            CurrentPalette = theme.Palettes.Exists(p =>
-                p.Id == paletteId) ? paletteId! : "";
-            return theme;
-        }
-
-        // texture layer: one shared tile brush resource;
-        // windows attach an overlay border referencing
-        // it (AttachTexture), so a theme swap re-tiles
-        // every open window live. grain colours come
-        // from the theme base tokens, not the palette
-        // (site: palette recolors components, not grain).
-        private static void ApplyTexture(ThemeDef theme)
-        {
-            var res = Application.Current.Resources;
+            MotionAllowed =
+                ThemeMaterial.MotionAllowed(motion,
+                    SystemParameters
+                        .ClientAreaAnimation);
             var tile = ThemeMaterial.Tile(theme);
             _textureShift?.BeginAnimation(
                 TranslateTransform.YProperty, null);
-            _textureBrush = BuildTileBrush(theme, tile);
-            res["ThemeTextureBrush"] = _textureBrush;
+            var brush = BuildTileBrush(theme, tile);
+            setTextureBrush(brush);
             var ambient = ThemeMaterial.Slot(theme,
                 "ambient");
             if (!MotionAllowed || ambient == null ||
@@ -86,10 +54,11 @@ namespace LaplayaWpf.Services
                 ambient.DurationMs <= 0 ||
                 _textureShift == null)
                 return;
-            // ambient drift: tile crawls one period per
-            // slot duration (tracking-roll/scanline-
-            // drift/grid-scroll/flicker family; intensity
-            // scales travel, never invents a slot)
+            // ambient drift: tile crawls one period
+            // per slot duration (tracking-roll/
+            // scanline-drift/grid-scroll/flicker
+            // family; intensity scales travel,
+            // never invents a slot)
             var travel = tile.TilePx *
                 Math.Max(0.2, Math.Min(1,
                     ambient.Intensity));
@@ -103,7 +72,14 @@ namespace LaplayaWpf.Services
                 TranslateTransform.YProperty, drift);
         }
 
-        private static DrawingBrush BuildTileBrush(
+        public void StopDrift()
+        {
+            _textureShift?.BeginAnimation(
+                TranslateTransform.YProperty, null);
+            _textureShift = null;
+        }
+
+        private DrawingBrush BuildTileBrush(
             ThemeDef theme, TextureTile tile)
         {
             var group = new DrawingGroup();
@@ -180,12 +156,16 @@ namespace LaplayaWpf.Services
             };
         }
 
-        // inject the texture overlay above a window's
-        // ground, below its content, once per window.
-        // root Border (bar/palette/options/irc shape):
-        // wrap its child; anything else: wrap content.
-        // ansi art windows never attach (art keeps its
-        // black ground, themes spec).
+        // inject the texture overlay above a
+        // window's ground, below its content,
+        // once per window. root Border (bar/
+        // palette/options/irc shape): wrap its
+        // child; anything else: wrap content.
+        // ansi art windows never attach (art
+        // keeps its black ground, themes spec).
+        // the overlay references the texture
+        // brush by resource key, so it survives
+        // generation swaps and module-down.
         public static void AttachTexture(Window window)
         {
             if (window.Tag as string == "theme-texture")
@@ -219,19 +199,12 @@ namespace LaplayaWpf.Services
             window.Tag = "theme-texture";
         }
 
-        public static void AttachTextureToOpenWindows()
-        {
-            foreach (Window window in
-                     Application.Current.Windows)
-                try { AttachTexture(window); }
-                catch { /* one window must not block */ }
-        }
-
-        // theme-enter slot: opacity settle over the
-        // declared duration; steps() easing renders as
-        // discrete keyframes (glyph-settle family).
-        // reduced-motion / motion=off = stillness.
-        public static void PlayEnter(Window window,
+        // theme-enter slot: opacity settle over
+        // the declared duration; steps() easing
+        // renders as discrete keyframes (glyph-
+        // settle family). reduced-motion /
+        // motion=off = stillness.
+        public void PlayEnter(Window window,
             ThemeDef theme)
         {
             if (!MotionAllowed) return;
@@ -249,10 +222,11 @@ namespace LaplayaWpf.Services
                 enter.Easing);
             if (steps > 0)
             {
-                var frames = new DoubleAnimationUsingKeyFrames
-                {
-                    Duration = duration,
-                };
+                var frames =
+                    new DoubleAnimationUsingKeyFrames
+                    {
+                        Duration = duration,
+                    };
                 for (var i = 0; i <= steps; i++)
                     frames.KeyFrames.Add(
                         new DiscreteDoubleKeyFrame(
@@ -278,18 +252,8 @@ namespace LaplayaWpf.Services
             }
         }
 
-        public static void SetBrush(ResourceDictionary res,
-            string key, string hex)
-        {
-            var color = Parse(hex);
-            if (res[key] is SolidColorBrush brush &&
-                !brush.IsFrozen)
-                brush.Color = color;
-            else
-                res[key] = new SolidColorBrush(color);
-        }
-
         public static Color Parse(string hex) =>
-            (Color)ColorConverter.ConvertFromString(hex);
+            (Color)ColorConverter
+                .ConvertFromString(hex);
     }
 }

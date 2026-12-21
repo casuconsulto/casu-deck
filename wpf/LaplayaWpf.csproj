@@ -86,6 +86,10 @@
     <LaSearchVersion>0.1.0</LaSearchVersion>
     <LaSearchBuild>0</LaSearchBuild>
     <LaSearchHistoryUrl></LaSearchHistoryUrl>
+    <LaThemesSemver>0.1.0</LaThemesSemver>
+    <LaThemesVersion>0.1.0</LaThemesVersion>
+    <LaThemesBuild>0</LaThemesBuild>
+    <LaThemesHistoryUrl></LaThemesHistoryUrl>
     <!-- per-monitor dpi: anchored bar must land on the real
          work-area edge at any scaling -->
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -195,6 +199,15 @@
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
                       Properties="Version=$(LaSearchSemver);InformationalVersion=$(LaSearchVersion);ModuleVersion=$(LaSearchVersion);ModuleBuild=$(LaSearchBuild);ModuleHistoryUrl=$(LaSearchHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.search\;OutputPath=bin\shell-bundle-la.search\" />
+    <!-- la.themes windowed+cross-cutting module,
+         same bundle shape (oz dec 20 23:55 cst
+         process themes); no compiled duplicate
+         picker/service in the shell -- Theme.xaml
+         defaults + brush lending only -->
+    <ProjectReference Include="..\modules\la.themes\CasuDeck.LaThemes.csproj"
+                      ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion"
+                      Properties="Version=$(LaThemesSemver);InformationalVersion=$(LaThemesVersion);ModuleVersion=$(LaThemesVersion);ModuleBuild=$(LaThemesBuild);ModuleHistoryUrl=$(LaThemesHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.themes\;OutputPath=bin\shell-bundle-la.themes\" />
     <PackageReference Include="Microsoft.Web.WebView2"
                       Version="1.0.2903.40" />
   </ItemGroup>
@@ -605,6 +618,37 @@
     <WriteLinesToFile
         File="$(PublishDir)modules\la.search\module.json"
         Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.search&quot;,&quot;version&quot;:&quot;$(LaSearchVersion)&quot;,&quot;build&quot;:$(LaSearchBuild),&quot;history_url&quot;:&quot;$(LaSearchHistoryUrl)&quot;,&quot;contract_version&quot;:12,&quot;assembly&quot;:&quot;CasuDeck.LaSearch.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaSearch.SearchModule&quot;,&quot;sha256&quot;:&quot;$(LaSearchSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <!-- bundled la.themes artifact, mirror of la.pet -->
+  <PropertyGroup>
+    <LaThemesDll>$(MSBuildProjectDirectory)\..\modules\la.themes\bin\shell-bundle-la.themes\CasuDeck.LaThemes.dll</LaThemesDll>
+  </PropertyGroup>
+  <Target Name="BundleLaThemesModule" AfterTargets="Build"
+          Condition="Exists('$(LaThemesDll)')">
+    <GetFileHash Files="$(LaThemesDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaThemesSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(OutDir)modules\la.themes" />
+    <Copy SourceFiles="$(LaThemesDll)"
+          DestinationFolder="$(OutDir)modules\la.themes" />
+    <WriteLinesToFile
+        File="$(OutDir)modules\la.themes\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.themes&quot;,&quot;version&quot;:&quot;$(LaThemesVersion)&quot;,&quot;build&quot;:$(LaThemesBuild),&quot;history_url&quot;:&quot;$(LaThemesHistoryUrl)&quot;,&quot;contract_version&quot;:13,&quot;assembly&quot;:&quot;CasuDeck.LaThemes.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaThemes.ThemesModule&quot;,&quot;sha256&quot;:&quot;$(LaThemesSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <Target Name="BundleLaThemesModulePublish"
+          AfterTargets="Publish"
+          Condition="Exists('$(LaThemesDll)') And '$(PublishDir)' != ''">
+    <GetFileHash Files="$(LaThemesDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaThemesSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(PublishDir)modules\la.themes" />
+    <Copy SourceFiles="$(LaThemesDll)"
+          DestinationFolder="$(PublishDir)modules\la.themes" />
+    <WriteLinesToFile
+        File="$(PublishDir)modules\la.themes\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.themes&quot;,&quot;version&quot;:&quot;$(LaThemesVersion)&quot;,&quot;build&quot;:$(LaThemesBuild),&quot;history_url&quot;:&quot;$(LaThemesHistoryUrl)&quot;,&quot;contract_version&quot;:13,&quot;assembly&quot;:&quot;CasuDeck.LaThemes.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaThemes.ThemesModule&quot;,&quot;sha256&quot;:&quot;$(LaThemesSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

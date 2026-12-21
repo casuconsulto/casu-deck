@@ -4,21 +4,27 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Laplaya.Core.Hub;
-using LaplayaWpf.Services;
 
-namespace LaplayaWpf.Hub
+namespace CasuDeck.LaThemes
 {
-    // theme picker: 24 catalogue themes, swatches from
-    // tokens, selected = checkmark + bold (never color
-    // alone, oz protanomaly), palette row where the
-    // theme has palettes (remembered per theme),
-    // texture/font material named per row, partial
-    // label only where material is not rendered
-    // (living effects). click applies live + persists.
+    // theme picker (la.themes module, dec 20 2026
+    // extraction; moved from the shell verbatim in
+    // shape): 24 catalogue themes, swatches from
+    // tokens, selected = checkmark + bold (never
+    // color alone, oz protanomaly), palette row
+    // where the theme has palettes (remembered per
+    // theme), texture/font material named per row,
+    // partial label only where material is not
+    // rendered (living effects). click applies
+    // live + persists through the module.
     public sealed class ThemePickerWindow : Window
     {
         private readonly Func<string, string?, System.Threading.Tasks.Task>
             _apply;
+        private readonly Func<string> _currentId;
+        private readonly Func<string> _currentPalette;
+        private readonly Action<ThemePickerWindow>
+            _onLoaded;
         private readonly StackPanel _list = new StackPanel();
         private readonly ComboBox _palettes = new ComboBox
         {
@@ -27,9 +33,15 @@ namespace LaplayaWpf.Hub
         private ThemeDef? _selected;
 
         public ThemePickerWindow(
-            Func<string, string?, System.Threading.Tasks.Task> apply)
+            Func<string, string?, System.Threading.Tasks.Task> apply,
+            Func<string> currentId,
+            Func<string> currentPalette,
+            Action<ThemePickerWindow> onLoaded)
         {
             _apply = apply;
+            _currentId = currentId;
+            _currentPalette = currentPalette;
+            _onLoaded = onLoaded;
             Title = "themes";
             Width = 460;
             Height = 560;
@@ -86,16 +98,18 @@ namespace LaplayaWpf.Hub
             {
                 if (e.Key == Key.Escape) Close();
             };
-            Loaded += (_, _) =>
-            {
-                ThemeService.AttachTexture(this);
-                ThemeService.PlayEnter(this,
-                    ThemeCatalogue.Find(
-                        ThemeService.CurrentId)
-                    ?? ThemeCatalogue.Default);
-            };
+            Loaded += (_, _) => _onLoaded(this);
             Refresh();
         }
+
+        // snapshot handoff + tests: picker state
+        // is open/geometry (module-side) plus the
+        // selected theme/palette shown here.
+        internal string SelectedThemeId =>
+            _selected?.Id ?? _currentId();
+        internal int RowCount => _list.Children.Count;
+        internal ComboBox PaletteBox => _palettes;
+        internal StackPanel RowList => _list;
 
         private void Refresh()
         {
@@ -103,7 +117,7 @@ namespace LaplayaWpf.Hub
             foreach (var t in ThemeCatalogue.All)
             {
                 var active = t.Id ==
-                    ThemeService.CurrentId;
+                    _currentId();
                 if (active) _selected = t;
                 var row = new Button
                 {
@@ -146,7 +160,7 @@ namespace LaplayaWpf.Hub
                             BorderThickness =
                                 new Thickness(1),
                             Background = new SolidColorBrush(
-                                ThemeService.Parse(hex)),
+                                ThemeMaterialRenderer.Parse(hex)),
                         });
                 Grid.SetColumn(swatches, 0);
                 grid.Children.Add(swatches);
@@ -188,9 +202,9 @@ namespace LaplayaWpf.Hub
                 foreach (var p in _selected.Palettes)
                     _palettes.Items.Add(p.Id);
             _palettes.SelectedItem =
-                ThemeService.CurrentPalette == ""
+                _currentPalette() == ""
                     ? "(none)"
-                    : ThemeService.CurrentPalette;
+                    : _currentPalette();
             _palettes.IsEnabled = _selected != null &&
                 _selected.Palettes.Count > 0;
         }
