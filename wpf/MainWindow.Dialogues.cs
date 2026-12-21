@@ -62,6 +62,52 @@ namespace LaplayaWpf
         private readonly Dictionary<string, int>
             _toastedSurfaceSeq = new Dictionary<string, int>();
 
+        // la.approvals feed sink (contract v5): the
+        // loaded generation subscribes; the status
+        // poll forwards parsed pending dialogues.
+        // shell keeps its own _pending copy for the
+        // audit readout + hub actions regardless.
+        private Action<IReadOnlyList<object>>?
+            _approvalsFeedSink;
+
+        private IDisposable SubscribeApprovalsFeed(
+            Action<IReadOnlyList<object>> sink)
+        {
+            _approvalsFeedSink = sink;
+            // present current pending immediately so
+            // a fresh generation does not wait a poll
+            // (or re-toast: its snapshot carries the
+            // seen/toasted state across the swap)
+            sink(_pending.Cast<object>().ToList());
+            return new ApprovalsFeedSubscription(this,
+                sink);
+        }
+
+        private sealed class ApprovalsFeedSubscription
+            : IDisposable
+        {
+            private MainWindow? _owner;
+            private readonly Action<
+                IReadOnlyList<object>> _sink;
+
+            public ApprovalsFeedSubscription(
+                MainWindow owner,
+                Action<IReadOnlyList<object>> sink)
+            {
+                _owner = owner;
+                _sink = sink;
+            }
+
+            public void Dispose()
+            {
+                if (_owner != null &&
+                    ReferenceEquals(
+                        _owner._approvalsFeedSink, _sink))
+                    _owner._approvalsFeedSink = null;
+                _owner = null;
+            }
+        }
+
         private readonly Dictionary<string, ViewWindow> _viewWindows =
             new Dictionary<string, ViewWindow>();
         private List<string> _pinnedViews = new List<string>();
@@ -117,6 +163,9 @@ namespace LaplayaWpf
             }
             _auditTail = status.AuditTail;
             ProcessDialogues(status.PendingDialogues);
+            _approvalsFeedSink?.Invoke(
+                status.PendingDialogues
+                    .Cast<object>().ToList());
             ProcessViews(status.Views);
             ProcessHubActions(status.HubActions);
             if (_auditWindow != null && _auditWindow.IsVisible)
@@ -350,10 +399,14 @@ namespace LaplayaWpf
 
         // ---- approval presentation (oz dec 16 22:37) ----
 
-        private void UpdateApprovalsBadge()
+        private void UpdateApprovalsBadge() =>
+            SetApprovalsBadge(ApprovalsQueue
+                .QueueEntries(EffectivePending()).Count);
+
+        // shell-owned badge chrome (tray count +
+        // bar button); la.approvals owns the count
+        private void SetApprovalsBadge(int count)
         {
-            var count = ApprovalsQueue
-                .QueueEntries(EffectivePending()).Count;
             _tray?.SetApprovalsCount(count);
             // approvals button always on the bar when in
             // [bar] buttons (oz dec 16 22:53 cst); pending
@@ -417,6 +470,37 @@ namespace LaplayaWpf
                 (escalated ? " (escalation)" : "") + ": " +
                 d.DisplayTitle + " (" + id + ", tier " +
                 ApprovalPresentation.TierOf(d) + ")");
+        }
+
+        // la.approvals toast sink (contract v5):
+        // click routes by route string, never a
+        // module callback, so persistent toasts
+        // survive a generation swap unpinned.
+        private void ShowApprovalToast(string title,
+            string body, string route, string kind)
+        {
+            if (_tray == null)
+            {
+                ShowInfo(title + " \u00b7 " + body);
+                return;
+            }
+            _tray.ShowClickableBalloon(title, body, () =>
+            {
+                _services.Log.Write(
+                    "approval toast routing: " + route);
+                var rest = route.StartsWith(
+                        "approval:",
+                        StringComparison.Ordinal)
+                    ? route.Substring("approval:".Length)
+                    : "";
+                var sep = rest.LastIndexOf(':');
+                if (sep <= 0) return;
+                var id = rest.Substring(0, sep);
+                if (rest.Substring(sep + 1) == "card")
+                    OpenDialogueCard(id);
+                else
+                    OpenApprovalsQueue(id);
+            }, route: route, kind: kind);
         }
 
         // half-life + final-minute re-toast (core schedule);

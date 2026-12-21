@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using CasuDeck.Contracts;
+using Laplaya.Core;
 using Laplaya.Core.Hub;
 using Laplaya.Core.Hub.Modules;
 using LaplayaWpf.Windows;
@@ -40,6 +43,18 @@ namespace LaplayaWpf.Services
             Action>? _showIrcToast;
         private readonly Action? _ircPanelOpened;
         private readonly Action? _dismissIrcToasts;
+        private readonly Func<Action<IReadOnlyList<object>>,
+            IDisposable>? _subscribeApprovalsFeed;
+        private readonly Action<int>? _setApprovalsBadge;
+        private readonly Action<string, string, string,
+            string>? _showApprovalToast;
+        private readonly Action<string>?
+            _dismissApprovalToasts;
+        private readonly Func<IReadOnlyList<string>>?
+            _visibleApprovalToastIds;
+        private readonly Func<bool>? _foregroundFullscreen;
+        private readonly Func<string, string>?
+            _bindDisplay;
         private bool _drained;
 
         public string ModuleId { get; }
@@ -68,7 +83,17 @@ namespace LaplayaWpf.Services
             Action<string, string, Action>?
                 showIrcToast = null,
             Action? ircPanelOpened = null,
-            Action? dismissIrcToasts = null)
+            Action? dismissIrcToasts = null,
+            Func<Action<IReadOnlyList<object>>,
+                IDisposable>? subscribeApprovalsFeed = null,
+            Action<int>? setApprovalsBadge = null,
+            Action<string, string, string, string>?
+                showApprovalToast = null,
+            Action<string>? dismissApprovalToasts = null,
+            Func<IReadOnlyList<string>>?
+                visibleApprovalToastIds = null,
+            Func<bool>? foregroundFullscreen = null,
+            Func<string, string>? bindDisplay = null)
         {
             _services = services;
             _windows = windows;
@@ -88,6 +113,17 @@ namespace LaplayaWpf.Services
             _showIrcToast = showIrcToast;
             _ircPanelOpened = ircPanelOpened;
             _dismissIrcToasts = dismissIrcToasts;
+            _subscribeApprovalsFeed =
+                subscribeApprovalsFeed;
+            _setApprovalsBadge = setApprovalsBadge;
+            _showApprovalToast = showApprovalToast;
+            _dismissApprovalToasts =
+                dismissApprovalToasts;
+            _visibleApprovalToastIds =
+                visibleApprovalToastIds;
+            _foregroundFullscreen =
+                foregroundFullscreen;
+            _bindDisplay = bindDisplay;
         }
 
         private bool Refuse(string what)
@@ -423,6 +459,293 @@ namespace LaplayaWpf.Services
                     items, source as DependencyObject)
                 : null;
 
+
+        // la.approvals seam (contract v5): shell
+        // lends daemon feed/verbs, badge/toast
+        // chrome, field controls, and the proposal
+        // passkey signer; the module owns queue /
+        // card / history windows + presentation.
+        public ApprovalsConfigSnapshot
+            GetApprovalsConfig()
+        {
+            var cfg = _services.Config;
+            return new ApprovalsConfigSnapshot
+            {
+                Escalation = cfg.ApprovalEscalation,
+                EscalationFinalSecs =
+                    cfg.ApprovalEscalationFinalSecs,
+                CardRespectFullscreen =
+                    cfg.ApprovalCardRespectFullscreen,
+                RestoreState = cfg.RestoreState,
+            };
+        }
+
+        private IDisposable? _approvalsFeedSub;
+
+        public IDisposable SubscribeApprovalsFeed(
+            Action<IReadOnlyList<object>> onPending)
+        {
+            if (Refuse("approvals feed") ||
+                _subscribeApprovalsFeed == null)
+                return new DeadHandle("approvals-feed");
+            _approvalsFeedSub =
+                _subscribeApprovalsFeed(pending =>
+                {
+                    if (!_drained) onPending(pending);
+                });
+            return _approvalsFeedSub;
+        }
+
+        private static JsonObject? ParseArgs(
+            string argsJson) =>
+            string.IsNullOrWhiteSpace(argsJson)
+                ? null
+                : JsonNode.Parse(argsJson) as JsonObject
+                  ?? throw new ArgumentException(
+                      "daemon verb args must be a " +
+                      "json object");
+
+        public async Task<string> SendDaemonVerbAsync(
+            string verb, string argsJson)
+        {
+            if (Refuse("daemon verb " + verb))
+                return "refused: generation drained";
+            return await _services.SendAsync(verb,
+                ParseArgs(argsJson),
+                ensureDaemon: false)
+                .ConfigureAwait(false);
+        }
+
+        public async Task<DaemonVerbResult>
+            QueryDaemonVerbAsync(string verb,
+                string argsJson)
+        {
+            if (Refuse("daemon query " + verb))
+                return new DaemonVerbResult
+                {
+                    Error = "refused: generation drained",
+                };
+            var resp = await _services.Protocol
+                .SendAsync(verb, ParseArgs(argsJson),
+                    quiet: true)
+                .ConfigureAwait(false);
+            return new DaemonVerbResult
+            {
+                Ok = resp.Ok,
+                RawJson = resp.Raw ?? "",
+                Error = resp.Error ?? "",
+            };
+        }
+
+        public void SetApprovalsBadge(int count)
+        {
+            if (!Refuse("approvals badge"))
+                _setApprovalsBadge?.Invoke(count);
+        }
+
+        public void ShowApprovalToast(string title,
+            string body, string route, string kind)
+        {
+            if (!Refuse("approval toast"))
+                _showApprovalToast?.Invoke(title, body,
+                    route, kind);
+        }
+
+        public void DismissApprovalToasts(
+            string routePrefix)
+        {
+            if (!Refuse("approval toast dismiss"))
+                _dismissApprovalToasts?.Invoke(
+                    routePrefix);
+        }
+
+        public IReadOnlyList<string>
+            VisibleApprovalToastIds() =>
+            _drained
+                ? Array.Empty<string>()
+                : _visibleApprovalToastIds?.Invoke() ??
+                  Array.Empty<string>();
+
+        public bool ForegroundIsFullscreen() =>
+            !_drained &&
+            (_foregroundFullscreen?.Invoke() ?? false);
+
+        public string GetBindDisplay(string action) =>
+            _bindDisplay?.Invoke(action) ?? "unbound";
+
+        public void AttachWindowDrag(object window)
+        {
+            if (window is not Window w)
+                throw new ArgumentException(
+                    "module window must be a wpf Window");
+            if (!Refuse("window drag"))
+                WindowDrag.Attach(w);
+        }
+
+        public void ApplyShortcutTooltip(object control,
+            string label, string action)
+        {
+            if (control is FrameworkElement el &&
+                !Refuse("shortcut tooltip"))
+                ShortcutTooltip.Apply(el, label, action,
+                    _services.Binds);
+        }
+
+        public void ApplyShortcutTooltipText(
+            object control, string label, string text)
+        {
+            if (control is FrameworkElement el &&
+                !Refuse("shortcut tooltip"))
+                ShortcutTooltip.ApplyText(el, label,
+                    text);
+        }
+
+        public object? MakeReadOnlyText(string text,
+            bool muted = false, double fontSize = 12) =>
+            FieldControls.MakeReadOnlyText(text, muted,
+                fontSize);
+
+        private readonly List<IDisposable>
+            _fieldControls = new List<IDisposable>();
+
+        public IApprovalFieldControls
+            CreateFieldControls(object fields,
+                Action onChanged, bool bigDecision,
+                Action<string>? decisionPicked)
+        {
+            if (fields is not
+                    IReadOnlyList<DialogueField> list)
+                throw new ArgumentException(
+                    "fields must be the core " +
+                    "DialogueField list");
+            var controls = new FieldControlsAdapter(
+                new FieldControls(list, onChanged,
+                    bigDecision: bigDecision,
+                    binds: _services.Binds,
+                    decisionPicked: decisionPicked));
+            // generation-scoped: drain disposes, so
+            // focus callbacks cannot pin the module
+            _fieldControls.Add(controls);
+            return controls;
+        }
+
+        private sealed class FieldControlsAdapter :
+            IApprovalFieldControls
+        {
+            private readonly FieldControls _inner;
+            private bool _disposed;
+
+            public FieldControlsAdapter(
+                FieldControls inner)
+            {
+                _inner = inner;
+                _inner.OtherFocusChanged += focused =>
+                    OtherFocusChanged?.Invoke(focused);
+            }
+
+            public object Root => _inner.Root;
+
+            public event Action<bool>?
+                OtherFocusChanged;
+
+            public string CollectJson() =>
+                JsonSerializer.Serialize(
+                    _inner.Collect());
+
+            public void RestoreJson(
+                string? answersJson)
+            {
+                if (string.IsNullOrWhiteSpace(
+                        answersJson))
+                    return;
+                var answers = JsonSerializer
+                    .Deserialize<Dictionary<string,
+                        FieldAnswer>>(answersJson);
+                _inner.Restore(answers);
+            }
+
+            public bool SetDecision(string decision,
+                bool focusOther) =>
+                _inner.SetDecision(decision,
+                    focusOther);
+
+            public bool FocusOther() =>
+                _inner.FocusOther();
+
+            public void Dispose()
+            {
+                if (_disposed) return;
+                _disposed = true;
+                OtherFocusChanged = null;
+            }
+        }
+
+        // proposal passkey seam: fetch/verify and
+        // sign both shell-side (ProposalSigner +
+        // native webauthn ceremony with topmost
+        // drop). sign re-fetches and refuses when
+        // the canonical hash differs from what the
+        // module rendered -- what oz read is what
+        // gets signed, or nothing does. assertion
+        // material never crosses or logs.
+        public async Task<ProposalFetchResult>
+            FetchProposalAsync(string requestId,
+                string expectedKind)
+        {
+            if (Refuse("proposal fetch"))
+                return new ProposalFetchResult
+                {
+                    Problems = new[]
+                    {
+                        "refused: generation drained",
+                    },
+                };
+            var signer = new ProposalSigner(
+                _services.Config.ApprovalRelayUrl);
+            var payload = await signer.FetchAsync(
+                requestId, expectedKind)
+                .ConfigureAwait(false);
+            return new ProposalFetchResult
+            {
+                Ok = payload.Ok,
+                Problems = payload.Problems.ToArray(),
+                CanonicalRender = payload.Ok
+                    ? payload.RenderCanonical() : "",
+                CanonicalHash = payload.CanonicalHash,
+            };
+        }
+
+        public async Task<string> SignProposalAsync(
+            string requestId, string expectedKind,
+            bool approve, IntPtr hwnd,
+            string expectedCanonicalHash)
+        {
+            if (Refuse("proposal sign"))
+                throw new InvalidOperationException(
+                    "refusing to sign: generation " +
+                    "drained");
+            var signer = new ProposalSigner(
+                _services.Config.ApprovalRelayUrl);
+            var payload = await signer.FetchAsync(
+                requestId, expectedKind)
+                .ConfigureAwait(false);
+            if (!payload.Ok)
+                throw new InvalidOperationException(
+                    "refusing to sign: " +
+                    string.Join("; ",
+                        payload.Problems));
+            if (!string.Equals(payload.CanonicalHash,
+                    expectedCanonicalHash,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(
+                    "refusing to sign: canonical bytes " +
+                    "changed since render (hash " +
+                    "mismatch); re-open the proposal " +
+                    "and read the new bytes first");
+            return await signer.AnswerAsync(payload,
+                approve, hwnd).ConfigureAwait(false);
+        }
+
         public void ShowInfo(string message)
         {
             if (!Refuse("info")) _showInfo(message);
@@ -440,6 +763,14 @@ namespace LaplayaWpf.Services
             _audioSub = null;
             _keycapSub?.Dispose();
             _keycapSub = null;
+            _approvalsFeedSub?.Dispose();
+            _approvalsFeedSub = null;
+            foreach (var controls in _fieldControls)
+            {
+                try { controls.Dispose(); }
+                catch { /* drain continues */ }
+            }
+            _fieldControls.Clear();
             foreach (var selection in _textSelections)
             {
                 try { selection.Dispose(); }

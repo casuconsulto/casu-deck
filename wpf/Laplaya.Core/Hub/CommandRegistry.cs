@@ -106,7 +106,8 @@ namespace Laplaya.Core.Hub
         public static IReadOnlyList<CommandDef>
             DeclaredModuleCommands { get; } =
             Pet.PetCommands.All
-                .Concat(IrcCommands.All).ToList();
+                .Concat(IrcCommands.All)
+                .Concat(ApprovalsCommands.All).ToList();
 
         // actions a manifest function may bind: every
         // code-registered dispatch action, plus "prompt"

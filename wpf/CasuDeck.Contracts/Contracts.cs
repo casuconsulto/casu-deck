@@ -49,9 +49,25 @@ namespace CasuDeck.Contracts
     // v1/v2/v3 modules still load: MinSupported
     // stays 1, deliberately -- older generations
     // are last-good candidates, not compat debt.
+    // v5 (oz dec 20 2026 continue extractions):
+    // la.approvals windowed module -- host lends
+    // the daemon pending-dialogue feed, daemon
+    // verb send/query, tray/bar badge, approval
+    // toast sink (route-routed clicks, so toasts
+    // survive a generation swap without pinning
+    // it), fullscreen probe, bind display, window
+    // drag + shortcut tooltips, read-only text +
+    // dialogue field controls, and the proposal
+    // passkey signing seam (fetch canonical ->
+    // render -> sign only on hash match; secrets
+    // never cross, snapshot, or log). a v5 module
+    // on a v4 shell is refused by name at the
+    // manifest gate; last-good/bundled holds
+    // approvals until the shell updates.
+    // MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 4;
+        public const int Current = 5;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -284,6 +300,74 @@ namespace CasuDeck.Contracts
         public string Error { get; set; } = "";
     }
 
+
+    // resolved la.approvals config, as data
+    // (contract v5). the shell owns ini/env
+    // resolution (AppConfig); the module reads
+    // this snapshot at construct + every
+    // OnConfigChanged. the proposal relay url is
+    // NOT here: signing is a shell seam below and
+    // the module never holds relay credentials
+    // (there are none -- the assertion is the
+    // credential, and it never crosses either).
+    public sealed class ApprovalsConfigSnapshot
+    {
+        public bool Escalation { get; set; } = true;
+        public int EscalationFinalSecs { get; set; } = 60;
+        public bool CardRespectFullscreen { get; set; } = true;
+        // [hub] restore_state: module restart-
+        // restore (ini [approval] restore.json)
+        // honours the same switch the shell ui
+        // snapshot does.
+        public bool RestoreState { get; set; } = true;
+    }
+
+    // daemon verb query outcome (contract v5):
+    // raw protocol json on success (the module
+    // parses through core, e.g. approval
+    // history), error text otherwise.
+    public sealed class DaemonVerbResult
+    {
+        public bool Ok { get; set; }
+        public string RawJson { get; set; } = "";
+        public string Error { get; set; } = "";
+    }
+
+    // local-agent proposal fetch outcome
+    // (contract v5): the canonical bytes rendered
+    // for oz to read BEFORE the passkey picker,
+    // plus their sha256. signing re-fetches
+    // shell-side and refuses on hash mismatch, so
+    // what was rendered is what gets signed.
+    // nonce/challenge/assertion never cross.
+    public sealed class ProposalFetchResult
+    {
+        public bool Ok { get; set; }
+        public string[] Problems { get; set; } =
+            Array.Empty<string>();
+        public string CanonicalRender { get; set; } = "";
+        public string CanonicalHash { get; set; } = "";
+    }
+
+    // dialogue field controls (contract v5):
+    // shell-owned renderer shared with agent
+    // views (one yes/no/other renderer, never a
+    // module copy that can drift). root crosses
+    // as object (wpf StackPanel); answers cross
+    // as json (field id -> core FieldAnswer
+    // shape). dispose unhooks focus callbacks so
+    // a drained generation cannot be pinned.
+    public interface IApprovalFieldControls : IDisposable
+    {
+        object Root { get; }
+        string CollectJson();
+        void RestoreJson(string? answersJson);
+        bool SetDecision(string decision,
+            bool focusOther);
+        bool FocusOther();
+        event Action<bool>? OtherFocusChanged;
+    }
+
     // what the shell lends a module generation. every
     // member is shell-owned and generation-scoped: the
     // context is dropped with the generation, and calls
@@ -490,6 +574,132 @@ namespace CasuDeck.Contracts
         object? ContainerFromElement(object control,
             object? source) => null;
 
+
+        // la.approvals seam (contract v5). default
+        // members keep older hosts/modules
+        // compatible; a v5 module never runs on
+        // them (manifest gate), so defaults are
+        // inert only. generation-scoped like the
+        // rest: drained generations are refused by
+        // the shell implementation.
+        ApprovalsConfigSnapshot GetApprovalsConfig() =>
+            new ApprovalsConfigSnapshot();
+
+        // daemon pending-dialogue feed: the shell
+        // status poll pushes the parsed core
+        // PendingDialogue list (objects, shared
+        // core identity) on every poll. the daemon
+        // owns the cards; this is presentation
+        // input only. dispose unsubscribes; drain
+        // disposes. a module that is down simply
+        // misses polls -- cards stay parked
+        // daemon-side and re-present on load.
+        IDisposable SubscribeApprovalsFeed(
+            Action<IReadOnlyList<object>> onPending) =>
+            new ContractsDeadDisposable();
+
+        // daemon verb send (dialogue-answer /
+        // dialogue-pause): args as json object
+        // text ("" = no args), returns "" on
+        // success or the daemon/transport error.
+        // never respawns the daemon: a card answer
+        // to a dead daemon surfaces, it does not
+        // resurrect one.
+        Task<string> SendDaemonVerbAsync(string verb,
+            string argsJson) =>
+            Task.FromResult("daemon verb unavailable");
+
+        // daemon verb query (approval history):
+        // raw response json for core parsing.
+        Task<DaemonVerbResult> QueryDaemonVerbAsync(
+            string verb, string argsJson) =>
+            Task.FromResult(new DaemonVerbResult
+            {
+                Error = "daemon verb unavailable",
+            });
+
+        // tray count badge + bar approvals button
+        // (shell-owned chrome; module owns the
+        // count's meaning).
+        void SetApprovalsBadge(int count) { }
+
+        // approval toast sink: deck-owned toast
+        // window (toasts slice extracts later;
+        // this seam is its coordinate). click
+        // routing is by route string shell-side
+        // (approval:<id>:queue|card -> module
+        // action), never a module callback, so a
+        // persistent toast survives a generation
+        // swap and cannot pin the old generation.
+        void ShowApprovalToast(string title,
+            string body, string route, string kind) { }
+        void DismissApprovalToasts(
+            string routePrefix) { }
+        IReadOnlyList<string>
+            VisibleApprovalToastIds() =>
+            Array.Empty<string>();
+
+        // foreground fullscreen probe (card pop
+        // deferral; shell owns the win32 walk).
+        bool ForegroundIsFullscreen() => false;
+
+        // resolved bind display for an action
+        // ("ctrl+alt+win+s" / "unbound").
+        string GetBindDisplay(string action) =>
+            "unbound";
+
+        // alt-drag window chrome + shortcut
+        // tooltips (shell-owned, bind-aware).
+        void AttachWindowDrag(object window) { }
+        void ApplyShortcutTooltip(object control,
+            string label, string action) { }
+        void ApplyShortcutTooltipText(object control,
+            string label, string text) { }
+
+        // plain selectable read-only text block
+        // (card body / args / canonical bytes).
+        object? MakeReadOnlyText(string text,
+            bool muted = false,
+            double fontSize = 12) => null;
+
+        // dialogue field controls for one card;
+        // fields is the core DialogueField list
+        // (objects, shared core identity).
+        IApprovalFieldControls CreateFieldControls(
+            object fields, Action onChanged,
+            bool bigDecision,
+            Action<string>? decisionPicked) =>
+            new ContractsDeadFieldControls();
+
+        // proposal passkey seam: fetch + verify
+        // canonical payload shell-side, render
+        // crosses for display; sign re-fetches,
+        // refuses on canonical-hash mismatch or
+        // verification problems, then runs the
+        // native webauthn ceremony (rp
+        // approve.casuconsulto.click, user
+        // verification required, topmost drop
+        // shell-owned) and posts the signed
+        // answer. returns the status line; throws
+        // with the refusal text. no plain yes
+        // exists on either side of this seam.
+        Task<ProposalFetchResult> FetchProposalAsync(
+            string requestId, string expectedKind) =>
+            Task.FromResult(new ProposalFetchResult
+            {
+                Problems = new[]
+                {
+                    "proposal signing unavailable",
+                },
+            });
+
+        Task<string> SignProposalAsync(
+            string requestId, string expectedKind,
+            bool approve, IntPtr hwnd,
+            string expectedCanonicalHash) =>
+            Task.FromResult(
+                "proposal signing unavailable");
+
         void ShowInfo(string message);
         void ShowError(string message);
     }
@@ -538,6 +748,23 @@ namespace CasuDeck.Contracts
     internal sealed class ContractsDeadDisposable :
         IDisposable
     {
+        public void Dispose() { }
+    }
+
+    internal sealed class ContractsDeadFieldControls :
+        IApprovalFieldControls
+    {
+        public object Root => new object();
+        public string CollectJson() => "{}";
+        public void RestoreJson(string? answersJson) { }
+        public bool SetDecision(string decision,
+            bool focusOther) => false;
+        public bool FocusOther() => false;
+        public event Action<bool>? OtherFocusChanged
+        {
+            add { }
+            remove { }
+        }
         public void Dispose() { }
     }
 }

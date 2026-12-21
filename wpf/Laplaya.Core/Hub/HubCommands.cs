@@ -82,26 +82,13 @@ namespace Laplaya.Core.Hub
             C("logs", "logs",
                 "daemon + wpf merged live tail", "logs",
                 "debug tail"),
-            C("approvals", "approvals queue",
-                "pending approvals + history lookback (api ledger + local audit)",
-                "approvals", "sign-off queue veto approve pending history audit ledger lookback"),
+            // hub.approvals / approve-top / veto-top /
+            // other-focus-top are declared in
+            // ApprovalsCommands (la.approvals module,
+            // dec 20 2026 extraction); audit stays hub.
             C("audit", "mcp audit readout",
                 "pending cards, agent views, audit tail", "audit",
                 "mcp audit trail history"),
-            // action ids keep their historical names (binds in
-            // oz's ini point at them); semantics are visible-only
-            // since dec 16 2026 -- see ApprovalsQueue guard
-            C("approve-top", "approve visible item",
-                "yes on the approval visible on screen (queue " +
-                "selection or card); no-op when none is visible",
-                "approve-top", "yes sign-off"),
-            C("veto-top", "veto visible item",
-                "no on the approval visible on screen (queue " +
-                "selection or card); no-op when none is visible",
-                "veto-top", "reject sign-off"),
-            C("other-focus-top", "view / other on visible item",
-                "focus other-text on the approval visible on screen",
-                "other-focus-top", "yes and no but instead"),
             C("pin", "pin / unpin window",
                 "toggle always-on-top for the active deck window",
                 "pin-toggle", "topmost always on top pin unpin"),

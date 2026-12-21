@@ -149,7 +149,25 @@ namespace LaplayaWpf
                                     .DismissIrcNotifications(),
                             dismissIrcToasts: () =>
                                 _tray?
-                                    .DismissIrcNotifications()),
+                                    .DismissIrcNotifications(),
+                            subscribeApprovalsFeed:
+                                SubscribeApprovalsFeed,
+                            setApprovalsBadge:
+                                SetApprovalsBadge,
+                            showApprovalToast:
+                                ShowApprovalToast,
+                            dismissApprovalToasts:
+                                prefix => _tray?
+                                    .DismissToastsByRoutePrefix(
+                                        prefix),
+                            visibleApprovalToastIds:
+                                () => _tray != null
+                                    ? _tray
+                                        .VisibleApprovalToastIds()
+                                    : new List<string>(),
+                            foregroundFullscreen:
+                                ForegroundIsFullscreen,
+                            bindDisplay: BindDisplay),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot
@@ -184,7 +202,7 @@ namespace LaplayaWpf
             {
                 _services.Log.Write(
                     "modules disabled by [hub] " +
-                    "modules_enabled=false; la.pet + la.keybinds + la.irc absent (hotkeys/irc unavailable)");
+                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals absent (hotkeys/irc/approvals unavailable)");
                 return;
             }
             _services.Log.Write(
