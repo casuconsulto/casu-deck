@@ -16,6 +16,10 @@ using Laplaya.Core.Player;
 
 namespace CasuDeck.LaLibrary
 {
+    // channel proof (dec 20 2026): comment-only
+    // module change; ci must publish the
+    // la.library channel snapshot-free.
+    //
     // la.library entry (oz dec 19 15:43 boundary
     // rule: own window/interface = own
     // hotswappable module; dec 20 17:55 cst
