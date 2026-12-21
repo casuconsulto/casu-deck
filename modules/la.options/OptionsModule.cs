@@ -65,7 +65,10 @@ namespace CasuDeck.LaOptions
     // fallback: bundled artifact + host last-good;
     // module absent = named dispatch failure on
     // options chord/bar/palette/tray, bar button
-    // survives module-down. options owner options,
+    // survives module-down. channel proof dec 20
+    // 2026: comment-only change, module-only
+    // publish, snapshot-free. options owner
+    // options,
     // hub.options/hub.fonts/hub.debug ids +
     // bar/keybind slugs preserved. own channel/
     // version 0.1 epoch.
