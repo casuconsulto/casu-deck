@@ -48,12 +48,12 @@ namespace Laplaya.Wpf.Tests
             var module = new PaletteModule();
             Assert.Equal("la.palette", module.Id);
             Assert.Equal(6, module.ContractVersion);
-            Assert.Equal(8, ContractVersion.Current);
+            Assert.Equal(9, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.False(ContractVersion
-                .IsCompatible(9, out var error));
-            Assert.Contains("9", error);
+                .IsCompatible(10, out var error));
+            Assert.Contains("10", error);
             Assert.StartsWith("0.1.", module.Version);
             Assert.DoesNotContain("snapshot",
                 module.Version);

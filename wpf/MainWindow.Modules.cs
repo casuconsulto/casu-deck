@@ -184,7 +184,8 @@ namespace LaplayaWpf
                                 SubscribePromptManifest,
                             dispatchPrompt:
                                 DispatchPromptAsync,
-                            optionsActions: this),
+                            optionsActions: this,
+                            showQueue: ShowQueue),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot

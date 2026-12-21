@@ -118,9 +118,29 @@ namespace CasuDeck.Contracts
     // at the manifest gate; last-good/bundled
     // holds options until the shell updates.
     // MinSupported stays 1.
+    // v9 (oz dec 20 2026 continue extractions):
+    // la.library windowed module -- host lends
+    // the catalog seam (shell LibraryService
+    // stale-while-revalidate memory/disk cache,
+    // stale 10m, shared with search/pond/bar so
+    // no module copy can drift; daemon resync
+    // 15m stays daemon-side), the playlists api
+    // fetch, typed queue/player verbs (atomic
+    // track-id blocks, display order; daemon
+    // resolves ids and names unknown tracks +
+    // resyncs, module never invents a track),
+    // the cast action seam (single/selection/
+    // playlist cast; la.cast extraction later
+    // reroutes this seam, library does not
+    // change), queue-slideout request, and
+    // window registration ceremony/fullscreen
+    // + pin. a v9 module on a v8 shell is
+    // refused by name at the manifest gate;
+    // last-good/bundled holds library until the
+    // shell updates. MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 8;
+        public const int Current = 9;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -669,6 +689,70 @@ namespace CasuDeck.Contracts
         public string Status { get; set; } = "";
         public string Error { get; set; } = "";
         public bool QuitShell { get; set; }
+    }
+
+    // resolved la.library config, as data
+    // (contract v9). the shell owns ini/env
+    // resolution (AppConfig [player]
+    // sort_default + [hub] restore_state); the
+    // module reads this at window construct +
+    // every refresh and never opens the ini
+    // for knobs. catalog endpoints/tokens are
+    // NOT here: catalog + playlists fetches are
+    // shell seams below.
+    public sealed class LibraryConfigSnapshot
+    {
+        public string SortDefault { get; set; } =
+            "none:asc";
+        // [hub] restore_state: module restart-
+        // restore (ini [library] restore.json)
+        // honours the same switch the shell ui
+        // snapshot does.
+        public bool RestoreState { get; set; } = true;
+    }
+
+    // one catalog load outcome (contract v9):
+    // snapshot crosses as an object (core
+    // LibrarySnapshot, shared core identity
+    // like the palette registry / approvals
+    // feed): tracks, source, loaded-at,
+    // refreshing + refresh-error state the
+    // surface renders verbatim. cache version
+    // is the shell's identity for this exact
+    // catalog generation (loaded-at ticks +
+    // track count + source): it rides the
+    // module snapshot handoff so a swapped
+    // generation can tell whether its restored
+    // query/selection was made against the
+    // catalog it is about to repaint, and a
+    // fresher catalog repaints over it either
+    // way (stale-while-revalidate).
+    public sealed class LibraryCatalogSnapshot
+    {
+        public object? Snapshot { get; set; }
+        public string SourceUrl { get; set; } = "";
+        public string CacheVersion { get; set; } = "";
+        // daemon library-refresh verb error on
+        // a recheck ("" = ok / not a recheck);
+        // the shell cache refresh still ran, so
+        // the surface can name both halves.
+        public string DaemonError { get; set; } = "";
+    }
+
+    // playlists api fetch outcome (contract
+    // v9): user playlists cross as objects
+    // (core PlaylistInfo list, shared core
+    // identity); system playlists are derived
+    // module-side from the catalog through
+    // core Playlists.SystemFromLibrary +
+    // Merge, exactly as the compiled-in
+    // window did, so counts/dedupe cannot
+    // drift from search/queue.
+    public sealed class LibraryPlaylistsSnapshot
+    {
+        public IReadOnlyList<object> Playlists
+            { get; set; } = Array.Empty<object>();
+        public string Error { get; set; } = "";
     }
 
     // dialogue field controls (contract v5):
@@ -1365,6 +1449,121 @@ namespace CasuDeck.Contracts
 
         void ReloadOptionsModule(string id) { }
         void RollbackOptionsModule(string id) { }
+
+        // la.library seam (contract v9). default
+        // members keep older hosts/modules
+        // compatible; a v9 module never runs on
+        // them (manifest gate), so defaults are
+        // inert only. generation-scoped like the
+        // rest: drained generations are refused
+        // by the shell implementation, and a
+        // catalog onUpdated callback is dropped
+        // at drain so it cannot pin the old
+        // generation. every verb returns "" on
+        // success or the daemon/transport error
+        // text; track ids cross in display order
+        // as one atomic block per action.
+        LibraryConfigSnapshot GetLibraryConfig() =>
+            new LibraryConfigSnapshot();
+
+        // stale-while-revalidate catalog load:
+        // cached (memory, else daemon disk
+        // cache) paints immediately, stale
+        // (>10m) or force starts one shared
+        // background refresh and onUpdated fires
+        // when it settles. only a cache-less
+        // first load waits on the network.
+        Task<LibraryCatalogSnapshot>
+            LoadLibraryCatalogAsync(bool force,
+                Action<LibraryCatalogSnapshot>?
+                    onUpdated) =>
+            Task.FromResult(
+                new LibraryCatalogSnapshot
+                {
+                    DaemonError =
+                        "library catalog unavailable",
+                });
+
+        // recheck to completion (palette/button
+        // recheck): daemon library-refresh
+        // resync verb first, then the shell
+        // cache force-refresh awaited, joining
+        // an in-flight refresh instead of
+        // refetching. daemon error rides the
+        // result; the cache outcome still
+        // reports honestly.
+        Task<LibraryCatalogSnapshot>
+            RecheckLibraryAsync() =>
+            Task.FromResult(
+                new LibraryCatalogSnapshot
+                {
+                    DaemonError =
+                        "library recheck unavailable",
+                });
+
+        Task<LibraryPlaylistsSnapshot>
+            FetchLibraryPlaylistsAsync() =>
+            Task.FromResult(
+                new LibraryPlaylistsSnapshot
+                {
+                    Error =
+                        "playlists unavailable",
+                });
+
+        // queue/player verbs. play/queue/remove
+        // act on the whole multi-selection
+        // atomically; remove is queue-only --
+        // library tracks are never deleted.
+        // unknown ids are the daemon's to name
+        // (it resyncs its library and reports),
+        // never silently dropped shell-side.
+        Task<string> PlayLibraryTracksAsync(
+            string[] trackIds) =>
+            Task.FromResult("player unavailable");
+        Task<string> QueueLibraryTracksAsync(
+            string[] trackIds, bool next) =>
+            Task.FromResult("player unavailable");
+        Task<string>
+            RemoveLibraryTracksFromQueueAsync(
+                string[] trackIds) =>
+            Task.FromResult("player unavailable");
+        Task<string> PlayLibraryArtistAsync(
+            string artist, bool shuffle,
+            string sort) =>
+            Task.FromResult("player unavailable");
+        Task<string> LoadLibraryPlaylistAsync(
+            string playlistId, bool shuffle,
+            bool append, bool next, string sort) =>
+            Task.FromResult("player unavailable");
+        Task<string> BuildLibraryQueueAsync(
+            string source, string query) =>
+            Task.FromResult("player unavailable");
+        Task<string> SaveLibraryPlaylistAsync(
+            string name) =>
+            Task.FromResult("player unavailable");
+        Task<string> LoadLibraryM3uAsync(
+            string path) =>
+            Task.FromResult("player unavailable");
+
+        // cast action seam (contract v9; the
+        // la.cast extraction reroutes this seam
+        // later, library surface unchanged):
+        // one track casts directly, a selection
+        // casts as a named selection playlist,
+        // a system playlist casts by id, an api
+        // playlist loads first then casts the
+        // queue (daemon names it). right-click
+        // in library/queue is the entry point.
+        Task<string> CastLibraryTracksAsync(
+            string[] trackIds) =>
+            Task.FromResult("cast unavailable");
+        Task<string> CastLibraryPlaylistAsync(
+            string playlistId) =>
+            Task.FromResult("cast unavailable");
+
+        // queue slideout is shell bar chrome;
+        // the library window asks, never owns.
+        void ShowLibraryQueue() { }
 
         void ShowInfo(string message);
         void ShowError(string message);

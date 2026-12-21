@@ -44,12 +44,10 @@ namespace Laplaya.Core.Player
                 "find tracks and playlists", "search", "find"),
             C("queue", "queue slideout", "show / hide the queue",
                 "queue", "up next"),
-            C("library", "library browser",
-                "artists, playlists, build queue", "library",
-                "browse playlists"),
-            C("library-refresh", "recheck library",
-                "fetch newly ingested tracks now", "library-refresh",
-                "refresh reload resync new tracks ingest"),
+            // player.library / player.library-refresh
+            // are declared in LibraryCommands
+            // (la.library module, dec 20 2026
+            // extraction); ids keep player.* spelling.
             C("pond", "retention-pond",
                 "ingest queue, add url, library counts", "pond",
                 "add download ingest"),

@@ -110,7 +110,9 @@ namespace Laplaya.Core.Hub
                 .Concat(ApprovalsCommands.All)
                 .Concat(PaletteCommands.All)
                 .Concat(PromptCommands.All)
-                .Concat(OptionsCommands.All).ToList();
+                .Concat(OptionsCommands.All)
+                .Concat(Player.LibraryCommands.All)
+                .ToList();
 
         // actions a manifest function may bind: every
         // code-registered dispatch action plus every

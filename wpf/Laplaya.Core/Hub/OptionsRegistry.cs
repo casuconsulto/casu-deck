@@ -1321,6 +1321,10 @@ namespace Laplaya.Core.Hub
                 "state (open/focus/expanded/search/" +
                 "scroll/geometry; secret fields never " +
                 "ride it)"),
+            ("library", "restore.json",
+                "written la.library restart-restore " +
+                "state (open/tab/query/selection/" +
+                "sort/scroll/cache-version/geometry)"),
             ("bouncer", "ansi_inline",
                 "written art inline/collapsed view toggle"),
             ("bouncer", "describe_images",

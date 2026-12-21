@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -81,6 +82,7 @@ namespace LaplayaWpf.Services
             _dispatchPrompt;
         private readonly IOptionsShellActions?
             _optionsActions;
+        private readonly Action? _showQueue;
         private bool _drained;
 
         public string ModuleId { get; }
@@ -140,7 +142,8 @@ namespace LaplayaWpf.Services
                 Task<PromptDispatchResult>>?
                 dispatchPrompt = null,
             IOptionsShellActions? optionsActions =
-                null)
+                null,
+            Action? showQueue = null)
         {
             _services = services;
             _windows = windows;
@@ -183,6 +186,7 @@ namespace LaplayaWpf.Services
                 subscribePromptManifest;
             _dispatchPrompt = dispatchPrompt;
             _optionsActions = optionsActions;
+            _showQueue = showQueue;
         }
 
         private bool Refuse(string what)
@@ -1937,6 +1941,256 @@ namespace LaplayaWpf.Services
             if (!OptionsRefuse(
                     "options module rollback"))
                 _optionsActions!.RollbackModule(id);
+        }
+
+        // la.library seam (contract v9): shell
+        // lends the shared catalog cache +
+        // playlists fetch + typed daemon verbs +
+        // cast actions; the module owns the
+        // window/surface. catalog state stays
+        // shell-side so search/pond/bar and
+        // library read one cache (stale 10m SWR,
+        // daemon resync 15m daemon-side), never
+        // a module copy that drifts or pins.
+        public LibraryConfigSnapshot
+            GetLibraryConfig()
+        {
+            var cfg = _services.Config;
+            return new LibraryConfigSnapshot
+            {
+                SortDefault = cfg.SortDefault,
+                RestoreState = cfg.RestoreState,
+            };
+        }
+
+        private LibraryCatalogSnapshot
+            WrapCatalog(LibrarySnapshot snapshot,
+                string daemonError = "") =>
+            new LibraryCatalogSnapshot
+            {
+                Snapshot = snapshot,
+                SourceUrl =
+                    _services.Library.SourceUrl,
+                CacheVersion =
+                    snapshot.LoadedAt.Ticks + ":" +
+                    snapshot.Tracks.Count + ":" +
+                    snapshot.Source,
+                DaemonError = daemonError,
+            };
+
+        public async Task<LibraryCatalogSnapshot>
+            LoadLibraryCatalogAsync(bool force,
+                Action<LibraryCatalogSnapshot>?
+                    onUpdated)
+        {
+            if (Refuse("library catalog load"))
+                return new LibraryCatalogSnapshot
+                {
+                    DaemonError = "library catalog " +
+                        "refused: generation drained",
+                };
+            var snapshot = await _services.Library
+                .LoadAsync(force, fresh =>
+                {
+                    // dropped at drain: a late
+                    // refresh must not call into (or
+                    // pin) a dead generation
+                    if (!_drained)
+                        onUpdated?.Invoke(
+                            WrapCatalog(fresh));
+                }).ConfigureAwait(false);
+            return WrapCatalog(snapshot);
+        }
+
+        public async Task<LibraryCatalogSnapshot>
+            RecheckLibraryAsync()
+        {
+            if (Refuse("library recheck"))
+                return new LibraryCatalogSnapshot
+                {
+                    DaemonError = "library recheck " +
+                        "refused: generation drained",
+                };
+            // daemon resync + shell force-fetch,
+            // exactly the compiled-in palette
+            // recheck: newly ingested tracks are
+            // playable without restarting
+            // anything. daemon error is reported,
+            // never swallowed, and the cache
+            // refresh still runs.
+            var daemonError = await _services
+                .SendAsync("library-refresh")
+                .ConfigureAwait(false);
+            var snapshot = await _services.Library
+                .RefreshAsync().ConfigureAwait(false);
+            return WrapCatalog(snapshot, daemonError);
+        }
+
+        public async Task<
+            LibraryPlaylistsSnapshot>
+            FetchLibraryPlaylistsAsync()
+        {
+            if (Refuse("library playlists fetch"))
+                return new LibraryPlaylistsSnapshot
+                {
+                    Error = "playlists refused: " +
+                        "generation drained",
+                };
+            try
+            {
+                using var http = new HttpClient
+                {
+                    Timeout =
+                        TimeSpan.FromSeconds(8),
+                };
+                var json = await http
+                    .GetStringAsync(
+                        _services.Config.Api +
+                        "/playlists")
+                    .ConfigureAwait(false);
+                return new LibraryPlaylistsSnapshot
+                {
+                    Playlists = Playlists
+                        .ParseList(json)
+                        .Cast<object>().ToList(),
+                };
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error(
+                    "library playlists fetch", ex);
+                return new LibraryPlaylistsSnapshot
+                {
+                    Error = ex.Message,
+                };
+            }
+        }
+
+        private async Task<string> LibraryVerbAsync(
+            string what, string verb,
+            JsonObject? args = null)
+        {
+            if (Refuse(what))
+                return what + " refused: " +
+                    "generation drained";
+            return await _services
+                .SendAsync(verb, args)
+                .ConfigureAwait(false);
+        }
+
+        public Task<string> PlayLibraryTracksAsync(
+            string[] trackIds) =>
+            LibraryVerbAsync("library play",
+                "play-track",
+                Protocol.PlayTracksArgs(trackIds));
+
+        public Task<string> QueueLibraryTracksAsync(
+            string[] trackIds, bool next) =>
+            LibraryVerbAsync("library queue",
+                "queue",
+                Protocol.QueueTracksArgs(trackIds,
+                    next));
+
+        public Task<string>
+            RemoveLibraryTracksFromQueueAsync(
+                string[] trackIds) =>
+            LibraryVerbAsync(
+                "library queue remove",
+                "queue-remove-tracks",
+                Protocol.QueueRemoveTracksArgs(
+                    trackIds));
+
+        public Task<string> PlayLibraryArtistAsync(
+            string artist, bool shuffle,
+            string sort) =>
+            LibraryVerbAsync("library artist play",
+                "playlist-load",
+                Protocol.PlaylistLoadArgs(
+                    "sys:artist:" + artist, shuffle,
+                    play: true,
+                    sort: shuffle ? "" : sort));
+
+        public Task<string> LoadLibraryPlaylistAsync(
+            string playlistId, bool shuffle,
+            bool append, bool next, string sort) =>
+            LibraryVerbAsync(
+                "library playlist load",
+                "playlist-load",
+                Protocol.PlaylistLoadArgs(
+                    playlistId, shuffle,
+                    play: !append, append: append,
+                    next: next,
+                    sort: shuffle ? "" : sort));
+
+        public Task<string> BuildLibraryQueueAsync(
+            string source, string query) =>
+            LibraryVerbAsync("library queue build",
+                "queue-build",
+                Protocol.QueueBuildArgs(source,
+                    query, shuffle: true,
+                    limit: 200));
+
+        public Task<string> SaveLibraryPlaylistAsync(
+            string name) =>
+            LibraryVerbAsync(
+                "library playlist save",
+                "playlist-save",
+                Protocol.PlaylistSaveArgs(name));
+
+        public Task<string> LoadLibraryM3uAsync(
+            string path) =>
+            LibraryVerbAsync("library m3u load",
+                "m3u-load",
+                Protocol.M3uLoadArgs(path));
+
+        // cast action seam: one track direct, a
+        // selection as a named selection
+        // playlist (atomic id block, display
+        // order). la.cast extraction reroutes
+        // here; library surface unchanged.
+        public Task<string> CastLibraryTracksAsync(
+            string[] trackIds) =>
+            trackIds.Length == 1
+                ? LibraryVerbAsync(
+                    "library cast", "cast-send",
+                    Protocol.CastSendArgs(
+                        trackIds[0]))
+                : LibraryVerbAsync(
+                    "library cast", "cast-playlist",
+                    Protocol.CastTracksArgs(
+                        trackIds, "selection"));
+
+        public async Task<string>
+            CastLibraryPlaylistAsync(
+                string playlistId)
+        {
+            // sys: ids cast directly; api
+            // playlists load first, then cast
+            // the queue (daemon names it)
+            if (!playlistId.StartsWith("sys:",
+                    StringComparison.Ordinal))
+            {
+                var loadError = await LibraryVerbAsync(
+                    "library cast playlist load",
+                    "playlist-load",
+                    Protocol.PlaylistLoadArgs(
+                        playlistId, false,
+                        play: false))
+                    .ConfigureAwait(false);
+                if (loadError != "") return loadError;
+                playlistId = "";
+            }
+            return await LibraryVerbAsync(
+                "library cast playlist",
+                "cast-playlist",
+                Protocol.CastPlaylistArgs(
+                    playlistId)).ConfigureAwait(false);
+        }
+
+        public void ShowLibraryQueue()
+        {
+            if (!Refuse("library queue slideout"))
+                _showQueue?.Invoke();
         }
 
         public void ShowInfo(string message)
