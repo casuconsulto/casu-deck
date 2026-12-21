@@ -19,8 +19,12 @@ namespace Laplaya.Core.Hub
                 Keywords = keywords,
             };
 
-        public static IReadOnlyList<CommandDef> All
-            { get; } = Static;
+        // getter, not initializer: Static below
+        // must exist before All reads it (static
+        // initializer order is declaration order;
+        // ci 397 mass-failed on the null)
+        public static IReadOnlyList<CommandDef> All =>
+            Static;
 
         private static IReadOnlyList<CommandDef> Static
             { get; } = new[]
