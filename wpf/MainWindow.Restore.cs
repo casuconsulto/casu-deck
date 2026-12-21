@@ -91,39 +91,15 @@ namespace LaplayaWpf
             // since extraction; legacy geometry seeds once
             // below.
             Add("audit", _auditWindow);
-            Add("prompt", _prompt);
+            // prompt open/draft/geometry: la.prompt
+            // module persists ini [prompt]
+            // restore.json since extraction; legacy
+            // seed below.
 
             // irc open/selection/draft: la.irc module
             // persists ini [bouncer] restore.json since
             // extraction; snap.Irc stays schema-compat
             // for the one legacy seed below.
-            // prompt draft: live window captures through its
-            // view into the manifest store; closed, the
-            // store (hub/prompt-text) is where the draft
-            // already lives across dismiss/reopen
-            if (_prompt != null && _prompt.IsVisible)
-            {
-                var (draft, selStart, selLength) =
-                    _prompt.CaptureDraft();
-                snap.Prompt = new UiSnapshot.PromptSnapshot
-                {
-                    Open = true, Draft = draft,
-                    SelStart = selStart,
-                    SelLength = selLength,
-                };
-            }
-            else
-            {
-                var s = _manifests?.Slot.State.Get(
-                    "hub", "prompt-text");
-                snap.Prompt = new UiSnapshot.PromptSnapshot
-                {
-                    Open = false,
-                    Draft = s?.Text ?? "",
-                    SelStart = s?.SelectionStart ?? 0,
-                    SelLength = s?.SelectionLength ?? 0,
-                };
-            }
             return snap;
         }
 
@@ -312,12 +288,6 @@ namespace LaplayaWpf
             foreach (var w in snap.Windows)
                 geometry[w.Key] = w;
 
-            // seed the prompt draft into the manifest state
-            // store before any prompt window exists, so
-            // opening it (now or later) lands the draft +
-            // selection exactly where oz left them
-            SeedPromptDraft(snap.Prompt);
-
             // queue: filter first, then open (ShowQueue
             // toggles, so only when currently closed)
             if (snap.QueueFilter != "" &&
@@ -396,20 +366,41 @@ namespace LaplayaWpf
             Open("logs", "logs", () => _logsWindow, ShowLogs);
             Open("audit", "audit", () => _auditWindow,
                 ToggleAudit);
-            if (snap.Prompt.Open && intent != "prompt" &&
-                !(_prompt != null && _prompt.IsVisible))
+            // prompt legacy seed (first boot after
+            // the dec 20 extraction): the old shell
+            // ui snapshot may carry open/draft/
+            // selection/geometry; hand it to the
+            // la.prompt module once, after which its
+            // ini [prompt] restore.json owns restart
+            // state. absent module is named in the
+            // log, not silent. draft content never
+            // logs.
+            if ((snap.Prompt.Open ||
+                 snap.Prompt.Draft != "") &&
+                !IniHasPromptRestoreJson())
             {
-                // not via Open(): geometry may have been
-                // skipped (NaN) while the draft still
-                // deserves its window back
-                TogglePrompt();
-                if (_prompt != null && _prompt.IsVisible)
+                var seed = new System.Text.Json.Nodes
+                    .JsonObject
                 {
-                    if (geometry.TryGetValue("prompt",
-                            out var promptGeom))
-                        ApplyGeometry(_prompt, promptGeom);
-                    restored.Add("prompt");
+                    ["open"] = snap.Prompt.Open &&
+                        intent != "prompt",
+                    ["draft"] = snap.Prompt.Draft,
+                    ["sel_start"] = snap.Prompt.SelStart,
+                    ["sel_length"] =
+                        snap.Prompt.SelLength,
+                };
+                if (geometry.TryGetValue("prompt",
+                        out var promptGeom))
+                {
+                    seed["left"] = promptGeom.Left;
+                    seed["top"] = promptGeom.Top;
+                    seed["width"] = promptGeom.Width;
+                    seed["height"] = promptGeom.Height;
                 }
+                if (ExecuteModuleActionFor("la.prompt",
+                        "prompt-restore-legacy:" +
+                        seed.ToJsonString()))
+                    restored.Add("prompt (legacy seed)");
             }
 
             // irc legacy seed (first boot after the
@@ -505,32 +496,6 @@ namespace LaplayaWpf
             }
         }
 
-        private void SeedPromptDraft(
-            UiSnapshot.PromptSnapshot prompt)
-        {
-            if (prompt.Draft == "" && prompt.SelStart == 0 &&
-                prompt.SelLength == 0)
-                return;
-            if (_manifests == null)
-            {
-                _manifests = new Services.ManifestService(
-                    _services.Log);
-                _manifests.Initialize(_services.ExeDir,
-                    System.IO.Path.GetDirectoryName(
-                        _services.Ini.IniPath) ??
-                        _services.ExeDir,
-                    _services.Config.ManifestDirRaw);
-            }
-            _manifests.Slot.State.Put("hub", "prompt-text",
-                new ManifestObjectState
-                {
-                    Text = prompt.Draft,
-                    SelectionStart = prompt.SelStart,
-                    SelectionLength = prompt.SelLength,
-                    Focused = true,
-                });
-        }
-
         // geometry after show, clamped to the work area so
         // a snapshot from another monitor layout cannot
         // strand a window off-screen. size clamps first,
@@ -557,6 +522,11 @@ namespace LaplayaWpf
                 Math.Max(geom.Top, work.Top),
                 Math.Max(work.Top, work.Bottom - height));
         }
+        private bool IniHasPromptRestoreJson() =>
+            _services.Ini.SectionValuesCached("prompt")
+                .TryGetValue("restore.json", out var v) &&
+            v != "";
+
         private bool IniHasApprovalsRestoreJson() =>
             _services.Ini.SectionValuesCached("approval")
                 .TryGetValue("restore.json", out var v) &&

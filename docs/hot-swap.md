@@ -545,10 +545,72 @@ machine.
   (0.1 epoch, legacy window paths in the
   build count), snapshot-free module
   publishes after the extraction snapshot.
-- **inventory, in sequence after palette**: pet +
-  keybinds + irc + approvals + palette (done), prompt,
-  options, library, cast, screenshots, search, themes,
-  toasts. each surface extracts behind the same host
+- **la.prompt extracted** (oz dec 20 17:55 cst
+  "continue extractions", sequence after
+  palette): `modules/la.prompt`, windowed,
+  contract v7 (shell lends resolved prompt/
+  editor config snapshot -- no [prompt] token,
+  onboarding token, or [bouncer] session ever
+  crosses -- manifest slot snapshot + change
+  subscription with file watching/last-good
+  shell-side, harness dispatch seam with
+  bootstrap assembly/auth selection/http/
+  history+outbox append shell-side and the
+  provenance line + harness-agent title
+  computed there from the core outcome, never
+  tacitus, window registration topmost/
+  ceremony/fullscreen tracking + pin chrome,
+  transient focus with caret preserved, window
+  drag, vim shell, command dispatch,
+  settings/ini/log; v7 module on v6 shell
+  refused by name at the manifest gate,
+  last-good/bundled holds the prompt until the
+  shell updates; MinSupported stays 1).
+  module owns the prompt window, manifest
+  renderer (its only consumer), composer
+  (plain/readline/vim, autofocus with caret,
+  click-outside dismiss, dispatch hold-open),
+  dispatch presentation (idle/sending/
+  answered/failed, cancel, carry-context
+  toggle), and history presentation (reply
+  title/provenance/body, copy). double-alt is
+  la.keybinds dispatching action `prompt`
+  through the shell registry to this module.
+  no guide/voice surface exists on this window
+  today, so no seam is invented for one.
+  markup loose xaml embedded resource parsed
+  by XamlReader, never compiled baml.
+  snapshot handoff: open/draft+selection/
+  history (last prompt+reply, reply title/
+  provenance/body/visible, carry toggle,
+  status line)/pinned/geometry; a dispatch in
+  flight at drain is cancelled (logs cancelled
+  shell-side, draft kept for re-dispatch),
+  in-flight state never rides the snapshot.
+  drafts ride snapshot + restart restore only,
+  never the log. restart restore: ini
+  [prompt] restore.json (open/draft/selection/
+  geometry, honouring [hub] restore_state);
+  shell ui snapshot seeds once from legacy
+  prompt state, then stops carrying it;
+  history does not restart-restore (it never
+  did). prompt owner prompt, hub.prompt id +
+  bar-button ini + router-prompt slug
+  preserved (manifest still declares hub.prompt
+  as a surface function; loaded module wins
+  the registry slot, manifest entry serves
+  while the module is down so dispatch names
+  the failure). bundled artifact + last-good
+  fallback, no compiled duplicate; module
+  absent = named dispatch failure, double-alt
+  never silent dead. own channel/version (0.1
+  epoch, legacy window/renderer paths in the
+  build count), snapshot-free module publishes
+  after the extraction snapshot.
+- **inventory, in sequence after prompt**: pet +
+  keybinds + irc + approvals + palette + prompt
+  (done), options, library, cast, screenshots,
+  search, themes, toasts. each surface extracts behind the same host
   contract: own artifact, own per-artifact version +
   build counter + history (docs/module-feed.md), own
   generation/last-good/rollback, commands + settings
@@ -902,12 +964,12 @@ must not regress them.
 | tray icon + pending-approvals badge/tooltip | registration | icon dies/recreated; badge recomputed from daemon status poll | `wpf/Services/Hub/TrayService.cs` |
 | appbar reservation | registration | released on hide/exit, re-claimed on show; desktop reflows in the gap | `wpf/Services/Hub/AppBarService.cs` |
 | bar anchor/visibility, queue open + filter | snapshot | ui snapshot (bar_visible, queue_open/filter), restored at launch | `wpf/Laplaya.Core/Hub/UiSnapshot.cs`, `wpf/MainWindow.Restore.cs` |
-| open-window set + geometry (search/library/pond/eq/viz/cheatsheet/options/logs/approvals/audit/prompt/irc) | snapshot | ui snapshot, clamped restore; only windows open at capture | `MainWindow.Restore.cs` CaptureUiSnapshot/ApplyGeometry |
+| open-window set + geometry (search/library/pond/eq/viz/cheatsheet/options/logs/approvals/audit/irc) | snapshot | ui snapshot, clamped restore; only windows open at capture | `MainWindow.Restore.cs` CaptureUiSnapshot/ApplyGeometry |
 | singleton window geometry when closed / first open | snapshot | **slice 1: ini `[windows] size.<key>`+`pos.<key>`** (search/library/pond/eq/cheatsheet/options/logs/approvals/audit/screenshots), clamped; snapshot overrides when both exist | `wpf/Laplaya.Core/Hub/WindowGeometry.cs`, `wpf/Hub/WindowPin.cs` |
 | per-window pin/topmost | snapshot | ini `[windows] topmost.<key>`, durable | `WindowPin.cs` |
 | z-order / focus / active window | snapshot | not captured; restore order is fixed code order, focus goes to bar/intent | `MainWindow.Restore.cs` (absence) |
-| prompt draft + selection + open | snapshot | ui snapshot + manifest state store seed | `UiSnapshot.cs` PromptSnapshot, `MainWindow.Restore.cs` SeedPromptDraft |
-| manifest slot: current manifest, generation, last error, per-object state (text/selection/scroll/focus by id) | snapshot | in-memory slot; restart reloads from file/embedded, object state lost except prompt draft via snapshot | `wpf/Services/Hub/ManifestService.cs`, `wpf/Laplaya.Core/Hub/Manifest.cs` ManifestSlot/ManifestStateStore |
+| prompt draft + selection + open + geometry | snapshot | la.prompt generation snapshot handoff + ini [prompt] restore.json restart restore (legacy ui snapshot seeds once); draft never logs | `modules/la.prompt/PromptModule.cs` |
+| manifest slot: current manifest, generation, last error, per-object state (text/selection/scroll/focus by id) | snapshot | in-memory slot shell-side, lent to la.prompt over v7 seam; restart reloads from file/embedded, object state lost except prompt draft via restore.json | `wpf/Services/Hub/ManifestService.cs`, `wpf/Laplaya.Core/Hub/Manifest.cs` ManifestSlot/ManifestStateStore |
 | manifest file watcher | registration | dies; re-created at startup, edits during gap picked up by initial load | `ManifestService.cs` StartWatching |
 | command registry (code + manifest-generated) | snapshot | rebuilt from code + manifest at startup; deterministic | `wpf/Laplaya.Core/Hub/CommandRegistry.cs` |
 | resolved keybinds | snapshot | rebuilt from ini `[keybinds]` at startup | `wpf/Laplaya.Core/Keybinds.cs` |
@@ -960,7 +1022,7 @@ must not regress them.
 | la.playa queue panel/search query/library tab | snapshot | ui snapshot (queue filter, search query, library playlists tab) | `UiSnapshot.cs` |
 | la.playa viz windows per mode + viz343 options + spectrum mode | snapshot | viz open set+geometry in snapshot (`viz:<mode>`); options/spectrum ini durable; per-mode geometry not ini-persisted (shared `visualizer` pin key, fullscreen resize would poison it) | `MainWindow.Restore.cs`, `wpf/Player/VisualizerWindow.xaml.cs` |
 | la.playa pond/eq/search/library window-local state beyond snapshot fields (scroll, selection, slider drag) | snapshot | dies; windows reopen at snapshot geometry with fresh content | `wpf/Player/*.xaml.cs` |
-| prompt dispatch in flight + outbox | holder | outbox file durable, never auto-resend; in-flight dispatch result dies with shell | `wpf/Services/Hub/PromptDispatchService.cs` |
+| prompt dispatch in flight + outbox | holder | outbox file durable, never auto-resend; in-flight dispatch dies with shell, cancelled at la.prompt generation drain (draft kept) | `wpf/Services/Hub/PromptDispatchService.cs` |
 | screenshots window selection/scroll | snapshot | dies; service queue durable (above) | `wpf/Hub/ScreenshotsWindow.cs` |
 
 ### slice 1 cheap gaps: closed
@@ -974,7 +1036,8 @@ must not regress them.
   move/resize + on Closing, maximized/minimized save
   RestoreBounds. ui snapshot still wins for windows open
   at capture. excluded by name: bar (anchor/appbar),
-  palette/prompt (transient; prompt rides snapshot),
+  palette/prompt (transient; prompt geometry rides
+  its restore.json/snapshot),
   dialogue/view/ansi (multi-instance, one key would stack
   them), irc (slide-out placement + snapshot pop-out),
   visualizer (shared key across modes + fullscreen).

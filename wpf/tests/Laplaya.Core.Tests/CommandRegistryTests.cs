@@ -450,10 +450,49 @@ namespace Laplaya.Core.Tests
                 palette.KeybindDisplay);
             Assert.Contains("ctrl+alt+win+c",
                 palette.KeybindDisplay);
-            // hub.prompt is manifest-generated at runtime; its
-            // bind joins by action "prompt" the same way
+            // hub.prompt bind joins by action "prompt"
+            // (double-alt) the same way
             Assert.Equal("double-alt", Keybinds.Resolve(null).Binds
                 .Single(b => b.Action == "prompt").Display);
+        }
+
+        [Fact]
+        public void PromptCommandModuleWinsManifestServesDown()
+        {
+            // la.prompt extraction (dec 20 2026): the
+            // manifest still declares hub.prompt as a
+            // surface function; while the module is
+            // down its generated entry serves the
+            // registry (owner hub, dispatch names the
+            // dead module), and the loaded module
+            // registration wins the same id exactly
+            // once (owner prompt) -- never a duplicate
+            var down = CommandRegistry.Default()
+                .Commands.Single(
+                    c => c.Id == "hub.prompt");
+            Assert.Equal("hub", down.Module);
+            Assert.Equal("prompt", down.Action);
+            var live = CommandRegistry
+                .DefaultWithModules(
+                    CommandRegistry
+                        .DeclaredModuleCommands)
+                .Commands.Where(
+                    c => c.Id == "hub.prompt")
+                .ToList();
+            var prompt = Assert.Single(live);
+            Assert.Equal("prompt", prompt.Module);
+            Assert.Equal("prompt", prompt.Action);
+            Assert.Equal("prompt", prompt.Title);
+            // declared data keeps the bar button +
+            // router-prompt slug meaningful module-down
+            Assert.Contains(
+                CommandRegistry.DeclaredModuleCommands,
+                c => c.Id == "hub.prompt" &&
+                     c.Module == "prompt");
+            Assert.DoesNotContain("hub.prompt",
+                CommandRegistry.ReservedCommandIds);
+            Assert.DoesNotContain("prompt",
+                CommandRegistry.ModuleReservedActions);
         }
 
         [Fact]

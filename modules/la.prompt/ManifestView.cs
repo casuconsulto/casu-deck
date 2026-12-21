@@ -5,10 +5,15 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Laplaya.Core.Hub;
 
-namespace LaplayaWpf.Hub
+namespace CasuDeck.LaPrompt
 {
-    // hub renderer for interface manifests (casu-deck phase 1,
-    // oz dec 15 2026): realizes the declared object tree with
+    // renderer for interface manifests (casu-deck phase 1,
+    // oz dec 15 2026; la.prompt module dec 20 2026
+    // extraction -- the prompt surface is its only
+    // consumer, so it extracts with the window; the
+    // shell keeps manifest file watching/last-good
+    // validation behind the v7 seam): realizes the
+    // declared object tree with
     // theme tokens, wires couplings to declared functions,
     // and preserves per-object state by id across hot
     // reloads. the manifest says what sits inside what; the
@@ -82,6 +87,24 @@ namespace LaplayaWpf.Hub
                 box.SelectionStart = 0;
                 box.SelectionLength = 0;
             }
+        }
+
+        public void SetField(string objectId,
+            string text, int selStart, int selLength)
+        {
+            if (_controls.TryGetValue(objectId,
+                    out var el) && el is TextBox box)
+            {
+                box.Text = text;
+                box.SelectionStart = Math.Min(
+                    Math.Max(selStart, 0),
+                    box.Text.Length);
+                box.SelectionLength = Math.Min(
+                    Math.Max(selLength, 0),
+                    box.Text.Length -
+                        box.SelectionStart);
+            }
+            CaptureState();
         }
 
         public void FocusFirstField()

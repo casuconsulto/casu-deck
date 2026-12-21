@@ -5,32 +5,49 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
 using System.Windows.Controls;
-using Laplaya.Core;
+using CasuDeck.Contracts;
 using Laplaya.Core.Hub;
-using LaplayaWpf.Services;
 
-namespace LaplayaWpf.Hub
+namespace CasuDeck.LaPrompt
 {
     // freeform prompt element (oz dec 15 2026 ~17:01 cst):
     // double-alt opens it, field autofocused with caret,
     // type anything, ctrl+enter dispatches. layout,
     // functions, and couplings come from
-    // hub-prompt.manifest.json through the hub renderer,
-    // hot-reloaded on edit with state preserved by object
-    // id. dispatch (docs/prompt-harness.md, oz go dec 16
-    // 2026): stateless cold dispatch to 343-harness via
-    // the api host; states idle -> sending (elapsed) ->
+    // hub-prompt.manifest.json through the manifest
+    // renderer, hot-reloaded on edit with state
+    // preserved by object id. dispatch
+    // (docs/prompt-harness.md, oz go dec 16 2026):
+    // stateless cold dispatch to 343-harness via the
+    // api host; states idle -> sending (elapsed) ->
     // answered / failed (error kind verbatim) in the
-    // hub-owned panel below the manifest surface; cancel
-    // aborts and logs cancelled. prompt text is retained
-    // after dispatch for edit + re-dispatch. the reply is
-    // titled harness agent · <model>, never tacitus.
+    // panel below the manifest surface; cancel aborts
+    // and logs cancelled. prompt text is retained
+    // after dispatch for edit + re-dispatch. the reply
+    // is titled harness agent · <model>, never tacitus.
+    // la.prompt module (dec 20 2026 extraction,
+    // sequence after la.palette): loose xaml + host
+    // seam (contracts v7). the shell lends the
+    // resolved config snapshot (no secrets), the
+    // manifest slot snapshot + change subscription
+    // (file watching/last-good shell-side), harness
+    // dispatch (bootstrap/auth/http/history append
+    // shell-side, provenance + title computed there),
+    // window registration/pin chrome, transient focus
+    // with caret preserved, window drag, vim shell,
+    // and command dispatch for manifest functions
+    // that are not prompt-local. the module owns this
+    // window, the renderer, the composer (plain/
+    // readline/vim), and the carry-context history
+    // presentation. no guide/voice surface exists on
+    // this window today, so no seam is invented for
+    // one.
     public partial class PromptWindow : Window
     {
-        private readonly ManifestService _manifests;
-        private readonly PromptDispatchService _dispatch;
-        private readonly Action<string> _dispatchAction;
-        private readonly Func<AppConfig>? _config;
+        private readonly IModuleHostContext _host;
+        private readonly Action _stateChanged;
+        private PromptManifestSnapshot _manifest;
+        private IDisposable? _manifestSub;
         private readonly VimEditor _vim = new VimEditor();
         private readonly ReadlineEditor _readline =
             new ReadlineEditor();
@@ -52,24 +69,24 @@ namespace LaplayaWpf.Hub
         private string _phase = "";
         private string? _lastPrompt;
         private string? _lastReply;
-        public Action<string>? LogSink { get; set; }
+        private string _replyTitle = "";
+        private string _provenance = "";
+        private bool _everShown;
+        private bool _drained;
 
-        public PromptWindow(ManifestService manifests,
-            PromptDispatchService dispatch,
-            Action<string> dispatchAction,
-            Func<AppConfig>? config = null)
+        public PromptWindow(IModuleHostContext host,
+            Action stateChanged)
         {
-            InitializeComponent();
-            _manifests = manifests;
-            _dispatch = dispatch;
-            _dispatchAction = dispatchAction;
-            _config = config;
+            _host = host;
+            _stateChanged = stateChanged;
+            _manifest = host.GetPromptManifest();
+            LoadLooseXaml();
             _timer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(250),
             };
             _timer.Tick += (_, _) => ShowSending();
-            WindowDrag.Attach(this);
+            _host.AttachWindowDrag(this);
             PreviewKeyDown += (_, e) =>
             {
                 if (e.Key == Key.Escape)
@@ -99,25 +116,40 @@ namespace LaplayaWpf.Hub
                     else TryClose();
                 }
             };
-            _manifests.Changed += OnManifestChanged;
+            _manifestSub =
+                _host.SubscribePromptManifest(
+                    OnManifestChanged);
             Closing += (_, _) => _lifecycle.MarkClosing();
             Closed += (_, _) =>
             {
                 _lifecycle.MarkClosed();
-                _manifests.Changed -= OnManifestChanged;
+                _manifestSub?.Dispose();
+                _manifestSub = null;
                 _timer.Stop();
                 if (_sending) _cancel?.Cancel();
                 _view?.CaptureState();
+                _stateChanged();
             };
-            Loaded += (_, _) => _lifecycle.MarkShown(
-                DateTimeOffset.Now);
+            Loaded += (_, _) =>
+            {
+                _everShown = true;
+                _lifecycle.MarkShown(
+                    DateTimeOffset.Now);
+            };
             Render();
-            CarryToggle.IsChecked =
-                _dispatch.CurrentConfig.CarryContextDefault;
+            CarryToggle.IsChecked = _host
+                .GetPromptConfig()
+                .CarryContextDefault;
             ShowIdle();
             // autofocus after activation settles -- focus set
             // on Loaded alone looked focused (green border)
             // with no caret (oz dec 16 2026)
+            // geometry rides restart restore;
+            // persist debounced module-side
+            LocationChanged += (_, _) =>
+                _stateChanged();
+            SizeChanged += (_, _) =>
+                _stateChanged();
             Loaded += (_, _) => FocusPrompt();
             ContentRendered += (_, _) => FocusPrompt();
             Activated += (_, _) =>
@@ -133,6 +165,7 @@ namespace LaplayaWpf.Hub
             // must not orphan the reply.
             Deactivated += (_, _) =>
             {
+                if (_drained) return;
                 // only a settled window that actually held
                 // foreground can be click-outside dismissed:
                 // never during closing (Close() inside
@@ -162,51 +195,67 @@ namespace LaplayaWpf.Hub
             // 20:51 cst accidental-dismiss case)
             _view?.CaptureState();
             Close();
+            _stateChanged();
             return true;
         }
 
         public void FocusPrompt()
         {
-            if (!_lifecycle.CanShow) return;
+            if (_drained || !_lifecycle.CanShow)
+                return;
             // log focus state once per open (oz dec 16
             // 16:40: first open autofocused, reopen did
             // not -- the log must show which)
-            var log = _focusLogged ? null : LogSink;
+            bool log = !_focusLogged;
             _focusLogged = true;
-            TransientFocus.Ensure(this, _view?.FirstFieldBox,
-                log, "prompt", preserveCaret: true);
+            _host.FocusTransientWindow(this,
+                _view?.FirstFieldBox, "prompt", log,
+                preserveCaret: true);
         }
 
-        private void OnManifestChanged(ManifestLoadResult result)
+        private void OnManifestChanged(
+            PromptManifestSnapshot snapshot)
         {
-            // watcher thread -> ui thread; invalid edit keeps
-            // last good rendered and shows the banner, valid
-            // edit swaps whole with state carried by object id
+            // watcher thread -> ui thread; invalid edit
+            // keeps last good rendered and shows the
+            // banner, valid edit swaps whole with state
+            // carried by object id
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                if (result.Ok) Render();
-                ShowError(_manifests.Slot.LastError);
+                if (_drained) return;
+                _manifest = snapshot;
+                if (snapshot.Ok) Render();
+                ShowError(snapshot.LastError);
             }));
         }
 
         private void Render()
         {
             _view?.CaptureState();
-            var manifest = _manifests.Slot.Current;
+            if (_manifest.Manifest is not
+                    InterfaceManifest manifest ||
+                _manifest.State is not
+                    ManifestStateStore state)
+            {
+                ShowError("prompt manifest " +
+                    "unavailable (host seam down)");
+                return;
+            }
             Title = manifest.Title;
             if (!_sized)
             {
                 Width = manifest.Width;
                 // manifest height caps the surface; the
                 // dispatch panel rides below it
-                MaxHeight = Math.Max(560, manifest.Height + 400);
+                MaxHeight = Math.Max(560,
+                    manifest.Height + 400);
                 _sized = true;
             }
-            _view = new ManifestView(manifest, _manifests.Slot.State,
+            _view = new ManifestView(manifest, state,
                 StateText, StateBool, InvokeFunction);
             SurfaceHost.Content = _view.Root;
             WireEditorBox();
-            ShowError(_manifests.Slot.LastError);
+            ShowError(_manifest.LastError);
         }
 
         // editor modes (oz dec 16 23:10 cst): plain
@@ -214,8 +263,8 @@ namespace LaplayaWpf.Hub
         // keys, vim normal/insert/visual. double
         // ctrl+a selects all in readline/vim-insert.
         private EditorMode EditorModeNow() =>
-            _config?.Invoke().EditorMode ??
-            EditorMode.Readline;
+            EditorModes.Normalize(_host
+                .GetPromptConfig().EditorMode);
 
         private void WireEditorBox()
         {
@@ -227,11 +276,16 @@ namespace LaplayaWpf.Hub
                 ReferenceEquals(box, _wiredBox))
                 return;
             _wiredBox = box;
-            _vim.NormalEnterSends =
-                _config?.Invoke().VimNormalEnterSends ??
-                true;
+            _vim.NormalEnterSends = _host
+                .GetPromptConfig()
+                .VimNormalEnterSends;
             box.PreviewKeyDown += EditorBoxKeyDown;
             box.PreviewTextInput += EditorBoxTextInput;
+            // draft edits persist restart-restore
+            // (debounced module-side); the draft
+            // itself never logs
+            box.TextChanged += (_, _) =>
+                _stateChanged();
         }
 
         private static EditState BoxState(TextBox box) =>
@@ -279,8 +333,10 @@ namespace LaplayaWpf.Hub
                 bool insert)
         {
             StatusText.Text = "!" + command + " ...";
-            string output = await VimShell.RunAsync(
-                _config?.Invoke().VimShell ?? "wsl", command);
+            string output = await _host
+                .RunVimShellAsync(_host
+                    .GetPromptConfig().VimShell,
+                    command);
             if (insert)
             {
                 int at = box.CaretIndex;
@@ -294,8 +350,8 @@ namespace LaplayaWpf.Hub
 
         private bool TryCtrlABox(TextBox box)
         {
-            var cfg = _config?.Invoke();
-            if ((cfg?.SelectAllDoubleCtrlA ?? true) &&
+            var cfg = _host.GetPromptConfig();
+            if (cfg.SelectAllDoubleCtrlA &&
                 _ctrlATap.Tap(Environment.TickCount64))
             {
                 box.SelectAll();
@@ -425,8 +481,8 @@ namespace LaplayaWpf.Hub
 
         private string? StateText(string path) => path switch
         {
-            "hub.manifest.source" => _manifests.SourceLabel,
-            "hub.manifest.error" => _manifests.Slot.LastError,
+            "hub.manifest.source" => _manifest.SourceLabel,
+            "hub.manifest.error" => _manifest.LastError,
             "hub.prompt.text-length" =>
                 PromptText().Length.ToString(),
             _ => null,
@@ -441,21 +497,125 @@ namespace LaplayaWpf.Hub
         private string PromptText() =>
             _view?.FieldText("prompt-text") ?? "";
 
-        // ui state restore (oz dec 16 2026 21:32 cst):
+        // draft capture (oz dec 16 2026 21:32 cst):
         // capture the live draft + selection into the
-        // manifest state store (hub/prompt-text) and hand
-        // it back for the snapshot file. seeding that same
-        // store before a fresh PromptWindow opens is how
-        // restore puts the draft back.
-        public (string Draft, int SelStart, int SelLength)
-            CaptureDraft()
+        // manifest state store (hub/prompt-text) and
+        // hand it back for the generation snapshot /
+        // restart restore. seeding that same store
+        // before a fresh PromptWindow opens is how
+        // restore puts the draft back. the draft
+        // rides snapshots/restore.json only, never
+        // the log.
+        internal (string Draft, int SelStart,
+            int SelLength) CaptureDraft()
         {
             _view?.CaptureState();
-            var s = _manifests.Slot.State.Get(
+            var s = (_manifest.State as
+                    ManifestStateStore)?.Get(
                 "hub", "prompt-text");
             return (s?.Text ?? PromptText(),
                 s?.SelectionStart ?? 0,
                 s?.SelectionLength ?? 0);
+        }
+
+        internal bool IsOpen => IsVisible;
+        internal bool Sending => _sending;
+        internal string? LastPrompt => _lastPrompt;
+        internal string? LastReply => _lastReply;
+        internal string ReplyTitleText => _replyTitle;
+        internal string Provenance => _provenance;
+        internal string ReplyBody => ReplyText.Text;
+        internal bool ReplyVisible =>
+            ReplyPanel.Visibility ==
+                Visibility.Visible;
+        internal bool CarryChecked =>
+            CarryToggle.IsChecked == true;
+        internal string StatusLine => StatusText.Text;
+
+        // generation-swap handoff: history panel +
+        // carry toggle land exactly as the old
+        // generation left them (draft rides the
+        // manifest store seed, module-side)
+        internal void RestoreHistory(
+            string? lastPrompt, string? lastReply,
+            string replyTitle, string provenance,
+            string replyBody, bool replyVisible,
+            bool carryChecked, string statusLine)
+        {
+            _lastPrompt = lastPrompt;
+            _lastReply = lastReply;
+            _replyTitle = replyTitle;
+            _provenance = provenance;
+            ReplyTitle.Text = replyTitle;
+            ProvenanceText.Text = provenance;
+            ReplyText.Text = replyBody;
+            ReplyPanel.Visibility = replyVisible
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            CarryToggle.IsChecked = carryChecked;
+            if (statusLine != "")
+                StatusText.Text = statusLine;
+        }
+
+        // legacy seed landing on an already-open
+        // window (launch intent opened it first):
+        // draft + selection go into the live field,
+        // not just the store behind it
+        internal void ApplyDraft(string draft,
+            int selStart, int selLength)
+        {
+            _view?.SetField("prompt-text", draft,
+                selStart, selLength);
+            _stateChanged();
+        }
+
+        internal void ApplyConfigChanged()
+        {
+            if (_drained) return;
+            WireEditorBox();
+            ModeText.Text =
+                EditorModeNow() == EditorMode.Vim
+                    ? _vim.Indicator : "";
+            // idle line names the live route; an
+            // answered/failed status is history and
+            // stays until the next dispatch
+            if (!_sending && !ReplyVisible)
+                ShowIdle();
+        }
+
+        // generation drain: cancel any dispatch
+        // (logs cancelled shell-side, draft kept
+        // for re-dispatch), drop the manifest
+        // subscription, and run the real close
+        // path even for a never-shown window so
+        // pin/registry entries release and the
+        // generation can collect (la.irc zombie
+        // lesson, dec 20 2026)
+        internal void DrainWindow()
+        {
+            if (_drained) return;
+            _drained = true;
+            _manifestSub?.Dispose();
+            _manifestSub = null;
+            _timer.Stop();
+            if (_sending) _cancel?.Cancel();
+            _view?.CaptureState();
+            if (!_everShown)
+            {
+                try
+                {
+                    Left = -10000;
+                    Top = -10000;
+                    Opacity = 0;
+                    Show();
+                }
+                catch { /* close still attempted */ }
+            }
+            try { Close(); }
+            catch { /* already closed */ }
+            System.Windows.NameScope
+                .SetNameScope(this, null);
+            Content = null;
         }
 
         private void InvokeFunction(ManifestFunction fn)
@@ -469,9 +629,10 @@ namespace LaplayaWpf.Hub
                     Dispatch();
                     break;
                 default:
-                    // any other registered action goes through
-                    // the shell dispatcher, same as palette/keybind
-                    _dispatchAction(fn.Action);
+                    // any other registered action goes
+                    // through the shell dispatcher, same
+                    // as palette/keybind
+                    _host.DispatchCommand(fn.Action);
                     break;
             }
         }
@@ -482,7 +643,7 @@ namespace LaplayaWpf.Hub
         // error / disabled dispatch are named here too.
         private void ShowIdle()
         {
-            var cfg = _dispatch.CurrentConfig;
+            var cfg = _host.GetPromptConfig();
             if (cfg.Error != "")
                 StatusText.Text = cfg.Error +
                     " (ctrl+enter queues to outbox if " +
@@ -495,7 +656,7 @@ namespace LaplayaWpf.Hub
             else
                 StatusText.Text =
                     "ctrl+enter dispatches to 343-harness " +
-                    "via " + HostOf(cfg.Endpoint) +
+                    "via " + cfg.EndpointHost +
                     " · pack " + cfg.Pack + " · tier " +
                     cfg.Tier + " · routing " +
                     cfg.RoutingClass +
@@ -503,10 +664,6 @@ namespace LaplayaWpf.Hub
                     " · stateless, prompt text leaves " +
                     "this machine";
         }
-
-        private static string HostOf(string url) =>
-            Uri.TryCreate(url, UriKind.Absolute, out var uri)
-                ? uri.Host : url;
 
         private void ShowSending()
         {
@@ -532,7 +689,8 @@ namespace LaplayaWpf.Hub
             ShowSending();
             try
             {
-                var outcome = await _dispatch.DispatchAsync(
+                var outcome = await _host
+                    .DispatchPromptAsync(
                     text,
                     carry ? _lastPrompt : null,
                     carry ? _lastReply : null,
@@ -543,13 +701,13 @@ namespace LaplayaWpf.Hub
                             ShowSending();
                         })),
                     _cancel.Token);
-                ShowOutcome(outcome);
+                if (!_drained) ShowOutcome(outcome);
             }
             catch (Exception ex)
             {
                 // service maps its own failures; this is
                 // the last-resort honest surface
-                LogSink?.Invoke("prompt dispatch ui error: " +
+                _host.Log("prompt dispatch ui error: " +
                     ex.Message);
                 StatusText.Text =
                     "failed: dispatch_error — " + ex.Message;
@@ -566,9 +724,9 @@ namespace LaplayaWpf.Hub
             }
         }
 
-        private void ShowOutcome(PromptOutcome outcome)
+        private void ShowOutcome(
+            PromptDispatchResult outcome)
         {
-            var cfg = _dispatch.CurrentConfig;
             var secs = (outcome.LatencyMs / 1000.0)
                 .ToString("0.0") + "s";
             switch (outcome.Status)
@@ -577,9 +735,11 @@ namespace LaplayaWpf.Hub
                     ClearDraft();
                     _lastPrompt = outcome.Prompt;
                     _lastReply = outcome.Reply;
+                    _replyTitle = outcome.Title;
+                    _provenance = outcome.Provenance;
                     ReplyTitle.Text = outcome.Title;
                     ProvenanceText.Text =
-                        outcome.Provenance(cfg);
+                        outcome.Provenance;
                     ReplyText.Text = outcome.Reply;
                     ReplyPanel.Visibility = Visibility.Visible;
                     StatusText.Text = "answered in " + secs +
@@ -597,9 +757,11 @@ namespace LaplayaWpf.Hub
                         secs + " · logged as cancelled";
                     break;
                 default:
+                    _replyTitle = "dispatch failed";
+                    _provenance = outcome.Provenance;
                     ReplyTitle.Text = "dispatch failed";
-                    ProvenanceText.Text = outcome
-                        .Provenance(cfg);
+                    ProvenanceText.Text =
+                        outcome.Provenance;
                     ReplyText.Text = outcome.ErrorKind +
                         ": " + outcome.ErrorDetail;
                     ReplyPanel.Visibility = Visibility.Visible;
@@ -618,6 +780,7 @@ namespace LaplayaWpf.Hub
         {
             _view?.ClearField("prompt-text");
             _view?.CaptureState();
+            _stateChanged();
         }
 
         private void CancelButton_Click(object sender,

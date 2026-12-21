@@ -440,6 +440,14 @@
 ; provider). invalid values disable dispatch with a named
 ; config error in the prompt window -- no silent fallback
 ; to defaults you did not choose. env LAPLAYA_PROMPT_*.
+; the window/composer is the la.prompt hot-swap module
+; (dec 20 2026); dispatch auth/bootstrap/history stay
+; shell-side, so token/onboarding_token never enter the
+; module. double-alt routes through la.keybinds to the
+; module -- module down is a named failure, never silent.
+; restore.json=            ; (written) la.prompt restart
+;   restore: open/draft/selection/geometry, honours
+;   [hub] restore_state. draft never logs.
 ; endpoint=https://api.casuconsulto.click/harness/v1/chat/completions
 ;   dispatch target. PRESENT-BUT-EMPTY (endpoint=)
 ;   disables dispatch: prompt reverts to outbox-only.

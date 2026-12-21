@@ -136,6 +136,19 @@ land a few counts higher -- daemon 0.1.72, shell
   la.irc/la.approvals. contracts/core changes
   (the v6 seam) publish a snapshot with shell +
   all modules, as always.
+- `module:la.prompt 0.1.<count>` (dec 20 2026
+  extraction) -- declared in the config at base
+  0.1: first epoch as its own artifact, build
+  count incl. pre-extraction prompt window/
+  renderer paths + contracts. bundled fallback
+  rides the shell publish (`modules/la.prompt/`
+  dll + hash-verified module.json, contract
+  v7); module-only changes publish the
+  la.prompt channel snapshot-free like
+  la.pet/la.keybinds/la.irc/la.approvals/
+  la.palette. contracts/core changes (the v7
+  seam) publish a snapshot with shell + all
+  modules, as always.
 - `module:la.irc 0.1.<count>` (dec 20 2026
   extraction) -- declared in the config at base 0.1:
   first epoch as its own artifact, build count incl.
@@ -390,9 +403,9 @@ remaining snapshot bumps are honest ones: daemon, shell,
 contracts/core (shell+modules), workflow/versioning,
 docs-only repack. extraction inventory that feeds this
 (docs/hot-swap.md boundary ruling): keybinds first
-(headless), then irc, approvals, palette
-(done dec 20 2026), prompt,
-options, library, cast, screenshots, search, themes,
+(headless), then irc, approvals, palette,
+prompt (done dec 20 2026), options,
+library, cast, screenshots, search, themes,
 toasts -- each extracted module automatically gets its
 own channel, version, and snapshot-free publishes.
 

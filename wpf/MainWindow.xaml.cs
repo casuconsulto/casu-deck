@@ -37,7 +37,6 @@ namespace LaplayaWpf
             new Dictionary<string, VisualizerWindow>();
         private CheatSheetWindow? _cheat;
         private ThemePickerWindow? _themes;
-        private PromptWindow? _prompt;
         private ManifestService? _manifests;
         // composed whole per read (shell + manifest +
         // loaded modules); see MainWindow.Modules.cs
@@ -1905,30 +1904,14 @@ namespace LaplayaWpf
             };
         }
 
-        public void TogglePrompt()
-        {
-            if (_prompt != null)
-            {
-                _prompt.TryClose();
-                _prompt = null;
-                return;
-            }
-            var manifests = EnsureManifests();
-            _promptDispatch ??= new PromptDispatchService(
-                _services.Ini, _services.Log);
-            _prompt = new PromptWindow(manifests,
-                _promptDispatch,
-                action => _ = Guard(
-                    () => DispatchActionAsync(action)),
-                () => _services.Config);
-            Windows.WindowPin.Attach(_prompt,
-                _services.Ini, "prompt",
-                reserveSpace: true);
-            _prompt.LogSink = m => _services.Log.Write(m);
-            _prompt.Closed += (_, _) => _prompt = null;
-            _prompt.Show();
-            _prompt.FocusPrompt();
-        }
+        // la.prompt is a hot-swap module (dec 20
+        // 2026 extraction): double-alt (la.keybinds
+        // dispatch), bar, and palette route through
+        // the module host; absent module is a named
+        // dispatch failure, never a silent dead
+        // double-alt.
+        public void TogglePrompt() =>
+            ExecuteModuleAction("prompt");
 
         // la.irc is a hot-swap module (dec 20 2026
         // extraction): the chord/palette/tray route

@@ -272,7 +272,8 @@ jobs:
           $ircVer = $cv.components.'module:la.irc'
           $apprVer = $cv.components.'module:la.approvals'
           $palVer = $cv.components.'module:la.palette'
-          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keybinds $($kbVer.stamp); la.irc $($ircVer.stamp); la.approvals $($apprVer.stamp); la.palette $($palVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
+          $promptVer = $cv.components.'module:la.prompt'
+          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keybinds $($kbVer.stamp); la.irc $($ircVer.stamp); la.approvals $($apprVer.stamp); la.palette $($palVer.stamp); la.prompt $($promptVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
           $proj = Get-ChildItem wpf -Filter *.csproj | Select-Object -First 1
           dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
@@ -288,6 +289,8 @@ jobs:
             -p:LaApprovalsBuild=$($apprVer.build) -p:LaApprovalsHistoryUrl=$($apprVer.history_url) `
             -p:LaPaletteSemver=$($palVer.semver) -p:LaPaletteVersion=$($palVer.stamp) `
             -p:LaPaletteBuild=$($palVer.build) -p:LaPaletteHistoryUrl=$($palVer.history_url) `
+            -p:LaPromptSemver=$($promptVer.semver) -p:LaPromptVersion=$($promptVer.stamp) `
+            -p:LaPromptBuild=$($promptVer.build) -p:LaPromptHistoryUrl=$($promptVer.history_url) `
             -o dist-wpf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe casu-deck.exe }
@@ -511,6 +514,19 @@ jobs:
           if ($palManifest.version -ne $palVer.stamp) { throw "la.palette manifest version $($palManifest.version) != computed $($palVer.stamp)" }
           if ($palManifest.build -ne $palVer.build) { throw "la.palette manifest build $($palManifest.build) != computed $($palVer.build)" }
           Write-Host "packaging ok: modules/la.palette v$($palManifest.version) sha256 verified"
+          foreach ($f in 'modules/la.prompt/CasuDeck.LaPrompt.dll','modules/la.prompt/module.json') {
+            if (-not (Test-Path "dist-wpf/$f")) { throw "missing bundled $f" }
+          }
+          $promptManifest = Get-Content dist-wpf/modules/la.prompt/module.json -Raw | ConvertFrom-Json
+          $promptHash = (Get-FileHash dist-wpf/modules/la.prompt/CasuDeck.LaPrompt.dll -Algorithm SHA256).Hash.ToLower()
+          if ($promptManifest.sha256 -ne $promptHash) { throw "la.prompt manifest sha256 $($promptManifest.sha256) != dll $promptHash" }
+          if ($promptManifest.id -ne 'la.prompt') { throw "la.prompt manifest id wrong: $($promptManifest.id)" }
+          if ($promptManifest.entry_type -ne 'CasuDeck.LaPrompt.PromptModule') { throw "la.prompt manifest entry_type wrong: $($promptManifest.entry_type)" }
+          if ($promptManifest.contract_version -ne 7) { throw "la.prompt contract_version wrong: $($promptManifest.contract_version)" }
+          $promptVer = $cv.components.'module:la.prompt'
+          if ($promptManifest.version -ne $promptVer.stamp) { throw "la.prompt manifest version $($promptManifest.version) != computed $($promptVer.stamp)" }
+          if ($promptManifest.build -ne $promptVer.build) { throw "la.prompt manifest build $($promptManifest.build) != computed $($promptVer.build)" }
+          Write-Host "packaging ok: modules/la.prompt v$($promptManifest.version) sha256 verified"
           $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
           if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
           Write-Host "packaging ok: casu-deck.exe + laplaya-wpf.exe forwarder stub ($aliasSize bytes)"
