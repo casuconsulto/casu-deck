@@ -98,9 +98,29 @@ namespace CasuDeck.Contracts
     // at the manifest gate; last-good/bundled
     // holds the prompt until the shell updates.
     // MinSupported stays 1.
+    // v8 (oz dec 20 2026 continue extractions):
+    // la.options windowed module -- host lends
+    // the settings-registry snapshot (raw ini
+    // values for every registry row, secrets
+    // present/absent only, never the value),
+    // apply/persist ini with live side effects
+    // shell-side (secret writes are write-only:
+    // they cross once from the typed field to
+    // the ini and never ride a snapshot, log,
+    // or status line), module list/reload/
+    // rollback, theme catalogue/apply + picker
+    // seam (themes extraction later), auth/
+    // passkey seam (passcode + token stay
+    // shell-side; only stored/not crosses),
+    // connection/audio/daemon/update seams,
+    // and window registration/pin/focus. a v8
+    // module on a v7 shell is refused by name
+    // at the manifest gate; last-good/bundled
+    // holds options until the shell updates.
+    // MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 7;
+        public const int Current = 8;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -515,6 +535,138 @@ namespace CasuDeck.Contracts
         public string ErrorDetail { get; set; } = "";
         public long LatencyMs { get; set; }
         public bool OutboxAppended { get; set; }
+    }
+
+    // resolved la.options snapshot, as data
+    // (contract v8). the shell owns ini/env
+    // resolution (AppConfig), the registry raw
+    // values, and every secret: RawValues keys
+    // are "section\0key" for non-secret registry
+    // rows (pattern entries included), secret
+    // rows appear only in SecretPresent as the
+    // same key shape -- presence, never value.
+    // registry crosses as an object (core
+    // CommandRegistry, shared core identity
+    // like the palette seam) for the bar-button
+    // checklist + keybind reset slugs.
+    public sealed class OptionsSnapshot
+    {
+        public string ApiBaseRaw { get; set; } = "";
+        public string PlayerBaseRaw { get; set; } = "";
+        public string ResolvedApi { get; set; } = "";
+        // token stored or not; the token itself
+        // never crosses
+        public bool TokenStored { get; set; }
+        public string Anchor { get; set; } = "";
+        public bool AppbarOn { get; set; }
+        public double StripWidth { get; set; }
+        public string Accent { get; set; } = "";
+        public string[] ThemeIds { get; set; } =
+            Array.Empty<string>();
+        public string CurrentThemeId { get; set; } =
+            "";
+        public bool AlwaysOnTop { get; set; }
+        public bool Fade { get; set; }
+        public bool CrossfadeOn { get; set; }
+        public double CrossfadeSecs { get; set; }
+        public bool EqOn { get; set; }
+        public string DaemonPath { get; set; } = "";
+        public string UpdateStatusText { get; set; } =
+            "";
+        public string ConfigPath { get; set; } = "";
+        public int DoubleTapMs { get; set; } = 350;
+        public string[] BarButtonIds { get; set; } =
+            Array.Empty<string>();
+        public object? Registry { get; set; }
+        public string UiFont { get; set; } = "";
+        public string UiFontEmphasis { get; set; } =
+            "";
+        public bool FontLock { get; set; }
+        public string[] SystemMonospace { get; set; } =
+            Array.Empty<string>();
+        public bool ShowDebug { get; set; }
+        // [hub] restore_state: module restart-
+        // restore (ini [options] restore.json)
+        // honours the same switch the shell ui
+        // snapshot does.
+        public bool RestoreState { get; set; } = true;
+        public bool ModulesEnabled { get; set; } = true;
+        public IReadOnlyDictionary<string, string>
+            RawValues { get; set; } =
+            new Dictionary<string, string>();
+        public string[] SecretPresent { get; set; } =
+            Array.Empty<string>();
+    }
+
+    // one options action outcome (contract v8):
+    // status line text, error text ("" = ok;
+    // the surface mirrors it to status + toast
+    // exactly as the compiled-in window's Guard
+    // did), and the fresh snapshot fields the
+    // surface re-renders from when the action
+    // changed them. no secret ever rides here.
+    public sealed class OptionsResult
+    {
+        public string Status { get; set; } = "";
+        public string Error { get; set; } = "";
+        public string ResolvedApi { get; set; } = "";
+        public bool? TokenStored { get; set; }
+        public OptionsSnapshot? Snapshot { get; set; }
+    }
+
+    // one module row for the options debug
+    // section (contract v8): describe/detail
+    // are pre-rendered shell-side from the host
+    // state (text, never colour alone); reload/
+    // rollback route back through the seam by
+    // id, so the surface never holds host state.
+    public sealed class OptionsModuleRow
+    {
+        public string Id { get; set; } = "";
+        public string Describe { get; set; } = "";
+        public string Detail { get; set; } = "";
+    }
+
+    public sealed class OptionsModulesSnapshot
+    {
+        public bool Enabled { get; set; } = true;
+        public OptionsModuleRow[] Rows { get; set; } =
+            Array.Empty<OptionsModuleRow>();
+    }
+
+    // daemon/debug outcome (contract v8):
+    // status line + the raw status text the
+    // surface renders as the JsonView tree
+    // (core logic, module-side), config path
+    // for the debug-info fetch.
+    public sealed class OptionsDaemonResult
+    {
+        public string Status { get; set; } = "";
+        public string StatusText { get; set; } = "";
+        public string ConfigPath { get; set; } = "";
+    }
+
+    // update check outcome (contract v8): the
+    // pending update itself stays shell-side
+    // (generation-scoped); the surface gets the
+    // status text + apply-button label only.
+    public sealed class OptionsUpdateCheck
+    {
+        public string Status { get; set; } = "";
+        public string ApplyLabel { get; set; } = "";
+        public bool CanApply { get; set; }
+    }
+
+    // update apply outcome (contract v8):
+    // QuitShell = staged updater swaps +
+    // relaunches, the surface asks the shell
+    // to quit through QuitOptionsShell after
+    // painting the status line.
+    public sealed class OptionsUpdateApply
+    {
+        public string Status { get; set; } = "";
+        public string Error { get; set; } = "";
+        public bool QuitShell { get; set; }
     }
 
     // dialogue field controls (contract v5):
@@ -1030,6 +1182,182 @@ namespace CasuDeck.Contracts
             bool preserveCaret) =>
             FocusTransientWindow(window, box,
                 label, log);
+
+        // la.options seam (contract v8). default
+        // members keep older hosts/modules
+        // compatible; a v8 module never runs on
+        // them (manifest gate), so defaults are
+        // inert only. generation-scoped like the
+        // rest: drained generations are refused
+        // by the shell implementation. secrets
+        // are write-only across this seam: a
+        // typed secret/passcode crosses once
+        // into the shell apply/auth call and is
+        // never returned, snapshotted, or logged
+        // by either side.
+        Task<OptionsSnapshot>
+            GetOptionsSnapshotAsync() =>
+            Task.FromResult(new OptionsSnapshot());
+
+        // validate + persist one registry row +
+        // live side effects (refresh, accent,
+        // start-on-login, daemon reload) shell-
+        // side; value null clears the key.
+        // returns the row's inline error or the
+        // status note.
+        Task<OptionsResult> SaveOptionsSettingAsync(
+            string section, string key,
+            string? value) =>
+            Task.FromResult(new OptionsResult
+            {
+                Error = "options unavailable",
+            });
+
+        // connection save: persist api/player
+        // bases + daemon reload-config.
+        Task<OptionsResult>
+            SaveOptionsConnectionAsync(
+                string apiRaw, string playerRaw) =>
+            Task.FromResult(new OptionsResult
+            {
+                Error = "options unavailable",
+            });
+
+        // auth seam: passcode (null when
+        // usePasskey) + minted token stay shell-
+        // side; the shell persists token +
+        // connection and pushes set-token to the
+        // daemon. hwnd is the options window
+        // handle for the passkey ceremony
+        // (topmost drop shell-owned).
+        Task<OptionsResult>
+            AuthenticateOptionsAsync(string apiRaw,
+                string playerRaw, string? passcode,
+                bool usePasskey, IntPtr hwnd) =>
+            Task.FromResult(new OptionsResult
+            {
+                Error = "auth unavailable",
+            });
+
+        Task<OptionsResult> ResetOptionsTokenAsync() =>
+            Task.FromResult(new OptionsResult
+            {
+                Error = "auth unavailable",
+            });
+
+        // bar placement/appearance applies; the
+        // result snapshot carries the synced
+        // anchor/appbar/theme/font state.
+        Task<OptionsResult> ApplyOptionsAnchorAsync(
+            string anchor) =>
+            Task.FromResult(new OptionsResult
+            {
+                Error = "options unavailable",
+            });
+
+        Task<OptionsResult> ApplyOptionsAppbarAsync(
+            bool on) =>
+            Task.FromResult(new OptionsResult
+            {
+                Error = "options unavailable",
+            });
+
+        // theme catalogue/apply seam (themes
+        // extraction later; the picker window
+        // stays shell-side until then).
+        Task<OptionsResult> ApplyOptionsThemeAsync(
+            string themeId) =>
+            Task.FromResult(new OptionsResult
+            {
+                Error = "theme unavailable",
+            });
+
+        void ShowOptionsThemePicker() { }
+
+        // accent apply: throws-as-error (bad hex
+        // returns Error, ini untouched), exactly
+        // the compiled-in Guard behaviour.
+        Task<OptionsResult> ApplyOptionsAccentAsync(
+            string accent) =>
+            Task.FromResult(new OptionsResult
+            {
+                Error = "options unavailable",
+            });
+
+        // live font swap ([ui] font chains the
+        // surface persisted via ini writes).
+        void ApplyOptionsFonts(string bodyChain,
+            string emphasisChain) { }
+
+        // live-apply from config after ini writes
+        // (bar buttons, ui checks, settings).
+        void RefreshOptionsFromConfig() { }
+
+        // audio apply: crossfade + eq-on to the
+        // daemon, ini fallback when offline.
+        Task<OptionsResult> ApplyOptionsAudioAsync(
+            bool crossfadeOn, double crossfadeSecs,
+            bool eqOn) =>
+            Task.FromResult(new OptionsResult
+            {
+                Error = "options unavailable",
+            });
+
+        // daemon/debug actions: start|stop|
+        // restart|status|health|debug-info.
+        Task<OptionsDaemonResult> OptionsDaemonAsync(
+            string action) =>
+            Task.FromResult(new OptionsDaemonResult
+            {
+                Status = "daemon unavailable",
+            });
+
+        void ShowOptionsLogs() { }
+
+        // open wpf-log|daemon-log|config-folder
+        // in the os shell; returns the status
+        // line to show ("" = opened, silent).
+        string OpenOptionsPath(string kind) =>
+            "open unavailable";
+
+        // updates: check holds the pending
+        // update shell-side; apply polls
+        // OptionsUpdateProgress for the live
+        // status text (no module callback for
+        // the shell to pin at drain).
+        Task<OptionsUpdateCheck>
+            CheckOptionsUpdateAsync() =>
+            Task.FromResult(new OptionsUpdateCheck
+            {
+                Status = "updates unavailable",
+            });
+
+        Task<OptionsUpdateApply>
+            ApplyOptionsUpdateAsync() =>
+            Task.FromResult(new OptionsUpdateApply
+            {
+                Error = "updates unavailable",
+            });
+
+        string OptionsUpdateProgress => "";
+
+        void QuitOptionsShell() { }
+
+        // re-register chords after a [keybinds]
+        // ini write; returns the registration
+        // report line.
+        Task<string> RebindOptionsHotkeysAsync() =>
+            Task.FromResult(
+                "keybind editing unavailable");
+
+        // module list/reload/rollback for the
+        // debug section (hidden unless debug is
+        // requested, surface-side).
+        OptionsModulesSnapshot GetOptionsModules() =>
+            new OptionsModulesSnapshot();
+
+        void ReloadOptionsModule(string id) { }
+        void RollbackOptionsModule(string id) { }
 
         void ShowInfo(string message);
         void ShowError(string message);

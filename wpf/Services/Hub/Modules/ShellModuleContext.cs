@@ -79,6 +79,8 @@ namespace LaplayaWpf.Services
             CancellationToken,
             Task<PromptDispatchResult>>?
             _dispatchPrompt;
+        private readonly IOptionsShellActions?
+            _optionsActions;
         private bool _drained;
 
         public string ModuleId { get; }
@@ -136,7 +138,9 @@ namespace LaplayaWpf.Services
             Func<string, string?, string?,
                 Action<string>?, CancellationToken,
                 Task<PromptDispatchResult>>?
-                dispatchPrompt = null)
+                dispatchPrompt = null,
+            IOptionsShellActions? optionsActions =
+                null)
         {
             _services = services;
             _windows = windows;
@@ -178,6 +182,7 @@ namespace LaplayaWpf.Services
             _subscribePromptManifest =
                 subscribePromptManifest;
             _dispatchPrompt = dispatchPrompt;
+            _optionsActions = optionsActions;
         }
 
         private bool Refuse(string what)
@@ -196,9 +201,37 @@ namespace LaplayaWpf.Services
             Exception? error) =>
             _services.Log.Error(message, error);
 
+        // la.options reads ini through the same seam
+        // as every module, with one guard: secret
+        // registry rows + the bouncer session are
+        // write-only for the options generation --
+        // presence crosses in the snapshot, values
+        // never do (contract v8). other modules
+        // keep their existing reads (la.irc session).
+        private bool OptionsSecretKey(string section,
+            string key)
+        {
+            if (ModuleId != "la.options") return false;
+            if (string.Equals(section, "bouncer",
+                    StringComparison.OrdinalIgnoreCase) &&
+                (string.Equals(key, "session",
+                     StringComparison
+                         .OrdinalIgnoreCase) ||
+                 string.Equals(key, "session_exp",
+                     StringComparison
+                         .OrdinalIgnoreCase)))
+                return true;
+            var def = OptionsRegistry.Find(section, key);
+            return def != null &&
+                def.Kind == OptionKind.Secret &&
+                !def.IsPattern;
+        }
+
         public string? GetIniValue(string section,
             string key)
         {
+            if (OptionsSecretKey(section, key))
+                return null;
             var values = _services.Ini
                 .SectionValuesCached(section);
             return values.TryGetValue(key, out var v)
@@ -206,8 +239,17 @@ namespace LaplayaWpf.Services
         }
 
         public IReadOnlyDictionary<string, string>
-            GetIniSection(string section) =>
-            _services.Ini.SectionValuesCached(section);
+            GetIniSection(string section)
+        {
+            var values = _services.Ini
+                .SectionValuesCached(section);
+            if (ModuleId != "la.options") return values;
+            return values
+                .Where(kv => !OptionsSecretKey(section,
+                    kv.Key))
+                .ToDictionary(kv => kv.Key,
+                    kv => kv.Value);
+        }
 
         public async Task SetIniValuesAsync(
             IReadOnlyList<ModuleIniWrite> writes)
@@ -1022,6 +1064,876 @@ namespace LaplayaWpf.Services
                 cancel).ConfigureAwait(false);
         }
 
+        // la.options seam (contract v8): shell lends
+        // the registry snapshot (secrets present/
+        // absent only), apply/persist with live side
+        // effects, auth/passkey (passcode + token
+        // shell-side), theme catalogue/apply +
+        // picker, module list/reload/rollback, and
+        // connection/audio/daemon/update actions;
+        // the module owns the window + rendering.
+        // pending update + progress are generation-
+        // scoped here: drain drops them, the new
+        // generation re-checks, and no module
+        // callback is ever held for progress.
+        private UpdateInfo? _pendingOptionsUpdate;
+        private string _optionsUpdateProgress = "";
+
+        private bool OptionsRefuse(string what) =>
+            Refuse(what) || _optionsActions == null;
+
+        public async Task<OptionsSnapshot>
+            GetOptionsSnapshotAsync()
+        {
+            var cfg = await _services.Ini.LoadAsync()
+                .ConfigureAwait(false);
+            return BuildOptionsSnapshot(cfg);
+        }
+
+        private OptionsSnapshot BuildOptionsSnapshot(
+            AppConfig cfg)
+        {
+            var raw = new Dictionary<string, string>();
+            var secretPresent = new List<string>();
+            var sections = new Dictionary<string,
+                IReadOnlyDictionary<string, string>>(
+                StringComparer.OrdinalIgnoreCase);
+            IReadOnlyDictionary<string, string>
+                Section(string name)
+            {
+                if (!sections.TryGetValue(name,
+                        out var values))
+                {
+                    values = _services.Ini
+                        .SectionValuesCached(name);
+                    sections[name] = values;
+                }
+                return values;
+            }
+            foreach (var def in OptionsRegistry.All)
+            {
+                var values = Section(def.Section);
+                if (def.IsPattern)
+                {
+                    // existing pattern entries only;
+                    // pattern defs are text rows, no
+                    // secret pattern exists
+                    var prefix = def.Key.Substring(0,
+                        def.Key.Length - 1);
+                    foreach (var kv in values)
+                        if (kv.Key.StartsWith(prefix,
+                                StringComparison
+                                    .OrdinalIgnoreCase))
+                            raw[def.Section + "\0" +
+                                kv.Key] = kv.Value;
+                    continue;
+                }
+                var present = values.TryGetValue(
+                    def.Key, out var value) &&
+                    value != "";
+                if (def.Kind == OptionKind.Secret)
+                {
+                    // presence only, never the value
+                    if (present)
+                        secretPresent.Add(
+                            def.Section + "\0" +
+                            def.Key);
+                }
+                else if (values.TryGetValue(def.Key,
+                             out var rawValue))
+                {
+                    raw[def.Section + "\0" + def.Key] =
+                        rawValue;
+                }
+            }
+            return new OptionsSnapshot
+            {
+                ApiBaseRaw = cfg.ApiBaseRaw,
+                PlayerBaseRaw = cfg.PlayerBaseRaw,
+                ResolvedApi = cfg.Api,
+                TokenStored = cfg.Token != "",
+                Anchor = cfg.Anchor,
+                AppbarOn =
+                    _optionsActions?.AppbarOn ?? false,
+                StripWidth = cfg.StripWidth,
+                Accent = cfg.Accent,
+                ThemeIds = ThemeCatalogue.All
+                    .Select(t => t.Id).ToArray(),
+                CurrentThemeId = ThemeService.CurrentId,
+                AlwaysOnTop = cfg.AlwaysOnTop,
+                Fade = cfg.Fade,
+                CrossfadeOn = cfg.CrossfadeOn,
+                CrossfadeSecs = cfg.CrossfadeSecs,
+                EqOn = _services.Eq.On,
+                DaemonPath = _services.Daemon
+                    .ResolveDaemonPath(),
+                UpdateStatusText = "current: " +
+                    _services.Update.CurrentDescribe +
+                    (_services.Update.Enabled
+                        ? ". updates come from [hub] " +
+                          "update_url (" +
+                          cfg.UpdateUrl + "); "
+                        : ". " +
+                          UpdateService.DisabledReason +
+                          " -- set [hub] update_url " +
+                          "to enable. ") +
+                    "one click downloads, stops the " +
+                    "daemon, swaps exe+daemon " +
+                    "(config/token preserved), " +
+                    "relaunches, rolls back on " +
+                    "failure.",
+                ConfigPath = _services.Ini.IniPath,
+                DoubleTapMs = cfg.DoubleTapMs,
+                BarButtonIds =
+                    cfg.BarButtonIds.ToArray(),
+                Registry = _optionsActions?.Registry,
+                UiFont = cfg.UiFont,
+                UiFontEmphasis = cfg.UiFontEmphasis,
+                FontLock = cfg.FontLock,
+                SystemMonospace = FontResources
+                    .SystemMonospace().ToArray(),
+                ShowDebug = cfg.ShowDebug,
+                RestoreState = cfg.RestoreState,
+                ModulesEnabled = cfg.ModulesEnabled,
+                RawValues = raw,
+                SecretPresent = secretPresent.ToArray(),
+            };
+        }
+
+        public async Task<OptionsResult>
+            SaveOptionsSettingAsync(string section,
+                string key, string? value)
+        {
+            if (OptionsRefuse("options setting save"))
+                return new OptionsResult
+                {
+                    Error = "options unavailable " +
+                        "(generation drained)",
+                };
+            var def = OptionsRegistry.Find(section, key);
+            if (def == null)
+                return new OptionsResult
+                {
+                    Error = "unknown setting [" +
+                        section + "] " + key,
+                };
+            // pattern entries validate as their
+            // pattern def (text); the label names
+            // the concrete key, as the surface row
+            // did
+            string? normalized = value;
+            if (value != null &&
+                !OptionsRegistry.TryValidate(def, value,
+                    out normalized, out var error))
+            {
+                return new OptionsResult
+                {
+                    Error = error,
+                    Status = def.Label + " " + key +
+                        ": " + error,
+                };
+            }
+            await _services.Ini.SetAsync(section, key,
+                normalized).ConfigureAwait(false);
+            _optionsActions!.RefreshFromConfig();
+            if (section == "hub" &&
+                key == "start_on_login")
+            {
+                // live: write/remove the Run key now,
+                // not at next start
+                _services.Log.Write(StartOnLoginService
+                    .Reconcile(
+                        _services.Config.StartOnLogin,
+                        Environment.ProcessPath ?? ""));
+            }
+            if (section == "ui" && key == "accent" &&
+                normalized != null && normalized != "")
+            {
+                try
+                {
+                    _optionsActions.ApplyAccent(
+                        normalized);
+                }
+                catch
+                {
+                    /* invalid accent: ini kept */
+                }
+            }
+            var note = def.Apply == OptionApply.Live
+                ? "applied live"
+                : def.Apply == OptionApply.Restart
+                    ? "saved; restart to apply"
+                    : "saved";
+            if (def.Apply == OptionApply.DaemonReload)
+            {
+                var err = await _services.SendAsync(
+                    "reload-config",
+                    ensureDaemon: false)
+                    .ConfigureAwait(false);
+                note = err == ""
+                    ? "saved; daemon reloaded config"
+                    : "saved to ini; daemon reload " +
+                      "failed (" + err + ")";
+            }
+            // status names section/key/note only;
+            // a secret value never rides it
+            return new OptionsResult
+            {
+                Status = "[" + section + "] " + key +
+                    " " + note,
+            };
+        }
+
+        public async Task<OptionsResult>
+            SaveOptionsConnectionAsync(string apiRaw,
+                string playerRaw)
+        {
+            if (OptionsRefuse("options connection"))
+                return new OptionsResult
+                {
+                    Error = "options unavailable " +
+                        "(generation drained)",
+                };
+            var cfg = await _services.Ini.SetManyAsync(
+                new (string, string, string?)[]
+                {
+                    ("config", "api_base_url",
+                        apiRaw == "" ? null : apiRaw),
+                    ("config", "player_base_url",
+                        playerRaw == ""
+                            ? null : playerRaw),
+                }).ConfigureAwait(false);
+            var error = await _services.SendAsync(
+                "reload-config", ensureDaemon: false)
+                .ConfigureAwait(false);
+            return new OptionsResult
+            {
+                ResolvedApi = cfg.Api,
+                TokenStored = cfg.Token != "",
+                Status = error == ""
+                    ? "connection saved; daemon " +
+                      "reloaded config"
+                    : "connection saved to ini; " +
+                      "daemon reload failed (" +
+                      error + ") -- restart the " +
+                      "daemon to apply",
+            };
+        }
+
+        public async Task<OptionsResult>
+            AuthenticateOptionsAsync(string apiRaw,
+                string playerRaw, string? passcode,
+                bool usePasskey, IntPtr hwnd)
+        {
+            if (OptionsRefuse("options auth"))
+                return new OptionsResult
+                {
+                    Error = "auth unavailable " +
+                        "(generation drained)",
+                };
+            var (_, api) = ConfigResolver.DeriveBases(
+                apiRaw, playerRaw);
+            // passcode/token never log, snapshot, or
+            // return; only stored/not crosses back
+            var (token, error) = usePasskey
+                ? await _services.Auth
+                    .AuthenticatePasskeyAsync(api, hwnd)
+                    .ConfigureAwait(false)
+                : await _services.Auth
+                    .AuthenticateAsync(api,
+                        passcode ?? "")
+                    .ConfigureAwait(false);
+            if (token == null)
+                return new OptionsResult
+                {
+                    Error = error,
+                    Status = error,
+                };
+            var cfg = await _services.Ini.SetManyAsync(
+                new (string, string, string?)[]
+                {
+                    ("config", "api_base_url",
+                        apiRaw == "" ? null : apiRaw),
+                    ("config", "player_base_url",
+                        playerRaw == ""
+                            ? null : playerRaw),
+                    ("auth", "token", (string?)token),
+                }).ConfigureAwait(false);
+            var sendError = await _services.SendAsync(
+                "set-token",
+                Protocol.SetTokenArgs(token),
+                ensureDaemon: false)
+                .ConfigureAwait(false);
+            _showInfo("authenticated");
+            return new OptionsResult
+            {
+                ResolvedApi = cfg.Api,
+                TokenStored = true,
+                Status = sendError == ""
+                    ? "authenticated" +
+                      (usePasskey
+                          ? " with passkey" : "") +
+                      "; token stored + pushed to " +
+                      "daemon" +
+                      (usePasskey
+                          ? "" : " (set-token)")
+                    : "authenticated" +
+                      (usePasskey
+                          ? " with passkey" : "") +
+                      "; token stored in ini" +
+                      (usePasskey
+                          ? ""
+                          : ". daemon not reachable " +
+                            "for set-token, it will " +
+                            "pick the token up on " +
+                            "start"),
+            };
+        }
+
+        public async Task<OptionsResult>
+            ResetOptionsTokenAsync()
+        {
+            if (OptionsRefuse("options token reset"))
+                return new OptionsResult
+                {
+                    Error = "auth unavailable " +
+                        "(generation drained)",
+                };
+            var cfg = await _services.Ini.SetAsync(
+                "auth", "token", null)
+                .ConfigureAwait(false);
+            var sendError = await _services.SendAsync(
+                "set-token",
+                Protocol.SetTokenArgs(""),
+                ensureDaemon: false)
+                .ConfigureAwait(false);
+            var (code, _, stderr) = await _services
+                .Daemon.RunVerbAsync("reset-auth", 5)
+                .ConfigureAwait(false);
+            _services.Log.Write("reset-auth verb exit " +
+                code +
+                (stderr == "" ? "" : ": " + stderr));
+            return new OptionsResult
+            {
+                ResolvedApi = cfg.Api,
+                TokenStored = false,
+                Status = sendError == ""
+                    ? "token reset (ini cleared, " +
+                      "daemon set-token empty)"
+                    : "token cleared from ini; daemon " +
+                      "unreachable for set-token",
+            };
+        }
+
+        public async Task<OptionsResult>
+            ApplyOptionsAnchorAsync(string anchor)
+        {
+            if (OptionsRefuse("options anchor"))
+                return new OptionsResult
+                {
+                    Error = "options unavailable " +
+                        "(generation drained)",
+                };
+            await _optionsActions!
+                .ApplyAnchorAsync(anchor)
+                .ConfigureAwait(false);
+            var cfg = await _services.Ini.LoadAsync()
+                .ConfigureAwait(false);
+            return new OptionsResult
+            {
+                Snapshot = BuildOptionsSnapshot(cfg),
+            };
+        }
+
+        public async Task<OptionsResult>
+            ApplyOptionsAppbarAsync(bool on)
+        {
+            if (OptionsRefuse("options appbar"))
+                return new OptionsResult
+                {
+                    Error = "options unavailable " +
+                        "(generation drained)",
+                };
+            await _optionsActions!
+                .ApplyAppbarAsync(on)
+                .ConfigureAwait(false);
+            var cfg = await _services.Ini.LoadAsync()
+                .ConfigureAwait(false);
+            return new OptionsResult
+            {
+                Snapshot = BuildOptionsSnapshot(cfg),
+                Status = on
+                    ? "appbar strip on (" + cfg.Anchor +
+                      "): screen space reserved"
+                    : "appbar strip off",
+            };
+        }
+
+        public async Task<OptionsResult>
+            ApplyOptionsThemeAsync(string themeId)
+        {
+            if (OptionsRefuse("options theme"))
+                return new OptionsResult
+                {
+                    Error = "theme unavailable " +
+                        "(generation drained)",
+                };
+            await _optionsActions!
+                .ApplyThemeAsync(themeId, null)
+                .ConfigureAwait(false);
+            return new OptionsResult
+            {
+                Status = "theme " + themeId +
+                    " applied + saved",
+            };
+        }
+
+        public void ShowOptionsThemePicker()
+        {
+            if (!OptionsRefuse("options theme picker"))
+                _optionsActions!.ShowThemePicker();
+        }
+
+        public async Task<OptionsResult>
+            ApplyOptionsAccentAsync(string accent)
+        {
+            if (OptionsRefuse("options accent"))
+                return new OptionsResult
+                {
+                    Error = "options unavailable " +
+                        "(generation drained)",
+                };
+            try
+            {
+                // throws on bad hex; ini untouched
+                _optionsActions!.ApplyAccent(accent);
+            }
+            catch (Exception ex)
+            {
+                return new OptionsResult
+                {
+                    Error = ex.Message,
+                    Status = "error: " + ex.Message,
+                };
+            }
+            await _services.Ini.SetAsync("ui",
+                "accent", accent)
+                .ConfigureAwait(false);
+            return new OptionsResult
+            {
+                Status = "accent " + accent +
+                    " applied + saved",
+            };
+        }
+
+        public void ApplyOptionsFonts(string bodyChain,
+            string emphasisChain)
+        {
+            if (!OptionsRefuse("options fonts"))
+                _optionsActions!.ApplyFonts(bodyChain,
+                    emphasisChain);
+        }
+
+        public void RefreshOptionsFromConfig()
+        {
+            if (!OptionsRefuse("options refresh"))
+                _optionsActions!.RefreshFromConfig();
+        }
+
+        public async Task<OptionsResult>
+            ApplyOptionsAudioAsync(bool crossfadeOn,
+                double crossfadeSecs, bool eqOn)
+        {
+            if (OptionsRefuse("options audio"))
+                return new OptionsResult
+                {
+                    Error = "options unavailable " +
+                        "(generation drained)",
+                };
+            var error = await _services.SendAsync(
+                "crossfade",
+                Protocol.CrossfadeArgs(crossfadeOn,
+                    crossfadeSecs))
+                .ConfigureAwait(false);
+            if (error != "")
+            {
+                await _services.Ini.SetManyAsync(
+                    new (string, string, string?)[]
+                    {
+                        ("audio", "crossfade_on",
+                            (string?)(crossfadeOn
+                                ? "1" : "0")),
+                        ("audio", "crossfade_secs",
+                            (string?)crossfadeSecs
+                                .ToString(
+                                    System.Globalization
+                                        .CultureInfo
+                                        .InvariantCulture)),
+                    }).ConfigureAwait(false);
+            }
+            _services.Eq.On = eqOn;
+            var eqError = await _services.SendAsync(
+                "eq", Protocol.EqArgs(_services.Eq))
+                .ConfigureAwait(false);
+            if (eqError != "")
+            {
+                await _services.Ini.SetAsync("audio",
+                    "eq_json",
+                    _services.Eq.ToJsonString())
+                    .ConfigureAwait(false);
+            }
+            return new OptionsResult
+            {
+                Status = error == "" && eqError == ""
+                    ? "audio applied to daemon"
+                    : "daemon offline; audio " +
+                      "settings saved to ini",
+            };
+        }
+
+        public async Task<OptionsDaemonResult>
+            OptionsDaemonAsync(string action)
+        {
+            if (OptionsRefuse("options daemon"))
+                return new OptionsDaemonResult
+                {
+                    Status = "daemon unavailable " +
+                        "(generation drained)",
+                };
+            switch (action)
+            {
+                case "debug-info":
+                {
+                    var result =
+                        new OptionsDaemonResult();
+                    var (code, stdout, _) =
+                        await _services.Daemon
+                            .RunVerbAsync("config-path",
+                                4).ConfigureAwait(false);
+                    if (code == 0 && stdout != "")
+                    {
+                        var cfgNode = JsonView
+                            .Sections(stdout)
+                            .Find(n =>
+                                n.Key == "config");
+                        result.ConfigPath = "config: " +
+                            (cfgNode?.Value ?? stdout);
+                    }
+                    result.StatusText = await _services
+                        .Daemon.StatusTextAsync()
+                        .ConfigureAwait(false);
+                    return result;
+                }
+                case "start":
+                {
+                    bool up = await _services.Daemon
+                        .EnsureRunningAsync(force: true,
+                            reason: "wpf-manual-start")
+                        .ConfigureAwait(false);
+                    return new OptionsDaemonResult
+                    {
+                        StatusText = await _services
+                            .Daemon.StatusTextAsync()
+                            .ConfigureAwait(false),
+                        Status = up
+                            ? "daemon up"
+                            : "daemon did not come up; " +
+                              "check " +
+                              _services.Daemon
+                                  .ResolveDaemonPath() +
+                              " + daemon log",
+                    };
+                }
+                case "stop":
+                {
+                    bool stopped = await _services
+                        .Daemon.StopAsync()
+                        .ConfigureAwait(false);
+                    return new OptionsDaemonResult
+                    {
+                        StatusText = await _services
+                            .Daemon.StatusTextAsync()
+                            .ConfigureAwait(false),
+                        Status = stopped
+                            ? "daemon stopped"
+                            : "daemon stop failed",
+                    };
+                }
+                case "restart":
+                {
+                    bool up = await _services.Daemon
+                        .RestartAsync()
+                        .ConfigureAwait(false);
+                    return new OptionsDaemonResult
+                    {
+                        StatusText = await _services
+                            .Daemon.StatusTextAsync()
+                            .ConfigureAwait(false),
+                        Status = up
+                            ? "daemon restarted"
+                            : "daemon restart failed",
+                    };
+                }
+                case "status":
+                    return new OptionsDaemonResult
+                    {
+                        StatusText = await _services
+                            .Daemon.StatusTextAsync()
+                            .ConfigureAwait(false),
+                    };
+                case "health":
+                {
+                    var (code, stdout, stderr) =
+                        await _services.Daemon
+                            .RunVerbAsync("health", 12)
+                            .ConfigureAwait(false);
+                    return new OptionsDaemonResult
+                    {
+                        Status = "health exit " + code +
+                            ": " +
+                            (stdout != ""
+                                ? stdout : stderr),
+                    };
+                }
+                default:
+                    return new OptionsDaemonResult
+                    {
+                        Status = "unknown daemon " +
+                            "action " + action,
+                    };
+            }
+        }
+
+        public void ShowOptionsLogs()
+        {
+            if (!OptionsRefuse("options logs"))
+                _optionsActions!.ShowLogs();
+        }
+
+        public string OpenOptionsPath(string kind)
+        {
+            if (OptionsRefuse("options open path"))
+                return "open unavailable " +
+                    "(generation drained)";
+            var path = kind switch
+            {
+                "wpf-log" => _services.Log.FilePath,
+                "daemon-log" => System.IO.Path.Combine(
+                    _services.Config.CacheDir,
+                    "laplaya-daemon.log"),
+                "config-folder" =>
+                    _services.Ini.BaseDir,
+                _ => "",
+            };
+            if (path == "")
+                return "unknown path kind " + kind;
+            try
+            {
+                if (!System.IO.File.Exists(path) &&
+                    !System.IO.Directory.Exists(path))
+                    return "not found yet: " + path;
+                System.Diagnostics.Process.Start(
+                    new System.Diagnostics
+                        .ProcessStartInfo
+                    {
+                        FileName = path,
+                        UseShellExecute = true,
+                    });
+                return "";
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Error(
+                    "opening " + path, ex);
+                return "could not open " + path +
+                    ": " + ex.Message;
+            }
+        }
+
+        public async Task<OptionsUpdateCheck>
+            CheckOptionsUpdateAsync()
+        {
+            if (OptionsRefuse("options update check"))
+                return new OptionsUpdateCheck
+                {
+                    Status = "updates unavailable " +
+                        "(generation drained)",
+                };
+            if (!_services.Update.Enabled)
+            {
+                _pendingOptionsUpdate = null;
+                return new OptionsUpdateCheck
+                {
+                    Status =
+                        UpdateService.DisabledReason +
+                        ". current: " +
+                        _services.Update
+                            .CurrentDescribe,
+                };
+            }
+            var info = await _services.Update
+                .CheckAsync().ConfigureAwait(false);
+            if (info == null)
+            {
+                _pendingOptionsUpdate = null;
+                return new OptionsUpdateCheck
+                {
+                    Status = "no release info " +
+                        "(offline, or edge release " +
+                        "not published yet). " +
+                        "current: " +
+                        _services.Update
+                            .CurrentDescribe,
+                };
+            }
+            if (UpdateMath.IsNewer(
+                    UpdateService.CurrentSnapshot,
+                    info) ||
+                info.ModuleChannelUpdateAvailable)
+            {
+                _pendingOptionsUpdate = info;
+                return new OptionsUpdateCheck
+                {
+                    CanApply = true,
+                    ApplyLabel = UpdateMath.IsNewer(
+                            UpdateService
+                                .CurrentSnapshot, info)
+                        ? "update to snapshot " +
+                          info.Build + " + restart"
+                        : "apply module channel " +
+                          "update (no restart)",
+                    Status = "update available: " +
+                        info.Describe() +
+                        " (current: " +
+                        _services.Update
+                            .CurrentDescribe + ")",
+                };
+            }
+            _pendingOptionsUpdate = null;
+            return new OptionsUpdateCheck
+            {
+                Status = "up to date: " +
+                    _services.Update.CurrentDescribe +
+                    " (latest " + info.Describe() +
+                    ")",
+            };
+        }
+
+        public async Task<OptionsUpdateApply>
+            ApplyOptionsUpdateAsync()
+        {
+            if (OptionsRefuse("options update apply") ||
+                _pendingOptionsUpdate == null)
+                return new OptionsUpdateApply
+                {
+                    Error = "no pending update " +
+                        "(check first)",
+                };
+            _optionsUpdateProgress = "";
+            var result = await _services.Update
+                .DownloadAndApplyAsync(
+                    _pendingOptionsUpdate,
+                    msg =>
+                    {
+                        // progress polled by the
+                        // surface; toast + bar
+                        // subtitle shell-side
+                        _optionsUpdateProgress = msg;
+                        _optionsActions!
+                            .ShowUpdateProgress(msg);
+                    }).ConfigureAwait(false);
+            _optionsActions!.ClearUpdateProgress();
+            if (result.Error != "")
+                return new OptionsUpdateApply
+                {
+                    Error = result.Error,
+                    Status = result.Error,
+                };
+            _pendingOptionsUpdate = null;
+            return new OptionsUpdateApply
+            {
+                QuitShell = result.QuitShell,
+                Status = result.QuitShell
+                    ? "restarting into the new build…"
+                    : result.Detail,
+            };
+        }
+
+        public string OptionsUpdateProgress =>
+            _drained ? "" : _optionsUpdateProgress;
+
+        public void QuitOptionsShell()
+        {
+            if (!OptionsRefuse("options quit"))
+                _optionsActions!.Quit();
+        }
+
+        public async Task<string>
+            RebindOptionsHotkeysAsync()
+        {
+            if (OptionsRefuse("options rebind"))
+                return "keybind editing unavailable " +
+                    "(generation drained)";
+            return await _optionsActions!
+                .RebindHotkeysAsync()
+                .ConfigureAwait(false);
+        }
+
+        public OptionsModulesSnapshot
+            GetOptionsModules()
+        {
+            if (_drained || _optionsActions == null)
+                return new OptionsModulesSnapshot
+                {
+                    Enabled = false,
+                };
+            var states = _optionsActions
+                .ModuleStates();
+            return new OptionsModulesSnapshot
+            {
+                Enabled = _optionsActions
+                    .ModulesEnabled,
+                Rows = states.Select(state =>
+                    new OptionsModuleRow
+                    {
+                        Id = state.Id,
+                        Describe = state.Describe(),
+                        Detail = "commands " +
+                            state.CommandCount +
+                            (state.LastGoodVersion == ""
+                                ? "; no last-good " +
+                                  "stashed yet"
+                                : "; last-good v" +
+                                  ComponentVersion
+                                      .DisplayOf(state
+                                          .LastGoodVersion)) +
+                            (state.HistoryUrl == ""
+                                ? ""
+                                : "; history " +
+                                  state.HistoryUrl) +
+                            (state.Sha256 == ""
+                                ? ""
+                                : "; sha256 " +
+                                  state.Sha256
+                                      .Substring(0, 12) +
+                                  "…"),
+                    }).ToArray(),
+            };
+        }
+
+        public void ReloadOptionsModule(string id)
+        {
+            if (!OptionsRefuse("options module reload"))
+                _optionsActions!.ReloadModule(id);
+        }
+
+        public void RollbackOptionsModule(string id)
+        {
+            if (!OptionsRefuse(
+                    "options module rollback"))
+                _optionsActions!.RollbackModule(id);
+        }
+
         public void ShowInfo(string message)
         {
             if (!Refuse("info")) _showInfo(message);
@@ -1035,6 +1947,8 @@ namespace LaplayaWpf.Services
         public void Dispose()
         {
             _drained = true;
+            _pendingOptionsUpdate = null;
+            _optionsUpdateProgress = "";
             _audioSub?.Dispose();
             _audioSub = null;
             _keycapSub?.Dispose();

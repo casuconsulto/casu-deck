@@ -1316,6 +1316,11 @@ namespace Laplaya.Core.Hub
                 "written la.prompt restart-restore state " +
                 "(open/draft/selection/geometry; draft " +
                 "never logs)"),
+            ("options", "restore.json",
+                "written la.options restart-restore " +
+                "state (open/focus/expanded/search/" +
+                "scroll/geometry; secret fields never " +
+                "ride it)"),
             ("bouncer", "ansi_inline",
                 "written art inline/collapsed view toggle"),
             ("bouncer", "describe_images",

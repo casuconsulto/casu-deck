@@ -1,0 +1,41 @@
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Laplaya.Core.Hub;
+using Laplaya.Core.Hub.Modules;
+
+namespace LaplayaWpf.Services
+{
+    // shell-internal bridge for the la.options seam
+    // (contract v8): the MainWindow-owned actions
+    // ShellModuleContext lends the options
+    // generation. deliberately not in contracts --
+    // the module never sees this interface, only
+    // the v8 host methods that delegate here.
+    // MainWindow implements it with the same
+    // methods the compiled-in options window
+    // called through IAppHost.
+    public interface IOptionsShellActions
+    {
+        bool AppbarOn { get; }
+        CommandRegistry Registry { get; }
+        bool ModulesEnabled { get; }
+        Task ApplyAnchorAsync(string anchor);
+        Task ApplyAppbarAsync(bool on);
+        void ApplyAccent(string accentHex);
+        Task ApplyThemeAsync(string themeId,
+            string? paletteId);
+        void ShowThemePicker();
+        void ApplyFonts(string bodyChain,
+            string emphasisChain);
+        void RefreshFromConfig();
+        Task<string> RebindHotkeysAsync();
+        IReadOnlyList<ModuleHost.ModuleState>
+            ModuleStates();
+        void ReloadModule(string id);
+        void RollbackModule(string id);
+        void ShowLogs();
+        void ShowUpdateProgress(string message);
+        void ClearUpdateProgress();
+        void Quit();
+    }
+}

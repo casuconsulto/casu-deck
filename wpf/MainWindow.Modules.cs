@@ -183,7 +183,8 @@ namespace LaplayaWpf
                             subscribePromptManifest:
                                 SubscribePromptManifest,
                             dispatchPrompt:
-                                DispatchPromptAsync),
+                                DispatchPromptAsync,
+                            optionsActions: this),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot

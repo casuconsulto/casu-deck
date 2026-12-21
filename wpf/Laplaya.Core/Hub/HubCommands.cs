@@ -69,20 +69,9 @@ namespace Laplaya.Core.Hub
             C("cheatsheet", "keybinds list",
                 "every keybind, rendered from the registry",
                 "cheatsheet", "keys hotkeys help"),
-            C("options", "settings / options",
-                "auth, anchors, keybinds, updates", "options",
-                "config preferences theme themes appearance accent"),
-            C("fonts", "fonts",
-                "body/emphasis font selector: bundled + " +
-                "system monospace, live preview",
-                "fonts",
-                "font typeface shuretechmono bigblueterm " +
-                "monospace selector theme appearance"),
-            C("debug", "debug info",
-                "options daemon/debug section, expanded " +
-                "(hidden by default, [ui] show_debug)",
-                "debug",
-                "daemon status diagnostics debug"),
+            // hub.options / hub.fonts / hub.debug are
+            // declared in OptionsCommands (la.options
+            // module, dec 20 2026 extraction).
             C("logs", "logs",
                 "daemon + wpf merged live tail", "logs",
                 "debug tail"),
