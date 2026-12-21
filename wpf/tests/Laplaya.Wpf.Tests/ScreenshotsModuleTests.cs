@@ -414,7 +414,7 @@ namespace Laplaya.Wpf.Tests
                         Body = "{\"ok\":true," +
                             "\"results\":[{\"id\":" +
                             "\"abc123\",\"url\":" +
-                            "\"https://up.example/" +
+                            "\"http://127.0.0.1:9/" +
                             "img/abc123/shot.webp\"," +
                             "\"slug\":\"shot\"," +
                             "\"status\":\"described\"}]}",
