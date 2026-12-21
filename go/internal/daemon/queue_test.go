@@ -490,3 +490,81 @@ func TestArtistRenameOzmosCanonical(t *testing.T) {
 		}
 	}
 }
+
+// oz dec 21 2026: per-track runtime in queue rows.
+// duration_ms rides queue entries only when known;
+// absent = unknown (--:-- client-side), present 0 real.
+func TestQueueEntryDurationMs(t *testing.T) {
+	dur := 185000.0
+	zero := 0.0
+	known := queueEntry(player.Track{
+		ID: "a", Title: "t", Artist: "x", DurationMS: &dur})
+	if known["duration_ms"] != 185000.0 {
+		t.Fatalf("known duration_ms: %+v", known)
+	}
+	unknown := queueEntry(player.Track{
+		ID: "b", Title: "u", Artist: "y"})
+	if _, ok := unknown["duration_ms"]; ok {
+		t.Fatalf("unknown must omit duration_ms: %+v", unknown)
+	}
+	realZero := queueEntry(player.Track{
+		ID: "c", Title: "v", Artist: "z", DurationMS: &zero})
+	if v, ok := realZero["duration_ms"]; !ok || v != 0.0 {
+		t.Fatalf("real zero must stay on wire: %+v", realZero)
+	}
+}
+
+func TestQueueVersionBumpsOnDurationLearned(t *testing.T) {
+	st := &state{index: 0, queueName: "x",
+		queue: []player.Track{{ID: "1", Title: "t"}}}
+	v1 := queueVersion(st)
+	if queueVersion(st) != v1 {
+		t.Fatal("stable queue must keep version across polls")
+	}
+	dur := 185000.0
+	st.queue[0].DurationMS = &dur
+	if queueVersion(st) != v1+1 {
+		t.Fatal("duration learned late must bump version")
+	}
+	if queueVersion(st) != v1+1 {
+		t.Fatal("learned duration must then stay stable")
+	}
+	zero := 0.0
+	st.queue[0].DurationMS = &zero
+	if queueVersion(st) != v1+2 {
+		t.Fatal("duration change to real 0 must bump version")
+	}
+	st.queue[0].DurationMS = nil
+	if queueVersion(st) != v1+3 {
+		t.Fatal("unknown vs real 0 must bump version")
+	}
+}
+
+func TestStatusSnapshotQueueCarriesDurationMs(t *testing.T) {
+	dur := 185000.0
+	rt := testRuntime(&config.Config{CacheDir: t.TempDir()})
+	rt.st.queue = []player.Track{
+		{ID: "a", Title: "t", Artist: "x", DurationMS: &dur},
+		{ID: "b", Title: "u", Artist: "y"},
+	}
+	rt.st.index = 0
+	snap := statusSnapshot(rt.cfg, rt.st)
+	q, ok := snap["queue"].([]map[string]any)
+	if !ok || len(q) != 2 {
+		t.Fatalf("status queue: %+v", snap["queue"])
+	}
+	if q[0]["duration_ms"] != 185000.0 {
+		t.Fatalf("status queue[0] duration_ms: %+v", q[0])
+	}
+	if _, ok := q[1]["duration_ms"]; ok {
+		t.Fatalf("status queue[1] must omit unknown: %+v", q[1])
+	}
+	qs := rt.queueSnapshot()
+	qq, ok := qs["queue"].([]map[string]any)
+	if !ok || len(qq) != 2 || qq[0]["duration_ms"] != 185000.0 {
+		t.Fatalf("queue verb snapshot: %+v", qs["queue"])
+	}
+	if _, ok := qq[1]["duration_ms"]; ok {
+		t.Fatalf("queue verb must omit unknown: %+v", qq[1])
+	}
+}

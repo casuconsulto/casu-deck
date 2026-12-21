@@ -388,14 +388,23 @@ func writeFileAtomic(path string, b []byte) error {
 var lastStatusWriteErrLog time.Time
 
 // queueVersion bumps exactly when queue contents change
-// (name+track ids; NOT index -- current-track moves travel
-// in status.index, and bumping here made the wpf queue
-// viewer rebuild/blank its whole list on every track
-// change, oz dec 14). stable across polls.
+// (name+track ids+durations; NOT index -- current-track
+// moves travel in status.index, and bumping here made the
+// wpf queue viewer rebuild/blank its whole list on every
+// track change, oz dec 14). duration rides the signature
+// (oz dec 21 2026 queue runtimes): a duration learned
+// late (stream open, station advertisement, sort enrich)
+// is a contents change the row must repaint for; unknown
+// ("?") and real 0 stay distinct. stable across polls.
 func queueVersion(st *state) int64 {
 	sig := st.queueName
 	for _, tr := range st.queue {
-		sig += "|" + tr.ID
+		sig += "|" + tr.ID + "@"
+		if tr.DurationMS != nil {
+			sig += fmt.Sprintf("%v", *tr.DurationMS)
+		} else {
+			sig += "?"
+		}
 	}
 	if sig != st.queueSig {
 		st.queueSig = sig
@@ -464,7 +473,7 @@ func statusSnapshot(cfg *config.Config, st *state) map[string]any {
 		if i >= 1000 {
 			break
 		}
-		q = append(q, map[string]any{"id": tr.ID, "title": tr.Title, "artist": tr.Artist})
+		q = append(q, queueEntry(tr))
 	}
 	status := map[string]any{
 		"ok": true, "daemon": true, "engine": "go",
@@ -1498,6 +1507,17 @@ func (rt *runtime) finishMedia(ev event) {
 	st.streamKind = ev.streamKind
 	if st.duration == 0 {
 		st.duration = ev.durSecs
+	}
+	// learned runtime lands on the queue track itself (oz
+	// dec 21 2026): a track with no catalog duration_ms
+	// (m3u, untimed station) shows --:-- until its stream
+	// opens; writing it back + duration in the
+	// queue_version signature repaints the row honestly.
+	if ev.durSecs > 0 && ev.index >= 0 &&
+		ev.index < len(st.queue) &&
+		st.queue[ev.index].DurationMS == nil {
+		ms := ev.durSecs * 1000
+		st.queue[ev.index].DurationMS = &ms
 	}
 	if ev.wasPlaying && st.playing && st.xfadeOn && st.xfadeSecs > 0 {
 		st.fadeOut = st.activeDeck

@@ -269,12 +269,17 @@
                             <!-- marker + number columns, then title
                                  primary full-width (ellipsized) with
                                  artist secondary/smaller under it;
-                                 no artist column squeezing title -->
+                                 no artist column squeezing title.
+                                 runtime (oz dec 21 2026) is its own
+                                 auto column at the right edge: it
+                                 sizes to h:mm:ss and never clips,
+                                 the title ellipsizes instead -->
                             <Grid ToolTip="{Binding ToolTipText}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="18" />
                                     <ColumnDefinition Width="40" />
                                     <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="{Binding Marker}"
                                            VerticalAlignment="Center"
@@ -293,6 +298,14 @@
                                                TextTrimming="CharacterEllipsis"
                                                Foreground="{DynamicResource Muted}" />
                                 </StackPanel>
+                                <TextBlock Grid.Column="3"
+                                           Text="{Binding DurationText}"
+                                           VerticalAlignment="Center"
+                                           TextAlignment="Right"
+                                           MinWidth="44"
+                                           Margin="10,0,2,0"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource Muted}" />
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>

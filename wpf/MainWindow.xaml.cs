@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -631,14 +630,11 @@ namespace LaplayaWpf
             if (s != null && s.IsPlaying) UpdateSubtitle();
         }
 
-        private static string FormatTime(double seconds)
-        {
-            if (seconds < 0 || double.IsNaN(seconds)) seconds = 0;
-            var t = TimeSpan.FromSeconds(seconds);
-            return t.TotalHours >= 1
-                ? t.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture)
-                : t.ToString(@"m\:ss", CultureInfo.InvariantCulture);
-        }
+        // shared with queue-row runtimes (TrackDuration,
+        // oz dec 21 2026): one m:ss / h:mm:ss formatter.
+        private static string FormatTime(double seconds) =>
+            Laplaya.Core.Player.TrackDuration
+                .FormatSeconds(seconds);
 
         // ---- transport ----
 

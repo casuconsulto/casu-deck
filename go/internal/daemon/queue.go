@@ -43,14 +43,32 @@ func nextFeedback(count, index int, repeat string) string {
 	}
 }
 
+// queueEntry is one queue row on the wire (status queue[]
+// and the queue verb share it). duration_ms (oz dec 21
+// 2026 per-track runtime) rides only when known: catalog
+// duration_ms, milliseconds, same field/units as the
+// library. absent = unknown (m3u entries, station tracks
+// the server did not time, tracks whose catalog row has
+// no duration) and clients render --:--, never 0:00;
+// a present 0 is a real zero and stays on the wire.
+func queueEntry(tr player.Track) map[string]any {
+	e := map[string]any{
+		"id": tr.ID, "title": tr.Title, "artist": tr.Artist,
+	}
+	if tr.DurationMS != nil {
+		e["duration_ms"] = *tr.DurationMS
+	}
+	return e
+}
+
 func (rt *runtime) queueSnapshot() map[string]any {
 	st := rt.st
 	q := []map[string]any{}
 	for i, tr := range st.queue {
-		q = append(q, map[string]any{
-			"index": i, "id": tr.ID, "title": tr.Title, "artist": tr.Artist,
-			"current": i == st.index,
-		})
+		e := queueEntry(tr)
+		e["index"] = i
+		e["current"] = i == st.index
+		q = append(q, e)
 	}
 	return map[string]any{"ok": true, "queue": q, "index": st.index,
 		"queue_total": len(st.queue), "queue_name": st.queueName,

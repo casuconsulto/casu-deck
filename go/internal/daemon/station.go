@@ -546,6 +546,13 @@ func (rt *runtime) syncStationQueue(next *stationState) {
 			st.position = cur.Position
 			if cur.Duration > 0 {
 				st.duration = cur.Duration
+				// advertised runtime lands on the queue
+				// track (oz dec 21 2026) so its row
+				// stops showing --:-- once known
+				if c.DurationMS == nil {
+					ms := cur.Duration * 1000
+					c.DurationMS = &ms
+				}
 			}
 		} else {
 			Log(rt.cfg, "stream restore: station current "+
@@ -559,6 +566,10 @@ func (rt *runtime) syncStationQueue(next *stationState) {
 		st.position = cur.Position
 		if cur.Duration > 0 {
 			st.duration = cur.Duration
+			if c.DurationMS == nil {
+				ms := cur.Duration * 1000
+				c.DurationMS = &ms
+			}
 		}
 		rt.applyStationTail(next)
 		return

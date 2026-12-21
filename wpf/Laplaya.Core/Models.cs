@@ -117,6 +117,13 @@ namespace Laplaya.Core
         public string Id { get; set; } = "";
         public string Title { get; set; } = "";
         public string Artist { get; set; } = "";
+        // per-track runtime (oz dec 21 2026): daemon sends
+        // duration_ms on queue entries when the track's
+        // catalog duration is known (same field/units as
+        // Track.DurationMs); absent = unknown (m3u,
+        // untimed station tracks, older daemons) and the
+        // row shows --:--, never 0:00. present 0 is real.
+        public double? DurationMs { get; set; }
     }
 
     // laplaya-status.json, written by the daemon ~1/s. parsing is
@@ -280,12 +287,18 @@ namespace Laplaya.Core
                     foreach (var item in q.EnumerateArray())
                     {
                         if (item.ValueKind != JsonValueKind.Object) continue;
-                        s.Queue.Add(new QueueItem
+                        var qi = new QueueItem
                         {
                             Id = GetString(item, "id"),
                             Title = GetString(item, "title"),
                             Artist = ArtistNames.Normalize(GetString(item, "artist")),
-                        });
+                        };
+                        if (item.TryGetProperty("duration_ms",
+                                out var qd) &&
+                            qd.ValueKind == JsonValueKind.Number &&
+                            qd.TryGetDouble(out var qms))
+                            qi.DurationMs = qms;
+                        s.Queue.Add(qi);
                     }
                 }
                 s.PendingDialogues =

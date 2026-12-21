@@ -57,8 +57,18 @@ namespace LaplayaWpf
             // the title to nothing -- oz dec 14 rows showed
             // only "— ozmos" repeated)
             public string ArtistText => Artist;
-            public string ToolTipText => Artist == ""
-                ? Title : Title + " — " + Artist;
+            // per-track runtime (oz dec 21 2026): catalog
+            // duration_ms via the status queue entry;
+            // unknown renders --:--, never 0:00 (real 0
+            // stays 0:00). formatting shared with the
+            // now-playing readout (TrackDuration).
+            public double? DurationMs { get; set; }
+            public string DurationText =>
+                Laplaya.Core.Player.TrackDuration
+                    .FormatMs(DurationMs);
+            public string ToolTipText =>
+                (Artist == "" ? Title : Title + " — " + Artist)
+                + " · " + DurationText;
             private string _marker = "";
             public string Marker
             {
@@ -410,6 +420,7 @@ namespace LaplayaWpf
                     Title = q.Title,
                     Artist = q.Artist,
                     TrackId = q.Id,
+                    DurationMs = q.DurationMs,
                 });
             }
             _queueRows = rows;

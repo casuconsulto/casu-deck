@@ -108,15 +108,29 @@ namespace Laplaya.Core
         // and blanked the list on every track change. boot id
         // included: a restarted daemon can reuse version numbers
         // for a different queue.
+        // per-track duration rides the signature (oz dec 21
+        // 2026 queue runtimes): a duration learned late
+        // (stream open, station advertisement, sort enrich)
+        // must rebuild the row even if a daemon's
+        // queue_version failed to move -- version alone
+        // would freeze "--:--" on screen forever. unknown
+        // ("?") and real 0 stay distinct.
         public static string RowsSignature(StatusSnapshot s)
         {
+            var rows = new List<string>();
+            foreach (var q in s.Queue)
+                rows.Add(q.Id + "@" + (q.DurationMs.HasValue
+                    ? q.DurationMs.Value.ToString(
+                        "R", System.Globalization
+                            .CultureInfo.InvariantCulture)
+                    : "?"));
+            string contents = string.Join(",", rows);
             if (s.QueueVersion > 0)
                 return s.BootId + "|v" + s.QueueVersion + "|" +
-                    s.QueueName + "|" + s.Queue.Count;
-            var ids = new List<string>();
-            foreach (var q in s.Queue) ids.Add(q.Id);
+                    s.QueueName + "|" + s.Queue.Count + "|" +
+                    contents;
             return s.BootId + "|" + s.QueueName + "|" +
-                string.Join(",", ids);
+                contents;
         }
     }
 

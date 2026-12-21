@@ -217,7 +217,13 @@ when trimmed.
 daemon writes `laplaya-status.json` beside the exe (cache_dir)
 ~1/s: title/artist/track_id/is_playing/position/duration/
 volume/muted/shuffle/repeat/queue_position/queue_total/queue[]
-{id,title,artist}/index/queue_name/message/message_at/updated_at,
+{id,title,artist,duration_ms?}/index/queue_name/message/message_at/updated_at
+(queue duration_ms, dec 21 2026: catalog milliseconds, present
+only when known -- absent = unknown, clients render --:-- never
+0:00; present 0 is a real zero. queue-list rows carry the same
+field. duration is part of the queue_version signature, so a
+runtime learned late -- stream open, station advertisement --
+bumps the version and repaints the row),
 plus pending_dialogues[] (full approval/dialogue schemas,
 oldest first), hub_actions[] (approved lifecycle actions
 awaiting the shell), views[] (agent-presented panels + updated_at/
