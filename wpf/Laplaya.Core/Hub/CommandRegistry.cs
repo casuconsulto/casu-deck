@@ -322,10 +322,17 @@ namespace Laplaya.Core.Hub
             // pet, other, pet again halfway down): groups
             // ordered by their best match, relevance kept
             // inside the group, fuzzy score untouched.
+            // group tie-break = the group's best entry's
+            // title, not the owner name: la.palette moving
+            // hub.palette to owner "palette" must not let
+            // hub's cheatsheet (ctrl+alt+/) outrank the
+            // palette itself on a bare "/" token tie.
             return ranked
                 .GroupBy(e => e.Command.Module,
                     StringComparer.OrdinalIgnoreCase)
                 .OrderByDescending(g => g.Max(e => e.Score))
+                .ThenBy(g => g.First().Command.Title,
+                    StringComparer.OrdinalIgnoreCase)
                 .ThenBy(g => g.Key,
                     StringComparer.OrdinalIgnoreCase)
                 .SelectMany(g => g).ToList();
