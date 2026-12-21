@@ -808,7 +808,7 @@ namespace CasuDeck.LaPet
             double size, double time,
             BatteryParams batt, double alpha,
             bool blocks, double intensity = -1,
-            double density = 0.5)
+            double cellDensity = 0.5)
         {
             var x = (col + 0.5) * cell -
                 size * PetForms.FieldSpan / 2;
@@ -831,7 +831,7 @@ namespace CasuDeck.LaPet
                 Pet?.Settings.ThemeId);
             var themeColor = PetTheme.ColorFor(feature,
                 (nx + 0.5) * 28, (ny + 0.5) * 28, 28,
-                density, time, batt.Saturation,
+                cellDensity, time, batt.Saturation,
                 batt.Brightness, 0);
             var hue = intensity >= 0
                 ? 250 - 250 * intensity

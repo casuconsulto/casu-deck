@@ -75,8 +75,8 @@
 ; font_lock=0         ; 1: [ui] font wins every theme;
 ;                       0: body follows theme bundled face
 ; motion=auto         ; theme-enter/ambient material;
-;                       auto=system animation setting
-;                       (reduced-motion), on, off
+;                       auto follows system animation
+;                       (reduced-motion); on / off
 ; accent=             ; hex override, empty=theme
 ; anchor=bottom-right ; corners + edge-centers, flush to the
 ;                       work-area edges; alt-drag snaps.
