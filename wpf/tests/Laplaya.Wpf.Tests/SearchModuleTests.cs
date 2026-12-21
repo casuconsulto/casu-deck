@@ -167,7 +167,7 @@ namespace Laplaya.Wpf.Tests
             SearchWindow window) =>
             Descendants<ListBox>(window).Single();
 
-        private static Button Button(
+        private static Button Btn(
             SearchWindow window, string label) =>
             Descendants<Button>(window).Single(b =>
                 (b.Content as string) == label);
@@ -227,7 +227,7 @@ namespace Laplaya.Wpf.Tests
                 Results(window).SelectedIndex =
                     Hits(window).FindIndex(h =>
                         h.Playlist?.Id == "pl-user");
-                Button(window, "queue next")
+                Btn(window, "queue next")
                     .RaiseEvent(new RoutedEventArgs(
                         Button.ClickEvent));
                 WaitFor(() => host.Verbs.Contains(
@@ -244,7 +244,7 @@ namespace Laplaya.Wpf.Tests
                     trackIdx;
                 var trackId = Hits(window)[trackIdx]
                     .Track!.Id;
-                Button(window, "play").RaiseEvent(
+                Btn(window, "play").RaiseEvent(
                     new RoutedEventArgs(
                         Button.ClickEvent));
                 WaitFor(() => host.Verbs.Contains(
@@ -269,7 +269,7 @@ namespace Laplaya.Wpf.Tests
                 WaitFor(() =>
                     Hits(window2!).Count == 1,
                     "blue filter", host);
-                Button(window2!, "queue all results")
+                Btn(window2!, "queue all results")
                     .RaiseEvent(new RoutedEventArgs(
                         Button.ClickEvent));
                 WaitFor(() => host.Verbs.Contains(
