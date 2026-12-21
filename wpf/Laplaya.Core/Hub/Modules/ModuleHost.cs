@@ -588,6 +588,17 @@ namespace Laplaya.Core.Hub.Modules
                 back.Error = result.Error;
                 return back;
             }
+            // recovery also failed: its error (often
+            // "no module artifact found" for a
+            // first-install module with no
+            // modules_dir/bundled/last-good tree yet)
+            // must not overwrite the staged refusal
+            // in state -- dec 21 2026 la.themes
+            // first install failed on device and
+            // diagnostics named the empty fallback
+            // list instead of the real refusal,
+            // hiding the root. staged error wins.
+            RecordFailure(id, result.Error);
             return result;
         }
 

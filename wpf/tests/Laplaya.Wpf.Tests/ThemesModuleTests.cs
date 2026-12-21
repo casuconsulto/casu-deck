@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,6 +11,7 @@ using System.Windows.Threading;
 using CasuDeck.Contracts;
 using CasuDeck.LaThemes;
 using Laplaya.Core.Hub;
+using Laplaya.Core.Hub.Modules;
 using Xunit;
 
 namespace Laplaya.Wpf.Tests
@@ -387,6 +389,104 @@ namespace Laplaya.Wpf.Tests
                     host.Fonts!.Value.Emphasis);
                 module.Drain();
                 module.Dispose();
+            });
+        }
+
+        // device first-install path (dec 21 2026
+        // snapshot 407/408: la.themes failed
+        // feed-staged, diagnostics hid the refusal
+        // behind the empty fallback list): the real
+        // artifact through the real host -- hash,
+        // contract, shadow-registry validation
+        // against the shell's actual reserved/
+        // legacy sets, initialize, activate over
+        // the seam -- must come up active with
+        // nothing running and no fallback tree.
+        [Fact]
+        public void HostReloadFromStagedArtifactActivates()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var root = Path.Combine(
+                    Path.GetTempPath(),
+                    "casu-themes-host-" +
+                    Guid.NewGuid().ToString("N"));
+                var modulesDir = Path.Combine(
+                    root, "modules");
+                var staged = Path.Combine(root,
+                    "la.themes.staged-1");
+                Directory.CreateDirectory(modulesDir);
+                Directory.CreateDirectory(staged);
+                try
+                {
+                    var dll = Path.Combine(staged,
+                        "CasuDeck.LaThemes.dll");
+                    File.Copy(
+                        typeof(ThemesModule).Assembly
+                            .Location, dll);
+                    var manifest = new ModuleManifest
+                    {
+                        Id = "la.themes",
+                        Version =
+                            new ThemesModule().Version,
+                        Build = 1,
+                        ContractVersion = 13,
+                        Assembly =
+                            "CasuDeck.LaThemes.dll",
+                        EntryType =
+                            "CasuDeck.LaThemes." +
+                            "ThemesModule",
+                        Sha256 = ModuleManifest
+                            .Sha256OfFile(dll),
+                    };
+                    File.WriteAllText(
+                        Path.Combine(staged,
+                            ModuleManifest.FileName),
+                        manifest.ToJson());
+                    var logs = new List<string>();
+                    var host = new ModuleHost(
+                        new ModuleHost.Options
+                        {
+                            ModulesDir = modulesDir,
+                            BundledDir = Path.Combine(
+                                root, "bundled"),
+                            Log = logs.Add,
+                            ContextFactory = _ =>
+                                new FakeHost(),
+                            ReservedCommandIds = () =>
+                                CommandRegistry
+                                    .ModuleReservedIds,
+                            ReservedActions = () =>
+                                CommandRegistry
+                                    .ModuleReservedActions,
+                            LegacyCommandIds = () =>
+                                CommandRegistry
+                                    .DeclaredModuleCommands
+                                    .Select(c => c.Id)
+                                    .ToList(),
+                        });
+                    var result = host.ReloadFrom(
+                        "la.themes", staged);
+                    Assert.True(result.Ok,
+                        "staged la.themes refused: " +
+                        result.Error + " | " +
+                        string.Join(" | ", logs));
+                    var state = host.States()
+                        .Single(m =>
+                            m.Id == "la.themes");
+                    Assert.Equal("active", state.State);
+                    Assert.Equal("", state.LastError);
+                    host.DrainAll();
+                }
+                finally
+                {
+                    try
+                    {
+                        Directory.Delete(root,
+                            recursive: true);
+                    }
+                    catch { }
+                }
             });
         }
 

@@ -157,21 +157,51 @@ namespace CasuDeck.LaThemes
         {
             if (_host == null || _drained) return;
             _activated = true;
-            var cfg = _host.GetThemesConfig();
-            // snapshot theme wins over ini: a swap
-            // mid-session keeps exactly what was
-            // rendering, even if ini moved under
-            // the old generation
-            ApplyCore(
-                _restoreTheme ?? cfg.Theme,
-                _restorePalette ?? cfg.Palette,
-                cfg, clearManual: false);
-            _host.NotifyThemeApplied(CurrentId,
-                CurrentPalette);
+            // apply failure must not fail the load:
+            // dec 21 2026 first install on device
+            // left la.themes failed/feed-staged with
+            // no fallback tree; a generation that
+            // is up can be retried from the picker/
+            // palette/ini paths and names its error,
+            // a dead generation cannot. current
+            // brushes keep rendering either way --
+            // never an unstyled deck, never a dead
+            // module for a re-skin error.
+            try
+            {
+                var cfg = _host.GetThemesConfig();
+                // snapshot theme wins over ini: a
+                // swap mid-session keeps exactly
+                // what was rendering, even if ini
+                // moved under the old generation
+                ApplyCore(
+                    _restoreTheme ?? cfg.Theme,
+                    _restorePalette ?? cfg.Palette,
+                    cfg, clearManual: false);
+                _host.NotifyThemeApplied(CurrentId,
+                    CurrentPalette);
+            }
+            catch (Exception ex)
+            {
+                _host.LogError(
+                    "la.themes activate apply", ex);
+                if (!_drained)
+                    _host.ShowError(
+                        "la.themes apply failed: " +
+                        ex.Message +
+                        " (current theme keeps " +
+                        "rendering)");
+            }
             if (_restoreOpen)
             {
                 _restoreOpen = false;
-                OpenPicker(restore: true);
+                try { OpenPicker(restore: true); }
+                catch (Exception ex)
+                {
+                    _host.LogError(
+                        "la.themes picker restore",
+                        ex);
+                }
             }
         }
 
@@ -187,7 +217,15 @@ namespace CasuDeck.LaThemes
             if (_host == null || _drained ||
                 !_activated)
                 return;
-            ApplyFonts(_host.GetThemesConfig());
+            try
+            {
+                ApplyFonts(_host.GetThemesConfig());
+            }
+            catch (Exception ex)
+            {
+                _host.LogError(
+                    "la.themes config fonts", ex);
+            }
         }
 
         public string? ExecuteCommand(
