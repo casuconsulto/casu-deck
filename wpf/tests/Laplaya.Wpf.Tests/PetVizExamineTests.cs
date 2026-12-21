@@ -217,6 +217,102 @@ namespace Laplaya.Wpf.Tests
                 p, gram) > 0.8);
         }
 
+        // screenshot-like render (oz dec 21:
+        // block rows 1/B K, contour unreadable):
+        // render the density field to the same
+        // 28-col glyph grid the canvas draws,
+        // assert the envelope is a connected
+        // bright line tracking the fixture, fill
+        // stays faint, and eye-hole cells carve
+        // out of it (canvas carve is
+        // unconditional; pin the geometry here).
+        [Fact]
+        public void WaveformRenderIsConnectedLine()
+        {
+            var wave = new double[56];
+            for (var i = 0; i < wave.Length; i++)
+            {
+                var u = i / (double)(wave.Length - 1);
+                wave[i] = Math.Min(1,
+                    0.08 + 0.9 * Math.Exp(
+                        -Math.Pow((u - 0.3) / 0.13, 2)) +
+                    0.65 * Math.Exp(
+                        -Math.Pow((u - 0.75) / 0.09, 2)));
+            }
+            const int cols = 28, rows = 28;
+            var grid = new double[cols, rows];
+            var art = new System.Text.StringBuilder();
+            for (var r = 0; r < rows; r++)
+            {
+                for (var c = 0; c < cols; c++)
+                {
+                    var u = (c + 0.5) / cols;
+                    var v = 1 - (r + 0.5) / rows;
+                    grid[c, r] = PetWaveform
+                        .Density(wave, u, v);
+                    art.Append(PetVizField
+                        .IntensityGlyph(grid[c, r]));
+                }
+                art.Append('\n');
+            }
+            // bright line cells exist and form a
+            // connected path: every column has a
+            // bright cell in the top half, and
+            // adjacent columns' brightest rows
+            // differ by at most 3 (no block steps)
+            var brightRow = new int[cols];
+            for (var c = 0; c < cols; c++)
+            {
+                var best = -1;
+                var bestD = 0.0;
+                for (var r = 0; r < rows / 2; r++)
+                    if (grid[c, r] > bestD)
+                    {
+                        bestD = grid[c, r];
+                        best = r;
+                    }
+                Assert.True(bestD > 0.75,
+                    "column " + c +
+                    " has envelope line ink\n" +
+                    art);
+                brightRow[c] = best;
+                if (c > 0)
+                    Assert.True(Math.Abs(
+                        brightRow[c] -
+                        brightRow[c - 1]) <= 3,
+                        "line connected at col " +
+                        c + "\n" + art);
+            }
+            // line height tracks fixture envelope
+            var lineH = brightRow.Select(r =>
+                (double)(rows / 2 - r)).ToArray();
+            var fixture = new double[cols];
+            for (var c = 0; c < cols; c++)
+                fixture[c] = wave[(int)Math.Round(
+                    (c + 0.5) / cols *
+                    (wave.Length - 1))];
+            Assert.True(Correlation(lineH,
+                fixture) > 0.9,
+                "rendered line follows envelope\n" +
+                art);
+            // fill is faint: interior cells well
+            // under the line stay low density
+            // (no block rows)
+            var interior = PetWaveform.Density(
+                wave, 0.3, 0.62);
+            Assert.True(interior < 0.35,
+                "fill faint, got " + interior);
+            // eyes preserved: eye anchors carve
+            // regardless of waveform density
+            var eyes = PetDirectional
+                .SittingFace(0);
+            Assert.True(PetDirectional.InEyeHole(
+                eyes.Cx - eyes.Sep, eyes.Cy,
+                (eyes.Cx - eyes.Sep, eyes.Cy),
+                (eyes.Cx + eyes.Sep, eyes.Cy),
+                eyes.Visible));
+        }
+
         // ---- examine-content ----
 
         private static PetPerchContext Ctx(

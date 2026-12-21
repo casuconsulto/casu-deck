@@ -450,6 +450,21 @@ namespace CasuDeck.LaPet
 
         public void ApplySettings(PetSettings settings)
         {
+            // marshal (oz dec 21 2026 float-size
+            // toast: "thread owns object" --
+            // options apply reaches here off the
+            // ui thread via ini SetAsync
+            // ConfigureAwait(false) ->
+            // RefreshFromConfig ->
+            // NotifyConfigChanged; ApplySize
+            // touches Width/Height). settings
+            // apply is ui work, whoever calls.
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(new Action(
+                    () => ApplySettings(settings)));
+                return;
+            }
             var wasEnabled = _settings.Enabled;
             _settings = settings.Clone();
             _behaviorOverrides =

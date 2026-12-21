@@ -165,10 +165,18 @@ namespace CasuDeck.LaPet
             return heights;
         }
 
-        // density 0..1: contour band at +-height
-        // is brightest (the connected outline),
-        // area fill fades toward the contour,
-        // zero line stays visible through silence.
+        // density 0..1 (oz dec 21 screenshot:
+        // block rows, contour still not readable
+        // at 28-col grid): a continuous LINE
+        // envelope, not filled block rows. fill
+        // is faint texture only; the ink lives
+        // on the curve -- gaussian core around
+        // the envelope segment between
+        // neighbouring columns, perpendicular
+        // distance so steep risers stay
+        // connected instead of stepping. zero
+        // line thin. eye holes are carved by
+        // the canvas over this, unconditional.
         public static double Density(
             double[] wave, double u, double v)
         {
@@ -179,23 +187,27 @@ namespace CasuDeck.LaPet
             var density = 0.0;
             if (d <= half)
             {
-                // area: denser near centre line,
-                // lighter toward the contour so
-                // the outline separates from fill
-                density = 0.30 + 0.38 *
+                // faint area texture: reads as
+                // body, never competes with line
+                density = 0.10 + 0.14 *
                     (1 - d / Math.Max(half, 0.01));
             }
-            // contour: bright band straddling the
-            // envelope edge, inside and just
-            // outside, so adjacent columns join
-            var edge = Math.Abs(d - half);
-            if (edge < 0.045)
-                density = Math.Max(density,
-                    1.0 - edge / 0.045 * 0.35);
+            // line envelope: distance from
+            // (u,d) to the curve segment through
+            // neighbouring column heights
+            var du = 1.0 / 28;
+            var slope = (HalfHeight(wave, u + du) -
+                HalfHeight(wave, u - du)) /
+                (2 * du);
+            var dist = Math.Abs(d - half) /
+                Math.Sqrt(1 + slope * slope);
+            var line = Math.Exp(
+                -Math.Pow(dist / 0.020, 2));
+            density = Math.Max(density, line);
             // zero-crossing line: always present,
-            // brightest where the envelope is low
-            if (d < 0.020)
-                density = Math.Max(density, 0.88);
+            // thin, under the envelope line
+            if (d < 0.012)
+                density = Math.Max(density, 0.80);
             return PetMath.Clamp01(density);
         }
     }

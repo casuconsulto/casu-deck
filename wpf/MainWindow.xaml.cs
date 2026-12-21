@@ -1464,6 +1464,20 @@ namespace LaplayaWpf
 
         public void RefreshFromConfig()
         {
+            // marshal (oz dec 21 2026 float-size
+            // toast): options apply calls this
+            // after ini SetAsync
+            // ConfigureAwait(false), i.e. on a
+            // threadpool thread; everything
+            // below touches wpf objects and
+            // module OnConfigChanged handlers
+            // (pet ApplySettings) assume ui.
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(new Action(
+                    RefreshFromConfig));
+                return;
+            }
             var cfg = _services.Config;
             // theme fonts re-apply through
             // la.themes OnConfigChanged (notified

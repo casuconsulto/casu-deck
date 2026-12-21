@@ -321,5 +321,68 @@ namespace Laplaya.Wpf.Tests
                 finally { win.ClosePet(); }
             });
         }
+
+        // regression (oz dec 21 2026): pet
+        // settings float size toasted "thread
+        // owns object" -- options apply reached
+        // ApplySettings on a threadpool thread
+        // (ini SetAsync ConfigureAwait(false)
+        // -> RefreshFromConfig ->
+        // NotifyConfigChanged) and ApplySize
+        // touched Width/Height. apply must
+        // marshal to the ui thread from any
+        // caller and still land.
+        [Fact]
+        public void ApplySettingsFromWorkerThread()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                var win = new PetWindow(host);
+                try
+                {
+                    win.ShowPet();
+                    var resized = win.Settings
+                        .Clone();
+                    resized.FloatSize = 150;
+                    resized.SizePx = 200;
+                    var before = win.Width;
+                    var applied = Task.Run(() =>
+                        win.ApplySettings(resized));
+                    applied.Wait(TimeSpan
+                        .FromSeconds(10));
+                    Assert.True(applied
+                        .IsCompletedSuccessfully,
+                        "no thread-owns-object");
+                    // pump the dispatcher until the
+                    // marshaled apply lands
+                    var deadline = DateTime.UtcNow
+                        .AddSeconds(10);
+                    while (win.Settings.FloatSize !=
+                               150 &&
+                           DateTime.UtcNow < deadline)
+                    {
+                        var frame = new System
+                            .Windows.Threading
+                            .DispatcherFrame();
+                        win.Dispatcher.BeginInvoke(
+                            System.Windows.Threading
+                                .DispatcherPriority
+                                .Background,
+                            new Action(() =>
+                                frame.Continue =
+                                    false));
+                        System.Windows.Threading
+                            .Dispatcher.PushFrame(
+                                frame);
+                    }
+                    Assert.Equal(150,
+                        win.Settings.FloatSize);
+                    Assert.NotEqual(before,
+                        win.Width);
+                }
+                finally { win.ClosePet(); }
+            });
+        }
     }
 }
