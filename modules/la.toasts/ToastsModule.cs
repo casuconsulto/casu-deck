@@ -54,7 +54,11 @@ namespace CasuDeck.LaToasts
     // named raise failure + subtitle flash,
     // approval queue/badge/card untouched.
     // owner toasts, hub.toasts.dismiss-all.
-    // own channel/version 0.1 epoch. (snapshot publish)
+    // own channel/version 0.1 epoch.
+    //
+    // channel proof (dec 21 2026): comment-only
+    // module change; ci must publish the
+    // la.toasts channel snapshot-free.
     public sealed class ToastsModule :
         ICasuModule, IToastSink
     {
