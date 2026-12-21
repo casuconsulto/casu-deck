@@ -489,6 +489,19 @@
 ;   sent as X-Prompt-Local-First.
 ;   env LAPLAYA_PROMPT_LOCAL_FIRST
 
+[options]
+; the options window is the la.options hot-swap
+; module (dec 20 2026); settings themselves live
+; in their own sections above/below and render
+; from the registry in all settings. secrets are
+; write-only in the window and never enter the
+; module snapshot/restore/log. module down =
+; named failure on the options chord/bar/palette.
+; restore.json=            ; (written) la.options
+;   restart restore: open/focus/expanded/search/
+;   scroll/geometry, honours [hub] restore_state.
+;   secret fields never ride it.
+
 [screenshots]
 ; screenshot indexer (deck): every folder screenshot
 ; auto-uploads to the up indexer (POST /img, public-

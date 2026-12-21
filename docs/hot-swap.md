@@ -607,9 +607,61 @@ machine.
   epoch, legacy window/renderer paths in the
   build count), snapshot-free module publishes
   after the extraction snapshot.
-- **inventory, in sequence after prompt**: pet +
-  keybinds + irc + approvals + palette + prompt
-  (done), options, library, cast, screenshots,
+- **la.options extracted** (oz dec 20 17:55 cst
+  "continue extractions", sequence after
+  prompt): `modules/la.options`, windowed,
+  contract v8 (shell lends settings-registry
+  snapshot + apply/persist ini -- secrets
+  write-only, presence only in the snapshot,
+  never value/log/status, and la.options ini
+  reads are redacted shell-side -- module list/
+  reload/rollback actions, theme catalogue/
+  apply seam with the picker shell-side until
+  themes extraction, auth/passkey seam with
+  passcode/token shell-side, window registration
+  ceremony/fullscreen + pin, commands/settings/
+  log; v8 module on v7 shell refused by name at
+  the manifest gate, last-good/bundled holds
+  options until the shell updates; MinSupported
+  stays 1). module owns the options window:
+  all-settings registry rendering (bool/int/
+  double/enum/text/secret, ini.example parity,
+  grouped expanders + search, SettingRow slider/
+  value/reset badges, pattern rows, pet group +
+  action-weights editor), bar buttons enabled/
+  disabled expanders, fonts, theme combo +
+  picker button, auth presentation, audio,
+  daemon/debug (hidden unless requested, modules
+  debug expandable reload/rollback), updates,
+  keybinds double-tap, nested wheel. settings
+  rows declared: none -- options renders the
+  registry, row meanings stay owned by the
+  declaring modules/shell. markup loose xaml
+  embedded resource parsed by XamlReader, never
+  compiled baml. snapshot handoff: open/focus
+  target/section expanded (all-settings,
+  disabled bar, daemon status, modules,
+  keybinds, each settings group)/search
+  (all-settings, bar filter, daemon)/scroll
+  (outer + inner)/show-debug/main non-secret
+  text fields/status/pinned/geometry; secret
+  fields (passcode, secret rows) blank on swap
+  by construction. restart restore: ini
+  [options] restore.json, same shape, honouring
+  [hub] restore_state; shell ui snapshot seeds
+  open/geometry once, then stops carrying
+  options. options owner options, hub.options/
+  hub.fonts/hub.debug ids + actions preserved.
+  bundled artifact + last-good fallback, no
+  compiled duplicate; module absent = named
+  dispatch failure, options chord/bar button
+  survive module-down. own channel/version
+  (0.1 epoch, legacy window/row paths in the
+  build count), snapshot-free module publishes
+  after the extraction snapshot.
+- **inventory, in sequence after options**: pet +
+  keybinds + irc + approvals + palette + prompt +
+  options (done), library, cast, screenshots,
   search, themes, toasts. each surface extracts behind the same host
   contract: own artifact, own per-artifact version +
   build counter + history (docs/module-feed.md), own
@@ -964,11 +1016,12 @@ must not regress them.
 | tray icon + pending-approvals badge/tooltip | registration | icon dies/recreated; badge recomputed from daemon status poll | `wpf/Services/Hub/TrayService.cs` |
 | appbar reservation | registration | released on hide/exit, re-claimed on show; desktop reflows in the gap | `wpf/Services/Hub/AppBarService.cs` |
 | bar anchor/visibility, queue open + filter | snapshot | ui snapshot (bar_visible, queue_open/filter), restored at launch | `wpf/Laplaya.Core/Hub/UiSnapshot.cs`, `wpf/MainWindow.Restore.cs` |
-| open-window set + geometry (search/library/pond/eq/viz/cheatsheet/options/logs/approvals/audit/irc) | snapshot | ui snapshot, clamped restore; only windows open at capture | `MainWindow.Restore.cs` CaptureUiSnapshot/ApplyGeometry |
+| open-window set + geometry (search/library/pond/eq/viz/cheatsheet/logs/approvals/audit/irc) | snapshot | ui snapshot, clamped restore; only windows open at capture | `MainWindow.Restore.cs` CaptureUiSnapshot/ApplyGeometry |
 | singleton window geometry when closed / first open | snapshot | **slice 1: ini `[windows] size.<key>`+`pos.<key>`** (search/library/pond/eq/cheatsheet/options/logs/approvals/audit/screenshots), clamped; snapshot overrides when both exist | `wpf/Laplaya.Core/Hub/WindowGeometry.cs`, `wpf/Hub/WindowPin.cs` |
 | per-window pin/topmost | snapshot | ini `[windows] topmost.<key>`, durable | `WindowPin.cs` |
 | z-order / focus / active window | snapshot | not captured; restore order is fixed code order, focus goes to bar/intent | `MainWindow.Restore.cs` (absence) |
 | prompt draft + selection + open + geometry | snapshot | la.prompt generation snapshot handoff + ini [prompt] restore.json restart restore (legacy ui snapshot seeds once); draft never logs | `modules/la.prompt/PromptModule.cs` |
+| options open/focus/expanded/search/scroll/geometry | snapshot | la.options generation snapshot handoff + ini [options] restore.json restart restore (legacy ui snapshot seeds once); secret fields blank, never in snapshot/log | `modules/la.options/OptionsModule.cs` |
 | manifest slot: current manifest, generation, last error, per-object state (text/selection/scroll/focus by id) | snapshot | in-memory slot shell-side, lent to la.prompt over v7 seam; restart reloads from file/embedded, object state lost except prompt draft via restore.json | `wpf/Services/Hub/ManifestService.cs`, `wpf/Laplaya.Core/Hub/Manifest.cs` ManifestSlot/ManifestStateStore |
 | manifest file watcher | registration | dies; re-created at startup, edits during gap picked up by initial load | `ManifestService.cs` StartWatching |
 | command registry (code + manifest-generated) | snapshot | rebuilt from code + manifest at startup; deterministic | `wpf/Laplaya.Core/Hub/CommandRegistry.cs` |

@@ -42,12 +42,6 @@ namespace LaplayaWpf
         // loaded modules); see MainWindow.Modules.cs
         public CommandRegistry Registry =>
             ComposeRegistry();
-        private OptionsWindow? _options;
-        // last options focus entry point (auth/fonts/debug
-        // via daemon status etc): repeating it toggles
-        // closed instead of kill+reopen (oz dec 18 2026
-        // 14:56 cst, ctrl+alt+win+p daemon status)
-        private OptionsFocus _optionsFocus = OptionsFocus.None;
         private LogsWindow? _logsWindow;
         private GhostWindow? _ghost;
 
@@ -797,9 +791,9 @@ namespace LaplayaWpf
                     break;
                 case "pet-toggle": TogglePet(); break;
                 case "pet-settings":
-                    // settings stay reachable (ini-backed)
-                    // even when the module generation is
-                    // down; the module path is preferred
+                    // pet module down: options pet group
+                    // is the fallback; options module
+                    // down is then a named failure
                     if (_moduleHost != null &&
                         _moduleHost.OwnsAction(
                             "pet-settings"))
@@ -1921,55 +1915,29 @@ namespace LaplayaWpf
         public void ToggleIrc() =>
             ExecuteModuleAction("irc");
 
+        // la.options is a hot-swap module (dec 20
+        // 2026 extraction): chord/bar/palette/tray/
+        // daemon-status/auth/pet entry points route
+        // through the module host; toggle/refocus
+        // semantics are module-owned (core
+        // OptionsToggle), absent module is a named
+        // dispatch failure, never a silent dead
+        // ctrl+alt+win+o.
         public void ShowOptions(bool focusAuth = false,
             bool focusFonts = false,
             bool focusDebug = false,
             bool focusPet = false)
         {
-            var requested = focusAuth ? OptionsFocus.Auth
-                : focusFonts ? OptionsFocus.Fonts
-                : focusDebug ? OptionsFocus.Debug
-                : focusPet ? OptionsFocus.Pet
-                : OptionsFocus.None;
-            // true toggle per entry point (core
-            // OptionsToggle): same focus again closes,
-            // different focus refocuses in place -- never
-            // kill+recreate a visible window
-            var action = OptionsToggle.Decide(
-                _options != null && _options.IsVisible,
-                _optionsFocus, requested);
-            if (action == OptionsToggleAction.Close)
-            {
-                _options?.Close();
-                return;
-            }
-            if (_options == null)
-            {
-                _options = new OptionsWindow(_services, this,
-                    focusAuth, focusFonts, focusDebug,
-                    focusPet);
-                Windows.WindowPin.Attach(_options, _services.Ini, "options");
-                var created = _options;
-                created.Closed += (_, _) =>
-                {
-                    // instance-checked: a stale close must
-                    // not null a newer window
-                    if (_options == created)
-                    {
-                        _options = null;
-                        _optionsFocus = OptionsFocus.None;
-                    }
-                };
-            }
-            else if (requested != OptionsFocus.None)
-            {
-                _options.FocusSection(focusAuth, focusFonts,
-                    focusDebug, focusPet);
-            }
-            _optionsFocus = requested;
-            Services.TransientFocus.BringToFront(
-                _options,
-                m => _services.Log.Write(m), "options");
+            if (focusAuth)
+                ExecuteOptionsAction("options-auth");
+            else if (focusPet)
+                ExecuteOptionsAction("options-pet");
+            else if (focusFonts)
+                ExecuteModuleAction("fonts");
+            else if (focusDebug)
+                ExecuteModuleAction("debug");
+            else
+                ExecuteModuleAction("options");
         }
 
         // toggle: repeating the keybind/button closes it
@@ -2342,7 +2310,8 @@ namespace LaplayaWpf
             try { _pondWindow?.Close(); } catch { }
             try { _eqWindow?.Close(); } catch { }
             try { _cheat?.Close(); } catch { }
-            try { _options?.Close(); } catch { }
+            // options window: la.options module,
+            // closed by DrainModules below
             try { _logsWindow?.Close(); } catch { }
             CloseDialogueWindows();
             try { _ghost?.Close(); } catch { }

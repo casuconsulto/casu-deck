@@ -84,7 +84,10 @@ namespace LaplayaWpf
             foreach (var pair in _vizWindows)
                 Add("viz:" + pair.Value.Mode, pair.Value);
             Add("cheatsheet", _cheat);
-            Add("options", _options);
+            // options open/state: la.options module
+            // persists ini [options] restore.json
+            // since extraction; legacy geometry seeds
+            // once below.
             Add("logs", _logsWindow);
             // approvals queue open/geometry: la.approvals
             // module persists ini [approval] restore.json
@@ -361,8 +364,6 @@ namespace LaplayaWpf
             }
             Open("cheatsheet", "cheatsheet", () => _cheat,
                 ToggleCheatSheet);
-            Open("options", "options", () => _options,
-                () => ShowOptions());
             Open("logs", "logs", () => _logsWindow, ShowLogs);
             Open("audit", "audit", () => _auditWindow,
                 ToggleAudit);
@@ -401,6 +402,35 @@ namespace LaplayaWpf
                         "prompt-restore-legacy:" +
                         seed.ToJsonString()))
                     restored.Add("prompt (legacy seed)");
+            }
+
+            // options legacy seed (first boot after
+            // the dec 20 extraction): old shell ui
+            // snapshot geometry for an open options
+            // window hands to la.options once; its
+            // ini [options] restore.json owns restart
+            // state after. absent module is named in
+            // the log, not silent.
+            if (geometry.TryGetValue("options",
+                    out var optionsGeom) &&
+                intent != "options" &&
+                !IniHasOptionsRestoreJson())
+            {
+                var seed = new System.Text.Json.Nodes
+                    .JsonObject
+                {
+                    ["open"] = true,
+                    ["left"] = optionsGeom.Left,
+                    ["top"] = optionsGeom.Top,
+                    ["width"] = optionsGeom.Width,
+                    ["height"] = optionsGeom.Height,
+                };
+                if (ExecuteModuleActionFor(
+                        "la.options",
+                        "options-restore-legacy:" +
+                        seed.ToJsonString()))
+                    restored.Add(
+                        "options (legacy seed)");
             }
 
             // irc legacy seed (first boot after the
@@ -522,6 +552,11 @@ namespace LaplayaWpf
                 Math.Max(geom.Top, work.Top),
                 Math.Max(work.Top, work.Bottom - height));
         }
+        private bool IniHasOptionsRestoreJson() =>
+            _services.Ini.SectionValuesCached("options")
+                .TryGetValue("restore.json", out var v) &&
+            v != "";
+
         private bool IniHasPromptRestoreJson() =>
             _services.Ini.SectionValuesCached("prompt")
                 .TryGetValue("restore.json", out var v) &&

@@ -18,7 +18,8 @@ namespace Laplaya.Core.Tests
             for (var i = 0; i < 10 && dir != null; i++)
             {
                 var candidate = Path.Combine(dir.FullName,
-                    "wpf", "Hub", "OptionsWindow.xaml");
+                    "modules", "la.options",
+                    "OptionsWindow.xaml");
                 if (File.Exists(candidate))
                     return File.ReadAllText(candidate);
                 dir = dir.Parent;

@@ -259,10 +259,18 @@ namespace Laplaya.Core.Tests
                 c => c.Id == "hub.prompt");
             Assert.Equal("prompt the deck", prompt.Title);
             // code commands untouched by the swap
-            // (hub.palette is la.palette declared
-            // data now, not a code command)
-            Assert.Contains(registry.Commands,
+            // (hub.palette/hub.options are declared
+            // module data now, not code commands;
+            // bar fallback + reserved ids carry them
+            // module-down)
+            Assert.DoesNotContain(registry.Commands,
                 c => c.Id == "hub.options");
+            Assert.Contains(
+                CommandRegistry.DeclaredModuleCommands,
+                c => c.Id == "hub.options" &&
+                     c.Module == "options");
+            Assert.Contains("hub.options",
+                CommandRegistry.ReservedCommandIds);
             Assert.DoesNotContain(registry.Commands,
                 c => c.Id == "hub.palette");
             Assert.Contains(registry.Commands,

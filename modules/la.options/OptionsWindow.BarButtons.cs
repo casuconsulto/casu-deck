@@ -6,8 +6,9 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Laplaya.Core;
 using Laplaya.Core.Hub;
+using CasuDeck.Contracts;
 
-namespace LaplayaWpf.Windows
+namespace CasuDeck.LaOptions
 {
     // bar buttons checklist (oz dec 16 22:53 cst): which
     // registry commands sit on the main bar, in what
@@ -20,7 +21,8 @@ namespace LaplayaWpf.Windows
         private readonly List<(string Id, CheckBox Box)>
             _barRows = new List<(string, CheckBox)>();
 
-        private void BuildBarButtonRows(AppConfig cfg)
+        private void BuildBarButtonRows(
+            OptionsSnapshot snapshot)
         {
             BarButtonsPanel.Children.Clear();
             DisabledBarButtonsPanel.Children.Clear();
@@ -28,8 +30,10 @@ namespace LaplayaWpf.Windows
             BarButtonsPanel.DragOver -= BarPanelDragOver;
             BarButtonsPanel.DragOver += BarPanelDragOver;
             _barRows.Clear();
-            var selected = cfg.BarButtonIds;
-            var commands = _host.Registry.Commands;
+            var selected = snapshot.BarButtonIds;
+            var commands = (snapshot.Registry as
+                    CommandRegistry)?.Commands ??
+                new List<CommandDef>();
             var byId = commands.ToDictionary(c => c.Id,
                 StringComparer.OrdinalIgnoreCase);
             var ordered = BarButtons.OptionsOrder(
@@ -218,6 +222,7 @@ namespace LaplayaWpf.Windows
                         ? Visibility.Visible
                         : Visibility.Collapsed;
                 }
+            _stateChanged();
         }
 
         private async void SaveBarButtonsBtn_Click(
@@ -237,10 +242,18 @@ namespace LaplayaWpf.Windows
                             ids.Add(id);
                     }
                 }
-                await _services.Ini.SetAsync("bar", "buttons",
-                    ids.Count == 0
-                        ? "none" : BarButtons.ToCsv(ids));
-                _host.RefreshFromConfig();
+                await _host.SetIniValuesAsync(new[]
+                {
+                    new ModuleIniWrite
+                    {
+                        Section = "bar",
+                        Key = "buttons",
+                        Value = ids.Count == 0
+                            ? "none"
+                            : BarButtons.ToCsv(ids),
+                    },
+                });
+                _host.RefreshOptionsFromConfig();
                 SetStatus("bar buttons saved: " +
                     (ids.Count == 0 ? "none"
                         : string.Join(", ", ids)));
@@ -250,11 +263,19 @@ namespace LaplayaWpf.Windows
             object sender, RoutedEventArgs e) =>
             await Guard(async () =>
             {
-                await _services.Ini.SetAsync(
-                    "bar", "buttons", null);
-                var cfg = await _services.Ini.LoadAsync();
-                BuildBarButtonRows(cfg);
-                _host.RefreshFromConfig();
+                await _host.SetIniValuesAsync(new[]
+                {
+                    new ModuleIniWrite
+                    {
+                        Section = "bar",
+                        Key = "buttons",
+                        Value = null,
+                    },
+                });
+                _snapshot = await _host
+                    .GetOptionsSnapshotAsync();
+                BuildBarButtonRows(_snapshot);
+                _host.RefreshOptionsFromConfig();
                 SetStatus("bar buttons reset to defaults");
             });
     }

@@ -149,6 +149,18 @@ land a few counts higher -- daemon 0.1.72, shell
   la.palette. contracts/core changes (the v7
   seam) publish a snapshot with shell + all
   modules, as always.
+- `module:la.options 0.1.<count>` (dec 20 2026
+  extraction) -- declared in the config at base
+  0.1: first epoch as its own artifact, build
+  count incl. pre-extraction options window/row
+  paths + contracts. bundled fallback rides the
+  shell publish (`modules/la.options/` dll +
+  hash-verified module.json, contract v8);
+  module-only changes publish the la.options
+  channel snapshot-free like la.pet/la.keybinds/
+  la.irc/la.approvals/la.palette/la.prompt.
+  contracts/core changes (the v8 seam) publish a
+  snapshot with shell + all modules, as always.
 - `module:la.irc 0.1.<count>` (dec 20 2026
   extraction) -- declared in the config at base 0.1:
   first epoch as its own artifact, build count incl.

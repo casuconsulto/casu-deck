@@ -4,7 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 
-namespace LaplayaWpf.Windows
+namespace CasuDeck.LaOptions
 {
     // oz dec 19 2026: options mousewheel "stops dead" in
     // places. wpf nested-scrollviewer trap: the inner pane

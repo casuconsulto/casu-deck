@@ -1090,6 +1090,9 @@ namespace LaplayaWpf.Services
             return BuildOptionsSnapshot(cfg);
         }
 
+        public bool GetOptionsRestoreState() =>
+            _services.Config.RestoreState;
+
         private OptionsSnapshot BuildOptionsSnapshot(
             AppConfig cfg)
         {
@@ -1182,6 +1185,8 @@ namespace LaplayaWpf.Services
                     "(config/token preserved), " +
                     "relaunches, rolls back on " +
                     "failure.",
+                CurrentDescribe = _services.Update
+                    .CurrentDescribe,
                 ConfigPath = _services.Ini.IniPath,
                 DoubleTapMs = cfg.DoubleTapMs,
                 BarButtonIds =

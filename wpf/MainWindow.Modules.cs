@@ -222,14 +222,14 @@ namespace LaplayaWpf
                 {
                     RebuildBarButtons();
                     WriteShellState(force: true);
-                    _options?.RefreshModules();
+                    NotifyOptionsModulesChanged();
                 }));
             };
             if (!cfg.ModulesEnabled)
             {
                 _services.Log.Write(
                     "modules disabled by [hub] " +
-                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette + la.prompt absent (hotkeys/irc/approvals/palette/prompt unavailable)");
+                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette + la.prompt + la.options absent (hotkeys/irc/approvals/palette/prompt/options unavailable)");
                 return;
             }
             _services.Log.Write(
@@ -324,6 +324,49 @@ namespace LaplayaWpf
             return ok && error == "";
         }
 
+        // la.options internal actions (auth/pet
+        // focus): toast-named failure when the
+        // generation is down, like declared actions.
+        public void ExecuteOptionsAction(string action)
+        {
+            if (_moduleHost == null)
+            {
+                ShowError("modules not initialized; " +
+                    action + " unavailable");
+                return;
+            }
+            if (_moduleHost.TryExecuteModule(
+                    "la.options", action, out _,
+                    out var error))
+            {
+                if (error != "") ShowError(error);
+                return;
+            }
+            var states = _moduleHost.States();
+            var detail = states.Count == 0
+                ? "no modules loaded"
+                : string.Join("; ", states.Select(
+                    st => st.Describe()));
+            ShowError(action + ": la.options module " +
+                "not loaded (" + detail + ")");
+        }
+
+        // options debug section refresh after a
+        // module change; quiet when la.options is
+        // down (the change itself already toasted/
+        // logged), never a log line per poll.
+        public void NotifyOptionsModulesChanged()
+        {
+            if (_moduleHost == null) return;
+            if (_moduleHost.TryExecuteModule(
+                    "la.options",
+                    "options-refresh-modules", out _,
+                    out var error) && error != "")
+                _services.Log.Write(
+                    "la.options refresh failed: " +
+                    error);
+        }
+
         public void TogglePet() =>
             ExecuteModuleAction("pet-toggle");
         public void PokePet() =>
@@ -391,7 +434,7 @@ namespace LaplayaWpf
                 ShowError(result.Describe() +
                     " (running generation kept)");
             WriteShellState(force: true);
-            _options?.RefreshModules();
+            NotifyOptionsModulesChanged();
         }
 
         public void RollbackModule(string id = "la.pet")
@@ -414,7 +457,7 @@ namespace LaplayaWpf
             else
                 ShowError(result.Describe());
             WriteShellState(force: true);
-            _options?.RefreshModules();
+            NotifyOptionsModulesChanged();
         }
 
         public void DrainModules() =>
@@ -459,12 +502,12 @@ namespace LaplayaWpf
                     " v" + result.Version +
                     ", staged tree + marker kept");
                 WriteShellState(force: true);
-                _options?.RefreshModules();
+                NotifyOptionsModulesChanged();
                 return false;
             }
             PromoteStagedModule(moduleId, stagedDir);
             WriteShellState(force: true);
-            _options?.RefreshModules();
+            NotifyOptionsModulesChanged();
             return true;
         }
 

@@ -1,12 +1,12 @@
-<Window x:Class="LaplayaWpf.Windows.OptionsWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="la.playa options" Width="600" Height="700"
-        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="NoResize" MinWidth="600" MinHeight="700" Topmost="False" ShowInTaskbar="False"
-        WindowStartupLocation="CenterScreen">
-    <Border Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}"
-            BorderThickness="1" CornerRadius="12" Padding="18">
+        Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}"
+        BorderThickness="1" CornerRadius="12" Padding="18">
+    <!-- loose xaml (la.options extraction dec 20 2026):
+         embedded resource parsed by XamlReader, never
+         compiled baml; window shape + event wiring live
+         in OptionsWindow.Fields.cs, so no handler
+         attributes here. -->
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -17,7 +17,7 @@
             <Grid Grid.Row="0" x:Name="Header" Background="Transparent">
                 <TextBlock Text="options" Style="{StaticResource HeadingText}" />
                 <Button Content="close (esc)" HorizontalAlignment="Right"
-                        Style="{StaticResource ChipButton}" Click="CloseBtn_Click" />
+                        Style="{StaticResource ChipButton}" x:Name="CloseBtn" />
             </Grid>
 
             <ScrollViewer x:Name="OptionsScroll" Grid.Row="1" Margin="0,8,0,0"
@@ -36,8 +36,7 @@
                              Margin="0,4,0,8" />
                     <WrapPanel>
                         <Button x:Name="SaveConnectionBtn" Content="save connection"
-                                Style="{StaticResource ChipButton}"
-                                Click="SaveConnectionBtn_Click" />
+                                Style="{StaticResource ChipButton}" />
                         <TextBlock x:Name="ResolvedApiText" Margin="12,0,0,0"
                                    Style="{StaticResource MutedText}"
                                    VerticalAlignment="Center" />
@@ -54,14 +53,11 @@
                                  Margin="0,4,0,8" />
                     <WrapPanel>
                         <Button x:Name="AuthBtn" Content="authenticate"
-                                Style="{StaticResource PrimaryButton}"
-                                Click="AuthBtn_Click" />
+                                Style="{StaticResource PrimaryButton}" />
                         <Button x:Name="PasskeyAuthBtn" Content="passkey"
-                                Margin="8,0,0,0" Style="{StaticResource ChipButton}"
-                                Click="PasskeyAuthBtn_Click" />
+                                Margin="8,0,0,0" Style="{StaticResource ChipButton}" />
                         <Button x:Name="ResetTokenBtn" Content="reset token"
-                                Margin="8,0,0,0" Style="{StaticResource ChipButton}"
-                                Click="ResetTokenBtn_Click" />
+                                Margin="8,0,0,0" Style="{StaticResource ChipButton}" />
                     </WrapPanel>
 
                     <TextBlock Text="bar" Style="{StaticResource HeadingText}"
@@ -70,18 +66,15 @@
                         <TextBlock Text="anchor" Style="{StaticResource MutedText}"
                                    VerticalAlignment="Center" Width="70" />
                         <ComboBox x:Name="AnchorCombo" Width="200"
-                                  Style="{StaticResource DarkComboBox}"
-                                  SelectionChanged="AnchorCombo_SelectionChanged" />
+                                  Style="{StaticResource DarkComboBox}" />
                     </WrapPanel>
                     <WrapPanel Margin="0,8,0,0">
                         <TextBlock Text="theme" Style="{StaticResource MutedText}"
                                    VerticalAlignment="Center" Width="70" />
                         <ComboBox x:Name="ThemeCombo" Width="200"
-                                  Style="{StaticResource DarkComboBox}"
-                                  SelectionChanged="ThemeCombo_SelectionChanged" />
+                                  Style="{StaticResource DarkComboBox}" />
                         <Button Content="theme picker" Margin="8,0,0,0"
-                                Style="{StaticResource ChipButton}"
-                                Click="ThemePickerBtn_Click" />
+                                Style="{StaticResource ChipButton}" x:Name="ThemePickerBtn" />
                     </WrapPanel>
                     <WrapPanel Margin="0,8,0,0">
                         <TextBlock Text="accent" Style="{StaticResource MutedText}"
@@ -89,13 +82,11 @@
                         <TextBox x:Name="AccentBox" Width="120"
                                  Style="{StaticResource DarkTextBox}" />
                         <Button Content="apply accent" Margin="8,0,0,0"
-                                Style="{StaticResource ChipButton}"
-                                Click="ApplyAccentBtn_Click" />
+                                Style="{StaticResource ChipButton}" x:Name="ApplyAccentBtn" />
                     </WrapPanel>
                     <CheckBox x:Name="AppbarCheck"
                               Content="appbar strip (reserves screen space on its edge)"
-                              Margin="0,10,0,0" Style="{StaticResource DarkCheckBox}"
-                              Checked="AppbarCheck_Changed" Unchecked="AppbarCheck_Changed" />
+                              Margin="0,10,0,0" Style="{StaticResource DarkCheckBox}" />
                     <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
                                Margin="0,4,0,0"
                                Text="side anchors are vertical strips, top/bottom-center are horizontal full-width strips; with appbar on, maximized/fullscreen windows stop at the strip." />
@@ -105,29 +96,25 @@
                         <TextBox x:Name="StripWidthBox" Width="70"
                                  Style="{StaticResource DarkTextBox}" />
                         <Button Content="apply strip width" Margin="8,0,0,0"
-                                Style="{StaticResource ChipButton}"
-                                Click="ApplyStripWidthBtn_Click" />
+                                Style="{StaticResource ChipButton}" x:Name="ApplyStripWidthBtn" />
                     </WrapPanel>
                     <CheckBox x:Name="AlwaysOnTopCheck" Content="always on top"
-                              Margin="0,10,0,0" Style="{StaticResource DarkCheckBox}"
-                              Checked="UiCheck_Changed" Unchecked="UiCheck_Changed" />
+                              Margin="0,10,0,0" Style="{StaticResource DarkCheckBox}" />
                     <CheckBox x:Name="FadeCheck"
                               Content="fade when not hovered (idle opacity from ini)"
-                              Margin="0,6,0,0" Style="{StaticResource DarkCheckBox}"
-                              Checked="UiCheck_Changed" Unchecked="UiCheck_Changed" />
+                              Margin="0,6,0,0" Style="{StaticResource DarkCheckBox}" />
                     <TextBlock Text="bar buttons" Style="{StaticResource HeadingText}"
                                Margin="0,14,0,2" />
                     <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
                                Text="enabled commands sit on the main bar in list order — drag grip to reorder. unchecking moves a command to disabled (collapsed); checking moves it back. then save." />
                     <TextBox x:Name="BarButtonsFilterBox" Margin="0,6,0,0"
                              Style="{StaticResource DarkTextBox}"
-                             ToolTip="filter bar buttons by label / command id / title"
-                             TextChanged="BarButtonsFilter_TextChanged" />
+                             ToolTip="filter bar buttons by label / command id / title" />
                     <TextBlock Text="enabled" Style="{StaticResource MutedText}" Margin="0,6,0,0" />
                     <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="BarButtonsPanel" Margin="0,0,6,0" />
                     </ScrollViewer>
-                    <Expander Header="disabled" IsExpanded="False" Margin="0,8,0,0"
+                    <Expander x:Name="DisabledBarExpander" Header="disabled" IsExpanded="False" Margin="0,8,0,0"
                               Style="{StaticResource DarkExpander}">
                         <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
                             <StackPanel x:Name="DisabledBarButtonsPanel" Margin="0,0,6,0" />
@@ -135,11 +122,9 @@
                     </Expander>
                     <WrapPanel Margin="0,8,0,0">
                         <Button Content="save bar buttons"
-                                Style="{StaticResource ChipButton}"
-                                Click="SaveBarButtonsBtn_Click" />
+                                Style="{StaticResource ChipButton}" x:Name="SaveBarButtonsBtn" />
                         <Button Content="reset defaults" Margin="8,0,0,0"
-                                Style="{StaticResource ChipButton}"
-                                Click="ResetBarButtonsBtn_Click" />
+                                Style="{StaticResource ChipButton}" x:Name="ResetBarButtonsBtn" />
                     </WrapPanel>
 
                     <TextBlock x:Name="FontsHeading" Text="fonts"
@@ -151,15 +136,13 @@
                         <TextBlock Text="body" Style="{StaticResource MutedText}"
                                    VerticalAlignment="Center" Width="90" />
                         <ComboBox x:Name="BodyFontCombo" Width="320"
-                                  Style="{StaticResource DarkComboBox}"
-                                  SelectionChanged="FontCombo_SelectionChanged" />
+                                  Style="{StaticResource DarkComboBox}" />
                     </WrapPanel>
                     <WrapPanel Margin="0,8,0,0">
                         <TextBlock Text="emphasis" Style="{StaticResource MutedText}"
                                    VerticalAlignment="Center" Width="90" />
                         <ComboBox x:Name="EmphasisFontCombo" Width="320"
-                                  Style="{StaticResource DarkComboBox}"
-                                  SelectionChanged="FontCombo_SelectionChanged" />
+                                  Style="{StaticResource DarkComboBox}" />
                     </WrapPanel>
                     <TextBlock x:Name="FontPreviewBody" Margin="0,10,0,0"
                                FontFamily="{DynamicResource FontMono}" FontSize="13" Foreground="{DynamicResource Ink}" TextWrapping="Wrap"
@@ -169,8 +152,7 @@
                                Text="bigblueterm emphasis 0123 ilMW █▀▄ nick: heading" />
                     <WrapPanel Margin="0,8,0,0">
                         <Button Content="reset font defaults"
-                                Style="{StaticResource ChipButton}"
-                                Click="ResetFontsBtn_Click" />
+                                Style="{StaticResource ChipButton}" x:Name="ResetFontsBtn" />
                         <TextBlock x:Name="FontStatusText" Margin="12,0,0,0"
                                    Style="{StaticResource MutedText}"
                                    VerticalAlignment="Center" />
@@ -187,8 +169,7 @@
                     <TextBox x:Name="AllSettingsSearchBox"
                              Style="{StaticResource DarkTextBox}"
                              Margin="0,4,0,4"
-                             ToolTip="search settings (editor, caret, policy, screenshots…)"
-                             TextChanged="AllSettingsSearch_TextChanged" />
+                             ToolTip="search settings (editor, caret, policy, screenshots…)" />
                     <ScrollViewer x:Name="AllSettingsScroll" MaxHeight="340" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="AllSettingsPanel" Margin="0,0,6,0" />
                     </ScrollViewer>
@@ -210,8 +191,7 @@
                         <Slider x:Name="CrossfadeSecsSlider" Grid.Column="1" Margin="10,0"
                                 Style="{StaticResource DarkSlider}"
                                 Minimum="0" Maximum="12" TickFrequency="0.5"
-                                IsSnapToTickEnabled="True"
-                                ValueChanged="CrossfadeSecsSlider_ValueChanged" />
+                                IsSnapToTickEnabled="True" />
                         <TextBlock x:Name="CrossfadeSecsText" Grid.Column="2" Width="40"
                                    Style="{StaticResource MutedText}"
                                    VerticalAlignment="Center" />
@@ -220,8 +200,7 @@
                               Margin="0,8,0,0" Style="{StaticResource DarkCheckBox}" />
                     <Button x:Name="ApplyAudioBtn" Content="apply audio"
                             Margin="0,10,0,0" HorizontalAlignment="Left"
-                            Style="{StaticResource ChipButton}"
-                            Click="ApplyAudioBtn_Click" />
+                            Style="{StaticResource ChipButton}" />
 
                     <TextBlock x:Name="DebugHeading" Text="daemon / debug"
                                Style="{StaticResource HeadingText}"
@@ -232,9 +211,7 @@
                          here or palette hub.debug -->
                     <CheckBox x:Name="ShowDebugCheck"
                               Content="show debug info"
-                              Style="{StaticResource DarkCheckBox}"
-                              Checked="ShowDebugCheck_Changed"
-                              Unchecked="ShowDebugCheck_Changed" />
+                              Style="{StaticResource DarkCheckBox}" />
                     <StackPanel x:Name="DebugPanel"
                                 Visibility="Collapsed">
                     <TextBlock x:Name="DaemonPathText" Style="{StaticResource MutedText}"
@@ -261,26 +238,20 @@
                         </Grid.ColumnDefinitions>
                         <TextBox x:Name="DaemonSearchBox"
                                  Style="{StaticResource DarkTextBox}"
-                                 ToolTip="filter status sections"
-                                 TextChanged="DaemonSearchBox_TextChanged" />
+                                 ToolTip="filter status sections" />
                         <CheckBox x:Name="DaemonRawToggle" Grid.Column="1"
                                   Content="raw json" Margin="6,0,0,0"
                                   Style="{StaticResource ToggleChip}"
-                                  ToolTip="toggle between the json tree and the raw status text"
-                                  Checked="DaemonRawToggle_Changed"
-                                  Unchecked="DaemonRawToggle_Changed" />
-                        <Button Grid.Column="2" Content="expand all"
+                                  ToolTip="toggle between the json tree and the raw status text" />
+                        <Button x:Name="DaemonExpandAllBtn" Grid.Column="2" Content="expand all"
                                 Margin="6,0,0,0"
-                                Style="{StaticResource ChipButton}"
-                                Click="DaemonExpandAllBtn_Click" />
-                        <Button Grid.Column="3" Content="collapse"
+                                Style="{StaticResource ChipButton}" />
+                        <Button x:Name="DaemonCollapseBtn" Grid.Column="3" Content="collapse"
                                 Margin="6,0,0,0"
-                                Style="{StaticResource ChipButton}"
-                                Click="DaemonCollapseBtn_Click" />
-                        <Button Grid.Column="4" Content="copy"
+                                Style="{StaticResource ChipButton}" />
+                        <Button x:Name="DaemonCopyBtn" Grid.Column="4" Content="copy"
                                 Margin="6,0,0,0"
-                                Style="{StaticResource ChipButton}"
-                                Click="DaemonCopyBtn_Click" />
+                                Style="{StaticResource ChipButton}" />
                     </Grid>
                     <TreeView x:Name="DaemonStatusTree"
                               Margin="0,6,0,0" MaxHeight="320"
@@ -334,32 +305,23 @@
                     </Expander>
                     <WrapPanel Margin="0,8,0,0">
                         <Button Content="start" Margin="0,0,6,6"
-                                Style="{StaticResource ChipButton}"
-                                Click="DaemonStartBtn_Click" />
+                                Style="{StaticResource ChipButton}" x:Name="DaemonStartBtn" />
                         <Button Content="stop" Margin="0,0,6,6"
-                                Style="{StaticResource ChipButton}"
-                                Click="DaemonStopBtn_Click" />
+                                Style="{StaticResource ChipButton}" x:Name="DaemonStopBtn" />
                         <Button Content="restart" Margin="0,0,6,6"
-                                Style="{StaticResource ChipButton}"
-                                Click="DaemonRestartBtn_Click" />
+                                Style="{StaticResource ChipButton}" x:Name="DaemonRestartBtn" />
                         <Button Content="status" Margin="0,0,6,6"
-                                Style="{StaticResource ChipButton}"
-                                Click="DaemonStatusBtn_Click" />
+                                Style="{StaticResource ChipButton}" x:Name="DaemonStatusBtn" />
                         <Button Content="health" Margin="0,0,6,6"
-                                Style="{StaticResource ChipButton}"
-                                Click="DaemonHealthBtn_Click" />
+                                Style="{StaticResource ChipButton}" x:Name="DaemonHealthBtn" />
                         <Button Content="view logs" Margin="0,0,6,6"
-                                Style="{StaticResource PrimaryButton}"
-                                Click="ViewLogsBtn_Click" />
+                                Style="{StaticResource PrimaryButton}" x:Name="ViewLogsBtn" />
                         <Button Content="open wpf log" Margin="0,0,6,6"
-                                Style="{StaticResource ChipButton}"
-                                Click="OpenWpfLogBtn_Click" />
+                                Style="{StaticResource ChipButton}" x:Name="OpenWpfLogBtn" />
                         <Button Content="open daemon log" Margin="0,0,6,6"
-                                Style="{StaticResource ChipButton}"
-                                Click="OpenDaemonLogBtn_Click" />
+                                Style="{StaticResource ChipButton}" x:Name="OpenDaemonLogBtn" />
                         <Button Content="open config folder" Margin="0,0,6,6"
-                                Style="{StaticResource ChipButton}"
-                                Click="OpenConfigFolderBtn_Click" />
+                                Style="{StaticResource ChipButton}" x:Name="OpenConfigFolderBtn" />
                     </WrapPanel>
                     <!-- module management (hot-swap tier 2,
                          oz go dec 19 2026): expandable,
@@ -389,16 +351,14 @@
                         <Button x:Name="CheckUpdateBtn"
                                 Content="check for updates"
                                 Margin="0,0,6,6"
-                                Style="{StaticResource ChipButton}"
-                                Click="CheckUpdateBtn_Click" />
+                                Style="{StaticResource ChipButton}" />
                         <Button x:Name="ApplyUpdateBtn"
                                 Content="update + restart"
                                 Margin="0,0,6,6" IsEnabled="False"
-                                Style="{StaticResource PrimaryButton}"
-                                Click="ApplyUpdateBtn_Click" />
+                                Style="{StaticResource PrimaryButton}" />
                     </WrapPanel>
 
-                    <Expander Header="keybinds" IsExpanded="False" Margin="0,18,0,0"
+                    <Expander x:Name="KeybindsExpander" Header="keybinds" IsExpanded="False" Margin="0,18,0,0"
                               Style="{StaticResource DarkExpander}">
                     <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="0,0,12,0">
@@ -406,8 +366,7 @@
                                Text="keybind editing lives in the command palette now (oz dec 18 2026): every command is listed there, expand one to capture or clear its key. this section keeps only the double-tap window." />
                     <WrapPanel Margin="0,8,0,0">
                         <Button Content="open command palette"
-                                Style="{StaticResource PrimaryButton}"
-                                Click="OpenPaletteBtn_Click" />
+                                Style="{StaticResource PrimaryButton}" x:Name="OpenPaletteBtn" />
                     </WrapPanel>
                     <Grid Margin="0,10,0,0">
                         <Grid.ColumnDefinitions>
@@ -425,11 +384,9 @@
                     </Grid>
                     <WrapPanel Margin="0,10,0,0">
                         <Button Content="save double-tap window"
-                                Style="{StaticResource ChipButton}"
-                                Click="SaveDoubleTapBtn_Click" />
+                                Style="{StaticResource ChipButton}" x:Name="SaveDoubleTapBtn" />
                         <Button Content="reset all keybinds to defaults"
-                                Margin="8,0,0,0" Style="{StaticResource ChipButton}"
-                                Click="ResetHotkeysBtn_Click" />
+                                Margin="8,0,0,0" Style="{StaticResource ChipButton}" x:Name="ResetHotkeysBtn" />
                     </WrapPanel>
                     </StackPanel>
                     </ScrollViewer>
@@ -441,4 +398,3 @@
                        Style="{StaticResource MutedText}" TextWrapping="Wrap" />
         </Grid>
     </Border>
-</Window>

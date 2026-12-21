@@ -66,6 +66,10 @@
     <LaPromptVersion>0.1.0</LaPromptVersion>
     <LaPromptBuild>0</LaPromptBuild>
     <LaPromptHistoryUrl></LaPromptHistoryUrl>
+    <LaOptionsSemver>0.1.0</LaOptionsSemver>
+    <LaOptionsVersion>0.1.0</LaOptionsVersion>
+    <LaOptionsBuild>0</LaOptionsBuild>
+    <LaOptionsHistoryUrl></LaOptionsHistoryUrl>
     <!-- per-monitor dpi: anchored bar must land on the real
          work-area edge at any scaling -->
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -133,6 +137,13 @@
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
                       Properties="Version=$(LaPromptSemver);InformationalVersion=$(LaPromptVersion);ModuleVersion=$(LaPromptVersion);ModuleBuild=$(LaPromptBuild);ModuleHistoryUrl=$(LaPromptHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
+    <!-- la.options windowed module, same bundle
+         shape (oz dec 20 17:55 cst continue
+         extractions); no compiled duplicate -->
+    <ProjectReference Include="..\modules\la.options\CasuDeck.LaOptions.csproj"
+                      ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion"
+                      Properties="Version=$(LaOptionsSemver);InformationalVersion=$(LaOptionsVersion);ModuleVersion=$(LaOptionsVersion);ModuleBuild=$(LaOptionsBuild);ModuleHistoryUrl=$(LaOptionsHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
     <PackageReference Include="Microsoft.Web.WebView2"
                       Version="1.0.2903.40" />
   </ItemGroup>
@@ -388,6 +399,37 @@
     <WriteLinesToFile
         File="$(PublishDir)modules\la.prompt\module.json"
         Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.prompt&quot;,&quot;version&quot;:&quot;$(LaPromptVersion)&quot;,&quot;build&quot;:$(LaPromptBuild),&quot;history_url&quot;:&quot;$(LaPromptHistoryUrl)&quot;,&quot;contract_version&quot;:7,&quot;assembly&quot;:&quot;CasuDeck.LaPrompt.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPrompt.PromptModule&quot;,&quot;sha256&quot;:&quot;$(LaPromptSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <!-- bundled la.options artifact, mirror of la.pet -->
+  <PropertyGroup>
+    <LaOptionsDll>$(MSBuildProjectDirectory)\..\modules\la.options\bin\shell-bundle\CasuDeck.LaOptions.dll</LaOptionsDll>
+  </PropertyGroup>
+  <Target Name="BundleLaOptionsModule" AfterTargets="Build"
+          Condition="Exists('$(LaOptionsDll)')">
+    <GetFileHash Files="$(LaOptionsDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaOptionsSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(OutDir)modules\la.options" />
+    <Copy SourceFiles="$(LaOptionsDll)"
+          DestinationFolder="$(OutDir)modules\la.options" />
+    <WriteLinesToFile
+        File="$(OutDir)modules\la.options\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.options&quot;,&quot;version&quot;:&quot;$(LaOptionsVersion)&quot;,&quot;build&quot;:$(LaOptionsBuild),&quot;history_url&quot;:&quot;$(LaOptionsHistoryUrl)&quot;,&quot;contract_version&quot;:8,&quot;assembly&quot;:&quot;CasuDeck.LaOptions.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaOptions.OptionsModule&quot;,&quot;sha256&quot;:&quot;$(LaOptionsSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <Target Name="BundleLaOptionsModulePublish"
+          AfterTargets="Publish"
+          Condition="Exists('$(LaOptionsDll)') And '$(PublishDir)' != ''">
+    <GetFileHash Files="$(LaOptionsDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaOptionsSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(PublishDir)modules\la.options" />
+    <Copy SourceFiles="$(LaOptionsDll)"
+          DestinationFolder="$(PublishDir)modules\la.options" />
+    <WriteLinesToFile
+        File="$(PublishDir)modules\la.options\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.options&quot;,&quot;version&quot;:&quot;$(LaOptionsVersion)&quot;,&quot;build&quot;:$(LaOptionsBuild),&quot;history_url&quot;:&quot;$(LaOptionsHistoryUrl)&quot;,&quot;contract_version&quot;:8,&quot;assembly&quot;:&quot;CasuDeck.LaOptions.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaOptions.OptionsModule&quot;,&quot;sha256&quot;:&quot;$(LaOptionsSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

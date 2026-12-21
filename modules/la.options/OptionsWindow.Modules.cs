@@ -1,36 +1,42 @@
 using System.Windows;
 using System.Windows.Controls;
 
-namespace LaplayaWpf.Windows
+namespace CasuDeck.LaOptions
 {
-    // module management (hot-swap tier 2, oz go dec 19
-    // 2026): expandable section inside the debug panel
-    // (hidden by default with it, [ui] show_debug).
-    // one row per module: id / version / generation /
-    // state as text (never colour alone, protanomaly),
-    // source, last-good version, zombie generations,
-    // last error, plus reload + rollback buttons.
+    // module management (hot-swap tier 2, oz go dec
+    // 19 2026): expandable section inside the debug
+    // panel (hidden by default with it, [ui]
+    // show_debug). one row per module: id / version
+    // / generation / state as text (never colour
+    // alone, protanomaly), source, last-good
+    // version, zombie generations, last error, plus
+    // reload + rollback buttons. la.options module
+    // (dec 20 2026): rows arrive pre-rendered over
+    // the v8 seam, reload/rollback route back by
+    // id -- including la.options itself, whose
+    // reload swaps this very generation (snapshot
+    // handoff reopens the window expanded here).
     public partial class OptionsWindow
     {
         public void RefreshModules()
         {
             if (ModulesPanel == null) return;
             ModulesPanel.Children.Clear();
-            if (!_host.ModulesEnabled)
+            var snapshot = _host.GetOptionsModules();
+            if (!snapshot.Enabled)
             {
                 ModulesPanel.Children.Add(new TextBlock
                 {
                     Text = "modules disabled ([hub] " +
-                        "modules_enabled=false); la.pet " +
-                        "absent",
+                        "modules_enabled=false); " +
+                        "la.options absent",
                     Style = (Style)FindResource(
                         "MutedText"),
                     TextWrapping = TextWrapping.Wrap,
                 });
                 return;
             }
-            var states = _host.ModuleStates();
-            if (states.Count == 0)
+            if (snapshot.Rows.Length == 0)
             {
                 ModulesPanel.Children.Add(new TextBlock
                 {
@@ -42,38 +48,23 @@ namespace LaplayaWpf.Windows
                 });
                 return;
             }
-            foreach (var state in states)
+            foreach (var row in snapshot.Rows)
             {
-                var id = state.Id;
+                var id = row.Id;
                 var panel = new StackPanel
                 {
                     Margin = new Thickness(0, 6, 0, 0),
                 };
                 panel.Children.Add(new TextBlock
                 {
-                    Text = state.Describe(),
-                    Style = (Style)FindResource("BaseText"),
+                    Text = row.Describe,
+                    Style = (Style)FindResource(
+                        "BaseText"),
                     TextWrapping = TextWrapping.Wrap,
                 });
-                var detail = "commands " +
-                    state.CommandCount +
-                    (state.LastGoodVersion == ""
-                        ? "; no last-good stashed yet"
-                        : "; last-good v" +
-                          Laplaya.Core.ComponentVersion
-                              .DisplayOf(
-                                  state.LastGoodVersion)) +
-                    (state.HistoryUrl == ""
-                        ? ""
-                        : "; history " + state.HistoryUrl) +
-                    (state.Sha256 == ""
-                        ? ""
-                        : "; sha256 " +
-                          state.Sha256.Substring(0, 12) +
-                          "…");
                 panel.Children.Add(new TextBlock
                 {
-                    Text = detail,
+                    Text = row.Detail,
                     Style = (Style)FindResource(
                         "MutedText"),
                     TextWrapping = TextWrapping.Wrap,
@@ -91,8 +82,11 @@ namespace LaplayaWpf.Windows
                 };
                 reload.Click += (_, _) =>
                 {
-                    _host.ReloadModule(id);
-                    RefreshModules();
+                    _host.ReloadOptionsModule(id);
+                    // reloading la.options drains this
+                    // generation; RefreshModules on a
+                    // drained window is a no-op paint
+                    if (!_drained) RefreshModules();
                 };
                 var rollback = new Button
                 {
@@ -103,8 +97,8 @@ namespace LaplayaWpf.Windows
                 };
                 rollback.Click += (_, _) =>
                 {
-                    _host.RollbackModule(id);
-                    RefreshModules();
+                    _host.RollbackOptionsModule(id);
+                    if (!_drained) RefreshModules();
                 };
                 buttons.Children.Add(reload);
                 buttons.Children.Add(rollback);

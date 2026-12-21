@@ -8,7 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Laplaya.Core.Hub;
 
-namespace LaplayaWpf.Windows
+namespace CasuDeck.LaOptions
 {
     // one setting, one line (oz dec 19 2026 screenshot:
     // "things should be on one line and shouldn't be

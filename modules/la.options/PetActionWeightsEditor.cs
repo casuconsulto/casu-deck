@@ -7,7 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using Laplaya.Core.Pet;
 
-namespace LaplayaWpf.Windows
+namespace CasuDeck.LaOptions
 {
     // action probability editor component (oz dec 18
     // 19:14; dec 19 14:16 cst: pet settings' eventual

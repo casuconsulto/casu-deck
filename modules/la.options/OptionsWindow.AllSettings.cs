@@ -7,9 +7,9 @@ using System.Linq;
 using System.Windows.Threading;
 using Laplaya.Core.Hub;
 using Laplaya.Core.Pet;
-using LaplayaWpf.Services;
+using CasuDeck.Contracts;
 
-namespace LaplayaWpf.Windows
+namespace CasuDeck.LaOptions
 {
     // all-settings (oz dec 16 23:38 cst: "options should be
     // configurable in the options in the app itself"): every
@@ -18,7 +18,11 @@ namespace LaplayaWpf.Windows
     // restart-needed labeled per row. secrets are write-only
     // (set/clear, never shown). pattern keys (approval
     // policy.* / surface_policy.*) list existing entries and
-    // allow adding new ones.
+    // allow adding new ones. la.options module (dec
+    // 20 2026): raw values arrive in the v8 snapshot
+    // (secrets present/absent only -- the row gets a
+    // "set" marker, never the value), saves go back
+    // through the shell apply/persist seam.
     public partial class OptionsWindow
     {
         private readonly List<(FrameworkElement Row, Expander Group,
@@ -26,6 +30,9 @@ namespace LaplayaWpf.Windows
             new List<(FrameworkElement, Expander, string)>();
         private bool _allSettingsBuilt;
         private Expander? _petGroupExpander;
+        private readonly Dictionary<string, Expander>
+            _groupExpanders =
+            new Dictionary<string, Expander>();
 
         private void BuildAllSettings()
         {
@@ -60,16 +67,25 @@ namespace LaplayaWpf.Windows
                 }
                 if (group == "pet")
                     _petGroupExpander = expander;
+                _groupExpanders[group] = expander;
+                expander.Expanded += (_, _) =>
+                    _stateChanged();
+                expander.Collapsed += (_, _) =>
+                    _stateChanged();
                 AllSettingsPanel.Children.Add(expander);
             }
         }
 
         private string RawValue(OptionDef def)
         {
-            var values = _services.Ini
-                .SectionValuesCached(def.Section);
-            return values.TryGetValue(def.Key, out var v)
-                ? v : "";
+            var id = def.Section + "\0" + def.Key;
+            if (def.Kind == OptionKind.Secret)
+                // presence marker only; SettingRow
+                // reads non-empty as "set (hidden)"
+                return _snapshot.SecretPresent
+                    .Contains(id) ? "set" : "";
+            return _snapshot.RawValues.TryGetValue(
+                id, out var v) ? v : "";
         }
 
         // row shape lives in SettingRow (one line,
@@ -130,19 +146,23 @@ namespace LaplayaWpf.Windows
         {
             var prefix = def.Key.Substring(
                 0, def.Key.Length - 1); // "policy."
-            var values = _services.Ini
-                .SectionValuesCached(def.Section);
-            foreach (var kv in values)
+            var sectionPrefix = def.Section + "\0";
+            foreach (var kv in _snapshot.RawValues)
             {
-                if (!kv.Key.StartsWith(prefix,
+                if (!kv.Key.StartsWith(sectionPrefix,
+                        StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var entryKey = kv.Key.Substring(
+                    sectionPrefix.Length);
+                if (!entryKey.StartsWith(prefix,
                         StringComparison.OrdinalIgnoreCase))
                     continue;
                 var entry = new OptionDef
                 {
                     Section = def.Section,
-                    Key = kv.Key,
+                    Key = entryKey,
                     Label = def.Label + " " +
-                        kv.Key.Substring(prefix.Length),
+                        entryKey.Substring(prefix.Length),
                     Group = def.Group,
                     Kind = OptionKind.Text,
                     Default = "",
@@ -188,54 +208,20 @@ namespace LaplayaWpf.Windows
 
         // returns the validation error for the row's
         // inline error line, or null on success; the
-        // status line behavior is unchanged either way
+        // status line behavior is unchanged either
+        // way. validate/persist/live-apply are
+        // shell-side behind the v8 seam; a secret
+        // value crosses once, write-only.
         private async System.Threading.Tasks.Task<string?>
             SaveSettingAsync(OptionDef def, string? value)
         {
-            string? normalized = value;
-            if (value != null &&
-                !OptionsRegistry.TryValidate(
-                    def, value, out normalized, out var error))
-            {
-                SetStatus(def.Label + ": " + error);
-                return error;
-            }
-            await _services.Ini.SetAsync(
-                def.Section, def.Key, normalized);
-            _host.RefreshFromConfig();
-            if (def.Section == "hub" &&
-                def.Key == "start_on_login")
-            {
-                // live: write/remove the Run key now, not
-                // at next start
-                _services.Log.Write(StartOnLoginService
-                    .Reconcile(
-                        _services.Config.StartOnLogin,
-                        Environment.ProcessPath ?? ""));
-            }
-            if (def.Section == "ui" && def.Key == "accent" &&
-                normalized != null && normalized != "")
-            {
-                try { _host.ApplyAccent(normalized); }
-                catch { /* invalid accent: ini kept, logged */ }
-            }
-            var note = def.Apply == OptionApply.Live
-                ? "applied live"
-                : def.Apply == OptionApply.Restart
-                    ? "saved; restart to apply"
-                    : "saved";
-            if (def.Apply == OptionApply.DaemonReload)
-            {
-                var err = await _services.SendAsync(
-                    "reload-config", ensureDaemon: false);
-                note = err == ""
-                    ? "saved; daemon reloaded config"
-                    : "saved to ini; daemon reload failed (" +
-                      err + ")";
-            }
-            SetStatus("[" + def.Section + "] " + def.Key +
-                " " + note);
-            return null;
+            var result = await _host
+                .SaveOptionsSettingAsync(def.Section,
+                    def.Key, value);
+            if (result.Status != "")
+                SetStatus(result.Status);
+            return result.Error == ""
+                ? null : result.Error;
         }
 
         private void AllSettingsSearch_TextChanged(
@@ -263,6 +249,7 @@ namespace LaplayaWpf.Windows
                         visibleGroups.Contains(expander))
                         expander.IsExpanded = true;
                 }
+            _stateChanged();
         }
 
 

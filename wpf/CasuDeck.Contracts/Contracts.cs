@@ -573,6 +573,8 @@ namespace CasuDeck.Contracts
         public string DaemonPath { get; set; } = "";
         public string UpdateStatusText { get; set; } =
             "";
+        public string CurrentDescribe { get; set; } =
+            "";
         public string ConfigPath { get; set; } = "";
         public int DoubleTapMs { get; set; } = 350;
         public string[] BarButtonIds { get; set; } =
@@ -1198,6 +1200,11 @@ namespace CasuDeck.Contracts
         Task<OptionsSnapshot>
             GetOptionsSnapshotAsync() =>
             Task.FromResult(new OptionsSnapshot());
+
+        // [hub] restore_state, resolved sync for
+        // module Activate/drain (the snapshot
+        // carries it too, but that load is async).
+        bool GetOptionsRestoreState() => true;
 
         // validate + persist one registry row +
         // live side effects (refresh, accent,

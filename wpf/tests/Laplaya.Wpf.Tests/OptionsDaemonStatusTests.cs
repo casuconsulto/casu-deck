@@ -6,9 +6,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using CasuDeck.LaOptions;
 using Laplaya.Core.Hub;
-using LaplayaWpf.Services;
-using LaplayaWpf.Windows;
 using Xunit;
 
 namespace Laplaya.Wpf.Tests
@@ -18,57 +17,6 @@ namespace Laplaya.Wpf.Tests
     // an expandable graphical json tree with a raw toggle.
     public sealed class OptionsDaemonStatusTests
     {
-        private sealed class StubHost : IAppHost
-        {
-            public bool AppbarOn => false;
-            public CommandRegistry Registry { get; } =
-                new CommandRegistry();
-            public void ToggleBar() { }
-            public void ShowSearch() { }
-            public void ShowQueue() { }
-            public void ShowLibrary() { }
-            public void ShowPlaylists() { }
-            public void ShowPond() { }
-            public void ShowEq() { }
-            public void ShowLogs() { }
-            public void ToggleCheatSheet() { }
-            public void ShowPalette() { }
-            public void ShowOptions(bool focusAuth = false,
-                bool focusFonts = false,
-                bool focusDebug = false,
-                bool focusPet = false) { }
-            public Task ApplyAnchorAsync(string anchor) =>
-                Task.CompletedTask;
-            public Task ApplyAppbarAsync(bool on) =>
-                Task.CompletedTask;
-            public Task<string> RebindHotkeysAsync() =>
-                Task.FromResult("");
-            public void SuspendHotkeys() { }
-            public Task ResumeHotkeysAsync() =>
-                Task.CompletedTask;
-            public void ApplyAccent(string accentHex) { }
-            public void ShowThemePicker() { }
-            public System.Threading.Tasks.Task ApplyThemeAsync(string t, string? p) =>
-                System.Threading.Tasks.Task.CompletedTask;
-            public void ApplyFonts(string bodyChain,
-                string emphasisChain) { }
-            public void RefreshFromConfig() { }
-            public System.Collections.Generic.IReadOnlyList<
-                Laplaya.Core.Hub.Modules.ModuleHost.ModuleState>
-                ModuleStates() =>
-                new System.Collections.Generic.List<
-                    Laplaya.Core.Hub.Modules.ModuleHost
-                        .ModuleState>();
-            public bool ModulesEnabled => true;
-            public void ReloadModule(string id = "la.pet") { }
-            public void RollbackModule(string id = "la.pet") { }
-            public void ShowError(string message) { }
-            public void ShowInfo(string message) { }
-            public void ShowUpdateProgress(string message) { }
-            public void ClearUpdateProgress() { }
-            public void Quit() { }
-        }
-
         [Fact]
         public void FocusDebugExpandsAndScrollsToDaemonStatus()
         {
@@ -81,7 +29,8 @@ namespace Laplaya.Wpf.Tests
                 Environment.SetEnvironmentVariable(
                     "LAPLAYA_DIR", dir.FullName);
                 var window = new OptionsWindow(
-                    new AppServices(), new StubHost());
+                    new OptionsModuleTests.FakeHost(),
+                    () => { });
                 window.Show();
                 window.UpdateLayout();
 
@@ -156,7 +105,8 @@ namespace Laplaya.Wpf.Tests
                 Environment.SetEnvironmentVariable(
                     "LAPLAYA_DIR", dir.FullName);
                 var window = new OptionsWindow(
-                    new AppServices(), new StubHost());
+                    new OptionsModuleTests.FakeHost(),
+                    () => { });
                 window.Show();
                 window.UpdateLayout();
                 // build all-settings synchronously (the
@@ -205,8 +155,8 @@ namespace Laplaya.Wpf.Tests
     // inner capped panes. wheel scrolls the inner pane
     // while it can move, then falls through to the outer
     // scroller at its boundary / when it fits entirely.
-    // (folded into this file: new wpf test files fail ci
-    // with WpfTestHost unresolved, unexplained, dec 19.)
+    // (folded into this file dec 19; types now live in
+    // la.options, dec 20 extraction.)
     public sealed class NestedWheelTests
     {
 
@@ -361,8 +311,7 @@ namespace Laplaya.Wpf.Tests
     // line now: label star+ellipsis | control 210 |
     // badge 68, 12px right padding, at the ~470px row
     // width the nested expanders leave in the 600px
-    // window. (folded into this file: new wpf test
-    // files hit the WpfTestHost unresolved trap.)
+    // window. (folded into this file dec 19.)
     public sealed class SettingRowTests
     {
         private static OptionDef Def(OptionKind kind,
