@@ -120,16 +120,31 @@ namespace Laplaya.Wpf.Tests
                 ex.Message);
         }
 
-        private static void WaitFor(
-            Func<bool> condition, string what)
+        private static void Pump()
         {
-            for (int i = 0; i < 200; i++)
+            var frame = new DispatcherFrame();
+            Dispatcher.CurrentDispatcher.BeginInvoke(
+                DispatcherPriority.Background,
+                new Action(() =>
+                    frame.Continue = false));
+            Dispatcher.PushFrame(frame);
+        }
+
+        private static void WaitFor(
+            Func<bool> condition, string what,
+            FakeHost? host = null)
+        {
+            for (int i = 0; i < 400; i++)
             {
                 if (condition()) return;
-                Thread.Sleep(50);
+                Pump();
+                Thread.Sleep(25);
             }
+            var logs = host == null ? "" :
+                " logs: " + string.Join(" | ",
+                    host.Logs.TakeLast(12));
             Assert.True(condition(),
-                "timed out waiting: " + what);
+                "timed out waiting: " + what + logs);
         }
 
         private static string ReadQueue(FakeHost host)
@@ -181,7 +196,7 @@ namespace Laplaya.Wpf.Tests
                     new byte[] { 1, 2, 3, 4 });
                 WaitFor(() => host.HttpRequests
                     .Any(r => r.Path == "/img"),
-                    "upload post");
+                    "upload post", host);
                 var req = host.HttpRequests
                     .First(r => r.Path == "/img");
                 Assert.Equal("POST", req.Method);
@@ -264,7 +279,7 @@ namespace Laplaya.Wpf.Tests
                     new byte[] { 8, 9, 10, 11 });
                 WaitFor(() => host2.HttpRequests
                     .Any(r => r.Path == "/img"),
-                    "resumed upload");
+                    "resumed upload", host2);
                 Assert.Single(host2.HttpRequests,
                     r => r.Path == "/img");
                 module2.Drain();
@@ -293,7 +308,7 @@ namespace Laplaya.Wpf.Tests
                     new byte[] { 12, 13, 14 });
                 WaitFor(() => ReadQueue(host)
                     .Contains("\"state\":\"captured\""),
-                    "captured row");
+                    "captured row", host);
                 Assert.Empty(host.HttpRequests);
                 var snapshot = module.CaptureSnapshot();
                 Assert.Contains("PendingIds", snapshot);
@@ -366,9 +381,9 @@ namespace Laplaya.Wpf.Tests
 
         private static void Flush(Window window)
         {
-            window.Dispatcher.Invoke(() => { },
-                DispatcherPriority.Background);
+            Pump();
             window.UpdateLayout();
+            Pump();
         }
 
         internal static IEnumerable<T> Descendants<T>(
@@ -427,7 +442,7 @@ namespace Laplaya.Wpf.Tests
                     return Descendants<TextBlock>(
                         window).Any(t =>
                         t.Text.Contains("shot.webp"));
-                }, "search rows");
+                }, "search rows", host);
                 Assert.Contains(host.HttpRequests, r =>
                     r.Path.StartsWith(
                         "/screenshots/search?q=lofi"));
@@ -546,7 +561,9 @@ namespace Laplaya.Wpf.Tests
                 lock (_gate) Logs.Add(message);
             }
             public void LogError(string message,
-                Exception? error) => Log(message);
+                Exception? error) => Log(message +
+                    (error == null ? "" :
+                        ": " + error.Message));
             public string? GetIniValue(string section,
                 string key) =>
                 Ini.TryGetValue(section + "." + key,
