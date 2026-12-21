@@ -4,7 +4,7 @@ using System.Windows.Media;
 using LaplayaWpf.Services;
 using Xunit;
 
-namespace LaplayaWpf.Tests
+namespace Laplaya.Wpf.Tests
 {
     // shell brush lending against the REAL
     // Application resources (Theme.xaml merged
