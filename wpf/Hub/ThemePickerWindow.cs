@@ -11,12 +11,13 @@ namespace LaplayaWpf.Hub
     // theme picker: 24 catalogue themes, swatches from
     // tokens, selected = checkmark + bold (never color
     // alone, oz protanomaly), palette row where the
-    // theme has palettes, partial label where texture/
-    // motion material is not rendered yet (honest,
-    // themes spec). click applies live + persists.
+    // theme has palettes (remembered per theme),
+    // texture/font material named per row, partial
+    // label only where material is not rendered
+    // (living effects). click applies live + persists.
     public sealed class ThemePickerWindow : Window
     {
-        private readonly Func<string, string, System.Threading.Tasks.Task>
+        private readonly Func<string, string?, System.Threading.Tasks.Task>
             _apply;
         private readonly StackPanel _list = new StackPanel();
         private readonly ComboBox _palettes = new ComboBox
@@ -26,7 +27,7 @@ namespace LaplayaWpf.Hub
         private ThemeDef? _selected;
 
         public ThemePickerWindow(
-            Func<string, string, System.Threading.Tasks.Task> apply)
+            Func<string, string?, System.Threading.Tasks.Task> apply)
         {
             _apply = apply;
             Title = "themes";
@@ -85,6 +86,14 @@ namespace LaplayaWpf.Hub
             {
                 if (e.Key == Key.Escape) Close();
             };
+            Loaded += (_, _) =>
+            {
+                ThemeService.AttachTexture(this);
+                ThemeService.PlayEnter(this,
+                    ThemeCatalogue.Find(
+                        ThemeService.CurrentId)
+                    ?? ThemeCatalogue.Default);
+            };
             Refresh();
         }
 
@@ -141,9 +150,8 @@ namespace LaplayaWpf.Hub
                         });
                 Grid.SetColumn(swatches, 0);
                 grid.Children.Add(swatches);
-                var partial = t.Texture != "" &&
-                    t.Texture != "halftone" &&
-                    t.Texture != "none";
+                var partial = ThemeMaterial
+                    .PartialLabel(t);
                 var label = new TextBlock
                 {
                     Text = (active ? "✓ " : "  ") +
@@ -152,9 +160,13 @@ namespace LaplayaWpf.Hub
                         (t.Palettes.Count > 0
                             ? "  " + t.Palettes.Count +
                               " palettes" : "") +
-                        (partial
-                            ? "  (partial: texture pending)"
-                            : "") + "\n" + t.Description,
+                        (partial != ""
+                            ? "  (" + partial + ")" : "") +
+                        "\n" + t.Description +
+                        "\ntexture: " +
+                        (t.TextureKind == ""
+                            ? "none" : t.TextureKind) +
+                        " · font: " + t.FontPreferred,
                     FontWeight = active
                         ? FontWeights.Bold
                         : FontWeights.Normal,
@@ -165,7 +177,7 @@ namespace LaplayaWpf.Hub
                 row.Content = grid;
                 row.Click += async (_, _) =>
                 {
-                    await _apply(t.Id, "");
+                    await _apply(t.Id, null);
                     Refresh();
                 };
                 _list.Children.Add(row);

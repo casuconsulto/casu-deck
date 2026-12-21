@@ -36,6 +36,13 @@
          implicit ScrollBar style. -->
     <Style x:Key="StockScrollViewer" TargetType="ScrollViewer" />
 
+    <!-- theme texture tile: replaced live by
+         ThemeService from the theme definition
+         (scanlines/grid/halftone/ruled/paper/
+         tracking); transparent until first apply -->
+    <SolidColorBrush x:Key="ThemeTextureBrush"
+                     Color="Transparent" />
+
     <!-- halftone dot tile -->
     <DrawingBrush x:Key="HalftoneBrush" TileMode="Tile"
                   Viewport="0,0,7,7" ViewportUnits="Absolute">

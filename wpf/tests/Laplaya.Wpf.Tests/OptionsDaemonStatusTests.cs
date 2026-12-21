@@ -48,7 +48,7 @@ namespace Laplaya.Wpf.Tests
                 Task.CompletedTask;
             public void ApplyAccent(string accentHex) { }
             public void ShowThemePicker() { }
-            public System.Threading.Tasks.Task ApplyThemeAsync(string t, string p) =>
+            public System.Threading.Tasks.Task ApplyThemeAsync(string t, string? p) =>
                 System.Threading.Tasks.Task.CompletedTask;
             public void ApplyFonts(string bodyChain,
                 string emphasisChain) { }

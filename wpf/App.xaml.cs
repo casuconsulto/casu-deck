@@ -212,6 +212,9 @@ namespace LaplayaWpf
                 var lastFont = _services.Config.UiFont;
                 var lastFontEmphasis =
                     _services.Config.UiFontEmphasis;
+                var lastFontLock =
+                    _services.Config.FontLock;
+                var lastMotion = _services.Config.Motion;
                 _services.Ini.ConfigExternallyReloaded +=
                     cfg =>
                     {
@@ -226,6 +229,16 @@ namespace LaplayaWpf
                             cfg.UiFont != lastFont ||
                             cfg.UiFontEmphasis !=
                                 lastFontEmphasis;
+                        // font_lock/motion flips re-apply
+                        // the theme (font follow + motion
+                        // gate) without a theme change
+                        if (cfg.FontLock != lastFontLock ||
+                            cfg.Motion != lastMotion)
+                        {
+                            lastFontLock = cfg.FontLock;
+                            lastMotion = cfg.Motion;
+                            themeChanged = true;
+                        }
                         if (accent == null && !fontsChanged &&
                             !themeChanged)
                             return;

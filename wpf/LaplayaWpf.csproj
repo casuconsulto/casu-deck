@@ -102,6 +102,15 @@
          font_emphasis are the fallback chains -->
     <Resource Include="Fonts\ShureTechMonoNerdFontMono-Regular.ttf" />
     <Resource Include="Fonts\BigBlueTerm437NerdFontMono-Regular.ttf" />
+    <!-- catalogue theme faces (dec 20 2026 not-yets):
+         subset ttf converted from themes/fonts woff2
+         by deploy/sync-theme-fonts.py, gohu full ttf
+         (WTFPL, Fonts/WTFPL-GohuFont.txt); nerd font
+         faces under their upstream licenses. theme
+         preferred slug -> family via generated
+         catalogue; font_lock=0 follows theme. -->
+    <Resource Include="Fonts\*-subset.ttf" />
+    <Resource Include="Fonts\gohufont-uni-14.ttf" />
     <EmbeddedResource Include="casu-deck.ico" LogicalName="casu-deck.ico" />
     <EmbeddedResource Include="laplaya.ico" LogicalName="laplaya.ico" />
     <!-- interface manifests ship beside the exe and hot-reload

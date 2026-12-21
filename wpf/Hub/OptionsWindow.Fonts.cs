@@ -34,7 +34,12 @@ namespace LaplayaWpf.Windows
                 DeckFonts.Primary(_bodyChain,
                     DeckFonts.BodyFamily) + " / " +
                 DeckFonts.Primary(_emphasisChain,
-                    DeckFonts.EmphasisFamily);
+                    DeckFonts.EmphasisFamily) +
+                (cfg.FontLock
+                    ? " (locked: wins in every theme)"
+                    : " (unlocked: body follows theme " +
+                      "font; a pick here is local until " +
+                      "the next theme change)");
         }
 
         private static void FillFontCombo(ComboBox combo,

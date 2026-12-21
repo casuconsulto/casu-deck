@@ -506,7 +506,7 @@ namespace LaplayaWpf.Windows
                 return;
             await Guard(async () =>
             {
-                await _host.ApplyThemeAsync(id, "");
+                await _host.ApplyThemeAsync(id, null);
                 SetStatus("theme " + id +
                     " applied + saved");
             });
