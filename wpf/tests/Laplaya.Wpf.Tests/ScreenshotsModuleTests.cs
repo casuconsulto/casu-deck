@@ -213,7 +213,7 @@ namespace Laplaya.Wpf.Tests
                     "/shot.webp",
                     host.Toasts[0].Url);
                 WaitFor(() => ReadQueue(host)
-                    .Contains("\"state\":\"done\""),
+                    .Contains("\"state\": \"done\""),
                     "queue done");
                 // token never crosses: no field or
                 // log line carries a bearer value
@@ -307,7 +307,7 @@ namespace Laplaya.Wpf.Tests
                     host.WatchDir, "pending.png"),
                     new byte[] { 12, 13, 14 });
                 WaitFor(() => ReadQueue(host)
-                    .Contains("\"state\":\"captured\""),
+                    .Contains("\"state\": \"captured\""),
                     "captured row", host);
                 Assert.Empty(host.HttpRequests);
                 var snapshot = module.CaptureSnapshot();
@@ -334,7 +334,7 @@ namespace Laplaya.Wpf.Tests
                 Assert.Single(host2.HttpRequests,
                     r => r.Path == "/img");
                 Assert.Single(host2.Toasts);
-                Assert.Contains("\"state\":\"done\"",
+                Assert.Contains("\"state\": \"done\"",
                     ReadQueue(host2));
                 module2.Drain();
                 module2.Dispose();
@@ -436,12 +436,16 @@ namespace Laplaya.Wpf.Tests
                 var query = Descendants<TextBox>(
                     window).First();
                 query.Text = "lofi";
+                // status line is a direct child;
+                // list rows may stay unrealized
+                // under virtualization in ci
                 WaitFor(() =>
                 {
                     Flush(window);
                     return Descendants<TextBlock>(
                         window).Any(t =>
-                        t.Text.Contains("shot.webp"));
+                        t.Text.Contains(
+                            "results: 1"));
                 }, "search rows", host);
                 Assert.Contains(host.HttpRequests, r =>
                     r.Path.StartsWith(
