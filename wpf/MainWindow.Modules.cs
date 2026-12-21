@@ -467,6 +467,37 @@ namespace LaplayaWpf
                 "accumulate in the folder");
         }
 
+        // la.search actions (declared
+        // player.search): toast-named failure
+        // when the generation is down, bar/
+        // tray/menu/palette rows survive
+        // module-down via declared commands.
+        public void ExecuteSearchAction(
+            string action)
+        {
+            if (_moduleHost == null)
+            {
+                ShowError("modules not " +
+                    "initialized; " + action +
+                    " unavailable");
+                return;
+            }
+            if (_moduleHost.TryExecuteModule(
+                    "la.search", action, out _,
+                    out var error))
+            {
+                if (error != "") ShowError(error);
+                return;
+            }
+            var states = _moduleHost.States();
+            var detail = states.Count == 0
+                ? "no modules loaded"
+                : string.Join("; ", states.Select(
+                    s => s.Describe()));
+            ShowError(action + ": la.search module " +
+                "not loaded (" + detail + ")");
+        }
+
         // options debug section refresh after a
         // module change; quiet when la.options is
         // down (the change itself already toasted/

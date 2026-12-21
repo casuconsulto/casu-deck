@@ -861,10 +861,68 @@ machine.
   window paths in the build count),
   snapshot-free module publishes after the
   extraction snapshot.
-- **inventory, in sequence after screenshots**:
+- **la.search extracted** (oz dec 20 2026
+  17:55 cst "continue extractions", sequence
+  after screenshots): `modules/la.search`,
+  windowed, contract v12 (shell lends
+  resolved search config -- catalog source
+  url for the loading line + [hub]
+  restore_state, endpoints/tokens never
+  cross -- the shared catalog seam, same
+  shell LibraryService stale-while-
+  revalidate cache la.library reads so
+  search/library/pond/bar never drift, the
+  playlists api fetch with system lists
+  derived module-side through core and
+  merged/deduped as before, typed
+  queue/player verbs with the compiled-in
+  arg shapes -- single-track play/queue,
+  playlist load play-or-append, queue-build
+  unshuffled limit 200, deliberately not
+  the v9 library verbs which shuffle and
+  batch -- queue slideout request, window
+  registration ceremony/fullscreen + pin,
+  commands/ini/log, toast; v12 module on a
+  v11 shell refused by name at the manifest
+  gate, last-good/bundled holds search until
+  the shell updates; MinSupported stays 1).
+  module owns the find window: query,
+  unified track+playlist results (core
+  UnifiedSearch, cap 200, playlists first),
+  enter/shift/ctrl+enter play/queue-next/
+  queue-last, queue-all-results, refresh;
+  stale-while-revalidate paint + playlists
+  landing repaint, selection kept by
+  track/playlist id across repaints. no
+  settings rows: search has no ini knobs
+  (restore.json is written state, options-
+  registry excluded). surface code-built,
+  no xaml at all (loose-xaml rule by
+  construction, no baml). snapshot handoff:
+  open/query+caret+selection/selected hit/
+  results scroll, pinned/geometry;
+  restoring never plays or queues, the query
+  re-filters and the next explicit enter
+  acts. restart restore: ini [search]
+  restore.json, same shape, honouring [hub]
+  restore_state; shell ui snapshot seeds
+  open/query/geometry once, then stops
+  carrying search. bundled artifact +
+  last-good fallback, no compiled duplicate;
+  module absent = named dispatch failure on
+  search chord/bar/menu/tray/palette
+  player.search (declared command survives),
+  library/pond catalog cache unaffected.
+  search owner search, player.search id +
+  search action + sem-search slug preserved.
+  own channel/version (0.1 epoch, legacy
+  window paths in the build count),
+  snapshot-free module publishes after the
+  extraction snapshot.
+- **inventory, in sequence after search**:
   pet + keybinds + irc + approvals + palette +
   prompt + options + library + cast +
-  screenshots (done), search, themes, toasts. each surface extracts behind the same host
+  screenshots + search (done), themes, toasts. each surface extracts behind the same host
   contract: own artifact, own per-artifact version +
   build counter + history (docs/module-feed.md), own
   generation/last-good/rollback, commands + settings

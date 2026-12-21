@@ -26,7 +26,6 @@ namespace LaplayaWpf
     {
         private readonly AppServices _services;
         private TrayService? _tray;
-        private SearchWindow? _search;
         private PondWindow? _pondWindow;
         private string _lastDaemonMessage = "";
         private string _lastAuthState = "";
@@ -690,7 +689,15 @@ namespace LaplayaWpf
                 case "mute": await SendVerbAsync("mute"); break;
                 case "volume-up": await AdjustVolumeAsync(0.05); break;
                 case "volume-down": await AdjustVolumeAsync(-0.05); break;
-                case "search": ShowSearch(); break;
+                // la.search module action (dec 20
+                // 2026 extraction): toggle is
+                // module-owned; absent generation
+                // is a named dispatch failure, bar/
+                // tray/palette rows survive
+                // module-down
+                case "search":
+                    ExecuteSearchAction(action);
+                    break;
                 case "queue": ShowQueue(); break;
                 // la.library module actions (dec 20
                 // 2026 extraction): toggle/tab/
@@ -1577,24 +1584,12 @@ namespace LaplayaWpf
             PositionAtAnchor(_anchor);
         }
 
-        // toggle: repeating the keybind/button closes it
-        public void ShowSearch()
-        {
-            if (_search != null && _search.IsVisible)
-            {
-                _search.Close();
-                return;
-            }
-            if (_search == null)
-            {
-                _search = new SearchWindow(_services, this);
-                Windows.WindowPin.Attach(_search, _services.Ini, "search");
-                _search.Closed += (_, _) => _search = null;
-            }
-            Services.TransientFocus.BringToFront(
-                _search,
-                m => _services.Log.Write(m), "search");
-        }
+        // find window: la.search module (dec 20
+        // 2026 extraction); toggle semantics live
+        // in the module, absent generation names
+        // itself
+        public void ShowSearch() =>
+            ExecuteSearchAction("search");
 
         // library browser: la.library module
         // (dec 20 2026 extraction); toggle/tab
@@ -2277,7 +2272,8 @@ namespace LaplayaWpf
             _quitting = true;
             try { _pollCts.Cancel(); } catch { }
             try { _progressTimer?.Stop(); } catch { }
-            try { _search?.Close(); } catch { }
+            // search window: la.search module,
+            // closed by DrainModules below
             // library window: la.library module,
             // closed by DrainModules below
             try { _pondWindow?.Close(); } catch { }

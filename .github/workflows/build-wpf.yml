@@ -277,7 +277,8 @@ jobs:
           $libraryVer = $cv.components.'module:la.library'
           $castVer = $cv.components.'module:la.cast'
           $screenshotsVer = $cv.components.'module:la.screenshots'
-          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keybinds $($kbVer.stamp); la.irc $($ircVer.stamp); la.approvals $($apprVer.stamp); la.palette $($palVer.stamp); la.prompt $($promptVer.stamp); la.options $($optionsVer.stamp); la.library $($libraryVer.stamp); la.cast $($castVer.stamp); la.screenshots $($screenshotsVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
+          $searchVer = $cv.components.'module:la.search'
+          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keybinds $($kbVer.stamp); la.irc $($ircVer.stamp); la.approvals $($apprVer.stamp); la.palette $($palVer.stamp); la.prompt $($promptVer.stamp); la.options $($optionsVer.stamp); la.library $($libraryVer.stamp); la.cast $($castVer.stamp); la.screenshots $($screenshotsVer.stamp); la.search $($searchVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
           $proj = Get-ChildItem wpf -Filter *.csproj | Select-Object -First 1
           dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
@@ -303,6 +304,8 @@ jobs:
             -p:LaCastBuild=$($castVer.build) -p:LaCastHistoryUrl=$($castVer.history_url) `
             -p:LaScreenshotsSemver=$($screenshotsVer.semver) -p:LaScreenshotsVersion=$($screenshotsVer.stamp) `
             -p:LaScreenshotsBuild=$($screenshotsVer.build) -p:LaScreenshotsHistoryUrl=$($screenshotsVer.history_url) `
+            -p:LaSearchSemver=$($searchVer.semver) -p:LaSearchVersion=$($searchVer.stamp) `
+            -p:LaSearchBuild=$($searchVer.build) -p:LaSearchHistoryUrl=$($searchVer.history_url) `
             -o dist-wpf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe casu-deck.exe }
@@ -591,6 +594,19 @@ jobs:
           if ($screenshotsManifest.version -ne $screenshotsVer.stamp) { throw "la.screenshots manifest version $($screenshotsManifest.version) != computed $($screenshotsVer.stamp)" }
           if ($screenshotsManifest.build -ne $screenshotsVer.build) { throw "la.screenshots manifest build $($screenshotsManifest.build) != computed $($screenshotsVer.build)" }
           Write-Host "packaging ok: modules/la.screenshots v$($screenshotsManifest.version) sha256 verified"
+          foreach ($f in 'modules/la.search/CasuDeck.LaSearch.dll','modules/la.search/module.json') {
+            if (-not (Test-Path "dist-wpf/$f")) { throw "missing bundled $f" }
+          }
+          $searchManifest = Get-Content dist-wpf/modules/la.search/module.json -Raw | ConvertFrom-Json
+          $searchHash = (Get-FileHash dist-wpf/modules/la.search/CasuDeck.LaSearch.dll -Algorithm SHA256).Hash.ToLower()
+          if ($searchManifest.sha256 -ne $searchHash) { throw "la.search manifest sha256 $($searchManifest.sha256) != dll $searchHash" }
+          if ($searchManifest.id -ne 'la.search') { throw "la.search manifest id wrong: $($searchManifest.id)" }
+          if ($searchManifest.entry_type -ne 'CasuDeck.LaSearch.SearchModule') { throw "la.search manifest entry_type wrong: $($searchManifest.entry_type)" }
+          if ($searchManifest.contract_version -ne 12) { throw "la.search contract_version wrong: $($searchManifest.contract_version)" }
+          $searchVer = $cv.components.'module:la.search'
+          if ($searchManifest.version -ne $searchVer.stamp) { throw "la.search manifest version $($searchManifest.version) != computed $($searchVer.stamp)" }
+          if ($searchManifest.build -ne $searchVer.build) { throw "la.search manifest build $($searchManifest.build) != computed $($searchVer.build)" }
+          Write-Host "packaging ok: modules/la.search v$($searchManifest.version) sha256 verified"
           $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
           if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
           Write-Host "packaging ok: casu-deck.exe + laplaya-wpf.exe forwarder stub ($aliasSize bytes)"

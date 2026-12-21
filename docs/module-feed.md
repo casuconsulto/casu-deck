@@ -202,6 +202,19 @@ land a few counts higher -- daemon 0.1.72, shell
   la.cast. contracts/core changes (the v11
   seam) publish a snapshot with shell + all
   modules, as always.
+- `module:la.search 0.1.<count>` (dec 20 2026
+  extraction) -- declared in the config at base
+  0.1: first epoch as its own artifact, build
+  count incl. pre-extraction window paths +
+  contracts. bundled fallback rides the shell
+  publish (`modules/la.search/` dll +
+  hash-verified module.json, contract v12);
+  module-only changes publish the la.search
+  channel snapshot-free like la.pet/la.keybinds/
+  la.irc/la.approvals/la.palette/la.prompt/
+  la.options/la.library/la.cast/la.screenshots.
+  contracts/core changes (the v12 seam) publish
+  a snapshot with shell + all modules, as always.
 - `module:la.irc 0.1.<count>` (dec 20 2026
   extraction) -- declared in the config at base 0.1:
   first epoch as its own artifact, build count incl.

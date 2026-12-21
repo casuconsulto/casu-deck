@@ -47,7 +47,13 @@ namespace LaplayaWpf
                 // compat for the one legacy seed
                 // below, captured false now
                 LibraryPlaylists = false,
-                SearchQuery = _search?.Query ?? "",
+                // search open/query/geometry:
+                // la.search module persists ini
+                // [search] restore.json since
+                // extraction; SearchQuery stays
+                // schema-compat for the one legacy
+                // seed below, captured "" now
+                SearchQuery = "",
             };
             void Add(string key, Window? window)
             {
@@ -82,7 +88,9 @@ namespace LaplayaWpf
                     Height = window.Height,
                 });
             }
-            Add("search", _search);
+            // search open/geometry: la.search
+            // module restore.json; legacy geometry
+            // seeds once below
             // library open/geometry: la.library
             // module restore.json; legacy geometry
             // seeds once below
@@ -335,13 +343,38 @@ namespace LaplayaWpf
                 }
             }
 
-            Open("search", "search", () => _search, () =>
+            // search legacy seed (first boot after
+            // the dec 20 extraction): old shell ui
+            // snapshot geometry + query for an
+            // open search window hand to la.search
+            // once; its ini [search] restore.json
+            // owns restart state after. a search
+            // launch intent wins the open (seed
+            // query/geometry only, window already
+            // toggled by the intent). absent
+            // module is named in the log, not
+            // silent.
+            if (geometry.TryGetValue("search",
+                    out var searchGeom) &&
+                !IniHasSearchRestoreJson())
             {
-                ShowSearch();
-                if (_search != null &&
-                    snap.SearchQuery != "")
-                    _search.Query = snap.SearchQuery;
-            });
+                var seed = new System.Text.Json.Nodes
+                    .JsonObject
+                {
+                    ["open"] = intent != "search",
+                    ["query"] = snap.SearchQuery,
+                    ["left"] = searchGeom.Left,
+                    ["top"] = searchGeom.Top,
+                    ["width"] = searchGeom.Width,
+                    ["height"] = searchGeom.Height,
+                };
+                if (ExecuteModuleActionFor(
+                        "la.search",
+                        "search-restore-legacy:" +
+                        seed.ToJsonString()))
+                    restored.Add(
+                        "search (legacy seed)");
+            }
             Open("pond", "pond", () => _pondWindow, ShowPond);
             Open("eq", "eq", () => _eqWindow, ShowEq);
             foreach (var pair in geometry)
@@ -584,6 +617,11 @@ namespace LaplayaWpf
                 Math.Max(geom.Top, work.Top),
                 Math.Max(work.Top, work.Bottom - height));
         }
+        private bool IniHasSearchRestoreJson() =>
+            _services.Ini.SectionValuesCached("search")
+                .TryGetValue("restore.json", out var v) &&
+            v != "";
+
         private bool IniHasLibraryRestoreJson() =>
             _services.Ini.SectionValuesCached("library")
                 .TryGetValue("restore.json", out var v) &&

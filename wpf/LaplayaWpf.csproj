@@ -82,6 +82,10 @@
     <LaScreenshotsVersion>0.1.0</LaScreenshotsVersion>
     <LaScreenshotsBuild>0</LaScreenshotsBuild>
     <LaScreenshotsHistoryUrl></LaScreenshotsHistoryUrl>
+    <LaSearchSemver>0.1.0</LaSearchSemver>
+    <LaSearchVersion>0.1.0</LaSearchVersion>
+    <LaSearchBuild>0</LaSearchBuild>
+    <LaSearchHistoryUrl></LaSearchHistoryUrl>
     <!-- per-monitor dpi: anchored bar must land on the real
          work-area edge at any scaling -->
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -184,6 +188,13 @@
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
                       Properties="Version=$(LaScreenshotsSemver);InformationalVersion=$(LaScreenshotsVersion);ModuleVersion=$(LaScreenshotsVersion);ModuleBuild=$(LaScreenshotsBuild);ModuleHistoryUrl=$(LaScreenshotsHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.screenshots\;OutputPath=bin\shell-bundle-la.screenshots\" />
+    <!-- la.search windowed module, same bundle
+         shape (oz dec 20 17:55 cst continue
+         extractions); no compiled duplicate -->
+    <ProjectReference Include="..\modules\la.search\CasuDeck.LaSearch.csproj"
+                      ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion"
+                      Properties="Version=$(LaSearchSemver);InformationalVersion=$(LaSearchVersion);ModuleVersion=$(LaSearchVersion);ModuleBuild=$(LaSearchBuild);ModuleHistoryUrl=$(LaSearchHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.search\;OutputPath=bin\shell-bundle-la.search\" />
     <PackageReference Include="Microsoft.Web.WebView2"
                       Version="1.0.2903.40" />
   </ItemGroup>
@@ -563,6 +574,37 @@
     <WriteLinesToFile
         File="$(PublishDir)modules\la.screenshots\module.json"
         Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.screenshots&quot;,&quot;version&quot;:&quot;$(LaScreenshotsVersion)&quot;,&quot;build&quot;:$(LaScreenshotsBuild),&quot;history_url&quot;:&quot;$(LaScreenshotsHistoryUrl)&quot;,&quot;contract_version&quot;:11,&quot;assembly&quot;:&quot;CasuDeck.LaScreenshots.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaScreenshots.ScreenshotsModule&quot;,&quot;sha256&quot;:&quot;$(LaScreenshotsSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <!-- bundled la.search artifact, mirror of la.pet -->
+  <PropertyGroup>
+    <LaSearchDll>$(MSBuildProjectDirectory)\..\modules\la.search\bin\shell-bundle-la.search\CasuDeck.LaSearch.dll</LaSearchDll>
+  </PropertyGroup>
+  <Target Name="BundleLaSearchModule" AfterTargets="Build"
+          Condition="Exists('$(LaSearchDll)')">
+    <GetFileHash Files="$(LaSearchDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaSearchSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(OutDir)modules\la.search" />
+    <Copy SourceFiles="$(LaSearchDll)"
+          DestinationFolder="$(OutDir)modules\la.search" />
+    <WriteLinesToFile
+        File="$(OutDir)modules\la.search\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.search&quot;,&quot;version&quot;:&quot;$(LaSearchVersion)&quot;,&quot;build&quot;:$(LaSearchBuild),&quot;history_url&quot;:&quot;$(LaSearchHistoryUrl)&quot;,&quot;contract_version&quot;:12,&quot;assembly&quot;:&quot;CasuDeck.LaSearch.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaSearch.SearchModule&quot;,&quot;sha256&quot;:&quot;$(LaSearchSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <Target Name="BundleLaSearchModulePublish"
+          AfterTargets="Publish"
+          Condition="Exists('$(LaSearchDll)') And '$(PublishDir)' != ''">
+    <GetFileHash Files="$(LaSearchDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaSearchSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(PublishDir)modules\la.search" />
+    <Copy SourceFiles="$(LaSearchDll)"
+          DestinationFolder="$(PublishDir)modules\la.search" />
+    <WriteLinesToFile
+        File="$(PublishDir)modules\la.search\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.search&quot;,&quot;version&quot;:&quot;$(LaSearchVersion)&quot;,&quot;build&quot;:$(LaSearchBuild),&quot;history_url&quot;:&quot;$(LaSearchHistoryUrl)&quot;,&quot;contract_version&quot;:12,&quot;assembly&quot;:&quot;CasuDeck.LaSearch.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaSearch.SearchModule&quot;,&quot;sha256&quot;:&quot;$(LaSearchSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

@@ -519,6 +519,21 @@
 ;   [hub] restore_state. catalog tracks never
 ;   ride it; selection re-applies by track id.
 
+[search]
+; the find window is the la.search hot-swap
+; module (dec 20 2026); catalog cache (stale
+; 10m stale-while-revalidate, shared with
+; library/pond/bar), playlists fetch, and
+; queue/player verbs stay shell/daemon-side
+; behind the module seam. module down = named
+; failure on the search chord/bar/menu/tray/
+; palette; bar button + palette row survive.
+; restore.json=            ; (written) la.search
+;   restart restore: open/query+caret/
+;   selection/scroll/geometry, honours [hub]
+;   restore_state; restoring never plays or
+;   queues.
+
 [screenshots]
 ; la.screenshots is the la.screenshots hot-swap
 ; module (dec 20 2026): watcher/queue/search in
