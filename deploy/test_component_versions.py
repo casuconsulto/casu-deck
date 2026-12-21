@@ -17,9 +17,9 @@ class VersionMath(unittest.TestCase):
 
     def test_history_url_is_path_filtered_commits(self):
         self.assertEqual(
-            cv.history_url("ozmos343/laplaya-remote",
+            cv.history_url("casuconsulto/casu-deck",
                            "modules/la.pet"),
-            "https://github.com/ozmos343/laplaya-remote"
+            "https://github.com/casuconsulto/casu-deck"
             "/commits/main/modules/la.pet")
 
     def test_pathspec_excludes(self):

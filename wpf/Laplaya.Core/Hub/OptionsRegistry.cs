@@ -487,8 +487,8 @@ namespace Laplaya.Core.Hub
                 "empty = manifests/ beside the exe. " +
                 "env LAPLAYA_MANIFEST_DIR"),
             T("hub", "update_url", "update url", "hub",
-                "https://github.com/ozmos343/" +
-                "laplaya-remote/releases/download/edge/" +
+                "https://github.com/casuconsulto/" +
+                "casu-deck/releases/download/edge/" +
                 "version.json", RS,
                 "self-update version.json; present-but-" +
                 "empty disables updates entirely. " +

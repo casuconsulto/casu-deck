@@ -309,7 +309,7 @@ namespace Laplaya.Core
         public const string DefaultUpdateUrl =
             "https://up.casuconsulto.click/deck/version.json";
         public const string FallbackUpdateUrl =
-            "https://github.com/ozmos343/laplaya-remote/releases/" +
+            "https://github.com/casuconsulto/casu-deck/releases/" +
             "download/edge/version.json";
         public const string DefaultViz343Origin =
             "https://343.casuconsulto.click";

@@ -150,7 +150,7 @@ def main(argv=None):
     with open(args.config) as f:
         config = json.load(f)
     repo = args.repo or config.get(
-        "repo", "ozmos343/laplaya-remote")
+        "repo", "casuconsulto/casu-deck")
     result = {
         "snapshot": args.snapshot,
         "components": compute(

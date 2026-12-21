@@ -25,7 +25,7 @@
 set -u
 DIR=/srv/deck-edge
 BASE=https://up.casuconsulto.click/deck
-GH=https://github.com/ozmos343/laplaya-remote/releases/download/edge
+GH=https://github.com/casuconsulto/casu-deck/releases/download/edge
 mkdir -p "$DIR"
 exec 9>"$DIR/.sync.lock"; flock -n 9 || exit 0
 tmp=$(mktemp -d "$DIR/.tmp.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
@@ -48,7 +48,7 @@ for ch in v.get("module_channels", []):
 PY
   while read -r mid; do
     [ -n "$mid" ] || continue
-    local ghchan="https://github.com/ozmos343/laplaya-remote/releases/download/module-$mid"
+    local ghchan="https://github.com/casuconsulto/casu-deck/releases/download/module-$mid"
     if ! curl -fsSL --max-time 60 "$ghchan/module-$mid.json?t=$(date +%s)" -o "$tmp/module-$mid.json" 2>/dev/null; then
       echo "sync: channel $mid manifest fetch failed; mirror channel stands, github fallback in snapshot pointers"
       continue

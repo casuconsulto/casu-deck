@@ -153,12 +153,12 @@ keep working untouched (they read `build`/`zip_url`/
       "kind": "daemon",
       "version": "0.1.72+build.72.abc1234",
       "build": 72,
-      "history_url": "https://github.com/ozmos343/laplaya-remote/commits/main/go",
+      "history_url": "https://github.com/casuconsulto/casu-deck/commits/main/go",
       "history_paths": ["go"],
       "artifact_name": "casu-deck-daemon.zip",
       "artifact_urls": [
         "https://up.casuconsulto.click/deck/casu-deck-daemon-273.zip",
-        "https://github.com/ozmos343/laplaya-remote/releases/download/edge/casu-deck-daemon.zip"
+        "https://github.com/casuconsulto/casu-deck/releases/download/edge/casu-deck-daemon.zip"
       ],
       "artifact_sha256": "<artifact zip sha256>",
       "artifact_size": 123456,

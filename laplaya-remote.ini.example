@@ -284,7 +284,7 @@
 ;   iteration). default: manifests/ beside the exe.
 ;   env LAPLAYA_MANIFEST_DIR. editing a manifest only
 ;   re-renders its surface -- never reloads daemon/mcp.
-; update_url=https://github.com/ozmos343/laplaya-remote/releases/download/edge/version.json
+; update_url=https://github.com/casuconsulto/casu-deck/releases/download/edge/version.json
 ;   self-update version.json. env LAPLAYA_UPDATE_URL.
 ;   PRESENT-BUT-EMPTY (update_url=) disables updates
 ;   entirely -- set that on a replicated setup unless you

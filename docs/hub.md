@@ -102,7 +102,7 @@ approach is ruled yes; execution timing is oz's call.
 migration shape, in order:
 
 1. github repo rename first (`ozmos343/laplaya-remote` ->
-   `ozmos343/casu-deck`; github redirects old urls).
+   `casuconsulto/casu-deck`; github redirects old urls).
    same pass: updater edge-release url, local checkout
    dir, discord git-feed registry entry, projects-hub
    card, docs/memory references. verify an edge update
