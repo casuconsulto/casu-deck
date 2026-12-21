@@ -21,6 +21,10 @@ namespace CasuDeck.LaPrompt
     // hub.prompt, ini [prompt], router-prompt,
     // and the prompt window all say prompt.
     //
+    // channel proof (dec 20 2026): this comment-only
+    // change ships snapshot-free on the la.prompt
+    // channel.
+    //
     // owns the prompt window, manifest renderer,
     // composer (plain/readline/vim, double-alt
     // summon, autofocus with caret, click-outside
