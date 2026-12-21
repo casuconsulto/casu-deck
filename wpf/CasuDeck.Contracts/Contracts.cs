@@ -36,9 +36,22 @@ namespace CasuDeck.Contracts
     // v2 shell is refused by name at the manifest gate;
     // last-good keeps the chords until the shell updates.
     // v1/v2 modules still load.
+    // v4 (oz dec 20 2026 continue extractions):
+    // la.irc windowed module -- host lends the
+    // resolved bouncer/editor config snapshot,
+    // toast + panel-opened notification sink,
+    // share-image upload, passkey login, vim shell,
+    // window pin chrome, text-selection mechanics,
+    // and foreground bring-to-front. a v4 module on
+    // a v3 shell is refused by name at the manifest
+    // gate; last-good (or the bundled artifact on a
+    // v4 shell) keeps irc until the shell updates.
+    // v1/v2/v3 modules still load: MinSupported
+    // stays 1, deliberately -- older generations
+    // are last-good candidates, not compat debt.
     public static class ContractVersion
     {
-        public const int Current = 3;
+        public const int Current = 4;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -218,6 +231,59 @@ namespace CasuDeck.Contracts
             Array.Empty<string>();
     }
 
+
+    // resolved la.irc config, as data (contract v4).
+    // the shell owns ini/env resolution (AppConfig);
+    // the module reads this snapshot at construct +
+    // every OnConfigChanged and never opens the ini
+    // for knobs. session/token are NOT here: the
+    // client reads [bouncer] session/token through
+    // the host ini seam at connect time and neither
+    // value ever rides a snapshot, log, or toast.
+    public sealed class IrcConfigSnapshot
+    {
+        public string BouncerBaseUrl { get; set; } = "";
+        public string BouncerUploadTokenUrl { get; set; } = "";
+        public string BouncerUser { get; set; } = "";
+        public bool BouncerNotifyTacitus { get; set; }
+        public double BouncerNotifyCoalesceSecs { get; set; } = 10;
+        public int BouncerMaxMessages { get; set; } = 1000;
+        public int BouncerReconnectMaxSecs { get; set; } = 30;
+        public double UploadImageCapMb { get; set; } = 10;
+        public double UploadMediaCapMb { get; set; } = 50;
+        public double UploadTextCapMb { get; set; } = 5;
+        public double AnsiFontCap { get; set; } = 20;
+        public double AnsiFontFloor { get; set; } = 8;
+        public string ComposerPrompt { get; set; } = "";
+        public string ComposerFont { get; set; } = "";
+        public int ComposerHistoryMax { get; set; } = 500;
+        public bool ComposerShowSendButton { get; set; }
+        public string CaretStyle { get; set; } = "halfblock";
+        public int CaretBlinkMs { get; set; }
+        public double CaretGapPx { get; set; } = 2;
+        // core EditorModes name (readline|vim); the
+        // module normalizes through core, contracts
+        // stays dependency-free.
+        public string EditorMode { get; set; } = "readline";
+        public string VimShell { get; set; } = "wsl";
+        public bool VimNormalEnterSends { get; set; } = true;
+        public bool SelectAllDoubleCtrlA { get; set; } = true;
+        // [hub] restore_state: module restart-restore
+        // (ini [bouncer] restore.json) honours the
+        // same switch the shell ui snapshot does.
+        public bool RestoreState { get; set; } = true;
+    }
+
+    // passkey login outcome (contract v4): body is
+    // the server session json on success (the module
+    // persists it to ini [bouncer] session, never
+    // logs it), error is the honest refusal text.
+    public sealed class PasskeyLoginResult
+    {
+        public string Body { get; set; } = "";
+        public string Error { get; set; } = "";
+    }
+
     // what the shell lends a module generation. every
     // member is shell-owned and generation-scoped: the
     // context is dropped with the generation, and calls
@@ -334,6 +400,96 @@ namespace CasuDeck.Contracts
         void ReportHotkeys(
             HotkeyRegistrationReport report) { }
 
+
+        // la.irc seam (contract v4). default members
+        // keep older hosts/modules compatible; a v4
+        // module never runs on them (manifest gate),
+        // so defaults are inert only. generation-
+        // scoped like the rest: drained generations
+        // are refused by the shell implementation.
+        IrcConfigSnapshot GetIrcConfig() =>
+            new IrcConfigSnapshot();
+
+        // deck-owned toast window (tray route/kind
+        // irc, coalesce + duration policy shell-side);
+        // click runs onClick on the ui thread. the
+        // shell dismisses irc toasts at generation
+        // drain so a click callback cannot pin the
+        // old generation.
+        void ShowIrcToast(string title, string text,
+            Action onClick) { }
+
+        // panel opened: shell clears pending irc
+        // notifications (oz dec 18 2026).
+        void NotifyIrcPanelOpened() { }
+
+        // share-image upload via the shell screenshot
+        // indexer; returns public url or "" when
+        // unprovisioned/failed (module keeps the png
+        // on the clipboard either way).
+        Task<string> ShareUploadAsync(byte[] png,
+            string fileName, string altText) =>
+            Task.FromResult("");
+
+        // native webauthn passkey login against the
+        // bouncer auth base; shell owns the ceremony
+        // (topmost drop included).
+        Task<PasskeyLoginResult> PasskeyLoginAsync(
+            string baseUrl, IntPtr hwnd) =>
+            Task.FromResult(new PasskeyLoginResult
+            {
+                Error = "passkey login unavailable",
+            });
+
+        // vim :!cmd local shell (user-typed in the
+        // composer; shell owns process spawning).
+        Task<string> RunVimShellAsync(string shell,
+            string command) =>
+            Task.FromResult("shell unavailable");
+
+        // pin chrome for a module window: pin button
+        // + [windows] topmost.<key>/geometry ini
+        // persistence, shell-owned like every deck
+        // window. key is the persistence key (irc,
+        // ansi). registration for ceremony/fullscreen
+        // is RegisterWindow, separately.
+        void AttachWindowPin(object window, string key) { }
+
+        // foreground bring-to-front (shell transient-
+        // focus ladder: z-order + foreground borrow).
+        void BringWindowToFront(object window,
+            string label) { }
+
+        // click-drag text selection mechanics over
+        // read-only text blocks (shell SelectableText;
+        // one live selection across all scopes).
+        // scope/blocks cross as object (wpf types,
+        // contracts has no wpf reference); the mouse
+        // event arg crosses as object too.
+        // interceptDown returns a token handed back
+        // to clickFallback on a plain click;
+        // ignoreDown scopes the selection must not
+        // claim. dispose unhooks + clears a live
+        // selection this scope owns.
+        IDisposable AttachTextSelection(object scope,
+            Func<IReadOnlyList<object>> blocks,
+            Func<object, object?>? interceptDown = null,
+            Action<object?>? clickFallback = null,
+            Func<object, bool>? ignoreDown = null) =>
+            new ContractsDeadDisposable();
+
+        IReadOnlyList<object> TextBlocksUnder(
+            object root) => Array.Empty<object>();
+
+        string CurrentTextSelection => "";
+        void ClearTextSelection() { }
+
+        // visual-tree ancestor helpers that survive
+        // inline (Run/Hyperlink) original sources.
+        object? VisualParentOf(object? node) => null;
+        object? ContainerFromElement(object control,
+            object? source) => null;
+
         void ShowInfo(string message);
         void ShowError(string message);
     }
@@ -377,5 +533,11 @@ namespace CasuDeck.Contracts
         // root the module leaves behind makes it a
         // zombie, named in log + diagnostics.
         void Drain();
+    }
+
+    internal sealed class ContractsDeadDisposable :
+        IDisposable
+    {
+        public void Dispose() { }
     }
 }

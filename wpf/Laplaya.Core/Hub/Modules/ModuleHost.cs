@@ -1177,6 +1177,37 @@ namespace Laplaya.Core.Hub.Modules
             }
         }
 
+        // route an action to a named module whether
+        // or not it is a palette command (shell-only
+        // lifecycle actions: la.irc legacy snapshot
+        // seed). false = that module is not loaded;
+        // error set = module threw/refused.
+        public bool TryExecuteModule(string moduleId,
+            string action, out string? message,
+            out string error)
+        {
+            message = null;
+            error = "";
+            Generation? owner = null;
+            lock (_gate)
+                _active.TryGetValue(moduleId, out owner);
+            if (owner?.Module == null) return false;
+            try
+            {
+                message = owner.Module.ExecuteCommand(
+                    action);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = owner.Id + ": " + Unwrap(ex);
+                _options.Log("module " + owner.Id +
+                    " command " + action + " failed: " +
+                    Unwrap(ex));
+                return true;
+            }
+        }
+
         public bool OwnsAction(string action)
         {
             lock (_gate)

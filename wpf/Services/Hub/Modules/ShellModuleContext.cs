@@ -3,8 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using CasuDeck.Contracts;
+using Laplaya.Core.Hub;
 using Laplaya.Core.Hub.Modules;
+using LaplayaWpf.Windows;
 
 namespace LaplayaWpf.Services
 {
@@ -32,6 +36,10 @@ namespace LaplayaWpf.Services
             HotkeyRegistrationReport>? _reportHotkeys;
         private readonly Action<string> _showInfo;
         private readonly Action<string> _showError;
+        private readonly Action<string, string,
+            Action>? _showIrcToast;
+        private readonly Action? _ircPanelOpened;
+        private readonly Action? _dismissIrcToasts;
         private bool _drained;
 
         public string ModuleId { get; }
@@ -56,7 +64,11 @@ namespace LaplayaWpf.Services
                 int)>? getKeybinds = null,
             Action<string>? dispatchHotkey = null,
             Action<HotkeyRegistrationReport>?
-                reportHotkeys = null)
+                reportHotkeys = null,
+            Action<string, string, Action>?
+                showIrcToast = null,
+            Action? ircPanelOpened = null,
+            Action? dismissIrcToasts = null)
         {
             _services = services;
             _windows = windows;
@@ -73,6 +85,9 @@ namespace LaplayaWpf.Services
             _reportHotkeys = reportHotkeys;
             _showInfo = showInfo;
             _showError = showError;
+            _showIrcToast = showIrcToast;
+            _ircPanelOpened = ircPanelOpened;
+            _dismissIrcToasts = dismissIrcToasts;
         }
 
         private bool Refuse(string what)
@@ -232,6 +247,177 @@ namespace LaplayaWpf.Services
                 _reportHotkeys?.Invoke(report);
         }
 
+        // la.irc seam (contract v4): shell lends
+        // resolved config + deck-owned services; the
+        // module owns window + bouncer client.
+        public IrcConfigSnapshot GetIrcConfig()
+        {
+            var cfg = _services.Config;
+            return new IrcConfigSnapshot
+            {
+                BouncerBaseUrl = cfg.BouncerBaseUrl,
+                BouncerUploadTokenUrl =
+                    cfg.BouncerUploadTokenUrl,
+                BouncerUser = cfg.BouncerUser,
+                BouncerNotifyTacitus =
+                    cfg.BouncerNotifyTacitus,
+                BouncerNotifyCoalesceSecs =
+                    cfg.BouncerNotifyCoalesceSecs,
+                BouncerMaxMessages =
+                    cfg.BouncerMaxMessages,
+                BouncerReconnectMaxSecs =
+                    cfg.BouncerReconnectMaxSecs,
+                UploadImageCapMb = cfg.UploadImageCapMb,
+                UploadMediaCapMb = cfg.UploadMediaCapMb,
+                UploadTextCapMb = cfg.UploadTextCapMb,
+                AnsiFontCap = cfg.AnsiFontCap,
+                AnsiFontFloor = cfg.AnsiFontFloor,
+                ComposerPrompt = cfg.ComposerPrompt,
+                ComposerFont = cfg.ComposerFont,
+                ComposerHistoryMax =
+                    cfg.ComposerHistoryMax,
+                ComposerShowSendButton =
+                    cfg.ComposerShowSendButton,
+                CaretStyle = cfg.CaretStyle,
+                CaretBlinkMs = cfg.CaretBlinkMs,
+                CaretGapPx = cfg.CaretGapPx,
+                EditorMode =
+                    EditorModes.Name(cfg.EditorMode),
+                VimShell = cfg.VimShell,
+                VimNormalEnterSends =
+                    cfg.VimNormalEnterSends,
+                SelectAllDoubleCtrlA =
+                    cfg.SelectAllDoubleCtrlA,
+                RestoreState = cfg.RestoreState,
+            };
+        }
+
+        public void ShowIrcToast(string title,
+            string text, Action onClick)
+        {
+            if (!Refuse("irc toast"))
+                _showIrcToast?.Invoke(title, text,
+                    onClick);
+        }
+
+        public void NotifyIrcPanelOpened()
+        {
+            if (!Refuse("irc panel opened"))
+                _ircPanelOpened?.Invoke();
+        }
+
+        public async Task<string> ShareUploadAsync(
+            byte[] png, string fileName, string altText)
+        {
+            if (Refuse("share upload")) return "";
+            var upload = _services.ShareUpload;
+            if (upload == null) return "";
+            return await upload(png, fileName, altText)
+                .ConfigureAwait(false);
+        }
+
+        public async Task<PasskeyLoginResult>
+            PasskeyLoginAsync(string baseUrl, IntPtr hwnd)
+        {
+            if (Refuse("passkey login"))
+                return new PasskeyLoginResult
+                {
+                    Error = "passkey login refused: " +
+                        "generation drained",
+                };
+            var (body, error) = await PasskeyAuth
+                .LoginAsync(baseUrl, hwnd)
+                .ConfigureAwait(false);
+            return new PasskeyLoginResult
+            {
+                Body = body, Error = error,
+            };
+        }
+
+        public Task<string> RunVimShellAsync(
+            string shell, string command)
+        {
+            if (Refuse("vim shell"))
+                return Task.FromResult(
+                    "shell unavailable (drained)");
+            return VimShell.RunAsync(shell, command);
+        }
+
+        public void AttachWindowPin(object window,
+            string key)
+        {
+            if (window is not Window w)
+                throw new ArgumentException(
+                    "module window must be a wpf Window");
+            if (Refuse("window pin")) return;
+            WindowPin.Attach(w, _services.Ini, key);
+        }
+
+        public void BringWindowToFront(object window,
+            string label)
+        {
+            if (window is not Window w) return;
+            if (Refuse("bring to front")) return;
+            TransientFocus.BringToFront(w,
+                m => _services.Log.Write(m), label);
+        }
+
+        private readonly List<IDisposable>
+            _textSelections = new List<IDisposable>();
+
+        public IDisposable AttachTextSelection(
+            object scope,
+            Func<IReadOnlyList<object>> blocks,
+            Func<object, object?>? interceptDown = null,
+            Action<object?>? clickFallback = null,
+            Func<object, bool>? ignoreDown = null)
+        {
+            if (scope is not FrameworkElement el)
+                throw new ArgumentException(
+                    "text selection scope must be a " +
+                    "framework element");
+            if (Refuse("text selection"))
+                return new DeadHandle("text-selection");
+            var selection = new TextSelection(el,
+                () => blocks().OfType<TextBlock>()
+                    .ToList(),
+                interceptDown == null ? null
+                    : e => interceptDown(e),
+                clickFallback == null ? null
+                    : token => clickFallback(token),
+                ignoreDown == null ? null
+                    : e => ignoreDown(e));
+            // generation-scoped: drain disposes, so a
+            // dead generation's scopes unhook and its
+            // live selection cannot pin it
+            _textSelections.Add(selection);
+            return selection;
+        }
+
+        public IReadOnlyList<object> TextBlocksUnder(
+            object root) =>
+            root is DependencyObject dep
+                ? TextSelection.BlocksUnder(dep)
+                    .Cast<object>().ToList()
+                : Array.Empty<object>();
+
+        public string CurrentTextSelection =>
+            TextSelection.CurrentText;
+
+        public void ClearTextSelection() =>
+            TextSelection.ClearCurrent();
+
+        public object? VisualParentOf(object? node) =>
+            VisualAncestor.ParentOf(
+                node as DependencyObject);
+
+        public object? ContainerFromElement(
+            object control, object? source) =>
+            control is ItemsControl items
+                ? VisualAncestor.ContainerFromElement(
+                    items, source as DependencyObject)
+                : null;
+
         public void ShowInfo(string message)
         {
             if (!Refuse("info")) _showInfo(message);
@@ -249,6 +435,18 @@ namespace LaplayaWpf.Services
             _audioSub = null;
             _keycapSub?.Dispose();
             _keycapSub = null;
+            foreach (var selection in _textSelections)
+            {
+                try { selection.Dispose(); }
+                catch { /* drain continues */ }
+            }
+            _textSelections.Clear();
+            // toast click callbacks reference the old
+            // generation's window; dismissing them at
+            // drain is what keeps the generation
+            // collectible (la.irc extraction)
+            try { _dismissIrcToasts?.Invoke(); }
+            catch { /* drain continues */ }
             _windows.UnregisterGeneration(ModuleId,
                 Generation);
         }

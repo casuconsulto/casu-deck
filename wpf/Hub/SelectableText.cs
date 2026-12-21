@@ -89,7 +89,7 @@ namespace LaplayaWpf.Windows
     // and suppresses the click on release. selection can
     // span rows inside one scope (drag across messages).
     // one live selection at a time across all scopes.
-    public sealed class TextSelection
+    public sealed class TextSelection : IDisposable
     {
         private static TextSelection? _current;
         public static string CurrentText =>
@@ -139,6 +139,18 @@ namespace LaplayaWpf.Windows
             scope.PreviewMouseLeftButtonDown += OnDown;
             scope.PreviewMouseMove += OnMove;
             scope.PreviewMouseLeftButtonUp += OnUp;
+        }
+
+        // module generation drain (la.irc extraction):
+        // unhook scope handlers + drop a live selection
+        // this scope owns, so nothing here roots the
+        // module window past drain.
+        public void Dispose()
+        {
+            _scope.PreviewMouseLeftButtonDown -= OnDown;
+            _scope.PreviewMouseMove -= OnMove;
+            _scope.PreviewMouseLeftButtonUp -= OnUp;
+            Clear();
         }
 
         // every TextBlock under root, in tree order,

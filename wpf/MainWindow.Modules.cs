@@ -137,7 +137,19 @@ namespace LaplayaWpf
                             dispatchHotkey: action =>
                                 _ = Guard(() =>
                                     DispatchActionAsync(action)),
-                            reportHotkeys: OnHotkeyReport),
+                            reportHotkeys: OnHotkeyReport,
+                            showIrcToast: (title, text,
+                                click) =>
+                                _tray?.ShowClickableBalloon(
+                                    title, text, click,
+                                    route: "irc",
+                                    kind: "irc"),
+                            ircPanelOpened: () =>
+                                _tray?
+                                    .DismissIrcNotifications(),
+                            dismissIrcToasts: () =>
+                                _tray?
+                                    .DismissIrcNotifications()),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot
