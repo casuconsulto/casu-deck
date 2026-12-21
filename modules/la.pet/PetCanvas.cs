@@ -788,15 +788,19 @@ namespace CasuDeck.LaPet
                         settings.GlyphRotation > 0
                             ? (int)(time / 7 *
                                 _audioChurn) : 0);
-                    // eye holes (oz dec 20 21:19):
-                    // clearance disc is unconditional
-                    // -- no hash/density/audio/battery
-                    // value fills it; visibility only
-                    // scales its radius toward true
-                    // north. ring cells around it are
+                    // eye holes (oz dec 20 21:19
+                    // guarantee, 21:45 size
+                    // calibration): clearance ellipse
+                    // + nearest-cell snap is
+                    // unconditional -- no hash/
+                    // density/audio/battery value
+                    // fills it; visibility only
+                    // scales it toward true north.
+                    // ring cells around it are
                     // force-drawn at a level floor so
-                    // the void always reads against
-                    // dense ink, any palette/theme.
+                    // the void reads against dense
+                    // ink, any palette/theme, without
+                    // the ring overpowering the face.
                     var eyeRing = !blink &&
                         density >= PetDirectional
                             .EyeRingMinDensity &&

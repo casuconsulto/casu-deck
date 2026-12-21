@@ -260,81 +260,142 @@ namespace CasuDeck.LaPet
             return (m, cx, cy, sep, vis);
         }
 
-        // eye-hole clearance (oz dec 20 21:19 cst):
-        // visibility scales the hole RADIUS, it never
-        // hash-gates cells inside it. the old
-        // hash<visibility carve at NE/NW 0.35 left
-        // ~65% of eye cells glyph-filled (and the
-        // same hash reseeds with glyph rotation /
-        // audio churn, so the holes flickered full).
-        // inside the clearance disc the canvas draws
+        // eye-hole clearance (oz dec 20 21:19 cst
+        // guarantee; size calibrated 21:45 cst
+        // screenshot, eyes HUGE in la.pet 0.4.72):
+        // visibility scales the hole, it never
+        // hash-gates cells inside it -- inside the
+        // clearance ellipse the canvas draws
         // nothing, unconditionally: no density,
         // audio-density, battery, palette or hash
-        // value can fill it. radius 0 only at true
-        // north (visible 0). the radius curve stays
-        // above the 28-cell grid's worst-case centre
-        // distance (pitch 1.6/28, half-diagonal
-        // 0.0404) until visible < ~0.24 -- inside
-        // ~18 degrees of north -- so a cleared cell
-        // is guaranteed, not luck-of-anchor-phase:
-        // a smaller disc can fall between cell
-        // centres and clear nothing at all.
-        public const double EyeClearBase = 0.052;
-        // ink ring around the hole: cells in this
-        // annulus are force-drawn at a level floor
-        // (canvas), so the void always has a dense
-        // glyph ring to read against -- contrast by
-        // construction in every palette/theme, even
-        // where the blended field thins between two
-        // heads mid-turn or mid stand-blend.
-        public const double EyeRingWidth = 0.06;
-        // 0.95, not 0.9: short ramps (braille_fog
-        // len 7) round 0.9 to 5/6, one glyph short
-        // of the top -- fixture caught it
-        public const double EyeRingLevelFloor = 0.95;
+        // value can fill it. size 0 only at true
+        // north (visible 0).
+        // calibration numbers: pre-8-direction hole
+        // was a disc radius 0.04 (Near() 0.0016),
+        // clearing 1-2 cells, no ring. the 21:19
+        // fix overshot to radius 0.052 + a 0.06-wide
+        // ring force-drawn at level floor 0.95:
+        // hole 1-4 cells by anchor phase, ring 8-12
+        // top-glyph cells -- the ring mass, not the
+        // hole, read HUGE. now a vertical ellipse
+        // (cat-eye aspect, same direction as the
+        // keyboard eyes) rx 0.032 x ry 0.044,
+        // area-equivalent radius 0.0375, under the
+        // prior 0.04. the two eyes keep their
+        // phase asymmetry (one may clear a vertical
+        // pair, the other a single/horizontal-ish
+        // cell; eyeR sep 0.88 in canvas) -- nothing
+        // here symmetrizes them.
+        // guarantee without size: an ellipse this
+        // small can fall between cell centres
+        // (pitch 1.6/28 = 0.0571, half-diagonal
+        // 0.0404) and clear nothing, so at visible
+        // >= 0.25 the cell centre nearest each
+        // anchor always clears too (snap). phase
+        // sweep: hole is 1-2 cells at every anchor
+        // phase, never 0, never 3+ -- fixture
+        // bounds it across headings/forms/themes.
+        public const double EyeClearRx = 0.032;
+        public const double EyeClearRy = 0.044;
+        public const double EyeSnapMinVisible = 0.25;
+        // ink ring around the hole: cells inside
+        // this scaled ellipse (2x axes: outer
+        // 0.064 x 0.088, was disc radius 0.112) are
+        // force-drawn at a level floor (canvas), so
+        // the void reads against dense ink in every
+        // palette/theme. phase sweep: 2-6 ring
+        // cells at visible >= 0.75, was 8-12.
+        public const double EyeRingScale = 2.0;
+        // 0.85, not 0.95: top-glyph ring cells
+        // overpowered the face; 0.85 still lands
+        // >= 0.75 of every ramp (braille_fog len 7
+        // rounds to 5/6, blocks len 5 to 3/4) --
+        // dense ink, not a halo
+        public const double EyeRingLevelFloor = 0.85;
         // ring cells force-draw only where the field
         // has at least this much mass, so eyes never
         // float a ring in empty space off the body
         public const double EyeRingMinDensity = 0.08;
+        // canvas glyph grid the snap guarantees on
+        public const int EyeGridCols = 28;
 
-        public static double EyeClearRadius(
-            double visible)
+        public static double EyeScale(double visible)
         {
             var v = PetMath.Clamp01(visible);
-            return EyeClearBase * Math.Sqrt(
+            return Math.Sqrt(
                 v / (v + 0.16 * (1 - v)));
         }
 
-        private static double EyeDist(double nx,
-            double ny, (double X, double Y) eye)
+        // largest hole extent (ry scaled); canvas
+        // glitch-tear reach rides this
+        public static double EyeClearRadius(
+            double visible) =>
+            EyeClearRy * EyeScale(visible);
+
+        private static double EyeNorm(double nx,
+            double ny, (double X, double Y) eye,
+            double scale)
         {
-            var dx = nx - eye.X;
-            var dy = ny - eye.Y;
-            return Math.Sqrt(dx * dx + dy * dy);
+            var dx = (nx - eye.X) /
+                (EyeClearRx * scale);
+            var dy = (ny - eye.Y) /
+                (EyeClearRy * scale);
+            return dx * dx + dy * dy;
+        }
+
+        private static double NearestCentre(
+            double coord)
+        {
+            var idx = Math.Round(
+                (coord / PetForms.FieldSpan + 0.5) *
+                    EyeGridCols - 0.5);
+            return ((idx + 0.5) / EyeGridCols - 0.5) *
+                PetForms.FieldSpan;
+        }
+
+        public static bool InEyeHoleAt(double nx,
+            double ny, (double X, double Y) eye,
+            double visible)
+        {
+            var s = EyeScale(visible);
+            if (s <= 0) return false;
+            if (EyeNorm(nx, ny, eye, s) < 1)
+                return true;
+            // snap guarantee: nearest cell centre
+            // always clears while the eye is
+            // meaningfully visible
+            return visible >= EyeSnapMinVisible &&
+                Math.Abs(nx - NearestCentre(eye.X)) <
+                    1e-9 &&
+                Math.Abs(ny - NearestCentre(eye.Y)) <
+                    1e-9;
         }
 
         public static bool InEyeHole(double nx,
             double ny, (double X, double Y) eyeL,
             (double X, double Y) eyeR,
+            double visible) =>
+            InEyeHoleAt(nx, ny, eyeL, visible) ||
+            InEyeHoleAt(nx, ny, eyeR, visible);
+
+        public static bool InEyeRingAt(double nx,
+            double ny, (double X, double Y) eye,
             double visible)
         {
-            var r = EyeClearRadius(visible);
-            return r > 0 &&
-                (EyeDist(nx, ny, eyeL) < r ||
-                 EyeDist(nx, ny, eyeR) < r);
+            var s = EyeScale(visible);
+            if (s <= 0) return false;
+            return !InEyeHoleAt(nx, ny, eye,
+                    visible) &&
+                EyeNorm(nx, ny, eye, s) <
+                    EyeRingScale * EyeRingScale;
         }
 
         public static bool InEyeRing(double nx,
             double ny, (double X, double Y) eyeL,
             (double X, double Y) eyeR,
-            double visible)
-        {
-            var r = EyeClearRadius(visible);
-            if (r <= 0) return false;
-            var d = Math.Min(EyeDist(nx, ny, eyeL),
-                EyeDist(nx, ny, eyeR));
-            return d >= r && d < r + EyeRingWidth;
-        }
+            double visible) =>
+            InEyeRingAt(nx, ny, eyeL, visible) ||
+            InEyeRingAt(nx, ny, eyeR, visible);
 
         // diagonal gait field (SE/SW toward viewer,
         // NE/NW away): body axis runs diagonal in a

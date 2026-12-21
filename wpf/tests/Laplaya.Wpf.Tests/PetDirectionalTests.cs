@@ -705,17 +705,64 @@ namespace Laplaya.Wpf.Tests
                     }
                 }
             }
-            // clearance radius: guaranteed cleared
-            // cell (radius above grid half-diagonal
-            // 0.0404) down to visible 0.25, zero only
-            // at visible 0 (true north)
+            // calibrated size (oz dec 20 21:45 cst,
+            // eyes HUGE at radius 0.052 + 0.06 ring
+            // at floor 0.95): vertical ellipse under
+            // the pre-8-direction disc radius 0.04
+            // by area, ring floor below top-glyph,
+            // zero only at visible 0 (true north).
+            // guarantee is the nearest-cell snap at
+            // visible >= 0.25, not disc size.
+            Assert.True(PetDirectional.EyeClearRy >
+                PetDirectional.EyeClearRx);
+            Assert.True(Math.Sqrt(
+                PetDirectional.EyeClearRx *
+                PetDirectional.EyeClearRy) < 0.04);
             Assert.True(PetDirectional
-                .EyeClearRadius(0.25) > 0.0404);
-            Assert.True(PetDirectional
-                .EyeClearRadius(0.75) >
-                PetDirectional.EyeClearBase * 0.9);
+                .EyeRingLevelFloor < 0.9);
             Assert.Equal(0, PetDirectional
                 .EyeClearRadius(0));
+            // phase sweep: every anchor phase in a
+            // cell, hole area bounded 1-2 cells and
+            // ring 2-6 at full + NE/NW visibility --
+            // never 0 (guaranteed), never the 1-4
+            // hole / 8-12 ring of the huge build
+            foreach (var vis in new[] { 1.0, 0.75 })
+            for (var pa = 0; pa < 20; pa++)
+            for (var pb = 0; pb < 20; pb++)
+            {
+                var pitch = PetForms.FieldSpan / 28;
+                var mid = ((14 + 0.5) / 28 - 0.5) *
+                    PetForms.FieldSpan;
+                var anchor = (mid +
+                        (pa / 20.0 - 0.5) * pitch,
+                    mid + (pb / 20.0 - 0.5) * pitch);
+                var holeCells = 0;
+                var ringCells = 0;
+                for (var row = 11; row <= 17; row++)
+                for (var col = 11; col <= 17; col++)
+                {
+                    var nx = ((col + 0.5) / 28 -
+                        0.5) * PetForms.FieldSpan;
+                    var ny = ((row + 0.5) / 28 -
+                        0.5) * PetForms.FieldSpan;
+                    if (PetDirectional.InEyeHoleAt(
+                            nx, ny, anchor, vis))
+                        holeCells++;
+                    else if (PetDirectional
+                            .InEyeRingAt(nx, ny,
+                                anchor, vis))
+                        ringCells++;
+                }
+                Assert.True(holeCells >= 1 &&
+                    holeCells <= 2,
+                    $"vis {vis} phase {pa},{pb} " +
+                    $"hole {holeCells} cells");
+                Assert.True(ringCells >= 2 &&
+                    ringCells <= 6,
+                    $"vis {vis} phase {pa},{pb} " +
+                    $"ring {ringCells} cells");
+            }
             // cell-grid replay across headings,
             // stand blend (sitting/quad), form blend
             // (cloud/cat)
@@ -795,21 +842,16 @@ namespace Laplaya.Wpf.Tests
                     var eyes = new[] { eyeL, eyeR };
                     for (var e = 0; e < 2; e++)
                     {
-                        var dx = nx - eyes[e].Item1;
-                        var dy = ny - eyes[e].Item2;
-                        var d = Math.Sqrt(
-                            dx * dx + dy * dy);
-                        var r = PetDirectional
-                            .EyeClearRadius(vis);
-                        if (d < r && density >=
-                                PetDirectional
-                                    .EyeRingMinDensity)
-                            inkInHole[e]++;
-                        if (d >= r && d < r +
-                                PetDirectional
-                                    .EyeRingWidth &&
-                            density >= PetDirectional
+                        if (density < PetDirectional
                                 .EyeRingMinDensity)
+                            continue;
+                        if (PetDirectional
+                                .InEyeHoleAt(nx, ny,
+                                    eyes[e], vis))
+                            inkInHole[e]++;
+                        else if (PetDirectional
+                                .InEyeRingAt(nx, ny,
+                                    eyes[e], vis))
                             ringInk[e]++;
                     }
                     // no hash value draws inside the
@@ -828,11 +870,16 @@ namespace Laplaya.Wpf.Tests
                 }
                 for (var e = 0; e < 2; e++)
                 {
-                    Assert.True(inkInHole[e] >= 1,
+                    // area bounds, min and max: hole
+                    // guaranteed but never huge, ring
+                    // present but not overpowering
+                    Assert.True(inkInHole[e] >= 1 &&
+                        inkInHole[e] <= 2,
                         $"h {h} stand {stand} form " +
-                        $"{form} eye {e} clears no " +
-                        "ink cell");
-                    Assert.True(ringInk[e] >= 4,
+                        $"{form} eye {e} hole " +
+                        $"{inkInHole[e]} cells");
+                    Assert.True(ringInk[e] >= 2 &&
+                        ringInk[e] <= 6,
                         $"h {h} stand {stand} form " +
                         $"{form} eye {e} ring ink " +
                         $"{ringInk[e]} cells");
@@ -897,7 +944,7 @@ namespace Laplaya.Wpf.Tests
                     Assert.True(idx >= 1 &&
                         ramp[idx] != ' ' &&
                         (double)idx /
-                            (ramp.Length - 1) >= 0.9,
+                            (ramp.Length - 1) >= 0.75,
                         $"{theme.Id}/{palette} ring " +
                         $"idx {idx}/{ramp.Length}");
                 }

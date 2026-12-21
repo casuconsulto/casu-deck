@@ -1176,25 +1176,45 @@ converge on.
   diagonal quad anchors sit on the diagonal
   head. only true north hides the holes (back
   of head); NE/NW keep visibility 0.75-0.8.
-  visibility scales the clearance-disc radius
-  (staying above the cell grid's half-diagonal
-  until ~18 degrees from north, so a cleared
-  cell is guaranteed), never hash-gates cells
-  inside it -- the old hash<visibility carve
-  glyph-filled most of the hole at NE/NW and
-  reseeded with glyph rotation/audio churn.
-  inside the disc nothing draws regardless of
-  density/audio/battery/palette/hash; the ring
-  around it force-draws at a level floor with
-  rotation/glyph-act/spectrogram bypassed and
-  battery glitch-tear suppressed within reach,
-  so the void always reads against dense ink.
-  cloud eyes keep the wide pair at any heading.
+  visibility scales the clearance ellipse,
+  never hash-gates cells inside it -- the old
+  hash<visibility carve glyph-filled most of
+  the hole at NE/NW and reseeded with glyph
+  rotation/audio churn. inside the ellipse
+  nothing draws regardless of density/audio/
+  battery/palette/hash; the ring around it
+  force-draws at a level floor with rotation/
+  glyph-act/spectrogram bypassed and battery
+  glitch-tear suppressed within reach, so the
+  void reads against dense ink. cloud eyes
+  keep the wide pair at any heading.
   blink/nap/curl/loaf remain the intentional
-  closed-eye states. fixture replays the canvas
-  cell rules across headings x stand-blend x
-  form-blend (cloud/sitting/quad) and every
-  theme x palette at battery floors.
+  closed-eye states.
+  size calibrated (oz dec 20 21:45 cst
+  screenshot, eyes HUGE in la.pet 0.4.72): the
+  guarantee fix had overshot to clearance
+  radius 0.052 + 0.06-wide ring at level floor
+  0.95 -- hole 1-4 cells by anchor phase, ring
+  8-12 top-glyph cells; the ring mass read
+  huge. hole is now a vertical ellipse rx
+  0.032 x ry 0.044 (area-equivalent radius
+  0.0375, under the pre-8-direction disc
+  0.04), ring is the 2x-scaled ellipse at
+  floor 0.85. guarantee kept without size: at
+  visibility >= 0.25 the cell centre nearest
+  each anchor always clears (snap), so hole
+  area is bounded 1-2 cells and ring 2-6 at
+  every anchor phase (visible >= 0.75). the
+  eyes keep their phase asymmetry -- one may
+  clear a vertical pair, the other a single/
+  horizontal-ish cell -- and the eyeR sep 0.88
+  asymmetry; nothing symmetrizes them.
+  fixture phase-sweeps anchor position and
+  replays the canvas cell rules across
+  headings x stand-blend x form-blend
+  (cloud/sitting/quad) with hole/ring area
+  bounds min/max, plus every theme x palette
+  at battery floors.
   module-local math (`PetDirectional`) so
   pet-only publishes stay on the module
   channel, no snapshot.
