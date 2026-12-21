@@ -687,9 +687,11 @@ namespace CasuDeck.LaPrompt
             _elapsed.Restart();
             _timer.Start();
             ShowSending();
+            PromptDispatchResult? outcome = null;
+            Exception? error = null;
             try
             {
-                var outcome = await _host
+                outcome = await _host
                     .DispatchPromptAsync(
                     text,
                     carry ? _lastPrompt : null,
@@ -701,27 +703,51 @@ namespace CasuDeck.LaPrompt
                             ShowSending();
                         })),
                     _cancel.Token);
-                if (!_drained) ShowOutcome(outcome);
             }
             catch (Exception ex)
             {
-                // service maps its own failures; this is
-                // the last-resort honest surface
-                _host.Log("prompt dispatch ui error: " +
-                    ex.Message);
-                StatusText.Text =
-                    "failed: dispatch_error — " + ex.Message;
+                error = ex;
             }
-            finally
+            // completion touches ui: marshal explicitly.
+            // async void only resumes on the ui thread
+            // when a synchronization context was captured;
+            // without one (test host, off-context caller)
+            // the continuation lands on the threadpool and
+            // the cross-thread throw kills the process.
+            void Finish()
             {
-                _sending = false;
-                _timer.Stop();
-                _elapsed.Stop();
-                CancelButton.Visibility = Visibility.Collapsed;
-                _cancel?.Dispose();
-                _cancel = null;
-                FocusPrompt();
+                try
+                {
+                    if (error != null)
+                    {
+                        // service maps its own failures;
+                        // this is the last-resort honest
+                        // surface
+                        _host.Log(
+                            "prompt dispatch ui error: " +
+                            error.Message);
+                        StatusText.Text =
+                            "failed: dispatch_error — " +
+                            error.Message;
+                    }
+                    else if (!_drained && outcome != null)
+                        ShowOutcome(outcome);
+                }
+                finally
+                {
+                    _sending = false;
+                    _timer.Stop();
+                    _elapsed.Stop();
+                    CancelButton.Visibility =
+                        Visibility.Collapsed;
+                    _cancel?.Dispose();
+                    _cancel = null;
+                    FocusPrompt();
+                }
             }
+            if (Dispatcher.CheckAccess()) Finish();
+            else Dispatcher.BeginInvoke(
+                new Action(Finish));
         }
 
         private void ShowOutcome(

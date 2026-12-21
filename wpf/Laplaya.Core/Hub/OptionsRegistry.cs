@@ -1312,6 +1312,10 @@ namespace Laplaya.Core.Hub
             ("bouncer", "restore.json",
                 "written la.irc restart-restore state " +
                 "(open/scroll/draft/layout; no session)"),
+            ("prompt", "restore.json",
+                "written la.prompt restart-restore state " +
+                "(open/draft/selection/geometry; draft " +
+                "never logs)"),
             ("bouncer", "ansi_inline",
                 "written art inline/collapsed view toggle"),
             ("bouncer", "describe_images",
