@@ -258,7 +258,7 @@ namespace LaplayaWpf
             {
                 _services.Log.Write(
                     "modules disabled by [hub] " +
-                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library + la.cast + la.screenshots + la.search + la.themes + la.toasts absent (hotkeys/irc/approvals/palette/prompt/options/library/cast/screenshots/search/themes/toasts unavailable, current theme keeps rendering, toast raises fall back to subtitle flash + approval queue/badge; screenshot watcher paused, shots accumulate in the folder)");
+                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library + la.cast + la.screenshots + la.search + la.themes + la.toasts + la.trackist + la.midi absent (hotkeys/irc/approvals/palette/prompt/options/library/cast/screenshots/search/themes/toasts/trackist/midi unavailable, current theme keeps rendering, toast raises fall back to subtitle flash + approval queue/badge; screenshot watcher paused, shots accumulate in the folder)");
                 return;
             }
             _services.Log.Write(
@@ -546,6 +546,70 @@ namespace LaplayaWpf
             ShowError(action + ": la.themes module " +
                 "not loaded (" + detail +
                 "); current theme keeps rendering");
+        }
+
+        // la.trackist actions (declared
+        // trackist.open/reload/browser):
+        // toast-named failure when the
+        // generation is down, palette rows
+        // survive module-down via declared
+        // commands.
+        public void ExecuteTrackistAction(
+            string action)
+        {
+            if (_moduleHost == null)
+            {
+                ShowError("modules not " +
+                    "initialized; " + action +
+                    " unavailable");
+                return;
+            }
+            if (_moduleHost.TryExecuteModule(
+                    "la.trackist", action, out _,
+                    out var error))
+            {
+                if (error != "") ShowError(error);
+                return;
+            }
+            var states = _moduleHost.States();
+            var detail = states.Count == 0
+                ? "no modules loaded"
+                : string.Join("; ", states.Select(
+                    st => st.Describe()));
+            ShowError(action + ": la.trackist " +
+                "module not loaded (" + detail +
+                ")");
+        }
+
+        // la.midi actions (declared midi.open/
+        // toggle/panic): toast-named failure
+        // when the generation is down, palette
+        // rows survive module-down via declared
+        // commands.
+        public void ExecuteMidiAction(
+            string action)
+        {
+            if (_moduleHost == null)
+            {
+                ShowError("modules not " +
+                    "initialized; " + action +
+                    " unavailable");
+                return;
+            }
+            if (_moduleHost.TryExecuteModule(
+                    "la.midi", action, out _,
+                    out var error))
+            {
+                if (error != "") ShowError(error);
+                return;
+            }
+            var states = _moduleHost.States();
+            var detail = states.Count == 0
+                ? "no modules loaded"
+                : string.Join("; ", states.Select(
+                    st => st.Describe()));
+            ShowError(action + ": la.midi module " +
+                "not loaded (" + detail + ")");
         }
 
         // options seam route: error text, or

@@ -141,6 +141,23 @@ namespace Laplaya.Core
         // [viz343] origin / LAPLAYA_VIZ343_ORIGIN
         public string Viz343Origin { get; set; } =
             ConfigResolver.DefaultViz343Origin;
+        // [trackist] url / LAPLAYA_TRACKIST_URL
+        // (la.trackist embed, oz dec 21 2026)
+        public string TrackistUrl { get; set; } =
+            ConfigResolver.DefaultTrackistUrl;
+        // [midi] port/channel/velocity/mode/
+        // root/octave (la.midi typing keyboard,
+        // oz dec 21 2026). port "" = auto-pick
+        // virtual-style only (core MidiPorts);
+        // mode is a trackist scale id; root a
+        // pitch class 0..11.
+        public string MidiPort { get; set; } = "";
+        public int MidiChannel { get; set; } = 1;
+        public int MidiVelocity { get; set; } = 100;
+        public string MidiMode { get; set; } =
+            Midi.MidiScales.DefaultModeId;
+        public int MidiRoot { get; set; }
+        public int MidiOctave { get; set; } = 4;
         // [bouncer] base_url / upload_token_url / user.
         // upload-token derives from the base host when unset,
         // so setting base alone never mints at the default
@@ -313,6 +330,8 @@ namespace Laplaya.Core
             "download/edge/version.json";
         public const string DefaultViz343Origin =
             "https://343.casuconsulto.click";
+        public const string DefaultTrackistUrl =
+            "https://trackist.casuconsulto.click/";
         public const string DefaultBouncerBaseUrl =
             "https://api.casuconsulto.click/bownser";
         // unified crossfade default (go daemon mirrors this)
@@ -818,6 +837,65 @@ namespace Laplaya.Core
                 "LAPLAYA_MODULE_UNLOAD_TIMEOUT_SECS",
                 "hub", "module_unload_timeout_secs",
                 10, 1, 300);
+            // [trackist] url: any absolute http(s)
+            // url (path/query allowed, unlike the
+            // viz343 origin); invalid warns and
+            // falls back to the default embed,
+            // never a silent blank slide-out.
+            var trackistRaw = Raw(
+                "LAPLAYA_TRACKIST_URL", "trackist",
+                "url");
+            if (trackistRaw != "")
+            {
+                if (Uri.TryCreate(trackistRaw,
+                        UriKind.Absolute, out var turi) &&
+                    (turi.Scheme == Uri.UriSchemeHttps ||
+                     turi.Scheme == Uri.UriSchemeHttp) &&
+                    turi.Host != "")
+                    cfg.TrackistUrl = trackistRaw;
+                else
+                    Warn("[trackist] url", trackistRaw,
+                        DefaultTrackistUrl);
+            }
+            // [midi] knobs (la.midi): port name
+            // free text (matched in core
+            // MidiPorts), channel/velocity/octave
+            // ranged ints, mode a trackist scale
+            // id, root a note name or 0..11.
+            cfg.MidiPort = Raw("LAPLAYA_MIDI_PORT",
+                "midi", "port");
+            cfg.MidiChannel = IntKnob("", "midi",
+                "channel", 1, 1, 16);
+            cfg.MidiVelocity = IntKnob("", "midi",
+                "velocity", 100, 1, 127);
+            cfg.MidiOctave = IntKnob("", "midi",
+                "octave", 4, Midi.MidiKeyboard
+                    .OctaveMin,
+                Midi.MidiKeyboard.OctaveMax);
+            var midiModeRaw = Raw("", "midi",
+                "mode");
+            if (midiModeRaw != "")
+            {
+                var scale = Midi.MidiScales.ById(
+                    midiModeRaw);
+                if (scale != null)
+                    cfg.MidiMode = scale.Id;
+                else
+                    Warn("[midi] mode", midiModeRaw,
+                        Midi.MidiScales
+                            .DefaultModeId);
+            }
+            var midiRootRaw = Raw("", "midi",
+                "root");
+            if (midiRootRaw != "")
+            {
+                if (Midi.MidiRoot.TryParse(
+                        midiRootRaw, out var mroot))
+                    cfg.MidiRoot = mroot;
+                else
+                    Warn("[midi] root", midiRootRaw,
+                        "C");
+            }
         }
     }
 }

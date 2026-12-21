@@ -323,6 +323,16 @@ namespace LaplayaWpf
                 case "toasts-dismiss-all":
                     ExecuteToastsAction(intent);
                     break;
+                case "trackist-open":
+                case "trackist-reload":
+                case "trackist-browser":
+                    ExecuteTrackistAction(intent);
+                    break;
+                case "midi-open":
+                case "midi-toggle":
+                case "midi-panic":
+                    ExecuteMidiAction(intent);
+                    break;
                 case "irc": ToggleIrc(); break;
                 case "eq": ShowEq(); break;
                 case "viz": ShowVisualizer("panel"); break;
@@ -738,6 +748,26 @@ namespace LaplayaWpf
                 case "approvals": ToggleApprovalsQueue(); break;
                 case "toasts-dismiss-all":
                     ExecuteToastsAction(action);
+                    break;
+                // la.trackist module actions (dec
+                // 21 2026): slide-out embed is
+                // module-owned; absent generation
+                // is a named dispatch failure,
+                // palette rows survive module-down
+                case "trackist-open":
+                case "trackist-reload":
+                case "trackist-browser":
+                    ExecuteTrackistAction(action);
+                    break;
+                // la.midi module actions (dec 21
+                // 2026): typing keyboard window +
+                // winmm output module-owned;
+                // absent generation is a named
+                // dispatch failure
+                case "midi-open":
+                case "midi-toggle":
+                case "midi-panic":
+                    ExecuteMidiAction(action);
                     break;
                 case "irc": ToggleIrc(); break;
                 case "irc-next": ExecuteModuleAction("irc-next"); break;

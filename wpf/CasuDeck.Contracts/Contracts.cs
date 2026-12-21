@@ -281,9 +281,40 @@ namespace CasuDeck.Contracts
     // manifest gate; last-good/bundled holds
     // toasts until the shell updates.
     // MinSupported stays 1.
+    // v15 (oz dec 21 2026 01:04 + 02:16-02:17
+    // cst): la.trackist + la.midi, two new
+    // windowed modules in one snapshot, one
+    // contract bump covering both seams.
+    // la.trackist embeds
+    // trackist.casuconsulto.click in a
+    // slide-out webview2 window (embed, don't
+    // rebuild); la.midi is the trackist typing
+    // keyboard as a deck submodule (regular
+    // piano / flat chromatic / scale degree
+    // rows -> winmm midi out). the shell lends
+    // what it already lends every windowed
+    // module (cache dir for the webview2 user
+    // data, ini, window registration/pin/
+    // focus, commands/settings/toast) plus
+    // the resolved [trackist]/[midi] config
+    // snapshots below, so neither module opens
+    // the ini for knobs. webview2 assemblies
+    // are NOT lent through contracts: the
+    // module references the shell's nuget
+    // version compile-only (Private=false,
+    // nothing ships in the artifact) and the
+    // collectible context resolves them from
+    // the shell's single-file bundle in the
+    // default context, native loader included.
+    // a v15 module on a v14 shell is refused
+    // by name at the manifest gate; there is
+    // no last-good/bundled predecessor (both
+    // surfaces are new), so the declared
+    // palette rows name the dead module until
+    // the shell updates. MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 14;
+        public const int Current = 15;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -1121,6 +1152,47 @@ namespace CasuDeck.Contracts
         public int ToastErrorSecs { get; set; } = -1;
         public int ToastStackMax { get; set; } = 8;
         public int BalloonThrottleSecs { get; set; } = 20;
+        public bool RestoreState { get; set; } = true;
+    }
+
+    // resolved la.trackist config, as data
+    // (contract v15). the shell owns ini/env
+    // resolution ([trackist] url +
+    // [hub] restore_state); the module reads
+    // this at window construct, reload, and
+    // config change, and never opens the ini
+    // for knobs. url is validated http(s)
+    // shell-side with a named fallback to the
+    // default embed origin.
+    public sealed class TrackistConfigSnapshot
+    {
+        public string Url { get; set; } =
+            "https://trackist.casuconsulto.click/";
+        public bool RestoreState { get; set; } = true;
+    }
+
+    // resolved la.midi config, as data
+    // (contract v15). the shell owns ini/env
+    // resolution ([midi] port/channel/
+    // velocity/mode/root/octave +
+    // [hub] restore_state); the module reads
+    // this at activate + config change and
+    // never opens the ini for knobs. port is
+    // a name (exact/substring match against
+    // winmm outputs; empty = auto-pick a
+    // virtual-style port only, core
+    // MidiPorts). mode is a trackist scale
+    // id ('chromatic' = regular piano).
+    // root is a pitch class 0..11.
+    public sealed class MidiConfigSnapshot
+    {
+        public string Port { get; set; } = "";
+        public int Channel { get; set; } = 1;
+        public int Velocity { get; set; } = 100;
+        public string Mode { get; set; } =
+            "chromatic";
+        public int Root { get; set; }
+        public int Octave { get; set; } = 4;
         public bool RestoreState { get; set; } = true;
     }
 
@@ -2397,6 +2469,24 @@ namespace CasuDeck.Contracts
         // firing click targets (generic form
         // of DismissApprovalToasts).
         void DismissToasts(string routePrefix) { }
+
+        // la.trackist + la.midi seams
+        // (contract v15). default members keep
+        // older hosts/modules compatible; a
+        // v15 module never runs on them
+        // (manifest gate), so defaults are
+        // inert only. everything else both
+        // modules need is already lent above:
+        // CacheDir (webview2 user data),
+        // RegisterWindow/AttachWindowPin/
+        // BringWindowToFront/IsWindowPinned,
+        // ini restore state, log, toast.
+        TrackistConfigSnapshot
+            GetTrackistConfig() =>
+            new TrackistConfigSnapshot();
+
+        MidiConfigSnapshot GetMidiConfig() =>
+            new MidiConfigSnapshot();
 
         void ShowInfo(string message);
         void ShowError(string message);

@@ -436,6 +436,52 @@
 ; autovj=1                ; (written)
 ; mouse=off               ; (written) mouse mode id
 
+[trackist]
+; la.trackist is a hot-swap module (dec 21 2026):
+; trackist.casuconsulto.click embedded in a
+; slide-out webview2 window (palette: trackist).
+; embed, not a rebuild; module down = named
+; failure on the palette rows. webview2 runtime
+; missing = named fallback panel + browser open.
+; url=https://trackist.casuconsulto.click/
+;                         ; env LAPLAYA_TRACKIST_URL
+; restore.json=           ; (written) la.trackist
+;                         ; restart restore: open/
+;                         ; geometry, honours [hub]
+;                         ; restore_state. restoring
+;                         ; reopens + navigates,
+;                         ; never plays.
+
+[midi]
+; la.midi is a hot-swap module (dec 21 2026):
+; the trackist typing keyboard as a deck
+; submodule -> winmm midi out (palette: midi
+; keyboard). capture only while the window is
+; focused + explicitly armed; esc disarms.
+; windows cannot create a virtual midi port
+; without a driver (loopMIDI/teVirtualMIDI):
+; create the port there, point your daw at the
+; same name, pick it here.
+; port=                   ; output port name (exact
+;                         ; or substring); empty =
+;                         ; auto-pick virtual-style
+;                         ; only, never hardware.
+;                         ; env LAPLAYA_MIDI_PORT
+; channel=1               ; 1-16
+; velocity=100            ; note-on velocity 1-127
+; mode=chromatic          ; chromatic = regular
+;                         ; piano; chromatic-flat /
+;                         ; phrygian / ... = scale
+;                         ; degree rows (zaq1 roots)
+; root=C                  ; pitch class (C..B, sharps
+;                         ; or flats; kp4/kp6 live)
+; octave=4                ; 0-8 (kp2/kp8 live)
+; restore.json=           ; (written) la.midi restart
+;                         ; restore: open/geometry/
+;                         ; mode/root/octave, honours
+;                         ; [hub] restore_state.
+;                         ; armed never restores.
+
 [prompt]
 ; prompt dispatch -> 343-harness (docs/prompt-harness.md):
 ; stateless cold dispatch, bootstrap assembled fresh from

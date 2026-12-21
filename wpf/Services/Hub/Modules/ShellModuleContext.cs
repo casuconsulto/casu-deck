@@ -2942,6 +2942,40 @@ namespace LaplayaWpf.Services
                     routePrefix);
         }
 
+        // ---- la.trackist + la.midi seams
+        // (contract v15): resolved config only;
+        // cache dir / window registration / pin /
+        // ini restore ride the shared seams
+        // above. webview2 assemblies resolve
+        // from the shell bundle in the default
+        // context (module artifact ships none).
+
+        public TrackistConfigSnapshot
+            GetTrackistConfig()
+        {
+            var cfg = _services.Config;
+            return new TrackistConfigSnapshot
+            {
+                Url = cfg.TrackistUrl,
+                RestoreState = cfg.RestoreState,
+            };
+        }
+
+        public MidiConfigSnapshot GetMidiConfig()
+        {
+            var cfg = _services.Config;
+            return new MidiConfigSnapshot
+            {
+                Port = cfg.MidiPort,
+                Channel = cfg.MidiChannel,
+                Velocity = cfg.MidiVelocity,
+                Mode = cfg.MidiMode,
+                Root = cfg.MidiRoot,
+                Octave = cfg.MidiOctave,
+                RestoreState = cfg.RestoreState,
+            };
+        }
+
         public void ShowError(string message)
         {
             if (!Refuse("error")) _showError(message);

@@ -116,6 +116,8 @@ namespace Laplaya.Core.Hub
                 .Concat(Player.SearchCommands.All)
                 .Concat(ThemesCommands.All)
                 .Concat(ToastsCommands.All)
+                .Concat(TrackistCommands.All)
+                .Concat(Midi.MidiCommands.All)
                 .ToList();
 
         // actions a manifest function may bind: every

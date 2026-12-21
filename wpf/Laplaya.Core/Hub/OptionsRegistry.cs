@@ -712,6 +712,48 @@ namespace Laplaya.Core.Hub
                 "allowlist derives from this host. " +
                 "env LAPLAYA_VIZ343_ORIGIN"),
 
+            // ---- trackist ([trackist]) ----
+            T("trackist", "url", "trackist url",
+                "trackist",
+                "https://trackist.casuconsulto." +
+                "click/", Live,
+                "la.trackist slide-out embed url; " +
+                "point at your own trackist host. " +
+                "env LAPLAYA_TRACKIST_URL"),
+
+            // ---- midi ([midi]) ----
+            T("midi", "port", "midi output port",
+                "midi", "", Live,
+                "la.midi winmm output port name " +
+                "(exact or substring); empty " +
+                "auto-picks a virtual-style port " +
+                "only (loopMIDI etc -- windows " +
+                "cannot create one without a " +
+                "driver). env LAPLAYA_MIDI_PORT"),
+            I("midi", "channel", "midi channel",
+                "midi", "1", Live,
+                "la.midi output channel", 1, 16),
+            I("midi", "velocity", "midi velocity",
+                "midi", "100", Live,
+                "la.midi note-on velocity", 1, 127),
+            E("midi", "mode", "midi keyboard mode",
+                "midi", "chromatic", Live,
+                "trackist typing geometry: " +
+                "chromatic = regular piano, " +
+                "chromatic-flat + named scales = " +
+                "degree rows (zaq1 roots)",
+                Midi.MidiScales.Ids),
+            E("midi", "root", "midi root",
+                "midi", "C", Live,
+                "root pitch class z sounds at " +
+                "the current octave (kp4/kp6 " +
+                "transpose live)",
+                Midi.MidiRoot.Names),
+            I("midi", "octave", "midi octave",
+                "midi", "4", Live,
+                "current octave (kp2/kp8 shift " +
+                "live)", 0, 8),
+
             // ---- prompt ([prompt]) ----
             T("prompt", "endpoint", "prompt endpoint",
                 "prompt",
@@ -1355,6 +1397,16 @@ namespace Laplaya.Core.Hub
                 "written visualizer window option"),
             ("screenshots", "paused",
                 "written palette/tray pause toggle"),
+            ("trackist", "restore.json",
+                "written la.trackist restart-" +
+                "restore state (open/geometry; " +
+                "restoring reopens + navigates " +
+                "the embed, never plays)"),
+            ("midi", "restore.json",
+                "written la.midi restart-restore " +
+                "state (open/geometry/mode/root/" +
+                "octave; armed never restores -- " +
+                "capture is always explicit)"),
             ("search", "restore.json",
                 "written la.search restart-restore " +
                 "state (open/query+caret/selection/" +
