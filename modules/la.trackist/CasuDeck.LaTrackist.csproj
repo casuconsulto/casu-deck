@@ -1,0 +1,79 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- la.trackist: windowed hot-swap module (oz dec
+       19 15:43 boundary rule, dec 21 01:04 cst embed
+       ask): trackist.casuconsulto.click embedded in
+       a slide-out webview2 window: embed, not a
+       rebuild. contracts + core, code-built surface,
+       no xaml/baml. own channel/version,
+       snapshot-free publishes (docs/module-feed.md).
+
+       webview2 is compile-only here: same nuget
+       version as the shell (keep in lockstep with
+       wpf/LaplayaWpf.csproj), Private=false +
+       runtime/native/content assets excluded, so
+       NOTHING webview2 ships in this artifact. at
+       runtime the collectible load context finds no
+       Microsoft.Web.WebView2.*.dll in the module
+       dir and falls through to the default context,
+       where the shell's single-file bundle carries
+       the managed assemblies and the self-extracted
+       native loader. shipping a private copy would
+       load a second webview2 into the collectible
+       context and pin the generation; ci packaging
+       asserts the artifact stays clean. -->
+  <PropertyGroup>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <AssemblyName>CasuDeck.LaTrackist</AssemblyName>
+    <RootNamespace>CasuDeck.LaTrackist</RootNamespace>
+    <Version>0.1.0</Version>
+    <ModuleVersion>0.1.0</ModuleVersion>
+    <ModuleBuild>0</ModuleBuild>
+    <ModuleHistoryUrl></ModuleHistoryUrl>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\wpf\CasuDeck.Contracts\CasuDeck.Contracts.csproj" Private="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion" />
+    <ProjectReference Include="..\..\wpf\Laplaya.Core\Laplaya.Core.csproj" Private="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion" />
+    <PackageReference Include="Microsoft.Web.WebView2"
+                      Version="1.0.2903.40"
+                      Private="false"
+                      PrivateAssets="all"
+                      ExcludeAssets="runtime;native;contentFiles" />
+  </ItemGroup>
+  <!-- webview2 package targets copy managed +
+       native loader into publish despite
+       Private=false; strip them: the shell
+       bundle is the one copy (see header) -->
+  <Target Name="StripWebView2FromPublish"
+          AfterTargets="Publish"
+          BeforeTargets="GenerateModuleManifest">
+    <ItemGroup>
+      <_WebView2PublishFiles
+          Include="$(PublishDir)Microsoft.Web.WebView2.*.dll;
+                   $(PublishDir)Microsoft.Web.WebView2.*.xml;
+                   $(PublishDir)runtimes\**\WebView2Loader.dll" />
+    </ItemGroup>
+    <Delete Files="@(_WebView2PublishFiles)" />
+    <RemoveDir Directories="$(PublishDir)runtimes" />
+  </Target>
+  <Target Name="GenerateModuleManifest" AfterTargets="Publish">
+    <GetFileHash Files="$(PublishDir)CasuDeck.LaTrackist.dll" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaTrackistDllSha256" />
+    </GetFileHash>
+    <WriteLinesToFile
+        File="$(PublishDir)module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.trackist&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:15,&quot;assembly&quot;:&quot;CasuDeck.LaTrackist.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaTrackist.TrackistModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaTrackistDllSha256)').ToLowerInvariant())&quot;}"
+        Overwrite="true" />
+  </Target>
+</Project>
