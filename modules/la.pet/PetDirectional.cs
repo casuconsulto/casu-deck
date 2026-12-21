@@ -150,21 +150,48 @@ namespace CasuDeck.LaPet
         }
 
         // eye anchors per direction, blended by the
-        // same nearest pair; north-ish (NE/NW/N) eyes
-        // converge + fade (visibility weight), south
-        // wide + full, diagonals three-quarter.
+        // same nearest pair; anchors sit ON the
+        // authored head of each field (oz dec 20
+        // 21:19 cst eye holes disappeared: diagonal
+        // anchors were up-left of the diagonal head
+        // and sitting anchors walked off the sitting
+        // head entirely, so the holes carved void
+        // beside the cat). only true north hides
+        // them (back of head); NE/NW keep most of
+        // the hole (visibility scales clearance
+        // radius, below -- never a hash gate that
+        // speckles glyphs back into the hole).
         // order E SE S SW W NW N NE: cx cy sep visible
         private static readonly double[,] EyeTable =
         {
-            { 0.44, -0.17, 0.020, 1.0 },   // E
-            { 0.30, -0.18, 0.055, 1.0 },   // SE
+            { 0.44, -0.17, 0.025, 1.0 },   // E
+            { 0.36, -0.07, 0.050, 1.0 },   // SE
             { 0.00, -0.20, 0.085, 1.0 },   // S
-            { -0.30, -0.18, 0.055, 1.0 },  // SW
-            { -0.44, -0.17, 0.020, 1.0 },  // W
-            { -0.26, -0.26, 0.028, 0.35 }, // NW
-            { 0.00, -0.30, 0.000, 0.0 },   // N
-            { 0.26, -0.26, 0.028, 0.35 },  // NE
+            { -0.36, -0.07, 0.050, 1.0 },  // SW
+            { -0.44, -0.17, 0.025, 1.0 },  // W
+            { -0.35, -0.28, 0.035, 0.75 }, // NW
+            { 0.00, -0.32, 0.030, 0.0 },   // N
+            { 0.35, -0.28, 0.035, 0.75 },  // NE
         };
+
+        // how much of pose.HeadX the quad head (and
+        // so the eye anchors) actually carries per
+        // direction: profile/diagonal/south heads
+        // take it whole on their side, north head
+        // takes half. canvas adds HeadX * this so
+        // act head shifts never leave eyes behind.
+        private static readonly double[] EyeHeadX =
+            { 1, 1, 1, -1, -1, -1, 0.5, 1 };
+
+        public static double EyeHeadXFactor(
+            double heading)
+        {
+            var w = Weights8(heading);
+            var f = 0.0;
+            for (var dir = 0; dir < 8; dir++)
+                f += w[dir] * EyeHeadX[dir];
+            return f;
+        }
 
         public static (double Cx, double Cy,
             double Sep, double Visible) Eyes(
@@ -187,21 +214,31 @@ namespace CasuDeck.LaPet
         // (1 = east-facing sitting field as authored,
         // 0 = mirrored west, 0.5 = south/north symmetric
         // blend) + sitting eye anchors, nearest-pair
-        // blended like the gait. north sitting = back
-        // of head, eyes faded out; NE/NW partial.
+        // blended like the gait. the sitting head is
+        // centred (hx 0, hy -0.235) at EVERY heading --
+        // the mirror blend only flips tail/paw
+        // asymmetry, it never moves the head -- so
+        // sitting anchors stay on that head: cx is a
+        // small heading lean only, sep narrows a
+        // little east/west, cy never leaves the head.
+        // (the 21:03 table put cx at +-0.28 east/west,
+        // outside the head ellipse rx 0.185: sitting
+        // cat, no eye holes, oz screenshot 21:19.)
+        // only true north hides them; NE/NW keep
+        // most of the hole.
         // order E SE S SW W NW N NE:
         // mirror cx cy sep visible (cy is pre-canvas
         // offset, same convention as Eyes)
         private static readonly double[,] SitTable =
         {
-            { 1.00, 0.28, -0.25, 0.030, 1.0 },
-            { 0.85, 0.20, -0.25, 0.060, 1.0 },
+            { 1.00, 0.045, -0.25, 0.055, 1.0 },
+            { 0.85, 0.030, -0.25, 0.070, 1.0 },
             { 0.50, 0.00, -0.25, 0.085, 1.0 },
-            { 0.15, -0.20, -0.25, 0.060, 1.0 },
-            { 0.00, -0.28, -0.25, 0.030, 1.0 },
-            { 0.15, -0.17, -0.29, 0.035, 0.35 },
-            { 0.50, 0.00, -0.32, 0.000, 0.0 },
-            { 0.85, 0.17, -0.29, 0.035, 0.35 },
+            { 0.15, -0.030, -0.25, 0.070, 1.0 },
+            { 0.00, -0.045, -0.25, 0.055, 1.0 },
+            { 0.15, -0.030, -0.25, 0.065, 0.8 },
+            { 0.50, 0.00, -0.25, 0.050, 0.0 },
+            { 0.85, 0.030, -0.25, 0.065, 0.8 },
         };
 
         public static (double Mirror, double Cx,
@@ -221,6 +258,79 @@ namespace CasuDeck.LaPet
                 vis += w[dir] * SitTable[dir, 4];
             }
             return (m, cx, cy, sep, vis);
+        }
+
+        // eye-hole clearance (oz dec 20 21:19 cst):
+        // visibility scales the hole RADIUS, it never
+        // hash-gates cells inside it. the old
+        // hash<visibility carve at NE/NW 0.35 left
+        // ~65% of eye cells glyph-filled (and the
+        // same hash reseeds with glyph rotation /
+        // audio churn, so the holes flickered full).
+        // inside the clearance disc the canvas draws
+        // nothing, unconditionally: no density,
+        // audio-density, battery, palette or hash
+        // value can fill it. radius 0 only at true
+        // north (visible 0). the radius curve stays
+        // above the 28-cell grid's worst-case centre
+        // distance (pitch 1.6/28, half-diagonal
+        // 0.0404) until visible < ~0.24 -- inside
+        // ~18 degrees of north -- so a cleared cell
+        // is guaranteed, not luck-of-anchor-phase:
+        // a smaller disc can fall between cell
+        // centres and clear nothing at all.
+        public const double EyeClearBase = 0.052;
+        // ink ring around the hole: cells in this
+        // annulus are force-drawn at a level floor
+        // (canvas), so the void always has a dense
+        // glyph ring to read against -- contrast by
+        // construction in every palette/theme, even
+        // where the blended field thins between two
+        // heads mid-turn or mid stand-blend.
+        public const double EyeRingWidth = 0.06;
+        public const double EyeRingLevelFloor = 0.9;
+        // ring cells force-draw only where the field
+        // has at least this much mass, so eyes never
+        // float a ring in empty space off the body
+        public const double EyeRingMinDensity = 0.08;
+
+        public static double EyeClearRadius(
+            double visible)
+        {
+            var v = PetMath.Clamp01(visible);
+            return EyeClearBase * Math.Sqrt(
+                v / (v + 0.16 * (1 - v)));
+        }
+
+        private static double EyeDist(double nx,
+            double ny, (double X, double Y) eye)
+        {
+            var dx = nx - eye.X;
+            var dy = ny - eye.Y;
+            return Math.Sqrt(dx * dx + dy * dy);
+        }
+
+        public static bool InEyeHole(double nx,
+            double ny, (double X, double Y) eyeL,
+            (double X, double Y) eyeR,
+            double visible)
+        {
+            var r = EyeClearRadius(visible);
+            return r > 0 &&
+                (EyeDist(nx, ny, eyeL) < r ||
+                 EyeDist(nx, ny, eyeR) < r);
+        }
+
+        public static bool InEyeRing(double nx,
+            double ny, (double X, double Y) eyeL,
+            (double X, double Y) eyeR,
+            double visible)
+        {
+            var r = EyeClearRadius(visible);
+            if (r <= 0) return false;
+            var d = Math.Min(EyeDist(nx, ny, eyeL),
+                EyeDist(nx, ny, eyeR));
+            return d >= r && d < r + EyeRingWidth;
         }
 
         // diagonal gait field (SE/SW toward viewer,

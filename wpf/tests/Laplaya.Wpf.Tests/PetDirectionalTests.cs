@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using CasuDeck.LaPet;
+using Laplaya.Core.Hub;
 using Laplaya.Core.Pet;
 using Xunit;
 
@@ -190,15 +191,15 @@ namespace Laplaya.Wpf.Tests
                     $"h {h} legs {lowL}/{lowR}");
             }
             // eyes per direction: SE three-quarter,
-            // NE/NW faded, N hidden, S wide
+            // NE/NW mostly visible, N hidden, S wide
             var seEyes = PetDirectional.Eyes(
                 Math.PI / 4);
-            Assert.InRange(seEyes.Cx, 0.25, 0.35);
+            Assert.InRange(seEyes.Cx, 0.32, 0.40);
             Assert.InRange(seEyes.Sep, 0.04, 0.07);
             Assert.True(seEyes.Visible > 0.99);
             var neEyes = PetDirectional.Eyes(
                 -Math.PI / 4);
-            Assert.InRange(neEyes.Visible, 0.2, 0.5);
+            Assert.InRange(neEyes.Visible, 0.7, 0.85);
             Assert.True(PetDirectional
                 .Eyes(-Math.PI / 2).Visible < 0.01);
             // sitting faces heading nearest/blend
@@ -217,7 +218,7 @@ namespace Laplaya.Wpf.Tests
                 0.01);
             Assert.InRange(PetDirectional
                 .SittingFace(-Math.PI / 4).Visible,
-                0.2, 0.5);
+                0.7, 0.9);
         }
 
         [Fact]
@@ -639,6 +640,267 @@ namespace Laplaya.Wpf.Tests
                     (cy - 500) * (cy - 500));
                 Assert.True(centreDist < 150,
                     $"{kind} centre {centreDist}");
+            }
+        }
+
+        // eye holes guaranteed (oz dec 20 21:19 cst
+        // screenshot: sitting glyph cat, no eye
+        // holes). root was three leaks compounding:
+        // sitting anchors at cx +-0.28 sat outside
+        // the centred sitting head (rx 0.185) so the
+        // carve cleared void beside the cat;
+        // diagonal quad anchors sat up-left of the
+        // diagonal head; and the hash<visibility
+        // carve at NE/NW 0.35 glyph-filled ~65% of
+        // eye cells, reseeding with glyph rotation
+        // / audio churn. fixture: anchors on-head
+        // at every direction, visibility only drops
+        // near true north, and a cell-grid replay of
+        // the canvas rules (28x28, audio density max,
+        // battery-droop cloud edge, gaze offset,
+        // hash cull) proves every eye clears ink
+        // cells and keeps a force-drawn ink ring
+        // across headings x stand-blend x form-blend
+        // (cloud/sitting/quad). blink/nap/curl are
+        // the intentional closed-eye states and are
+        // excluded, as canvas excludes them.
+        [Fact]
+        public void EyeHolesGuaranteedContrast()
+        {
+            var pose = new PetForms.CatPose();
+            // anchors on the authored heads: density
+            // at both eye anchors, sitting + quad,
+            // all 8 directions (north included: the
+            // anchor is on-head, visibility hides it)
+            for (var dir = 0; dir < 8; dir++)
+            {
+                var h = PetDirectional.HeadingFor(dir);
+                var sit = PetDirectional
+                    .SittingFace(h);
+                var quad = PetDirectional.Eyes(h);
+                foreach (var (cx, cy, sep) in new[]
+                {
+                    (sit.Cx, sit.Cy, sit.Sep),
+                    (quad.Cx, quad.Cy, quad.Sep),
+                })
+                {
+                    var sitting = cx == sit.Cx &&
+                        cy == sit.Cy;
+                    foreach (var ex in new[]
+                        { cx - sep, cx + sep * 0.88 })
+                    {
+                        var d = sitting
+                            ? sit.Mirror *
+                                PetForms.CatDensity(
+                                    ex, cy, pose) +
+                              (1 - sit.Mirror) *
+                                PetForms.CatDensity(
+                                    -ex, cy, pose)
+                            : PetDirectional.QuadDensity(
+                                ex, cy, pose, 0.1, 1, h);
+                        Assert.True(d > 0.75,
+                            $"dir {dir} sitting " +
+                            $"{sitting} anchor " +
+                            $"({ex},{cy}) density {d}");
+                    }
+                }
+            }
+            // clearance radius: guaranteed cleared
+            // cell (radius above grid half-diagonal
+            // 0.0404) down to visible 0.25, zero only
+            // at visible 0 (true north)
+            Assert.True(PetDirectional
+                .EyeClearRadius(0.25) > 0.0404);
+            Assert.True(PetDirectional
+                .EyeClearRadius(0.75) >
+                PetDirectional.EyeClearBase * 0.9);
+            Assert.Equal(0, PetDirectional
+                .EyeClearRadius(0));
+            // cell-grid replay across headings,
+            // stand blend (sitting/quad), form blend
+            // (cloud/cat)
+            foreach (var stand in
+                new[] { 0.0, 0.5, 1.0 })
+            foreach (var form in
+                new[] { 0.0, 0.5, 1.0 })
+            for (var hi = 0; hi < 36; hi++)
+            {
+                var h = hi / 36.0 * Math.PI * 2;
+                var sit = PetDirectional
+                    .SittingFace(h);
+                var quad = PetDirectional.Eyes(h);
+                var vis = Math.Max(1 - form,
+                    sit.Visible * (1 - stand) +
+                    quad.Visible * stand);
+                // visibility leaks nowhere else: a
+                // real fade only happens near north
+                var northDist = Math.Abs(
+                    Math.Atan2(Math.Sin(
+                        h + Math.PI / 2),
+                        Math.Cos(h + Math.PI / 2)));
+                if (vis < 0.7)
+                    Assert.True(northDist <
+                        Math.PI / 4,
+                        $"h {h} vis {vis} far " +
+                        "from north");
+                if (vis < 0.05)
+                    Assert.True(northDist < 0.11,
+                        $"h {h} vis {vis} not " +
+                        "true north");
+                if (vis < 0.7) continue;
+                var gaze = hi % 2 == 0
+                    ? 0.021 : -0.021;
+                var cx = form * ((sit.Cx + 0.005) *
+                        (1 - stand) +
+                    quad.Cx * stand) + gaze;
+                var cy = -0.04 + form *
+                    ((sit.Cy + 0.04) * (1 - stand) +
+                     (quad.Cy + 0.04) * stand) -
+                    gaze;
+                var sep = (1 - form) * 0.085 +
+                    form * (sit.Sep * (1 - stand) +
+                        quad.Sep * stand);
+                var eyeL = (cx - sep, cy);
+                var eyeR = (cx + sep * 0.88, cy);
+                var inkInHole = new int[2];
+                var ringInk = new int[2];
+                for (var row = 0; row < 28; row++)
+                for (var col = 0; col < 28; col++)
+                {
+                    var nx = ((col + 0.5) / 28 -
+                        0.5) * PetForms.FieldSpan;
+                    var ny = ((row + 0.5) / 28 -
+                        0.5) * PetForms.FieldSpan;
+                    var dist = Math.Sqrt(
+                        nx * nx + ny * ny);
+                    // battery droop worst cloud edge
+                    var cloud = PetMath.Clamp01(
+                        (0.31 - dist) / 0.18);
+                    var sitting = sit.Mirror *
+                            PetForms.CatDensity(
+                                nx, ny, pose) +
+                        (1 - sit.Mirror) *
+                            PetForms.CatDensity(
+                                -nx, ny, pose);
+                    var quadD = PetDirectional
+                        .QuadDensity(nx, ny, pose,
+                            0.1, 1, h);
+                    var cat = sitting *
+                            (1 - stand) +
+                        quadD * stand;
+                    // audio density max on top
+                    var density = PetMath.Clamp01(
+                        cloud * (1 - form) +
+                        cat * form + 0.12);
+                    var eyes = new[] { eyeL, eyeR };
+                    for (var e = 0; e < 2; e++)
+                    {
+                        var dx = nx - eyes[e].Item1;
+                        var dy = ny - eyes[e].Item2;
+                        var d = Math.Sqrt(
+                            dx * dx + dy * dy);
+                        var r = PetDirectional
+                            .EyeClearRadius(vis);
+                        if (d < r && density >=
+                                PetDirectional
+                                    .EyeRingMinDensity)
+                            inkInHole[e]++;
+                        if (d >= r && d < r +
+                                PetDirectional
+                                    .EyeRingWidth &&
+                            density >= PetDirectional
+                                .EyeRingMinDensity)
+                            ringInk[e]++;
+                    }
+                    // no hash value draws inside the
+                    // clearance disc (canvas rule)
+                    var hash = PetMath.Hash(
+                        col, row, hi);
+                    var drawn = density > 0.02 &&
+                        hash <= density * 1.15 &&
+                        !PetDirectional.InEyeHole(
+                            nx, ny, eyeL, eyeR, vis);
+                    if (drawn)
+                        Assert.False(
+                            PetDirectional.InEyeHole(
+                                nx, ny, eyeL, eyeR,
+                                vis));
+                }
+                for (var e = 0; e < 2; e++)
+                {
+                    Assert.True(inkInHole[e] >= 1,
+                        $"h {h} stand {stand} form " +
+                        $"{form} eye {e} clears no " +
+                        "ink cell");
+                    Assert.True(ringInk[e] >= 4,
+                        $"h {h} stand {stand} form " +
+                        $"{form} eye {e} ring ink " +
+                        $"{ringInk[e]} cells");
+                }
+            }
+            // every theme x palette: ring level lands
+            // near the ramp top (never a faint glyph,
+            // never void) and ring ink stays strong
+            // at battery brightness/saturation floors
+            // (0.55 / 0.15): bright hsl, or a dark
+            // shade/ink hex at near-full alpha --
+            // either way the ring is inked and the
+            // hole is void
+            foreach (var theme in
+                ThemeCatalogue.All)
+            {
+                var feature = PetTheme.FeatureFor(
+                    theme.Id);
+                var color = PetTheme.ColorFor(
+                    feature, 14, 10, 28,
+                    PetDirectional.EyeRingLevelFloor,
+                    0, 0.15, 0.55, 0);
+                Assert.True(color.Alpha >= 0.9,
+                    $"{theme.Id} ring alpha " +
+                    $"{color.Alpha}");
+                if (color.Hex == null)
+                {
+                    Assert.True(color.Light >= 0.24,
+                        $"{theme.Id} ring light " +
+                        $"{color.Light}");
+                }
+                else
+                {
+                    var hex = color.Hex;
+                    var lum = (0.2126 * Convert
+                            .ToInt32(hex.Substring(
+                                1, 2), 16) +
+                        0.7152 * Convert.ToInt32(
+                            hex.Substring(3, 2), 16) +
+                        0.0722 * Convert.ToInt32(
+                            hex.Substring(5, 2), 16))
+                        / 255;
+                    Assert.True(lum <= 0.25,
+                        $"{theme.Id} ring shade " +
+                        $"{hex} lum {lum}");
+                }
+                foreach (var palette in
+                    PetPalettes.Choices())
+                {
+                    var settings = new PetSettings
+                    {
+                        GlyphPalette = palette,
+                        ThemeId = theme.Id,
+                        GlyphPaletteCustom = "ab",
+                    };
+                    var ramp = PetTheme.Ramp(
+                        settings, theme.Id);
+                    var idx = (int)Math.Round(
+                        PetDirectional
+                            .EyeRingLevelFloor *
+                        (ramp.Length - 1));
+                    Assert.True(idx >= 1 &&
+                        ramp[idx] != ' ' &&
+                        (double)idx /
+                            (ramp.Length - 1) >= 0.85,
+                        $"{theme.Id}/{palette} ring " +
+                        $"idx {idx}/{ramp.Length}");
+                }
             }
         }
 

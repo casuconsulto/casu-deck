@@ -50,6 +50,12 @@ namespace CasuDeck.LaPet
         private double _audioChurn = 1;
         private double _audioDensity;
         private double _audioBright;
+        // current eye anchors + visibility, set by
+        // DrawCloud before its cell loop so DrawCell
+        // can keep battery glitch-tear shifts from
+        // painting a neighbouring glyph into a hole
+        private (double X, double Y) _eyeL, _eyeR;
+        private double _eyeVisible;
         public IReadOnlyList<PetFrameGlyph> FrameGlyphs =>
             _frameGlyphs;
         // main cloud pass captures frame glyphs for
@@ -579,11 +585,14 @@ namespace CasuDeck.LaPet
             // -0.235): cloud -0.04 -> cat -0.25
             var stand = Pet.StandBlend;
             // directional eyes (oz dec 20 13:48;
-            // 8-direction oz dec 20 21:03): anchors
-            // per direction, nearest-pair blended like
-            // the field, sitting and standing alike;
-            // north-ish = back of head, eye holes fade
-            // (hash-gated below) instead of floating
+            // 8-direction oz dec 20 21:03; eye-hole
+            // fix 21:19): anchors per direction on
+            // the authored heads, nearest-pair blended
+            // like the field, sitting and standing
+            // alike; only true north hides them, and
+            // visibility scales clearance radius
+            // (PetDirectional.InEyeHole) instead of
+            // hash-gating cells back into the hole
             var dirEyes = PetDirectional.Eyes(
                 Pet.Heading);
             var sitFace = PetDirectional.SittingFace(
@@ -602,16 +611,23 @@ namespace CasuDeck.LaPet
                 (sitFace.Cx + catPose.HeadX *
                     (sitMirror * 2 - 1) + 0.005) *
                     (1 - stand) +
-                dirEyes.Cx * stand);
+                (dirEyes.Cx + catPose.HeadX *
+                    PetDirectional.EyeHeadXFactor(
+                        Pet.Heading)) * stand);
             var eyeCy = formBlend * (
                 (sitFace.Cy + 0.04 +
                     catPose.HeadY) * (1 - stand) +
                 (dirEyes.Cy + 0.04 +
                     catPose.HeadY) * stand);
-            var eyeSep = sitFace.Sep * (1 - stand) +
-                dirEyes.Sep * stand;
+            // cloud sep is the wide pair; heading
+            // must not narrow/merge cloud eyes (north
+            // sep leaked into cloud form pre-fix)
+            var eyeSep = (1 - formBlend) * 0.085 +
+                formBlend * (sitFace.Sep *
+                    (1 - stand) +
+                    dirEyes.Sep * stand);
             // cloud form keeps its eye holes; only
-            // the cat form fades them north-ish
+            // the cat form hides them at true north
             var eyeVisible = Math.Max(1 - formBlend,
                 sitFace.Visible * (1 - stand) +
                 dirEyes.Visible * stand);
@@ -621,6 +637,8 @@ namespace CasuDeck.LaPet
             var eyeR = (eyeSep * 0.88 +
                 gazeX * 0.03 + eyeCx,
                 -0.04 + gazeY * 0.03 + eyeCy);
+            _eyeL = eyeL; _eyeR = eyeR;
+            _eyeVisible = blink ? 0 : eyeVisible;
             // last shape/glyph act in the stack wins
             // the morph; transforms still compose
             var shapeInst = acts.LastOrDefault(a =>
@@ -770,20 +788,34 @@ namespace CasuDeck.LaPet
                         settings.GlyphRotation > 0
                             ? (int)(time / 7 *
                                 _audioChurn) : 0);
-                    if (!vizSolid &&
+                    // eye holes (oz dec 20 21:19):
+                    // clearance disc is unconditional
+                    // -- no hash/density/audio/battery
+                    // value fills it; visibility only
+                    // scales its radius toward true
+                    // north. ring cells around it are
+                    // force-drawn at a level floor so
+                    // the void always reads against
+                    // dense ink, any palette/theme.
+                    var eyeRing = !blink &&
+                        density >= PetDirectional
+                            .EyeRingMinDensity &&
+                        PetDirectional.InEyeRing(nx, ny,
+                            eyeL, eyeR, eyeVisible);
+                    if (!vizSolid && !eyeRing &&
                         hash > density * 1.15) continue;
-                    // eye holes; north-ish headings
-                    // fade them out cell by cell
-                    // (hash < visibility) instead of
-                    // popping at a threshold
-                    if (!blink && hash < eyeVisible &&
-                        (Near(nx, ny, eyeL) ||
-                         Near(nx, ny, eyeR)))
+                    if (!blink &&
+                        PetDirectional.InEyeHole(nx, ny,
+                            eyeL, eyeR, eyeVisible))
                         continue;
                     var level = density *
                         (0.75 + hash * 0.45) +
                         amp * hash * 0.4;
-                    if (glyphAct != null &&
+                    if (eyeRing)
+                        level = Math.Max(level,
+                            PetDirectional
+                                .EyeRingLevelFloor);
+                    if (!eyeRing && glyphAct != null &&
                         density > 0.45 && env > 0.3)
                     {
                         DrawCell(dc, glyphAct, col, row,
@@ -792,7 +824,7 @@ namespace CasuDeck.LaPet
                             false);
                         continue;
                     }
-                    if (vizSolid &&
+                    if (!eyeRing && vizSolid &&
                         vizMode == "spectrogram")
                     {
                         // canonical intensity ramp:
@@ -811,14 +843,18 @@ namespace CasuDeck.LaPet
                                     vizField) / 6.0);
                         continue;
                     }
-                    var baseLevel = vizSolid
+                    var baseLevel = vizSolid && !eyeRing
                         ? (int)Math.Round(
                             PetMath.Clamp01(vizField) *
                             (ramp.Length - 1))
                         : (int)Math.Round(
                             PetMath.Clamp01(level) *
                             (ramp.Length - 1));
-                    var idx = vizSolid
+                    // ring cells skip glyph rotation:
+                    // rotation can drop a cell a whole
+                    // density band, which is exactly
+                    // the contrast the ring guarantees
+                    var idx = vizSolid || eyeRing
                         ? baseLevel
                         : PetPalettes.RotatedLevel(
                             ramp, baseLevel, col, row,
@@ -830,20 +866,18 @@ namespace CasuDeck.LaPet
                     DrawCell(dc, ch, col, row, cell,
                         fontPx, nx, ny, size, time, batt,
                         alpha, blocks, -1,
-                        ramp.Length > 1
+                        // ring ink at full theme
+                        // density: light/shade/alpha
+                        // floor rides cellDensity
+                        eyeRing
+                            ? PetDirectional
+                                .EyeRingLevelFloor
+                            : ramp.Length > 1
                             ? (double)idx /
                                 (ramp.Length - 1)
                             : 0.5);
                 }
             }
-        }
-
-        private static bool Near(double nx, double ny,
-            (double X, double Y) eye)
-        {
-            var dx = nx - eye.X;
-            var dy = ny - eye.Y;
-            return dx * dx + dy * dy < 0.0016;
         }
 
         private void DrawCell(DrawingContext dc,
@@ -858,8 +892,21 @@ namespace CasuDeck.LaPet
                 size * PetForms.FieldSpan / 2;
             var y = (row + 0.5) * cell -
                 size * PetForms.FieldSpan / 2;
-            // glitch tear: rows jump sideways
-            if (batt.Glitch > 0.3 &&
+            // glitch tear: rows jump sideways, but
+            // never within tear reach of an eye hole
+            // (max shift 0.06 field units): a torn
+            // glyph landing in the clearance disc
+            // fills the hole the carve just made
+            var tearReach = PetDirectional
+                .EyeClearRadius(_eyeVisible) + 0.07;
+            var nearEye = _eyeVisible > 0 &&
+                (Math.Pow(nx - _eyeL.X, 2) +
+                    Math.Pow(ny - _eyeL.Y, 2) <
+                    tearReach * tearReach ||
+                 Math.Pow(nx - _eyeR.X, 2) +
+                    Math.Pow(ny - _eyeR.Y, 2) <
+                    tearReach * tearReach);
+            if (!nearEye && batt.Glitch > 0.3 &&
                 PetMath.Hash(row, (int)(time / 5), 7) <
                     batt.Glitch * 0.2)
                 x += (PetMath.Hash(row, 3, 9) - 0.5) *
