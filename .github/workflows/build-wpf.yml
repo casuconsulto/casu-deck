@@ -1,4 +1,4 @@
-# contracts v15 (la.trackist + la.midi) + structure tokens: full snapshot build (carry base predates contracts change)
+# contracts v15 (la.trackist + la.midi) snapshot retry: runs 422-423 failed waveform tests, 424 module-channel only, carry base 420 predates contracts change
 name: build-wpf
 
 on:
