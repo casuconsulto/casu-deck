@@ -955,4 +955,6 @@ namespace CasuDeck.LaPet
 }
 
 // channel publish carries 8-direction gaits +
-// paw-contact step trail
+// paw-contact step trail; eye size calibration
+// (ellipse + snap, ring de-powered) rides the
+// module channel, snapshot-free
