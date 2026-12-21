@@ -70,6 +70,10 @@
     <LaOptionsVersion>0.1.0</LaOptionsVersion>
     <LaOptionsBuild>0</LaOptionsBuild>
     <LaOptionsHistoryUrl></LaOptionsHistoryUrl>
+    <LaLibrarySemver>0.1.0</LaLibrarySemver>
+    <LaLibraryVersion>0.1.0</LaLibraryVersion>
+    <LaLibraryBuild>0</LaLibraryBuild>
+    <LaLibraryHistoryUrl></LaLibraryHistoryUrl>
     <!-- per-monitor dpi: anchored bar must land on the real
          work-area edge at any scaling -->
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -144,6 +148,13 @@
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
                       Properties="Version=$(LaOptionsSemver);InformationalVersion=$(LaOptionsVersion);ModuleVersion=$(LaOptionsVersion);ModuleBuild=$(LaOptionsBuild);ModuleHistoryUrl=$(LaOptionsHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
+    <!-- la.library windowed module, same bundle
+         shape (oz dec 20 17:55 cst continue
+         extractions); no compiled duplicate -->
+    <ProjectReference Include="..\modules\la.library\CasuDeck.LaLibrary.csproj"
+                      ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion"
+                      Properties="Version=$(LaLibrarySemver);InformationalVersion=$(LaLibraryVersion);ModuleVersion=$(LaLibraryVersion);ModuleBuild=$(LaLibraryBuild);ModuleHistoryUrl=$(LaLibraryHistoryUrl);IntermediateOutputPath=obj\shell-bundle\;OutputPath=bin\shell-bundle\" />
     <PackageReference Include="Microsoft.Web.WebView2"
                       Version="1.0.2903.40" />
   </ItemGroup>
@@ -430,6 +441,37 @@
     <WriteLinesToFile
         File="$(PublishDir)modules\la.options\module.json"
         Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.options&quot;,&quot;version&quot;:&quot;$(LaOptionsVersion)&quot;,&quot;build&quot;:$(LaOptionsBuild),&quot;history_url&quot;:&quot;$(LaOptionsHistoryUrl)&quot;,&quot;contract_version&quot;:8,&quot;assembly&quot;:&quot;CasuDeck.LaOptions.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaOptions.OptionsModule&quot;,&quot;sha256&quot;:&quot;$(LaOptionsSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <!-- bundled la.library artifact, mirror of la.pet -->
+  <PropertyGroup>
+    <LaLibraryDll>$(MSBuildProjectDirectory)\..\modules\la.library\bin\shell-bundle\CasuDeck.LaLibrary.dll</LaLibraryDll>
+  </PropertyGroup>
+  <Target Name="BundleLaLibraryModule" AfterTargets="Build"
+          Condition="Exists('$(LaLibraryDll)')">
+    <GetFileHash Files="$(LaLibraryDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaLibrarySha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(OutDir)modules\la.library" />
+    <Copy SourceFiles="$(LaLibraryDll)"
+          DestinationFolder="$(OutDir)modules\la.library" />
+    <WriteLinesToFile
+        File="$(OutDir)modules\la.library\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.library&quot;,&quot;version&quot;:&quot;$(LaLibraryVersion)&quot;,&quot;build&quot;:$(LaLibraryBuild),&quot;history_url&quot;:&quot;$(LaLibraryHistoryUrl)&quot;,&quot;contract_version&quot;:9,&quot;assembly&quot;:&quot;CasuDeck.LaLibrary.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaLibrary.LibraryModule&quot;,&quot;sha256&quot;:&quot;$(LaLibrarySha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <Target Name="BundleLaLibraryModulePublish"
+          AfterTargets="Publish"
+          Condition="Exists('$(LaLibraryDll)') And '$(PublishDir)' != ''">
+    <GetFileHash Files="$(LaLibraryDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaLibrarySha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(PublishDir)modules\la.library" />
+    <Copy SourceFiles="$(LaLibraryDll)"
+          DestinationFolder="$(PublishDir)modules\la.library" />
+    <WriteLinesToFile
+        File="$(PublishDir)modules\la.library\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.library&quot;,&quot;version&quot;:&quot;$(LaLibraryVersion)&quot;,&quot;build&quot;:$(LaLibraryBuild),&quot;history_url&quot;:&quot;$(LaLibraryHistoryUrl)&quot;,&quot;contract_version&quot;:9,&quot;assembly&quot;:&quot;CasuDeck.LaLibrary.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaLibrary.LibraryModule&quot;,&quot;sha256&quot;:&quot;$(LaLibrarySha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

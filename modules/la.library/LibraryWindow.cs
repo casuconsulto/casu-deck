@@ -1,44 +1,89 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using CasuDeck.Contracts;
 using Laplaya.Core;
 using Laplaya.Core.Player;
-using LaplayaWpf.Services;
 using Microsoft.Win32;
 
-namespace LaplayaWpf.Windows
+namespace CasuDeck.LaLibrary
 {
-    // library browser (ctrl+alt+win+l): artists tab (artist
-    // -> tracks) + playlists tab (oz dec 14: playlists inside
-    // the library viewer; the queue itself is the bar
-    // slideout). repeating the keybind toggles closed; the
-    // playlists entry switches tab instead of closing.
+    // library browser (ctrl+alt+win+l; la.library
+    // module dec 20 17:55 cst continue
+    // extractions, sequence after la.options):
+    // artists tab (term-based filter over the
+    // whole catalog -- artist/title/album/slug/
+    // diacritic-folded, core LibraryBrowser) +
+    // playlists tab (oz dec 14: playlists inside
+    // the library viewer; the queue itself is
+    // the bar slideout). repeating the keybind
+    // toggles closed; the playlists entry
+    // switches tab instead of closing.
+    //
+    // shell lends contracts v9: catalog seam
+    // (stale-while-revalidate memory/disk cache,
+    // stale 10m, shared with search/pond/bar;
+    // daemon resync 15m daemon-side), playlists
+    // fetch, typed queue/player verbs (atomic
+    // multi-select blocks in display order,
+    // delete = queue-only, daemon resolves ids
+    // and names unknown tracks), cast action
+    // seam (right-click track/selection/
+    // playlist; la.cast reroutes it later),
+    // queue-slideout request, window drag +
+    // registration ceremony/fullscreen + pin,
+    // commands/settings/ini/log, toast sink.
+    // module owns this surface: filter/counts,
+    // multi-select sort/filter actions, tab,
+    // build/save/m3u presentation.
     public partial class LibraryWindow : Window
     {
-        private readonly AppServices _services;
-        private readonly IAppHost _host;
+        private readonly IModuleHostContext _host;
+        private readonly Action _stateChanged;
         private List<Track> _library = new List<Track>();
         private List<PlaylistInfo> _playlists =
             new List<PlaylistInfo>();
+        private List<PlaylistInfo> _userPlaylists =
+            new List<PlaylistInfo>();
+        private bool _playlistsFetched;
         private CancellationTokenSource? _filterCts;
         private bool _sortDesc;
+        private bool _closed;
+        private bool _drained;
+        private bool _everShown;
+        private string _cacheVersion = "";
+        private string _restoredCacheVersion = "";
+
+        // swap/restart restore pending until the
+        // catalog + filter repaint lands
+        private string? _pendingArtist;
+        private HashSet<string>? _pendingTrackIds;
+        private string? _pendingPlaylistId;
+        private double? _pendingArtistScroll;
+        private double? _pendingTrackScroll;
+        private double? _pendingPlaylistScroll;
+        private int _pendingCaret = -1;
         private string SortSpec =>
             (SortCombo.SelectedItem as string ?? "none") +
             (_sortDesc ? ":desc" : ":asc");
         public bool PlaylistsTabActive { get; private set; }
+        internal bool IsOpen => IsVisible && !_closed;
+        internal string CacheVersion => _cacheVersion;
 
-        public LibraryWindow(AppServices services, IAppHost host)
+        public LibraryWindow(IModuleHostContext host,
+            Action stateChanged)
         {
-            InitializeComponent();
-            WindowDrag.Attach(this);
-            _services = services;
             _host = host;
+            _stateChanged = stateChanged;
+            LoadLooseXaml();
+            _host.AttachWindowDrag(this);
             Header.MouseLeftButtonDown += (_, e) =>
             {
                 if (e.ButtonState == MouseButtonState.Pressed) DragMove();
@@ -47,7 +92,12 @@ namespace LaplayaWpf.Windows
             {
                 ScheduleFilter();
                 ApplyPlaylistFilter();
+                _stateChanged();
             };
+            SaveNameBox.TextChanged += (_, _) =>
+                _stateChanged();
+            BuildQueryBox.TextChanged += (_, _) =>
+                _stateChanged();
             PreviewKeyDown += async (_, e) =>
             {
                 if (e.Key == Key.Escape) { Close(); e.Handled = true; }
@@ -70,24 +120,63 @@ namespace LaplayaWpf.Windows
             };
             SortCombo.ItemsSource = TrackSort.Keys;
             var def = TrackSort.Normalize(
-                _services.Config.SortDefault);
+                _host.GetLibraryConfig().SortDefault);
             SortCombo.SelectedItem = def.Split(':')[0];
             _sortDesc = def.EndsWith(":desc");
             SortDirBtn.Content = _sortDesc ? "desc ↓" : "asc ↑";
+            foreach (var list in new[]
+                     { ArtistList, TrackList,
+                       PlaylistList })
+                list.AddHandler(
+                    ScrollViewer.ScrollChangedEvent,
+                    new ScrollChangedEventHandler(
+                        (_, _) => _stateChanged()));
             Loaded += async (_, _) =>
             {
+                _everShown = true;
                 FilterBox.Focus();
+                if (_pendingCaret >= 0)
+                {
+                    FilterBox.SelectionStart = Math.Min(
+                        _pendingCaret,
+                        FilterBox.Text.Length);
+                    _pendingCaret = -1;
+                }
                 await Guard(() => LoadAsync());
+            };
+            Closed += (_, _) =>
+            {
+                _closed = true;
+                _filterCts?.Cancel();
             };
         }
 
         private async void RefreshBtn_Click(object sender,
-            System.Windows.RoutedEventArgs e) =>
-            await Guard(async () =>
+            RoutedEventArgs e) =>
+            await Guard(RecheckAsync);
+
+        // button recheck: daemon resync + shell
+        // cache force-refresh to completion behind
+        // the v9 seam; the current list stays
+        // visible while rechecking, never blanks.
+        internal async Task<LibraryCatalogSnapshot?>
+            RecheckAsync()
+        {
+            StatusText.Text = "rechecking library…";
+            var result = await _host.RecheckLibraryAsync();
+            if (_drained) return null;
+            ApplyCatalog(result);
+            if (result.DaemonError != "")
             {
-                await _services.SendAsync("library-refresh");
-                await LoadAsync(force: true);
-            });
+                StatusText.Text =
+                    "daemon resync failed: " +
+                    result.DaemonError + " · " +
+                    StatusText.Text;
+                _host.ShowError(result.DaemonError);
+            }
+            _stateChanged();
+            return result;
+        }
 
         private int _loadGen;
 
@@ -100,25 +189,58 @@ namespace LaplayaWpf.Windows
             int gen = ++_loadGen;
             if (_library.Count == 0)
                 StatusText.Text = "loading library from " +
-                    _services.Library.SourceUrl + "…";
+                    _host.GetLibraryConfig()
+                        .CatalogSourceUrl + "…";
             else if (force)
                 StatusText.Text = "rechecking library…";
-            var result = await _services.Library.LoadAsync(
-                force, fresh => Dispatcher.BeginInvoke(
-                    new Action(() =>
-                    {
-                        if (gen == _loadGen)
-                            ApplyLibrary(fresh);
-                    })));
-            if (gen != _loadGen) return;
-            ApplyLibrary(result);
+            var result = await _host
+                .LoadLibraryCatalogAsync(force,
+                    fresh => Dispatcher.BeginInvoke(
+                        new Action(() =>
+                        {
+                            if (gen == _loadGen &&
+                                !_drained)
+                                ApplyCatalog(fresh);
+                        })));
+            if (gen != _loadGen || _drained) return;
+            ApplyCatalog(result);
         }
 
-        private void ApplyLibrary(LibrarySnapshot result)
+        private void ApplyCatalog(
+            LibraryCatalogSnapshot result)
         {
-            _library = result.Tracks;
+            if (result.Snapshot is not LibrarySnapshot
+                    snapshot)
+            {
+                if (result.DaemonError != "")
+                    StatusText.Text =
+                        result.DaemonError;
+                return;
+            }
+            _library = snapshot.Tracks;
+            _cacheVersion = result.CacheVersion;
             StatusText.Text =
-                result.StatusLine(DateTime.UtcNow);
+                snapshot.StatusLine(DateTime.UtcNow);
+            if (_restoredCacheVersion != "" &&
+                _restoredCacheVersion != _cacheVersion)
+                _host.Log("la.library catalog " +
+                    "changed across handoff (" +
+                    _restoredCacheVersion + " -> " +
+                    _cacheVersion +
+                    "); selection re-applied by id");
+            _restoredCacheVersion = "";
+            // system playlist counts derive from
+            // the catalog: a fresher catalog
+            // re-merges so counts never go stale
+            // behind a recheck
+            if (_playlistsFetched)
+            {
+                _playlists = Playlists.Merge(
+                    Playlists.SystemFromLibrary(
+                        _library),
+                    _userPlaylists);
+                ApplyPlaylistFilter();
+            }
             ScheduleFilter(immediate: true);
         }
 
@@ -137,26 +259,42 @@ namespace LaplayaWpf.Windows
                     var artists = LibraryBrowser.Artists(library, query);
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        if (cts.IsCancellationRequested) return;
+                        if (cts.IsCancellationRequested ||
+                            _drained)
+                            return;
                         // preserve the selected artist across
                         // repaints (background refresh landing
                         // must not yank the list to the top);
                         // track multi-selection already
                         // survives by id in the selection
                         // handler.
-                        var keepArtist = SelectedArtist?.Artist;
+                        var keepArtist =
+                            _pendingArtist ??
+                            SelectedArtist?.Artist;
+                        _pendingArtist = null;
                         ArtistList.ItemsSource = artists;
-                        CountText.Text = artists.Count + " artists";
+                        if (!PlaylistsTabActive)
+                            CountText.Text =
+                                artists.Count +
+                                " artists";
                         int idx = keepArtist == null ? -1
                             : artists.FindIndex(a =>
                                 a.Artist == keepArtist);
                         if (artists.Count > 0)
                             ArtistList.SelectedIndex =
                                 idx >= 0 ? idx : 0;
+                        RestoreScroll(ArtistList,
+                            ref _pendingArtistScroll);
+                        RestoreScroll(TrackList,
+                            ref _pendingTrackScroll);
                     });
                 }
                 catch (OperationCanceledException) { }
-                catch (Exception ex) { _services.Log.Error("library filter", ex); }
+                catch (Exception ex)
+                {
+                    _host.LogError(
+                        "library filter", ex);
+                }
             });
         }
 
@@ -170,8 +308,10 @@ namespace LaplayaWpf.Windows
             // multi-selection survives sort/filter rebuilds
             // by track id (queue parity); switching artist
             // finds none of them and lands on the first row.
-            var keep = new HashSet<string>(
-                SelectedTracks.Select(t => t.Id));
+            var keep = _pendingTrackIds ??
+                new HashSet<string>(
+                    SelectedTracks.Select(t => t.Id));
+            _pendingTrackIds = null;
             var tracks = artist == null ? null
                 : TrackSort.Apply(artist.Tracks, SortSpec);
             TrackList.ItemsSource = tracks;
@@ -184,6 +324,7 @@ namespace LaplayaWpf.Windows
                 tracks != null && tracks.Count > 0)
                 TrackList.SelectedIndex = 0;
             UpdateSelectionLabels();
+            _stateChanged();
         }
 
         // selection in display order (oz dec 18 2026
@@ -195,8 +336,11 @@ namespace LaplayaWpf.Windows
                 TrackList.SelectedItems.Cast<Track>());
 
         private void TrackList_SelectionChanged(object sender,
-            SelectionChangedEventArgs e) =>
+            SelectionChangedEventArgs e)
+        {
             UpdateSelectionLabels();
+            _stateChanged();
+        }
 
         private void UpdateSelectionLabels()
         {
@@ -219,22 +363,26 @@ namespace LaplayaWpf.Windows
         }
 
         private void SortCombo_SelectionChanged(object sender,
-            SelectionChangedEventArgs e) =>
+            SelectionChangedEventArgs e)
+        {
             ArtistList_SelectionChanged(sender, e);
+            _stateChanged();
+        }
         private void SortDirBtn_Click(object sender,
             RoutedEventArgs e)
         {
             _sortDesc = !_sortDesc;
             SortDirBtn.Content = _sortDesc ? "desc ↓" : "asc ↑";
             ArtistList_SelectionChanged(sender, null!);
+            _stateChanged();
         }
         private async Task PlaySelectedAsync()
         {
             var tracks = SelectedTracks;
             if (tracks.Count == 0) return;
-            var error = await _services.SendAsync("play-track",
-                Protocol.PlayTracksArgs(
-                    tracks.Select(t => t.Id)));
+            var error = await _host
+                .PlayLibraryTracksAsync(
+                    tracks.Select(t => t.Id).ToArray());
             StatusText.Text = error != "" ? error
                 : tracks.Count == 1
                     ? "playing " + tracks[0].Display
@@ -247,9 +395,10 @@ namespace LaplayaWpf.Windows
         {
             var tracks = SelectedTracks;
             if (tracks.Count == 0) return;
-            var error = await _services.SendAsync("queue",
-                Protocol.QueueTracksArgs(
-                    tracks.Select(t => t.Id), next));
+            var error = await _host
+                .QueueLibraryTracksAsync(
+                    tracks.Select(t => t.Id).ToArray(),
+                    next);
             StatusText.Text = error != ""
                 ? error
                 : tracks.Count == 1
@@ -267,10 +416,9 @@ namespace LaplayaWpf.Windows
         {
             var tracks = SelectedTracks;
             if (tracks.Count == 0) return;
-            var error = await _services.SendAsync(
-                "queue-remove-tracks",
-                Protocol.QueueRemoveTracksArgs(
-                    tracks.Select(t => t.Id)));
+            var error = await _host
+                .RemoveLibraryTracksFromQueueAsync(
+                    tracks.Select(t => t.Id).ToArray());
             StatusText.Text = error != "" ? error
                 : "removed selected from queue";
             if (error != "") _host.ShowError(error);
@@ -284,10 +432,9 @@ namespace LaplayaWpf.Windows
             var artist = SelectedArtist;
             if (artist == null) return;
             // sys:artist playlist = exact artist grouping, daemon-side
-            var error = await _services.SendAsync("playlist-load",
-                Protocol.PlaylistLoadArgs("sys:artist:" + artist.Artist,
-                    shuffle, play: true,
-                    sort: shuffle ? "" : SortSpec));
+            var error = await _host
+                .PlayLibraryArtistAsync(artist.Artist,
+                    shuffle, SortSpec);
             StatusText.Text = error != ""
                 ? error
                 : (shuffle ? "shuffling " : "playing ") + artist.Artist +
@@ -306,7 +453,7 @@ namespace LaplayaWpf.Windows
         private async void ShuffleArtistBtn_Click(object sender, RoutedEventArgs e) =>
             await Guard(() => ArtistQueueAsync(shuffle: true));
         private void QueueSlideoutBtn_Click(object sender, RoutedEventArgs e) =>
-            _host.ShowQueue();
+            _host.ShowLibraryQueue();
         // right-click on an unselected row selects just
         // it; right-click inside a multi-selection keeps
         // it so the menu acts on all of it (queue parity)
@@ -323,28 +470,17 @@ namespace LaplayaWpf.Windows
                 item.IsSelected = true;
             }
         }
-        // cast specific song (oz dec 18 13:43 cst)
+        // cast specific song(s) (oz dec 18
+        // 13:43 cst) through the v9 cast seam
         private async void CastTrackBtn_Click(
             object sender, RoutedEventArgs e) =>
             await Guard(async () =>
             {
                 var tracks = SelectedTracks;
                 if (tracks.Count == 0) return;
-                string error;
-                if (tracks.Count == 1)
-                {
-                    error = await _services.SendAsync(
-                        "cast-send",
-                        Protocol.CastSendArgs(tracks[0].Id));
-                }
-                else
-                {
-                    error = await _services.SendAsync(
-                        "cast-playlist",
-                        Protocol.CastTracksArgs(
-                            tracks.Select(t => t.Id),
-                            "selection"));
-                }
+                var error = await _host
+                    .CastLibraryTracksAsync(tracks
+                        .Select(t => t.Id).ToArray());
                 StatusText.Text = error != "" ? error
                     : tracks.Count == 1
                         ? "casting " + tracks[0].Display +
@@ -367,9 +503,12 @@ namespace LaplayaWpf.Windows
                 ? Visibility.Collapsed : Visibility.Visible;
             PlaylistsPanel.Visibility = playlists
                 ? Visibility.Visible : Visibility.Collapsed;
-            if (playlists && _playlists.Count == 0)
+            if (playlists && !_playlistsFetched)
                 _ = Guard(RefreshPlaylistsAsync);
             ApplyPlaylistFilter();
+            if (!playlists)
+                ScheduleFilter(immediate: true);
+            _stateChanged();
         }
 
         private void ArtistsTab_Click(object sender,
@@ -380,18 +519,31 @@ namespace LaplayaWpf.Windows
         private void ApplyPlaylistFilter()
         {
             if (!PlaylistsTabActive) return;
+            var keepId = _pendingPlaylistId ??
+                SelectedPlaylist?.Id;
+            _pendingPlaylistId = null;
             var q = FilterBox.Text.Trim();
             var terms = q.ToLowerInvariant().Split(
                 new[] { ' ', '\t' },
                 StringSplitOptions.RemoveEmptyEntries)
                 .Select(ArtistNames.NormalizeTerm).ToArray();
-            PlaylistList.ItemsSource = q == ""
+            var shown = q == ""
                 ? _playlists
                 : _playlists.Where(pl =>
                     ArtistNames.AllTermsMatch(
                         pl.Name + " " + pl.Id, terms))
                     .ToList();
+            PlaylistList.ItemsSource = shown;
             CountText.Text = _playlists.Count + " playlists";
+            if (keepId != null)
+            {
+                var keep = shown.FirstOrDefault(
+                    pl => pl.Id == keepId);
+                if (keep != null)
+                    PlaylistList.SelectedItem = keep;
+            }
+            RestoreScroll(PlaylistList,
+                ref _pendingPlaylistScroll);
         }
 
         private PlaylistInfo? SelectedPlaylist =>
@@ -399,30 +551,37 @@ namespace LaplayaWpf.Windows
 
         private async Task RefreshPlaylistsAsync()
         {
-            using var http = new HttpClient
-            {
-                Timeout = TimeSpan.FromSeconds(8),
-            };
-            var json = await http.GetStringAsync(
-                _services.Config.Api + "/playlists");
             if (_library.Count == 0)
             {
-                var lib = await _services.Library
-                    .LoadAsync(force: false);
-                _library = lib.Tracks;
+                var lib = await _host
+                    .LoadLibraryCatalogAsync(
+                        force: false, onUpdated: null);
+                ApplyCatalog(lib);
             }
+            var fetched = await _host
+                .FetchLibraryPlaylistsAsync();
+            if (_drained) return;
+            _userPlaylists = fetched.Playlists
+                .OfType<PlaylistInfo>().ToList();
+            _playlistsFetched = true;
             _playlists = Playlists.Merge(
                 Playlists.SystemFromLibrary(_library),
-                Playlists.ParseList(json));
+                _userPlaylists);
             ApplyPlaylistFilter();
-            StatusText.Text = _playlists.Count + " playlists (" +
-                _playlists.Count(pl => pl.System) + " system)";
+            StatusText.Text = fetched.Error != ""
+                ? "playlists fetch failed: " +
+                  fetched.Error +
+                  " (system playlists shown)"
+                : _playlists.Count + " playlists (" +
+                  _playlists.Count(pl => pl.System) +
+                  " system)";
+            _stateChanged();
         }
 
-        private async Task PlaylistSendAsync(string cmd,
-            System.Text.Json.Nodes.JsonObject args, string okText)
+        private async Task PlaylistSendAsync(
+            Task<string> send, string okText)
         {
-            var error = await _services.SendAsync(cmd, args);
+            var error = await send;
             StatusText.Text = error != "" ? error : okText;
             if (error != "") _host.ShowError(error);
         }
@@ -432,10 +591,9 @@ namespace LaplayaWpf.Windows
         {
             var pl = SelectedPlaylist;
             if (pl == null) { StatusText.Text = "pick a playlist first"; return; }
-            await PlaylistSendAsync("playlist-load",
-                Protocol.PlaylistLoadArgs(pl.Id, shuffle,
-                    play: !append, append: append, next: next,
-                    sort: shuffle ? "" : SortSpec),
+            await PlaylistSendAsync(
+                _host.LoadLibraryPlaylistAsync(pl.Id,
+                    shuffle, append, next, SortSpec),
                 (append ? "queueing playlist "
                     : shuffle ? "shuffling playlist "
                     : "loading playlist ") + pl.Name + "…");
@@ -450,9 +608,9 @@ namespace LaplayaWpf.Windows
                 BuildQueryBox.Focus();
                 return;
             }
-            await PlaylistSendAsync("queue-build",
-                Protocol.QueueBuildArgs(source, query,
-                    shuffle: true, limit: 200),
+            await PlaylistSendAsync(
+                _host.BuildLibraryQueueAsync(source,
+                    query),
                 "building shuffled " + source + " queue…");
         }
 
@@ -478,11 +636,12 @@ namespace LaplayaWpf.Windows
                     SaveNameBox.Focus();
                     return;
                 }
-                await PlaylistSendAsync("playlist-save",
-                    Protocol.PlaylistSaveArgs(name),
+                await PlaylistSendAsync(
+                    _host.SaveLibraryPlaylistAsync(name),
                     "saving playlist " + name + "…");
                 await Task.Delay(1500);
-                await RefreshPlaylistsAsync();
+                if (!_drained)
+                    await RefreshPlaylistsAsync();
             });
         private async void BuildArtistBtn_Click(object sender,
             RoutedEventArgs e) => await Guard(() => BuildAsync("artist"));
@@ -499,8 +658,9 @@ namespace LaplayaWpf.Windows
                     Title = "open playlist",
                 };
                 if (dlg.ShowDialog() != true) return;
-                await PlaylistSendAsync("m3u-load",
-                    Protocol.M3uLoadArgs(dlg.FileName),
+                await PlaylistSendAsync(
+                    _host.LoadLibraryM3uAsync(
+                        dlg.FileName),
                     "loading " + dlg.FileName + "…");
             });
         private void PlaylistList_PreviewMouseRightButtonDown(
@@ -512,33 +672,20 @@ namespace LaplayaWpf.Windows
                 as ListBoxItem;
             if (item != null) item.IsSelected = true;
         }
-        // right-click cast playlist (oz dec 18 14:29 cst);
-        // sys: ids cast directly, api playlists load
-        // first then cast queue (daemon names it)
+        // right-click cast playlist (oz dec 18
+        // 14:29 cst) through the v9 cast seam:
+        // sys: ids cast directly, api playlists
+        // load first then cast queue (daemon
+        // names it) -- that split is shell-side
+        // behind the seam now.
         private async void CastPlaylistBtn_Click(
             object sender, RoutedEventArgs e) =>
             await Guard(async () =>
             {
                 var pl = SelectedPlaylist;
                 if (pl == null) return;
-                string error;
-                if (pl.Id.StartsWith("sys:"))
-                {
-                    error = await _services.SendAsync(
-                        "cast-playlist",
-                        Protocol.CastPlaylistArgs(pl.Id));
-                }
-                else
-                {
-                    error = await _services.SendAsync(
-                        "playlist-load",
-                        Protocol.PlaylistLoadArgs(pl.Id,
-                            false, play: false));
-                    if (error == "")
-                        error = await _services.SendAsync(
-                            "cast-playlist",
-                            Protocol.CastPlaylistArgs(""));
-                }
+                var error = await _host
+                    .CastLibraryPlaylistAsync(pl.Id);
                 StatusText.Text = error != "" ? error
                     : "casting playlist " + pl.Name +
                       " to tv";
@@ -553,9 +700,177 @@ namespace LaplayaWpf.Windows
             try { await action(); }
             catch (Exception ex)
             {
-                _services.Log.Error("library window", ex);
+                if (_drained) return;
+                _host.LogError("library window", ex);
                 StatusText.Text = ex.Message;
             }
         }
+
+        // ---- swap/restart state ----
+
+        internal LibraryWindowState CaptureState() =>
+            new LibraryWindowState
+            {
+                PlaylistsTab = PlaylistsTabActive,
+                Query = FilterBox.Text,
+                QueryCaret = FilterBox.SelectionStart,
+                Artist = SelectedArtist?.Artist ?? "",
+                TrackIds = SelectedTracks
+                    .Select(t => t.Id).ToArray(),
+                PlaylistId =
+                    SelectedPlaylist?.Id ?? "",
+                Sort = SortSpec,
+                ArtistScroll =
+                    ScrollOffset(ArtistList),
+                TrackScroll = ScrollOffset(TrackList),
+                PlaylistScroll =
+                    ScrollOffset(PlaylistList),
+                SaveName = SaveNameBox.Text,
+                BuildQuery = BuildQueryBox.Text,
+                Status = StatusText.Text,
+                Count = CountText.Text,
+                CacheVersion = _cacheVersion,
+            };
+
+        internal void RestoreState(
+            LibraryWindowState state)
+        {
+            _restoredCacheVersion =
+                state.CacheVersion;
+            _cacheVersion = state.CacheVersion;
+            var sort = TrackSort.Normalize(state.Sort);
+            SortCombo.SelectedItem =
+                sort.Split(':')[0];
+            _sortDesc = sort.EndsWith(":desc");
+            SortDirBtn.Content =
+                _sortDesc ? "desc ↓" : "asc ↑";
+            _pendingArtist = state.Artist == ""
+                ? null : state.Artist;
+            _pendingTrackIds = state.TrackIds.Length > 0
+                ? new HashSet<string>(state.TrackIds)
+                : null;
+            _pendingPlaylistId =
+                state.PlaylistId == ""
+                    ? null : state.PlaylistId;
+            _pendingArtistScroll = state.ArtistScroll;
+            _pendingTrackScroll = state.TrackScroll;
+            _pendingPlaylistScroll =
+                state.PlaylistScroll;
+            _pendingCaret = state.QueryCaret;
+            SaveNameBox.Text = state.SaveName;
+            BuildQueryBox.Text = state.BuildQuery;
+            if (state.Status != "")
+                StatusText.Text = state.Status;
+            if (state.Count != "")
+                CountText.Text = state.Count;
+            // query last: its TextChanged schedules
+            // the filter repaint the pending
+            // selection/scroll apply onto; the
+            // catalog load repaints again when it
+            // lands, selection by id either way
+            FilterBox.Text = state.Query;
+            SetTab(state.PlaylistsTab);
+            if (IsLoaded)
+            {
+                FilterBox.Focus();
+                FilterBox.SelectionStart = Math.Min(
+                    Math.Max(state.QueryCaret, 0),
+                    FilterBox.Text.Length);
+                _pendingCaret = -1;
+            }
+        }
+
+        private static ScrollViewer? FindScroller(
+            DependencyObject root)
+        {
+            if (root is ScrollViewer sv) return sv;
+            for (int i = 0;
+                 i < VisualTreeHelper
+                     .GetChildrenCount(root); i++)
+            {
+                var found = FindScroller(
+                    VisualTreeHelper.GetChild(root, i));
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        private static double ScrollOffset(
+            ListBox list) =>
+            FindScroller(list)?.VerticalOffset ?? 0;
+
+        private void RestoreScroll(ListBox list,
+            ref double? pending)
+        {
+            if (pending == null) return;
+            var offset = pending.Value;
+            pending = null;
+            Dispatcher.BeginInvoke(
+                DispatcherPriority.Background,
+                new Action(() =>
+                {
+                    if (_drained) return;
+                    list.UpdateLayout();
+                    FindScroller(list)
+                        ?.ScrollToVerticalOffset(
+                            offset);
+                }));
+        }
+
+        internal void DrainWindow()
+        {
+            if (_drained) return;
+            _drained = true;
+            _filterCts?.Cancel();
+            _loadGen++;
+            if (!_everShown && !_closed)
+            {
+                // never-shown window never raises
+                // Closed; show off-screen + close so
+                // pin/registry roots drop (la.irc
+                // gen 3 zombie shape)
+                try
+                {
+                    Left = -10000;
+                    Top = -10000;
+                    Opacity = 0;
+                    Show();
+                }
+                catch { /* close still attempted */ }
+            }
+            try { Close(); }
+            catch { /* already closed */ }
+            NameScope.SetNameScope(this, null);
+            Content = null;
+        }
+    }
+
+    // swap/restart window state (module-owned
+    // schema, versioned in the json the module
+    // writes): open/tab/query+caret/selection
+    // (artist, track ids display order, playlist
+    // id)/sort/scrolls/save+build text/status/
+    // count/cache version. catalog tracks
+    // themselves never ride it -- the shell
+    // cache re-serves them (stale-while-
+    // revalidate) and selection re-applies by id.
+    internal sealed class LibraryWindowState
+    {
+        public bool PlaylistsTab { get; set; }
+        public string Query { get; set; } = "";
+        public int QueryCaret { get; set; }
+        public string Artist { get; set; } = "";
+        public string[] TrackIds { get; set; } =
+            Array.Empty<string>();
+        public string PlaylistId { get; set; } = "";
+        public string Sort { get; set; } = "none:asc";
+        public double ArtistScroll { get; set; }
+        public double TrackScroll { get; set; }
+        public double PlaylistScroll { get; set; }
+        public string SaveName { get; set; } = "";
+        public string BuildQuery { get; set; } = "";
+        public string Status { get; set; } = "";
+        public string Count { get; set; } = "";
+        public string CacheVersion { get; set; } = "";
     }
 }

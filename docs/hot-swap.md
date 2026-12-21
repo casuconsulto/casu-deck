@@ -659,9 +659,71 @@ machine.
   (0.1 epoch, legacy window/row paths in the
   build count), snapshot-free module publishes
   after the extraction snapshot.
-- **inventory, in sequence after options**: pet +
+- **la.library extracted** (oz dec 20 17:55 cst
+  "continue extractions", sequence after
+  options): `modules/la.library`, windowed,
+  contract v9 (shell lends catalog seam --
+  stale-while-revalidate memory/disk cache
+  stale 10m shared with search/pond/bar, no
+  module copy; daemon resync 15m daemon-side
+  via [config] library_refresh_mins --
+  playlists api fetch, typed queue/player
+  verbs with atomic multi-select id blocks in
+  display order and queue-only delete, daemon
+  resolves ids and names unknown tracks +
+  resyncs, cast action seam for right-click
+  track/selection/playlist that the la.cast
+  extraction reroutes later, queue-slideout
+  request, window registration ceremony/
+  fullscreen + pin, commands/settings/ini/
+  log, toast; v9 module on v8 shell refused
+  by name at the manifest gate, last-good/
+  bundled holds library until the shell
+  updates; MinSupported stays 1). module owns
+  the library window: artists tab (term-based
+  whole-catalog filter, artist-name match
+  shows whole catalog, title terms filter
+  tracks, slug/diacritic fold, counts),
+  playlists tab (system + api merge/dedupe,
+  load/shuffle/queue-next, save queue, build
+  shuffled artist/search/all, open .m3u),
+  multi-select sort/filter actions, recheck
+  presentation (palette/button daemon resync
+  + cache force-refresh, outcome toasted,
+  open window repaints from the same
+  recheck). settings row declared: [player]
+  sort_default; library_refresh_mins/
+  cache_hours stay daemon rows. markup loose
+  xaml embedded resource parsed by
+  XamlReader, never compiled baml. snapshot
+  handoff: open/tab/query+caret/selection
+  (artist, track ids display order, playlist
+  id)/sort/scrolls (artist/track/playlist)/
+  save+build text/status/count/cache version/
+  pinned/geometry; catalog tracks never ride
+  it -- shell cache re-serves, selection
+  re-applies by id, cache version names a
+  catalog change across the handoff. restart
+  restore: ini [library] restore.json, same
+  shape, honouring [hub] restore_state; shell
+  ui snapshot seeds open/tab/geometry once,
+  then stops carrying library. library owner
+  library, player.library/
+  player.library-refresh ids + sem-library
+  slug preserved (playlists tab entry is the
+  internal library-playlists action, as
+  before). bundled artifact + last-good
+  fallback, no compiled duplicate; module
+  absent = named dispatch failure, library
+  chord/bar/palette/tray/menu survive
+  module-down, search/pond catalog cache
+  unaffected. own channel/version (0.1 epoch,
+  legacy window paths in the build count),
+  snapshot-free module publishes after the
+  extraction snapshot.
+- **inventory, in sequence after library**: pet +
   keybinds + irc + approvals + palette + prompt +
-  options (done), library, cast, screenshots,
+  options + library (done), cast, screenshots,
   search, themes, toasts. each surface extracts behind the same host
   contract: own artifact, own per-artifact version +
   build counter + history (docs/module-feed.md), own
@@ -1022,6 +1084,7 @@ must not regress them.
 | z-order / focus / active window | snapshot | not captured; restore order is fixed code order, focus goes to bar/intent | `MainWindow.Restore.cs` (absence) |
 | prompt draft + selection + open + geometry | snapshot | la.prompt generation snapshot handoff + ini [prompt] restore.json restart restore (legacy ui snapshot seeds once); draft never logs | `modules/la.prompt/PromptModule.cs` |
 | options open/focus/expanded/search/scroll/geometry | snapshot | la.options generation snapshot handoff + ini [options] restore.json restart restore (legacy ui snapshot seeds once); secret fields blank, never in snapshot/log | `modules/la.options/OptionsModule.cs` |
+| library open/tab/query/selection/sort/scroll/cache-version/geometry | snapshot | la.library generation snapshot handoff + ini [library] restore.json restart restore (legacy ui snapshot seeds open/tab/geometry once); catalog tracks re-served by shell cache, selection by id | `modules/la.library/LibraryModule.cs` |
 | manifest slot: current manifest, generation, last error, per-object state (text/selection/scroll/focus by id) | snapshot | in-memory slot shell-side, lent to la.prompt over v7 seam; restart reloads from file/embedded, object state lost except prompt draft via restore.json | `wpf/Services/Hub/ManifestService.cs`, `wpf/Laplaya.Core/Hub/Manifest.cs` ManifestSlot/ManifestStateStore |
 | manifest file watcher | registration | dies; re-created at startup, edits during gap picked up by initial load | `ManifestService.cs` StartWatching |
 | command registry (code + manifest-generated) | snapshot | rebuilt from code + manifest at startup; deterministic | `wpf/Laplaya.Core/Hub/CommandRegistry.cs` |
@@ -1032,7 +1095,7 @@ must not regress them.
 | daemon child process handle + respawn backoff + expect-exit | holder | shell respawns daemon; backoff resets on shell restart (crash-loop protection weakens across shell swaps) | `wpf/Services/DaemonService.cs`, `wpf/Laplaya.Core/Hub/RespawnBackoff.cs` |
 | update staging + busy flag + veto/approval in flight | holder | staged files in temp survive; in-flight check/apply state dies, rollback = old build kept | `wpf/Services/Hub/UpdateService.cs` |
 | screenshot watchers + queue + paused flag + backfill plan | registration + snapshot | watchers die/re-created; queue/mirror/token files durable, paused flag + backfill plan in-memory (pause lost on restart) | `wpf/Services/Hub/ScreenshotService.cs` |
-| library cache (shell copy) | snapshot | in-memory; reload from daemon/api, data-cache.json on daemon side | `wpf/Services/Player/LibraryService.cs` |
+| library cache (shell copy) | snapshot | in-memory stale-while-revalidate (memory/disk, stale 10m), lent to la.library over v9 seam + shared search/pond/bar; reload from daemon/api, data-cache.json on daemon side | `wpf/Services/Player/LibraryService.cs` |
 | analysis poller (viz/eq spectrum) | socket | polling loop dies; frames are ephemeral, restart resumes | `wpf/Services/Player/AnalysisPoller.cs` |
 | shell-state file (pid/build/hotkeys) | snapshot | durable file, rewritten startup + ~60s; stale between death and next boot, diagnostics must age-check it | `ShellState.cs`, `MainWindow.xaml.cs` WriteShellState |
 | dialogue cards / approvals queue / audit / agent views (shell rendering) | holder (daemon-owned) | shell windows die; daemon re-presents pending from status, shell re-renders. card-local state (typed other-text, pause interaction) is shell-only and dies | `wpf/MainWindow.Dialogues.cs`, `wpf/Hub/DialogueWindow.xaml.cs`, `ApprovalsWindow.xaml.cs`, `ViewWindow.xaml.cs` |
@@ -1072,9 +1135,9 @@ must not regress them.
 | la.irc layout doc + collapse set | snapshot | layout doc server-owned (daemon /state/layout) + ini `layout.json` cache + `layout_collapsed.json`; durable | `wpf/Hub/IrcWindow.Layout.cs`, `wpf/Laplaya.Core/Hub/IrcLayout.cs` |
 | la.irc prefs (notify, ansi inline, describe images, staged uploads, search state, scroll stick) | snapshot | prefs in ini `[bouncer]` durable; staged/search/scroll in-memory, die | `wpf/Hub/IrcWindow.xaml.cs` fields |
 | la.irc notify coalescer + hello watermark | snapshot | resets; possible re-toast or missed coalesce across restart | `wpf/Laplaya.Core/Hub/IrcNotify.cs`, `IrcWindow.xaml.cs` |
-| la.playa queue panel/search query/library tab | snapshot | ui snapshot (queue filter, search query, library playlists tab) | `UiSnapshot.cs` |
+| la.playa queue panel/search query | snapshot | ui snapshot (queue filter, search query); library tab moved to la.library restore.json | `UiSnapshot.cs`, `modules/la.library/LibraryModule.cs` |
 | la.playa viz windows per mode + viz343 options + spectrum mode | snapshot | viz open set+geometry in snapshot (`viz:<mode>`); options/spectrum ini durable; per-mode geometry not ini-persisted (shared `visualizer` pin key, fullscreen resize would poison it) | `MainWindow.Restore.cs`, `wpf/Player/VisualizerWindow.xaml.cs` |
-| la.playa pond/eq/search/library window-local state beyond snapshot fields (scroll, selection, slider drag) | snapshot | dies; windows reopen at snapshot geometry with fresh content | `wpf/Player/*.xaml.cs` |
+| la.playa pond/eq/search window-local state beyond snapshot fields (scroll, selection, slider drag) | snapshot | dies; windows reopen at snapshot geometry with fresh content (library scroll/selection now la.library handoff above) | `wpf/Player/*.xaml.cs` |
 | prompt dispatch in flight + outbox | holder | outbox file durable, never auto-resend; in-flight dispatch dies with shell, cancelled at la.prompt generation drain (draft kept) | `wpf/Services/Hub/PromptDispatchService.cs` |
 | screenshots window selection/scroll | snapshot | dies; service queue durable (above) | `wpf/Hub/ScreenshotsWindow.cs` |
 

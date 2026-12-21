@@ -1959,6 +1959,8 @@ namespace LaplayaWpf.Services
             return new LibraryConfigSnapshot
             {
                 SortDefault = cfg.SortDefault,
+                CatalogSourceUrl =
+                    _services.Library.SourceUrl,
                 RestoreState = cfg.RestoreState,
             };
         }

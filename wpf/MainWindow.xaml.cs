@@ -27,7 +27,6 @@ namespace LaplayaWpf
         private readonly AppServices _services;
         private TrayService? _tray;
         private SearchWindow? _search;
-        private LibraryWindow? _libraryWindow;
         private PondWindow? _pondWindow;
         private string _lastDaemonMessage = "";
         private string _lastAuthState = "";
@@ -296,27 +295,6 @@ namespace LaplayaWpf
             }
         }
 
-        // recheck library (oz dec 18): daemon resync + shell
-        // force-fetch, so newly ingested tracks are playable
-        // without restarting anything.
-        private async Task RefreshLibraryAsync()
-        {
-            ShowInfo("rechecking library…");
-            await SendVerbAsync("library-refresh");
-            // outcome-reporting caller: await the shared
-            // refresh to completion (windows paint cache
-            // instantly instead, dec 19 swr)
-            var result = await _services.Library.RefreshAsync();
-            ShowInfo(result.Error != "" ? result.Error
-                : result.RefreshError != ""
-                    ? "library refresh failed, " +
-                      result.Tracks.Count +
-                      " cached tracks: " +
-                      result.RefreshError
-                    : "library: " + result.Tracks.Count +
-                      " tracks");
-        }
-
         public void HandleIntent(string intent)
         {
             switch (intent)
@@ -324,7 +302,9 @@ namespace LaplayaWpf
                 case "search": ShowSearch(); break;
                 case "queue": ShowQueue(); break;
                 case "library": ShowLibrary(); break;
-                case "library-refresh": _ = Guard(RefreshLibraryAsync); break;
+                case "library-refresh":
+                    ExecuteLibraryAction(
+                        "library-refresh"); break;
                 case "pond": ShowPond(); break;
                 case "cheatsheet": ToggleCheatSheet(); break;
                 case "palette": TogglePalette(); break;
@@ -705,8 +685,16 @@ namespace LaplayaWpf
                 case "volume-down": await AdjustVolumeAsync(-0.05); break;
                 case "search": ShowSearch(); break;
                 case "queue": ShowQueue(); break;
-                case "library": ShowLibrary(); break;
-                case "library-refresh": await RefreshLibraryAsync(); break;
+                // la.library module actions (dec 20
+                // 2026 extraction): toggle/tab/
+                // recheck presentation is module-
+                // owned; absent generation is a
+                // named dispatch failure, bar/
+                // palette rows survive module-down
+                case "library":
+                case "library-refresh":
+                    ExecuteLibraryAction(action);
+                    break;
                 case "pond": ShowPond(); break;
                 case "eq": ShowEq(); break;
                 case "viz": ShowVisualizer("panel"); break;
@@ -1603,39 +1591,18 @@ namespace LaplayaWpf
                 m => _services.Log.Write(m), "search");
         }
 
-        public void ShowLibrary() => ToggleLibrary(playlists: false);
+        // library browser: la.library module
+        // (dec 20 2026 extraction); toggle/tab
+        // semantics live in the module, absent
+        // generation names itself
+        public void ShowLibrary() =>
+            ExecuteLibraryAction("library");
 
-        // playlists live in the library viewer (tab), oz dec 14
-        public void ShowPlaylists() => ToggleLibrary(playlists: true);
-
-        private void ToggleLibrary(bool playlists)
-        {
-            if (_libraryWindow != null && _libraryWindow.IsVisible)
-            {
-                // same tab again = toggle closed; other tab =
-                // switch to it instead of closing
-                if (_libraryWindow.PlaylistsTabActive == playlists)
-                {
-                    _libraryWindow.Close();
-                    return;
-                }
-                _libraryWindow.SetTab(playlists);
-                Services.TransientFocus.BringToFront(
-                    _libraryWindow,
-                    m => _services.Log.Write(m), "library");
-                return;
-            }
-            if (_libraryWindow == null)
-            {
-                _libraryWindow = new LibraryWindow(_services, this);
-                Windows.WindowPin.Attach(_libraryWindow, _services.Ini, "library");
-                _libraryWindow.Closed += (_, _) => _libraryWindow = null;
-            }
-            _libraryWindow.SetTab(playlists);
-            Services.TransientFocus.BringToFront(
-                _libraryWindow,
-                m => _services.Log.Write(m), "libraryWindow");
-        }
+        // playlists live in the library viewer
+        // (tab), oz dec 14
+        public void ShowPlaylists() =>
+            ExecuteLibraryAction(
+                "library-playlists");
 
         // toggle: repeating the keybind/button closes it
         public void ShowPond()
@@ -2306,7 +2273,8 @@ namespace LaplayaWpf
             try { _pollCts.Cancel(); } catch { }
             try { _progressTimer?.Stop(); } catch { }
             try { _search?.Close(); } catch { }
-            try { _libraryWindow?.Close(); } catch { }
+            // library window: la.library module,
+            // closed by DrainModules below
             try { _pondWindow?.Close(); } catch { }
             try { _eqWindow?.Close(); } catch { }
             try { _cheat?.Close(); } catch { }

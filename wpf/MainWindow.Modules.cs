@@ -230,7 +230,7 @@ namespace LaplayaWpf
             {
                 _services.Log.Write(
                     "modules disabled by [hub] " +
-                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette + la.prompt + la.options absent (hotkeys/irc/approvals/palette/prompt/options unavailable)");
+                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library absent (hotkeys/irc/approvals/palette/prompt/options/library unavailable)");
                 return;
             }
             _services.Log.Write(
@@ -349,6 +349,36 @@ namespace LaplayaWpf
                 : string.Join("; ", states.Select(
                     st => st.Describe()));
             ShowError(action + ": la.options module " +
+                "not loaded (" + detail + ")");
+        }
+
+        // la.library actions (declared library /
+        // library-refresh + internal
+        // library-playlists tab entry): toast-
+        // named failure when the generation is
+        // down, bar/palette rows survive
+        // module-down via declared commands.
+        public void ExecuteLibraryAction(string action)
+        {
+            if (_moduleHost == null)
+            {
+                ShowError("modules not initialized; " +
+                    action + " unavailable");
+                return;
+            }
+            if (_moduleHost.TryExecuteModule(
+                    "la.library", action, out _,
+                    out var error))
+            {
+                if (error != "") ShowError(error);
+                return;
+            }
+            var states = _moduleHost.States();
+            var detail = states.Count == 0
+                ? "no modules loaded"
+                : string.Join("; ", states.Select(
+                    st => st.Describe()));
+            ShowError(action + ": la.library module " +
                 "not loaded (" + detail + ")");
         }
 

@@ -1,11 +1,5 @@
-<Window x:Class="LaplayaWpf.Windows.LibraryWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="la.playa library" Width="760" Height="560"
-        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ResizeMode="NoResize" MinWidth="760" MinHeight="560" Topmost="False" ShowInTaskbar="False"
-        WindowStartupLocation="CenterScreen">
-    <Border Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}"
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}"
             BorderThickness="1" CornerRadius="12" Padding="16">
         <Grid>
             <Grid.RowDefinitions>
@@ -27,12 +21,10 @@
                                VerticalAlignment="Center" />
                     <CheckBox x:Name="ArtistsTab" Content="artists"
                               Margin="16,0,0,0" IsChecked="True"
-                              Style="{StaticResource ToggleChip}"
-                              Click="ArtistsTab_Click" />
+                              Style="{StaticResource ToggleChip}" />
                     <CheckBox x:Name="PlaylistsTab" Content="playlists"
                               Margin="6,0,0,0"
-                              Style="{StaticResource ToggleChip}"
-                              Click="PlaylistsTab_Click" />
+                              Style="{StaticResource ToggleChip}" />
                 </WrapPanel>
                 <TextBlock x:Name="CountText" Grid.Column="1" Style="{StaticResource MutedText}"
                            HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -40,11 +32,10 @@
                 <Button x:Name="RefreshBtn" Grid.Column="2" Content="↻ recheck"
                         ToolTip="fetch newly ingested tracks"
                         VerticalAlignment="Center" Margin="0,0,6,0"
-                        Style="{StaticResource ChipButton}"
-                        Click="RefreshBtn_Click" />
-                <Button Grid.Column="3" Content="×" ToolTip="close (esc)" HorizontalAlignment="Right"
+                        Style="{StaticResource ChipButton}" />
+                <Button Grid.Column="3" x:Name="CloseBtn" Content="×" ToolTip="close (esc)" HorizontalAlignment="Right"
                         VerticalAlignment="Center" MinWidth="34"
-                        Style="{StaticResource ChipButton}" Click="CloseBtn_Click" />
+                        Style="{StaticResource ChipButton}" />
             </Grid>
             <Grid Grid.Row="1" Margin="0,10,0,10">
                 <Grid.ColumnDefinitions>
@@ -58,12 +49,10 @@
                 <ComboBox x:Name="SortCombo" Grid.Column="1" Width="110"
                           Margin="8,0,0,0" VerticalAlignment="Center"
                           Style="{StaticResource DarkComboBox}"
-                          ToolTip="sort tracks / playlist load by"
-                          SelectionChanged="SortCombo_SelectionChanged" />
+                          ToolTip="sort tracks / playlist load by" />
                 <Button x:Name="SortDirBtn" Grid.Column="2" Content="asc ↑"
                         Margin="6,0,0,0" VerticalAlignment="Center"
-                        Style="{StaticResource ChipButton}"
-                        Click="SortDirBtn_Click" />
+                        Style="{StaticResource ChipButton}" />
             </Grid>
             <Grid Grid.Row="2" x:Name="ArtistsPanel">
                 <Grid.ColumnDefinitions>
@@ -71,8 +60,7 @@
                     <ColumnDefinition Width="3*" />
                 </Grid.ColumnDefinitions>
                 <ListBox x:Name="ArtistList" Grid.Column="0" Margin="0,0,8,0"
-                         Style="{StaticResource DarkListBox}"
-                         SelectionChanged="ArtistList_SelectionChanged">
+                         Style="{StaticResource DarkListBox}">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal">
@@ -90,22 +78,14 @@
                 <ListBox x:Name="TrackList" Grid.Column="1"
                          Style="{StaticResource DarkListBox}"
                          SelectionMode="Extended"
-                         ToolTip="shift/ctrl click to select multiple"
-                         SelectionChanged="TrackList_SelectionChanged"
-                         PreviewMouseRightButtonDown="TrackList_PreviewMouseRightButtonDown"
-                         MouseDoubleClick="TrackList_MouseDoubleClick">
+                         ToolTip="shift/ctrl click to select multiple">
                     <ListBox.ContextMenu>
                         <ContextMenu>
-                            <MenuItem x:Name="MenuPlay" Header="play"
-                                      Click="PlayBtn_Click" />
-                            <MenuItem x:Name="MenuQueueNext" Header="queue next"
-                                      Click="QueueNextBtn_Click" />
-                            <MenuItem x:Name="MenuQueueLast" Header="queue last"
-                                      Click="QueueBtn_Click" />
-                            <MenuItem x:Name="MenuCast" Header="cast to tv 📺"
-                                      Click="CastTrackBtn_Click" />
-                            <MenuItem x:Name="MenuRemove" Header="remove from queue"
-                                      Click="RemoveBtn_Click" />
+                            <MenuItem x:Name="MenuPlay" Header="play" />
+                            <MenuItem x:Name="MenuQueueNext" Header="queue next" />
+                            <MenuItem x:Name="MenuQueueLast" Header="queue last" />
+                            <MenuItem x:Name="MenuCast" Header="cast to tv 📺" />
+                            <MenuItem x:Name="MenuRemove" Header="remove from queue" />
                         </ContextMenu>
                     </ListBox.ContextMenu>
                     <ListBox.ItemTemplate>
@@ -129,17 +109,12 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <ListBox x:Name="PlaylistList" Grid.Row="0"
-                         Style="{StaticResource DarkListBox}"
-                         PreviewMouseRightButtonDown="PlaylistList_PreviewMouseRightButtonDown"
-                         MouseDoubleClick="PlaylistList_MouseDoubleClick">
+                         Style="{StaticResource DarkListBox}">
                     <ListBox.ContextMenu>
                         <ContextMenu>
-                            <MenuItem Header="cast playlist to tv 📺"
-                                      Click="CastPlaylistBtn_Click" />
-                            <MenuItem Header="play playlist"
-                                      Click="PlayPlaylistBtn_Click" />
-                            <MenuItem Header="shuffle playlist"
-                                      Click="ShufflePlaylistBtn_Click" />
+                            <MenuItem x:Name="MenuCastPlaylist" Header="cast playlist to tv 📺" />
+                            <MenuItem x:Name="MenuPlayPlaylist" Header="play playlist" />
+                            <MenuItem x:Name="MenuShufflePlaylist" Header="shuffle playlist" />
                         </ContextMenu>
                     </ListBox.ContextMenu>
                     <ListBox.ItemTemplate>
@@ -153,19 +128,19 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
                 <WrapPanel Grid.Row="1" Margin="0,10,0,0">
-                    <Button Content="play playlist" Margin="0,0,6,6"
-                            Style="{StaticResource PrimaryButton}" Click="PlayPlaylistBtn_Click" />
-                    <Button Content="shuffle playlist" Margin="0,0,6,6"
-                            Style="{StaticResource ChipButton}" Click="ShufflePlaylistBtn_Click" />
-                    <Button Content="queue next" Margin="0,0,6,6"
-                            Style="{StaticResource ChipButton}" Click="QueuePlaylistNextBtn_Click" />
-                    <Button Content="refresh playlists" Margin="0,0,6,6"
-                            Style="{StaticResource ChipButton}" Click="RefreshPlaylistsBtn_Click" />
+                    <Button x:Name="PlayPlaylistBtn" Content="play playlist" Margin="0,0,6,6"
+                            Style="{StaticResource PrimaryButton}" />
+                    <Button x:Name="ShufflePlaylistBtn" Content="shuffle playlist" Margin="0,0,6,6"
+                            Style="{StaticResource ChipButton}" />
+                    <Button x:Name="QueuePlaylistNextBtn" Content="queue next" Margin="0,0,6,6"
+                            Style="{StaticResource ChipButton}" />
+                    <Button x:Name="RefreshPlaylistsBtn" Content="refresh playlists" Margin="0,0,6,6"
+                            Style="{StaticResource ChipButton}" />
                     <TextBox x:Name="SaveNameBox" Width="170" Margin="0,0,6,6"
                              Style="{StaticResource DarkTextBox}"
                              ToolTip="name for saving the current queue as a playlist" />
-                    <Button Content="save queue as playlist" Margin="0,0,6,6"
-                            Style="{StaticResource ChipButton}" Click="SavePlaylistBtn_Click" />
+                    <Button x:Name="SavePlaylistBtn" Content="save queue as playlist" Margin="0,0,6,6"
+                            Style="{StaticResource ChipButton}" />
                 </WrapPanel>
                 <StackPanel Grid.Row="2" Margin="0,4,0,0">
                     <TextBlock Text="build a queue" Style="{StaticResource HeadingText}" />
@@ -173,14 +148,14 @@
                         <TextBox x:Name="BuildQueryBox" Width="220" Margin="0,0,6,6"
                                  Style="{StaticResource DarkTextBox}"
                                  ToolTip="artist or search terms" />
-                        <Button Content="shuffle artist" Margin="0,0,6,6"
-                                Style="{StaticResource ChipButton}" Click="BuildArtistBtn_Click" />
-                        <Button Content="shuffle search" Margin="0,0,6,6"
-                                Style="{StaticResource ChipButton}" Click="BuildSearchBtn_Click" />
-                        <Button Content="shuffle all" Margin="0,0,6,6"
-                                Style="{StaticResource ChipButton}" Click="BuildAllBtn_Click" />
-                        <Button Content="open .m3u…" Margin="0,0,6,6"
-                                Style="{StaticResource ChipButton}" Click="M3uBtn_Click" />
+                        <Button x:Name="BuildArtistBtn" Content="shuffle artist" Margin="0,0,6,6"
+                                Style="{StaticResource ChipButton}" />
+                        <Button x:Name="BuildSearchBtn" Content="shuffle search" Margin="0,0,6,6"
+                                Style="{StaticResource ChipButton}" />
+                        <Button x:Name="BuildAllBtn" Content="shuffle all" Margin="0,0,6,6"
+                                Style="{StaticResource ChipButton}" />
+                        <Button x:Name="M3uBtn" Content="open .m3u…" Margin="0,0,6,6"
+                                Style="{StaticResource ChipButton}" />
                     </WrapPanel>
                 </StackPanel>
             </Grid>
@@ -189,23 +164,22 @@
                        TextTrimming="CharacterEllipsis" />
             <WrapPanel Grid.Row="4" Margin="0,10,0,0">
                 <Button x:Name="PlayBtn" Content="play track" Margin="0,0,6,6"
-                        Style="{StaticResource PrimaryButton}" Click="PlayBtn_Click" />
+                        Style="{StaticResource PrimaryButton}" />
                 <Button x:Name="QueueNextBtn" Content="queue next" Margin="0,0,6,6"
-                        Style="{StaticResource ChipButton}" Click="QueueNextBtn_Click" />
+                        Style="{StaticResource ChipButton}" />
                 <Button x:Name="QueueLastBtn" Content="queue last" Margin="0,0,6,6"
-                        Style="{StaticResource ChipButton}" Click="QueueBtn_Click" />
+                        Style="{StaticResource ChipButton}" />
                 <Button x:Name="RemoveBtn" Content="remove from queue" Margin="0,0,6,6"
                         ToolTip="remove selected from queue (del) -- library tracks are not deleted"
-                        Style="{StaticResource ChipButton}" Click="RemoveBtn_Click" />
-                <Button Content="play artist" Margin="0,0,6,6"
-                        Style="{StaticResource ChipButton}" Click="PlayArtistBtn_Click" />
-                <Button Content="shuffle artist" Margin="0,0,6,6"
-                        Style="{StaticResource ChipButton}" Click="ShuffleArtistBtn_Click" />
-                <Button Content="queue slideout" Margin="0,0,6,6"
-                        Style="{StaticResource ChipButton}" Click="QueueSlideoutBtn_Click" />
-                <Button Content="close (esc)" Margin="0,0,6,6"
-                        Style="{StaticResource ChipButton}" Click="CloseBtn_Click" />
+                        Style="{StaticResource ChipButton}" />
+                <Button x:Name="PlayArtistBtn" Content="play artist" Margin="0,0,6,6"
+                        Style="{StaticResource ChipButton}" />
+                <Button x:Name="ShuffleArtistBtn" Content="shuffle artist" Margin="0,0,6,6"
+                        Style="{StaticResource ChipButton}" />
+                <Button x:Name="QueueSlideoutBtn" Content="queue slideout" Margin="0,0,6,6"
+                        Style="{StaticResource ChipButton}" />
+                <Button x:Name="CloseBottomBtn" Content="close (esc)" Margin="0,0,6,6"
+                        Style="{StaticResource ChipButton}" />
             </WrapPanel>
         </Grid>
     </Border>
-</Window>

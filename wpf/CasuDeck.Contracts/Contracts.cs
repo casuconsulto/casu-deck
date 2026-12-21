@@ -704,6 +704,11 @@ namespace CasuDeck.Contracts
     {
         public string SortDefault { get; set; } =
             "none:asc";
+        // data.json url, for the loading status
+        // line naming its source (never a token:
+        // the catalog fetch is shell-side)
+        public string CatalogSourceUrl { get; set; } =
+            "";
         // [hub] restore_state: module restart-
         // restore (ini [library] restore.json)
         // honours the same switch the shell ui

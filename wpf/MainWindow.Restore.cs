@@ -40,8 +40,13 @@ namespace LaplayaWpf
                 BarVisible = IsVisible,
                 QueueOpen = _queueOpen,
                 QueueFilter = QueueFilterBox.Text ?? "",
-                LibraryPlaylists =
-                    _libraryWindow?.PlaylistsTabActive ?? false,
+                // library tab/open/state: la.library
+                // module persists ini [library]
+                // restore.json since extraction;
+                // LibraryPlaylists stays schema-
+                // compat for the one legacy seed
+                // below, captured false now
+                LibraryPlaylists = false,
                 SearchQuery = _search?.Query ?? "",
             };
             void Add(string key, Window? window)
@@ -78,7 +83,9 @@ namespace LaplayaWpf
                 });
             }
             Add("search", _search);
-            Add("library", _libraryWindow);
+            // library open/geometry: la.library
+            // module restore.json; legacy geometry
+            // seeds once below
             Add("pond", _pondWindow);
             Add("eq", _eqWindow);
             foreach (var pair in _vizWindows)
@@ -335,16 +342,6 @@ namespace LaplayaWpf
                     snap.SearchQuery != "")
                     _search.Query = snap.SearchQuery;
             });
-            // library tab is part of the snapshot: open on
-            // the tab oz left, not always the track list
-            Open("library", "library", () => _libraryWindow,
-                () =>
-                {
-                    if (snap.LibraryPlaylists)
-                        ShowPlaylists();
-                    else
-                        ShowLibrary();
-                });
             Open("pond", "pond", () => _pondWindow, ShowPond);
             Open("eq", "eq", () => _eqWindow, ShowEq);
             foreach (var pair in geometry)
@@ -367,6 +364,41 @@ namespace LaplayaWpf
             Open("logs", "logs", () => _logsWindow, ShowLogs);
             Open("audit", "audit", () => _auditWindow,
                 ToggleAudit);
+            // library legacy seed (first boot after
+            // the dec 20 extraction): old shell ui
+            // snapshot geometry + playlists tab for
+            // an open library window hand to
+            // la.library once; its ini [library]
+            // restore.json owns restart state
+            // after. a library launch intent wins
+            // the tab (seed geometry only, window
+            // already open on artists). absent
+            // module is named in the log, not
+            // silent.
+            if (geometry.TryGetValue("library",
+                    out var libraryGeom) &&
+                !IniHasLibraryRestoreJson())
+            {
+                var seed = new System.Text.Json.Nodes
+                    .JsonObject
+                {
+                    ["open"] = intent != "library",
+                    ["playlists"] =
+                        snap.LibraryPlaylists &&
+                        intent != "library",
+                    ["left"] = libraryGeom.Left,
+                    ["top"] = libraryGeom.Top,
+                    ["width"] = libraryGeom.Width,
+                    ["height"] = libraryGeom.Height,
+                };
+                if (ExecuteModuleActionFor(
+                        "la.library",
+                        "library-restore-legacy:" +
+                        seed.ToJsonString()))
+                    restored.Add(
+                        "library (legacy seed)");
+            }
+
             // prompt legacy seed (first boot after
             // the dec 20 extraction): the old shell
             // ui snapshot may carry open/draft/
@@ -552,6 +584,11 @@ namespace LaplayaWpf
                 Math.Max(geom.Top, work.Top),
                 Math.Max(work.Top, work.Bottom - height));
         }
+        private bool IniHasLibraryRestoreJson() =>
+            _services.Ini.SectionValuesCached("library")
+                .TryGetValue("restore.json", out var v) &&
+            v != "";
+
         private bool IniHasOptionsRestoreJson() =>
             _services.Ini.SectionValuesCached("options")
                 .TryGetValue("restore.json", out var v) &&

@@ -274,7 +274,8 @@ jobs:
           $palVer = $cv.components.'module:la.palette'
           $promptVer = $cv.components.'module:la.prompt'
           $optionsVer = $cv.components.'module:la.options'
-          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keybinds $($kbVer.stamp); la.irc $($ircVer.stamp); la.approvals $($apprVer.stamp); la.palette $($palVer.stamp); la.prompt $($promptVer.stamp); la.options $($optionsVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
+          $libraryVer = $cv.components.'module:la.library'
+          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keybinds $($kbVer.stamp); la.irc $($ircVer.stamp); la.approvals $($apprVer.stamp); la.palette $($palVer.stamp); la.prompt $($promptVer.stamp); la.options $($optionsVer.stamp); la.library $($libraryVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
           $proj = Get-ChildItem wpf -Filter *.csproj | Select-Object -First 1
           dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
@@ -294,6 +295,8 @@ jobs:
             -p:LaPromptBuild=$($promptVer.build) -p:LaPromptHistoryUrl=$($promptVer.history_url) `
             -p:LaOptionsSemver=$($optionsVer.semver) -p:LaOptionsVersion=$($optionsVer.stamp) `
             -p:LaOptionsBuild=$($optionsVer.build) -p:LaOptionsHistoryUrl=$($optionsVer.history_url) `
+            -p:LaLibrarySemver=$($libraryVer.semver) -p:LaLibraryVersion=$($libraryVer.stamp) `
+            -p:LaLibraryBuild=$($libraryVer.build) -p:LaLibraryHistoryUrl=$($libraryVer.history_url) `
             -o dist-wpf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe casu-deck.exe }
@@ -543,6 +546,19 @@ jobs:
           if ($optionsManifest.version -ne $optionsVer.stamp) { throw "la.options manifest version $($optionsManifest.version) != computed $($optionsVer.stamp)" }
           if ($optionsManifest.build -ne $optionsVer.build) { throw "la.options manifest build $($optionsManifest.build) != computed $($optionsVer.build)" }
           Write-Host "packaging ok: modules/la.options v$($optionsManifest.version) sha256 verified"
+          foreach ($f in 'modules/la.library/CasuDeck.LaLibrary.dll','modules/la.library/module.json') {
+            if (-not (Test-Path "dist-wpf/$f")) { throw "missing bundled $f" }
+          }
+          $libraryManifest = Get-Content dist-wpf/modules/la.library/module.json -Raw | ConvertFrom-Json
+          $libraryHash = (Get-FileHash dist-wpf/modules/la.library/CasuDeck.LaLibrary.dll -Algorithm SHA256).Hash.ToLower()
+          if ($libraryManifest.sha256 -ne $libraryHash) { throw "la.library manifest sha256 $($libraryManifest.sha256) != dll $libraryHash" }
+          if ($libraryManifest.id -ne 'la.library') { throw "la.library manifest id wrong: $($libraryManifest.id)" }
+          if ($libraryManifest.entry_type -ne 'CasuDeck.LaLibrary.LibraryModule') { throw "la.library manifest entry_type wrong: $($libraryManifest.entry_type)" }
+          if ($libraryManifest.contract_version -ne 9) { throw "la.library contract_version wrong: $($libraryManifest.contract_version)" }
+          $libraryVer = $cv.components.'module:la.library'
+          if ($libraryManifest.version -ne $libraryVer.stamp) { throw "la.library manifest version $($libraryManifest.version) != computed $($libraryVer.stamp)" }
+          if ($libraryManifest.build -ne $libraryVer.build) { throw "la.library manifest build $($libraryManifest.build) != computed $($libraryVer.build)" }
+          Write-Host "packaging ok: modules/la.library v$($libraryManifest.version) sha256 verified"
           $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
           if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
           Write-Host "packaging ok: casu-deck.exe + laplaya-wpf.exe forwarder stub ($aliasSize bytes)"

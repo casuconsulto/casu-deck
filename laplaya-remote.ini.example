@@ -502,6 +502,23 @@
 ;   scroll/geometry, honours [hub] restore_state.
 ;   secret fields never ride it.
 
+[library]
+; the library browser is the la.library hot-swap
+; module (dec 20 2026); catalog cache (stale 10m
+; stale-while-revalidate, shared with search/pond),
+; daemon resync ([config] library_refresh_mins,
+; default 15), queue/player/cast verbs stay
+; shell/daemon-side behind the module seam.
+; module down = named failure on the library
+; chord/bar/palette/tray; bar button + palette
+; rows survive. default sort is [player]
+; sort_default above.
+; restore.json=            ; (written) la.library
+;   restart restore: open/tab/query/selection/
+;   sort/scroll/cache-version/geometry, honours
+;   [hub] restore_state. catalog tracks never
+;   ride it; selection re-applies by track id.
+
 [screenshots]
 ; screenshot indexer (deck): every folder screenshot
 ; auto-uploads to the up indexer (POST /img, public-
