@@ -31,6 +31,7 @@ namespace CasuDeck.LaThemes
             MinWidth = 180,
         };
         private ThemeDef? _selected;
+        private bool _refreshing;
 
         public ThemePickerWindow(
             Func<string, string?, System.Threading.Tasks.Task> apply,
@@ -88,6 +89,14 @@ namespace CasuDeck.LaThemes
             Content = root;
             _palettes.SelectionChanged += async (_, _) =>
             {
+                // Refresh() rebuilds the combo and
+                // re-sets SelectedItem, which raises
+                // this again: without the guard the
+                // handler re-applies + re-refreshes
+                // forever (synchronous apply in tests
+                // stack-overflowed ci 402; async ini
+                // on device merely churned)
+                if (_refreshing) return;
                 if (_selected != null &&
                     _palettes.SelectedItem is string id)
                     await _apply(_selected.Id,
@@ -112,6 +121,13 @@ namespace CasuDeck.LaThemes
         internal StackPanel RowList => _list;
 
         private void Refresh()
+        {
+            _refreshing = true;
+            try { RefreshCore(); }
+            finally { _refreshing = false; }
+        }
+
+        private void RefreshCore()
         {
             _list.Children.Clear();
             foreach (var t in ThemeCatalogue.All)
