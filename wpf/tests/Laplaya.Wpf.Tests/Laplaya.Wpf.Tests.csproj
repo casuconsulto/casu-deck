@@ -38,6 +38,7 @@
     <ProjectReference Include="..\..\..\modules\la.screenshots\CasuDeck.LaScreenshots.csproj" />
     <ProjectReference Include="..\..\..\modules\la.search\CasuDeck.LaSearch.csproj" />
     <ProjectReference Include="..\..\..\modules\la.themes\CasuDeck.LaThemes.csproj" />
+    <ProjectReference Include="..\..\..\modules\la.toasts\CasuDeck.LaToasts.csproj" />
     <ProjectReference Include="..\..\CasuDeck.Contracts\CasuDeck.Contracts.csproj" />
   </ItemGroup>
 </Project>

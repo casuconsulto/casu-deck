@@ -16,29 +16,18 @@ namespace LaplayaWpf.Services
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool DestroyIcon(IntPtr hIcon);
 
-        private readonly Func<Laplaya.Core.AppConfig> _config;
         private readonly NotifyIcon _icon;
         private readonly ContextMenuStrip _menu;
         private ToolStripMenuItem? _approvalsItem;
         private readonly Icon _baseIcon;
         private Icon? _badgeIcon;
         private int _badgeCount = -1;
-        private DateTime _lastBalloon = DateTime.MinValue;
         private readonly Log _log;
-        // clickable toasts are deck-owned windows routed
-        // by id (core ToastRouter), never the winforms
-        // balloon: shell-rendered balloon toasts don't
-        // reliably raise BalloonTipClicked (oz dec 16
-        // 23:04 cst, update approval click did nothing),
-        // and the old single click slot let a newer toast
-        // steal an older toast's target.
-        private readonly Laplaya.Core.Hub.ToastRouter
-            _toastRouter = new Laplaya.Core.Hub.ToastRouter();
-        private readonly Dictionary<long, ToastWindow>
-            _toasts = new Dictionary<long, ToastWindow>();
-        // the stack is anchored bottom-right and never
-        // drags (oz dec 18 13:08 cst + correction: drag
-        // only dismisses the individual toast sideways).
+        // toasts are the la.toasts module's windows
+        // (contract v14, dec 20 2026 final
+        // extraction); the tray keeps icon/menu/
+        // approvals badge only. no compiled
+        // duplicate toast window in the shell.
 
         public sealed class Callbacks
         {
@@ -73,11 +62,8 @@ namespace LaplayaWpf.Services
             public Action Kill { get; set; } = () => { };
         }
 
-        public TrayService(Callbacks cb, Log log,
-            Func<Laplaya.Core.AppConfig>? config = null)
+        public TrayService(Callbacks cb, Log log)
         {
-            _config = config ??
-                (() => new Laplaya.Core.AppConfig());
             _log = log;
             _menu = new ContextMenuStrip
             {
@@ -244,9 +230,7 @@ namespace LaplayaWpf.Services
                 catch (Exception ex) { log.Error("tray click", ex); }
             };
             // no BalloonTipClicked handler: clickable
-            // notifications are ToastWindows (below); plain
-            // ShowBalloon nudges carry no click target, so a
-            // stale handler can never fire for them.
+            // notifications are la.toasts windows.
         }
 
         // persistent pending-approvals badge (oz dec 16
@@ -277,268 +261,6 @@ namespace LaplayaWpf.Services
                         : "approvals queue";
             }
             catch { }
-        }
-
-        // clickable toast (approvals / la.irc / screenshot
-        // url): deck-owned window, own id + handler, click
-        // routes to exactly this toast. route labels the
-        // click path in the log (approval:<id>:queue etc).
-        // no error-balloon throttle here -- callers already
-        // coalesce (irc per conversation, approvals by
-        // escalation stage).
-        public void ShowClickableBalloon(string title,
-            string text, Action onClick, string route = "",
-            string kind = "")
-        {
-            try
-            {
-                // notifications are nudges, never documents
-                // (oz dec 18 json-wall toast): cap/summarize
-                // every toast body at this one sink.
-                text = Laplaya.Core.Hub.ToastText
-                    .ForToast(text);
-                var cfg = _config();
-                _toastRouter.SetCap(cfg.ToastStackMax);
-                var toastKind = Laplaya.Core.Hub
-                    .ToastDurations.NormalizeKind(kind, route);
-                var secs = Laplaya.Core.Hub.ToastDurations
-                    .Resolve(cfg, toastKind, route);
-                // irc messages stack as one dwelling
-                // toast (oz dec 17 14:36 cst); approval
-                // cards dwell individually. share-image
-                // toasts (title "share image", same sink)
-                // stay individual.
-                if (toastKind ==
-                        Laplaya.Core.Hub.ToastDurations.Irc
-                    && route == "irc"
-                    && title.StartsWith("la.irc ",
-                        StringComparison.Ordinal))
-                {
-                    var agg = _toastRouter
-                        .RegisterAggregate(route, onClick,
-                            toastKind, "irc");
-                    if (agg.Updated &&
-                        _toasts.TryGetValue(agg.Id,
-                            out var existing))
-                    {
-                        existing.UpdateContent(
-                            title + " · " + agg.Count +
-                                " notifications",
-                            text, secs);
-                        RestackToasts();
-                        _log.Write("toast aggregated: id=" +
-                            agg.Id + " count=" + agg.Count);
-                        return;
-                    }
-                    ShowToastWindow(agg.Id, agg.Evicted,
-                        title, text, secs, route,
-                        toastKind);
-                    return;
-                }
-                var (id, evicted) = _toastRouter.Register(
-                    route, onClick, toastKind);
-                ShowToastWindow(id, evicted, title, text,
-                    secs, route, toastKind);
-            }
-            catch (Exception ex)
-            {
-                _log.Error("showing clickable toast route=" +
-                    route, ex);
-            }
-        }
-
-        private void ShowToastWindow(long id,
-            long[] evicted, string title, string text,
-            int secs, string route, string toastKind)
-        {
-            try
-            {
-                foreach (var evictId in evicted)
-                {
-                    if (_toasts.TryGetValue(evictId,
-                            out var old))
-                    {
-                        _toasts.Remove(evictId);
-                        old.Settle("evicted");
-                    }
-                }
-                var toast = new ToastWindow(title, text,
-                    secs)
-                {
-                    ToastId = id,
-                };
-                toast.Clicked += w =>
-                {
-                    _toasts.Remove(w.ToastId);
-                    _log.Write("toast clicked: id=" +
-                        w.ToastId + " route=" +
-                        _toastRouter.RouteOf(w.ToastId));
-                    try { _toastRouter.Click(w.ToastId); }
-                    catch (Exception ex)
-                    {
-                        _log.Error("toast click handler " +
-                            "route=" + route, ex);
-                    }
-                    RestackToasts();
-                };
-                toast.Settled += (w, how) =>
-                {
-                    _toasts.Remove(w.ToastId);
-                    _toastRouter.Remove(w.ToastId);
-                    _log.Write("toast " + how + ": id=" +
-                        w.ToastId + " route=" + route);
-                    RestackToasts();
-                };
-                _toasts[id] = toast;
-                toast.Show();
-                RestackToasts();
-                _log.Write("toast shown: id=" + id +
-                    " kind=" + toastKind + " secs=" +
-                    (secs == 0 ? "persistent"
-                        : secs.ToString()) +
-                    " route=" + route + " title=" + title);
-            }
-            catch (Exception ex)
-            {
-                _log.Error("showing clickable toast route=" +
-                    route, ex);
-            }
-        }
-
-        // approval ids whose toast window is on screen,
-        // most recent first: a visible toast counts as
-        // the approval being visible for y/n/u (oz dec 17
-        // 14:08 cst). route shape approval:<id>:queue|card;
-        // proposal toasts share the route but resolve to
-        // non-approvals in core, so y/n never answers them.
-        public int ToastCount => _toasts.Count;
-
-        public List<string> VisibleApprovalToastIds()
-        {
-            var ids = new List<string>();
-            foreach (var route in
-                     _toastRouter.RoutesNewestFirst())
-            {
-                if (!route.StartsWith("approval:",
-                        StringComparison.Ordinal)) continue;
-                var rest = route.Substring("approval:".Length);
-                var sep = rest.LastIndexOf(':');
-                if (sep <= 0) continue;
-                var approvalId = rest.Substring(0, sep);
-                // window must actually be on screen
-                var onScreen = false;
-                foreach (var kv in _toasts)
-                    if (kv.Value.IsVisible &&
-                        _toastRouter.RouteOf(kv.Key) == route)
-                    { onScreen = true; break; }
-                if (onScreen && !ids.Contains(approvalId))
-                    ids.Add(approvalId);
-            }
-            return ids;
-        }
-
-        // settle toasts by route prefix without firing
-        // handlers (approval resolved/expired: its toast
-        // clears, stack moves up). returns count settled.
-        public int DismissToastsByRoutePrefix(
-            string prefix, string how = "resolved")
-        {
-            var settled = 0;
-            foreach (var id in _toastRouter
-                         .IdsWithRoutePrefix(prefix))
-            {
-                if (_toasts.TryGetValue(id, out var toast))
-                {
-                    toast.Settle(how);
-                    settled++;
-                }
-                else
-                {
-                    _toastRouter.Remove(id);
-                }
-            }
-            if (settled > 0) RestackToasts();
-            return settled;
-        }
-
-        // opening irc clears pending irc notifications
-        // (oz dec 18 14:01 cst): settle the aggregate
-        // message toast without firing its click handler;
-        // share-image/approval toasts stay. returns count.
-        public int DismissIrcNotifications()
-        {
-            var settled = 0;
-            foreach (var id in _toastRouter
-                         .IdsWithAggregateKey("irc"))
-            {
-                if (_toasts.TryGetValue(id, out var toast))
-                {
-                    toast.Settle("irc-opened");
-                    settled++;
-                }
-                else
-                {
-                    _toastRouter.Remove(id);
-                }
-            }
-            if (settled > 0)
-            {
-                RestackToasts();
-                _log.Write("irc notifications cleared " +
-                    "on open: " + settled);
-            }
-            return settled;
-        }
-
-        // stack upward from the work-area bottom-right:
-        // work area excludes taskbar and the appbar strip,
-        // so toasts never hide under either; topmost band
-        // keeps them above slide-outs without focus steal.
-        private void RestackToasts()
-        {
-            try
-            {
-                var work = System.Windows.SystemParameters
-                    .WorkArea;
-                double bottom = work.Bottom - 12;
-                var ids = new List<long>(_toasts.Keys);
-                ids.Sort();
-                foreach (var id in ids)
-                {
-                    var toast = _toasts[id];
-                    toast.UpdateLayout();
-                    double height = toast.ActualHeight > 0
-                        ? toast.ActualHeight : 84;
-                    // a toast mid-swipe owns its Left;
-                    // restack only keeps its row.
-                    if (!toast.IsSwiping)
-                        toast.Left = work.Right -
-                            toast.Width - 12;
-                    toast.Top = bottom - height;
-                    bottom -= height + 8;
-                }
-            }
-            catch (Exception ex)
-            {
-                _log.Error("restacking toasts", ex);
-            }
-        }
-
-        public void ShowBalloon(string title, string text, bool error = false)
-        {
-            // throttled: errors surface in the bar + log first,
-            // balloons are only a nudge
-            if (DateTime.Now - _lastBalloon <
-                TimeSpan.FromSeconds(
-                    _config().BalloonThrottleSecs)) return;
-            _lastBalloon = DateTime.Now;
-            // plain info/error nudges are toast windows
-            // too now (per-kind duration, hover pause,
-            // sideways-drag dismiss); click just dismisses.
-            ShowClickableBalloon(title, text,
-                () => { },
-                route: error ? "error" : "info",
-                kind: error ? "error" : "info");
         }
 
         private static Icon DrawBadgeIcon(Icon baseIcon,
@@ -630,11 +352,6 @@ namespace LaplayaWpf.Services
         {
             try
             {
-                foreach (var toast in
-                         new List<ToastWindow>(_toasts.Values))
-                    toast.Settle("disposed");
-                _toasts.Clear();
-                _toastRouter.Clear();
                 _icon.Visible = false;
                 _icon.Dispose();
                 _badgeIcon?.Dispose();

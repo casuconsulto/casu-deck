@@ -1614,10 +1614,10 @@ namespace CasuDeck.LaIrc
                 m == null ? "" : _state.SelectedId;
             RebuildMessages(scrollToBottom: false);
             if (m != null)
-                _host.ShowIrcToast("slice image",
+                _host.ShowToast("slice image",
                     "start set -- right-click the " +
                     "last message to export the range",
-                    () => { });
+                    "irc", "irc");
         }
 
         private List<IrcMessage>? SliceRangeTo(
@@ -1651,8 +1651,9 @@ namespace CasuDeck.LaIrc
             catch (Exception ex)
             {
                 _host.LogError("slice image", ex);
-                _host.ShowIrcToast("slice image",
-                    "failed: " + ex.Message, () => { });
+                _host.ShowToast("slice image",
+                    "failed: " + ex.Message,
+                    "irc", "irc");
             }
         }
 
@@ -1669,8 +1670,9 @@ namespace CasuDeck.LaIrc
             catch (Exception ex)
             {
                 _host.LogError("share image", ex);
-                _host.ShowIrcToast("share image",
-                    "failed: " + ex.Message, () => { });
+                _host.ShowToast("share image",
+                    "failed: " + ex.Message,
+                    "irc", "irc");
             }
         }
 
@@ -1684,9 +1686,9 @@ namespace CasuDeck.LaIrc
                 if (mode == "copy")
                 {
                     Clipboard.SetImage(bmp);
-                    _host.ShowIrcToast(label,
+                    _host.ShowToast(label,
                         "png copied -- paste into facebook",
-                        () => { });
+                        "irc", "irc");
                     return;
                 }
                 var png = ShareImageRenderer
@@ -1705,9 +1707,9 @@ namespace CasuDeck.LaIrc
                     {
                         File.WriteAllBytes(
                             dlg.FileName, png);
-                        _host.ShowIrcToast(label,
+                        _host.ShowToast(label,
                             "saved " + dlg.FileName,
-                            () => { });
+                            "irc", "irc");
                     }
                     return;
                 }
@@ -1724,24 +1726,29 @@ namespace CasuDeck.LaIrc
                         if (url != "")
                         {
                             CopyToClipboard(url);
-                            _host.ShowIrcToast(
+                            // route-encoded copy
+                            // target (contract v14):
+                            // click copies again,
+                            // shell-side
+                            _host.ShowToast(
                                 label, url,
-                                () => CopyToClipboard(url));
+                                "copy:" + url, "irc");
                         }
                         else
-                            _host.ShowIrcToast(
+                            _host.ShowToast(
                                 label,
                                 "upload unavailable -- " +
                                 "png is on clipboard",
-                                () => { });
+                                "irc", "irc");
                     });
                 });
             }
             catch (Exception ex)
             {
                 _host.LogError(label, ex);
-                _host.ShowIrcToast(label,
-                    "failed: " + ex.Message, () => { });
+                _host.ShowToast(label,
+                    "failed: " + ex.Message,
+                    "irc", "irc");
             }
         }
 
@@ -3094,22 +3101,35 @@ namespace CasuDeck.LaIrc
             var title = "la.irc " + name +
                 (count > 1 ? " (" + count + " messages)" : "");
             var body = count > 1
-                ? count + " new — latest: " + text : text;
-            _host.ShowIrcToast(title, body, () =>
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    ShowPanel();
-                    // foreign (opted-in tacitus) toast:
-                    // open the panel only -- the tacitus
-                    // view is not switchable, and selecting
-                    // it would put oz's composer in a
-                    // conversation that is not his
-                    if (!IrcNotifyScope.IsForeign(
-                            conversation, "",
-                            OwnUserOrConfigured()))
-                        SelectConversation(conversation,
-                            focusComposer: true);
-                })));
+                ? count + " new \u2014 latest: " + text : text;
+            // route-encoded click target (contract
+            // v14): shell dispatches irc-open:<conv>
+            // back here; the toast survives both
+            // generations' swaps unpinned
+            _host.ShowToast(title, body,
+                "irc:" + conversation, "irc");
+        }
+
+        // toast click target (internal action
+        // irc-open:<conversation>, contract v14)
+        public void OpenConversation(
+            string conversation)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                ShowPanel();
+                // foreign (opted-in tacitus) toast:
+                // open the panel only -- the tacitus
+                // view is not switchable, and
+                // selecting it would put oz's
+                // composer in a conversation that is
+                // not his
+                if (!IrcNotifyScope.IsForeign(
+                        conversation, "",
+                        OwnUserOrConfigured()))
+                    SelectConversation(conversation,
+                        focusComposer: true);
+            }));
         }
 
         private void FlushCoalesced()

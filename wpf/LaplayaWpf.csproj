@@ -90,6 +90,10 @@
     <LaThemesVersion>0.1.0</LaThemesVersion>
     <LaThemesBuild>0</LaThemesBuild>
     <LaThemesHistoryUrl></LaThemesHistoryUrl>
+    <LaToastsSemver>0.1.0</LaToastsSemver>
+    <LaToastsVersion>0.1.0</LaToastsVersion>
+    <LaToastsBuild>0</LaToastsBuild>
+    <LaToastsHistoryUrl></LaToastsHistoryUrl>
     <!-- per-monitor dpi: anchored bar must land on the real
          work-area edge at any scaling -->
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -208,6 +212,15 @@
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
                       Properties="Version=$(LaThemesSemver);InformationalVersion=$(LaThemesVersion);ModuleVersion=$(LaThemesVersion);ModuleBuild=$(LaThemesBuild);ModuleHistoryUrl=$(LaThemesHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.themes\;OutputPath=bin\shell-bundle-la.themes\" />
+    <!-- la.toasts windowed+cross-cutting module,
+         same bundle shape (oz dec 20 23:55 cst
+         process toasts); no compiled duplicate
+         toast window/stack in the shell; bridge +
+         click dispatch + subtitle flash only -->
+    <ProjectReference Include="..\modules\la.toasts\CasuDeck.LaToasts.csproj"
+                      ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion"
+                      Properties="Version=$(LaToastsSemver);InformationalVersion=$(LaToastsVersion);ModuleVersion=$(LaToastsVersion);ModuleBuild=$(LaToastsBuild);ModuleHistoryUrl=$(LaToastsHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.toasts\;OutputPath=bin\shell-bundle-la.toasts\" />
     <PackageReference Include="Microsoft.Web.WebView2"
                       Version="1.0.2903.40" />
   </ItemGroup>
@@ -649,6 +662,37 @@
     <WriteLinesToFile
         File="$(PublishDir)modules\la.themes\module.json"
         Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.themes&quot;,&quot;version&quot;:&quot;$(LaThemesVersion)&quot;,&quot;build&quot;:$(LaThemesBuild),&quot;history_url&quot;:&quot;$(LaThemesHistoryUrl)&quot;,&quot;contract_version&quot;:13,&quot;assembly&quot;:&quot;CasuDeck.LaThemes.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaThemes.ThemesModule&quot;,&quot;sha256&quot;:&quot;$(LaThemesSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <!-- bundled la.toasts artifact, mirror of la.pet -->
+  <PropertyGroup>
+    <LaToastsDll>$(MSBuildProjectDirectory)\..\modules\la.toasts\bin\shell-bundle-la.toasts\CasuDeck.LaToasts.dll</LaToastsDll>
+  </PropertyGroup>
+  <Target Name="BundleLaToastsModule" AfterTargets="Build"
+          Condition="Exists('$(LaToastsDll)')">
+    <GetFileHash Files="$(LaToastsDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaToastsSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(OutDir)modules\la.toasts" />
+    <Copy SourceFiles="$(LaToastsDll)"
+          DestinationFolder="$(OutDir)modules\la.toasts" />
+    <WriteLinesToFile
+        File="$(OutDir)modules\la.toasts\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.toasts&quot;,&quot;version&quot;:&quot;$(LaToastsVersion)&quot;,&quot;build&quot;:$(LaToastsBuild),&quot;history_url&quot;:&quot;$(LaToastsHistoryUrl)&quot;,&quot;contract_version&quot;:14,&quot;assembly&quot;:&quot;CasuDeck.LaToasts.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaToasts.ToastsModule&quot;,&quot;sha256&quot;:&quot;$(LaToastsSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <Target Name="BundleLaToastsModulePublish"
+          AfterTargets="Publish"
+          Condition="Exists('$(LaToastsDll)') And '$(PublishDir)' != ''">
+    <GetFileHash Files="$(LaToastsDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaToastsSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(PublishDir)modules\la.toasts" />
+    <Copy SourceFiles="$(LaToastsDll)"
+          DestinationFolder="$(PublishDir)modules\la.toasts" />
+    <WriteLinesToFile
+        File="$(PublishDir)modules\la.toasts\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.toasts&quot;,&quot;version&quot;:&quot;$(LaToastsVersion)&quot;,&quot;build&quot;:$(LaToastsBuild),&quot;history_url&quot;:&quot;$(LaToastsHistoryUrl)&quot;,&quot;contract_version&quot;:14,&quot;assembly&quot;:&quot;CasuDeck.LaToasts.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaToasts.ToastsModule&quot;,&quot;sha256&quot;:&quot;$(LaToastsSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

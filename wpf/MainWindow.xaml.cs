@@ -227,10 +227,7 @@ namespace LaplayaWpf
                 IsAppbar = () => _appbar,
                 Quit = Quit,
                 Kill = () => _ = Guard(KillPlayerAsync),
-            }, _services.Log, () => _services.Config);
-            // la.toasts seam backing until the
-            // generation subscribes (contract v14)
-            SubscribeTrayToastAdapter();
+            }, _services.Log);
             InitScreenshots();
             InitModules();
 
@@ -324,7 +321,8 @@ namespace LaplayaWpf
                 case "audit": ToggleAudit(); break;
                 case "approvals": ToggleApprovalsQueue(); break;
                 case "toasts-dismiss-all":
-                    DismissAllToasts(); break;
+                    ExecuteToastsAction(action);
+                    break;
                 case "irc": ToggleIrc(); break;
                 case "eq": ShowEq(); break;
                 case "viz": ShowVisualizer("panel"); break;

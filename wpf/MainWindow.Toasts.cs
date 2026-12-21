@@ -479,84 +479,25 @@ namespace LaplayaWpf
                 DismissIrcNotifications();
         }
 
-        // seam backing (contract v14, pre-
-        // extraction): the tray stack serves as
-        // the sink until the la.toasts generation
-        // subscribes, so the bridge/reroutes land
-        // behavior-preserving. extraction deletes
-        // this adapter with the tray toast code;
-        // module absent then = queue + named
-        // failure + subtitle flash.
-        private IDisposable? _trayToastSubscription;
-
-        public void SubscribeTrayToastAdapter()
+        // hub.toasts.dismiss-all dispatch: absent
+        // generation is a named failure; approval
+        // queue/badge visibility is untouched
+        public void ExecuteToastsAction(string action)
         {
-            if (_tray == null ||
-                _trayToastSubscription != null)
+            if (_moduleHost != null &&
+                _moduleHost.TryExecuteModule(
+                    "la.toasts", action,
+                    out var message, out var error))
+            {
+                if (error != "") ShowError(error);
+                else if (!string.IsNullOrEmpty(message))
+                    ShowInfo(message);
                 return;
-            _trayToastSubscription =
-                SubscribeToasts(
-                    new TrayToastSink(this), 0);
-        }
-
-        private sealed class TrayToastSink :
-            IToastSink
-        {
-            private readonly MainWindow _owner;
-            private readonly Dictionary<string,
-                string> _tokenRoutes =
-                new Dictionary<string, string>();
-
-            public TrayToastSink(MainWindow owner) =>
-                _owner = owner;
-
-            public void Raise(
-                ToastRaiseRequest request)
-            {
-                if (request.ClickToken != "")
-                    _tokenRoutes[request.ClickToken] =
-                        request.Route;
-                _owner._tray?.ShowClickableBalloon(
-                    request.Title, request.Body,
-                    () => _owner.DispatchToastClick(
-                        request.Route,
-                        request.ClickToken),
-                    route: request.Route,
-                    kind: request.Kind);
-                _owner.ReportToastState(
-                    _owner._tray != null
-                        ? _owner._tray
-                            .VisibleApprovalToastIds()
-                        : new List<string>(),
-                    _owner._tray?.ToastCount ?? 0);
             }
-
-            public void DismissRoutePrefix(
-                string prefix) =>
-                _owner._tray?
-                    .DismissToastsByRoutePrefix(
-                        prefix);
-
-            public void DismissAggregate(
-                string aggregateKey)
-            {
-                if (aggregateKey == "irc")
-                    _owner._tray?
-                        .DismissIrcNotifications();
-            }
-
-            public void DismissClickToken(
-                string clickToken)
-            {
-                if (_tokenRoutes.TryGetValue(
-                        clickToken, out var route))
-                {
-                    _tokenRoutes.Remove(clickToken);
-                    _owner._tray?
-                        .DismissToastsByRoutePrefix(
-                            route);
-                }
-            }
+            ShowError(action + ": la.toasts module " +
+                "not loaded (approval queue/badge " +
+                "unaffected)");
+            DismissAllToasts();
         }
 
         public void DismissAllToasts()

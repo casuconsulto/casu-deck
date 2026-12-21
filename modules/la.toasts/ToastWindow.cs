@@ -7,7 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 
-namespace LaplayaWpf.Services
+namespace CasuDeck.LaToasts
 {
     // deck-owned clickable toast (oz dec 16 23:04 cst:
     // clicked the update-approval notification, nothing
@@ -399,6 +399,19 @@ namespace LaplayaWpf.Services
             _expire.Stop();
             try { Settled?.Invoke(this, how); }
             finally { CloseQuietly(); }
+        }
+
+        // generation drain: close without settling
+        // -- pending toasts ride the snapshot into
+        // the next generation and their click
+        // tokens must survive (contract v14)
+        public void CloseSilently()
+        {
+            if (_settled) return;
+            _settled = true;
+            _expire.Stop();
+            _slideTimer?.Stop();
+            CloseQuietly();
         }
 
         private void CloseQuietly()

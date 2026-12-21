@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- la.toasts: windowed + cross-cutting hot-swap
+       module (oz dec 19 15:43 boundary rule, dec 20
+       23:55 cst process toasts, final in sequence):
+       toast windows/stack/routing/durations/drag
+       extracted from the shell tray sink; raise
+       entry points, click dispatch by route, legacy
+       callback tokens, ini config, window
+       registration, subtitle-flash fallback stay
+       shell-side behind the contracts v14 seam.
+       contracts + core ONLY, code-built surface, no
+       xaml. own channel/version, snapshot-free
+       publishes (docs/module-feed.md). -->
+  <PropertyGroup>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <AssemblyName>CasuDeck.LaToasts</AssemblyName>
+    <RootNamespace>CasuDeck.LaToasts</RootNamespace>
+    <Version>0.1.0</Version>
+    <ModuleVersion>0.1.0</ModuleVersion>
+    <ModuleBuild>0</ModuleBuild>
+    <ModuleHistoryUrl></ModuleHistoryUrl>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\wpf\CasuDeck.Contracts\CasuDeck.Contracts.csproj" Private="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion" />
+    <ProjectReference Include="..\..\wpf\Laplaya.Core\Laplaya.Core.csproj" Private="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion" />
+  </ItemGroup>
+  <Target Name="GenerateModuleManifest" AfterTargets="Publish">
+    <GetFileHash Files="$(PublishDir)CasuDeck.LaToasts.dll" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaToastsDllSha256" />
+    </GetFileHash>
+    <WriteLinesToFile
+        File="$(PublishDir)module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.toasts&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:14,&quot;assembly&quot;:&quot;CasuDeck.LaToasts.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaToasts.ToastsModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaToastsDllSha256)').ToLowerInvariant())&quot;}"
+        Overwrite="true" />
+  </Target>
+</Project>

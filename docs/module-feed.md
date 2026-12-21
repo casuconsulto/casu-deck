@@ -230,6 +230,19 @@ land a few counts higher -- daemon 0.1.72, shell
   la.screenshots/la.search. contracts/core
   changes (the v13 seam) publish a snapshot
   with shell + all modules, as always.
+- `module:la.toasts 0.1.<count>` (dec 20 2026
+  extraction, final in sequence) -- declared
+  in the config at base 0.1: first epoch as
+  its own artifact, build count incl.
+  pre-extraction toast window/tray sink/core
+  paths + contracts. bundled fallback rides
+  the shell publish (`modules/la.toasts/` dll
+  + hash-verified module.json, contract v14);
+  module-only changes publish the la.toasts
+  channel snapshot-free like the other twelve.
+  contracts/core changes (the v14 seam)
+  publish a snapshot with shell + all modules,
+  as always.
 - `module:la.irc 0.1.<count>` (dec 20 2026
   extraction) -- declared in the config at base 0.1:
   first epoch as its own artifact, build count incl.

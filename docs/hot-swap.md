@@ -980,10 +980,69 @@ machine.
   paths in the build count), snapshot-free
   module publishes after the extraction
   snapshot.
-- **inventory, in sequence after themes**:
-  pet + keybinds + irc + approvals + palette +
-  prompt + options + library + cast +
-  screenshots + search + themes (done), toasts. each surface extracts behind the same host
+- **la.toasts extracted** (oz dec 20 2026
+  23:55 cst process toasts, final in
+  sequence): `modules/la.toasts`, windowed +
+  cross-cutting (every surface raises toasts),
+  contract v14 (shell lends the raise entry
+  points through one bridge -- approval/irc/
+  screenshot/info/error sinks reroute into the
+  generation -- click dispatch back to
+  shell/modules by route string
+  approval:<id>:queue|card,
+  irc:<conversation>, screenshot:<url>,
+  copy:<text>, legacy callback toasts riding a
+  shell-held click token so pending toasts
+  survive a generation swap unpinned, the
+  visible-approval-target report the approve/
+  veto keybinds read (queue > card > recent
+  visible toast, core precedence), ini config
+  as data, window registration (ceremony
+  topmost drop + reassert; toasts deliberately
+  not fullscreen-suppressed -- approval
+  visibility wins), and the appbar subtitle
+  flash fallback; v14 module on a v13 shell
+  refused by name at the manifest gate,
+  last-good/bundled holds toasts until the
+  shell updates; MinSupported stays 1).
+  module owns toast windows, bottom-right
+  stack, routing, per-kind durations
+  (persistent default, approval/proposal dwell
+  and are never evicted, cap 8 default),
+  drag-dismiss, hover pause, aggregate
+  dwelling (irc messages one toast), restack,
+  visible-target reporting (core ToastRouter/
+  ToastDurations/ToastDrag/ToastText
+  unchanged). snapshot handoff: pending
+  toasts (title/body/route/kind/token/
+  aggregate count/remaining secs) survive a
+  generation swap, drain closes silently
+  without settling so click tokens stay live;
+  raises before Activate queue and flush after
+  the restore. no restart restore: pending
+  approvals re-surface via queue/badge.
+  bundled artifact + last-good fallback, no
+  compiled duplicate toast window in the
+  shell (tray keeps icon/menu/badge); module
+  absent = named raise failure in the log +
+  subtitle flash, approval queue/badge/card
+  untouched -- approval visibility never
+  depends on the toast stack. toasts owner
+  toasts, hub.toasts.dismiss-all declared
+  (persistent stack earns it; unbound by
+  default). settings rows declared: [hub]
+  toast_* + balloon_throttle_secs +
+  balloon_clickable_secs (balloon_secs legacy/
+  dead, undeclared). own channel/version (0.1
+  epoch, legacy toast window/tray sink/core
+  paths in the build count), snapshot-free
+  module publishes after the extraction
+  snapshot.
+- **inventory: sequence complete** (dec 20
+  2026): pet + keybinds + irc + approvals +
+  palette + prompt + options + library + cast
+  + screenshots + search + themes + toasts
+  (all done, 13/13 modules). each surface extracts behind the same host
   contract: own artifact, own per-artifact version +
   build counter + history (docs/module-feed.md), own
   generation/last-good/rollback, commands + settings
@@ -1359,7 +1418,7 @@ must not regress them.
 | analysis poller (viz/eq spectrum) | socket | polling loop dies; frames are ephemeral, restart resumes | `wpf/Services/Player/AnalysisPoller.cs` |
 | shell-state file (pid/build/hotkeys) | snapshot | durable file, rewritten startup + ~60s; stale between death and next boot, diagnostics must age-check it | `ShellState.cs`, `MainWindow.xaml.cs` WriteShellState |
 | dialogue cards / approvals queue / audit / agent views (shell rendering) | holder (daemon-owned) | shell windows die; daemon re-presents pending from status, shell re-renders. card-local state (typed other-text, pause interaction) is shell-only and dies | `wpf/MainWindow.Dialogues.cs`, `wpf/Hub/DialogueWindow.xaml.cs`, `ApprovalsWindow.xaml.cs`, `ViewWindow.xaml.cs` |
-| toasts (click routing, expiry) | snapshot | transient by design; pending approvals re-surface via queue/badge, toast click target dies with shell | `wpf/Laplaya.Core/Hub/ToastRouter.cs`, `wpf/Services/Hub/ToastWindow.cs` |
+| toasts (click routing, expiry) | snapshot | la.toasts generation snapshot handoff (pending toasts + click tokens survive swap); transient across restart, pending approvals re-surface via queue/badge | `modules/la.toasts/ToastsModule.cs`, `wpf/Laplaya.Core/Hub/ToastRouter.cs` |
 | palette query/selection | snapshot | la.palette generation snapshot handoff (open/query/selection/expanded/group/pinned); transient across restart, deliberately not restored; capture state never snapshots | `modules/la.palette/PaletteModule.cs` |
 
 ### daemon (go process)

@@ -195,6 +195,15 @@ namespace CasuDeck.LaIrc
                         _window.OpenNotifyEditor());
                 default:
                     if (action.StartsWith(
+                            "irc-open:",
+                            StringComparison.Ordinal))
+                    {
+                        _window.OpenConversation(
+                            action.Substring(
+                                "irc-open:".Length));
+                        return null;
+                    }
+                    if (action.StartsWith(
                             "irc-restore-legacy:",
                             StringComparison.Ordinal))
                     {
