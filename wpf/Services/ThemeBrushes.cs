@@ -45,31 +45,42 @@ namespace LaplayaWpf.Services
             // never landed (pre-extraction boot
             // apply caught it log-only, the v13
             // activate guard finally toasted it).
-            // clone before retint when frozen, and
-            // slot the clone back so the next apply
-            // retints the live instance.
             if (res["HalftoneBrush"] is DrawingBrush hb &&
                 hb.Drawing is GeometryDrawing gd)
             {
-                if (hb.IsFrozen)
-                {
-                    hb = (DrawingBrush)hb.Clone();
-                    gd = (GeometryDrawing)hb.Drawing;
-                }
-                // the drawing can be frozen while
-                // the brush is not (ci dec 21 2026
-                // reproduced the device throw with
-                // only the brush cloned: Clone shares
-                // an unfrozen parent's frozen child),
-                // so clone the drawing itself too
-                if (gd.IsFrozen)
-                {
-                    gd = (GeometryDrawing)gd.Clone();
-                    hb.Drawing = gd;
-                }
-                res["HalftoneBrush"] = hb;
-                gd.Brush = new SolidColorBrush(
-                    Parse(halftoneTintHex));
+                // never mutate the xaml freezables,
+                // cloned or not (ci dec 21 2026:
+                // brush-clone and drawing-clone both
+                // still threw read-only on the
+                // GeometryDrawing -- a cloned
+                // freezable tree re-seals through
+                // the resource dictionary). build a
+                // fresh tile brush with the same
+                // tile shape and slot it by key,
+                // exactly like SetBrush replaces a
+                // frozen solid brush.
+                res["HalftoneBrush"] =
+                    new DrawingBrush
+                    {
+                        TileMode = hb.TileMode,
+                        Viewport = hb.Viewport,
+                        ViewportUnits =
+                            hb.ViewportUnits,
+                        Viewbox = hb.Viewbox,
+                        ViewboxUnits = hb.ViewboxUnits,
+                        Stretch = hb.Stretch,
+                        AlignmentX = hb.AlignmentX,
+                        AlignmentY = hb.AlignmentY,
+                        Drawing = new GeometryDrawing
+                        {
+                            Brush =
+                                new SolidColorBrush(
+                                    Parse(
+                                        halftoneTintHex)),
+                            Geometry = gd.Geometry,
+                            Pen = gd.Pen,
+                        },
+                    };
             }
         }
 
