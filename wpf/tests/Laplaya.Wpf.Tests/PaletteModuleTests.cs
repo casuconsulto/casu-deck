@@ -157,8 +157,10 @@ namespace Laplaya.Wpf.Tests
                     var texts = Texts(palette);
                     Assert.Contains(texts, t =>
                         t.Contains("theme picker"));
-                    // grouped by owner, default on
-                    Assert.Contains("hub", texts);
+                    // grouped by owner, default on;
+                    // theme commands' owner is themes
+                    // since la.themes extraction
+                    Assert.Contains("themes", texts);
                     // description wraps, never clipped
                     Assert.Contains(Blocks(palette), b =>
                         b.Text.Contains("all 24") &&
@@ -169,7 +171,7 @@ namespace Laplaya.Wpf.Tests
                     host.GroupByOwner = false;
                     query.Text = "";
                     query.Text = "theme";
-                    Assert.DoesNotContain("hub",
+                    Assert.DoesNotContain("themes",
                         Texts(palette));
                 }
                 finally { palette.Close(); }
