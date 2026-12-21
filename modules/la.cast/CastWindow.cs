@@ -7,26 +7,42 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using Laplaya.Core;
+using CasuDeck.Contracts;
 using Laplaya.Core.Cast;
-using LaplayaWpf.Services;
 
-namespace LaplayaWpf.Cast
+namespace CasuDeck.LaCast
 {
-    // la.cast surface (docs/la-cast.md slice 1): one
-    // small transient window -- youtube url box, channel
-    // name box, remote key grid, input row, type-to-tv
-    // box. no tv logic here: every button is a daemon
-    // verb; the outcome lands as a toast + bar chip via
-    // status.cast/message. oz-initiated, so no approval
-    // card (agent lane cards daemon-side).
-    public sealed class CastWindow : Window
+    // la.cast surface (docs/la-cast.md slice 1;
+    // extracted dec 20 2026, contracts v10): one
+    // small remote-shaped window -- association
+    // header, youtube omnibox + results, remote
+    // key grid, type-on-tv keyboard, volume,
+    // channel/input dropdowns. code-built, no
+    // xaml at all (loose-xaml rule satisfied by
+    // construction: no baml can root module
+    // types in the default context); theme
+    // styles resolve from shell application
+    // resources by name. no tv logic here: every
+    // button is a typed daemon verb behind the
+    // v10 host seam; discovery/dlna/player stay
+    // daemon-side, outcome lands as toast + bar
+    // chip via status.cast/message. oz-initiated,
+    // so no approval card (agent lane cards
+    // daemon-side under policy.cast).
+    // always-on-top, manual close only (oz dec
+    // 18 13:35 cst): descriptor default-pinned,
+    // ceremony drop still clears it, fullscreen
+    // does not hide it.
+    public sealed partial class CastWindow : Window
     {
-        private readonly Func<string, JsonObject?,
-            Task<string>> _send;
+        private readonly IModuleHostContext _host;
+        private readonly Action _onChanged;
         private readonly TextBox _search; // omnibox
         private readonly ListBox _results;
-        private static readonly HttpClient Http =
+        // instance, not static: a static client
+        // would outlive the generation that made
+        // it; disposed on close/drain.
+        private readonly HttpClient _http =
             new HttpClient
             {
                 Timeout = TimeSpan.FromSeconds(15),
@@ -47,12 +63,28 @@ namespace LaplayaWpf.Cast
         private System.Windows.Threading
             .DispatcherTimer? _statusTimer;
         private int _statusGen;
+        private TextBox _typeBox = null!;
+        private StackPanel _stack = null!;
+        private Grid _header = null!;
+        private Dictionary<string, UIElement>
+            _sections = new Dictionary<
+                string, UIElement>();
+        private string _layoutRaw = "";
+        private string _channelId = "";
+        private string _channelTitle = "";
+        private string _focusSection = "remote";
+        private bool _suppressChanged;
+        private bool _drained;
+        public bool IsOpen { get; private set; }
 
-        public CastWindow(
-            Func<string, JsonObject?, Task<string>> send,
-            string layoutRaw = "")
+        public CastWindow(IModuleHostContext host,
+            Action onChanged)
         {
-            _send = send;
+            _host = host;
+            _onChanged = onChanged;
+            var layoutRaw = host.GetCastConfig()
+                .Layout;
+            _layoutRaw = layoutRaw;
             Title = "casu-deck la.cast";
             Width = 320; // remote-shaped
             SizeToContent = SizeToContent.Height;
@@ -84,7 +116,7 @@ namespace LaplayaWpf.Cast
                     HorizontalAlignment.Right,
             };
             close.Click += (_, _) => Close();
-            var header = new Grid();
+            var header = _header = new Grid();
             header.ColumnDefinitions.Add(
                 new ColumnDefinition
                 {
@@ -153,8 +185,9 @@ namespace LaplayaWpf.Cast
                             // only (oz dec 18 13:52)
                             await BrowseChannelAsync(r);
                         }
-                        else await SendAsync("cast-youtube",
-                            Protocol.CastYouTubeArgs(
+                        else await SendAsync(
+                            "cast-youtube",
+                            () => _host.CastYouTubeAsync(
                                 r.VideoId));
                     }
                 }));
@@ -165,6 +198,7 @@ namespace LaplayaWpf.Cast
                 new ScrollChangedEventHandler(
                     async (_, e) =>
                 {
+                    NotifyChanged();
                     // lazy load more near the end
                     if (e.ExtentHeight > 0 &&
                         e.VerticalOffset +
@@ -211,12 +245,15 @@ namespace LaplayaWpf.Cast
                 var b = Btn(keys[i].Item1, () =>
                     key == "input"
                         ? SendAsync("cast-input",
-                            Protocol.CastInputArgs(""))
+                            () => _host.CastInputAsync(""))
                         : key == "power"
-                            ? SendAsync("cast-power", null)
+                            ? SendAsync("cast-power",
+                                () => _host
+                                    .CastPowerAsync())
                             : SendAsync("cast-remote",
-                                Protocol.CastRemoteArgs(
-                                    key)));
+                                () => _host
+                                    .CastRemoteAsync(
+                                        key)));
                 b.Margin = new Thickness(2);
                 Grid.SetRow(b, row);
                 Grid.SetColumn(b, i % 3);
@@ -229,11 +266,17 @@ namespace LaplayaWpf.Cast
                 Margin = new Thickness(0, 6, 0, 0),
             };
             volume.Children.Add(Btn("vol -", () =>
-                SendAsync("cast-volume-down", null)));
+                SendAsync("cast-volume-down",
+                    () => _host.CastVolumeAsync(
+                        "down"))));
             volume.Children.Add(Btn("mute", () =>
-                SendAsync("cast-mute", null)));
+                SendAsync("cast-mute",
+                    () => _host.CastVolumeAsync(
+                        "mute"))));
             volume.Children.Add(Btn("vol +", () =>
-                SendAsync("cast-volume-up", null)));
+                SendAsync("cast-volume-up",
+                    () => _host.CastVolumeAsync(
+                        "up"))));
 
             // hdmi input dropdown at the bottom (oz dec
             // 18 13:51 cst): six chips overflowed the
@@ -245,7 +288,8 @@ namespace LaplayaWpf.Cast
                     "tuner", "av",
                 },
                 name => SendAsync("cast-input",
-                    Protocol.CastInputArgs(name)));
+                    () => _host.CastInputAsync(
+                        name)));
 
 
             // association header (oz dec 18 13:27 cst:
@@ -268,7 +312,7 @@ namespace LaplayaWpf.Cast
                 if (e.Key == Key.Enter)
                 {
                     _ = SendAsync("cast-pair",
-                        Protocol.CastPairArgs(
+                        () => _host.CastPairAsync(
                             _ip.Text.Trim()));
                     e.Handled = true;
                 }
@@ -281,19 +325,21 @@ namespace LaplayaWpf.Cast
             };
             pairRow.Children.Add(Btn("find tv", () =>
                 SendAsync("cast-pair",
-                    Protocol.CastPairArgs(""))));
+                    () => _host.CastPairAsync(""))));
             pairRow.Children.Add(Btn("status", () =>
-                SendAsync("cast-status", null)));
+                SendAsync("cast-status",
+                    () => _host.CastStatusAsync())));
             _ipToggle = Btn("ip \u25b8", () =>
             {
-                var show = _ipRow.Visibility !=
+                var show = _ipRow!.Visibility !=
                     Visibility.Visible;
-                _ipRow.Visibility = show
+                _ipRow!.Visibility = show
                     ? Visibility.Visible
                     : Visibility.Collapsed;
-                _ipToggle.Content = show
+                _ipToggle!.Content = show
                     ? "ip \u25be" : "ip \u25b8";
                 if (show) _ip.Focus();
+                NotifyChanged();
                 return Task.CompletedTask;
             });
             pairRow.Children.Add(_ipToggle);
@@ -308,7 +354,7 @@ namespace LaplayaWpf.Cast
             _ipRow.Children.Add(Row(_ip,
                 Btn("connect", () =>
                     SendAsync("cast-pair",
-                        Protocol.CastPairArgs(
+                        () => _host.CastPairAsync(
                             _ip.Text.Trim())))));
             pairSection.Children.Add(_ipRow);
 
@@ -355,7 +401,8 @@ namespace LaplayaWpf.Cast
                     "prime video", "spotify",
                 },
                 name => SendAsync("cast-launch",
-                    Protocol.CastLaunchArgs(name)));
+                    () => _host.CastLaunchAsync(
+                        name)));
             var remoteSection = new StackPanel();
             remoteSection.Children.Add(SectionLabel(
                 "remote -- arrows + enter drive the tv " +
@@ -367,7 +414,7 @@ namespace LaplayaWpf.Cast
             // into the tv's keyboard via cast-text
             // (Lit_ keypresses daemon-side), ⌫ is one
             // backspace on the tv.
-            var typeBox = Box(
+            var typeBox = _typeBox = Box(
                 "type on the tv; enter sends");
             async Task TypeAsync()
             {
@@ -375,7 +422,7 @@ namespace LaplayaWpf.Cast
                 if (text == "") return;
                 typeBox.Text = "";
                 await SendAsync("cast-text",
-                    Protocol.CastTextArgs(text));
+                    () => _host.CastTextAsync(text));
             }
             typeBox.PreviewKeyDown += async (_, e) =>
             {
@@ -394,14 +441,14 @@ namespace LaplayaWpf.Cast
             keyboardSection.Children.Add(typeRow);
             var backspace = Btn("\u232b backspace", () =>
                 SendAsync("cast-remote",
-                    Protocol.CastRemoteArgs(
+                    () => _host.CastRemoteAsync(
                         "backspace")));
             backspace.Margin = new Thickness(0, 6, 0, 0);
             backspace.HorizontalAlignment =
                 HorizontalAlignment.Left;
             keyboardSection.Children.Add(backspace);
 
-            var sections =
+            var sections = _sections =
                 new Dictionary<string, UIElement>
             {
                 ["pair"] = pairSection,
@@ -412,12 +459,8 @@ namespace LaplayaWpf.Cast
                 ["volume"] = volume,
                 ["inputs"] = inputs,
             };
-            var stack = new StackPanel();
-            stack.Children.Add(header);
-            foreach (var name in
-                CastLayout.Parse(layoutRaw))
-                stack.Children.Add(sections[name]);
-            stack.Children.Add(_status);
+            var stack = _stack = new StackPanel();
+            RebuildLayout(layoutRaw);
 
             Content = new Border
             {
@@ -450,9 +493,66 @@ namespace LaplayaWpf.Cast
                     LocalKeyFocus()) return;
                 e.Handled = true;
                 await SendAsync("cast-remote",
-                    Protocol.CastRemoteArgs(remoteKey));
+                    () => _host.CastRemoteAsync(
+                        remoteKey));
             };
-            WindowDrag.Attach(this);
+            host.AttachWindowDrag(this);
+            IsOpen = true;
+            Closed += (_, _) =>
+            {
+                IsOpen = false;
+                _statusTimer?.Stop();
+                _http.Dispose();
+            };
+            LocationChanged += (_, _) =>
+                NotifyChanged();
+            _search.TextChanged += (_, _) =>
+                NotifyChanged();
+            _ip.TextChanged += (_, _) =>
+                NotifyChanged();
+            _typeBox.TextChanged += (_, _) =>
+                NotifyChanged();
+        }
+
+        private void NotifyChanged()
+        {
+            if (!_suppressChanged && !_drained)
+                _onChanged();
+        }
+
+        // [cast] layout is a live row: config
+        // change reorders the same section
+        // controls in place, state intact
+        // (compiled-in read it at construct
+        // only; extraction keeps the row live).
+        public void ApplyLayout(string layoutRaw)
+        {
+            if (layoutRaw == _layoutRaw) return;
+            _layoutRaw = layoutRaw;
+            RebuildLayout(layoutRaw);
+            NotifyChanged();
+        }
+
+        private void RebuildLayout(string layoutRaw)
+        {
+            _stack.Children.Clear();
+            _stack.Children.Add(_header);
+            foreach (var name in
+                CastLayout.Parse(layoutRaw))
+                _stack.Children.Add(_sections[name]);
+            _stack.Children.Add(_status);
+        }
+
+        // drain: close without persisting again
+        // (module persisted restart state and
+        // the host captured the swap snapshot
+        // before drain).
+        public void DrainWindow()
+        {
+            _drained = true;
+            _statusTimer?.Stop();
+            if (IsOpen) Close();
+            IsOpen = false;
         }
 
         // transient status reverts to the hint (oz dec
@@ -545,6 +645,7 @@ namespace LaplayaWpf.Cast
         // focus: omnibox | remote | pair
         public void FocusSection(string focus)
         {
+            _focusSection = focus;
             switch (focus)
             {
                 case "pair":
@@ -578,10 +679,15 @@ namespace LaplayaWpf.Cast
         // live association readout from daemon status:
         // name + address + last outcome/error, in the
         // window, not only a toast that already left.
-        public void UpdateState(bool known,
-            string device, string baseUrl, string label,
-            string last, string error)
+        public void UpdateState(
+            CastStateSnapshot state)
         {
+            bool known = state.Known;
+            string device = state.Device;
+            string baseUrl = state.Base;
+            string label = state.Label;
+            string last = state.Last;
+            string error = state.Error;
             // reveal row pre-fills with the determined
             // address; never clobber a typed edit
             if (baseUrl != "" && !_ip.IsKeyboardFocused)
@@ -655,9 +761,12 @@ namespace LaplayaWpf.Cast
             if (YouTubeSearch.IsVideoRef(query))
             {
                 await SendAsync("cast-youtube",
-                    Protocol.CastYouTubeArgs(query));
+                    () => _host.CastYouTubeAsync(
+                        query));
                 return;
             }
+            _channelId = "";
+            _channelTitle = "";
             SetStatus("searching youtube...", false);
             try
             {
@@ -672,7 +781,7 @@ namespace LaplayaWpf.Cast
                 req.Headers.AcceptLanguage.ParseAdd(
                     "en-US,en;q=0.9");
                 using var resp =
-                    await Http.SendAsync(req);
+                    await _http.SendAsync(req);
                 var html = await resp.Content
                     .ReadAsStringAsync();
                 var results =
@@ -682,6 +791,7 @@ namespace LaplayaWpf.Cast
                     .PageContinuation(html);
                 _apiKey = YouTubeSearch.ApiKey(html);
                 _results.ItemsSource = _found;
+                NotifyChanged();
                 _results.Visibility = results.Count > 0
                     ? Visibility.Visible
                     : Visibility.Collapsed;
@@ -704,6 +814,8 @@ namespace LaplayaWpf.Cast
             YouTubeResult channel)
         {
             if (channel.ChannelId == "") return;
+            _channelId = channel.ChannelId;
+            _channelTitle = channel.Title;
             SetStatus("loading " + channel.Title +
                 " videos...", false);
             try
@@ -720,7 +832,7 @@ namespace LaplayaWpf.Cast
                 req.Headers.AcceptLanguage.ParseAdd(
                     "en-US,en;q=0.9");
                 using var resp =
-                    await Http.SendAsync(req);
+                    await _http.SendAsync(req);
                 var html = await resp.Content
                     .ReadAsStringAsync();
                 _found = YouTubeSearch
@@ -730,6 +842,7 @@ namespace LaplayaWpf.Cast
                 // to a channel browse
                 _continuation = "";
                 _results.ItemsSource = _found;
+                NotifyChanged();
                 _results.Visibility = _found.Count > 0
                     ? Visibility.Visible
                     : Visibility.Collapsed;
@@ -784,7 +897,7 @@ namespace LaplayaWpf.Cast
                     "(KHTML, like Gecko) " +
                     "Chrome/131.0 Safari/537.36");
                 using var resp =
-                    await Http.SendAsync(req);
+                    await _http.SendAsync(req);
                 var json = await resp.Content
                     .ReadAsStringAsync();
                 var seen = new HashSet<string>();
@@ -810,6 +923,7 @@ namespace LaplayaWpf.Cast
                     // rebind same list instance
                     _results.ItemsSource = null;
                     _results.ItemsSource = _found;
+                NotifyChanged();
                     SetStatus(_found.Count +
                         " results; click one to cast it");
                 }
@@ -857,7 +971,7 @@ namespace LaplayaWpf.Cast
                 new System.Windows.Data.Binding(
                     nameof(YouTubeResult.ThumbnailUrl))
                 {
-                    Converter = LazyThumb.Instance,
+                    Converter = new LazyThumb(),
                 });
             grid.AppendChild(img);
             var texts = new FrameworkElementFactory(
@@ -905,8 +1019,6 @@ namespace LaplayaWpf.Cast
         private sealed class LazyThumb :
             System.Windows.Data.IValueConverter
         {
-            public static readonly LazyThumb Instance =
-                new LazyThumb();
             public object? Convert(object value,
                 Type targetType, object parameter,
                 System.Globalization.CultureInfo culture)
@@ -933,10 +1045,13 @@ namespace LaplayaWpf.Cast
         }
 
         private async Task SendAsync(string cmd,
-            JsonObject? args)
+            Func<Task<string>> verb)
         {
             SetStatus("sending " + cmd + "...", false);
-            var error = await _send(cmd, args);
+            string error;
+            try { error = await verb(); }
+            catch (Exception ex) { error = ex.Message; }
+            if (_drained) return;
             SetStatus(error != ""
                 ? error
                 : cmd + " sent; outcome as toast + " +

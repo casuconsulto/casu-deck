@@ -458,16 +458,36 @@ namespace LaplayaWpf
         private QueueRow? SelectedQueueRow =>
             QueueList.SelectedItem as QueueRow;
 
-        // right-click cast (oz dec 18 13:43 cst)
+        // right-click cast (oz dec 18 13:43 cst):
+        // routes through the la.cast generation,
+        // direct daemon verb fallback when the
+        // module is down (queue cast survives)
         private async void QueueCastBtn_Click(
             object sender, RoutedEventArgs e)
         {
             var row = SelectedQueueRow;
             if (row == null || row.TrackId == "") return;
-            await QueueGuard(() => QueueSendAsync(
-                "cast-send",
-                Protocol.CastSendArgs(row.TrackId),
-                "casting " + row.Title + " to tv"));
+            await QueueGuard(async () =>
+            {
+                var routed =
+                    await RouteCastToModuleAsync(
+                        "cast-send-track", row.TrackId);
+                if (routed != null)
+                {
+                    QueueStatusText.Text =
+                        routed != "" ? routed
+                        : "casting " + row.Title +
+                          " to tv";
+                    if (routed != "")
+                        ShowError(routed);
+                    return;
+                }
+                await QueueSendAsync(
+                    "cast-send",
+                    Protocol.CastSendArgs(row.TrackId),
+                    "casting " + row.Title +
+                    " to tv");
+            });
         }
 
         private async Task QueueSendAsync(string cmd,

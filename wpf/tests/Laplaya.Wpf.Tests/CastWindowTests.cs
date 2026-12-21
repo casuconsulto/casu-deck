@@ -1,12 +1,9 @@
-using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json.Nodes;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using LaplayaWpf.Cast;
+using CasuDeck.LaCast;
 using Xunit;
 
 namespace Laplaya.Wpf.Tests
@@ -22,7 +19,8 @@ namespace Laplaya.Wpf.Tests
             WpfTestHost.Run(() =>
             {
                 var win = new CastWindow(
-                    (_, _) => Task.FromResult(""));
+                    new CastModuleTests.FakeHost(),
+                    () => { });
                 win.Show();
                 try
                 {
@@ -53,12 +51,10 @@ namespace Laplaya.Wpf.Tests
         {
             WpfTestHost.Run(() =>
             {
-                var sent = new List<(string, JsonObject?)>();
-                var win = new CastWindow((cmd, args) =>
-                {
-                    sent.Add((cmd, args));
-                    return Task.FromResult("");
-                });
+                var host = new CastModuleTests.FakeHost();
+                var sent = host.Verbs;
+                var win = new CastWindow(host,
+                    () => { });
                 win.Show();
                 try
                 {
@@ -81,10 +77,8 @@ namespace Laplaya.Wpf.Tests
                             UIElement.PreviewKeyDownEvent,
                     });
                     Assert.Contains(sent, s =>
-                        s.Item1 == "cast-text" &&
-                        s.Item2!["text"]!
-                            .GetValue<string>() ==
-                            "ozmos");
+                        s.Verb == "cast-text" &&
+                        s.Arg == "ozmos");
                     Assert.Equal("", typeBox.Text);
 
                     // window focused, no text field:
@@ -109,13 +103,11 @@ namespace Laplaya.Wpf.Tests
                                 .PreviewKeyDownEvent,
                         });
                     Assert.Contains(sent, s =>
-                        s.Item1 == "cast-remote" &&
-                        s.Item2!["key"]!
-                            .GetValue<string>() == "up");
+                        s.Verb == "cast-remote" &&
+                        s.Arg == "up");
                     Assert.Contains(sent, s =>
-                        s.Item1 == "cast-remote" &&
-                        s.Item2!["key"]!
-                            .GetValue<string>() == "ok");
+                        s.Verb == "cast-remote" &&
+                        s.Arg == "ok");
 
                     // text field focused: arrows stay
                     // local, nothing sent to the tv

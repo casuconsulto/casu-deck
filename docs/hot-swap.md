@@ -721,9 +721,72 @@ machine.
   legacy window paths in the build count),
   snapshot-free module publishes after the
   extraction snapshot.
-- **inventory, in sequence after library**: pet +
+- **la.cast extracted** (oz dec 20 17:55 cst
+  "continue extractions", sequence after
+  library): `modules/la.cast`, windowed,
+  contract v10 (shell lends resolved [cast]
+  layout + restore switch, daemon cast-state
+  feed off the status poll -- association/
+  label/mode, subscribe replays last known,
+  never discovers or casts -- typed daemon
+  cast verbs: pair/status discovery ladder,
+  youtube/launch/remote/text/input/volume/
+  mute/power ecp control, send/stream/
+  playlist/tracks dlna-or-media-assistant
+  player path, cast mode; window
+  registration ceremony/fullscreen + pin,
+  commands/settings/ini/log, toast; v10
+  module on a v9 shell refused by name at
+  the manifest gate, last-good/bundled holds
+  cast until the shell updates; MinSupported
+  stays 1). module owns the cast window/
+  client surface: association header (find
+  tv + manual ip reveal), youtube omnibox
+  (search/channel browse, lazy thumbnails +
+  continuation, click casts), remote d-pad/
+  transport + arrows/enter keyboard nav,
+  type-on-tv keyboard, volume/mute, channel
+  + hdmi dropdowns, live [cast] layout
+  sections. discovery/ssdp-ecp ladder +
+  association persist, dlna MediaServer
+  fallback, pls/playlist chaining, cast-mode
+  transport + mode persist stay daemon-side;
+  agent cast cards daemon-side under
+  policy.cast, oz-initiated direct; no
+  channel installs ever (shared tv, dlna
+  pull is the no-install fallback). settings
+  row declared: [cast] layout; enabled/
+  device/ip/media_assistant_id stay daemon
+  rows. surface code-built, no xaml at all
+  (loose-xaml rule by construction, no
+  baml). always-on-top manual-close
+  exception preserved: descriptor default-
+  pinned (ini topmost.cast unpin wins),
+  fullscreen does not hide, ceremony drop
+  still clears. snapshot handoff: open/
+  focus/query+caret/ip+reveal/type text/
+  channel/results/scroll/status +
+  association/mode + pinned/geometry;
+  restoring never searches/pairs/casts, no
+  auto-cast on swap/boot. restart restore:
+  ini [cast] restore.json, same shape,
+  honouring [hub] restore_state; shell ui
+  snapshot never carried cast, no legacy
+  seed. library cast seam rerouted through
+  the generation, direct-verb fallback when
+  down (queue/player-icon cast same), so
+  library cast survives module-down; bar
+  chip/button + palette cast.* named-fail.
+  cast owner cast, cast.* ids + cast-*
+  actions preserved. bundled artifact +
+  last-good fallback, no compiled duplicate.
+  own channel/version (0.1 epoch, legacy
+  window/client paths in the build count),
+  snapshot-free module publishes after the
+  extraction snapshot.
+- **inventory, in sequence after cast**: pet +
   keybinds + irc + approvals + palette + prompt +
-  options + library (done), cast, screenshots,
+  options + library + cast (done), screenshots,
   search, themes, toasts. each surface extracts behind the same host
   contract: own artifact, own per-artifact version +
   build counter + history (docs/module-feed.md), own
@@ -1085,6 +1148,7 @@ must not regress them.
 | prompt draft + selection + open + geometry | snapshot | la.prompt generation snapshot handoff + ini [prompt] restore.json restart restore (legacy ui snapshot seeds once); draft never logs | `modules/la.prompt/PromptModule.cs` |
 | options open/focus/expanded/search/scroll/geometry | snapshot | la.options generation snapshot handoff + ini [options] restore.json restart restore (legacy ui snapshot seeds once); secret fields blank, never in snapshot/log | `modules/la.options/OptionsModule.cs` |
 | library open/tab/query/selection/sort/scroll/cache-version/geometry | snapshot | la.library generation snapshot handoff + ini [library] restore.json restart restore (legacy ui snapshot seeds open/tab/geometry once); catalog tracks re-served by shell cache, selection by id | `modules/la.library/LibraryModule.cs` |
+| cast open/query/channel/results/scroll/association/mode/geometry | snapshot | la.cast generation snapshot handoff + ini [cast] restore.json restart restore; association/mode re-served by daemon status feed, restoring never casts | `modules/la.cast/CastModule.cs` |
 | manifest slot: current manifest, generation, last error, per-object state (text/selection/scroll/focus by id) | snapshot | in-memory slot shell-side, lent to la.prompt over v7 seam; restart reloads from file/embedded, object state lost except prompt draft via restore.json | `wpf/Services/Hub/ManifestService.cs`, `wpf/Laplaya.Core/Hub/Manifest.cs` ManifestSlot/ManifestStateStore |
 | manifest file watcher | registration | dies; re-created at startup, edits during gap picked up by initial load | `ManifestService.cs` StartWatching |
 | command registry (code + manifest-generated) | snapshot | rebuilt from code + manifest at startup; deterministic | `wpf/Laplaya.Core/Hub/CommandRegistry.cs` |

@@ -574,6 +574,17 @@
 ; debounce_ms=800         ; file-size-stable window
 
 [cast]
+; la.cast is the la.cast hot-swap module
+; (dec 20 2026); discovery/dlna/player stay
+; daemon-side behind the module seam, module
+; down = named failure on bar chip/palette
+; cast.* while library/queue/player cast fall
+; back to the direct daemon verb.
+; restore.json=            ; (written) la.cast
+;   restart restore: open/query/channel/
+;   results/scroll/association/mode/geometry,
+;   honours [hub] restore_state; restoring
+;   never casts.
 ; la.cast (docs/la-cast.md): roku tv control over ecp
 ; (lan http :8060, ssdp discovery). slice 1: youtube
 ; launch, channel launch by name, remote keys, volume/

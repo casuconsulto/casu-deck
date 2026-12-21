@@ -490,3 +490,68 @@ once single-track device proof lands.
   entering from stream casts the station stream; else casts
   queue from index. transport controls tv (play/pause key,
   next/prev/queue-play/play-track re-cast from new index).
+
+## extraction: la.cast hot-swap module (oz dec 20 2026)
+
+the cast window/client surface is now the
+`modules/la.cast` hotswappable module (contracts
+v10, sequence after la.library; screenshots next).
+shape:
+
+- **module owns** the window/client surface:
+  association header (find tv + manual ip reveal),
+  youtube omnibox (search/channel browse, lazy
+  thumbnails + continuation, click casts), remote
+  d-pad/transport + arrows/enter keyboard nav,
+  type-on-tv keyboard, volume/mute, channel + hdmi
+  dropdowns, live [cast] layout sections. surface
+  is code-built, no xaml (loose-xaml rule by
+  construction, no baml); contracts + core only.
+- **shell lends** (v10): resolved [cast] layout +
+  restore switch, daemon cast-state feed off the
+  status poll (association/label/mode, subscribe
+  replays last known, never discovers or casts),
+  typed daemon cast verbs, window registration
+  ceremony/fullscreen + pin, commands/settings/
+  ini/log, toast. bar tv chip + player cast icon
+  stay shell chrome.
+- **daemon keeps** discovery (ssdp/ecp association
+  ladder, manual ip, association persist to
+  [cast] ip/device), dlna MediaServer fallback,
+  pls resolution, playlist chaining/container,
+  cast-mode transport + mode persist across boot
+  with no auto-cast. agent cast cards daemon-side
+  under policy.cast; oz-initiated direct. no
+  channel installs ever: the tv is shared, dlna
+  pull is the no-install fallback.
+- **commands/settings**: cast owner cast, cast.*
+  ids + cast-* actions preserved as declared
+  module commands; settings row declared is
+  [cast] layout only (enabled/device/ip/
+  media_assistant_id stay daemon rows).
+- **window ceremony**: always-on-top manual-close
+  exception preserved (descriptor default-pinned,
+  ini topmost.cast unpin wins, fullscreen does
+  not hide, passkey ceremony drop still clears).
+- **state handoff**: open/focus/query+caret/ip
+  text+reveal/type text/channel/results/scroll/
+  status + association/mode + pinned/geometry,
+  swap snapshot and ini [cast] restore.json
+  restart restore (honours [hub] restore_state;
+  shell ui snapshot never carried cast, no legacy
+  seed). restoring never searches, pairs, or
+  casts.
+- **fallback**: bundled artifact + host last-good,
+  no compiled duplicate, own channel/version (0.1
+  epoch, legacy window/client paths in the build
+  count), snapshot-free module publishes after the
+  extraction snapshot. module absent = named
+  dispatch failure on bar chip/button + palette
+  cast.*; library cast seam (CastLibraryTracks/
+  Playlist) routes through the generation with a
+  direct-verb fallback, queue/player-icon cast
+  same, so library cast survives module-down.
+- **device proof owed**: association ladder,
+  remote/transport/volume/inputs, youtube
+  search/channel/lazy, dlna pull, cast mode --
+  on oz's shared onn tv, oz-initiated only.

@@ -319,19 +319,19 @@ namespace LaplayaWpf
                 case "irc": ToggleIrc(); break;
                 case "eq": ShowEq(); break;
                 case "viz": ShowVisualizer("panel"); break;
-                case "cast-open": ToggleCast(); break;
-                case "cast-youtube": ShowCast("youtube"); break;
-                case "cast-search": ShowCast("search"); break;
-                case "cast-pair": ShowCast("pair"); break;
-                case "cast-send": CastCurrentBtn_Click(this, new RoutedEventArgs()); break;
+                // la.cast module actions (dec 20
+                // 2026 extraction): absent
+                // generation is a named failure
+                case "cast-open":
+                case "cast-youtube":
+                case "cast-search":
+                case "cast-pair":
+                case "cast-send":
                 case "cast-stream":
-                    _ = Guard(() => SendVerbAsync("cast-stream")); break;
                 case "cast-playlist":
-                    _ = Guard(() => SendVerbAsync("cast-playlist")); break;
                 case "cast-mode":
-                    _ = Guard(() => SendVerbAsync("station-mode",
-                        Protocol.StationModeArgs("cast"))); break;
-                case "cast-remote": ShowCast("remote"); break;
+                case "cast-remote":
+                    ExecuteCastAction(intent); break;
                 case "pet-toggle": TogglePet(); break;
                 case "pet-poke": PokePet(); break;
                 case "pet-toy": RecallPetToy(); break;
@@ -511,10 +511,6 @@ namespace LaplayaWpf
                     // an interface?"); label is the state.
                     CastChip.Visibility = Visibility.Visible;
                     PublishCastState(s);
-                    _castWindow?.UpdateState(s.CastKnown,
-                        s.CastDevice, s.CastBase,
-                        s.CastLabel, s.CastLast,
-                        s.CastError);
                     if (!s.CastKnown)
                     {
                         CastChip.Content = "tv: cast";
@@ -751,33 +747,27 @@ namespace LaplayaWpf
                 case "screenshots-retry":
                     RetryScreenshots();
                     break;
-                case "cast-open": ToggleCast(); break;
-                case "cast-youtube": ShowCast("youtube"); break;
-                case "cast-search": ShowCast("search"); break;
-                case "cast-pair": ShowCast("pair"); break;
-                case "cast-send": CastCurrentBtn_Click(this, new RoutedEventArgs()); break;
+                // la.cast module actions (dec 20
+                // 2026 extraction): window focus +
+                // daemon verbs are module-owned;
+                // absent generation is a named
+                // dispatch failure
+                case "cast-open":
+                case "cast-youtube":
+                case "cast-search":
+                case "cast-pair":
+                case "cast-send":
                 case "cast-stream":
-                    await SendVerbAsync("cast-stream"); break;
                 case "cast-playlist":
-                    await SendVerbAsync("cast-playlist"); break;
                 case "cast-mode":
-                    await SendVerbAsync("station-mode",
-                        Protocol.StationModeArgs("cast")); break;
-                case "cast-launch": ShowCast("launch"); break;
-                case "cast-remote": ShowCast("remote"); break;
-                case "cast-input": ShowCast("input"); break;
+                case "cast-launch":
+                case "cast-remote":
+                case "cast-input":
                 case "cast-volume-up":
-                    await SendVerbAsync("cast-volume-up");
-                    break;
                 case "cast-volume-down":
-                    await SendVerbAsync("cast-volume-down");
-                    break;
                 case "cast-mute":
-                    await SendVerbAsync("cast-mute");
-                    break;
                 case "cast-power":
-                    await SendVerbAsync("cast-power");
-                    break;
+                    ExecuteCastAction(action); break;
                 case "pet-toggle": TogglePet(); break;
                 case "pet-settings":
                     // pet module down: options pet group

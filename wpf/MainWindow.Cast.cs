@@ -4,64 +4,46 @@ using System.Threading.Tasks;
 using System.Windows;
 using CasuDeck.Contracts;
 using Laplaya.Core;
-using LaplayaWpf.Cast;
 
 namespace LaplayaWpf
 {
-    // la.cast shell wiring (docs/la-cast.md slice 1):
-    // palette actions open the cast window (youtube /
-    // launch / remote / input) or fire straight at the
-    // daemon lane (volume / mute / power). oz-initiated
-    // = direct, no card; agent-initiated cards daemon-
-    // side. outcome: toast + bar tv chip via status.
+    // la.cast shell wiring (docs/la-cast.md slice 1;
+    // extracted dec 20 2026, contracts v10): the
+    // window/client surface is the la.cast module
+    // generation; the shell keeps the bar tv chip,
+    // the player cast-current icon, the cast-state
+    // feed off the status poll, and dispatch
+    // routing. palette/bar/chip cast actions route
+    // to the module (absent generation = named
+    // failure, chip/button survive); library/
+    // queue/player cast route through the module
+    // with a direct-verb fallback so they survive
+    // module-down. oz-initiated = direct, no card;
+    // agent-initiated cards daemon-side under
+    // policy.cast. outcome: toast + bar tv chip
+    // via status. no compiled duplicate.
     public partial class MainWindow
     {
-        private CastWindow? _castWindow;
-
-        private void ShowCast(string focus)
-        {
-            if (_castWindow == null)
-            {
-                _castWindow = new CastWindow(
-                    (cmd, args) =>
-                        _services.SendAsync(cmd, args),
-                    _services.Ini.Current.CastLayout);
-                Windows.WindowPin.Attach(_castWindow,
-                    _services.Ini, "cast");
-                _castWindow.Closed += (_, _) =>
-                    _castWindow = null;
-            }
-            if (!_castWindow.IsVisible)
-                _castWindow.Show();
-            _castWindow.Activate();
-            _castWindow.FocusSection(focus);
-        }
-
-        // general popout toggle, like chat/queue panels:
-        // bar button / palette cast.open / tv chip open
-        // it, repeating closes it.
-        private void ToggleCast()
-        {
-            if (_castWindow != null &&
-                _castWindow.IsVisible)
-            {
-                _castWindow.Close();
-                return;
-            }
-            ShowCast("remote");
-        }
-
         private void CastChip_Click(object sender,
-            RoutedEventArgs e) => ToggleCast();
+            RoutedEventArgs e) =>
+            ExecuteCastAction("cast-open");
 
-        // cast current song icon on the player (oz dec
-        // 18 13:43 cst): direct daemon verb, no window
+        // cast current song icon on the player (oz
+        // dec 18 13:43 cst): module route, direct
+        // daemon verb fallback, no window either way
         private async void CastCurrentBtn_Click(
             object sender, RoutedEventArgs e)
         {
+            var routed = await RouteCastToModuleAsync(
+                "cast-send-track", "");
+            if (routed != null)
+            {
+                if (routed != "") ShowError(routed);
+                return;
+            }
             var error = await _services.SendAsync(
                 "cast-send",
-                Laplaya.Core.Protocol.CastSendArgs(""));
+                Protocol.CastSendArgs(""));
             if (error != "") ShowError(error);
         }
 
