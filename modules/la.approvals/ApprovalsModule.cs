@@ -42,6 +42,10 @@ namespace CasuDeck.LaApprovals
     // registration (declared ids stay bindable
     // when the generation is down).
     //
+    // channel proof (dec 20 2026): this comment-only
+    // change ships snapshot-free on the la.approvals
+    // channel.
+    //
     // swap: snapshot carries queue open/selected/
     // tab/other-draft, card id + draft, seen/
     // just-answered/escalation/toasted/snooze
