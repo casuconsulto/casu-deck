@@ -1328,6 +1328,11 @@ namespace Laplaya.Core.Hub
                 "written la.library restart-restore " +
                 "state (open/tab/query/selection/" +
                 "sort/scroll/cache-version/geometry)"),
+            ("cast", "restore.json",
+                "written la.cast restart-restore " +
+                "state (open/query/channel/results/" +
+                "scroll/association/mode/geometry; " +
+                "restoring never casts)"),
             ("bouncer", "ansi_inline",
                 "written art inline/collapsed view toggle"),
             ("bouncer", "describe_images",
