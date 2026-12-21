@@ -288,7 +288,10 @@ namespace CasuDeck.LaPet
         // where the blended field thins between two
         // heads mid-turn or mid stand-blend.
         public const double EyeRingWidth = 0.06;
-        public const double EyeRingLevelFloor = 0.9;
+        // 0.95, not 0.9: short ramps (braille_fog
+        // len 7) round 0.9 to 5/6, one glyph short
+        // of the top -- fixture caught it
+        public const double EyeRingLevelFloor = 0.95;
         // ring cells force-draw only where the field
         // has at least this much mass, so eyes never
         // float a ring in empty space off the body

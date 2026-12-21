@@ -897,7 +897,7 @@ namespace Laplaya.Wpf.Tests
                     Assert.True(idx >= 1 &&
                         ramp[idx] != ' ' &&
                         (double)idx /
-                            (ramp.Length - 1) >= 0.85,
+                            (ramp.Length - 1) >= 0.9,
                         $"{theme.Id}/{palette} ring " +
                         $"idx {idx}/{ramp.Length}");
                 }
