@@ -241,6 +241,143 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
+        // regression (oz dec 21 2026): click /
+        // right-click sometimes nothing. canvas never
+        // drew the spec's near-invisible body ellipse,
+        // so clicks between glyphs fell through the
+        // per-pixel-alpha window; right-click also
+        // used a smaller radius than left. one ellipse
+        // now, painted alpha-1, both buttons test it.
+        [Fact]
+        public void HitEllipseSharedAndPainted()
+        {
+            // body 150 in a 240 window (FieldSpan 1.6):
+            // x offset 75 = 0.5 body -- inside the old
+            // left radius, outside the old right one
+            Assert.True(PetHitArea.ContainsWindowPoint(
+                120 + 75, 120, 240, 240));
+            Assert.True(PetHitArea.ContainsWindowPoint(
+                120, 120, 240, 240));
+            // corners stay click-through
+            Assert.False(PetHitArea.ContainsWindowPoint(
+                4, 4, 240, 240));
+            Assert.False(PetHitArea.ContainsWindowPoint(
+                236, 120, 240, 240));
+            // shrink act (scale 0.28) floors the target
+            var (rx, ry) = PetHitArea.Radii(150, 0.28);
+            Assert.True(rx >= 150 * 0.38);
+            Assert.True(ry >= 150 * 0.34);
+
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                var win = new PetWindow(host);
+                try
+                {
+                    win.ShowPet();
+                    var canvas =
+                        (PetCanvas)win.Content;
+                    canvas.InvalidateVisual();
+                    win.UpdateLayout();
+                    var deadline = DateTime.UtcNow
+                        .AddSeconds(5);
+                    while (canvas.HitRadiusX <= 0 &&
+                           DateTime.UtcNow < deadline)
+                    {
+                        var frame = new System.Windows
+                            .Threading.DispatcherFrame();
+                        win.Dispatcher.BeginInvoke(
+                            System.Windows.Threading
+                                .DispatcherPriority
+                                .Background,
+                            new Action(() =>
+                                frame.Continue = false));
+                        System.Windows.Threading
+                            .Dispatcher.PushFrame(frame);
+                        canvas.InvalidateVisual();
+                    }
+                    Assert.True(canvas.HitRadiusX > 0,
+                        "hit ellipse painted");
+                    Assert.True(PetHitArea.Contains(
+                        canvas.HitCentreX,
+                        canvas.HitCentreY,
+                        canvas.HitCentreX,
+                        canvas.HitCentreY,
+                        canvas.HitRadiusX,
+                        canvas.HitRadiusY));
+                }
+                finally { win.ClosePet(); }
+            });
+        }
+
+        // regression (oz dec 21 2026): grows moving,
+        // normal when stopped. float_size is
+        // intentional while out, but desktop snapped
+        // it at behaviour start and popped back at
+        // dock. web eases both legs; so does desktop.
+        [Fact]
+        public void FloatScaleEasesBothLegs()
+        {
+            Assert.Equal(1.5, PetFloatScale.Target(
+                floating: true, wantFloat: true, 150));
+            // return leg: still floating, nothing wants
+            // float -> target normal before dock
+            Assert.Equal(1.0, PetFloatScale.Target(
+                floating: true, wantFloat: false, 150));
+            Assert.Equal(1.0, PetFloatScale.Target(
+                floating: false, wantFloat: true, 150));
+
+            var s = 1.0;
+            var prev = s;
+            for (var i = 0; i < 200 && s < 1.5; i++)
+            {
+                s = PetFloatScale.Step(s, 1.5, 2,
+                    reducedMotion: false);
+                Assert.True(s > prev && s <= 1.5,
+                    "monotonic, no overshoot/pop");
+                Assert.True(s - prev < 0.11,
+                    "one frame never jumps the gap");
+                prev = s;
+            }
+            Assert.Equal(1.5, s);
+            // and back down the same way
+            for (var i = 0; i < 200 && s > 1.0; i++)
+                s = PetFloatScale.Step(s, 1.0, 2,
+                    reducedMotion: false);
+            Assert.Equal(1.0, s);
+            // reduced motion: no size animation
+            Assert.Equal(1.5, PetFloatScale.Step(
+                1.0, 1.5, 2, reducedMotion: true));
+
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                host.PetIni["float_size"] = "150";
+                var win = new PetWindow(host);
+                try
+                {
+                    // at home: normal size despite
+                    // float_size 150
+                    Assert.Equal(1.0, win.FloatScale);
+                    Assert.Equal(
+                        win.Settings.SizePx *
+                            PetForms.FieldSpan,
+                        win.Width, 3);
+                    // generation swap mid-float lands
+                    // at float size, no re-grow
+                    win.RestoreState(500, 400,
+                        floating: true, toyPlaced: false,
+                        0, 0);
+                    Assert.Equal(1.5, win.FloatScale);
+                    Assert.Equal(
+                        win.Settings.SizePx * 1.5 *
+                            PetForms.FieldSpan,
+                        win.Width, 3);
+                }
+                finally { win.ClosePet(); }
+            });
+        }
+
         // keyboard transform (oz dec 19): opt-in
         // default off = no subscription at all (shell
         // observer unregistered, no key observation);

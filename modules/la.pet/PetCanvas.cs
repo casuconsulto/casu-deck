@@ -58,6 +58,23 @@ namespace CasuDeck.LaPet
         private double _eyeVisible;
         public IReadOnlyList<PetFrameGlyph> FrameGlyphs =>
             _frameGlyphs;
+        // last rendered hit ellipse (window coords):
+        // follows act offset/scale so poke + right-click
+        // test where the body actually is, not window
+        // centre. zero radii = not rendered yet.
+        public double HitCentreX { get; private set; }
+        public double HitCentreY { get; private set; }
+        public double HitRadiusX { get; private set; }
+        public double HitRadiusY { get; private set; }
+        private static readonly Brush HitBrush =
+            CreateHitBrush();
+        private static Brush CreateHitBrush()
+        {
+            var b = new SolidColorBrush(
+                Color.FromArgb(1, 0, 0, 0));
+            b.Freeze();
+            return b;
+        }
         // main cloud pass captures frame glyphs for
         // explode even while keyboard morph fades it
         // (alpha < 1 then); ghost pass never captures
@@ -202,6 +219,20 @@ namespace CasuDeck.LaPet
             _snapOx = offsetX; _snapOy = offsetY;
             _snapScale = scale; _snapRotDeg = rotate;
             _frameGlyphs = new List<PetFrameGlyph>();
+            // near-invisible body ellipse = hit area
+            // (spec: glyphs alone too sparse; missing
+            // until dec 21 2026, clicks between glyphs
+            // fell through). alpha-1 like the toy disc,
+            // under the glyphs, following act transform.
+            var (hitRx, hitRy) =
+                PetHitArea.Radii(size, scale);
+            HitCentreX = cx + offsetX;
+            HitCentreY = cy + offsetY;
+            HitRadiusX = hitRx;
+            HitRadiusY = hitRy;
+            dc.DrawEllipse(HitBrush, null,
+                new Point(HitCentreX, HitCentreY),
+                hitRx, hitRy);
 
             // keyboard transform morph (oz dec 19):
             // cloud fades/shrinks as the board forms;

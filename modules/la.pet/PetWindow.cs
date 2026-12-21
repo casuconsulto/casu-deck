@@ -122,6 +122,10 @@ namespace CasuDeck.LaPet
         private DateTime _chaseUntil = DateTime.MinValue;
         private DateTime _lastChase = DateTime.MinValue;
         private bool _floating;
+        // eased float_size scale (PetFloatScale): grows
+        // on the way out, shrinks on the way home, never
+        // pops at behaviour start / dock.
+        private double _floatScale = 1;
 
         private readonly PetActStack _stack = new();
         // slice 2 overlays + particle state
@@ -365,6 +369,12 @@ namespace CasuDeck.LaPet
             MouseRightButtonDown += OnRightMouseDown;
             MouseMove += OnMouseMove;
             MouseLeftButtonUp += OnMouseUp;
+            // capture can be stolen (alt-tab, menu,
+            // another window): a stuck _dragging made
+            // right-click return early forever after.
+            AddHandler(Mouse.LostMouseCaptureEvent,
+                new MouseEventHandler(
+                    (_, _) => _dragging = false));
             _frame = new DispatcherTimer
             {
                 Interval =
@@ -432,6 +442,7 @@ namespace CasuDeck.LaPet
             _toyScale.Scale(_settings.ToyShrinkFloorPct);
         public int TrailCount => _trail.Count;
         public bool Floating => _floating;
+        public double FloatScale => _floatScale;
         public PetAudioMapper Audio => _audio;
         public PetKeyboardTransform Keyboard =>
             _keyboard;
@@ -502,7 +513,11 @@ namespace CasuDeck.LaPet
                 EditorWeight("keyboard-transform") <= 0)
                 _keyboard.Reset();
             SyncKeyboardGates();
-            ApplySize();
+            // float_size slider eases via Frame;
+            // reduced motion snaps (no size animation)
+            if (_settings.ReducedMotion)
+                SnapFloatScale();
+            else ApplySize();
             if (!_settings.HideOnFullscreen &&
                 _hiddenForFullscreen)
             {
@@ -527,15 +542,67 @@ namespace CasuDeck.LaPet
 
         private void ApplySize()
         {
-            var size = _settings.SizePx *
-                (_floating
-                    ? _settings.FloatSize / 100 : 1);
+            // _floatScale eases toward the float_size
+            // target in Frame (PetFloatScale); ApplySize
+            // only renders the current scale, so a
+            // behaviour starting/stopping never pops the
+            // window size in one frame.
+            var size = _settings.SizePx * _floatScale;
             // unclipped field margin (oz dec 19
             // 20:18): window = body x FieldSpan,
             // body px unchanged, click ellipse
             // stays body-sized below
             Width = size * PetForms.FieldSpan;
             Height = size * PetForms.FieldSpan;
+        }
+
+        // anything currently keeping him out of cage.
+        // shared by MoveStep (spring home when false)
+        // and the float-scale target (shrink on the
+        // return leg, not at dock).
+        private bool WantFloat(DateTime now) =>
+            _settings.ChaseMode is "wander" or "follow" ||
+            PerchActive ||
+            now < _chaseUntil || _toyChasing ||
+            _carry.Active ||
+            (_catchArmed && _catchVerdict ==
+                PetToyCatchVerdict.Catch) ||
+            _stack.Acts.Any(a => a.Behavior.Kind
+                .StartsWith("cat-"));
+
+        private void StepFloatScale(DateTime now,
+            double dtFrames)
+        {
+            // explode freezes position/scale (web
+            // parity): glyphs reassemble at the size
+            // they left. viz/keyboard anchor holds
+            // float state/size the same way MoveStep
+            // holds position.
+            if (Exploding ||
+                PetVizField.Anchors(_stack.Acts
+                    .Select(a => a.Behavior.Kind)) ||
+                _keyboard.Envelope > 0.001)
+                return;
+            var target = PetFloatScale.Target(
+                _floating, WantFloat(now),
+                _settings.FloatSize);
+            var next = PetFloatScale.Step(_floatScale,
+                target, dtFrames,
+                _settings.ReducedMotion);
+            if (next == _floatScale) return;
+            _floatScale = next;
+            ApplySize();
+            SyncWindowPos();
+        }
+
+        // snap with no visible pop: restore / show /
+        // reduced-motion settings apply.
+        private void SnapFloatScale()
+        {
+            _floatScale = PetFloatScale.Target(
+                _floating, WantFloat(DateTime.UtcNow),
+                _settings.FloatSize);
+            ApplySize();
         }
 
         private void SyncAudioSubscription()
@@ -694,6 +761,8 @@ namespace CasuDeck.LaPet
         public void ShowPet()
         {
             if (!_placed) PlaceHome();
+            SnapFloatScale();
+            SyncWindowPos();
             Show();
             SyncToyWindow();
             _frame.Start();
@@ -769,6 +838,12 @@ namespace CasuDeck.LaPet
             _desiredY = homeY;
             _placed = true;
             _floating = floating;
+            // generation swap mid-float: land at float
+            // size, do not re-grow from normal
+            _floatScale = floating
+                ? Math.Max(0.1,
+                    _settings.FloatSize / 100)
+                : 1;
             _toyPlaced = toyPlaced;
             if (toyPlaced)
             {
@@ -871,14 +946,19 @@ namespace CasuDeck.LaPet
         // the pet window itself.
         private ContextMenu? _menu;
 
-        private bool InBody(Point p)
-        {
-            var dx = p.X - Width / 2;
-            var dy = p.Y - Height / 2;
-            return dx * dx + dy * dy <=
-                Math.Pow(Width / PetForms.FieldSpan
-                    * 0.46, 2);
-        }
+        // one hit shape for poke + menu: the ellipse
+        // the canvas paints alpha-1 (PetHitArea),
+        // following act offset/scale. before first
+        // render, the centred fallback.
+        private bool InBody(Point p) =>
+            _canvas.HitRadiusX > 0
+                ? PetHitArea.Contains(p.X, p.Y,
+                    _canvas.HitCentreX,
+                    _canvas.HitCentreY,
+                    _canvas.HitRadiusX,
+                    _canvas.HitRadiusY)
+                : PetHitArea.ContainsWindowPoint(
+                    p.X, p.Y, Width, Height);
 
         private void OnRightMouseDown(object sender,
             MouseButtonEventArgs e)
@@ -897,6 +977,11 @@ namespace CasuDeck.LaPet
             var menu = new ContextMenu
             {
                 PlacementTarget = target,
+                // pin to the click point: the pet keeps
+                // moving under an open menu, the menu
+                // must not chase the window
+                Placement = System.Windows.Controls
+                    .Primitives.PlacementMode.MousePoint,
                 StaysOpen = false,
             };
             foreach (var item in PetContextMenu.Build(
@@ -933,10 +1018,8 @@ namespace CasuDeck.LaPet
             MouseButtonEventArgs e)
         {
             var p = e.GetPosition(this);
-            var dx = p.X - Width / 2;
-            var dy = p.Y - Height / 2;
-            if (dx * dx + dy * dy >
-                Math.Pow(Width * 0.46, 2)) return;
+            if (!InBody(p)) return;
+            if (_menu != null) _menu.IsOpen = false;
             EndPerch("drag");
             EndExamine("drag");
             _dragging = true;
@@ -2601,6 +2684,7 @@ namespace CasuDeck.LaPet
                     a.Behavior.Kind == "cat-zoomies");
             _stack.Prune(DateTimeOffset.UtcNow
                 .ToUnixTimeMilliseconds());
+            StepFloatScale(now, dtFrames);
             if (zoomiesWasActive &&
                 (_zoomiesRun!.Done || !_stack.Acts
                     .Any(a => a.Behavior.Kind ==
@@ -2881,18 +2965,11 @@ namespace CasuDeck.LaPet
             var wa = WorkArea();
             var size = Width;
             var mode = _settings.ChaseMode;
-            var wantFloat = mode is "wander" or "follow" ||
-                PerchActive ||
-                now < _chaseUntil || _toyChasing ||
-                _carry.Active ||
-                (_catchArmed && _catchVerdict ==
-                    PetToyCatchVerdict.Catch) ||
-                _stack.Acts.Any(a => a.Behavior.Kind
-                    .StartsWith("cat-"));
+            var wantFloat = WantFloat(now);
             if (wantFloat && !_floating)
             {
+                // size eases up in Frame; no pop here
                 _floating = true;
-                ApplySize();
                 size = Width;
             }
             if (!wantFloat && _floating)
