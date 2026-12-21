@@ -202,7 +202,7 @@
     <!-- la.themes windowed+cross-cutting module,
          same bundle shape (oz dec 20 23:55 cst
          process themes); no compiled duplicate
-         picker/service in the shell -- Theme.xaml
+         picker/service in the shell; Theme.xaml
          defaults + brush lending only -->
     <ProjectReference Include="..\modules\la.themes\CasuDeck.LaThemes.csproj"
                       ReferenceOutputAssembly="false"
