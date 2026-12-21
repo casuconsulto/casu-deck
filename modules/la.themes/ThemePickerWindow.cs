@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Laplaya.Core.Hub;
+using Laplaya.Core.Pet;
 
 namespace CasuDeck.LaThemes
 {
@@ -32,12 +33,26 @@ namespace CasuDeck.LaThemes
         };
         private ThemeDef? _selected;
         private bool _refreshing;
+        // pet settings bundled inside the theme
+        // picker (oz dec 19, restated dec 21
+        // 2026): pet appearance lives with the
+        // theme it follows -- glyph palette
+        // here, full pet settings one click
+        // away. null in tests = section absent.
+        private readonly ComboBox? _petPalette;
+        internal bool HasPetSection =>
+            _petPalette != null;
 
         public ThemePickerWindow(
             Func<string, string?, System.Threading.Tasks.Task> apply,
             Func<string> currentId,
             Func<string> currentPalette,
-            Action<ThemePickerWindow> onLoaded)
+            Action<ThemePickerWindow> onLoaded,
+            Func<string>? petPalette = null,
+            Func<string,
+                System.Threading.Tasks.Task>?
+                applyPetPalette = null,
+            Action? openPetSettings = null)
         {
             _apply = apply;
             _currentId = currentId;
@@ -80,6 +95,58 @@ namespace CasuDeck.LaThemes
             paletteRow.Children.Add(_palettes);
             DockPanel.SetDock(paletteRow, Dock.Bottom);
             root.Children.Add(paletteRow);
+            if (petPalette != null &&
+                applyPetPalette != null)
+            {
+                var petRow = new StackPanel
+                {
+                    Orientation =
+                        Orientation.Horizontal,
+                    Margin = new Thickness(0, 8, 0, 0),
+                };
+                petRow.Children.Add(new TextBlock
+                {
+                    Text = "pet glyph palette: ",
+                    VerticalAlignment =
+                        VerticalAlignment.Center,
+                });
+                _petPalette = new ComboBox
+                {
+                    MinWidth = 150,
+                };
+                foreach (var choice in
+                    PetPalettes.Choices())
+                    _petPalette.Items.Add(choice);
+                _petPalette.SelectedItem =
+                    petPalette();
+                _petPalette.SelectionChanged +=
+                    async (_, _) =>
+                    {
+                        if (_petPalette
+                                .SelectedItem is
+                            string id)
+                            await applyPetPalette(id);
+                    };
+                petRow.Children.Add(_petPalette);
+                if (openPetSettings != null)
+                {
+                    var all = new Button
+                    {
+                        Content =
+                            "all pet settings",
+                        Margin = new Thickness(
+                            8, 0, 0, 0),
+                        Padding = new Thickness(
+                            8, 2, 8, 2),
+                    };
+                    all.Click += (_, _) =>
+                        openPetSettings();
+                    petRow.Children.Add(all);
+                }
+                DockPanel.SetDock(petRow,
+                    Dock.Bottom);
+                root.Children.Add(petRow);
+            }
             root.Children.Add(new ScrollViewer
             {
                 Content = _list,

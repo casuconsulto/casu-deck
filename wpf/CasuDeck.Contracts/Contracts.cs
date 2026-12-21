@@ -1848,6 +1848,15 @@ namespace CasuDeck.Contracts
 
         void ShowOptionsThemePicker() { }
 
+        // ask the shell to re-read config and
+        // notify modules (contract v15): a
+        // module that wrote ini state another
+        // module renders (theme picker -> pet
+        // glyph palette, oz dec 21 2026) gets
+        // live apply without owning the
+        // refresh. shell marshals to ui.
+        void RequestConfigRefresh() { }
+
         // accent apply: throws-as-error (bad hex
         // returns Error, ini untouched), exactly
         // the compiled-in Guard behaviour.

@@ -51,53 +51,6 @@ namespace CasuDeck.LaOptions
                         "DarkExpander"),
                     Content = panel,
                 };
-                if (group == "pet")
-                {
-                    // bundled theme picker in pet
-                    // settings (oz dec 21 2026): pet
-                    // glyph palette follows the deck
-                    // theme ([ui] theme), so the
-                    // picker belongs with pet
-                    // settings too, not only in the
-                    // bar section above
-                    var themeRow = new WrapPanel
-                    {
-                        Margin = new Thickness(
-                            0, 4, 0, 8),
-                    };
-                    themeRow.Children.Add(
-                        new TextBlock
-                        {
-                            Text = "deck theme " +
-                                "(pet follows it)",
-                            Style = (Style)
-                                FindResource(
-                                    "MutedText"),
-                            VerticalAlignment =
-                                VerticalAlignment
-                                    .Center,
-                        });
-                    var picker = new Button
-                    {
-                        Content = "theme picker",
-                        Margin = new Thickness(
-                            8, 0, 0, 0),
-                        Style = (Style)FindResource(
-                            "ChipButton"),
-                        ToolTip = "pick the deck " +
-                            "theme; pet re-palettes " +
-                            "live",
-                    };
-                    picker.Click += (_, _) =>
-                        _host
-                            .ShowOptionsThemePicker();
-                    themeRow.Children.Add(picker);
-                    panel.Children.Add(themeRow);
-                    _allSettingRows.Add((themeRow,
-                        expander,
-                        "pet theme picker deck " +
-                        "theme glyph palette"));
-                }
                 foreach (var def in OptionsRegistry.All)
                 {
                     if (def.Group != group) continue;

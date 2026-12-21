@@ -469,7 +469,32 @@ namespace CasuDeck.LaThemes
                     _material.PlayEnter(window,
                         ThemeCatalogue.Find(CurrentId)
                         ?? ThemeCatalogue.Default);
-                });
+                },
+                // pet settings bundled inside the
+                // picker (oz dec 19, restated dec
+                // 21 2026)
+                petPalette: () =>
+                    _host.GetIniValue("pet",
+                        "glyph_palette") ?? "theme",
+                applyPetPalette: async id =>
+                {
+                    await _host.SetIniValuesAsync(
+                        new[]
+                        {
+                            new ModuleIniWrite
+                            {
+                                Section = "pet",
+                                Key =
+                                    "glyph_palette",
+                                Value = id,
+                            },
+                        });
+                    _host.RequestConfigRefresh();
+                    _host.Log("la.themes pet " +
+                        "glyph palette -> " + id);
+                },
+                openPetSettings: () =>
+                    _host.RequestOptions("pet"));
             _picker = picker;
             _pickerHandle = _host.RegisterWindow(
                 picker,

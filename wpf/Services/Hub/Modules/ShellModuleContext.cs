@@ -1684,6 +1684,14 @@ namespace LaplayaWpf.Services
             };
         }
 
+        public void RequestConfigRefresh()
+        {
+            if (Refuse("config refresh")) return;
+            // RefreshFromConfig marshals to ui
+            // and notifies every module
+            _optionsActions?.RefreshFromConfig();
+        }
+
         public void ShowOptionsThemePicker()
         {
             if (OptionsRefuse("options theme picker"))
