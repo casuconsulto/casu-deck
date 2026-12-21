@@ -174,9 +174,10 @@ namespace Laplaya.Wpf.Tests
 
         private static List<SearchHit> Hits(
             SearchWindow window) =>
-            ((IEnumerable<SearchHit>)
-                Results(window).ItemsSource)
-                .ToList();
+            Results(window).ItemsSource is
+                    IEnumerable<SearchHit> hits
+                ? hits.ToList()
+                : new List<SearchHit>();
 
         [Fact]
         public void ToggleFilterPlayQueueVerbs()
