@@ -16,7 +16,7 @@ namespace LaplayaWpf.Services
     // StaticResource and DynamicResource alike
     // re-skin live. no catalogue, picker, or
     // material logic lives here; that is the
-    // module's.
+    // module's. (frozen-halftone fix dec 21 2026)
     public static class ThemeBrushes
     {
         public static void Apply(
