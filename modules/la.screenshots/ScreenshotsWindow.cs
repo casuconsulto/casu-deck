@@ -206,13 +206,23 @@ namespace CasuDeck.LaScreenshots
             _searchCts?.Cancel();
             _searchCts = new CancellationTokenSource();
             var ct = _searchCts.Token;
+            var text = _query.Text;
             try
             {
                 // small debounce: typing should not fire
-                // a search per keystroke at the box
-                await Task.Delay(250, ct);
+                // a search per keystroke at the box.
+                // explicit dispatcher marshal for the
+                // ui half: never rely on a captured
+                // synchronization context (ci 389
+                // cross-thread refresh).
+                await Task.Delay(250, ct)
+                    .ConfigureAwait(false);
                 var outcome = await _service.SearchAsync(
-                    _query.Text, ct);
+                        text, ct)
+                    .ConfigureAwait(false);
+                if (seq != _searchSeq) return;
+                await Dispatcher.InvokeAsync(() =>
+                {
                 if (seq != _searchSeq) return;
                 _rows = outcome.Rows;
                 _status.Text = _service.StatusText() +
@@ -238,6 +248,7 @@ namespace CasuDeck.LaScreenshots
                     scroll?.ScrollToVerticalOffset(
                         restore.ScrollOffset);
                 }
+                });
             }
             catch (OperationCanceledException)
             {
