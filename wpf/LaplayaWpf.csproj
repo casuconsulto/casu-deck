@@ -94,6 +94,14 @@
     <LaToastsVersion>0.1.0</LaToastsVersion>
     <LaToastsBuild>0</LaToastsBuild>
     <LaToastsHistoryUrl></LaToastsHistoryUrl>
+    <LaTrackistSemver>0.1.0</LaTrackistSemver>
+    <LaTrackistVersion>0.1.0</LaTrackistVersion>
+    <LaTrackistBuild>0</LaTrackistBuild>
+    <LaTrackistHistoryUrl></LaTrackistHistoryUrl>
+    <LaMidiSemver>0.1.0</LaMidiSemver>
+    <LaMidiVersion>0.1.0</LaMidiVersion>
+    <LaMidiBuild>0</LaMidiBuild>
+    <LaMidiHistoryUrl></LaMidiHistoryUrl>
     <!-- per-monitor dpi: anchored bar must land on the real
          work-area edge at any scaling -->
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -221,6 +229,21 @@
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
                       Properties="Version=$(LaToastsSemver);InformationalVersion=$(LaToastsVersion);ModuleVersion=$(LaToastsVersion);ModuleBuild=$(LaToastsBuild);ModuleHistoryUrl=$(LaToastsHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.toasts\;OutputPath=bin\shell-bundle-la.toasts\" />
+    <!-- la.trackist slide-out embed (oz dec 21
+         2026), same bundle shape; webview2
+         assemblies ride THIS shell bundle, the
+         module artifact ships none (compile-only
+         reference, publish strip target) -->
+    <ProjectReference Include="..\modules\la.trackist\CasuDeck.LaTrackist.csproj"
+                      ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion"
+                      Properties="Version=$(LaTrackistSemver);InformationalVersion=$(LaTrackistVersion);ModuleVersion=$(LaTrackistVersion);ModuleBuild=$(LaTrackistBuild);ModuleHistoryUrl=$(LaTrackistHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.trackist\;OutputPath=bin\shell-bundle-la.trackist\" />
+    <!-- la.midi typing keyboard (oz dec 21 2026
+         submodule), same bundle shape -->
+    <ProjectReference Include="..\modules\la.midi\CasuDeck.LaMidi.csproj"
+                      ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion"
+                      Properties="Version=$(LaMidiSemver);InformationalVersion=$(LaMidiVersion);ModuleVersion=$(LaMidiVersion);ModuleBuild=$(LaMidiBuild);ModuleHistoryUrl=$(LaMidiHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.midi\;OutputPath=bin\shell-bundle-la.midi\" />
     <PackageReference Include="Microsoft.Web.WebView2"
                       Version="1.0.2903.40" />
   </ItemGroup>
@@ -693,6 +716,68 @@
     <WriteLinesToFile
         File="$(PublishDir)modules\la.toasts\module.json"
         Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.toasts&quot;,&quot;version&quot;:&quot;$(LaToastsVersion)&quot;,&quot;build&quot;:$(LaToastsBuild),&quot;history_url&quot;:&quot;$(LaToastsHistoryUrl)&quot;,&quot;contract_version&quot;:14,&quot;assembly&quot;:&quot;CasuDeck.LaToasts.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaToasts.ToastsModule&quot;,&quot;sha256&quot;:&quot;$(LaToastsSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <!-- bundled la.trackist artifact, mirror of la.toasts -->
+  <PropertyGroup>
+    <LaTrackistDll>$(MSBuildProjectDirectory)\..\modules\la.trackist\bin\shell-bundle-la.trackist\CasuDeck.LaTrackist.dll</LaTrackistDll>
+  </PropertyGroup>
+  <Target Name="BundleLaTrackistModule" AfterTargets="Build"
+          Condition="Exists('$(LaTrackistDll)')">
+    <GetFileHash Files="$(LaTrackistDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaTrackistSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(OutDir)modules\la.trackist" />
+    <Copy SourceFiles="$(LaTrackistDll)"
+          DestinationFolder="$(OutDir)modules\la.trackist" />
+    <WriteLinesToFile
+        File="$(OutDir)modules\la.trackist\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.trackist&quot;,&quot;version&quot;:&quot;$(LaTrackistVersion)&quot;,&quot;build&quot;:$(LaTrackistBuild),&quot;history_url&quot;:&quot;$(LaTrackistHistoryUrl)&quot;,&quot;contract_version&quot;:15,&quot;assembly&quot;:&quot;CasuDeck.LaTrackist.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaTrackist.TrackistModule&quot;,&quot;sha256&quot;:&quot;$(LaTrackistSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <Target Name="BundleLaTrackistModulePublish"
+          AfterTargets="Publish"
+          Condition="Exists('$(LaTrackistDll)') And '$(PublishDir)' != ''">
+    <GetFileHash Files="$(LaTrackistDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaTrackistSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(PublishDir)modules\la.trackist" />
+    <Copy SourceFiles="$(LaTrackistDll)"
+          DestinationFolder="$(PublishDir)modules\la.trackist" />
+    <WriteLinesToFile
+        File="$(PublishDir)modules\la.trackist\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.trackist&quot;,&quot;version&quot;:&quot;$(LaTrackistVersion)&quot;,&quot;build&quot;:$(LaTrackistBuild),&quot;history_url&quot;:&quot;$(LaTrackistHistoryUrl)&quot;,&quot;contract_version&quot;:15,&quot;assembly&quot;:&quot;CasuDeck.LaTrackist.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaTrackist.TrackistModule&quot;,&quot;sha256&quot;:&quot;$(LaTrackistSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <!-- bundled la.midi artifact, mirror of la.toasts -->
+  <PropertyGroup>
+    <LaMidiDll>$(MSBuildProjectDirectory)\..\modules\la.midi\bin\shell-bundle-la.midi\CasuDeck.LaMidi.dll</LaMidiDll>
+  </PropertyGroup>
+  <Target Name="BundleLaMidiModule" AfterTargets="Build"
+          Condition="Exists('$(LaMidiDll)')">
+    <GetFileHash Files="$(LaMidiDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaMidiSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(OutDir)modules\la.midi" />
+    <Copy SourceFiles="$(LaMidiDll)"
+          DestinationFolder="$(OutDir)modules\la.midi" />
+    <WriteLinesToFile
+        File="$(OutDir)modules\la.midi\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.midi&quot;,&quot;version&quot;:&quot;$(LaMidiVersion)&quot;,&quot;build&quot;:$(LaMidiBuild),&quot;history_url&quot;:&quot;$(LaMidiHistoryUrl)&quot;,&quot;contract_version&quot;:15,&quot;assembly&quot;:&quot;CasuDeck.LaMidi.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaMidi.MidiModule&quot;,&quot;sha256&quot;:&quot;$(LaMidiSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <Target Name="BundleLaMidiModulePublish"
+          AfterTargets="Publish"
+          Condition="Exists('$(LaMidiDll)') And '$(PublishDir)' != ''">
+    <GetFileHash Files="$(LaMidiDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaMidiSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(PublishDir)modules\la.midi" />
+    <Copy SourceFiles="$(LaMidiDll)"
+          DestinationFolder="$(PublishDir)modules\la.midi" />
+    <WriteLinesToFile
+        File="$(PublishDir)modules\la.midi\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.midi&quot;,&quot;version&quot;:&quot;$(LaMidiVersion)&quot;,&quot;build&quot;:$(LaMidiBuild),&quot;history_url&quot;:&quot;$(LaMidiHistoryUrl)&quot;,&quot;contract_version&quot;:15,&quot;assembly&quot;:&quot;CasuDeck.LaMidi.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaMidi.MidiModule&quot;,&quot;sha256&quot;:&quot;$(LaMidiSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

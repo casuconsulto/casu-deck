@@ -1,4 +1,4 @@
-# contracts v14 + structure tokens: full snapshot build (carry base predates contracts change)
+# contracts v15 (la.trackist + la.midi) + structure tokens: full snapshot build (carry base predates contracts change)
 name: build-wpf
 
 on:
@@ -281,7 +281,9 @@ jobs:
           $searchVer = $cv.components.'module:la.search'
           $themesVer = $cv.components.'module:la.themes'
           $toastsVer = $cv.components.'module:la.toasts'
-          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keybinds $($kbVer.stamp); la.irc $($ircVer.stamp); la.approvals $($apprVer.stamp); la.palette $($palVer.stamp); la.prompt $($promptVer.stamp); la.options $($optionsVer.stamp); la.library $($libraryVer.stamp); la.cast $($castVer.stamp); la.screenshots $($screenshotsVer.stamp); la.search $($searchVer.stamp); la.themes $($themesVer.stamp); la.toasts $($toastsVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
+          $trackistVer = $cv.components.'module:la.trackist'
+          $midiVer = $cv.components.'module:la.midi'
+          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keybinds $($kbVer.stamp); la.irc $($ircVer.stamp); la.approvals $($apprVer.stamp); la.palette $($palVer.stamp); la.prompt $($promptVer.stamp); la.options $($optionsVer.stamp); la.library $($libraryVer.stamp); la.cast $($castVer.stamp); la.screenshots $($screenshotsVer.stamp); la.search $($searchVer.stamp); la.themes $($themesVer.stamp); la.toasts $($toastsVer.stamp); la.trackist $($trackistVer.stamp); la.midi $($midiVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
           $proj = Get-ChildItem wpf -Filter *.csproj | Select-Object -First 1
           dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
@@ -313,6 +315,10 @@ jobs:
             -p:LaThemesBuild=$($themesVer.build) -p:LaThemesHistoryUrl=$($themesVer.history_url) `
             -p:LaToastsSemver=$($toastsVer.semver) -p:LaToastsVersion=$($toastsVer.stamp) `
             -p:LaToastsBuild=$($toastsVer.build) -p:LaToastsHistoryUrl=$($toastsVer.history_url) `
+            -p:LaTrackistSemver=$($trackistVer.semver) -p:LaTrackistVersion=$($trackistVer.stamp) `
+            -p:LaTrackistBuild=$($trackistVer.build) -p:LaTrackistHistoryUrl=$($trackistVer.history_url) `
+            -p:LaMidiSemver=$($midiVer.semver) -p:LaMidiVersion=$($midiVer.stamp) `
+            -p:LaMidiBuild=$($midiVer.build) -p:LaMidiHistoryUrl=$($midiVer.history_url) `
             -o dist-wpf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe casu-deck.exe }
@@ -641,6 +647,35 @@ jobs:
           if ($toastsManifest.version -ne $toastsVer.stamp) { throw "la.toasts manifest version $($toastsManifest.version) != computed $($toastsVer.stamp)" }
           if ($toastsManifest.build -ne $toastsVer.build) { throw "la.toasts manifest build $($toastsManifest.build) != computed $($toastsVer.build)" }
           Write-Host "packaging ok: modules/la.toasts v$($toastsManifest.version) sha256 verified"
+          foreach ($f in 'modules/la.trackist/CasuDeck.LaTrackist.dll','modules/la.trackist/module.json') {
+            if (-not (Test-Path "dist-wpf/$f")) { throw "missing bundled $f" }
+          }
+          $trackistManifest = Get-Content dist-wpf/modules/la.trackist/module.json -Raw | ConvertFrom-Json
+          $trackistHash = (Get-FileHash dist-wpf/modules/la.trackist/CasuDeck.LaTrackist.dll -Algorithm SHA256).Hash.ToLower()
+          if ($trackistManifest.sha256 -ne $trackistHash) { throw "la.trackist manifest sha256 $($trackistManifest.sha256) != dll $trackistHash" }
+          if ($trackistManifest.id -ne 'la.trackist') { throw "la.trackist manifest id wrong: $($trackistManifest.id)" }
+          if ($trackistManifest.entry_type -ne 'CasuDeck.LaTrackist.TrackistModule') { throw "la.trackist manifest entry_type wrong: $($trackistManifest.entry_type)" }
+          if ($trackistManifest.contract_version -ne 15) { throw "la.trackist contract_version wrong: $($trackistManifest.contract_version)" }
+          $trackistVer = $cv.components.'module:la.trackist'
+          if ($trackistManifest.version -ne $trackistVer.stamp) { throw "la.trackist manifest version $($trackistManifest.version) != computed $($trackistVer.stamp)" }
+          if ($trackistManifest.build -ne $trackistVer.build) { throw "la.trackist manifest build $($trackistManifest.build) != computed $($trackistVer.build)" }
+          # webview2 must NOT ship in the module artifact: shell bundle owns the one copy; a private copy pins the generation
+          $wv = Get-ChildItem dist-wpf/modules/la.trackist -Recurse -File | Where-Object { $_.Name -like 'Microsoft.Web.WebView2*' -or $_.Name -eq 'WebView2Loader.dll' }
+          if ($wv) { throw "la.trackist artifact carries webview2 copies: $($wv.Name -join ',')" }
+          Write-Host "packaging ok: modules/la.trackist v$($trackistManifest.version) sha256 verified"
+          foreach ($f in 'modules/la.midi/CasuDeck.LaMidi.dll','modules/la.midi/module.json') {
+            if (-not (Test-Path "dist-wpf/$f")) { throw "missing bundled $f" }
+          }
+          $midiManifest = Get-Content dist-wpf/modules/la.midi/module.json -Raw | ConvertFrom-Json
+          $midiHash = (Get-FileHash dist-wpf/modules/la.midi/CasuDeck.LaMidi.dll -Algorithm SHA256).Hash.ToLower()
+          if ($midiManifest.sha256 -ne $midiHash) { throw "la.midi manifest sha256 $($midiManifest.sha256) != dll $midiHash" }
+          if ($midiManifest.id -ne 'la.midi') { throw "la.midi manifest id wrong: $($midiManifest.id)" }
+          if ($midiManifest.entry_type -ne 'CasuDeck.LaMidi.MidiModule') { throw "la.midi manifest entry_type wrong: $($midiManifest.entry_type)" }
+          if ($midiManifest.contract_version -ne 15) { throw "la.midi contract_version wrong: $($midiManifest.contract_version)" }
+          $midiVer = $cv.components.'module:la.midi'
+          if ($midiManifest.version -ne $midiVer.stamp) { throw "la.midi manifest version $($midiManifest.version) != computed $($midiVer.stamp)" }
+          if ($midiManifest.build -ne $midiVer.build) { throw "la.midi manifest build $($midiManifest.build) != computed $($midiVer.build)" }
+          Write-Host "packaging ok: modules/la.midi v$($midiManifest.version) sha256 verified"
           $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
           if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
           Write-Host "packaging ok: casu-deck.exe + laplaya-wpf.exe forwarder stub ($aliasSize bytes)"
