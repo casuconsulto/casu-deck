@@ -52,6 +52,16 @@
     <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
   </PropertyGroup>
   <ItemGroup>
+    <!-- vendored shared pet behaviour registry
+         (themes pet-registry.json, byte-identical
+         copy; PET-REGISTRY.md sync discipline).
+         embedded so the module artifact stays one
+         dll + module.json; PetRegistryAdapter.cs
+         parses it at load. -->
+    <EmbeddedResource Include="pet-registry.json"
+                      LogicalName="CasuDeck.LaPet.pet-registry.json" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- uia geometry probe (surface perching,
          opt-in): bounding rects + control types
          only, never names/text. arrive with the wpf framework reference,

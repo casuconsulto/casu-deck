@@ -110,23 +110,31 @@ namespace CasuDeck.LaPet
             Math.Max(0.1, Param(id, "duration") / 100.0);
 
         // every behaviour the registry window lists:
-        // core registry + module-declared cat-perch
-        // and examine-content (PetPerch.cs header:
-        // module channel, no snapshot bump for a
-        // pet behaviour)
+        // the shared registry's desktop acts via the
+        // module adapter (PetRegistryAdapter.cs, oz
+        // dec 21 2026), cat-perch + examine-content
+        // included as ordinary registry acts. reading
+        // this also applies registry values onto the
+        // core entries, so the window and core
+        // sampling can never disagree.
         public static IReadOnlyList<PetBehavior>
-            AllBehaviors { get; } =
-            PetBehaviors.All
-                .Concat(new[]
-                {
-                    PetPerch.Behavior,
-                    PetExamine.Behavior,
-                })
-                .ToList();
+            AllBehaviors
+        {
+            get
+            {
+                if (!PetRegistryAdapter.AppliedToCore)
+                    PetRegistryAdapter.ApplyToCore();
+                return PetRegistryAdapter.All;
+            }
+        }
 
-        // module-declared acts: probability persists
-        // in behavior_params, core action_weights
-        // parsing drops ids core does not know
+        // module-declared acts (no core entry):
+        // probability persists in behavior_params,
+        // core action_weights parsing drops ids core
+        // does not know. keyed by id here rather than
+        // a registry flag so the vendored json stays
+        // byte-identical to themes (PET-REGISTRY.md:
+        // add moduleDeclared upstream if wanted)
         public static bool IsModuleDeclared(
             string id) =>
             id == PetPerch.BehaviorId ||

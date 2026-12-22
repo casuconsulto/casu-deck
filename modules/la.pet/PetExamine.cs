@@ -61,32 +61,16 @@ namespace CasuDeck.LaPet
             "examine-content";
         public const string Kind = "examine-content";
 
-        // defaults tacitus inference, labelled in
-        // the registry window: rarer than perch
+        // registry entry from the shared vendored
+        // registry via the adapter (oz dec 21 2026);
+        // defaults were tacitus inference, labelled
+        // in the registry window: rarer than perch
         // (it travels + performs at content),
         // 10-20s covers approach + sequence.
         public static readonly PetBehavior Behavior =
-            new PetBehavior
-            {
-                Id = BehaviorId,
-                Kind = Kind,
-                Triggers = new[] { "idle" },
-                MinClicks = 0,
-                Weight = 0.9,
-                CooldownMs = 150000,
-                DurMs = 14000,
-                DurMinMs = 10000,
-                DurMaxMs = 20000,
-                Affinity = new Dictionary<string,
-                    double>
-                {
-                    ["calm"] = 1,
-                    ["sparkle"] = 2,
-                },
-                Invented = true,
-                Form = PetForms.Cat,
-                Movement = PetMovement.Stay,
-            };
+            PetRegistryAdapter.ById(BehaviorId)
+            ?? throw new InvalidOperationException(
+                "pet registry missing " + BehaviorId);
 
         // content preference: text lines and
         // element/image edges are blocks; window

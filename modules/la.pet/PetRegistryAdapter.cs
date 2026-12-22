@@ -1,0 +1,377 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Laplaya.Core.Pet;
+
+namespace CasuDeck.LaPet
+{
+    // desktop adapter over the shared pet behaviour
+    // registry (oz dec 21 2026; themes PET-REGISTRY.md
+    // is the contract, pet-registry.json there is the
+    // source of truth). pet-registry.json beside this
+    // file is a byte-identical vendored copy, embedded
+    // in the module assembly: sync discipline is
+    // registry changes land in themes first, then the
+    // copy here is re-vendored (cp, never hand-edit)
+    // and this module republishes on its channel.
+    // module-local on purpose, cat-perch precedent:
+    // core PetBehavior stays the runtime shape and
+    // core PetBehaviors.All stays the compiled-in
+    // fallback list, so no core/contracts/shell change
+    // and the deck snapshot does not bump. at module
+    // init ApplyToCore() overwrites the core entries'
+    // fields from the registry, so every existing
+    // consumer (core sampling, palette preview
+    // commands, options probability editor) reads
+    // registry values without knowing the registry
+    // exists. cat-perch + examine-content have no core
+    // entry; their Behavior objects come straight
+    // from here (PetPerch/PetExamine), no hand copy.
+    // generation swap: the new generation re-applies
+    // its own vendored values over the shared core
+    // objects; unload leaves the last applied values,
+    // which the bundled fallback then re-applies.
+    //
+    // translation rules (PET-REGISTRY.md desktop
+    // adapter):
+    // - kind "cat" + cat field -> desktop kind via
+    //   CatKinds (inspect->cat-curious, tail->
+    //   cat-flick, sleep->cat-curl, perch->cat-perch).
+    // - invented "tacitus"|"desktop" -> Invented true;
+    //   absent -> false. unknown value refuses.
+    // - durMinMs/durMaxMs -> DurMinMs/DurMaxMs, so
+    //   core DurRange reads the long settled ranges
+    //   (nap/loaf/sleep-curl/perch/examine) from data;
+    //   its hardcoded switch is now unreachable for
+    //   those ids and goes with the next core change.
+    // - movement: registry declares approach-toy on
+    //   toy-fling/hub-toy-showoff/toy-catch and dart
+    //   on scroll-follow (web declarations). desktop
+    //   toy/scroll geometry owns those, so movement
+    //   is ignored (-> stay) for toy/toy-catch/scroll
+    //   kinds -- declaration is information, not a
+    //   behaviour change. toy-carry/cat-knock keep
+    //   approach-toy (core already moved that way).
+    // - triggers/minClicks are desktop's own tuning
+    //   already; IgnoreMinClicks doctrine unchanged.
+    // - platforms: desktop runs all 60; an act
+    //   without "desktop" is filtered out, never
+    //   faked. desktop-only acts carry platformNote
+    //   upstream for the web side.
+    // - viz duration_min/max params and zoomies/
+    //   perch/examine params stay adapter-local
+    //   (PetVizDurations etc) until a second consumer
+    //   needs them in the registry.
+    public static class PetRegistryAdapter
+    {
+        public const string ResourceName =
+            "CasuDeck.LaPet.pet-registry.json";
+
+        private static readonly Dictionary<string,
+            string> CatKinds = new()
+            {
+                ["rub"] = "cat-rub",
+                ["poke"] = "cat-poke",
+                ["inspect"] = "cat-curious",
+                ["knead"] = "cat-knead",
+                ["loaf"] = "cat-loaf",
+                ["stretch"] = "cat-stretch",
+                ["tail"] = "cat-flick",
+                ["zoomies"] = "cat-zoomies",
+                ["stare"] = "cat-stare",
+                ["knock"] = "cat-knock",
+                ["sleep"] = "cat-curl",
+                ["bat"] = "cat-bat",
+                ["ear"] = "cat-ear",
+                ["perch"] = "cat-perch",
+            };
+
+        // movement values desktop geometry implements;
+        // anything else in the registry is a sync
+        // error, refused loudly instead of silently
+        // becoming stay
+        private static readonly HashSet<string>
+            KnownMovements = new()
+            {
+                PetMovement.Stay,
+                PetMovement.ArcCursor,
+                PetMovement.PounceCursor,
+                PetMovement.ApproachRetreatCursor,
+                PetMovement.ApproachCursor,
+                PetMovement.ApproachToy,
+                PetMovement.ApproachHome,
+                PetMovement.Dart,
+                PetMovement.ArcRelative,
+            };
+
+        private static readonly Lazy<Parsed> _parsed =
+            new(() => Parse(ReadEmbedded()));
+
+        private sealed class Parsed
+        {
+            public List<PetBehavior> Acts = new();
+            public Dictionary<string, string> Aliases =
+                new();
+            public string Sha256 = "";
+        }
+
+        // every desktop act, registry order
+        public static IReadOnlyList<PetBehavior> All =>
+            _parsed.Value.Acts;
+
+        public static IReadOnlyDictionary<string,
+            string> Aliases => _parsed.Value.Aliases;
+
+        // vendored-copy identity for diagnostics/log:
+        // compare against themes pet-registry.json
+        // sha256 to prove sync
+        public static string SourceSha256 =>
+            _parsed.Value.Sha256;
+
+        public static PetBehavior? ById(string id) =>
+            All.FirstOrDefault(b => b.Id == id);
+
+        // legacy web ids resolve through aliases, not
+        // as acts (registry contract)
+        public static PetBehavior? Resolve(string id)
+        {
+            var hit = ById(id);
+            if (hit != null) return hit;
+            return Aliases.TryGetValue(id, out var real)
+                ? ById(real)
+                : null;
+        }
+
+        private static string ReadEmbedded()
+        {
+            var asm = typeof(PetRegistryAdapter)
+                .Assembly;
+            using var stream = asm
+                .GetManifestResourceStream(ResourceName)
+                ?? throw new InvalidOperationException(
+                    "pet registry resource missing: " +
+                    ResourceName + " (vendored " +
+                    "pet-registry.json not embedded)");
+            using var reader = new StreamReader(
+                stream, Encoding.UTF8);
+            return reader.ReadToEnd();
+        }
+
+        // parse + translate. throws on any shape the
+        // adapter does not understand: a drifted or
+        // half-synced registry must fail the module
+        // load loudly (host keeps last-good generation)
+        // rather than run a silently wrong pet.
+        public static IReadOnlyList<PetBehavior>
+            ParseActs(string json) => Parse(json).Acts;
+
+        private static Parsed Parse(string json)
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            var form = root.GetProperty("form")
+                .GetInt32();
+            if (form != 1)
+                throw new InvalidOperationException(
+                    "pet registry form " + form +
+                    " unsupported (adapter speaks 1)");
+            var parsed = new Parsed
+            {
+                Sha256 = Convert.ToHexString(
+                    SHA256.HashData(
+                        Encoding.UTF8.GetBytes(json)))
+                    .ToLowerInvariant(),
+            };
+            if (root.TryGetProperty("aliases",
+                    out var aliases))
+                foreach (var a in aliases
+                    .EnumerateObject())
+                    parsed.Aliases[a.Name] =
+                        a.Value.GetString() ?? "";
+            var seen = new HashSet<string>();
+            foreach (var act in root
+                .GetProperty("acts").EnumerateArray())
+            {
+                var platforms = Strings(act,
+                    "platforms");
+                if (!platforms.Contains("desktop"))
+                    continue;
+                var b = Translate(act);
+                if (!seen.Add(b.Id))
+                    throw new InvalidOperationException(
+                        "pet registry duplicate act " +
+                        b.Id);
+                parsed.Acts.Add(b);
+            }
+            if (parsed.Acts.Count == 0)
+                throw new InvalidOperationException(
+                    "pet registry has no desktop acts");
+            return parsed;
+        }
+
+        private static PetBehavior Translate(
+            JsonElement act)
+        {
+            var id = Str(act, "id");
+            var kind = Str(act, "kind");
+            if (kind == "cat")
+            {
+                var cat = Str(act, "cat");
+                if (!CatKinds.TryGetValue(cat,
+                        out var mapped))
+                    throw new InvalidOperationException(
+                        "pet registry act " + id +
+                        ": unknown cat '" + cat + "'");
+                kind = mapped;
+            }
+            var invented = act.TryGetProperty(
+                    "invented", out var inv)
+                ? inv.GetString()
+                : null;
+            if (invented is not (null or "tacitus"
+                    or "desktop"))
+                throw new InvalidOperationException(
+                    "pet registry act " + id +
+                    ": unknown invented '" + invented +
+                    "'");
+            var movement = Str(act, "movement",
+                PetMovement.Stay);
+            if (!KnownMovements.Contains(movement))
+                throw new InvalidOperationException(
+                    "pet registry act " + id +
+                    ": unknown movement '" + movement +
+                    "'");
+            // web movement declarations desktop
+            // geometry owns (see header): ignore for
+            // toy/scroll kinds, keep everywhere else
+            if (kind is "toy" or "toy-catch" or
+                    "scroll")
+                movement = PetMovement.Stay;
+            var affinity = new Dictionary<string,
+                double>();
+            if (act.TryGetProperty("affinity",
+                    out var aff))
+                foreach (var kv in aff
+                    .EnumerateObject())
+                    affinity[kv.Name] =
+                        kv.Value.GetDouble();
+            var durMin = Int(act, "durMinMs");
+            var durMax = Int(act, "durMaxMs");
+            if ((durMin > 0) != (durMax > 0) ||
+                durMax < durMin)
+                throw new InvalidOperationException(
+                    "pet registry act " + id +
+                    ": bad dur range " + durMin +
+                    "-" + durMax);
+            return new PetBehavior
+            {
+                Id = id,
+                Kind = kind,
+                Glyph = Str(act, "glyph"),
+                Shape = Str(act, "shape"),
+                Pages = Strings(act, "pages")
+                    .ToArray(),
+                Triggers = Strings(act, "triggers")
+                    .ToArray(),
+                MinClicks = Int(act, "minClicks"),
+                Weight = act.GetProperty("weight")
+                    .GetDouble(),
+                CooldownMs = Int(act, "cooldownMs"),
+                DurMs = Int(act, "durMs"),
+                DurMinMs = durMin,
+                DurMaxMs = durMax,
+                Affinity = affinity,
+                OutOfCage = act.TryGetProperty(
+                        "outOfCage", out var ooc) &&
+                    ooc.ValueKind ==
+                        JsonValueKind.True,
+                Invented = invented != null,
+                Form = Str(act, "form", PetForms.Any),
+                Movement = movement,
+            };
+        }
+
+        private static string Str(JsonElement el,
+            string name, string fallback = "") =>
+            el.TryGetProperty(name, out var v) &&
+            v.ValueKind == JsonValueKind.String
+                ? v.GetString() ?? fallback
+                : fallback;
+
+        private static int Int(JsonElement el,
+            string name) =>
+            el.TryGetProperty(name, out var v)
+                ? v.GetInt32()
+                : 0;
+
+        private static List<string> Strings(
+            JsonElement el, string name)
+        {
+            var list = new List<string>();
+            if (el.TryGetProperty(name, out var v) &&
+                v.ValueKind == JsonValueKind.Array)
+                foreach (var item in v
+                    .EnumerateArray())
+                    if (item.GetString() is { } s)
+                        list.Add(s);
+            return list;
+        }
+
+        private static bool _applied;
+
+        // overwrite core entries from the registry
+        // (see header). idempotent; returns a log
+        // line naming act count + vendored hash +
+        // any core act the registry does not know
+        // (drift the other way: core grew an act the
+        // registry has not absorbed -- it keeps its
+        // compiled-in values and is named, not hidden)
+        public static string ApplyToCore()
+        {
+            var byId = All.ToDictionary(b => b.Id);
+            var unknown = new List<string>();
+            foreach (var core in PetBehaviors.All)
+            {
+                if (!byId.TryGetValue(core.Id,
+                        out var reg))
+                {
+                    unknown.Add(core.Id);
+                    continue;
+                }
+                core.Kind = reg.Kind;
+                core.Glyph = reg.Glyph;
+                core.Shape = reg.Shape;
+                core.Pages = reg.Pages;
+                core.Triggers = reg.Triggers;
+                core.MinClicks = reg.MinClicks;
+                core.Weight = reg.Weight;
+                core.CooldownMs = reg.CooldownMs;
+                core.DurMs = reg.DurMs;
+                core.DurMinMs = reg.DurMinMs;
+                core.DurMaxMs = reg.DurMaxMs;
+                core.Affinity = reg.Affinity;
+                core.OutOfCage = reg.OutOfCage;
+                core.Invented = reg.Invented;
+                core.Form = reg.Form;
+                core.Movement = reg.Movement;
+            }
+            _applied = true;
+            return "la.pet registry adapter: " +
+                All.Count + " desktop acts from " +
+                "vendored pet-registry.json sha256 " +
+                SourceSha256.Substring(0, 12) +
+                (unknown.Count > 0
+                    ? "; core acts not in registry " +
+                      "(compiled-in values kept): " +
+                      string.Join(",", unknown)
+                    : "; core fully covered");
+        }
+
+        public static bool AppliedToCore => _applied;
+    }
+}

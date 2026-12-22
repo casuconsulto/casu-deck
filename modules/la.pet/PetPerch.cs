@@ -202,33 +202,16 @@ namespace CasuDeck.LaPet
         public const string BehaviorId = "cat-perch";
         public const string Kind = "cat-perch";
 
-        // module-declared registry entry (see header).
-        // weight/cooldown/duration are the registry
-        // defaults the behaviour window shows; the
-        // idle sampler in PetWindow rolls against
-        // weight * probability% like core sampling.
+        // registry entry from the shared vendored
+        // registry via the adapter (oz dec 21 2026);
+        // weight/cooldown/duration are registry
+        // values, the idle sampler in PetWindow rolls
+        // against weight * probability% like core
+        // sampling. kind cat-perch via cat mapping.
         public static readonly PetBehavior Behavior =
-            new PetBehavior
-            {
-                Id = BehaviorId,
-                Kind = Kind,
-                Triggers = new[] { "idle" },
-                MinClicks = 0,
-                Weight = 1.1,
-                CooldownMs = 120000,
-                DurMs = 30000,
-                DurMinMs = 18000,
-                DurMaxMs = 60000,
-                Affinity = new Dictionary<string,
-                    double>
-                {
-                    ["calm"] = 2,
-                    ["droop"] = 1,
-                },
-                Invented = true,
-                Form = PetForms.Cat,
-                Movement = PetMovement.Stay,
-            };
+            PetRegistryAdapter.ById(BehaviorId)
+            ?? throw new InvalidOperationException(
+                "pet registry missing " + BehaviorId);
 
         // sitting base: haunch ellipse bottom 0.44,
         // paws 0.453 (core CatDensity); loaf body

@@ -84,6 +84,11 @@ namespace CasuDeck.LaPet
         public void Initialize(IModuleHostContext host)
         {
             _host = host;
+            // shared behaviour registry -> core
+            // entries before any window samples
+            // (PetRegistryAdapter.cs header)
+            host.Log(PetRegistryAdapter
+                .ApplyToCore());
             _pet = new PetWindow(host);
             // right-click menu routes through the same
             // command actions as palette/keybinds;

@@ -1,0 +1,1460 @@
+{
+ "form": 1,
+ "name": "pet-registry",
+ "note": "canonical shared pet behavior registry (oz dec 21 2026: both pets share one registry, each codebase translates it). web adapter: build-pet-registry.js generates the marked BEHAVIORS block in pet.js. desktop adapter: see PET-REGISTRY.md. themes are reskins, not palettes (oz dec 21): pose/form definitions here are shape, adapters render them in their own material.",
+ "platforms": [
+  "web",
+  "desktop"
+ ],
+ "aliases": {
+  "rub-against-cursor": "cat-rub-cursor",
+  "poke-at-cursor": "cat-poke-cursor",
+  "curious-inspect": "cat-curious",
+  "knead": "cat-knead",
+  "loaf-slow-blink": "cat-loaf",
+  "stretch-yawn": "cat-stretch",
+  "glyph-tail-flick": "cat-tail-flick",
+  "zoomies": "cat-zoomies",
+  "sit-and-stare": "cat-stare",
+  "knock-toy": "cat-knock-toy",
+  "sleep-curl": "cat-sleep-curl"
+ },
+ "conflicts": [
+  {
+   "scope": "cat acts (rub/poke/curious/knead/loaf/stretch/tail-flick/zoomies/stare/knock-toy/sleep-curl) weight/cooldown/dur/affinity/minClicks/triggers",
+   "web": "hotter tuning: higher weights, cooldowns roughly half, click/page triggers, minClicks ladder",
+   "desktop": "resident-companion tuning: long cooldowns, idle-only, minClicks 0 (autonomous pools ignore minClicks per oz dec 19)",
+   "resolution": "desktop values win everywhere. rationale in desktop source (idle pool must not become a cat-only show) is the later, deliberate tuning; web values were adoption-day relay numbers. consequence: cat acts get rarer on web and leave the click pool."
+  },
+  {
+   "scope": "toy-fling/hub-toy-showoff/toy-catch movement, scroll-follow movement",
+   "web": "approach-toy / dart declared",
+   "desktop": "stay (omission; desktop kind geometry handles it)",
+   "resolution": "web movement wins; desktop adapter may ignore movement for toy/scroll kinds. declaration is information, stay was absence."
+  },
+  {
+   "scope": "toy-catch trigger",
+   "web": "reactive",
+   "desktop": "toy",
+   "resolution": "registry trigger is toy; web adapter emits reactive (its sampler vocabulary). same reactive, never-sampled semantics."
+  },
+  {
+   "scope": "toy-catch weight/dur/affinity",
+   "web": "1 / 1600ms / energy 1",
+   "desktop": "1.1 / 900ms / energy 2 pace 1",
+   "resolution": "desktop wins, same tuning rationale as cat acts."
+  },
+  {
+   "scope": "invented flag",
+   "web": "'tacitus' on echo-ghost/melt-reform/constellation/comet/yawn/hiccup; absent on cat acts",
+   "desktop": "true on cat acts/toy-carry/toy-catch/viz/keyboard; true also on the tacitus six",
+   "resolution": "registry invented: 'tacitus' | 'desktop' | null. web adapter emits invented:'tacitus' only for tacitus acts, preserving current web shape."
+  },
+  {
+   "scope": "kind naming for cat acts",
+   "web": "kind 'cat' + cat field (inspect/tail/sleep)",
+   "desktop": "kind 'cat-rub'/'cat-curious'/'cat-flick'/'cat-curl' etc",
+   "resolution": "registry kind 'cat' + cat field; desktop adapter maps cat->kind (inspect->cat-curious, tail->cat-flick, sleep->cat-curl, bat->cat-bat, ear->cat-ear)."
+  },
+  {
+   "scope": "duration ranges",
+   "web": "fixed dur only",
+   "desktop": "DurRange sampled min-max; loaf 12000-45000, sleep-curl 20000-60000, nap 15000-40000, else 70%-140% of dur",
+   "resolution": "registry carries durMinMs/durMaxMs where desktop declares long ranges; web adapter emits them and web startAct samples the range (parity)."
+  }
+ ],
+ "poses": {
+  "note": "pose shape parameters in normalized field units (nx,ny in -1..1, y down). both adapters render with soft sdf edge + extremity fade: density falls toward silhouette edge and toward extremities, interior never saturates flat. desktop reference: PetForms.cs CatDensity (annulus r 0.24 half-thickness 0.115 in desktop body units, head tucked, ears, tail over nose). web field is wider; proportions below are the shared read, not identical coordinates.",
+  "falloff": {
+   "edgeWidth": 0.28,
+   "interiorCeiling": 0.88,
+   "extremityFade": 0.38
+  },
+  "sleep-curl": {
+   "annulusRadius": 0.44,
+   "annulusHalfThickness": 0.21,
+   "headCenter": [
+    -0.3,
+    -0.1
+   ],
+   "headRadius": 0.26,
+   "ears": true,
+   "tailOverNose": true,
+   "read": "curled cat: thick ring, small hole, head tucked into ring, ears up"
+  },
+  "loaf": {
+   "bodyHalfWidth": 0.74,
+   "bodyHalfHeight": 0.36,
+   "headDistinct": true,
+   "tailWrapFront": true,
+   "read": "settled loaf with visible head, soft dissolving edges, never a filled slab"
+  },
+  "bat": {
+   "pawRaise": true,
+   "read": "one paw up batting at cursor, head tracking"
+  },
+  "ear": {
+   "earTwitch": true,
+   "read": "idle sit, one ear flicks"
+  }
+ },
+ "acts": [
+  {
+   "id": "flinch",
+   "kind": "flinch",
+   "triggers": [
+    "click"
+   ],
+   "minClicks": 0,
+   "weight": 3,
+   "cooldownMs": 0,
+   "durMs": 500,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {},
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "hop-burst",
+   "kind": "hop",
+   "triggers": [
+    "click",
+    "idle",
+    "page"
+   ],
+   "minClicks": 3,
+   "weight": 2,
+   "cooldownMs": 20000,
+   "durMs": 1400,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "hop": 3,
+    "energy": 1
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "scatter",
+   "kind": "scatter",
+   "triggers": [
+    "click"
+   ],
+   "minClicks": 5,
+   "weight": 1,
+   "cooldownMs": 45000,
+   "durMs": 1500,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "agitation": 2,
+    "glitch": 2
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "glyph-heart",
+   "kind": "glyph",
+   "glyph": "♥",
+   "triggers": [
+    "click",
+    "idle"
+   ],
+   "minClicks": 8,
+   "weight": 1.4,
+   "cooldownMs": 60000,
+   "durMs": 2600,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "calm": 2,
+    "sparkle": 1
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "glyph-star",
+   "kind": "glyph",
+   "glyph": "★",
+   "triggers": [
+    "click",
+    "idle"
+   ],
+   "minClicks": 8,
+   "weight": 1.4,
+   "cooldownMs": 60000,
+   "durMs": 2600,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "sparkle": 3
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "glyph-note",
+   "kind": "glyph",
+   "glyph": "♪",
+   "triggers": [
+    "click",
+    "idle",
+    "page"
+   ],
+   "minClicks": 13,
+   "weight": 1.2,
+   "cooldownMs": 60000,
+   "durMs": 2600,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "energy": 1,
+    "sparkle": 1
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "shape-heart",
+   "kind": "shape",
+   "shape": "heart",
+   "triggers": [
+    "click",
+    "idle"
+   ],
+   "minClicks": 13,
+   "weight": 1.2,
+   "cooldownMs": 90000,
+   "durMs": 3400,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "calm": 2
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "shape-star",
+   "kind": "shape",
+   "shape": "star",
+   "triggers": [
+    "click",
+    "idle"
+   ],
+   "minClicks": 13,
+   "weight": 1.2,
+   "cooldownMs": 90000,
+   "durMs": 3400,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "sparkle": 2,
+    "energy": 1
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "shape-moon",
+   "kind": "shape",
+   "shape": "moon",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1,
+   "cooldownMs": 120000,
+   "durMs": 3800,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "droop": 2,
+    "calm": 1
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "shape-spiral",
+   "kind": "shape",
+   "shape": "spiral",
+   "triggers": [
+    "click",
+    "idle"
+   ],
+   "minClicks": 21,
+   "weight": 1,
+   "cooldownMs": 90000,
+   "durMs": 3400,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "glitch": 2,
+    "agitation": 1
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "spin",
+   "kind": "spin",
+   "triggers": [
+    "click",
+    "idle"
+   ],
+   "minClicks": 21,
+   "weight": 1,
+   "cooldownMs": 60000,
+   "durMs": 1800,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "energy": 2,
+    "agitation": 1
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "toy-fling",
+   "kind": "toy",
+   "triggers": [
+    "idle",
+    "click"
+   ],
+   "minClicks": 34,
+   "weight": 1.1,
+   "cooldownMs": 75000,
+   "durMs": 2200,
+   "form": "any",
+   "movement": "approach-toy",
+   "affinity": {
+    "energy": 2,
+    "pace": 1
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "nap",
+   "kind": "nap",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1,
+   "cooldownMs": 180000,
+   "durMs": 5200,
+   "durMinMs": 15000,
+   "durMaxMs": 40000,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "droop": 3
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "sparkle-burst",
+   "kind": "sparkle",
+   "triggers": [
+    "click",
+    "idle",
+    "page"
+   ],
+   "minClicks": 3,
+   "weight": 1.3,
+   "cooldownMs": 40000,
+   "durMs": 2000,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "sparkle": 3
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "wave",
+   "kind": "wave",
+   "triggers": [
+    "click",
+    "page"
+   ],
+   "minClicks": 3,
+   "weight": 1.4,
+   "cooldownMs": 30000,
+   "durMs": 1600,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "calm": 1,
+    "energy": 1
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "zoom-chase",
+   "kind": "chase",
+   "triggers": [
+    "click",
+    "tap",
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1.6,
+   "cooldownMs": 25000,
+   "durMs": 4600,
+   "form": "any",
+   "movement": "approach-cursor",
+   "affinity": {
+    "energy": 2,
+    "pace": 2
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "scroll-follow",
+   "kind": "scroll",
+   "triggers": [
+    "scroll"
+   ],
+   "minClicks": 0,
+   "weight": 1,
+   "cooldownMs": 90000,
+   "durMs": 9000,
+   "form": "any",
+   "movement": "dart",
+   "affinity": {
+    "pace": 1,
+    "energy": 1
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "glance-page",
+   "kind": "wave",
+   "triggers": [
+    "page"
+   ],
+   "minClicks": 0,
+   "weight": 1,
+   "cooldownMs": 45000,
+   "durMs": 1200,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {},
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "echo-ghost",
+   "kind": "echo",
+   "triggers": [
+    "idle",
+    "click"
+   ],
+   "minClicks": 13,
+   "weight": 0.9,
+   "cooldownMs": 90000,
+   "durMs": 3000,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "glitch": 1,
+    "calm": 1
+   },
+   "invented": "tacitus",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "melt-reform",
+   "kind": "melt",
+   "triggers": [
+    "idle",
+    "click"
+   ],
+   "minClicks": 21,
+   "weight": 0.9,
+   "cooldownMs": 120000,
+   "durMs": 3600,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "droop": 2,
+    "softness": 1
+   },
+   "invented": "tacitus",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "constellation",
+   "kind": "constellation",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 0.9,
+   "cooldownMs": 150000,
+   "durMs": 4200,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "sparkle": 2,
+    "calm": 1
+   },
+   "invented": "tacitus",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "comet",
+   "kind": "comet",
+   "triggers": [
+    "idle",
+    "tap"
+   ],
+   "minClicks": 21,
+   "weight": 0.7,
+   "cooldownMs": 120000,
+   "durMs": 2400,
+   "form": "any",
+   "movement": "dart",
+   "affinity": {
+    "energy": 2,
+    "sparkle": 1
+   },
+   "invented": "tacitus",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "yawn",
+   "kind": "yawn",
+   "triggers": [
+    "idle",
+    "click"
+   ],
+   "minClicks": 5,
+   "weight": 1,
+   "cooldownMs": 90000,
+   "durMs": 2200,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "droop": 2
+   },
+   "invented": "tacitus",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "hiccup",
+   "kind": "hiccup",
+   "triggers": [
+    "click",
+    "idle"
+   ],
+   "minClicks": 8,
+   "weight": 0.9,
+   "cooldownMs": 60000,
+   "durMs": 900,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "agitation": 1,
+    "jitter": 1
+   },
+   "invented": "tacitus",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "dash-checkin-perk",
+   "kind": "hop",
+   "pages": [
+    "dashboard"
+   ],
+   "triggers": [
+    "page",
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1.2,
+   "cooldownMs": 90000,
+   "durMs": 1400,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "energy": 1
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "hub-toy-showoff",
+   "kind": "toy",
+   "pages": [
+    "hub"
+   ],
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1.1,
+   "cooldownMs": 90000,
+   "durMs": 2200,
+   "form": "any",
+   "movement": "approach-toy",
+   "affinity": {
+    "energy": 1
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "toy-carry",
+   "kind": "toy-carry",
+   "triggers": [
+    "idle",
+    "click"
+   ],
+   "minClicks": 13,
+   "weight": 1.1,
+   "cooldownMs": 90000,
+   "durMs": 14000,
+   "form": "any",
+   "movement": "approach-toy",
+   "affinity": {
+    "energy": 1,
+    "pace": 1,
+    "calm": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "deferred on web: needs toy-possession state (fetch/carry/drop); web toy is drag/fling/catch only. renderable later, not faked."
+  },
+  {
+   "id": "toy-catch",
+   "kind": "toy-catch",
+   "triggers": [
+    "toy"
+   ],
+   "minClicks": 0,
+   "weight": 1.1,
+   "cooldownMs": 0,
+   "durMs": 900,
+   "form": "any",
+   "movement": "approach-toy",
+   "affinity": {
+    "energy": 2,
+    "pace": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "cat-rub-cursor",
+   "kind": "cat",
+   "cat": "rub",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1,
+   "cooldownMs": 120000,
+   "durMs": 3400,
+   "form": "cat",
+   "movement": "arc-cursor",
+   "affinity": {
+    "calm": 2,
+    "sparkle": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "cat-poke-cursor",
+   "kind": "cat",
+   "cat": "poke",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 0.9,
+   "cooldownMs": 90000,
+   "durMs": 2000,
+   "form": "cat",
+   "movement": "pounce-cursor",
+   "affinity": {
+    "energy": 1,
+    "pace": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "cat-curious",
+   "kind": "cat",
+   "cat": "inspect",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 0.9,
+   "cooldownMs": 100000,
+   "durMs": 3800,
+   "form": "cat",
+   "movement": "approach-retreat-cursor",
+   "affinity": {
+    "calm": 1,
+    "sparkle": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "cat-knead",
+   "kind": "cat",
+   "cat": "knead",
+   "triggers": [
+    "idle",
+    "click"
+   ],
+   "minClicks": 3,
+   "weight": 0.9,
+   "cooldownMs": 140000,
+   "durMs": 3200,
+   "form": "cat",
+   "movement": "stay",
+   "affinity": {
+    "calm": 2,
+    "softness": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "cat-loaf",
+   "kind": "cat",
+   "cat": "loaf",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 0.8,
+   "cooldownMs": 180000,
+   "durMs": 6500,
+   "durMinMs": 12000,
+   "durMaxMs": 45000,
+   "form": "cat",
+   "movement": "stay",
+   "affinity": {
+    "calm": 2,
+    "droop": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "cat-stretch",
+   "kind": "cat",
+   "cat": "stretch",
+   "triggers": [
+    "idle",
+    "click"
+   ],
+   "minClicks": 5,
+   "weight": 0.9,
+   "cooldownMs": 120000,
+   "durMs": 2600,
+   "form": "cat",
+   "movement": "stay",
+   "affinity": {
+    "droop": 1,
+    "energy": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "cat-tail-flick",
+   "kind": "cat",
+   "cat": "tail",
+   "triggers": [
+    "idle",
+    "click"
+   ],
+   "minClicks": 3,
+   "weight": 0.8,
+   "cooldownMs": 60000,
+   "durMs": 1300,
+   "form": "cat",
+   "movement": "stay",
+   "affinity": {
+    "agitation": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "cat-zoomies",
+   "kind": "cat",
+   "cat": "zoomies",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 0.7,
+   "cooldownMs": 150000,
+   "durMs": 2800,
+   "form": "cat",
+   "movement": "dart",
+   "affinity": {
+    "energy": 3,
+    "pace": 2
+   },
+   "invented": "desktop",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "cat-stare",
+   "kind": "cat",
+   "cat": "stare",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 0.7,
+   "cooldownMs": 160000,
+   "durMs": 4200,
+   "form": "cat",
+   "movement": "stay",
+   "affinity": {
+    "calm": 1,
+    "glitch": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "cat-knock-toy",
+   "kind": "cat",
+   "cat": "knock",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 0.8,
+   "cooldownMs": 110000,
+   "durMs": 2200,
+   "form": "cat",
+   "movement": "approach-toy",
+   "affinity": {
+    "energy": 2,
+    "agitation": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "cat-bat-cursor",
+   "kind": "cat",
+   "cat": "bat",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 0.9,
+   "cooldownMs": 100000,
+   "durMs": 2400,
+   "form": "cat",
+   "movement": "pounce-cursor",
+   "affinity": {
+    "energy": 2,
+    "sparkle": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "cat-ear-twitch",
+   "kind": "cat",
+   "cat": "ear",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1.2,
+   "cooldownMs": 45000,
+   "durMs": 1600,
+   "form": "cat",
+   "movement": "stay",
+   "affinity": {
+    "calm": 1,
+    "sparkle": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "cat-sleep-curl",
+   "kind": "cat",
+   "cat": "sleep",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 0.7,
+   "cooldownMs": 240000,
+   "durMs": 7500,
+   "durMinMs": 20000,
+   "durMaxMs": 60000,
+   "form": "cat",
+   "movement": "stay",
+   "affinity": {
+    "droop": 3,
+    "calm": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "viz-spectrum",
+   "kind": "viz-spectrum",
+   "triggers": [
+    "audio"
+   ],
+   "minClicks": 0,
+   "weight": 1,
+   "cooldownMs": 90000,
+   "durMs": 8000,
+   "form": "viz",
+   "movement": "stay",
+   "affinity": {
+    "energy": 2,
+    "sparkle": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "desktop-only: la.playa audio visualizer form; no web audio source on pet hosts."
+  },
+  {
+   "id": "viz-scope",
+   "kind": "viz-scope",
+   "triggers": [
+    "audio"
+   ],
+   "minClicks": 0,
+   "weight": 0.9,
+   "cooldownMs": 90000,
+   "durMs": 8000,
+   "form": "viz",
+   "movement": "stay",
+   "affinity": {
+    "energy": 1,
+    "pace": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "desktop-only: la.playa audio visualizer form; no web audio source on pet hosts."
+  },
+  {
+   "id": "viz-spectrogram",
+   "kind": "viz-spectrogram",
+   "triggers": [
+    "audio"
+   ],
+   "minClicks": 0,
+   "weight": 0.8,
+   "cooldownMs": 120000,
+   "durMs": 9000,
+   "form": "viz",
+   "movement": "stay",
+   "affinity": {
+    "calm": 1,
+    "sparkle": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "desktop-only: la.playa audio visualizer form; no web audio source on pet hosts."
+  },
+  {
+   "id": "viz-waveform",
+   "kind": "viz-waveform",
+   "triggers": [
+    "audio"
+   ],
+   "minClicks": 0,
+   "weight": 0.9,
+   "cooldownMs": 90000,
+   "durMs": 8000,
+   "form": "viz",
+   "movement": "stay",
+   "affinity": {
+    "energy": 1,
+    "calm": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "desktop-only: la.playa audio visualizer form; no web audio source on pet hosts."
+  },
+  {
+   "id": "keyboard-transform",
+   "kind": "keyboard",
+   "triggers": [
+    "typing"
+   ],
+   "minClicks": 0,
+   "weight": 1,
+   "cooldownMs": 75000,
+   "durMs": 10000,
+   "form": "keyboard",
+   "movement": "stay",
+   "affinity": {
+    "energy": 1,
+    "pace": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "desktop-only: observes physical typing; web pet has no keyboard surface."
+  },
+  {
+   "id": "trackist-note",
+   "kind": "glyph",
+   "glyph": "♪",
+   "pages": [
+    "trackist"
+   ],
+   "triggers": [
+    "click",
+    "idle",
+    "page"
+   ],
+   "minClicks": 0,
+   "weight": 1.6,
+   "cooldownMs": 45000,
+   "durMs": 2600,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "sparkle": 1
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "giggle-glitch-burst",
+   "kind": "scatter",
+   "pages": [
+    "gigglebitch"
+   ],
+   "triggers": [
+    "page",
+    "click"
+   ],
+   "minClicks": 0,
+   "weight": 1.4,
+   "cooldownMs": 60000,
+   "durMs": 1500,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "glitch": 2
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "kinesys-waveform",
+   "kind": "shape",
+   "shape": "spiral",
+   "pages": [
+    "kinesys"
+   ],
+   "triggers": [
+    "page",
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1.4,
+   "cooldownMs": 75000,
+   "durMs": 3400,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "energy": 1
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "builder-think",
+   "kind": "constellation",
+   "pages": [
+    "gigglebitch",
+    "kinesys"
+   ],
+   "triggers": [
+    "page"
+   ],
+   "minClicks": 0,
+   "weight": 1.2,
+   "cooldownMs": 60000,
+   "durMs": 3000,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "sparkle": 1
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "explode-teleport",
+   "kind": "explode",
+   "triggers": [
+    "outclick"
+   ],
+   "minClicks": 0,
+   "weight": 1.5,
+   "cooldownMs": 20000,
+   "durMs": 3400,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "glitch": 2,
+    "energy": 1
+   },
+   "outOfCage": true,
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "explode-idle",
+   "kind": "explode",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 0.25,
+   "cooldownMs": 0,
+   "durMs": 3400,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "glitch": 2,
+    "energy": 1
+   },
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "barrel-roll",
+   "kind": "barrel-roll",
+   "triggers": [
+    "outclick"
+   ],
+   "minClicks": 0,
+   "weight": 1.3,
+   "cooldownMs": 8000,
+   "durMs": 1400,
+   "form": "any",
+   "movement": "arc-relative",
+   "affinity": {
+    "energy": 2
+   },
+   "outOfCage": true,
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "orbit-loop",
+   "kind": "loop",
+   "triggers": [
+    "outclick"
+   ],
+   "minClicks": 3,
+   "weight": 1.2,
+   "cooldownMs": 12000,
+   "durMs": 2200,
+   "form": "any",
+   "movement": "arc-relative",
+   "affinity": {
+    "pace": 2,
+    "energy": 1
+   },
+   "outOfCage": true,
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "dive-swoop",
+   "kind": "dive",
+   "triggers": [
+    "outclick"
+   ],
+   "minClicks": 3,
+   "weight": 1.2,
+   "cooldownMs": 12000,
+   "durMs": 1800,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "energy": 1,
+    "agitation": 1
+   },
+   "outOfCage": true,
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "shrink-peek",
+   "kind": "shrink",
+   "triggers": [
+    "outclick"
+   ],
+   "minClicks": 5,
+   "weight": 1,
+   "cooldownMs": 15000,
+   "durMs": 1600,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "calm": 1,
+    "jitter": 1
+   },
+   "outOfCage": true,
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "glyph-rain",
+   "kind": "rain",
+   "triggers": [
+    "outclick"
+   ],
+   "minClicks": 8,
+   "weight": 1,
+   "cooldownMs": 20000,
+   "durMs": 2400,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "sparkle": 2
+   },
+   "outOfCage": true,
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "split-echo",
+   "kind": "echo",
+   "triggers": [
+    "outclick"
+   ],
+   "minClicks": 13,
+   "weight": 0.9,
+   "cooldownMs": 20000,
+   "durMs": 2200,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "glitch": 1
+   },
+   "outOfCage": true,
+   "platforms": [
+    "web",
+    "desktop"
+   ]
+  },
+  {
+   "id": "cat-perch",
+   "kind": "cat",
+   "cat": "perch",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1.1,
+   "cooldownMs": 120000,
+   "durMs": 30000,
+   "durMinMs": 18000,
+   "durMaxMs": 60000,
+   "form": "cat",
+   "movement": "stay",
+   "affinity": {
+    "calm": 2,
+    "droop": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "desktop-only: perches on window edges (uia/window geometry); web page has no window furniture."
+  },
+  {
+   "id": "examine-content",
+   "kind": "examine-content",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 0.9,
+   "cooldownMs": 150000,
+   "durMs": 14000,
+   "durMinMs": 10000,
+   "durMaxMs": 20000,
+   "form": "cat",
+   "movement": "stay",
+   "affinity": {
+    "calm": 1,
+    "sparkle": 2
+   },
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "desktop-only: travels to and performs at desktop content blocks (uia); no web equivalent."
+  }
+ ]
+}
