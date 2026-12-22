@@ -180,11 +180,15 @@ namespace CasuDeck.LaPet
                 throw new InvalidOperationException(
                     "pet registry form " + form +
                     " unsupported (adapter speaks 1)");
+            // hash the LF-normalized text: a windows
+            // checkout may carry CRLF, and the sync
+            // identity must match themes either way
             var parsed = new Parsed
             {
                 Sha256 = Convert.ToHexString(
-                    SHA256.HashData(
-                        Encoding.UTF8.GetBytes(json)))
+                    SHA256.HashData(Encoding.UTF8
+                        .GetBytes(json.Replace(
+                            "\r\n", "\n"))))
                     .ToLowerInvariant(),
             };
             if (root.TryGetProperty("aliases",
