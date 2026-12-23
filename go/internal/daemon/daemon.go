@@ -514,6 +514,10 @@ func statusSnapshot(cfg *config.Config, st *state) map[string]any {
 		"buffering":     st.loading || (st.playing && st.buffering),
 		"buffered_secs": math.Round(st.bufferedSecs*10) / 10,
 		"stream_kind":   st.streamKind,
+		// bounded audio cache (audiocache.go): stats +
+		// current track cache state for the bar label
+		// (text, not color alone).
+		"audio_cache": audioCacheStatusOf(cfg, st),
 		// mcp gate readout (docs/mcp-dialogues.md): pending
 		// cards full-schema oldest-first for wpf to render,
 		// last 20 audit entries for the live log window.
@@ -554,6 +558,31 @@ func authStateOf(cfg *config.Config, st *state) string {
 		return "unknown"
 	}
 	return st.authState
+}
+
+func audioCacheStatusOf(cfg *config.Config, st *state) map[string]any {
+	stats := audioCacheStatsOf(cfg)
+	out := map[string]any{
+		"enabled": stats.Enabled, "tracks": stats.Tracks,
+		"pinned": stats.Pinned, "bytes": stats.Bytes,
+		"pinned_bytes":    stats.PinnedBytes,
+		"max_bytes":       stats.MaxBytes,
+		"track_max_bytes": stats.TrackMax,
+		"current":         "",
+	}
+	if t := st.current(); t != nil && cacheableTrack(*t) {
+		if e := audioCacheLookup(cfg, t.AudioURL); e != nil {
+			switch {
+			case e.Pinned && e.Bytes > 0:
+				out["current"] = "pinned"
+			case e.Pinned:
+				out["current"] = "pin-pending"
+			case e.Bytes > 0:
+				out["current"] = "cached"
+			}
+		}
+	}
+	return out
 }
 
 func writeStatus(cfg *config.Config, st *state) {
@@ -1120,6 +1149,9 @@ func Run(cfg *config.Config) (code int) {
 		}
 		Log(cfg, "removed pre-streaming track download files")
 	}
+	// bounded audio cache: drop stale .part, adopt legacy
+	// files, evict unpinned over cap (audiocache.go).
+	audioCachePrune(cfg)
 	writeStatus(cfg, st)
 	Log(cfg, fmt.Sprintf("startup: protocol listening %s in %s", ln.Addr(), rt.elapsed()))
 
@@ -1709,8 +1741,8 @@ func (rt *runtime) applyExec(c Cmd) (bool, map[string]any) {
 				"component_version": Version,
 				"component_build":   componentBuildOf(Version),
 				"protocol":          holder.ProtocolVersion,
-				"config_hash":  holder.ConfigHash(cfg),
-				"state_schema": holder.StateSchemaVersion,
+				"config_hash":       holder.ConfigHash(cfg),
+				"state_schema":      holder.StateSchemaVersion,
 			}
 		case "__holder-drain":
 			// reply first, then the ordinary shutdown
@@ -1798,6 +1830,10 @@ func (rt *runtime) applyExec(c Cmd) (bool, map[string]any) {
 			fresh.CastDevice, fresh.CastIP
 		cfg.CastMediaAssistantID =
 			fresh.CastMediaAssistantID
+		cfg.StreamCache = fresh.StreamCache
+		cfg.StreamCacheMaxMB = fresh.StreamCacheMaxMB
+		cfg.StreamCacheTrackMaxMB =
+			fresh.StreamCacheTrackMaxMB
 		if rt.castSvc != nil {
 			rt.castSvc.Configure(castConfigOf(cfg))
 		}
@@ -1923,6 +1959,45 @@ func (rt *runtime) applyExec(c Cmd) (bool, map[string]any) {
 			cfg.WriteINI("audio", "eq_json", string(b))
 			mixer.EQ().Set(s)
 		}
+	case "cache-pin", "cache-unpin", "cache-status":
+		// explicit download/pin (audiocache.go). no args =
+		// current track; {track_id} pins a library track.
+		// pinning an uncached track downloads it in the
+		// background; pinned plays offline even with
+		// stream_cache off and is never LRU-evicted.
+		if c.Cmd == "cache-status" {
+			writeStatus(cfg, st)
+			return false, map[string]any{
+				"ok": true, "audio_cache": audioCacheStatusOf(cfg, st)}
+		}
+		var t *player.Track
+		if id, ok := a["track_id"].(string); ok && id != "" {
+			if lib, ok := st.library[id]; ok {
+				t = &lib
+			}
+		} else {
+			t = st.current()
+		}
+		if t == nil || !cacheableTrack(*t) {
+			st.message = "nothing cacheable to pin"
+			st.messageAt = time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+			break
+		}
+		pinned := c.Cmd == "cache-pin"
+		entry := audioCacheSetPinned(cfg, *t, pinned)
+		if pinned && (entry == nil || entry.Bytes <= 0) {
+			track := *t
+			snap := rt.snap.Load()
+			rt.guard("cache-pin", func() {
+				downloadPinnedTrack(snap, track)
+			})
+			st.message = "downloading pinned: " + t.Title
+		} else if pinned {
+			st.message = "pinned: " + t.Title
+		} else {
+			st.message = "unpinned: " + t.Title
+		}
+		st.messageAt = time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 	case "crossfade":
 		if on, ok := boolean("on"); ok {
 			st.xfadeOn = on

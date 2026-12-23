@@ -37,7 +37,7 @@ func TestHTTPOpenerRange(t *testing.T) {
 	}))
 	defer srv.Close()
 	cfg := &config.Config{CacheDir: t.TempDir()}
-	rc, total, err := httpOpener(cfg, srv.URL+"/tone.mp3")(1000)
+	rc, total, err := httpOpener(cfg, player.Track{AudioURL: srv.URL + "/tone.mp3"})(1000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestHTTPOpenerRangeIgnored(t *testing.T) {
 	}))
 	defer srv.Close()
 	cfg := &config.Config{CacheDir: t.TempDir()}
-	rc, total, err := httpOpener(cfg, srv.URL+"/tone.mp3")(1000)
+	rc, total, err := httpOpener(cfg, player.Track{AudioURL: srv.URL + "/tone.mp3"})(1000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestStreamCacheOptIn(t *testing.T) {
 
 	// on: consume opener body to EOF -> cache complete
 	cfg.StreamCache = true
-	rc, _, err := httpOpener(cfg, url)(0)
+	rc, _, err := httpOpener(cfg, track)(0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestStreamCacheOptIn(t *testing.T) {
 
 	// partial: read a bit, close -> no cache, no .part
 	cfg2 := &config.Config{CacheDir: t.TempDir(), StreamCache: true}
-	rc, _, err = httpOpener(cfg2, url)(0)
+	rc, _, err = httpOpener(cfg2, track)(0)
 	if err != nil {
 		t.Fatal(err)
 	}

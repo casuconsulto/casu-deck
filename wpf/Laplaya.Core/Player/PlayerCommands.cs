@@ -36,6 +36,14 @@ namespace Laplaya.Core.Player
             C("repeat", "repeat", "cycle repeat off/all/one",
                 "repeat", "loop"),
             C("mute", "mute", "toggle mute", "mute", "volume"),
+            C("cache-pin", "pin / download track",
+                "download current track, keep it offline " +
+                "(never evicted)", "cache-pin",
+                "cache pin download offline keep"),
+            C("cache-unpin", "unpin track",
+                "return current track to the auto cache " +
+                "(evictable)", "cache-unpin",
+                "cache unpin remove download"),
             C("volume-up", "volume up", "raise volume",
                 "volume-up"),
             C("volume-down", "volume down", "lower volume",

@@ -157,6 +157,11 @@ namespace Laplaya.Core
         public bool Buffering { get; set; }
         public double BufferedSecs { get; set; }
         public string StreamKind { get; set; } = "";
+        // bounded audio cache (dec 22 2026): current track
+        // cache state ""|cached|pinned|pin-pending from
+        // status audio_cache.current. bar renders it as
+        // text, never color alone.
+        public string AudioCacheCurrent { get; set; } = "";
         // station announcer contract (dec 17 2026): mode
         // stream|direct (older daemons: "" = direct); station
         // is the daemon's radio.json advertisement (phase/
@@ -271,6 +276,10 @@ namespace Laplaya.Core
                     Buffering = GetBool(r, "buffering"),
                     BufferedSecs = GetDouble(r, "buffered_secs"),
                     StreamKind = GetString(r, "stream_kind"),
+                    AudioCacheCurrent =
+                        r.TryGetProperty("audio_cache", out var ac) &&
+                        ac.ValueKind == JsonValueKind.Object
+                            ? GetString(ac, "current") : "",
                     Mode = GetString(r, "mode"),
                     Message = GetString(r, "message"),
                     StatusSeq = (long)GetDouble(r, "status_seq"),

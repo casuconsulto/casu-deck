@@ -6,6 +6,12 @@ package daemon
 // off): while streaming from byte 0 the body tees to a cache
 // file in the background; a completed cache file serves later
 // plays locally. partial cache (seek/stop/next) is discarded.
+// dec 22 2026: the cache is bounded (audiocache.go) -- total
+// cap + LRU, per-track cap, pinned downloads exempt and
+// playable offline with auto-cache off, station radio never
+// cached. stream GETs carry a casu-deck user-agent so server
+// egress logs can attribute deck audio (before: go default,
+// indistinguishable from any other go client).
 
 import (
 	"crypto/sha256"
@@ -40,6 +46,10 @@ func streamTransportFor(cfg *config.Config) *http.Transport {
 	}
 }
 
+func streamUserAgent() string {
+	return "casu-deck-daemon/" + Version
+}
+
 func streamCachePath(cfg *config.Config, audioURL string) string {
 	sum := sha256.Sum256([]byte(audioURL))
 	return filepath.Join(cfg.CacheDir, "stream-cache",
@@ -48,12 +58,17 @@ func streamCachePath(cfg *config.Config, audioURL string) string {
 
 // cachingReader tees a byte-0 stream body to <path>.part,
 // renaming to path on clean EOF. close before EOF discards.
+// exceeding maxBytes abandons the tee only -- playback
+// continues uncached (per-track cap, endless streams).
 type cachingReader struct {
-	rc   io.ReadCloser
-	f    *os.File
-	path string
-	mu   sync.Mutex
-	done bool
+	rc       io.ReadCloser
+	f        *os.File
+	path     string
+	maxBytes int64 // 0 = unbounded (pinned download tee)
+	written  int64
+	onDone   func(bytes int64)
+	mu       sync.Mutex
+	done     bool
 }
 
 func (c *cachingReader) Read(p []byte) (int, error) {
@@ -64,6 +79,11 @@ func (c *cachingReader) Read(p []byte) (int, error) {
 		return n, err
 	}
 	if n > 0 {
+		c.written += int64(n)
+		if c.maxBytes > 0 && c.written > c.maxBytes {
+			c.abandonLocked()
+			return n, err
+		}
 		if _, werr := c.f.Write(p[:n]); werr != nil {
 			c.abandonLocked()
 			return n, err
@@ -72,7 +92,10 @@ func (c *cachingReader) Read(p []byte) (int, error) {
 	if err == io.EOF {
 		c.done = true
 		c.f.Close()
-		_ = os.Rename(c.path+".part", c.path)
+		if os.Rename(c.path+".part", c.path) == nil &&
+			c.onDone != nil {
+			c.onDone(c.written)
+		}
 	} else if err != nil {
 		c.abandonLocked()
 	}
@@ -94,8 +117,8 @@ func (c *cachingReader) Close() error {
 	return c.rc.Close()
 }
 
-func wrapCache(cfg *config.Config, audioURL string, rc io.ReadCloser) io.ReadCloser {
-	path := streamCachePath(cfg, audioURL)
+func wrapCache(cfg *config.Config, t player.Track, rc io.ReadCloser) io.ReadCloser {
+	path := streamCachePath(cfg, t.AudioURL)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return rc
 	}
@@ -103,19 +126,30 @@ func wrapCache(cfg *config.Config, audioURL string, rc io.ReadCloser) io.ReadClo
 	if err != nil {
 		return rc
 	}
-	return &cachingReader{rc: rc, f: f, path: path}
+	maxBytes := cfg.StreamCacheTrackMaxBytes()
+	if e := audioCacheLookup(cfg, t.AudioURL); e != nil && e.Pinned {
+		maxBytes = 0 // explicit pin: no per-track cap
+	}
+	return &cachingReader{
+		rc: rc, f: f, path: path, maxBytes: maxBytes,
+		onDone: func(bytes int64) {
+			audioCacheRegister(cfg, t, bytes)
+		},
+	}
 }
 
 // httpOpener: GET with Range for offset>0. servers that ignore
 // Range (200) get their body discarded up to the offset --
 // streamed discard, still nothing stored. total from
 // Content-Range (206) or Content-Length (200), -1 unknown.
-func httpOpener(cfg *config.Config, audioURL string) audio.Opener {
+func httpOpener(cfg *config.Config, t player.Track) audio.Opener {
+	audioURL := t.AudioURL
 	return func(offset int64) (io.ReadCloser, int64, error) {
 		req, err := http.NewRequest("GET", audioURL, nil)
 		if err != nil {
 			return nil, -1, err
 		}
+		req.Header.Set("User-Agent", streamUserAgent())
 		if offset > 0 {
 			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
 		}
@@ -134,8 +168,20 @@ func httpOpener(cfg *config.Config, audioURL string) audio.Opener {
 				}
 			}
 			rc := resp.Body
-			if cfg.StreamCache && offset == 0 {
-				rc = wrapCache(cfg, audioURL, rc)
+			// tee when auto-cache is on, or the track is
+			// pinned (explicit download intent) -- never
+			// for station radio, never past the per-track
+			// cap when the length is known up front.
+			pinned := false
+			if e := audioCacheLookup(cfg, audioURL); e != nil {
+				pinned = e.Pinned
+			}
+			if offset == 0 && cacheableTrack(t) &&
+				(cfg.StreamCache || pinned) &&
+				(pinned || resp.ContentLength < 0 ||
+					resp.ContentLength <=
+						cfg.StreamCacheTrackMaxBytes()) {
+				rc = wrapCache(cfg, t, rc)
 			}
 			return rc, resp.ContentLength, nil
 		case http.StatusPartialContent:
@@ -171,19 +217,29 @@ func openTrackStream(cfg *config.Config, t player.Track) (*audio.Stream, float64
 		}
 		return s, dur, "local", err
 	}
-	if cfg.StreamCache {
-		if _, err := os.Stat(streamCachePath(cfg, t.AudioURL)); err == nil {
-			s, fileDur, err := audio.PrepareFile(streamCachePath(cfg, t.AudioURL))
-			if err == nil {
-				if dur == 0 {
-					dur = fileDur
+	// local cache serves when auto-cache is on, or the track
+	// is pinned -- pinned downloads play offline regardless
+	// of the auto-cache toggle.
+	if cacheableTrack(t) {
+		pinned := false
+		if e := audioCacheLookup(cfg, t.AudioURL); e != nil {
+			pinned = e.Pinned
+		}
+		if cfg.StreamCache || pinned {
+			if _, err := os.Stat(streamCachePath(cfg, t.AudioURL)); err == nil {
+				s, fileDur, err := audio.PrepareFile(streamCachePath(cfg, t.AudioURL))
+				if err == nil {
+					if dur == 0 {
+						dur = fileDur
+					}
+					audioCacheTouch(cfg, t.AudioURL)
+					return s, dur, "cache", nil
 				}
-				return s, dur, "cache", nil
+				// corrupt cache: drop it, fall through to http
+				_ = os.Remove(streamCachePath(cfg, t.AudioURL))
 			}
-			// corrupt cache: drop it, fall through to http
-			_ = os.Remove(streamCachePath(cfg, t.AudioURL))
 		}
 	}
-	s, err := audio.OpenStream(httpOpener(cfg, t.AudioURL), dur)
+	s, err := audio.OpenStream(httpOpener(cfg, t), dur)
 	return s, dur, "http", err
 }

@@ -115,6 +115,8 @@ func ConfigHash(cfg *config.Config) string {
 		"poll_ms":       cfg.PollMS, "heartbeat_ms": cfg.HeartbeatMS,
 		"cache_hours": cfg.CacheHours, "control_port": cfg.ControlPort,
 		"stream_cache":                  cfg.StreamCache,
+		"stream_cache_max_mb":           cfg.StreamCacheMaxMB,
+		"stream_cache_track_max_mb":     cfg.StreamCacheTrackMaxMB,
 		"approval_mode":                 cfg.ApprovalModeEffective(),
 		"approval_auto_approve":         cfg.ApprovalAutoApprove,
 		"approval_timeout_secs":         cfg.ApprovalTimeoutEffective(),

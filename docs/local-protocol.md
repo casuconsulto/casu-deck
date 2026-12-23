@@ -229,10 +229,18 @@ oldest first), hub_actions[] (approved lifecycle actions
 awaiting the shell), views[] (agent-presented panels + updated_at/
 expires_at), audit_tail[] (last 20 mcp audit entries),
 plus streaming fields buffering/buffered_secs/stream_kind
-(http|cache|local; buffering = playing but waiting on network,
-position frozen). playback is http streaming with range-restart
-seek, nothing downloaded by default ([audio] stream_cache=1
-opts into a background cache).
+(http|cache|local|radio; buffering = playing but waiting on
+network, position frozen) and audio_cache {enabled, tracks,
+pinned, bytes, pinned_bytes, max_bytes, track_max_bytes,
+current: ""|cached|pinned|pin-pending}. playback is http
+streaming with range-restart seek, nothing downloaded by
+default ([audio] stream_cache=1 opts into a bounded
+background cache: LRU cap stream_cache_max_mb default 2048,
+per-track cap stream_cache_track_max_mb default 25, station
+radio never cached). verbs cache-pin/cache-unpin (no args =
+current track, {track_id} = library track) manage explicit
+pinned downloads -- never evicted, offline-playable with
+stream_cache off; cache-status returns the audio_cache block.
 station mode (oz dec 17 2026 00:51 cst; contract: player
 docs/radio-stream.md "station announcer contract"): status
 carries `mode` (stream|direct) and `station` {phase, label,

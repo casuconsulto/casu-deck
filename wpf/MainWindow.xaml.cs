@@ -612,6 +612,18 @@ namespace LaplayaWpf
             }
             var parts = new List<string>();
             if (s.Buffering) parts.Add("buffering…");
+            // audio cache state as text (dec 22 2026), not
+            // color alone: pinned download / cached / local
+            // file vs plain streaming (no label).
+            if (s.AudioCacheCurrent == "pinned")
+                parts.Add("↓ saved");
+            else if (s.AudioCacheCurrent == "pin-pending")
+                parts.Add("↓ downloading");
+            else if (s.AudioCacheCurrent == "cached" ||
+                s.StreamKind == "cache")
+                parts.Add("↺ cached");
+            else if (s.StreamKind == "local")
+                parts.Add("local file");
             if (s.Artist != "") parts.Add(s.Artist);
             if (s.QueueTotal > 0)
                 parts.Add(s.QueuePosition + "/" + s.QueueTotal);
@@ -697,6 +709,10 @@ namespace LaplayaWpf
                 case "shuffle": await SendVerbAsync("shuffle"); break;
                 case "repeat": await SendVerbAsync("repeat"); break;
                 case "mute": await SendVerbAsync("mute"); break;
+                case "cache-pin":
+                    await SendVerbAsync("cache-pin"); break;
+                case "cache-unpin":
+                    await SendVerbAsync("cache-unpin"); break;
                 case "volume-up": await AdjustVolumeAsync(0.05); break;
                 case "volume-down": await AdjustVolumeAsync(-0.05); break;
                 // la.search module action (dec 20

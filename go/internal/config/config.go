@@ -15,23 +15,29 @@ import (
 )
 
 type Config struct {
-	Dir          string
-	Base         string // web base (data.json, links)
-	API          string // api root
-	Token        string
-	CacheDir     string
-	SessionID    string
-	SessionLabel string
-	SessionClass string
-	PollMS       int
-	HeartbeatMS  int
-	CacheHours   int
+	Dir                string
+	Base               string // web base (data.json, links)
+	API                string // api root
+	Token              string
+	CacheDir           string
+	SessionID          string
+	SessionLabel       string
+	SessionClass       string
+	PollMS             int
+	HeartbeatMS        int
+	CacheHours         int
 	LibraryRefreshMins int
-	ControlPort  int
+	ControlPort        int
 	// StreamCache: tee streamed tracks to stream-cache/ in the
 	// background for later local plays. default off -- playback
-	// is pure http streaming (oz dec 14 2026).
-	StreamCache bool
+	// is pure http streaming (oz dec 14 2026). when on, the
+	// cache is bounded: LRU eviction over StreamCacheMaxMB,
+	// tracks over StreamCacheTrackMaxMB are never auto-cached,
+	// pinned downloads are never evicted and play offline even
+	// with StreamCache off (oz dec 22 2026 audio-cache slice).
+	StreamCache           bool
+	StreamCacheMaxMB      int
+	StreamCacheTrackMaxMB int
 	// Approval gate for mcp-origin commands (docs/mcp-dialogues.md,
 	// oz dec 14 + dec 16 2026): [approval] mode=ask|auto (default
 	// ask), auto_approve=csv of cmds that skip the queue entry,
@@ -183,6 +189,11 @@ const (
 	DefaultAPITimeoutSecs = 15
 	// stream header-wait bound; body has no total timeout
 	DefaultStreamTimeoutSecs = 10
+	// audio cache bounds (shared policy with web la.playa:
+	// recent/frequent auto-cache under a total cap, per-track
+	// cap, explicit pins exempt). zero value = default.
+	DefaultStreamCacheMaxMB      = 2048
+	DefaultStreamCacheTrackMaxMB = 25
 	// phone approvals relay (casu-mcp deck-cards mailbox)
 	// and the approve pwa origin the push deep link opens.
 	DefaultPhoneRelayURL   = "https://mcp.casuconsulto.click/deck-cards/v1"
@@ -228,6 +239,20 @@ func (c *Config) StreamTimeoutSecsEffective() int {
 		return c.StreamTimeoutSecs
 	}
 	return DefaultStreamTimeoutSecs
+}
+
+func (c *Config) StreamCacheMaxBytes() int64 {
+	if c.StreamCacheMaxMB > 0 {
+		return int64(c.StreamCacheMaxMB) << 20
+	}
+	return int64(DefaultStreamCacheMaxMB) << 20
+}
+
+func (c *Config) StreamCacheTrackMaxBytes() int64 {
+	if c.StreamCacheTrackMaxMB > 0 {
+		return int64(c.StreamCacheTrackMaxMB) << 20
+	}
+	return int64(DefaultStreamCacheTrackMaxMB) << 20
 }
 
 func (c *Config) CrossfadeSecsEffective() float64 {
@@ -647,16 +672,24 @@ func Load() *Config {
 	}
 	return &Config{
 		Dir: dir, Base: base, API: api, Token: token, CacheDir: cacheDir,
-		SessionID:    get("LAPLAYA_SESSION_ID", "session_id", "desktop-daemon"),
-		SessionLabel: get("LAPLAYA_SESSION_LABEL", "session_label", "desktop-daemon"),
-		SessionClass: get("LAPLAYA_SESSION_CLASS", "session_class", "desktop"),
-		PollMS:       getInt("LAPLAYA_POLL_MS", "poll_ms", 2000),
-		HeartbeatMS:  getInt("LAPLAYA_HEARTBEAT_MS", "heartbeat_ms", 5000),
-		CacheHours:   getInt("LAPLAYA_CACHE_HOURS", "cache_hours", 24),
+		SessionID:          get("LAPLAYA_SESSION_ID", "session_id", "desktop-daemon"),
+		SessionLabel:       get("LAPLAYA_SESSION_LABEL", "session_label", "desktop-daemon"),
+		SessionClass:       get("LAPLAYA_SESSION_CLASS", "session_class", "desktop"),
+		PollMS:             getInt("LAPLAYA_POLL_MS", "poll_ms", 2000),
+		HeartbeatMS:        getInt("LAPLAYA_HEARTBEAT_MS", "heartbeat_ms", 5000),
+		CacheHours:         getInt("LAPLAYA_CACHE_HOURS", "cache_hours", 24),
 		LibraryRefreshMins: getInt("LAPLAYA_LIBRARY_REFRESH_MINS", "library_refresh_mins", 15),
-		ControlPort:  getInt("LAPLAYA_CONTROL_PORT", "control_port", 47831),
+		ControlPort:        getInt("LAPLAYA_CONTROL_PORT", "control_port", 47831),
 		StreamCache: os.Getenv("LAPLAYA_STREAM_CACHE") == "1" ||
 			ini[[2]string{"audio", "stream_cache"}] == "1",
+		StreamCacheMaxMB: knobInt(
+			"LAPLAYA_STREAM_CACHE_MAX_MB", "audio",
+			"stream_cache_max_mb", DefaultStreamCacheMaxMB,
+			16, 65536),
+		StreamCacheTrackMaxMB: knobInt(
+			"LAPLAYA_STREAM_CACHE_TRACK_MAX_MB", "audio",
+			"stream_cache_track_max_mb",
+			DefaultStreamCacheTrackMaxMB, 1, 1024),
 		ApprovalMode: getSec("LAPLAYA_APPROVAL_MODE", "approval", "mode", "ask"),
 		ApprovalAutoApprove: ParseAutoApprove(
 			getSec("LAPLAYA_APPROVAL_AUTO_APPROVE", "approval", "auto_approve", "")),

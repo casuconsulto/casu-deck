@@ -356,7 +356,21 @@ namespace Laplaya.Core.Hub
                 "audio", false, DR,
                 "tee streamed tracks to stream-cache/ in " +
                 "background; off = pure http streaming. " +
+                "pinned downloads play offline either way. " +
                 "env LAPLAYA_STREAM_CACHE"),
+            I("audio", "stream_cache_max_mb",
+                "stream cache cap (mb)", "audio", "2048", DR,
+                "auto-cache total cap; least recently " +
+                "played evicted first, pinned exempt. " +
+                "env LAPLAYA_STREAM_CACHE_MAX_MB",
+                16, 65536),
+            I("audio", "stream_cache_track_max_mb",
+                "stream cache per-track cap (mb)", "audio",
+                "25", DR,
+                "tracks larger than this are never " +
+                "auto-cached (station radio never is). " +
+                "env LAPLAYA_STREAM_CACHE_TRACK_MAX_MB",
+                1, 1024),
             B("audio", "crossfade_on", "crossfade", "audio",
                 false, DR, "crossfade between tracks"),
             F("audio", "crossfade_secs", "crossfade (secs)",

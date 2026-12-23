@@ -184,7 +184,18 @@
 ; stream_cache=0      ; 1 = tee streamed tracks to
 ;                       ; stream-cache/ in background.
 ;                       ; default 0: pure http streaming.
+;                       ; pinned downloads (palette: pin /
+;                       ; download track) play offline
+;                       ; either way, never evicted.
 ;                       ; env LAPLAYA_STREAM_CACHE
+; stream_cache_max_mb=2048
+;                       ; auto-cache cap, LRU eviction
+;                       ; (pinned exempt).
+;                       ; env LAPLAYA_STREAM_CACHE_MAX_MB
+; stream_cache_track_max_mb=25
+;                       ; larger tracks never auto-cache;
+;                       ; station radio never caches.
+;                       ; env LAPLAYA_STREAM_CACHE_TRACK_MAX_MB
 ; eq_json=            ; (written) parametric eq state
 ; crossfade_on=0      ; (written by options/daemon)
 ; crossfade_secs=4    ; (written) unified go/wpf default

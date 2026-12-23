@@ -114,3 +114,19 @@ now true http streaming, nothing stored by default:
   `stream-cache/<hash>.mp3` in the background while it plays;
   completed cache serves later plays locally, partial
   (seek/stop/next) is discarded. default off.
+- bounded cache (dec 22 2026, shared policy with web
+  la.playa): `stream-cache/index.json` tracks url/track/
+  bytes/pinned/plays/last-played; unpinned auto-cache is
+  capped (`stream_cache_max_mb`, default 2048) with LRU
+  eviction (recent + frequent kept), tracks over
+  `stream_cache_track_max_mb` (default 25, shared with web) never auto-cache,
+  and station `radio.mp3` never caches (before the cap,
+  stream_cache + station mode grew a `.part` forever).
+  explicit pins (`cache-pin` verb, palette "pin / download
+  track") download in the background, are never evicted,
+  don't count against the cap, and play offline even with
+  `stream_cache=0`. status carries `audio_cache` stats +
+  current-track state; the bar labels it in text
+  (⬇ pinned / cached / local file). stream GETs send
+  `user-agent: casu-deck-daemon/<version>` so server egress
+  logs attribute deck audio (before: go default).
