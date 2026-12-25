@@ -230,6 +230,21 @@ namespace Laplaya.Core.Hub
             return string.Join(" · ", parts);
         }
 
+        // queue window lifecycle (oz dec 25 2026:
+        // approvals window only while pending --
+        // appear for pending, vanish when none,
+        // findable any time via palette/keybind/bar).
+        // vanish only on the >0 -> 0 transition while
+        // the pending tab is showing: a window oz
+        // opened himself on an empty queue (history
+        // lookback) is his to close, and the history
+        // tab never auto-closes under him.
+        public static bool ShouldVanish(
+            bool queueVisible, bool historyShowing,
+            int previousPending, int pending) =>
+            queueVisible && !historyShowing &&
+            previousPending > 0 && pending <= 0;
+
         // detail header lines: class, policy, requested-at,
         // countdown -- everything oz needs to decide, in the
         // order he reads it

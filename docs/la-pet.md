@@ -71,7 +71,16 @@ the end.
   ellipse. `[pet] click_through=true` (palette
   `pet.click-through`, context menu, theme-window
   pet section) makes the whole body pass clicks
-  through; `pet.poke` still pokes intentionally.
+  through to the app below AND still count as
+  pokes (dec 25 2026: a WH_MOUSE_LL observer
+  pokes on body left-downs without consuming
+  them; injected input ignored). drag/menu need
+  click-through off; `pet.poke` always pokes.
+  pet/toy/particle/bar windows carry explicit
+  WS_EX_TOOLWINDOW with WS_EX_APPWINDOW cleared
+  (dec 25 2026) so none of them appear in
+  alt-tab -- `ShowInTaskbar=false` alone was
+  not enough.
 - always-on-top: **explicit new exception** to oz's
   dec 18 rule (topmost not default except
   irc/prompt/palette/click-outside/cast), by oz's

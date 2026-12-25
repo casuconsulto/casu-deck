@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
 using System.Text.Json.Nodes;
 using System.Windows;
 using CasuDeck.Contracts;
@@ -32,10 +34,12 @@ namespace CasuDeck.LaToasts
     // string, legacy callback tokens held
     // shell-side, ini config as data, window
     // registration (ceremony topmost drop +
-    // reassert; toasts are deliberately NOT
-    // fullscreen-suppressed -- approval
-    // visibility and visible-target honesty win
-    // over suppression), and the appbar subtitle
+    // reassert), the fullscreen/dnd gate (oz dec
+    // 25 2026: non-urgent toasts queue in
+    // fullscreen/dnd and flush after; approval/
+    // proposal/error always show so approval
+    // visibility and visible-target honesty still
+    // win), and the appbar subtitle
     // flash fallback.
     //
     // snapshot handoff: pending toasts (title/
@@ -136,6 +140,26 @@ namespace CasuDeck.LaToasts
 
         internal int StackCount => _entries.Count;
         internal int QueuedCount => _queued.Count;
+        internal int GatedCount => _gated.Count;
+
+        // fullscreen/dnd gate (oz dec 25 2026):
+        // non-urgent toasts queue while a fullscreen
+        // game or windows dnd owns the screen and
+        // flush after; approval/proposal/error always
+        // show (core ToastGate decides). visible
+        // non-urgent toasts park back into the queue
+        // when the gate closes under them. probes are
+        // overridable for tests; production reads the
+        // shell fullscreen probe + shell32
+        // SHQueryUserNotificationState.
+        private readonly List<(ToastRaiseRequest
+            Request, int Count, int RemainingSecs)>
+            _gated = new List<(ToastRaiseRequest,
+                int, int)>();
+        private DispatcherTimer? _gateTimer;
+        private bool _gateWasClosed;
+        internal Func<bool>? FullscreenProbeOverride;
+        internal Func<int>? NotificationStateOverride;
 
         public void Initialize(IModuleHostContext host)
         {
@@ -161,7 +185,7 @@ namespace CasuDeck.LaToasts
             {
                 try
                 {
-                    Show(request, count, secs);
+                    ShowOrGate(request, count, secs);
                 }
                 catch (Exception ex)
                 {
@@ -174,7 +198,7 @@ namespace CasuDeck.LaToasts
             _queued.Clear();
             foreach (var request in queued)
             {
-                try { Show(request, 1, null); }
+                try { ShowOrGate(request, 1, null); }
                 catch (Exception ex)
                 {
                     _host.LogError(
@@ -182,6 +206,13 @@ namespace CasuDeck.LaToasts
                         request.Route, ex);
                 }
             }
+            _gateTimer?.Stop();
+            _gateTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(2),
+            };
+            _gateTimer.Tick += (_, _) => GateTick();
+            _gateTimer.Start();
             ReportState();
             _host.Log("la.toasts active: stack=" +
                 _entries.Count + " restored=" +
@@ -203,7 +234,7 @@ namespace CasuDeck.LaToasts
             if (action == "toasts-dismiss-all")
             {
                 var count = _entries.Count +
-                    _queued.Count;
+                    _queued.Count + _gated.Count;
                 DismissRoutePrefix("");
                 return count == 0
                     ? "no toasts to dismiss"
@@ -239,11 +270,178 @@ namespace CasuDeck.LaToasts
                 _queued.Add(request);
                 return;
             }
-            Show(request, 1, null);
+            ShowOrGate(request, 1, null);
+        }
+
+        // ---- fullscreen/dnd gate ----
+
+        private bool GateEnabled()
+        {
+            var v = _host?.GetIniValue("hub",
+                "toast_queue_fullscreen");
+            return v == null ||
+                !(v.Equals("false",
+                      StringComparison
+                          .OrdinalIgnoreCase) ||
+                  v == "0" ||
+                  v.Equals("off",
+                      StringComparison
+                          .OrdinalIgnoreCase));
+        }
+
+        private bool FullscreenNow() =>
+            FullscreenProbeOverride?.Invoke() ??
+            _host?.ForegroundIsFullscreen() ?? false;
+
+        private int NotificationStateNow() =>
+            NotificationStateOverride?.Invoke() ??
+            QueryNotificationState();
+
+        private static int QueryNotificationState()
+        {
+            try
+            {
+                return SHQueryUserNotificationState(
+                    out var state) == 0 ? state : 0;
+            }
+            catch { return 0; }
+        }
+
+        [DllImport("shell32.dll")]
+        private static extern int
+            SHQueryUserNotificationState(
+                out int state);
+
+        private void ShowOrGate(
+            ToastRaiseRequest request, int count,
+            int? remainingSecs)
+        {
+            var fs = FullscreenNow();
+            var quns = NotificationStateNow();
+            if (ToastGate.ShouldQueue(request.Kind,
+                    request.Route, fs, quns,
+                    GateEnabled()))
+            {
+                EnqueueGated(request, count,
+                    remainingSecs ?? -1);
+                _host?.Log("toast queued (" +
+                    ToastGate.Reason(fs, quns) +
+                    "): route=" + request.Route +
+                    " kind=" + request.Kind +
+                    " gated=" + _gated.Count);
+                ReportState();
+                return;
+            }
+            Show(request, count, remainingSecs);
+        }
+
+        private void EnqueueGated(
+            ToastRaiseRequest request, int count,
+            int remainingSecs)
+        {
+            if (request.AggregateKey != "")
+            {
+                for (int i = 0; i < _gated.Count; i++)
+                {
+                    if (_gated[i].Request
+                            .AggregateKey ==
+                        request.AggregateKey)
+                    {
+                        _gated[i] = (request,
+                            _gated[i].Count + count,
+                            remainingSecs);
+                        return;
+                    }
+                }
+            }
+            _gated.Add((request, count,
+                remainingSecs));
+        }
+
+        // 2s poll: park visible non-urgent toasts
+        // when the gate closes, flush the queue
+        // when it opens. internal for tests.
+        internal void GateTick()
+        {
+            if (_drained || !_activated) return;
+            var fs = FullscreenNow();
+            var quns = NotificationStateNow();
+            var closed = GateEnabled() &&
+                ToastGate.GateClosed(fs, quns);
+            if (closed)
+            {
+                if (!_gateWasClosed)
+                    _host?.Log("toast gate closed (" +
+                        ToastGate.Reason(fs, quns) +
+                        "); non-urgent toasts queue");
+                _gateWasClosed = true;
+                ParkVisible();
+                return;
+            }
+            if (_gateWasClosed)
+                _host?.Log("toast gate open; " +
+                    "flushing " + _gated.Count +
+                    " queued toast(s)");
+            _gateWasClosed = false;
+            if (_gated.Count == 0) return;
+            var flush = _gated.ToList();
+            _gated.Clear();
+            foreach (var (request, count, secs) in
+                     flush)
+            {
+                try
+                {
+                    ShowOrGate(request, count,
+                        secs >= 0 ? secs : null);
+                }
+                catch (Exception ex)
+                {
+                    _host?.LogError(
+                        "la.toasts gated flush route=" +
+                        request.Route, ex);
+                }
+            }
+            ReportState();
+        }
+
+        private void ParkVisible()
+        {
+            var parked = 0;
+            foreach (var kv in _entries.ToList())
+            {
+                var entry = kv.Value;
+                if (ToastGate.AlwaysShows(
+                        entry.Request.Kind,
+                        entry.Request.Route))
+                    continue;
+                _entries.Remove(kv.Key);
+                _router.Remove(kv.Key);
+                var remaining = entry.Window == null
+                    ? -1
+                    : (int)Math.Ceiling(
+                        entry.Window.RemainingSecs);
+                try { entry.Window?.CloseSilently(); }
+                catch { /* park continues */ }
+                entry.Handle?.Dispose();
+                EnqueueGated(entry.Request,
+                    entry.Count, remaining);
+                parked++;
+            }
+            if (parked > 0)
+            {
+                _host?.Log("toast gate parked " +
+                    parked + " visible toast(s); " +
+                    "gated=" + _gated.Count);
+                Restack();
+                ReportState();
+            }
         }
 
         public void DismissRoutePrefix(string prefix)
         {
+            _gated.RemoveAll(g =>
+                g.Request.Route.StartsWith(prefix,
+                    StringComparison.Ordinal));
             _queued.RemoveAll(r =>
                 r.Route.StartsWith(prefix,
                     StringComparison.Ordinal));
@@ -259,6 +457,9 @@ namespace CasuDeck.LaToasts
         public void DismissAggregate(
             string aggregateKey)
         {
+            _gated.RemoveAll(g =>
+                g.Request.AggregateKey ==
+                aggregateKey);
             _queued.RemoveAll(r =>
                 r.AggregateKey == aggregateKey);
             _restore.RemoveAll(r =>
@@ -274,6 +475,8 @@ namespace CasuDeck.LaToasts
         public void DismissClickToken(
             string clickToken)
         {
+            _gated.RemoveAll(g =>
+                g.Request.ClickToken == clickToken);
             _queued.RemoveAll(r =>
                 r.ClickToken == clickToken);
             _restore.RemoveAll(r =>
@@ -415,8 +618,9 @@ namespace CasuDeck.LaToasts
                     Key = "toast-" + id,
                     Title = "casu-deck notification",
                     DefaultPinned = true,
-                    // approval visibility wins over
-                    // fullscreen suppression
+                    // gate queues non-urgent kinds;
+                    // urgent toasts stay visible in
+                    // fullscreen by design
                     HideOnFullscreen = false,
                     ClickThrough = false,
                 });
@@ -557,6 +761,22 @@ namespace CasuDeck.LaToasts
                     ["remaining"] = -1,
                 });
             }
+            foreach (var (request, count, secs) in
+                     _gated)
+            {
+                toasts.Add(new JsonObject
+                {
+                    ["title"] = request.Title,
+                    ["body"] = request.Body,
+                    ["route"] = request.Route,
+                    ["kind"] = request.Kind,
+                    ["token"] = request.ClickToken,
+                    ["aggregate"] =
+                        request.AggregateKey,
+                    ["count"] = count,
+                    ["remaining"] = secs,
+                });
+            }
             return new JsonObject
             {
                 ["v"] = 1,
@@ -623,6 +843,8 @@ namespace CasuDeck.LaToasts
         {
             if (_drained) return;
             _drained = true;
+            _gateTimer?.Stop();
+            _gateTimer = null;
             // close silently, never settle: pending
             // toasts ride the snapshot, click
             // tokens stay live shell-side

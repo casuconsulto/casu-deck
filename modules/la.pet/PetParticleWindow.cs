@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Laplaya.Core.Hub;
 using Laplaya.Core.Pet;
 
 namespace CasuDeck.LaPet
@@ -105,9 +106,9 @@ namespace CasuDeck.LaPet
                 .Handle;
             if (hwnd == IntPtr.Zero) return;
             var style = GetWindowLong(hwnd, GwlExStyle);
-            SetWindowLong(hwnd, GwlExStyle, style |
-                WsExTransparent | WsExNoActivate |
-                WsExToolWindow);
+            SetWindowLong(hwnd, GwlExStyle,
+                WindowChromeStyle.ToolWindow(style |
+                    WsExTransparent | WsExNoActivate));
         }
 
         [DllImport("user32.dll")]

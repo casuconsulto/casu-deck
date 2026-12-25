@@ -1,9 +1,11 @@
 using System;
+using System.Runtime.InteropServices;
 using Laplaya.Core.Hub;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Interop;
 using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 
@@ -63,6 +65,13 @@ namespace CasuDeck.LaToasts
             _dragging && _dragMode == ToastDragMode.Swipe;
 
         public long ToastId { get; set; }
+
+        [DllImport("user32.dll")]
+        private static extern int GetWindowLong(
+            IntPtr hWnd, int nIndex);
+        [DllImport("user32.dll")]
+        private static extern int SetWindowLong(
+            IntPtr hWnd, int nIndex, int dwNewLong);
         public event Action<ToastWindow>? Clicked;
         public event Action<ToastWindow, string>? Settled;
 
@@ -83,6 +92,20 @@ namespace CasuDeck.LaToasts
             ShowActivated = false;
             Focusable = false;
             Cursor = Cursors.Hand;
+            // alt-tab hidden (oz dec 25 2026):
+            // notifications are not windows to
+            // switch to
+            SourceInitialized += (_, _) =>
+            {
+                var hwnd = new WindowInteropHelper(this)
+                    .Handle;
+                if (hwnd == IntPtr.Zero) return;
+                var style = GetWindowLong(hwnd, -20);
+                var want = WindowChromeStyle
+                    .ToolWindow(style);
+                if (want != style)
+                    SetWindowLong(hwnd, -20, want);
+            };
 
             var titleBlock = new TextBlock
             {

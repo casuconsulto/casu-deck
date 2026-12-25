@@ -80,6 +80,7 @@ namespace Laplaya.Wpf.Tests
                     "toast_approval_secs",
                     "toast_error_secs",
                     "toast_info_secs",
+                    "toast_queue_fullscreen",
                     "toast_irc_secs",
                     "toast_proposal_secs",
                     "toast_screenshot_secs",
@@ -108,6 +109,76 @@ namespace Laplaya.Wpf.Tests
                     r.EndsWith(".baml",
                         StringComparison
                             .OrdinalIgnoreCase));
+        }
+
+        // fullscreen/dnd gate (oz dec 25 2026):
+        // non-urgent queues + parks, urgent shows,
+        // flush on gate open, dismiss clears gated.
+        [Fact]
+        public void FullscreenGateQueuesAndFlushes()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                var module = new ToastsModule();
+                var fullscreen = false;
+                module.FullscreenProbeOverride =
+                    () => fullscreen;
+                module.NotificationStateOverride =
+                    () => ToastGate
+                        .QunsAcceptsNotifications;
+                module.Initialize(host);
+                module.Activate();
+                module.Raise(Raise("i1", "info",
+                    "info"));
+                Assert.Equal(1, module.StackCount);
+                // game starts: visible info parks
+                fullscreen = true;
+                module.GateTick();
+                Assert.Equal(0, module.StackCount);
+                Assert.Equal(1, module.GatedCount);
+                // new non-urgent queues, approval
+                // still shows over the game
+                module.Raise(Raise("m", "irc:#a",
+                    "irc", aggregate: "irc"));
+                module.Raise(Raise("a1",
+                    "approval:x9:queue", "approval"));
+                Assert.Equal(2, module.GatedCount);
+                Assert.Equal(1, module.StackCount);
+                Assert.Equal(new[] { "x9" },
+                    module.VisibleApprovalIds());
+                // game ends: queue flushes
+                fullscreen = false;
+                module.GateTick();
+                Assert.Equal(0, module.GatedCount);
+                Assert.Equal(3, module.StackCount);
+                module.Drain();
+                module.Dispose();
+            });
+        }
+
+        [Fact]
+        public void DndGateDismissClearsGated()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                var module = new ToastsModule();
+                module.FullscreenProbeOverride =
+                    () => false;
+                module.NotificationStateOverride =
+                    () => ToastGate.QunsQuietTime;
+                module.Initialize(host);
+                module.Activate();
+                module.Raise(Raise("m", "irc:#a",
+                    "irc", aggregate: "irc"));
+                Assert.Equal(1, module.GatedCount);
+                Assert.Equal(0, module.StackCount);
+                module.DismissAggregate("irc");
+                Assert.Equal(0, module.GatedCount);
+                module.Drain();
+                module.Dispose();
+            });
         }
 
         [Fact]

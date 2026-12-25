@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -114,6 +115,19 @@ namespace LaplayaWpf
             // InitializeComponent and handlers may reach for it
             _services = services;
             InitializeComponent();
+            // alt-tab hidden (oz dec 25 2026): the
+            // bar is chrome, not a switch target.
+            // ShowInTaskbar=false alone left it in
+            // alt-tab (appbar registration); explicit
+            // toolwindow bits, appwindow cleared,
+            // re-applied on every show in case the
+            // appbar path rewrites ex-style.
+            SourceInitialized += (_, _) =>
+                ApplyToolWindowStyle();
+            IsVisibleChanged += (_, _) =>
+            {
+                if (IsVisible) ApplyToolWindowStyle();
+            };
             // bar is appbar/tab-strip: pinned by nature,
             // no pin button (oz dec 16 2026); config
             // always_on_top remains its authority
@@ -147,6 +161,37 @@ namespace LaplayaWpf
                 }
             };
         }
+
+        internal bool ToolWindowStyleApplied
+        {
+            get
+            {
+                var hwnd = new WindowInteropHelper(this)
+                    .Handle;
+                return hwnd != IntPtr.Zero &&
+                    WindowChromeStyle.IsToolWindow(
+                        GetWindowLong(hwnd, -20));
+            }
+        }
+
+        private void ApplyToolWindowStyle()
+        {
+            var hwnd = new WindowInteropHelper(this)
+                .Handle;
+            if (hwnd == IntPtr.Zero) return;
+            var style = GetWindowLong(hwnd, -20);
+            var want = WindowChromeStyle
+                .ToolWindow(style);
+            if (want != style)
+                SetWindowLong(hwnd, -20, want);
+        }
+
+        [DllImport("user32.dll")]
+        private static extern int GetWindowLong(
+            IntPtr hWnd, int nIndex);
+        [DllImport("user32.dll")]
+        private static extern int SetWindowLong(
+            IntPtr hWnd, int nIndex, int dwNewLong);
 
         public async Task InitializeAsync()
         {

@@ -277,6 +277,11 @@ namespace Laplaya.Core
         public int ToastInfoSecs { get; set; } = -1;
         public int ToastErrorSecs { get; set; } = -1;
         public int ToastStackMax { get; set; } = 8;
+        // [hub] toast_queue_fullscreen (oz dec 25
+        // 2026): non-urgent toasts queue in
+        // fullscreen/dnd, flush after.
+        public bool ToastQueueFullscreen { get; set; }
+            = true;
         // [hub] restore_state / LAPLAYA_RESTORE_STATE:
         // remember open windows + drafts across restarts
         // (oz dec 16 2026 21:32 cst). false = no snapshot
@@ -804,6 +809,9 @@ namespace Laplaya.Core
                 "toast_error_secs", -1, -1, 3600);
             cfg.ToastStackMax = IntKnob("", "hub",
                 "toast_stack_max", 8, 1, 32);
+            cfg.ToastQueueFullscreen = BoolKnob(
+                "", "hub", "toast_queue_fullscreen",
+                true);
             cfg.Volume = DoubleKnob("LAPLAYA_VOLUME", "state",
                 "volume", DefaultVolume, 0, 1);
             cfg.RestoreState = BoolKnob(

@@ -381,6 +381,9 @@
 ; toast_info_secs=-1     ; toast expiry never touches the
 ; toast_error_secs=-1    ; approval countdown/veto timer
 ; toast_stack_max=8      ; stack cap (approvals never evicted)
+; toast_queue_fullscreen=true ; non-urgent toasts queue in
+;                         ; fullscreen/dnd, flush after
+;                         ; (approval/proposal/error show)
 
 [bouncer]
 ; la.irc (bownser client). defaults point at the author's
@@ -827,7 +830,7 @@
 ; battery_poll_mins=5
 ; reduced_motion=false ; still frame, no float motion
 ; hide_on_fullscreen=true ; step aside for fullscreen apps
-; click_through=false ; body clicks pass through; palette pet.poke still pokes, pet.click-through toggles
+; click_through=false ; body clicks pass through + count as pokes; pet.click-through toggles
 ; clicks=0             ; (written) click-ladder total
 ; scars=0              ; (written) stray-glyph count
 ; pos_x=               ; (written) home position, dips

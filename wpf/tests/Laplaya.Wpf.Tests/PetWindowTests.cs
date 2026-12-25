@@ -136,6 +136,10 @@ namespace Laplaya.Wpf.Tests
                         win.WindowStyle);
                     Assert.False(win.Focusable);
                     win.Show();
+                    // alt-tab hidden (oz dec 25
+                    // 2026): explicit toolwindow
+                    Assert.True(
+                        win.ToolWindowStyleApplied);
                     var enumerated = false;
                     foreach (Window w in
                         Application.Current.Windows)
@@ -144,6 +148,45 @@ namespace Laplaya.Wpf.Tests
                     Assert.True(enumerated);
                 }
                 finally { win.ClosePet(); }
+            });
+        }
+
+        // pass clicks count + land underneath
+        // (oz dec 25 2026): click-through style on
+        // the body, observer hook installed only
+        // while on + visible, gone when off/closed.
+        [Fact]
+        public void PassClickHookFollowsClickThrough()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                var win = new PetWindow(host);
+                try
+                {
+                    win.Show();
+                    Assert.False(
+                        win.PassClickHookInstalled);
+                    var settings = win.Settings.Clone();
+                    settings.ClickThrough = true;
+                    win.ApplySettings(settings);
+                    Assert.True(
+                        win.ClickThroughStyleApplied);
+                    Assert.True(
+                        win.PassClickHookInstalled);
+                    Assert.True(
+                        win.ToolWindowStyleApplied);
+                    settings = win.Settings.Clone();
+                    settings.ClickThrough = false;
+                    win.ApplySettings(settings);
+                    Assert.False(
+                        win.ClickThroughStyleApplied);
+                    Assert.False(
+                        win.PassClickHookInstalled);
+                }
+                finally { win.ClosePet(); }
+                Assert.False(
+                    win.PassClickHookInstalled);
             });
         }
 

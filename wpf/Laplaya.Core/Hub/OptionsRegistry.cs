@@ -647,6 +647,13 @@ namespace Laplaya.Core.Hub
                 "visible toast stack cap; approval/" +
                 "proposal toasts are never evicted",
                 1, 32),
+            B("hub", "toast_queue_fullscreen",
+                "queue toasts in fullscreen/dnd",
+                "hub", true, Live,
+                "non-urgent toasts queue while a " +
+                "fullscreen app or windows dnd/focus " +
+                "assist owns the screen, flush after; " +
+                "approval/proposal/error always show"),
 
             // ---- irc / bouncer ([bouncer]) ----
             T("bouncer", "base_url", "bouncer base url",
@@ -1351,11 +1358,11 @@ namespace Laplaya.Core.Hub
                 "owns the screen"),
             B("pet", "click_through",
                 "click through pet", "pet", false, Live,
-                "body clicks pass to the app below: " +
-                "no poke/drag/menu from the pet body " +
-                "(oz dec 21 2026, eating clicks). " +
-                "pet.poke in the palette still pokes; " +
-                "pet.click-through toggles this"),
+                "body clicks pass to the app below " +
+                "and still count as pokes (oz dec " +
+                "25 2026); no drag/menu from the " +
+                "body while on. pet.click-through " +
+                "toggles this"),
         };
 
         // written/state/secret-managed keys that are NOT

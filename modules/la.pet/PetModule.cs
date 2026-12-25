@@ -302,7 +302,8 @@ namespace CasuDeck.LaPet
             _pet.ApplySettings(settings);
             return on
                 ? "la.pet click-through on " +
-                  "(pet.poke still pokes)"
+                  "(clicks land below + count " +
+                  "as pokes)"
                 : "la.pet click-through off";
         }
 

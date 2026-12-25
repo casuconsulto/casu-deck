@@ -12,6 +12,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CasuDeck.Contracts;
+using Laplaya.Core.Hub;
 using Laplaya.Core.Pet;
 
 namespace CasuDeck.LaPet
@@ -565,6 +566,146 @@ namespace CasuDeck.LaPet
         private const int GwlExStyle = -20;
         private const int WsExTransparent = 0x20;
 
+        // pass-click observer (oz dec 25 2026):
+        // click-through clicks land underneath AND
+        // count as pokes. WS_EX_TRANSPARENT sends
+        // the click to the window below; a
+        // WH_MOUSE_LL hook observes left-downs
+        // without consuming them (always
+        // CallNextHookEx, injected input ignored)
+        // and pokes when the point is in the body
+        // ellipse. installed only while
+        // click-through is on and the pet visible.
+        private IntPtr _passClickHook;
+        private LowLevelMouseProc? _passClickProc;
+        internal bool PassClickHookInstalled =>
+            _passClickHook != IntPtr.Zero;
+
+        private delegate IntPtr LowLevelMouseProc(
+            int nCode, IntPtr wParam, IntPtr lParam);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MsllHookStruct
+        {
+            public int X;
+            public int Y;
+            public uint MouseData;
+            public uint Flags;
+            public uint Time;
+            public IntPtr ExtraInfo;
+        }
+
+        private const int WhMouseLl = 14;
+        private const int WmLButtonDown = 0x0201;
+        private const uint LlMhfInjected = 0x01;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr SetWindowsHookEx(
+            int idHook, LowLevelMouseProc proc,
+            IntPtr hMod, uint threadId);
+        [DllImport("user32.dll")]
+        private static extern bool UnhookWindowsHookEx(
+            IntPtr hook);
+        [DllImport("user32.dll")]
+        private static extern IntPtr CallNextHookEx(
+            IntPtr hook, int nCode, IntPtr wParam,
+            IntPtr lParam);
+        [DllImport("kernel32.dll", CharSet =
+            CharSet.Unicode)]
+        private static extern IntPtr GetModuleHandle(
+            string? name);
+
+        private IntPtr PassClickCallback(int nCode,
+            IntPtr wParam, IntPtr lParam)
+        {
+            try
+            {
+                if (nCode >= 0 &&
+                    wParam.ToInt32() == WmLButtonDown &&
+                    _settings.ClickThrough && IsVisible &&
+                    !_closed)
+                {
+                    var info = Marshal
+                        .PtrToStructure<MsllHookStruct>(
+                            lParam);
+                    if ((info.Flags &
+                            LlMhfInjected) == 0)
+                    {
+                        var p = PointFromScreen(
+                            new Point(info.X, info.Y));
+                        if (InBody(p))
+                            Dispatcher.BeginInvoke(
+                                new Action(() =>
+                                {
+                                    if (_settings
+                                            .ClickThrough &&
+                                        IsVisible &&
+                                        !_closed)
+                                        Poke();
+                                }));
+                    }
+                }
+            }
+            catch { /* hook must never throw */ }
+            return CallNextHookEx(_passClickHook,
+                nCode, wParam, lParam);
+        }
+
+        private void SyncPassClickHook()
+        {
+            var want = _settings.ClickThrough &&
+                IsVisible && !_closed;
+            if (want && _passClickHook == IntPtr.Zero)
+            {
+                _passClickProc = PassClickCallback;
+                _passClickHook = SetWindowsHookEx(
+                    WhMouseLl, _passClickProc,
+                    GetModuleHandle(null), 0);
+                if (_passClickHook == IntPtr.Zero)
+                    _host.Log("la.pet pass-click " +
+                        "hook failed to install; " +
+                        "clicks still pass through, " +
+                        "pokes via pet.poke");
+            }
+            else if (!want &&
+                     _passClickHook != IntPtr.Zero)
+            {
+                UnhookWindowsHookEx(_passClickHook);
+                _passClickHook = IntPtr.Zero;
+                _passClickProc = null;
+            }
+        }
+
+        // alt-tab hidden (oz dec 25 2026):
+        // explicit toolwindow bits, appwindow
+        // cleared -- ShowInTaskbar=false alone
+        // left the pet/toy/bar in alt-tab.
+        internal bool ToolWindowStyleApplied
+        {
+            get
+            {
+                var hwnd = new WindowInteropHelper(this)
+                    .Handle;
+                return hwnd != IntPtr.Zero &&
+                    WindowChromeStyle.IsToolWindow(
+                        GetWindowLong(hwnd,
+                            GwlExStyle));
+            }
+        }
+
+        private void ApplyToolWindowStyle()
+        {
+            var hwnd = new WindowInteropHelper(this)
+                .Handle;
+            if (hwnd == IntPtr.Zero) return;
+            var style = GetWindowLong(hwnd,
+                GwlExStyle);
+            var want = WindowChromeStyle
+                .ToolWindow(style);
+            if (want != style)
+                SetWindowLong(hwnd, GwlExStyle, want);
+        }
+
         private void ApplyClickThroughStyle()
         {
             var hwnd = new WindowInteropHelper(this)
@@ -572,11 +713,13 @@ namespace CasuDeck.LaPet
             if (hwnd == IntPtr.Zero) return;
             var style = GetWindowLong(hwnd,
                 GwlExStyle);
-            var want = _settings.ClickThrough
-                ? style | WsExTransparent
-                : style & ~WsExTransparent;
+            var want = WindowChromeStyle.ToolWindow(
+                _settings.ClickThrough
+                    ? style | WsExTransparent
+                    : style & ~WsExTransparent);
             if (want != style)
                 SetWindowLong(hwnd, GwlExStyle, want);
+            SyncPassClickHook();
             if (_settings.ClickThrough)
             {
                 _dragging = false;
@@ -815,6 +958,8 @@ namespace CasuDeck.LaPet
             SnapFloatScale();
             SyncWindowPos();
             Show();
+            ApplyToolWindowStyle();
+            SyncPassClickHook();
             SyncToyWindow();
             _frame.Start();
             _slow.Start();
@@ -837,6 +982,7 @@ namespace CasuDeck.LaPet
             _keycapSub = null;
             _keyboard.Reset();
             Hide();
+            SyncPassClickHook();
             _toyWindow?.Hide();
             _particles?.Hide();
         }
@@ -849,6 +995,7 @@ namespace CasuDeck.LaPet
         {
             if (_closed) return;
             _closed = true;
+            SyncPassClickHook();
             _frame.Stop();
             _slow.Stop();
             _audioSub?.Dispose();

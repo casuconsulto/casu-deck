@@ -60,9 +60,9 @@ namespace Laplaya.Core.Pet
                 "pet settings theme palette follow"),
             C("click-through", "pet: click through",
                 "toggle pet body click-through: clicks " +
-                "pass to the app below, no poke/drag/" +
-                "menu from the body (pet.poke still " +
-                "pokes)",
+                "pass to the app below and still " +
+                "count as pokes; no drag/menu from " +
+                "the body while on",
                 "pet-click-through",
                 "pet click through clicks pass mouse"),
             C("poke", "pet: poke",

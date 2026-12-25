@@ -1,7 +1,10 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Interop;
+using Laplaya.Core.Hub;
 using Laplaya.Core.Pet;
 
 namespace CasuDeck.LaPet
@@ -48,6 +51,10 @@ namespace CasuDeck.LaPet
             ShowActivated = false;
             Focusable = false;
             Content = _canvas;
+            // alt-tab hidden (oz dec 25 2026):
+            // explicit toolwindow, appwindow clear
+            SourceInitialized += (_, _) =>
+                ApplyToolWindowStyle();
             MouseLeftButtonDown += OnDown;
             MouseRightButtonDown += (_, e) =>
             {
@@ -62,6 +69,37 @@ namespace CasuDeck.LaPet
             MouseMove += OnMove;
             MouseLeftButtonUp += OnUp;
         }
+
+        internal bool ToolWindowStyleApplied
+        {
+            get
+            {
+                var hwnd = new WindowInteropHelper(this)
+                    .Handle;
+                return hwnd != IntPtr.Zero &&
+                    WindowChromeStyle.IsToolWindow(
+                        GetWindowLong(hwnd, -20));
+            }
+        }
+
+        private void ApplyToolWindowStyle()
+        {
+            var hwnd = new WindowInteropHelper(this)
+                .Handle;
+            if (hwnd == IntPtr.Zero) return;
+            var style = GetWindowLong(hwnd, -20);
+            var want = WindowChromeStyle
+                .ToolWindow(style);
+            if (want != style)
+                SetWindowLong(hwnd, -20, want);
+        }
+
+        [DllImport("user32.dll")]
+        private static extern int GetWindowLong(
+            IntPtr hWnd, int nIndex);
+        [DllImport("user32.dll")]
+        private static extern int SetWindowLong(
+            IntPtr hWnd, int nIndex, int dwNewLong);
 
         public PetToyCanvas Canvas => _canvas;
         public bool Dragging => _dragging;

@@ -117,6 +117,7 @@ namespace CasuDeck.LaApprovals
 
         private List<PendingDialogue> _pending =
             new List<PendingDialogue>();
+        private int _lastEffectivePending;
         private readonly DialogueSnooze _snooze =
             new DialogueSnooze();
         private readonly HashSet<string> _seen =
@@ -375,7 +376,29 @@ namespace CasuDeck.LaApprovals
             UpdateBadge();
             EscalateApprovals();
             if (_queue != null && _queue.IsVisible)
-                _queue.Update(EffectivePending());
+            {
+                var effective = EffectivePending();
+                _queue.Update(effective);
+                // vanish when pending empties (oz dec
+                // 25 2026): the queue window exists
+                // for pending; findable any time via
+                // palette hub.approvals / keybind /
+                // bar badge. history tab and a
+                // hand-opened empty queue stay
+                // (core ShouldVanish).
+                if (ApprovalsQueue.ShouldVanish(
+                        _queue.QueueOnScreen,
+                        _queue.HistoryShowing,
+                        _lastEffectivePending,
+                        effective.Count))
+                {
+                    _host.Log("approvals queue " +
+                        "vanished: no pending");
+                    _queue.Close();
+                }
+            }
+            _lastEffectivePending =
+                EffectivePending().Count;
 
             if (_card != null)
             {
