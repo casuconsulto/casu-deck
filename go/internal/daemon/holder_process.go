@@ -259,6 +259,21 @@ func (r *holderRunner) reload(req holder.Request) holder.Response {
 		}
 		exe = own
 	}
+	// refresh the expected config hash from disk
+	// (dec 25 2026 half-swap: hashed ini values
+	// changed since holder boot -- volume alone
+	// suffices -- brain read fresh config, holder
+	// expected boot config, handoff refused after
+	// daemon files had already swapped). the
+	// candidate still must match config on disk.
+	fresh := config.Load()
+	if old := r.coord.SetExpectedConfigHash(
+		holder.ConfigHash(fresh)); old !=
+		holder.ConfigHash(fresh) {
+		Log(r.cfg, "holder: config changed since "+
+			"boot; expected hash refreshed for "+
+			"handoff")
+	}
 	sup := &brainSupervisor{cfg: r.cfg, exe: exe,
 		coord: r.coord}
 	// spawn-ready + handshake + old-brain drain, bounded

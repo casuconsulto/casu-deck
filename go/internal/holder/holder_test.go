@@ -135,6 +135,34 @@ func TestConfigHashBindsBehaviorNotSecrets(t *testing.T) {
 	}
 }
 
+// dec 25 2026: config changed since holder boot
+// (volume) -> boot hash stale -> handoff refused
+// after file swap. Refreshing the expectation
+// from disk config lets the same candidate in.
+func TestHandoffAfterConfigHashRefresh(t *testing.T) {
+	initial := newFakeBrain("old", "boot-hash")
+	coord, _ := testCoordinator(t, initial,
+		"boot-hash")
+	candidate := newFakeBrain("new", "fresh-hash")
+	if err := coord.Handoff(context.Background(),
+		candidate); err == nil {
+		t.Fatal("stale expectation must refuse")
+	}
+	if old := coord.SetExpectedConfigHash(
+		"fresh-hash"); old != "boot-hash" {
+		t.Fatalf("old hash = %q", old)
+	}
+	candidate2 := newFakeBrain("new", "fresh-hash")
+	if err := coord.Handoff(context.Background(),
+		candidate2); err != nil {
+		t.Fatalf("refreshed handoff: %v", err)
+	}
+	if coord.Generation() != 2 {
+		t.Fatalf("generation = %d",
+			coord.Generation())
+	}
+}
+
 func TestValidateHealth(t *testing.T) {
 	expected := Health{Protocol: ProtocolVersion,
 		ConfigHash: "abc", StateSchema: StateSchemaVersion}

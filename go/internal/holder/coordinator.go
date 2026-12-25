@@ -75,6 +75,24 @@ func NewCoordinator(initial Brain, initialHealth Health, cfg CoordinatorConfig) 
 	}, nil
 }
 
+// SetExpectedConfigHash refreshes the handoff
+// config expectation. The holder boot hash goes
+// stale the moment any hashed ini value changes
+// (volume alone did it dec 25 2026: brain read
+// fresh config, holder expected boot config,
+// handoff refused after daemon files swapped).
+// Reload re-reads config from disk and calls
+// this before Replace; the guard still binds
+// the candidate to the config on disk now.
+func (c *Coordinator) SetExpectedConfigHash(
+	hash string) string {
+	c.handoffMu.Lock()
+	defer c.handoffMu.Unlock()
+	old := c.cfg.ExpectedConfigHash
+	c.cfg.ExpectedConfigHash = hash
+	return old
+}
+
 func (c *Coordinator) Generation() int64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
