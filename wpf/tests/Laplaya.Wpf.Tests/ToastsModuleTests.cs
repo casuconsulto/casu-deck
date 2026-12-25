@@ -119,7 +119,10 @@ namespace Laplaya.Wpf.Tests
         {
             WpfTestHost.Run(() =>
             {
-                var host = new FakeHost();
+                var host = new FakeHost
+                {
+                    QueueFullscreen = true,
+                };
                 var module = new ToastsModule();
                 var fullscreen = false;
                 module.FullscreenProbeOverride =
@@ -162,7 +165,10 @@ namespace Laplaya.Wpf.Tests
         {
             WpfTestHost.Run(() =>
             {
-                var host = new FakeHost();
+                var host = new FakeHost
+                {
+                    QueueFullscreen = true,
+                };
                 var module = new ToastsModule();
                 module.FullscreenProbeOverride =
                     () => false;
@@ -547,6 +553,12 @@ namespace Laplaya.Wpf.Tests
                 { get; private set; }
             private bool _pinned;
 
+            // gate off by default in tests: the ci
+            // session's real notification state is
+            // busy/quiet, which would queue every
+            // info/irc toast under existing tests.
+            // gate tests opt in + override probes.
+            public bool QueueFullscreen;
             public void Log(string message) =>
                 Logs.Add(message);
             public void LogError(string message,
@@ -554,7 +566,11 @@ namespace Laplaya.Wpf.Tests
                 Logs.Add(message + ": " +
                     error?.Message);
             public string? GetIniValue(
-                string section, string key) => null;
+                string section, string key) =>
+                key == "toast_queue_fullscreen"
+                    ? (QueueFullscreen
+                        ? "true" : "false")
+                    : null;
             public IReadOnlyDictionary<string,
                     string>
                 GetIniSection(string section) =>
