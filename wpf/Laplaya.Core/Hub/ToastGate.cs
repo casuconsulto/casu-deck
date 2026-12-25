@@ -22,6 +22,10 @@ namespace Laplaya.Core.Hub
     //   5 accepts notifications
     //   6 quiet time (dnd / focus assist)
     //   7 fullscreen store app
+    // ci note (dec 25 2026): the ci session's
+    // notification state queues info/irc, which
+    // is the gate working as designed; wpf tests
+    // opt in explicitly with probe overrides.
     // unknown / probe failure (<= 0) fails open:
     // a broken probe must never swallow toasts.
     // not-present (1, locked/away) also shows:
