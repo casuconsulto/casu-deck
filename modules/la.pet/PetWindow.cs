@@ -551,7 +551,7 @@ namespace CasuDeck.LaPet
         // off) / theme-window pet section. handler
         // guards below are belt to this brace (a click
         // already queued when the style flips).
-        internal bool ClickThroughStyleApplied
+        public bool ClickThroughStyleApplied
         {
             get
             {
@@ -578,7 +578,7 @@ namespace CasuDeck.LaPet
         // click-through is on and the pet visible.
         private IntPtr _passClickHook;
         private LowLevelMouseProc? _passClickProc;
-        internal bool PassClickHookInstalled =>
+        public bool PassClickHookInstalled =>
             _passClickHook != IntPtr.Zero;
 
         private delegate IntPtr LowLevelMouseProc(
@@ -680,7 +680,7 @@ namespace CasuDeck.LaPet
         // explicit toolwindow bits, appwindow
         // cleared -- ShowInTaskbar=false alone
         // left the pet/toy/bar in alt-tab.
-        internal bool ToolWindowStyleApplied
+        public bool ToolWindowStyleApplied
         {
             get
             {

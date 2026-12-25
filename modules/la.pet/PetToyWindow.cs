@@ -70,7 +70,7 @@ namespace CasuDeck.LaPet
             MouseLeftButtonUp += OnUp;
         }
 
-        internal bool ToolWindowStyleApplied
+        public bool ToolWindowStyleApplied
         {
             get
             {
