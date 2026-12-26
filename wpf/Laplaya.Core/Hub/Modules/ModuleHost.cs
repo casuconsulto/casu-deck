@@ -422,6 +422,48 @@ namespace Laplaya.Core.Hub.Modules
         private string CurrentStashDir => Path.Combine(
             _options.ModulesDir, ".stash", "current");
 
+        // load quarantine marker (see LoadInitial):
+        // written before a candidate cutover, cleared
+        // when it returns either way. only a process
+        // death/wedge inside load leaves it behind.
+        private string QuarantineMarkerPath(string id) =>
+            Path.Combine(_options.ModulesDir, ".stash",
+                "quarantine", id + ".loading");
+
+        private string? QuarantinedSha(string id)
+        {
+            try
+            {
+                var path = QuarantineMarkerPath(id);
+                return File.Exists(path)
+                    ? File.ReadAllText(path).Trim()
+                    : null;
+            }
+            catch { return null; }
+        }
+
+        private void WriteQuarantineMarker(
+            string id, string sha)
+        {
+            try
+            {
+                var path = QuarantineMarkerPath(id);
+                Directory.CreateDirectory(
+                    Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, sha);
+            }
+            catch { /* quarantine is best-effort */ }
+        }
+
+        private void ClearQuarantineMarker(string id)
+        {
+            try
+            {
+                File.Delete(QuarantineMarkerPath(id));
+            }
+            catch { /* best-effort */ }
+        }
+
         // candidates for one id in resolution order.
         // manifest parse errors are returned as a failed
         // candidate slot so initial load can log the real
@@ -667,7 +709,49 @@ namespace Laplaya.Core.Hub.Modules
                     };
                     continue;
                 }
-                last = Cutover(candidate);
+                // load quarantine (oz dec 26 2026 crash
+                // loop): a marker naming this exact
+                // artifact sha means a previous boot
+                // died or wedged inside its load and
+                // never came back to clear it. skip
+                // that artifact by name and try the
+                // next source; a fixed artifact (new
+                // sha) loads normally. without this,
+                // one wedged module takes hotkeys and
+                // every later module down on every
+                // watchdog relaunch, forever.
+                if (QuarantinedSha(id) ==
+                    candidate.Manifest.Sha256)
+                {
+                    var quarantined =
+                        "quarantined: previous boot " +
+                        "died/wedged loading this " +
+                        "artifact (sha256 " +
+                        candidate.Manifest.Sha256
+                            .Substring(0, 12) +
+                        "…); skipped, update the " +
+                        "module to retry";
+                    _options.Log("module " + id +
+                        " from " + candidate.Source +
+                        " " + quarantined);
+                    last = new LoadResult
+                    {
+                        ModuleId = id,
+                        Error = quarantined,
+                    };
+                    RecordFailure(id, quarantined);
+                    continue;
+                }
+                WriteQuarantineMarker(id,
+                    candidate.Manifest.Sha256);
+                try
+                {
+                    last = Cutover(candidate);
+                }
+                finally
+                {
+                    ClearQuarantineMarker(id);
+                }
                 if (last.Ok) return last;
                 _options.Log("module " + id + " from " +
                     candidate.Source + " failed (" +
