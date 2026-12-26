@@ -34,9 +34,7 @@ dependency graph (explicit, fail-safe):
                    .github/workflows/build-wpf.yml
                    (versioning/packaging/selection itself
                    changed: no carry-over trust)
-- repack only   <- docs/**, README.md (root, wpf/, and
-                   modules/<id>/ alike: readmes are docs,
-                   never compiled inputs),
+- repack only   <- docs/**, root README.md,
                    laplaya-remote.ini.example
                    (whole-zip content; no component
                    rebuild, snapshot still bumps)
@@ -111,9 +109,14 @@ def select(changed, modules):
         if p in ALL_TRIGGERS:
             for cid in all_ids:
                 mark(cid, p)
-        elif (p.startswith(REPACK_ONLY) or p in REPACK_ONLY
-              or p.endswith("/README.md")):
+        elif p.startswith(REPACK_ONLY) or p in REPACK_ONLY:
             continue
+        # a readme under a component's input paths
+        # (modules/<id>/, wpf/) still counts in that
+        # component's version counter, so it rebuilds
+        # the component: carrying the old manifest
+        # against the moved computed stamp fails the
+        # publish gate (dec 26 readme pass).
         elif is_daemon_input(p):
             mark("daemon", p)
         elif p.startswith("modules/"):
