@@ -402,6 +402,17 @@ namespace Laplaya.Core.Tests
             Assert.False(host.TryExecute(
                 "nope-hold-release",
                 out _, out _));
+            // la.logia dispatch entries: handled +
+            // unresolved resolutions log kind=dispatch
+            // lines the daemon sink ingests
+            Assert.Contains(
+                "dispatch action=test-ping-release " +
+                "owner=test.mod handler=test.mod/gen1 " +
+                "outcome=handled", LogText);
+            Assert.Contains(
+                "dispatch action=nope-hold-release " +
+                "owner=none handler=none " +
+                "outcome=unresolved", LogText);
             host.DrainAll();
         }
 

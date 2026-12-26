@@ -94,3 +94,37 @@ func TestBlobAndReopen(t *testing.T) {
 		t.Fatalf("reopen lost entries %v next=%+v", entries, next)
 	}
 }
+
+// dispatch acceptance: handled + unresolved resolutions
+// are kind=dispatch entries returned by cursor poll;
+// unresolved is error-level, handled is not.
+func TestDispatchHandledUnresolvedCursor(t *testing.T) {
+	s := open(t)
+	s.IngestLine("wpf", `[2026-12-26 02:26:00] dispatch action=logos-hold owner=la.logos handler=la.logos/gen7 outcome=handled duration_ms=3 correlation_id=act-abc`)
+	s.IngestLine("wpf", `[2026-12-26 02:26:01] dispatch action=nope-hold owner=none handler=none outcome=unresolved duration_ms=0 correlation_id=act-def`)
+	entries, next, resync, _ := s.Query(nil, false, 50)
+	if resync || len(entries) != 2 {
+		t.Fatalf("entries=%v resync=%v", entries, resync)
+	}
+	h, u := entries[0], entries[1]
+	if h.Kind != "dispatch" || h.Level != "info" ||
+		h.Source.Module != "la.logos" ||
+		h.CorrelationID != "act-abc" ||
+		h.Fields["outcome"] != "handled" ||
+		h.Fields["handler"] != "la.logos/gen7" {
+		t.Fatalf("handled entry %+v", h)
+	}
+	if u.Kind != "dispatch" || u.Level != "error" ||
+		u.Fields["outcome"] != "unresolved" ||
+		u.Fields["action"] != "nope-hold" {
+		t.Fatalf("unresolved entry %+v", u)
+	}
+	errs, _, _, _ := s.Query(nil, true, 50)
+	if len(errs) != 1 || errs[0].Seq != u.Seq {
+		t.Fatalf("errors-only %v", errs)
+	}
+	delta, _, _, _ := s.Query(&next, false, 50)
+	if len(delta) != 0 {
+		t.Fatalf("cursor delta not empty %v", delta)
+	}
+}

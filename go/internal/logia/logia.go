@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,16 +30,17 @@ type Source struct {
 }
 
 type Entry struct {
-	V        int            `json:"v"`
-	Seq      int64          `json:"seq"`
-	TS       string         `json:"ts"`
-	TSIngest string         `json:"ts_ingest"`
-	Source   Source         `json:"source"`
-	Level    string         `json:"level"`
-	Kind     string         `json:"kind"`
-	Message  string         `json:"message"`
-	Fields   map[string]any `json:"fields,omitempty"`
-	Hash     string         `json:"hash,omitempty"`
+	V             int            `json:"v"`
+	Seq           int64          `json:"seq"`
+	TS            string         `json:"ts"`
+	TSIngest      string         `json:"ts_ingest"`
+	Source        Source         `json:"source"`
+	Level         string         `json:"level"`
+	Kind          string         `json:"kind"`
+	Message       string         `json:"message"`
+	Fields        map[string]any `json:"fields,omitempty"`
+	CorrelationID string         `json:"correlation_id,omitempty"`
+	Hash          string         `json:"hash,omitempty"`
 }
 
 type Cursor struct {
@@ -157,6 +159,7 @@ var (
 	errRe      = regexp.MustCompile(`(?i)error|fail|exception|timeout|refused|crash|fatal`)
 	progressRe = regexp.MustCompile(`(?i)download.*\d+%|progress.*\d+%|\d+(\.\d+)?\s*(mb|kb)/`)
 	toastRe    = regexp.MustCompile(`^toast shown kind=(\S*) route=(\S*) title="(.*)" body="(.*)" origin=(\S*)$`)
+	dispatchRe = regexp.MustCompile(`^dispatch action=(\S+) owner=(\S+) handler=(\S+) outcome=(handled|unresolved|refused|error) duration_ms=(\d+) correlation_id=(\S+)$`)
 )
 
 // IngestLine parses one legacy log line. dedupe: same
@@ -187,7 +190,24 @@ func (s *Store) IngestLine(component, line string) *Entry {
 	e := Entry{TS: ts, Level: "info", Kind: "legacy",
 		Message: msg, Hash: hash,
 		Source: Source{Component: component}}
-	if m := toastRe.FindStringSubmatch(msg); m != nil {
+	if m := dispatchRe.FindStringSubmatch(msg); m != nil {
+		dur, _ := strconv.ParseInt(m[5], 10, 64)
+		e.Kind = "dispatch"
+		if m[2] != "none" {
+			e.Source.Module = m[2]
+		}
+		e.CorrelationID = m[6]
+		e.Fields = map[string]any{"action": m[1],
+			"owner": m[2], "handler": m[3],
+			"outcome": m[4], "duration_ms": dur}
+		e.Message = "dispatch " + m[1] + " " + m[4]
+		switch m[4] {
+		case "unresolved", "error":
+			e.Level = "error"
+		case "refused":
+			e.Level = "warn"
+		}
+	} else if m := toastRe.FindStringSubmatch(msg); m != nil {
 		e.Kind = "toast"
 		e.Source.Module = m[5]
 		e.Fields = map[string]any{"toast_kind": m[1],

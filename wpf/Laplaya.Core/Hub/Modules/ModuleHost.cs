@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -1574,9 +1575,34 @@ namespace Laplaya.Core.Hub.Modules
                 ["la.keybinds"] = "la.keys",
             };
 
+        // la.logia dispatch resolution entry (oz dec 26
+        // 2026): every host action dispatch is one
+        // kind=dispatch entry the daemon sink ingests
+        // from this line. handled = info; unresolved =
+        // error surface, never a silent no-op.
+        private void LogDispatch(string action,
+            string owner, string handler,
+            string outcome, Stopwatch sw)
+        {
+            static string Tok(string v) =>
+                string.IsNullOrWhiteSpace(v) ? "none" :
+                v.Replace(" ", "_").Replace("=", "_")
+                 .Replace("\"", "_");
+            _options.Log("dispatch action=" + Tok(action) +
+                " owner=" + Tok(owner) +
+                " handler=" + Tok(handler) +
+                " outcome=" + outcome +
+                " duration_ms=" +
+                sw.ElapsedMilliseconds +
+                " correlation_id=act-" +
+                Guid.NewGuid().ToString("N")
+                    .Substring(0, 12));
+        }
+
         public bool TryExecute(string action,
             out string? message, out string error)
         {
+            var sw = Stopwatch.StartNew();
             message = null;
             error = "";
             Generation? owner = null;
@@ -1611,11 +1637,19 @@ namespace Laplaya.Core.Hub.Modules
                                 owner = g;
                     }
             }
-            if (owner?.Module == null) return false;
+            if (owner?.Module == null)
+            {
+                LogDispatch(action, "", "",
+                    "unresolved", sw);
+                return false;
+            }
             try
             {
                 message = owner.Module.ExecuteCommand(
                     action);
+                LogDispatch(action, owner.Id,
+                    owner.Id + "/gen" + owner.Number,
+                    "handled", sw);
                 return true;
             }
             catch (Exception ex)
@@ -1624,6 +1658,9 @@ namespace Laplaya.Core.Hub.Modules
                 _options.Log("module " + owner.Id +
                     " command " + action + " failed: " +
                     Unwrap(ex));
+                LogDispatch(action, owner.Id,
+                    owner.Id + "/gen" + owner.Number,
+                    "error", sw);
                 return true;
             }
         }
@@ -1637,16 +1674,25 @@ namespace Laplaya.Core.Hub.Modules
             string action, out string? message,
             out string error)
         {
+            var sw = Stopwatch.StartNew();
             message = null;
             error = "";
             Generation? owner = null;
             lock (_gate)
                 _active.TryGetValue(moduleId, out owner);
-            if (owner?.Module == null) return false;
+            if (owner?.Module == null)
+            {
+                LogDispatch(action, moduleId, "",
+                    "unresolved", sw);
+                return false;
+            }
             try
             {
                 message = owner.Module.ExecuteCommand(
                     action);
+                LogDispatch(action, owner.Id,
+                    owner.Id + "/gen" + owner.Number,
+                    "handled", sw);
                 return true;
             }
             catch (Exception ex)
@@ -1655,6 +1701,9 @@ namespace Laplaya.Core.Hub.Modules
                 _options.Log("module " + owner.Id +
                     " command " + action + " failed: " +
                     Unwrap(ex));
+                LogDispatch(action, owner.Id,
+                    owner.Id + "/gen" + owner.Number,
+                    "error", sw);
                 return true;
             }
         }
