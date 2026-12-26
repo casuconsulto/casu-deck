@@ -2,18 +2,24 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using CasuDeck.Contracts;
 using CasuDeck.LaLay;
 using Xunit;
 
 namespace Laplaya.Wpf.Tests
 {
-    // la.lay entry (oz dec 25 2026 spec, contract
-    // v17 host-contract slice): entry contract,
-    // command ownership, settings rows, snapshot
-    // subscription tracking, honest not-yet-window
-    // dispatch, tenant validation, drain leaves
-    // tenants untouched (subscription only).
+    // la.lay slice 1 (oz dec 25 2026 spec,
+    // docs/la-lay.md): entry contract, summon /
+    // dismiss / switch state transitions,
+    // last-tenant persistence, per-element
+    // geometry persistence, tenant drain removing
+    // its surface, and the extension test kept:
+    // a fake second tenant registers, appears in
+    // the switcher, summons, and drains with
+    // zero la.lay changes.
     public sealed class LayModuleTests
     {
         private sealed class FakeHost :
@@ -31,31 +37,58 @@ namespace Laplaya.Wpf.Tests
             public List<OverlayElementSnapshot>
                 Elements { get; } =
                 new List<OverlayElementSnapshot>();
+            public Dictionary<string, string> Ini
+                { get; } =
+                new Dictionary<string, string>();
             public Action<IReadOnlyList<
                 OverlayElementSnapshot>>? Subscriber
                 { get; private set; }
             public bool Unsubscribed { get; private set; }
+            public ModuleWindowDescriptor?
+                WindowDescriptor { get; private set; }
 
             public void Log(string message) =>
                 Logs.Add(message);
             public void LogError(string message,
                 Exception? error) =>
-                Logs.Add(message);
+                Logs.Add(message + " " +
+                    error?.Message);
             public string? GetIniValue(
-                string section, string key) => null;
+                string section, string key) =>
+                Ini.TryGetValue(
+                    section + "/" + key,
+                    out var v)
+                    ? v
+                    : null;
             public IReadOnlyDictionary<string,
                     string>
                 GetIniSection(string section) =>
                 new Dictionary<string, string>();
             public Task SetIniValuesAsync(
                 IReadOnlyList<ModuleIniWrite>
-                    writes) => Task.CompletedTask;
+                    writes)
+            {
+                foreach (var w in writes)
+                {
+                    if (w.Value == null)
+                        Ini.Remove(w.Section + "/" +
+                            w.Key);
+                    else
+                        Ini[w.Section + "/" +
+                            w.Key] = w.Value;
+                }
+                return Task.CompletedTask;
+            }
             public IModuleWindowHandle RegisterWindow(
                 object window,
                 ModuleWindowDescriptor descriptor,
                 Action<bool>?
-                    onFullscreenChanged = null) =>
-                throw new NotSupportedException();
+                    onFullscreenChanged = null)
+            {
+                WindowDescriptor = descriptor;
+                return new FakeWindowHandle(
+                    descriptor.Key);
+            }
             public void RequestOptions(
                 string focusGroup) { }
             public void RequestPalette(string mode)
@@ -93,21 +126,82 @@ namespace Laplaya.Wpf.Tests
                 public void Dispose() =>
                     _host.Unsubscribed = true;
             }
+            private sealed class FakeWindowHandle :
+                IModuleWindowHandle
+            {
+                public FakeWindowHandle(string key) =>
+                    Key = key;
+                public string Key { get; }
+                public bool IsFullscreenHidden =>
+                    false;
+                public void SetPinned(bool pinned) { }
+                public void Dispose() { }
+            }
         }
 
-        private static OverlayElementSnapshot Entry(
-            string tenant, string id) =>
-            new OverlayElementSnapshot
-            {
-                TenantModuleId = tenant,
-                Generation = 1,
-                Element = new OverlayElementDescriptor
+        // one fake tenant element with lifecycle
+        // counters; surface is a plain border so
+        // hosting is observable
+        private sealed class FakeTenant
+        {
+            public int Summoned;
+            public int Dismissed;
+            public int Focused;
+            public int Created;
+            public OverlayElementSnapshot Entry(
+                string tenant, string id,
+                int generation = 1) =>
+                new OverlayElementSnapshot
                 {
-                    Id = id,
-                    Title = id,
-                    CreateSurface = () => new object(),
-                },
+                    TenantModuleId = tenant,
+                    Generation = generation,
+                    Element =
+                        new OverlayElementDescriptor
+                        {
+                            Id = id,
+                            Title = tenant,
+                            PreferredWidth = 640,
+                            PreferredHeight = 420,
+                            Anchor = "center-right",
+                            Pinnable = true,
+                            CreateSurface = () =>
+                            {
+                                Created++;
+                                return new Border
+                                {
+                                    Child =
+                                        new TextBlock
+                                        {
+                                            Text = id,
+                                        },
+                                };
+                            },
+                            Focus = () => Focused++,
+                            OnSummoned = () =>
+                                Summoned++,
+                            OnDismissed = () =>
+                                Dismissed++,
+                        },
+                };
+        }
+
+        private static LayModule Start(
+            FakeHost host)
+        {
+            var module = new LayModule
+            {
+                // no real foreground in tests;
+                // focus return recorded by caller
+                ForegroundProbe = () =>
+                    new IntPtr(1234),
+                FocusReturn = _ => { },
+                NotificationStateProbe = () => 5,
+                IsWindowProbe = _ => true,
             };
+            module.Initialize(host);
+            module.Activate();
+            return module;
+        }
 
         [Fact]
         public void EntryContract()
@@ -134,56 +228,355 @@ namespace Laplaya.Wpf.Tests
         }
 
         [Fact]
-        public void TracksSnapshotAndDispatchesHonestly()
+        public void SummonDismissAndEsc()
         {
-            var host = new FakeHost();
-            host.Elements.Add(Entry("la.irc",
-                "irc.full"));
-            using var module = new LayModule();
-            module.Initialize(host);
-            module.Activate();
-            Assert.Single(module.Elements);
-            Assert.NotNull(host.Subscriber);
-            // tenant joins: subscription updates
-            // membership with zero la.lay changes
-            host.Subscriber!(new[]
+            WpfTestHost.Run(() =>
             {
-                Entry("la.irc", "irc.full"),
-                Entry("la.fake", "fake.full"),
+                var host = new FakeHost();
+                var irc = new FakeTenant();
+                host.Elements.Add(irc.Entry(
+                    "la.irc", "irc.full"));
+                var returned = new List<IntPtr>();
+                using var module = Start(host);
+                module.FocusReturn =
+                    hwnd => returned.Add(hwnd);
+
+                // registration: topmost intent,
+                // shell fullscreen-hide off (the
+                // probe cannot tell borderless
+                // from exclusive)
+                Assert.NotNull(
+                    host.WindowDescriptor);
+                Assert.True(host.WindowDescriptor!
+                    .DefaultPinned);
+                Assert.False(host.WindowDescriptor
+                    .HideOnFullscreen);
+                Assert.False(
+                    host.WindowDescriptor
+                        .ClickThrough);
+                Assert.False(module.Summoned);
+                Assert.False(
+                    module.Window!.IsVisible);
+
+                module.ExecuteCommand("lay-toggle");
+                Assert.True(module.Summoned);
+                Assert.True(module.Window.IsVisible);
+                Assert.Equal("la.irc",
+                    module.CurrentTenant);
+                Assert.Equal(1, irc.Summoned);
+                Assert.True(irc.Focused >= 1);
+                Assert.NotNull(
+                    module.Window.HostedSurface);
+                Assert.Equal(1,
+                    module.Window.TabCount);
+                Assert.True(module.Window
+                    .ToolWindowStyleApplied);
+                Assert.False(
+                    module.Window.ShowInTaskbar);
+
+                // hotkey toggles anywhere: dismiss
+                // returns focus to the pre-summon
+                // window
+                module.ExecuteCommand("lay-toggle");
+                Assert.False(module.Summoned);
+                Assert.False(
+                    module.Window.IsVisible);
+                Assert.Equal(1, irc.Dismissed);
+                Assert.Contains(new IntPtr(1234),
+                    returned);
+
+                // esc while focused dismisses;
+                // tenant-local esc layers mark
+                // handled before this bubble
+                module.ExecuteCommand("lay-toggle");
+                Assert.True(module.Summoned);
+                var source = PresentationSource
+                    .FromVisual(module.Window);
+                module.Window.RaiseEvent(
+                    new KeyEventArgs(
+                        Keyboard.PrimaryDevice,
+                        source, 0, Key.Escape)
+                    {
+                        RoutedEvent =
+                            Keyboard.KeyDownEvent,
+                    });
+                Assert.False(module.Summoned);
+
+                module.Drain();
+                Assert.True(host.Unsubscribed);
+                Assert.Throws<
+                    InvalidOperationException>(() =>
+                    module.ExecuteCommand(
+                        "lay-toggle"));
             });
-            Assert.Equal(2, module.Elements.Count);
-            // window not built yet: named, not silent
-            var ex = Assert.Throws<
-                InvalidOperationException>(() =>
-                module.ExecuteCommand("lay-toggle"));
-            Assert.Contains("not built yet",
-                ex.Message);
-            ex = Assert.Throws<
-                InvalidOperationException>(() =>
+        }
+
+        [Fact]
+        public void FakeSecondTenantExtension()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                var irc = new FakeTenant();
+                var fake = new FakeTenant();
+                host.Elements.Add(irc.Entry(
+                    "la.irc", "irc.full"));
+                using var module = Start(host);
+
+                // fake tenant registers after
+                // la.lay is already running: it
+                // appears in the switcher with zero
+                // la.lay changes
+                host.Subscriber!(new[]
+                {
+                    irc.Entry("la.irc", "irc.full"),
+                    fake.Entry("la.fake",
+                        "fake.full"),
+                });
                 module.ExecuteCommand(
-                    "lay-tenant:la.fake"));
-            Assert.Contains("registered and tracked",
-                ex.Message);
+                    "lay-tenant:la.fake");
+                Assert.True(module.Summoned);
+                Assert.Equal("la.fake",
+                    module.CurrentTenant);
+                Assert.Equal(2,
+                    module.Window!.TabCount);
+                Assert.Equal(1, fake.Summoned);
+                Assert.Equal("la.fake",
+                    host.Ini["lay/last_tenant"]);
+
+                // cycle wraps through both tenants
+                module.ExecuteCommand(
+                    "lay-next-tenant");
+                Assert.Equal("la.irc",
+                    module.CurrentTenant);
+                Assert.Equal(1, fake.Dismissed);
+                module.ExecuteCommand(
+                    "lay-prev-tenant");
+                Assert.Equal("la.fake",
+                    module.CurrentTenant);
+
+                // fake drains while shown: surface
+                // removed, pane falls back, no
+                // lifecycle call into the dead
+                // generation
+                int dismissedBefore =
+                    fake.Dismissed;
+                host.Subscriber!(new[]
+                {
+                    irc.Entry("la.irc", "irc.full"),
+                });
+                Assert.Equal("la.irc",
+                    module.CurrentTenant);
+                Assert.Equal(dismissedBefore,
+                    fake.Dismissed);
+                Assert.Equal(1,
+                    module.Window.TabCount);
+
+                // unknown tenant named
+                var ex = Assert.Throws<
+                    InvalidOperationException>(() =>
+                    module.ExecuteCommand(
+                        "lay-tenant:la.nope"));
+                Assert.Contains("no registered",
+                    ex.Message);
+                module.Drain();
+            });
+        }
+
+        [Fact]
+        public void LastTenantAndGeometryPersist()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                var irc = new FakeTenant();
+                var fake = new FakeTenant();
+                host.Elements.Add(irc.Entry(
+                    "la.irc", "irc.full"));
+                host.Elements.Add(fake.Entry(
+                    "la.fake", "fake.full"));
+                using (var module = Start(host))
+                {
+                    module.ExecuteCommand(
+                        "lay-tenant:la.fake");
+                    // drag/resize while summoned
+                    module.Window!.Left -= 120;
+                    module.Window.Top += 40;
+                    module.Window.Width = 700;
+                    module.PersistGeometry();
+                    Assert.Equal("center-right",
+                        host.Ini[
+                            "lay.fake.full/anchor"]);
+                    Assert.Equal("700",
+                        host.Ini[
+                            "lay.fake.full/width"]);
+                    module.ExecuteCommand(
+                        "lay-toggle");
+                }
+
+                // restart: ini last_tenant lands
+                // the summon, geometry reapplies
+                using var next = Start(host);
+                next.ExecuteCommand("lay-toggle");
+                Assert.Equal("la.fake",
+                    next.CurrentTenant);
+                Assert.Equal(700,
+                    next.Window!.Width);
+                next.Drain();
+
+                // swap snapshot carries last
+                // tenant + summoned state
+                using var third = Start(host);
+                third.RestoreSnapshot(
+                    "{\"last_tenant\":\"la.irc\"," +
+                    "\"current_tenant\":\"la.irc\"," +
+                    "\"summoned\":false}");
+                Assert.Equal("la.irc",
+                    third.LastTenant);
+                third.Drain();
+            });
+        }
+
+        [Fact]
+        public void EmptyStateAndExclusiveHide()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                using var module = Start(host);
+                module.ExecuteCommand("lay-toggle");
+                Assert.True(module.Summoned);
+                Assert.Equal("",
+                    module.CurrentTenant);
+                Assert.Null(
+                    module.Window!.HostedSurface);
+                Assert.True(
+                    module.Window.IsVisible);
+
+                // exclusive fullscreen hides
+                // without dismissing; borderless
+                // (busy) never does
+                module.NotificationStateProbe =
+                    () => 2;
+                module.TickExclusiveProbe();
+                Assert.True(
+                    module.Window.IsVisible);
+                module.NotificationStateProbe =
+                    () => 3;
+                module.TickExclusiveProbe();
+                Assert.True(
+                    module.HiddenForExclusive);
+                Assert.False(
+                    module.Window.IsVisible);
+                Assert.True(module.Summoned);
+                module.NotificationStateProbe =
+                    () => 5;
+                module.TickExclusiveProbe();
+                Assert.False(
+                    module.HiddenForExclusive);
+                Assert.True(
+                    module.Window.IsVisible);
+                module.Drain();
+            });
+        }
+
+        [Fact]
+        public void GeometryMath()
+        {
+            // center-right in a 1920x1040 work
+            // area, preferred size, offset applied
+            var g = new LayGeometry
+            {
+                Anchor = "center-right",
+                Width = 980,
+                Height = 720,
+                OffsetX = -16,
+                OffsetY = 10,
+            };
+            var (left, top, w, h) = g.Place(
+                0, 0, 1920, 1040);
+            Assert.Equal(1920 - 980 - 16, left);
+            Assert.Equal((1040 - 720) / 2 + 10,
+                top);
+            Assert.Equal(980, w);
+            Assert.Equal(720, h);
+
+            // capture is the inverse
+            var g2 = new LayGeometry
+            {
+                Anchor = "center-right",
+            };
+            g2.CaptureRect(left, top, w, h,
+                0, 0, 1920, 1040);
+            Assert.Equal(-16, g2.OffsetX);
+            Assert.Equal(10, g2.OffsetY);
+
+            // oversize clamps to the work area
+            var big = new LayGeometry
+            {
+                Anchor = "center",
+                Width = 4000,
+                Height = 3000,
+            };
+            var placed = big.Place(0, 0, 1280, 720);
+            Assert.Equal(1280, placed.Width);
+            Assert.Equal(720, placed.Height);
+            Assert.Equal(0, placed.Left);
+
+            // ini resolution: stored values win,
+            // garbage falls back, opacity clamps
+            var descriptor =
+                new OverlayElementDescriptor
+                {
+                    Id = "irc.full",
+                    PreferredWidth = 980,
+                    PreferredHeight = 720,
+                    Anchor = "center-right",
+                };
+            var ini = new Dictionary<string,
+                string>
+            {
+                ["width"] = "700",
+                ["height"] = "junk",
+                ["opacity"] = "5",
+            };
+            var resolved = LayGeometry.Resolve(
+                descriptor,
+                key => ini.TryGetValue(key,
+                    out var v) ? v : null);
+            Assert.Equal(700, resolved.Width);
+            Assert.Equal(720, resolved.Height);
+            Assert.Equal(1.0, resolved.Opacity);
+            Assert.Equal("lay.irc.full",
+                LayGeometry.SectionFor(
+                    "irc.full"));
+
+            // tenant resolution + cycling
+            var fake = new FakeTenant();
+            var elements = new[]
+            {
+                fake.Entry("la.irc", "irc.full"),
+                fake.Entry("la.fake",
+                    "fake.full"),
+            };
             Assert.Equal("la.fake",
-                module.LastTenant);
-            // unknown tenant named
-            ex = Assert.Throws<
-                InvalidOperationException>(() =>
-                module.ExecuteCommand(
-                    "lay-tenant:la.nope"));
-            Assert.Contains("no registered overlay",
-                ex.Message);
-            // snapshot handoff carries last tenant
-            var snapshot = module.CaptureSnapshot();
-            using var next = new LayModule();
-            next.RestoreSnapshot(snapshot);
-            Assert.Equal("la.fake", next.LastTenant);
-            // drain drops subscription only
-            module.Drain();
-            Assert.True(host.Unsubscribed);
-            Assert.Throws<InvalidOperationException>(
-                () => module.ExecuteCommand(
-                    "lay-toggle"));
+                LayState.ResolveTenant(elements,
+                    null, "la.fake"));
+            Assert.Equal("la.fake",
+                LayState.ResolveTenant(elements,
+                    "la.gone", "la.fake"));
+            Assert.Equal("la.fake",
+                LayState.CycleTenant(elements,
+                    "la.irc", 1));
+            Assert.Equal("la.fake",
+                LayState.CycleTenant(elements,
+                    "la.irc", -1));
+            Assert.False(
+                LayState.HideForExclusive(2));
+            Assert.True(
+                LayState.HideForExclusive(3));
+            Assert.False(
+                LayState.HideForExclusive(0));
         }
     }
 }

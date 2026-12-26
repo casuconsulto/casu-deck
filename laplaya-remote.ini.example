@@ -511,6 +511,11 @@
 ; default_opacity=0.92    ; pane opacity when an
 ;                         ; element has no
 ;                         ; per-element opacity
+; last_tenant=            ; (written) tenant the
+;                         ; summon lands on.
+; per-element sections [lay.irc.full] etc. are
+; written by la.lay: anchor, offset_x, offset_y,
+; width, height, optional opacity.
 
 [prompt]
 ; prompt dispatch -> 343-harness (docs/prompt-harness.md):
