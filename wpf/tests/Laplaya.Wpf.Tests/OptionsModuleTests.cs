@@ -39,14 +39,14 @@ namespace Laplaya.Wpf.Tests
             var module = new OptionsModule();
             Assert.Equal("la.options", module.Id);
             Assert.Equal(8, module.ContractVersion);
-            Assert.Equal(17, ContractVersion.Current);
+            Assert.Equal(18, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.True(ContractVersion
                 .IsCompatible(7, out _));
             Assert.False(ContractVersion
-                .IsCompatible(18, out var error));
-            Assert.Contains("17", error);
+                .IsCompatible(19, out var error));
+            Assert.Contains("18", error);
             Assert.StartsWith("0.1.", module.Version);
             Assert.DoesNotContain("snapshot",
                 module.Version);

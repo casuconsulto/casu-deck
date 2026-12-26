@@ -219,9 +219,9 @@ namespace Laplaya.Wpf.Tests
             using var module = new LayModule();
             Assert.Equal("la.lay", module.Id);
             Assert.Equal(17, module.ContractVersion);
-            Assert.Equal(
-                ContractVersion.Current,
-                module.ContractVersion);
+            // host Current moved to 18 (conditional
+            // enter); la.lay needs only v17
+            Assert.Equal(18, ContractVersion.Current);
             Assert.Equal(
                 new[]
                 {
