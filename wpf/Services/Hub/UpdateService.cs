@@ -81,6 +81,41 @@ namespace LaplayaWpf.Services
         public Func<string, string, Task<bool>>?
             ModuleSwapTrigger { get; set; }
 
+        // app-bar download bars (oz dec 26 2026): one
+        // bar per component + overall beneath the
+        // playhead. shell composition wires BarsChanged
+        // to the bar; reports ride the same percent
+        // throttle as the text progress line, so no new
+        // chatter. cleared by the shell with the text
+        // progress at apply end (ClearBars).
+        public DownloadBarsState Bars { get; } = new();
+        public Action<DownloadBarsState>? BarsChanged
+            { get; set; }
+
+        private void ReportBar(string id, long done,
+            long expected)
+        {
+            Bars.Report(id, done, expected);
+            EmitBars();
+        }
+
+        private void EmitBars()
+        {
+            try { BarsChanged?.Invoke(Bars); }
+            catch { /* a bar must never break a download */ }
+        }
+
+        public void ClearBars()
+        {
+            Bars.Clear();
+            EmitBars();
+        }
+
+        private static string BarLabel(
+            UpdateComponent component) =>
+            component.IsModule
+                ? component.ModuleId : component.Id;
+
         public string ModulesDirPath =>
             Path.IsPathRooted(_config().ModulesDir)
                 ? _config().ModulesDir
@@ -430,6 +465,13 @@ namespace LaplayaWpf.Services
                 var zipPath = Path.Combine(staging, "casu-deck.zip");
 
                 progress("downloading " + info.Describe() + "…");
+                // whole-zip fallback: one bar, same surface
+                Bars.Begin(new[]
+                {
+                    ("whole-zip", info.Describe(),
+                        info.ZipSize),
+                });
+                EmitBars();
                 // resumable: builds 114/115 died mid-body at
                 // the identical byte twice ("response ended
                 // prematurely, N additional bytes expected").
@@ -523,6 +565,8 @@ namespace LaplayaWpf.Services
                             attempt,
                             UpdateMath.DownloadSourceLabel(
                                 zipUrl), resumed));
+                        ReportBar("whole-zip", done,
+                            expected);
                         while ((n = await src.ReadAsync(buf)
                                    .ConfigureAwait(false)) > 0)
                         {
@@ -543,6 +587,8 @@ namespace LaplayaWpf.Services
                                             .DownloadSourceLabel(
                                                 zipUrl),
                                         resumed));
+                                ReportBar("whole-zip", done,
+                                    expected);
                             }
                         }
                         if (expected <= 0 ||
@@ -574,12 +620,18 @@ namespace LaplayaWpf.Services
                         .ConfigureAwait(false);
                 }
                 if (expected > 0 && done != expected)
+                {
+                    Bars.Fail("whole-zip");
+                    EmitBars();
                     return UpdateApplyResult.Fail(
                         "download incomplete: got " + done +
                            " of " + expected + " bytes after " +
                            UpdateMath.DownloadAttempts +
                            " attempts (" + lastError +
                            "); nothing changed, try again");
+                }
+                Bars.Complete("whole-zip");
+                EmitBars();
 
                 progress("verifying sha256…");
                 string actual;
@@ -823,16 +875,28 @@ namespace LaplayaWpf.Services
                 // before applying any: a hash mismatch
                 // anywhere refuses the whole apply.
                 var staged = new Dictionary<string, string>();
+                // bars: the whole plan up front, so the
+                // app bar shows how many downloads this
+                // apply has before the first byte lands
+                Bars.Begin(plan.Changed.Select(c =>
+                    (c.Id, BarLabel(c), c.ArtifactSize)));
+                EmitBars();
                 foreach (var component in plan.Changed)
                 {
                     var dir = await DownloadComponentAsync(
                         info, component, staging, progress)
                         .ConfigureAwait(false);
                     if (dir == null)
+                    {
+                        Bars.Fail(component.Id);
+                        EmitBars();
                         return UpdateApplyResult.Fail(
                             "component " + component.Id +
                             " download/verify failed; " +
                             "nothing changed (see log)");
+                    }
+                    Bars.Complete(component.Id);
+                    EmitBars();
                     staged[component.Id] = dir;
                 }
 
@@ -1103,6 +1167,7 @@ namespace LaplayaWpf.Services
                         component.Id, done, expected, attempt,
                         UpdateMath.DownloadSourceLabel(url),
                         done > 0));
+                    ReportBar(component.Id, done, expected);
                     using var req = new HttpRequestMessage(
                         HttpMethod.Get, url);
                     if (done > 0)
@@ -1144,6 +1209,7 @@ namespace LaplayaWpf.Services
                         component.Id, done, expected, attempt,
                         UpdateMath.DownloadSourceLabel(url),
                         resumed));
+                    ReportBar(component.Id, done, expected);
                     while ((n = await src.ReadAsync(buf)
                                .ConfigureAwait(false)) > 0)
                     {
@@ -1168,6 +1234,8 @@ namespace LaplayaWpf.Services
                                         .DownloadSourceLabel(
                                             url),
                                     resumed));
+                            ReportBar(component.Id, done,
+                                expected);
                         }
                     }
                     if (expected <= 0 ||

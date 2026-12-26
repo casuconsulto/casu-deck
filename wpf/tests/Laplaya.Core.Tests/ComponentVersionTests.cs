@@ -143,6 +143,67 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void DownloadBarsPerComponentAndOverall()
+        {
+            // oz dec 26: a bar per component download
+            // beneath the playhead, overall bar, and a
+            // notion of how many there are to download
+            var bars = new DownloadBarsState();
+            Assert.False(bars.Active);
+            bars.Begin(new[]
+            {
+                ("shell", "shell", 8000L),
+                ("module:la.pet", "la.pet", 2000L),
+                ("module:la.logos", "la.logos", 0L),
+            });
+            Assert.True(bars.Active);
+            Assert.Equal(3, bars.Total);
+            Assert.Equal(0, bars.Completed);
+            Assert.Equal("0/3 · 0%", bars.OverallLabel);
+            // queued items sit at zero, named
+            var items = bars.Items;
+            Assert.Equal("la.pet", items[1].Label);
+            Assert.Equal(DownloadBarPhase.Queued,
+                items[1].Phase);
+            // byte-weighted: shell half of 8000 is not
+            // half the apply
+            bars.Report("shell", 4000, 8000);
+            Assert.Equal(50, bars.Items[0].Percent);
+            Assert.Equal(DownloadBarPhase.Downloading,
+                bars.Items[0].Phase);
+            bars.Complete("shell");
+            bars.Report("module:la.pet", 1000, 2000);
+            Assert.Equal(1, bars.Completed);
+            // known bytes 9000/10000 at 2/3 share +
+            // unknown queued at 1/3 share = 60%
+            Assert.Equal(60, bars.OverallPercent);
+            Assert.Equal("1/3 · 60%", bars.OverallLabel);
+            // unknown size lands via report, then counts
+            // as bytes
+            bars.Report("module:la.logos", 500, 1000);
+            Assert.Equal(50, bars.Items[2].Percent);
+            bars.Complete("module:la.pet");
+            bars.Complete("module:la.logos");
+            Assert.Equal(3, bars.Completed);
+            Assert.Equal(100, bars.OverallPercent);
+            Assert.Equal("3/3 · 100%",
+                bars.OverallLabel);
+            // failure is a phase, not a disappearance;
+            // unknown ids never invent items
+            bars.Fail("module:la.pet");
+            Assert.Equal(DownloadBarPhase.Failed,
+                bars.Items[1].Phase);
+            bars.Report("module:nope", 10, 10);
+            Assert.Equal(3, bars.Total);
+            // snapshot clones: mutating one never leaks
+            bars.Items[0].Done = 0;
+            Assert.Equal(8000, bars.Items[0].Done);
+            bars.Clear();
+            Assert.False(bars.Active);
+            Assert.Equal(0, bars.Total);
+        }
+
+        [Fact]
         public void UnstampedAndDev()
         {
             Assert.Equal(0, ComponentVersion.Parse("dev")

@@ -413,4 +413,222 @@ namespace Laplaya.Core
             return Text;
         }
     }
+
+    // app-bar download bars (oz dec 26 2026): beneath the
+    // playhead, one bar per component being downloaded
+    // plus an overall bar, with a notion of how many
+    // components the apply has to fetch. the text line
+    // above says what the current download is doing; this
+    // state carries the structured per-component bytes so
+    // the bar can draw it. overall is byte-weighted (a
+    // 8mb shell and a 30kb module are not half each);
+    // components with unknown size count by completion
+    // until their expected size lands.
+    public enum DownloadBarPhase
+    {
+        Queued, Downloading, Done, Failed,
+    }
+
+    public sealed class DownloadBarItem
+    {
+        public string Id { get; set; } = "";
+        public string Label { get; set; } = "";
+        public long Done { get; set; }
+        public long Expected { get; set; }
+        public DownloadBarPhase Phase { get; set; } =
+            DownloadBarPhase.Queued;
+
+        public double Ratio => Phase ==
+                DownloadBarPhase.Done ? 1
+            : Expected > 0
+                ? System.Math.Min(1,
+                    (double)Done / Expected)
+                : 0;
+
+        public int Percent => (int)System.Math.Round(
+            Ratio * 100);
+
+        public DownloadBarItem Clone() => new()
+        {
+            Id = Id, Label = Label, Done = Done,
+            Expected = Expected, Phase = Phase,
+        };
+    }
+
+    public sealed class DownloadBarsState
+    {
+        private readonly System.Collections.Generic.List
+            <DownloadBarItem> _items = new();
+        private readonly object _gate = new();
+
+        public bool Active
+        {
+            get { lock (_gate) return _items.Count > 0; }
+        }
+
+        // plan known: every component the apply will
+        // download, queued at zero. replaces any prior
+        // apply's bars.
+        public void Begin(
+            System.Collections.Generic.IEnumerable
+                <(string Id, string Label, long Expected)>
+                plan)
+        {
+            lock (_gate)
+            {
+                _items.Clear();
+                foreach (var (id, label, expected) in plan)
+                    _items.Add(new DownloadBarItem
+                    {
+                        Id = id, Label = label,
+                        Expected = expected,
+                    });
+            }
+        }
+
+        public void Report(string id, long done,
+            long expected = 0)
+        {
+            lock (_gate)
+            {
+                var item = Find(id);
+                if (item == null) return;
+                item.Done = System.Math.Max(0, done);
+                if (expected > 0)
+                    item.Expected = expected;
+                if (item.Phase == DownloadBarPhase.Queued)
+                    item.Phase =
+                        DownloadBarPhase.Downloading;
+            }
+        }
+
+        public void Complete(string id)
+        {
+            lock (_gate)
+            {
+                var item = Find(id);
+                if (item == null) return;
+                if (item.Expected > 0)
+                    item.Done = item.Expected;
+                item.Phase = DownloadBarPhase.Done;
+            }
+        }
+
+        public void Fail(string id)
+        {
+            lock (_gate)
+            {
+                var item = Find(id);
+                if (item != null)
+                    item.Phase = DownloadBarPhase.Failed;
+            }
+        }
+
+        public void Clear()
+        {
+            lock (_gate) _items.Clear();
+        }
+
+        private DownloadBarItem? Find(string id)
+        {
+            foreach (var item in _items)
+                if (item.Id == id) return item;
+            return null;
+        }
+
+        // snapshot for the ui thread: clones, so drawing
+        // never races the download thread's reports.
+        public System.Collections.Generic.List
+            <DownloadBarItem> Items
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    var copy = new System.Collections
+                        .Generic.List<DownloadBarItem>();
+                    foreach (var item in _items)
+                        copy.Add(item.Clone());
+                    return copy;
+                }
+            }
+        }
+
+        public int Total
+        {
+            get { lock (_gate) return _items.Count; }
+        }
+
+        public int Completed
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    var n = 0;
+                    foreach (var item in _items)
+                        if (item.Phase ==
+                            DownloadBarPhase.Done) n++;
+                    return n;
+                }
+            }
+        }
+
+        // byte-weighted across known sizes; unknown-size
+        // items contribute their completion fraction of
+        // an equal share so the bar still moves honestly
+        // instead of pretending bytes it does not know.
+        public double OverallRatio
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    if (_items.Count == 0) return 0;
+                    long done = 0, expected = 0;
+                    var unknown = 0;
+                    double unknownRatio = 0;
+                    foreach (var item in _items)
+                    {
+                        if (item.Expected > 0)
+                        {
+                            expected += item.Expected;
+                            done += item.Phase ==
+                                    DownloadBarPhase.Done
+                                ? item.Expected
+                                : System.Math.Min(
+                                    item.Done,
+                                    item.Expected);
+                        }
+                        else
+                        {
+                            unknown++;
+                            unknownRatio += item.Ratio;
+                        }
+                    }
+                    if (expected == 0)
+                        return unknownRatio / _items.Count;
+                    if (unknown == 0)
+                        return (double)done / expected;
+                    // known bytes carry their share of the
+                    // item count, unknown items the rest
+                    var knownShare = (double)
+                        (_items.Count - unknown) /
+                        _items.Count;
+                    return knownShare * done / expected +
+                        (1 - knownShare) *
+                        (unknownRatio / unknown);
+                }
+            }
+        }
+
+        public int OverallPercent => (int)System.Math
+            .Round(OverallRatio * 100);
+
+        // "2/5 · 43%" beside the overall bar: count and
+        // percent as text, never color alone.
+        public string OverallLabel =>
+            Completed + "/" + Total + " · " +
+            OverallPercent + "%";
+    }
 }

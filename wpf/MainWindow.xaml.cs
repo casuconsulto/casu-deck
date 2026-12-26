@@ -117,6 +117,10 @@ namespace LaplayaWpf
             // InitializeComponent and handlers may reach for it
             _services = services;
             InitializeComponent();
+            // download bars beneath the playhead (oz
+            // dec 26 2026)
+            _services.Update.BarsChanged =
+                RenderDownloadBars;
             // alt-tab hidden (oz dec 25 2026): the
             // bar is chrome, not a switch target.
             // ShowInTaskbar=false alone left it in
@@ -2344,7 +2348,150 @@ namespace LaplayaWpf
                 return;
             }
             _updateProgress.Clear();
+            _services.Update.ClearBars();
             UpdateSubtitle();
+        }
+
+        // download bars beneath the playhead (oz dec 26
+        // 2026): overall bar with count/percent text,
+        // then one segment bar per component in the
+        // plan -- queued segments sit empty and named,
+        // so how many downloads the apply has is visible
+        // before the first byte. state is text (percent,
+        // check, bang), never color alone (protanomaly).
+        private void RenderDownloadBars(
+            Laplaya.Core.DownloadBarsState bars)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.InvokeAsync(
+                    () => RenderDownloadBars(bars));
+                return;
+            }
+            var items = bars.Items;
+            DownloadBarsPanel.Children.Clear();
+            if (items.Count == 0)
+            {
+                DownloadBarsPanel.Visibility =
+                    Visibility.Collapsed;
+                return;
+            }
+            DownloadBarsPanel.Visibility =
+                Visibility.Visible;
+
+            Border Track(double height) => new()
+            {
+                Height = height,
+                CornerRadius = new CornerRadius(2),
+                Background = (Brush)FindResource("Line"),
+            };
+            Grid Fill(double ratio, double height,
+                Brush brush)
+            {
+                var grid = new Grid();
+                grid.Children.Add(Track(height));
+                var fill = new Border
+                {
+                    Height = height,
+                    CornerRadius = new CornerRadius(2),
+                    Background = brush,
+                    HorizontalAlignment =
+                        HorizontalAlignment.Left,
+                };
+                grid.Children.Add(fill);
+                grid.SizeChanged += (_, _) =>
+                    fill.Width = grid.ActualWidth *
+                        Math.Max(0, Math.Min(1, ratio));
+                fill.Width = 0;
+                return grid;
+            }
+
+            // overall
+            var overall = new Grid();
+            overall.ColumnDefinitions.Add(
+                new ColumnDefinition
+                {
+                    Width = new GridLength(1,
+                        GridUnitType.Star),
+                });
+            overall.ColumnDefinitions.Add(
+                new ColumnDefinition
+                {
+                    Width = GridLength.Auto,
+                });
+            var overallBar = Fill(bars.OverallRatio, 5,
+                (Brush)FindResource("Accent"));
+            overallBar.VerticalAlignment =
+                VerticalAlignment.Center;
+            overallBar.ToolTip = "overall download: " +
+                bars.OverallLabel;
+            Grid.SetColumn(overallBar, 0);
+            overall.Children.Add(overallBar);
+            var overallLabel = new TextBlock
+            {
+                Text = bars.OverallLabel,
+                FontSize = 9,
+                Margin = new Thickness(6, 0, 0, 0),
+                VerticalAlignment =
+                    VerticalAlignment.Center,
+                Foreground = (Brush)FindResource("Muted"),
+            };
+            Grid.SetColumn(overallLabel, 1);
+            overall.Children.Add(overallLabel);
+            DownloadBarsPanel.Children.Add(overall);
+
+            // per-component segments
+            var segments = new System.Windows.Controls
+                .Primitives.UniformGrid
+            {
+                Rows = 1,
+                Columns = items.Count,
+                Margin = new Thickness(0, 2, 0, 0),
+            };
+            foreach (var item in items)
+            {
+                var mark = item.Phase switch
+                {
+                    Laplaya.Core.DownloadBarPhase.Done =>
+                        "✓ ",
+                    Laplaya.Core.DownloadBarPhase.Failed =>
+                        "! ",
+                    _ => "",
+                };
+                var cell = new StackPanel
+                {
+                    Margin = new Thickness(0, 0, 3, 0),
+                    ToolTip = item.Label + " " +
+                        item.Percent + "% (" +
+                        item.Phase.ToString()
+                            .ToLowerInvariant() + ", " +
+                        Laplaya.Core.UpdateMath.HumanBytes(
+                            item.Done) + " / " +
+                        (item.Expected > 0
+                            ? Laplaya.Core.UpdateMath
+                                .HumanBytes(item.Expected)
+                            : "?") + ")",
+                };
+                cell.Children.Add(new TextBlock
+                {
+                    Text = mark + item.Label + " " +
+                        item.Percent + "%",
+                    FontSize = 8,
+                    TextTrimming =
+                        TextTrimming.CharacterEllipsis,
+                    Foreground = (Brush)FindResource(
+                        item.Phase == Laplaya.Core
+                                .DownloadBarPhase.Failed
+                            ? "Pink" : "Muted"),
+                });
+                cell.Children.Add(Fill(item.Ratio, 3,
+                    (Brush)FindResource(
+                        item.Phase == Laplaya.Core
+                                .DownloadBarPhase.Failed
+                            ? "Pink" : "Accent")));
+                segments.Children.Add(cell);
+            }
+            DownloadBarsPanel.Children.Add(segments);
         }
 
         // ctrl+alt+win+x: kill means kill, no confirm. daemon

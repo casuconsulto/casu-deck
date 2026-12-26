@@ -97,6 +97,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <StackPanel x:Name="TitleRow" Grid.Row="0" Orientation="Horizontal">
                     <Ellipse x:Name="StatusDot" Width="8" Height="8"
@@ -122,6 +123,14 @@
                                 Background="{DynamicResource Accent}" />
                     </Grid>
                 </Border>
+                <!-- download bars beneath the playhead (oz
+                     dec 26 2026): overall bar + count, then
+                     one segment bar per component being
+                     downloaded. built in code from
+                     DownloadBarsState; collapsed idle. -->
+                <StackPanel x:Name="DownloadBarsPanel"
+                            Grid.Row="3" Margin="15,2,0,0"
+                            Visibility="Collapsed" />
             </Grid>
 
             <StackPanel x:Name="StationPanel" Grid.Column="3" Orientation="Horizontal"
