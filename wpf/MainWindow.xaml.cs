@@ -276,12 +276,26 @@ namespace LaplayaWpf
                 Kill = () => _ = Guard(KillPlayerAsync),
             }, _services.Log);
             InitScreenshots();
-            InitModules();
 
+            // shell registration first (oz dec 26
+            // 2026 crash loop): hwnd, visible bar,
+            // appbar reservation, tray (above) and
+            // shell state/heartbeat all land BEFORE
+            // modules load. a module native fault
+            // during load then leaves a visible,
+            // diagnosable shell instead of no
+            // appbar/tray at all.
             var hwnd = new WindowInteropHelper(this).EnsureHandle();
             _hwnd = hwnd;
             var source = HwndSource.FromHwnd(hwnd);
             source?.AddHook(WndProc);
+            Show();
+            PositionAtAnchor(_anchor);
+            WriteShellState(force: true);
+            _services.Log.Write(
+                "shell visible; appbar/tray " +
+                "registered; loading modules");
+            InitModules();
             PositionAtAnchor(_anchor);
             // hotkeys live in la.keys module (oz
             // dec 20 extract); RebindHotkeysAsync routes

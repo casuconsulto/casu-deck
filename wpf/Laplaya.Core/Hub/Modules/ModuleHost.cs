@@ -623,7 +623,17 @@ namespace Laplaya.Core.Hub.Modules
             SweepGenerationDirs();
             var results = new List<LoadResult>();
             foreach (var id in DiscoverIds())
+            {
+                // load-start marker (oz dec 26 2026
+                // crash loop): a native fault inside
+                // a module's Initialize/Activate
+                // leaves this as the last line,
+                // naming the culprit instead of
+                // guessing from the previous module.
+                _options.Log("module " + id +
+                    " loading");
                 results.Add(LoadInitial(id));
+            }
             return results;
         }
 
