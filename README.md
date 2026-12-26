@@ -25,20 +25,51 @@ are hot-swappable: changing one doesn't rebuild the rest.
   it over a local tcp protocol: json lines on 127.0.0.1, port 47831 by
   default (`control_port`). protocol spec:
   [docs/local-protocol.md](docs/local-protocol.md).
-- `casu-deck.exe` (c# wpf, in `wpf/`) — the shell: an anchored bar
-  (flush to a screen edge or corner, alt-drag to move it, optional
-  appbar mode that reserves screen space), command palette, prompt,
-  approvals queue, la.irc slide-out, visualizers, options/keybind
-  capture, system tray, and self-update. it starts and supervises the
-  daemon. (`laplaya-wpf.exe` ships as an identical transition alias;
-  launched, it forwards to casu-deck.exe.)
-- `modules/` — the hot-swappable modules (la.pet, la.irc, la.keys,
-  la.palette, la.prompt, la.approvals, la.search, la.library,
-  la.options, la.toasts, la.themes, la.cast, la.midi, la.screenshots,
-  la.trackist, la.lay). a module may declare sidecar/daemon dependencies in
-  its manifest + code; the host supervises them (start on load,
+- `casu-deck.exe` (go, in `go/cmd/bootstrapper`) — a small
+  bootstrapper that owns the name: it finds a .NET 8 desktop
+  runtime (or installs one locally, see install below) and
+  launches the shell. `casu-deck-shell.exe` (c# wpf, in `wpf/`)
+  is the shell itself: an anchored bar (flush to a screen edge
+  or corner, alt-drag to move it, optional appbar mode that
+  reserves screen space), visualizers, system tray, module
+  host, and self-update. it starts and supervises the daemon,
+  and the daemon's watchdog relaunches it if its heartbeat goes
+  stale. most of what used to be compiled into the shell —
+  palette, prompt, approvals, irc, options, toasts, themes —
+  is modules now, below. (`laplaya-wpf.exe` ships as a
+  transition alias stub; launched, it forwards to
+  casu-deck.exe.)
+- `modules/` — the hot-swappable modules. each has its own
+  readme, artifact, version, and update channel:
+
+  | module | is |
+  |---|---|
+  | [la.approvals](modules/la.approvals/README.md) | approval queue/card/history, visible-only keybinds, passkey signing |
+  | [la.cast](modules/la.cast/README.md) | roku tv: youtube, song/stream/queue send, remote, dlna fallback |
+  | [la.irc](modules/la.irc/README.md) | irc client on an always-on bouncer, overlay tenant |
+  | [la.keys](modules/la.keys/README.md) | hotkey engine: chords, double-taps, suppressing hold binds |
+  | [la.lay](modules/la.lay/README.md) | summonable overlay pane hosting tenant surfaces over games |
+  | [la.library](modules/la.library/README.md) | artists/playlists browser over the shared catalog cache |
+  | [la.logia](modules/la.logia/README.md) | log viewer over the daemon log sink; error toasts land filtered |
+  | [la.midi](modules/la.midi/README.md) | typing-keyboard midi controller (virtual-port driver for daws) |
+  | [la.options](modules/la.options/README.md) | tabbed settings: module-declared rows, global search |
+  | [la.palette](modules/la.palette/README.md) | command palette over the one composed registry |
+  | [la.pet](modules/la.pet/README.md) | desktop glyph-cat: acts, toy, audio-reactive, viz/keyboard forms |
+  | [la.prompt](modules/la.prompt/README.md) | double-alt freeform agent prompt + manifest renderer |
+  | [la.screenshots](modules/la.screenshots/README.md) | screenshot watcher, durable upload queue, indexed search |
+  | [la.search](modules/la.search/README.md) | track/playlist find window |
+  | [la.themes](modules/la.themes/README.md) | reskin themes: color/texture/font/radius, picker, material |
+  | [la.toasts](modules/la.toasts/README.md) | notifications: kinds, lifetimes + max cap, fullscreen gate |
+  | [la.trackist](modules/la.trackist/README.md) | trackist web app slide-out embed |
+
+  a module may declare sidecar/daemon dependencies in its
+  manifest + code; the host supervises them (start on load,
   restart on crash, kill on unload) -- see
-  [docs/hot-swap.md](docs/hot-swap.md).
+  [docs/hot-swap.md](docs/hot-swap.md). modules can also live
+  in their own repo and publish their own channel (la.logos,
+  dictation, is the first; `deploy/external-modules.json`) --
+  the client merges external channels over the snapshot the
+  same way as in-repo ones.
 - `ahk/laplaya-keys.ahk` — an AutoHotkey keybind router; keys only, it
   speaks the same local protocol. `examples/client.py` is a minimal
   protocol client.
@@ -63,20 +94,32 @@ specs: [docs/hub.md](docs/hub.md) (the shell),
    base + passcode once.
    plainly: **the passcode is never saved, the token is** (stored in
    the ini `[auth]` section, ~30 days).
-3. tray > "start with windows" if you want it always there.
+3. it starts on windows login by default (`[hub]
+   start_on_login`, hkcu run key, reconciled on shell start;
+   toggle in options).
 4. ctrl+alt+/ lists every keybind.
 
 `laplaya.exe` alone is the headless daemon; `laplaya.exe tui` is the
 terminal client; `laplaya.exe reset-auth|config-path|status` handles
 auth/config/status; `laplaya.exe help` lists the driver verbs.
 
-updates after the first install are one click (options > updates, or
-tray > check for updates): the app downloads the rolling `edge`
-release, verifies its sha256, swaps the binaries (ini/token preserved,
-with rollback if the new build dies), and relaunches. the update feed
-is config — `[hub] update_url` in the ini, or `LAPLAYA_UPDATE_URL` —
-and a present-but-empty `update_url=` disables updates entirely, which
-is what a replicated setup should do unless it publishes its own feed.
+updates after the first install are one click (options > updates,
+tray > check for updates, or `hub.update` in the palette), and
+they are per-component: the manifest lists daemon, shell, and
+every module with its own version and hash, and only components
+whose hash changed download and swap — a module update never
+drags a shell download behind it, and a shell-only change
+restarts the shell only, daemon and music untouched. module-only
+releases publish on per-module channels (`module-<id>`) without
+bumping the snapshot at all. downloads are github-first with a
+mirror fallback, resumable, sha256-verified before anything
+swaps, with per-component and overall progress bars in the bar
+while they run; ini/token are preserved and a failed swap rolls
+back to the last-good generation. the update feed is config —
+`[hub] update_url` in the ini, or `LAPLAYA_UPDATE_URL` — and a
+present-but-empty `update_url=` disables updates entirely, which
+is what a replicated setup should do unless it publishes its own
+feed. the full contract is [docs/module-feed.md](docs/module-feed.md).
 
 ## keybinds
 
@@ -163,8 +206,17 @@ falls back to the browser and everything else works.
 
 ```
 python3 -m unittest discover -s tests   # static suite
+python3 -m unittest discover -s deploy -p 'test_*.py'
 pwsh -NoProfile -File tests/test_common.ps1
+cd go && go test ./...                  # daemon + bootstrapper
+dotnet test wpf/tests/Laplaya.Core.Tests/Laplaya.Core.Tests.csproj
 ```
+
+ci is selective per component (`deploy/select_components.py`):
+a module-only change rebuilds and republishes just that module,
+contracts/core changes rebuild shell + every module together,
+and unselected components carry over hash-verified. proof for a
+build is the ci log's test counts, not just a green check.
 
 powershell/wpf can't fully run off windows, so first launch on the
 real machine is part of the proof; the daemon log is the first place

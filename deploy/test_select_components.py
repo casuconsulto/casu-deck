@@ -44,6 +44,10 @@ check("core rebuild shell+modules",
       ["shell", "module:la.pet"], ["daemon"])
 check("docs repack only", ["docs/module-feed.md", "README.md"],
       [], ["daemon", "shell", "module:la.pet"])
+check("module readme repack only", ["modules/la.pet/README.md"],
+      [], ["daemon", "shell", "module:la.pet"])
+check("wpf readme repack only", ["wpf/README.md"],
+      [], ["daemon", "shell", "module:la.pet"])
 check("workflow change builds all",
       [".github/workflows/build-wpf.yml"],
       ["daemon", "shell", "module:la.pet"], [])
