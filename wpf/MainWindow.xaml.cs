@@ -57,6 +57,7 @@ namespace LaplayaWpf
         private readonly DateTimeOffset _shellStartedAt =
             DateTimeOffset.Now;
         private DateTime _lastShellStateWrite = DateTime.MinValue;
+        private volatile bool _startupHeartbeat;
         private bool _shellStateWriteFailed;
         private string _anchor = AnchorMath.Default;
         private bool _appbar;
@@ -295,6 +296,27 @@ namespace LaplayaWpf
             _services.Log.Write(
                 "shell visible; appbar/tray " +
                 "registered; loading modules");
+            // startup heartbeat (oz dec 26 2026): module
+            // load blocks the ui thread and can exceed
+            // the daemon watchdog's 75s stale window;
+            // the watchdog then kills a healthy slow
+            // boot mid-load, every relaunch, naming
+            // whichever module was loading. a background
+            // thread keeps the state file fresh (no
+            // module states: the host gate is held by
+            // load) until startup completes.
+            _startupHeartbeat = true;
+            _ = Task.Run(async () =>
+            {
+                while (_startupHeartbeat)
+                {
+                    await Task.Delay(
+                        TimeSpan.FromSeconds(10));
+                    if (_startupHeartbeat)
+                        WriteShellState(force: true,
+                            heartbeatOnly: true);
+                }
+            });
             InitModules();
             PositionAtAnchor(_anchor);
             // hotkeys live in la.keys module (oz
@@ -308,6 +330,7 @@ namespace LaplayaWpf
             // under [pet] keyboard_transform=true
             _services.Keycaps.Attach(hwnd);
             await RebindHotkeysAsync();
+            _startupHeartbeat = false;
             WriteShellState(force: true); // startup shell state
 
             _progressTimer = new DispatcherTimer
@@ -2126,7 +2149,8 @@ namespace LaplayaWpf
         // synchronously (MarkShellExiting) so the watchdog
         // never resurrects a deliberate quit/update.
         private void WriteShellState(bool force = false,
-            string shellState = "running", bool synchronous = false)
+            string shellState = "running", bool synchronous = false,
+            bool heartbeatOnly = false)
         {
             var now = DateTime.Now;
             if (!force &&
@@ -2162,7 +2186,9 @@ namespace LaplayaWpf
                 state.WindowsUbr = pk.ubr;
                 state.WebAuthnApi = pk.api;
                 state.PasskeyPlugins = pk.plugins;
-                state.Modules = ModuleStates().Select(m =>
+                state.Modules = heartbeatOnly
+                    ? new List<ShellState.ModuleStateEntry>()
+                    : ModuleStates().Select(m =>
                     new ShellState.ModuleStateEntry
                     {
                         Id = m.Id,
