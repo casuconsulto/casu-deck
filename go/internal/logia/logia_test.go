@@ -1,6 +1,7 @@
 package logia
 
 import (
+	"time"
 	"fmt"
 	"testing"
 )
@@ -142,12 +143,16 @@ func TestSlice2LibraryRouting(t *testing.T) {
 	if e.Kind != "stdout" || e.Source.Module != "la.y" {
 		t.Fatalf("sidecar tag %+v", e)
 	}
+	// routeLocked dispatches OnRoute on its own
+	// goroutine: wait bounded, never select-default
+	// (that read "no route" whenever the scheduler
+	// had not run it yet -- flaky ci, dec 26)
 	select {
 	case r := <-routed:
 		if r.Message != "boom" {
 			t.Fatalf("routed %+v", r)
 		}
-	default:
+	case <-time.After(5 * time.Second):
 		t.Fatal("no route")
 	}
 	select {
