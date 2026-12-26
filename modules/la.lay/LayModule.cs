@@ -923,6 +923,13 @@ namespace CasuDeck.LaLay
             if (hide && !_hiddenForExclusive)
             {
                 _hiddenForExclusive = true;
+                // restore must not dismiss itself:
+                // foreground is the game when
+                // exclusive ends, so the poll stays
+                // disarmed until the pane holds
+                // focus again (click it, then
+                // click-outside works as usual)
+                _focusArmed = false;
                 _window.Hide();
                 _host?.Log("la.lay hidden: " +
                     "exclusive fullscreen");
@@ -934,12 +941,13 @@ namespace CasuDeck.LaLay
                 _host?.Log("la.lay restored " +
                     "after exclusive fullscreen");
             }
-            // restored/ceremony-ended panes are
-            // visible without activation, so no
+            // ceremony-ended panes can be visible
+            // without activation, so no
             // Deactivated fires when the user then
             // clicks the game; the 1s tick polls
             // the same verdict, armed only after
-            // the pane has held focus once
+            // the pane has held focus once and
+            // disarmed across exclusive hide
             if (_summoned && _focusArmed &&
                 !_hiddenForExclusive &&
                 _window.IsVisible &&
