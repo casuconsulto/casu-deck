@@ -744,7 +744,7 @@ jobs:
           # a shell creeping back toward 68mb means the
           # runtime got bundled again.
           $bootSize = (Get-Item dist-wpf/casu-deck.exe).Length
-          if ($bootSize -gt 5MB) { throw "bootstrapper too big: $bootSize bytes" }
+          if ($bootSize -gt 10MB) { throw "bootstrapper too big: $bootSize bytes" } # go http/tls/zip ~6mb observed
           $shellSize = (Get-Item dist-wpf/casu-deck-shell.exe).Length
           if ($shellSize -gt 30MB) { throw "shell too big: $shellSize bytes (self-contained regression?)" }
           Write-Host "packaging ok: bootstrapper casu-deck.exe ($bootSize bytes) + framework-dependent casu-deck-shell.exe ($shellSize bytes) + laplaya-wpf.exe forwarder stub ($aliasSize bytes)"
