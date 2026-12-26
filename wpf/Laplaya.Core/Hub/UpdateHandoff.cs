@@ -43,6 +43,36 @@ namespace Laplaya.Core
             return (true, "holder process split live");
         }
 
+        // component-scoped apply eligibility (oz dec 26
+        // 2026). only a brain reload needs the holder
+        // split: swapping daemon files under a running
+        // non-split daemon has no safe in-place shape.
+        // a shell-only change (daemon untouched, modules
+        // may ride along) restarts the shell only -- the
+        // overlap handoff never talks to the daemon, so
+        // neither the split nor update_in_place gates it,
+        // and it never falls back to the whole-zip path
+        // that stops the daemon. module-only likewise.
+        public static (bool Eligible, string Reason)
+            DecideComponentApply(bool needsBrainReload,
+                bool needsShellHandoff, bool configEnabled,
+                bool holderProcessSplit, string holderRole)
+        {
+            if (needsBrainReload)
+            {
+                var (inPlace, reason) = Decide(
+                    configEnabled, holderProcessSplit,
+                    holderRole);
+                return (inPlace, reason);
+            }
+            if (needsShellHandoff)
+                return (true,
+                    "shell-only: restart shell, daemon " +
+                    "untouched (no holder split needed)");
+            return (true,
+                "module-only: no daemon/shell tier");
+        }
+
         // rename-aside name for a running/locked install
         // file: casu-deck.exe -> casu-deck.exe.old-189.
         // Swept on next shell startup once unlocked.

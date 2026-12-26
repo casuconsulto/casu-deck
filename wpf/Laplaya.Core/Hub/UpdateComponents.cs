@@ -604,6 +604,15 @@ namespace Laplaya.Core
         public bool NeedsShellHandoff => ShellChanged;
         public bool ModuleOnlyChange =>
             AnyModuleChanged && !DaemonChanged && !ShellChanged;
+        // shell tier moved, daemon tier did not (modules
+        // may ride along): apply restarts the shell only
+        // and the daemon is untouched -- no brain reload,
+        // no daemon stop, no holder split needed. oz
+        // dec 26 2026: a shell-only update must not drag
+        // the daemon (its stop path wedged mid-update).
+        public bool ShellOnlyChange =>
+            ShellChanged && !DaemonChanged;
+        public bool DaemonUntouched => !DaemonChanged;
 
         // a refused daemon/shell entry means the manifest
         // cannot prove those tiers current -- the caller
@@ -650,6 +659,8 @@ namespace Laplaya.Core
             if (NeedsBrainReload) s += " brain-reload";
             if (NeedsShellHandoff) s += " shell-handoff";
             if (ModuleOnlyChange) s += " module-only";
+            if (ShellOnlyChange)
+                s += " shell-only daemon-untouched";
             if (NothingToDo) s += " nothing-to-do";
             if (ManifestErrors.Count > 0)
                 s += " manifest-errors=" +

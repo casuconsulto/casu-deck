@@ -459,6 +459,9 @@ namespace LaplayaWpf
                 case "hub-restart":
                     _ = Guard(() =>
                         RestartDeckAsync()); break;
+                case "hub-restart-shell":
+                    _ = Guard(() =>
+                        RestartShellAsync()); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
                 case "toggle": ToggleBar(); break;
                 default:
@@ -999,6 +1002,8 @@ namespace LaplayaWpf
                     await CheckForUpdatesAsync(); break;
                 case "hub-restart":
                     await RestartDeckAsync(); break;
+                case "hub-restart-shell":
+                    await RestartShellAsync(); break;
                 case "kill": await KillPlayerAsync(); break;
                 // default: module-owned actions not
                 // named above (external modules e.g.
@@ -2371,17 +2376,34 @@ namespace LaplayaWpf
         // holder is exactly what a half-applied
         // update leaves behind), then quit. the
         // new shell autolaunches a fresh daemon.
-        public async Task RestartDeckAsync()
+        public Task RestartDeckAsync() =>
+            RestartAsync(shellOnly: false);
+
+        // hub.restart-shell (oz dec 26 2026): restart
+        // the shell only into the installed build,
+        // daemon untouched -- finishes a shell-only
+        // component update without stopping the daemon
+        // (music/cards/listener keep running).
+        public Task RestartShellAsync() =>
+            RestartAsync(shellOnly: true);
+
+        private async Task RestartAsync(bool shellOnly)
         {
             if (_restarting) return;
             _restarting = true;
             var exe = Environment.ProcessPath ?? "";
             _services.Log.Write(
-                "restart casu-deck requested " +
-                "(hub.restart / tray); relauncher " +
-                "waits on pid " +
+                (shellOnly
+                    ? "restart shell requested " +
+                      "(hub.restart-shell); daemon " +
+                      "untouched; relauncher waits on pid "
+                    : "restart casu-deck requested " +
+                      "(hub.restart / tray); relauncher " +
+                      "waits on pid ") +
                 Environment.ProcessId);
-            ShowInfo("restarting casu-deck…");
+            ShowInfo(shellOnly
+                ? "restarting shell (daemon untouched)…"
+                : "restarting casu-deck…");
             FlushUiSnapshot();
             try
             {
@@ -2412,11 +2434,17 @@ namespace LaplayaWpf
                     ex.Message + "); not quitting");
                 return;
             }
-            try { await _services.Daemon.KillAsync(); }
-            catch (Exception ex)
+            if (!shellOnly)
             {
-                _services.Log.Error(
-                    "restart daemon kill", ex);
+                try
+                {
+                    await _services.Daemon.KillAsync();
+                }
+                catch (Exception ex)
+                {
+                    _services.Log.Error(
+                        "restart daemon kill", ex);
+                }
             }
             Quit();
         }

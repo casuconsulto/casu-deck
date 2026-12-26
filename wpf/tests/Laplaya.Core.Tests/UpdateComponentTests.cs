@@ -111,6 +111,25 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void PlanShellOnlyDaemonUntouched()
+        {
+            // oz dec 26 2026: shell-only apply restarts
+            // the shell, daemon untouched -- even with a
+            // module riding along
+            var plan = Plan(Installed(shell: false,
+                module: false));
+            Assert.True(plan.ShellOnlyChange);
+            Assert.True(plan.DaemonUntouched);
+            Assert.False(plan.NeedsBrainReload);
+            Assert.Contains("shell-only daemon-untouched",
+                plan.Describe());
+            var daemonToo = Plan(Installed(
+                daemon: false, shell: false));
+            Assert.False(daemonToo.ShellOnlyChange);
+            Assert.False(daemonToo.DaemonUntouched);
+        }
+
+        [Fact]
         public void PlanModuleOnly()
         {
             var plan = Plan(Installed(module: false));

@@ -613,11 +613,17 @@ flow on apply (hub_update, tray, options -- same path):
    - module changed -> stage the verified tree to
      `<modules_dir>/<id>.staged-<module-build>/`, then the
      module swap trigger only (below).
-   - daemon/shell selective swap requires the holder
-     split live (`UpdateHandoff.Decide`, same gate as
-     slice 4); without it, a daemon/shell change falls
-     back to the v1 whole-zip restart path. module-only
-     never needs the split.
+   - only a daemon (brain-reload) selective swap
+     requires the holder split live
+     (`UpdateHandoff.DecideComponentApply`); without
+     it, a daemon change falls back to the v1
+     whole-zip restart path. shell-only (daemon
+     untouched, modules may ride along) and
+     module-only never need the split and never fall
+     back to the path that stops the daemon: apply
+     restarts the shell only (overlap handoff;
+     `hub.restart-shell` finishes a failed handoff,
+     daemon untouched). oz dec 26 2026.
    - the applying-report contract is unchanged for
      daemon/shell tiers (`beforeRestart` reports
      hub-action-done phase=applying before the swap);

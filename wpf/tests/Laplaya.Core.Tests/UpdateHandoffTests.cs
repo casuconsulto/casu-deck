@@ -24,6 +24,35 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void ComponentApplyShellOnlyNeedsNoSplit()
+        {
+            // shell-only: eligible with no holder split
+            // and update_in_place off; never whole-zip
+            // (that path stops the daemon)
+            var shellOnly = UpdateHandoff
+                .DecideComponentApply(
+                    needsBrainReload: false,
+                    needsShellHandoff: true,
+                    configEnabled: false,
+                    holderProcessSplit: false,
+                    holderRole: "");
+            Assert.True(shellOnly.Eligible);
+            Assert.Contains("daemon untouched",
+                shellOnly.Reason);
+            // daemon change still gated on the split
+            Assert.False(UpdateHandoff
+                .DecideComponentApply(true, true,
+                    true, false, "brain").Eligible);
+            Assert.True(UpdateHandoff
+                .DecideComponentApply(true, true,
+                    true, true, "brain").Eligible);
+            // module-only always eligible
+            Assert.True(UpdateHandoff
+                .DecideComponentApply(false, false,
+                    false, false, "").Eligible);
+        }
+
+        [Fact]
         public void RenameAsideRoundTrip()
         {
             var name = UpdateHandoff.RenameAsideName(

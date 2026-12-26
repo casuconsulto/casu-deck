@@ -26,7 +26,7 @@ namespace Laplaya.Core.Tests
                 "options", "fonts", "debug", "logs", "approve-top", "veto-top",
                 "other-focus-top", "audit", "approvals", "bar", "cheatsheet",
                 "daemon", "kill", "palette", "prompt",
-                "hub-update", "hub-restart",
+                "hub-update", "hub-restart", "hub-restart-shell",
                 "irc", "pin-toggle",
                 "irc-next", "irc-prev", "irc-back", "irc-forward",
                 "irc-unread",
@@ -155,6 +155,11 @@ namespace Laplaya.Core.Tests
                     .Command.Id);
             Assert.Equal("hub.restart",
                 registry.Search("restart")[0]
+                    .Command.Id);
+            // shell-only restart beside it (oz dec 26
+            // 2026), searchable by slug
+            Assert.Equal("hub.restart-shell",
+                registry.Search("hub.restart-shell")[0]
                     .Command.Id);
         }
 

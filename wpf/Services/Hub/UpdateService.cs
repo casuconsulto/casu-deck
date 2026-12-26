@@ -770,12 +770,13 @@ namespace LaplayaWpf.Services
                     applied: false, quitShell: false);
             }
 
-            // daemon/shell tiers swap in place only behind
-            // a live holder split; without it the proven
-            // whole-zip restart path owns the update.
-            // module-only never needs the split.
-            if (plan.NeedsBrainReload ||
-                plan.NeedsShellHandoff)
+            // only a brain reload needs the holder split
+            // live; without it a daemon change falls back
+            // to the whole-zip restart path. shell-only
+            // (daemon untouched) and module-only never
+            // need the split and never fall back to the
+            // path that stops the daemon (oz dec 26 2026).
+            if (plan.NeedsBrainReload)
             {
                 StatusSnapshot? status = null;
                 try
@@ -784,19 +785,26 @@ namespace LaplayaWpf.Services
                         .ConfigureAwait(false);
                 }
                 catch { /* decide on defaults */ }
-                var (inPlace, reason) = UpdateHandoff.Decide(
-                    _config().UpdateInPlace,
-                    status?.HolderProcessSplit ?? false,
-                    status?.HolderRole ?? "");
-                if (!inPlace)
+                var (eligible, reason) = UpdateHandoff
+                    .DecideComponentApply(
+                        plan.NeedsBrainReload,
+                        plan.NeedsShellHandoff,
+                        _config().UpdateInPlace,
+                        status?.HolderProcessSplit ?? false,
+                        status?.HolderRole ?? "");
+                if (!eligible)
                 {
-                    _log.Write("component feed: daemon/" +
-                        "shell changed but in-place not " +
+                    _log.Write("component feed: daemon " +
+                        "changed but in-place not " +
                         "eligible (" + reason +
                         "); whole-zip fallback");
                     return null;
                 }
             }
+            else if (plan.ShellOnlyChange)
+                _log.Write("component feed: shell-only " +
+                    "apply; restart shell, daemon " +
+                    "untouched");
 
             var staging = Path.Combine(Path.GetTempPath(),
                 "casu-deck-update-" + info.Build);
@@ -854,8 +862,14 @@ namespace LaplayaWpf.Services
                                 "component " + component.Id +
                                 " file swap failed: " +
                                 swapError + " (.bak set " +
-                                "kept; restart casu-deck " +
-                                "to finish or roll back)");
+                                "kept; " +
+                                (plan.ShellOnlyChange
+                                    ? "hub.restart-shell " +
+                                      "to finish (daemon " +
+                                      "untouched)"
+                                    : "restart casu-deck " +
+                                      "to finish") +
+                                " or roll back)");
                         }
                         details.Add(component.Id +
                             " files swapped");
@@ -878,8 +892,9 @@ namespace LaplayaWpf.Services
                                   generation + ")" : ""));
                     }
                     else
-                        details.Add("daemon unchanged; " +
-                            "no brain reload");
+                        details.Add("daemon untouched; " +
+                            "no brain reload, no daemon " +
+                            "stop");
                 }
 
                 foreach (var component in plan.Changed)
@@ -915,7 +930,13 @@ namespace LaplayaWpf.Services
                             "shell files swapped but the " +
                             "new shell did not stay up; " +
                             "this shell keeps running -- " +
-                            "restart casu-deck to finish (" +
+                            (plan.ShellOnlyChange
+                                ? "hub.restart-shell to " +
+                                  "finish (daemon " +
+                                  "untouched)"
+                                : "restart casu-deck to " +
+                                  "finish") +
+                            " (" +
                             string.Join("; ", details) +
                             ")");
                     details.Add("shell handed off " +

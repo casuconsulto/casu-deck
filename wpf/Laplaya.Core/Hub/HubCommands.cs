@@ -88,6 +88,13 @@ namespace Laplaya.Core.Hub
                 "hub-restart",
                 "restart relaunch finish update " +
                 "tray quit"),
+            C("restart-shell", "hub restart shell",
+                "restart the shell only into the " +
+                "installed build; daemon untouched " +
+                "(finishes a shell-only update)",
+                "hub-restart-shell",
+                "restart shell only relaunch ui " +
+                "finish update daemon untouched"),
             C("kill", "kill player",
                 "wpf + daemon, no confirm", "kill",
                 "quit exit stop everything"),
