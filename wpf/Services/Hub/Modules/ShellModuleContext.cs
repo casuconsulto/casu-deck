@@ -1506,6 +1506,7 @@ namespace LaplayaWpf.Services
                 ApiBaseRaw = cfg.ApiBaseRaw,
                 PlayerBaseRaw = cfg.PlayerBaseRaw,
                 ResolvedApi = cfg.Api,
+                ResolvedWeb = cfg.Web,
                 TokenStored = cfg.Token != "",
                 Anchor = cfg.Anchor,
                 AppbarOn =

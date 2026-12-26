@@ -37,6 +37,21 @@ namespace Laplaya.Core.Hub
             },
             new CommandDef
             {
+                Id = "hub.settings",
+                Module = "options",
+                Title = "all settings",
+                Description =
+                    "every ini option, tabbed by " +
+                    "group/module, searchable; " +
+                    "deep-link options-settings:" +
+                    "<group> / options-search:<q>",
+                Action = "options-settings",
+                Keywords =
+                    "settings ini config tab group " +
+                    "module search",
+            },
+            new CommandDef
+            {
                 Id = "hub.fonts",
                 Module = "options",
                 Title = "fonts",

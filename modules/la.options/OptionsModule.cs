@@ -170,6 +170,31 @@ namespace CasuDeck.LaOptions
                     _window?.RefreshModules();
                     return null;
                 default:
+                    if (action == "options-settings" ||
+                        action.StartsWith(
+                            "options-settings:",
+                            StringComparison.Ordinal) ||
+                        action.StartsWith(
+                            "options-search:",
+                            StringComparison.Ordinal))
+                    {
+                        OpenOptions(OptionsFocus.None,
+                            restore: false);
+                        var group = action.StartsWith(
+                            "options-settings:",
+                            StringComparison.Ordinal)
+                            ? action.Substring(17)
+                            : null;
+                        var search = action.StartsWith(
+                            "options-search:",
+                            StringComparison.Ordinal)
+                            ? action.Substring(15)
+                            : null;
+                        _window?.FocusSettings(
+                            group == "" ? null : group,
+                            search);
+                        return null;
+                    }
                     if (action.StartsWith(
                             "options-restore-legacy:",
                             StringComparison.Ordinal))

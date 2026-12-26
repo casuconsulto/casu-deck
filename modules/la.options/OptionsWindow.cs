@@ -195,9 +195,17 @@ namespace CasuDeck.LaOptions
         {
             ApiBaseLabel.Text = "api base url (blank = " +
                 ConfigResolver.DefaultApi + ")";
-            ApiBaseBox.Text = snapshot.ApiBaseRaw;
+            // blank raw = derived default; showing
+            // blank read as "not connected" (oz dec
+            // 26 2026) -- show the resolved value,
+            // saving it persists the same endpoint
+            ApiBaseBox.Text = snapshot.ApiBaseRaw != ""
+                ? snapshot.ApiBaseRaw
+                : snapshot.ResolvedApi;
             PlayerBaseBox.Text =
-                snapshot.PlayerBaseRaw;
+                snapshot.PlayerBaseRaw != ""
+                    ? snapshot.PlayerBaseRaw
+                    : snapshot.ResolvedWeb;
             ResolvedApiText.Text =
                 "api: " + snapshot.ResolvedApi;
             AnchorCombo.SelectedItem = snapshot.Anchor;

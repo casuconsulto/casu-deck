@@ -1007,6 +1007,7 @@ namespace CasuDeck.Contracts
         public string ApiBaseRaw { get; set; } = "";
         public string PlayerBaseRaw { get; set; } = "";
         public string ResolvedApi { get; set; } = "";
+        public string ResolvedWeb { get; set; } = "";
         // token stored or not; the token itself
         // never crosses
         public bool TokenStored { get; set; }

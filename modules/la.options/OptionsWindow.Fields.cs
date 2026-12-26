@@ -55,6 +55,7 @@ namespace CasuDeck.LaOptions
         private TextBox AllSettingsSearchBox = null!;
         private ScrollViewer AllSettingsScroll = null!;
         private StackPanel AllSettingsPanel = null!;
+        private WrapPanel AllSettingsTabs = null!;
         private CheckBox CrossfadeCheck = null!;
         private Slider CrossfadeSecsSlider = null!;
         private TextBlock CrossfadeSecsText = null!;
@@ -194,6 +195,8 @@ namespace CasuDeck.LaOptions
                 this, "AllSettingsScroll");
             AllSettingsPanel = LooseXaml.Named<StackPanel>(
                 this, "AllSettingsPanel");
+            AllSettingsTabs = LooseXaml.Named<WrapPanel>(
+                this, "AllSettingsTabs");
             CrossfadeCheck = LooseXaml.Named<CheckBox>(
                 this, "CrossfadeCheck");
             CrossfadeSecsSlider = LooseXaml.Named<Slider>(

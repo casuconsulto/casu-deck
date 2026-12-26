@@ -170,6 +170,7 @@
                              Style="{StaticResource DarkTextBox}"
                              Margin="0,4,0,4"
                              ToolTip="search settings (editor, caret, policy, screenshots…)" />
+                    <WrapPanel x:Name="AllSettingsTabs" Margin="0,2,0,6" />
                     <ScrollViewer x:Name="AllSettingsScroll" MaxHeight="340" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="AllSettingsPanel" Margin="0,0,6,0" />
                     </ScrollViewer>

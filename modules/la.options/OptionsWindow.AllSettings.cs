@@ -33,6 +33,86 @@ namespace CasuDeck.LaOptions
         private readonly Dictionary<string, Expander>
             _groupExpanders =
             new Dictionary<string, Expander>();
+        // tabbed groups (oz dec 26 2026): one tab per
+        // group, module-declared groups included; a
+        // search query spans every tab, clearing it
+        // returns to the selected tab. deep-link
+        // (options-settings:<group> /
+        // options-search:<query>) lands here via
+        // FocusSettings, pending until built.
+        private readonly Dictionary<string, Button>
+            _groupTabs = new Dictionary<string, Button>();
+        private string _selectedGroup = "";
+        private string? _pendingGroup;
+        private string? _pendingSearch;
+
+        public void FocusSettings(string? group,
+            string? search)
+        {
+            _pendingGroup = group;
+            _pendingSearch = search;
+            if (_allSettingsBuilt) ApplyPendingSettings();
+            _stateChanged();
+        }
+
+        private void ApplyPendingSettings()
+        {
+            AllSettingsExpander.IsExpanded = true;
+            if (_pendingSearch != null)
+                AllSettingsSearchBox.Text =
+                    _pendingSearch;
+            else if (_pendingGroup != null &&
+                     _groupExpanders.ContainsKey(
+                         _pendingGroup))
+            {
+                AllSettingsSearchBox.Text = "";
+                SelectGroup(_pendingGroup);
+            }
+            _pendingGroup = _pendingSearch = null;
+            AllSettingsExpander.BringIntoView();
+        }
+
+        private void SelectGroup(string group)
+        {
+            _selectedGroup = group;
+            foreach (var pair in _groupTabs)
+                pair.Value.FontWeight =
+                    pair.Key == group
+                        ? FontWeights.Bold
+                        : FontWeights.Normal;
+            ApplySettingsVisibility();
+        }
+
+        private void ApplySettingsVisibility()
+        {
+            var query = AllSettingsSearchBox.Text
+                .Trim().ToLowerInvariant();
+            var visible = new HashSet<Expander>();
+            foreach (var (row, group, search) in
+                     _allSettingRows)
+            {
+                var show = query != ""
+                    ? search.Contains(query)
+                    : _groupExpanders.TryGetValue(
+                          _selectedGroup, out var sel) &&
+                      group == sel;
+                row.Visibility = show
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+                if (show) visible.Add(group);
+            }
+            foreach (var child in
+                     AllSettingsPanel.Children)
+                if (child is Expander expander)
+                {
+                    expander.Visibility =
+                        visible.Contains(expander)
+                            ? Visibility.Visible
+                            : Visibility.Collapsed;
+                    if (visible.Contains(expander))
+                        expander.IsExpanded = true;
+                }
+        }
 
         private void BuildAllSettings()
         {
@@ -96,6 +176,36 @@ namespace CasuDeck.LaOptions
                     _stateChanged();
                 AllSettingsPanel.Children.Add(expander);
             }
+            foreach (var group in groups)
+            {
+                if (group == "pet" ||
+                    !_groupExpanders.ContainsKey(group))
+                    continue;
+                var tab = new Button
+                {
+                    Content = group,
+                    Margin = new Thickness(0, 0, 6, 6),
+                    Style = (Style)FindResource(
+                        "ChipButton"),
+                };
+                var captured = group;
+                tab.Click += (_, _) =>
+                {
+                    AllSettingsSearchBox.Text = "";
+                    SelectGroup(captured);
+                    _stateChanged();
+                };
+                _groupTabs[group] = tab;
+                AllSettingsTabs.Children.Add(tab);
+            }
+            if (_selectedGroup == "" &&
+                _groupTabs.Count > 0)
+                _selectedGroup =
+                    _groupTabs.Keys.First();
+            SelectGroup(_selectedGroup);
+            if (_pendingGroup != null ||
+                _pendingSearch != null)
+                ApplyPendingSettings();
         }
 
         private string RawValue(OptionDef def)
@@ -249,17 +359,10 @@ namespace CasuDeck.LaOptions
         private void AllSettingsSearch_TextChanged(
             object sender, TextChangedEventArgs e)
         {
-            var query = AllSettingsSearchBox.Text.Trim()
-                .ToLowerInvariant();
-            var visibleGroups = new HashSet<Expander>();
-            foreach (var (row, group, search) in _allSettingRows)
-            {
-                var show = query == "" ||
-                    search.Contains(query);
-                row.Visibility = show
-                    ? Visibility.Visible : Visibility.Collapsed;
-                if (show) visibleGroups.Add(group);
-            }
+            if (_allSettingsBuilt)
+                ApplySettingsVisibility();
+            _stateChanged();
+        }
             foreach (var child in AllSettingsPanel.Children)
                 if (child is Expander expander)
                 {

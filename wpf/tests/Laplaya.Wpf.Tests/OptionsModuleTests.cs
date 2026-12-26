@@ -51,13 +51,15 @@ namespace Laplaya.Wpf.Tests
             Assert.DoesNotContain("snapshot",
                 module.Version);
             Assert.Equal(
-                new[] { "hub.options", "hub.fonts",
+                new[] { "hub.options", "hub.settings",
+                    "hub.fonts",
                     "hub.debug" },
                 module.Commands.Select(c => c.Id));
             Assert.All(module.Commands, c =>
                 Assert.Equal("options", c.Module));
             Assert.Equal(
-                new[] { "options", "fonts", "debug" },
+                new[] { "options", "options-settings",
+                    "fonts", "debug" },
                 module.Commands.Select(c => c.Action));
             // options renders the registry; row
             // meanings stay with declaring owners
@@ -168,6 +170,21 @@ namespace Laplaya.Wpf.Tests
                             Visibility.Collapsed);
                     search.Text = "";
                     Flush(window);
+                    // tabbed groups + deep-link +
+                    // connection shows resolved, not
+                    // blank (oz dec 26 2026)
+                    var tabs = (WrapPanel)window
+                        .FindName("AllSettingsTabs");
+                    Assert.True(tabs.Children.Count > 3);
+                    window.FocusSettings(
+                        "appearance", null);
+                    Flush(window);
+                    Assert.Equal(Visibility.Visible,
+                        scrollRow.Visibility);
+                    Assert.NotEqual("", ((TextBox)window
+                        .FindName("ApiBaseBox")).Text);
+                    Assert.NotEqual("", ((TextBox)window
+                        .FindName("PlayerBaseBox")).Text);
 
                     // slider syncs value box; reset
                     // saves through the seam
@@ -386,6 +403,8 @@ namespace Laplaya.Wpf.Tests
                     CurrentThemeId = "glitch",
                     ResolvedApi =
                         "https://api.example.test",
+                    ResolvedWeb =
+                        "https://example.test",
                     TokenStored = true,
                     DaemonPath = "daemon.exe",
                     ConfigPath = "config.ini",
