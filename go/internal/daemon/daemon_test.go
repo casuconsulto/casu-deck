@@ -28,7 +28,7 @@ func TestLocalProtocolExampleClient(t *testing.T) {
 	}
 	defer ln.Close()
 	cmds := make(chan Cmd, 4)
-	go ServeLocal(ln, cmds)
+	go ServeLocal(&config.Config{CacheDir: t.TempDir()}, ln, cmds)
 	for _, line := range []string{
 		`{"cmd": "next", "args": {}}`,
 		`{"cmd": "volume", "args": {"level": 0.5}}`,
@@ -178,7 +178,7 @@ func TestServeLocalBusyAndMalformed(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln.Close()
-	go ServeLocal(ln, make(chan Cmd)) // unbuffered, nobody receiving
+	go ServeLocal(&config.Config{CacheDir: t.TempDir()}, ln, make(chan Cmd)) // unbuffered, nobody receiving
 	for line, want := range map[string]string{
 		`{"cmd":"next","args":{}}`: `"error":"busy"`,
 		`garbage`:                  `"error":"bad request"`,

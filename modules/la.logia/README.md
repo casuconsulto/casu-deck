@@ -170,14 +170,31 @@ la.logia was built in four slices, and all four are in.
 | 3 | this viewer module, with the crash banner | built |
 | 4 | producers move to structured writes source by source, and legacy tailing retires per source as each one moves | built: the daemon puts entries into the sink directly (its stderr echo, and the line duplication it caused, are gone), and the shell spools structured entry json that the sink ingests with dedupe; toast, dispatch, and module writes carry typed fields and module/generation. legacy tailing remains only for the staged updater log, which is written by a separate short-lived process |
 
-two gaps are named plainly. the store today is an
+one gap is named plainly. the store today is an
 append-only jsonl file under `cache/logia/`, behind the same
 entry and cursor contract the spec describes. sqlite is the
 spec'd store, and swapping the substrate is internal to the
-sink. and the four-way kill test (kill a sidecar, throw in a
-module command, panic a daemon module, native-crash the
-shell, and get four correctly tagged entries with no silent
-death) still has device legs to run on hardware.
+sink.
+
+the four-way kill test (kill a sidecar, throw in a module
+command, panic a daemon module, native-crash the shell, and
+get four correctly tagged entries with no silent death and
+no neighbour damage) is ci-proven leg by leg: a killed
+sidecar lands an error `sidecar.exit` entry tagged with
+module, dependency, exit code, and its last stderr, and
+supervision restarts it; a throwing module command lands
+`module.command-error` plus a dispatch error entry, degrades
+that module by name in its state, and neighbouring commands
+keep answering; a panicking daemon boundary lands a fatal
+`daemon.panic` entry with stack and marks the boot record
+`panic:<where>`; the native-crash trap appends a fatal
+`shell.native-crash` entry to the spool synchronously, the
+daemon ingests the spool on next boot, and the crash banner
+surfaces it with the dump name. the device legs that remain
+are the real faults on the lenovo: kill the la.logos brain
+process and watch the entry, toast, and restart; trigger a
+real native fault in the shell and check the minidump, the
+spool entry, and the banner on relaunch.
 
 one piece is deferred by design: serialized structure
 snapshots that the viewer reconstructs and lets you probe,

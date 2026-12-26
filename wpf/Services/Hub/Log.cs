@@ -41,6 +41,9 @@ namespace LaplayaWpf.Services
                 Directory.CreateDirectory(dir);
                 _spoolPath = Path.Combine(dir,
                     "spool-shell.jsonl");
+                // native-crash trap appends its fatal
+                // entry to the same spool, synchronously
+                CrashHook.SetSpoolPath(_spoolPath);
             }
             catch { /* spool is best-effort, never fatal */ }
         }

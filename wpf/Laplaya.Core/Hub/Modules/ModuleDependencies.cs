@@ -205,7 +205,25 @@ namespace Laplaya.Core.Hub.Modules
         private readonly string _artifactDir;
         private readonly ISidecarLauncher _launcher;
         private readonly Action<string> _log;
+        // la.logia structured seam, same shape as
+        // ModuleHost.Options.LogStructured: (kind,
+        // message, fields, module, level,
+        // correlation_id). null = text log only.
+        // sidecar death used to be a plain text line
+        // at inferred info level ("exited -9;
+        // restarting..."), invisible to error
+        // routing and the toast rule -- the kill
+        // test's silent-death leg.
+        private readonly Action<string, string,
+            Dictionary<string, object?>, string, string,
+            string>? _logStructured;
         private readonly Action _changed;
+        // last captured stderr lines, attached to
+        // the exit entry: a sidecar that dies before
+        // its logger initializes is still logged
+        // with its last output (spec error trapping)
+        private readonly List<string> _stderrTail =
+            new List<string>();
         private readonly Func<TimeSpan, Task> _delay;
         private readonly Func<DateTimeOffset> _now;
         private readonly Func<string, string,
@@ -230,6 +248,9 @@ namespace Laplaya.Core.Hub.Modules
             string artifactDir,
             ISidecarLauncher launcher,
             Action<string> log, Action changed,
+            Action<string, string,
+                Dictionary<string, object?>, string,
+                string, string>? logStructured = null,
             Func<TimeSpan, Task>? delay = null,
             Func<DateTimeOffset>? now = null,
             Func<string, string, string?>?
@@ -241,6 +262,7 @@ namespace Laplaya.Core.Hub.Modules
             _artifactDir = artifactDir;
             _launcher = launcher;
             _log = log;
+            _logStructured = logStructured;
             _changed = changed;
             _delay = delay ??
                 (t => Task.Delay(t));
@@ -421,9 +443,20 @@ namespace Laplaya.Core.Hub.Modules
                 process = _launcher.Start(resolved,
                     _moduleId, _generation,
                     _artifactDir,
-                    line => _log("module " + _moduleId +
-                        " dependency " + _dependency.Id +
-                        ": " + Truncate(line)));
+                    line =>
+                    {
+                        lock (_gate)
+                        {
+                            _stderrTail.Add(
+                                Truncate(line));
+                            if (_stderrTail.Count > 20)
+                                _stderrTail.RemoveAt(0);
+                        }
+                        _log("module " + _moduleId +
+                            " dependency " +
+                            _dependency.Id + ": " +
+                            Truncate(line));
+                    });
             }
             catch (Exception ex)
             {
@@ -472,10 +505,44 @@ namespace Laplaya.Core.Hub.Modules
             return true;
         }
 
+        // one entry per trap event; the structured
+        // seam also writes the human text line, so
+        // never both. fields tag component=sidecar
+        // (the spool producer is the shell) plus
+        // dependency/generation/exit facts.
+        private void LogEntry(string kind, string level,
+            string message,
+            Dictionary<string, object?>? extra = null)
+        {
+            if (_logStructured == null)
+            {
+                _log(message);
+                return;
+            }
+            var fields = new Dictionary<string, object?>
+            {
+                ["component"] = "sidecar",
+                ["dependency"] = _dependency.Id,
+                ["generation"] = _generation,
+            };
+            if (extra != null)
+                foreach (var kv in extra)
+                    fields[kv.Key] = kv.Value;
+            _logStructured(kind, message, fields,
+                _moduleId, level, "");
+        }
+
+        private string StderrTailText()
+        {
+            lock (_gate)
+                return string.Join("\n", _stderrTail);
+        }
+
         private void OnExited(ISidecarProcess process)
         {
             int? exitCode;
             bool stopping;
+            int pid = process.Pid;
             lock (_gate)
             {
                 if (!ReferenceEquals(_process, process))
@@ -511,15 +578,46 @@ namespace Laplaya.Core.Hub.Modules
                           (exitCode?.ToString() ?? "?") +
                           "; restart policy " + policy;
                 }
-                _log("module " + _moduleId +
+                LogEntry("sidecar.exit",
+                    clean ? "info" : "error",
+                    "module " + _moduleId +
                     " dependency " + _dependency.Id +
                     " exited " +
                     (exitCode?.ToString() ?? "?") +
                     " (restart policy " + policy +
-                    ", not restarting)");
+                    ", not restarting)",
+                    new Dictionary<string, object?>
+                    {
+                        ["exit_code"] = exitCode,
+                        ["pid"] = pid,
+                        ["restart_policy"] = policy,
+                        ["restarting"] = false,
+                        ["last_stderr"] =
+                            StderrTailText(),
+                    });
                 _changed();
                 return;
             }
+            // the exit entry itself, before restart
+            // bookkeeping: kill -9 lands error-level
+            // and tagged even though supervision
+            // recovers it a backoff later
+            LogEntry("sidecar.exit",
+                clean ? "info" : "error",
+                "module " + _moduleId +
+                " dependency " + _dependency.Id +
+                " exited " +
+                (exitCode?.ToString() ?? "?") +
+                " (restart policy " + policy +
+                ", restarting)",
+                new Dictionary<string, object?>
+                {
+                    ["exit_code"] = exitCode,
+                    ["pid"] = pid,
+                    ["restart_policy"] = policy,
+                    ["restarting"] = true,
+                    ["last_stderr"] = StderrTailText(),
+                });
             ScheduleRestart("exited " +
                 (exitCode?.ToString() ?? "?"));
         }
@@ -563,9 +661,18 @@ namespace Laplaya.Core.Hub.Modules
                             .RestartWindowSeconds +
                         "s); not restarting until " +
                         "the module reloads";
-                    _log("module " + _moduleId +
+                    LogEntry("sidecar.crash-loop",
+                        "fatal",
+                        "module " + _moduleId +
                         " dependency " + _dependency.Id +
-                        " " + _lastError);
+                        " " + _lastError,
+                        new Dictionary<string, object?>
+                        {
+                            ["max_restarts"] =
+                                _dependency.MaxRestarts,
+                            ["last_stderr"] =
+                                StderrTailText(),
+                        });
                     _changed();
                     return;
                 }
@@ -626,7 +733,8 @@ namespace Laplaya.Core.Hub.Modules
                 _state = "failed";
                 _lastError = error;
             }
-            _log("module " + _moduleId +
+            LogEntry("sidecar.failed", "error",
+                "module " + _moduleId +
                 " dependency " + _dependency.Id +
                 " failed: " + error);
             _changed();

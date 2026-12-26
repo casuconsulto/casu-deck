@@ -22,6 +22,12 @@ namespace LaplayaWpf
     public partial class MainWindow
     {
         private ModuleHost? _moduleHost;
+        // sidecar trap toasts dedupe per module+kind
+        // (crash loop = one toast per window, every
+        // exit still an entry)
+        private readonly LogiaErrorToastDedupe
+            _sidecarToastDedupe =
+                new LogiaErrorToastDedupe();
         private ModuleWindowRegistry? _moduleWindows;
         private string _modulesDir = "";
 
@@ -105,9 +111,27 @@ namespace LaplayaWpf
                     Log = m => _services.Log.Write(m),
                     LogStructured = (kind, message, fields,
                         module, level, corr) =>
+                    {
                         _services.Log.WriteStructured(kind,
                             message, fields, module, 0,
-                            level, corr),
+                            level, corr);
+                        // la.logia toast rule for trap
+                        // entries the shell supervises:
+                        // a sidecar death is error/fatal
+                        // and toasts (deduped); module
+                        // command errors already toast
+                        // at the dispatch caller
+                        if (kind.StartsWith("sidecar.",
+                                StringComparison.Ordinal) &&
+                            (level == "error" ||
+                             level == "fatal") &&
+                            _sidecarToastDedupe
+                                .ShouldToast(
+                                    module + "|" + kind,
+                                    message,
+                                    DateTime.UtcNow))
+                            ShowError(message);
+                    },
                     DependencyIniValue =
                         (section, key) =>
                         {

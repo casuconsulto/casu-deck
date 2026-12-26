@@ -265,9 +265,10 @@ func (rt *runtime) applyCast(c Cmd, a map[string]any) map[string]any {
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
-				Log(rt.cfg, fmt.Sprintf(
-					"PANIC in cast %s: %v\n%s",
-					c.Cmd, r, debug.Stack()))
+				// recovered boundary: daemon
+				// lives, entry is error
+				LogPanic(rt.cfg, "cast "+c.Cmd,
+					"error", r, debug.Stack())
 			}
 		}()
 		res := run()

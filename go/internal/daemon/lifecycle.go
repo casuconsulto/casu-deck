@@ -200,14 +200,27 @@ func (rt *runtime) touchBootRecord() {
 // daemon pretending to work is worse), but it leaves a body.
 func (rt *runtime) guard(where string, fn func()) {
 	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				Log(rt.cfg, fmt.Sprintf("PANIC in %s: %v\n%s",
-					where, r, debug.Stack()))
-				rt.recordExit("panic:" + where)
-				os.Exit(2)
-			}
-		}()
-		fn()
+		if rt.guardRun(where, fn) {
+			os.Exit(2)
+		}
 	}()
+}
+
+// guardRun is guard's synchronous core, split so the
+// kill test can panic a guarded boundary in-process
+// and read the entry back: true = panicked, entry
+// written, exit marked panic:<where>; the caller
+// decides the process exit.
+func (rt *runtime) guardRun(where string,
+	fn func()) (panicked bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			LogPanic(rt.cfg, where, "fatal", r,
+				debug.Stack())
+			rt.recordExit("panic:" + where)
+			panicked = true
+		}
+	}()
+	fn()
+	return false
 }

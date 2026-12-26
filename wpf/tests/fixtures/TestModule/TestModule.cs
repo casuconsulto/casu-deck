@@ -49,6 +49,11 @@ namespace TestModule
         // during Initialize
         private readonly bool _overlay = File.Exists(
             Path.Combine(Dir, "overlay.txt"));
+        // kill-test knob: throw.txt present = a
+        // test-throw command that throws, for the
+        // module-command trap leg
+        private readonly bool _throw = File.Exists(
+            Path.Combine(Dir, "throw.txt"));
         // declared-dependency knob (contract v16):
         // deps.txt lines id|executable|sha256|
         // required|restart|max_restarts|window_s|
@@ -125,6 +130,18 @@ namespace TestModule
                             Description =
                                 "fixture extra command",
                             Action = "test-extra",
+                            Keywords = "test fixture",
+                        });
+                if (_throw)
+                    commands.Add(
+                        new ModuleCommandDescriptor
+                        {
+                            Id = "test.throw",
+                            Module = "test",
+                            Title = "test throw",
+                            Description =
+                                "fixture command throw",
+                            Action = "test-throw",
                             Keywords = "test fixture",
                         });
                 if (_legacy)
@@ -229,6 +246,9 @@ namespace TestModule
                     _count++;
                     return "pong v" + Version +
                         " count " + _count;
+                case "test-throw":
+                    throw new InvalidOperationException(
+                        "fixture command boom");
                 case "test-extra":
                     return "extra v" + Version;
                 case "test-ping-release":

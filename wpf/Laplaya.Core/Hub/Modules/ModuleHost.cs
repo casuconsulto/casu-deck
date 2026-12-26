@@ -1201,6 +1201,7 @@ namespace Laplaya.Core.Hub.Modules
                         _options.DependencyLauncher,
                         _options.Log,
                         () => Changed?.Invoke(),
+                        _options.LogStructured,
                         _options.DependencyDelay,
                         iniValue:
                             _options.DependencyIniValue);
@@ -1686,10 +1687,37 @@ namespace Laplaya.Core.Hub.Modules
                     "unresolved", sw);
                 return false;
             }
+            return ExecuteOwned(owner, action, sw,
+                out message, out error);
+        }
+
+        // one module command boundary (la.logia
+        // error trapping): a throw degrades that
+        // module by name -- LastError set, generation
+        // stays active, neighbours and shell
+        // untouched -- and lands a structured
+        // module.command-error entry with the stack
+        // beside the dispatch error entry. a later
+        // handled command clears the degradation.
+        private bool ExecuteOwned(Generation owner,
+            string action, Stopwatch sw,
+            out string? message, out string error)
+        {
+            message = null;
+            error = "";
             try
             {
-                message = owner.Module.ExecuteCommand(
+                message = owner.Module!.ExecuteCommand(
                     action);
+                lock (_gate)
+                {
+                    if (_states.TryGetValue(owner.Id,
+                            out var state) &&
+                        state.LastError.StartsWith(
+                            "command ",
+                            StringComparison.Ordinal))
+                        state.LastError = "";
+                }
                 LogDispatch(action, owner.Id,
                     owner.Id + "/gen" + owner.Number,
                     "handled", sw);
@@ -1697,10 +1725,37 @@ namespace Laplaya.Core.Hub.Modules
             }
             catch (Exception ex)
             {
+                var inner = ex;
+                while (inner is
+                           TargetInvocationException &&
+                       inner.InnerException != null)
+                    inner = inner.InnerException;
                 error = owner.Id + ": " + Unwrap(ex);
-                _options.Log("module " + owner.Id +
-                    " command " + action + " failed: " +
-                    Unwrap(ex));
+                var detail = "command " + action +
+                    " failed: " + Unwrap(ex);
+                RecordFailure(owner.Id, detail,
+                    keepActive: true);
+                if (_options.LogStructured != null)
+                    _options.LogStructured(
+                        "module.command-error",
+                        "module " + owner.Id + " " +
+                        detail,
+                        new Dictionary<string, object?>
+                        {
+                            ["action"] = action,
+                            ["generation"] =
+                                owner.Number,
+                            ["exception_type"] =
+                                inner.GetType().FullName,
+                            ["exception_message"] =
+                                inner.Message,
+                            ["stack"] =
+                                inner.StackTrace ?? "",
+                        },
+                        owner.Id, "error", "");
+                else
+                    _options.Log("module " + owner.Id +
+                        " " + detail);
                 LogDispatch(action, owner.Id,
                     owner.Id + "/gen" + owner.Number,
                     "error", sw);
@@ -1729,26 +1784,8 @@ namespace Laplaya.Core.Hub.Modules
                     "unresolved", sw);
                 return false;
             }
-            try
-            {
-                message = owner.Module.ExecuteCommand(
-                    action);
-                LogDispatch(action, owner.Id,
-                    owner.Id + "/gen" + owner.Number,
-                    "handled", sw);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                error = owner.Id + ": " + Unwrap(ex);
-                _options.Log("module " + owner.Id +
-                    " command " + action + " failed: " +
-                    Unwrap(ex));
-                LogDispatch(action, owner.Id,
-                    owner.Id + "/gen" + owner.Number,
-                    "error", sw);
-                return true;
-            }
+            return ExecuteOwned(owner, action, sw,
+                out message, out error);
         }
 
         public bool OwnsAction(string action)

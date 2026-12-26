@@ -43,6 +43,21 @@ namespace LaplayaWpf.Services
         private static UnhandledExceptionFilter? _filter;
         private static string _logPath = "";
         private static string _dumpDir = "";
+        // la.logia spool (cache/logia/
+        // spool-shell.jsonl), set once config loads
+        // and the cache dir is known. the fatal
+        // entry appends here synchronously; the
+        // daemon sink ingests it on next boot and
+        // the crash banner surfaces it. before
+        // config load the text line is the only
+        // evidence (early-boot window, named).
+        private static string _spoolPath = "";
+
+        public static void SetSpoolPath(string spoolPath)
+        {
+            try { _spoolPath = spoolPath ?? ""; }
+            catch { }
+        }
 
         // EXCEPTION_POINTERS { ExceptionRecord*, Context* };
         // EXCEPTION_RECORD starts { ExceptionCode u32,
@@ -100,15 +115,30 @@ namespace LaplayaWpf.Services
                 catch { }
                 // synchronous append: the queued Log writer
                 // dies with the process before draining.
+                // text line for humans + structured fatal
+                // entry to the spool for the sink/banner
+                // (legacy text tailing is retired, so the
+                // text line alone never became an entry).
+                var message =
+                    Laplaya.Core.Hub.LogiaCrashEntry
+                        .Message(code,
+                            address.ToInt64(),
+                            dumped ? dumpName : null);
                 File.AppendAllText(_logPath,
                     "[" + DateTime.Now.ToString(
                         "yyyy-MM-dd HH:mm:ss") +
-                    "] native crash: exception 0x" +
-                    code.ToString("X8") + " at 0x" +
-                    address.ToInt64().ToString("X") +
-                    (dumped
-                        ? " minidump=" + dumpName
-                        : " minidump failed") + "\n");
+                    "] " + message + "\n");
+                if (_spoolPath.Length > 0)
+                    File.AppendAllText(_spoolPath,
+                        Laplaya.Core.Hub.LogiaCrashEntry
+                            .EntryJson(code,
+                                address.ToInt64(),
+                                dumped ? dumpName : null,
+                                (int)GetCurrentProcessId(),
+                                DateTime.UtcNow,
+                                Guid.NewGuid()
+                                    .ToString("N")) +
+                        "\n");
             }
             catch { }
             return ExceptionContinueSearch;

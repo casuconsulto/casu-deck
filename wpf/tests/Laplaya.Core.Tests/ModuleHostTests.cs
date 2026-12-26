@@ -164,11 +164,23 @@ namespace Laplaya.Core.Tests
             }
         }
 
+        // structured entries captured when a test
+        // asks for them: (kind, message, fields,
+        // module, level, correlation_id)
+        private readonly List<(string Kind,
+            string Message,
+            Dictionary<string, object?> Fields,
+            string Module, string Level)> _structured =
+            new List<(string, string,
+                Dictionary<string, object?>, string,
+                string)>();
+
         private ModuleHost NewHost(
             bool legacyIds = false,
             ISidecarLauncher? launcher = null,
             Func<TimeSpan, Task>? dependencyDelay =
-                null)
+                null,
+            bool captureStructured = false)
         {
             var host = new ModuleHost(
             new ModuleHost.Options
@@ -177,6 +189,17 @@ namespace Laplaya.Core.Tests
                 BundledDir = _bundledDir,
                 UnloadTimeout = TimeSpan.FromSeconds(5),
                 Log = WriteLog,
+                LogStructured = captureStructured
+                    ? (kind, message, fields, module,
+                        level, corr) =>
+                    {
+                        lock (_logGate)
+                            _structured.Add((kind,
+                                message, fields, module,
+                                level));
+                        WriteLog(message);
+                    }
+                    : null,
                 ContextFactory = info =>
                     new FakeContext(this, info),
                 ReservedCommandIds = () =>
@@ -232,7 +255,7 @@ namespace Laplaya.Core.Tests
                          "version.txt", "contract.txt",
                          "extra.txt", "fail-activate.txt",
                          "legacy.txt", "deps.txt",
-                         "overlay.txt",
+                         "overlay.txt", "throw.txt",
                      })
             {
                 var stale = Path.Combine(dir, knob);
@@ -852,6 +875,7 @@ namespace Laplaya.Core.Tests
                 new List<string[]>();
             public int FailStarts;
             public bool HonourEof = true;
+            public Action<string>? StderrLine;
 
             public ISidecarProcess Start(
                 ModuleDependencyDescriptor dependency,
@@ -859,6 +883,7 @@ namespace Laplaya.Core.Tests
                 string artifactDir,
                 Action<string> stderrLine)
             {
+                StderrLine = stderrLine;
                 if (FailStarts > 0)
                 {
                     FailStarts--;
@@ -1338,6 +1363,155 @@ namespace Laplaya.Core.Tests
             Assert.Equal(4242, dep.Pid);
             Assert.Equal(2, dep.Restarts);
             Assert.Equal(1, dep.LastExitCode);
+        }
+
+        // ---- la.logia four-way kill test, shell legs ----
+
+        // throw in a module command: trapped at the
+        // host boundary, error named to the caller
+        // (shell toasts it), structured
+        // module.command-error + dispatch error
+        // entries tagged with the module, generation
+        // degraded by name but still active, and the
+        // neighbouring command still answers (no
+        // neighbour damage). a handled command
+        // clears the degradation.
+        [Fact]
+        public void KillModuleCommandThrowDegrades()
+        {
+            Stage(_modulesDir, "1.0.0", dir =>
+                File.WriteAllText(
+                    Path.Combine(dir, "throw.txt"), ""));
+            var host = NewHost(
+                captureStructured: true);
+            Assert.True(host.LoadInitial("test.mod").Ok);
+            Assert.True(host.TryExecute("test-throw",
+                out _, out var error));
+            Assert.Contains("test.mod", error);
+            Assert.Contains("fixture command boom",
+                error);
+            var state = Assert.Single(host.States());
+            Assert.Equal("active", state.State);
+            Assert.Contains("command test-throw failed",
+                state.LastError);
+            Assert.Contains("fixture command boom",
+                state.Describe());
+            lock (_logGate)
+            {
+                var entry = Assert.Single(_structured,
+                    e => e.Kind ==
+                        "module.command-error");
+                Assert.Equal("error", entry.Level);
+                Assert.Equal("test.mod", entry.Module);
+                Assert.Equal("test-throw",
+                    entry.Fields["action"]);
+                Assert.Contains("fixture command boom",
+                    (string)entry.Fields[
+                        "exception_message"]!);
+                Assert.Contains(_structured,
+                    e => e.Kind == "dispatch" &&
+                        e.Level == "error" &&
+                        e.Module == "test.mod");
+            }
+            // neighbour command unharmed; success
+            // clears the degradation
+            Assert.Equal("pong v1.0.0 count 1",
+                Ping(host));
+            Assert.Equal("",
+                Assert.Single(host.States()).LastError);
+            host.DrainAll();
+        }
+
+        // kill -9 a sidecar (exit -9, no graceful
+        // stop): error-level sidecar.exit entry
+        // tagged module + dependency + exit_code,
+        // last stderr attached, supervision restarts
+        // it, module commands keep answering.
+        [Fact]
+        public void KillSidecarExitEntryAndRestart()
+        {
+            var launcher = new FakeSidecarLauncher();
+            var host = NewHost(launcher: launcher,
+                dependencyDelay: _ =>
+                    Task.CompletedTask,
+                captureStructured: true);
+            StageWithBrain(_modulesDir, "1.0.0",
+                Brain(BrainSha()));
+            Assert.True(host.LoadInitial("test.mod").Ok);
+            launcher.StderrLine?.Invoke(
+                "brain last words before the kill");
+            FakeSidecarProcess killed;
+            lock (launcher.Processes)
+                killed = launcher.Processes[0];
+            killed.Exit(-9);
+            WaitFor(() =>
+            {
+                lock (launcher.Processes)
+                    return launcher.Processes.Count == 2;
+            }, "sidecar restart after kill");
+            lock (_logGate)
+            {
+                var entry = Assert.Single(_structured,
+                    e => e.Kind == "sidecar.exit");
+                Assert.Equal("error", entry.Level);
+                Assert.Equal("test.mod", entry.Module);
+                Assert.Equal("sidecar",
+                    entry.Fields["component"]);
+                Assert.Equal("brain",
+                    entry.Fields["dependency"]);
+                Assert.Equal(-9,
+                    entry.Fields["exit_code"]);
+                Assert.Equal(true,
+                    entry.Fields["restarting"]);
+                Assert.Contains(
+                    "brain last words before the kill",
+                    (string)entry.Fields[
+                        "last_stderr"]!);
+            }
+            var dep = Assert.Single(
+                host.States()[0].Dependencies);
+            Assert.Equal(-9, dep.LastExitCode);
+            Assert.Equal(1, dep.Restarts);
+            Assert.Equal("pong v1.0.0 count 1",
+                Ping(host));
+            host.DrainAll();
+        }
+
+        // sidecar death with restart policy never:
+        // still an error entry, state failed by name,
+        // no restart, module itself stays up.
+        [Fact]
+        public void KillSidecarNoRestartStillEntry()
+        {
+            var launcher = new FakeSidecarLauncher();
+            var host = NewHost(launcher: launcher,
+                dependencyDelay: _ =>
+                    Task.CompletedTask,
+                captureStructured: true);
+            StageWithBrain(_modulesDir, "1.0.0",
+                Brain(BrainSha(), restart: "never"));
+            Assert.True(host.LoadInitial("test.mod").Ok);
+            FakeSidecarProcess killed;
+            lock (launcher.Processes)
+                killed = launcher.Processes[0];
+            killed.Exit(-9);
+            var dep = Assert.Single(
+                host.States()[0].Dependencies);
+            Assert.Equal("failed", dep.State);
+            Assert.Equal(-9, dep.LastExitCode);
+            lock (_logGate)
+            {
+                var entry = Assert.Single(_structured,
+                    e => e.Kind == "sidecar.exit");
+                Assert.Equal("error", entry.Level);
+                Assert.Equal(false,
+                    entry.Fields["restarting"]);
+            }
+            lock (launcher.Processes)
+                Assert.Single(launcher.Processes);
+            Assert.Equal("pong v1.0.0 count 1",
+                Ping(host));
+            host.DrainAll();
         }
     }
 }

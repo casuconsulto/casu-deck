@@ -1357,7 +1357,9 @@ shapes here.
   sleep/wake check gap restarts the stale clock. `exiting` is never
   resurrected. status in `__diagnostics`  `shell.watchdog`.
 - native crash evidence: `SetUnhandledExceptionFilter` appends the
-  fault code/address to the wpf log synchronously and writes
+  fault code/address to the wpf log synchronously, appends a fatal
+  `shell.native-crash` entry to the la.logia spool (ingested by the
+  daemon on next boot, surfaced by the crash banner), and writes
   `casu-deck-crash-<pid>-<ts>.dmp` beside the exe, then lets WER
   run. diagnostics lists crash dump names (newest first, never
   paths).

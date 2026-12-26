@@ -117,6 +117,15 @@ func sink(cfg *config.Config, bootID string) *logia.Store {
 		return nil
 	}
 	sinkStore, sinkCacheDir = st, cfg.CacheDir
+	// shell spool ingest on sink open, not only on a
+	// diagnostics poll: the native-crash trap appends
+	// its fatal entry to the spool synchronously
+	// before dying, and the crash banner reads the
+	// store -- without this the entry sat in the
+	// spool until someone polled diagnostics.
+	// dedupe by producer hash makes re-ingest free.
+	st.IngestSpoolFile(filepath.Join(cfg.CacheDir,
+		"logia", "spool-shell.jsonl"))
 	return st
 }
 
@@ -129,12 +138,56 @@ func Log(cfg *config.Config, msg string) {
 	}
 	if st := sink(cfg, ""); st != nil {
 		kind := "daemon"
-		if logia.InferLevel(msg) == "debug" {
+		level := logia.InferLevel(msg)
+		if strings.HasPrefix(msg, "PANIC") {
+			// a panic line is fatal, never info:
+			// InferLevel's word list has no "panic",
+			// so trap lines landed info and neither
+			// error routing nor the banner saw them
+			kind, level = "daemon.panic", "fatal"
+		} else if level == "debug" {
 			kind = "progress"
 		}
 		st.Put(logia.Entry{
-			Level: logia.InferLevel(msg), Kind: kind,
+			Level: level, Kind: kind,
 			Message: msg,
+			Source: logia.Source{Component: "daemon",
+				PID: os.Getpid()},
+		})
+	}
+}
+
+// LogPanic is the daemon trap entry (la.logia error
+// trapping): one structured entry, kind daemon.panic,
+// fields where/panic/stack, plus the human text line.
+// the sink append is synchronous, so the entry is on
+// disk before the caller exits -- no silent death.
+// level fatal when the process dies (guard, main
+// loop), error when the boundary recovers and the
+// daemon lives (cast, local protocol handler).
+func LogPanic(cfg *config.Config, where, level string,
+	r any, stack []byte) {
+	msg := fmt.Sprintf("PANIC in %s: %v\n%s",
+		where, r, stack)
+	line := fmt.Sprintf("[%s] %s\n",
+		time.Now().UTC().Format(
+			"2006-01-02T15:04:05.000Z"), msg)
+	if f, err := os.OpenFile(filepath.Join(cfg.CacheDir,
+		"laplaya-daemon.log"),
+		os.O_CREATE|os.O_APPEND|os.O_WRONLY,
+		0o644); err == nil {
+		f.WriteString(line)
+		f.Close()
+	}
+	if st := sink(cfg, ""); st != nil {
+		st.Put(logia.Entry{
+			Level: level, Kind: "daemon.panic",
+			Message: msg,
+			Fields: map[string]any{
+				"where": where,
+				"panic": fmt.Sprint(r),
+				"stack": string(stack),
+			},
 			Source: logia.Source{Component: "daemon",
 				PID: os.Getpid()},
 		})
@@ -687,7 +740,7 @@ func removeDaemonLock(cfg *config.Config, st *state) {
 // one response. read deadline + bounded enqueue: a wedged main
 // loop answers {"ok":false,"error":"busy"} instead of hanging
 // the client (wpf/driver read deadline is 800ms).
-func ServeLocal(ln net.Listener, cmds chan<- Cmd) {
+func ServeLocal(cfg *config.Config, ln net.Listener, cmds chan<- Cmd) {
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -696,6 +749,14 @@ func ServeLocal(ln net.Listener, cmds chan<- Cmd) {
 		go func(conn net.Conn) {
 			defer func() {
 				if r := recover(); r != nil {
+					// entry first (stderr twin
+					// tailing is retired; a
+					// stderr-only panic was
+					// silent in the sink),
+					// stderr kept as fallback
+					LogPanic(cfg,
+						"local-protocol-handler",
+						"error", r, debug.Stack())
 					fmt.Fprintf(os.Stderr, "PANIC in local protocol handler: %v\n%s", r, debug.Stack())
 				}
 			}()
@@ -1071,7 +1132,7 @@ func Run(cfg *config.Config) (code int) {
 	// vanishing (goroutine panics go through rt.guard).
 	defer func() {
 		if r := recover(); r != nil {
-			Log(cfg, fmt.Sprintf("PANIC in daemon main loop: %v\n%s", r, debug.Stack()))
+			LogPanic(cfg, "daemon main loop", "fatal", r, debug.Stack())
 			rt.recordExit("panic:main-loop")
 			code = 2
 		}
@@ -1169,7 +1230,7 @@ func Run(cfg *config.Config) (code int) {
 		writeDaemonLock(cfg, st)
 		defer removeDaemonLock(cfg, st)
 	}
-	rt.guard("local-protocol", func() { ServeLocal(ln, rt.cmds) })
+	rt.guard("local-protocol", func() { ServeLocal(cfg, ln, rt.cmds) })
 	// ctrl+c / SIGTERM: clean marked exit, not a vanish.
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt)
