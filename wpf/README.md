@@ -1,72 +1,49 @@
 # casu-deck shell (c# wpf)
 
-the anchored bar and module host. the daemon (`laplaya.exe`,
-go) stays headless; the shell is its client. most surfaces —
-palette, irc, options, toasts, pet — are modules in
-`../modules/`, each with its own readme; this file covers the
-shell itself. install and updates: [../README.md](../README.md).
+this is the anchored bar and the module host. the daemon, `laplaya.exe`, is written in go and stays headless, and the shell is its client.
 
-- **local protocol**: json-lines tcp `127.0.0.1:<control_port>`
-  (default 47831, ini `[config] control_port` /
-  `LAPLAYA_CONTROL_PORT`). verbs: play/pause/toggle/stop/next/
-  prev/seek/volume/mute/shuffle/repeat/play-track/queue/eq/
-  crossfade, plus shutdown/set-token/reload-config.
-- **status**: polls `laplaya-status.json` (cache_dir / beside
-  daemon) ~1/s (`[ui] ui_poll_ms`).
-- **library**: `data-cache.json` beside exe/cache_dir, else
-  `GET {player_base}/data.json`; search filters locally.
-- **config**: shared `laplaya-remote.ini` beside the exe
-  (`[config] api_base_url player_base_url control_port cache_dir
-  daemon_path`, `[auth] token`, `[ui] anchor accent
-  always_on_top fade idle_opacity`, `[audio] eq_json
-  crossfade_on crossfade_secs`, `[keys]` overrides,
-  `[player] autolaunch`). env wins over ini, same as the daemon.
-- **auth**: `POST {api}/auth {"passcode":...}` → token written
-  to ini `[auth]` and pushed to the live daemon via `set-token`.
-  reset clears ini + `set-token` empty. api default
-  `https://api.casuconsulto.click/player`.
-- **daemon lifecycle**: on launch, if the protocol is
-  unreachable, spawns `laplaya.exe daemon` hidden (beside this
-  exe, parent dir, or `[config] daemon_path`). stop uses the
-  `shutdown` verb, then driver `stop-daemon`, then kill.
-  driver verbs used: status/reset-auth/config-path/auth-status/
-  health/stop-daemon (best-effort; older daemons degrade).
+most surfaces, including the palette, irc, options, toasts, and the pet, are modules in `../modules/`, and each one has its own readme. this file covers the shell itself. install and updates are covered in the [root readme](../README.md).
 
-everything io-shaped is async off the ui thread — protocol,
-status file, ini, library, auth, process spawn.
+## how the shell talks to the daemon
+
+the shell drives the daemon over the local protocol, which is json lines over tcp at `127.0.0.1:<control_port>`. the port defaults to 47831, and you can change it with `[config] control_port` in the ini or the `LAPLAYA_CONTROL_PORT` environment variable.
+
+the playback verbs are play, pause, toggle, stop, next, prev, seek, volume, mute, shuffle, repeat, play-track, queue, eq, and crossfade. there are also verbs for shutdown, set-token, and reload-config.
+
+for status, the shell polls `laplaya-status.json` about once a second. that file lives in the cache directory or beside the daemon, and the poll interval is `[ui] ui_poll_ms`.
+
+for the library, the shell reads `data-cache.json` beside the exe or in the cache directory. if that file is not there, it fetches `GET {player_base}/data.json` instead. search filters the library locally.
+
+## config and auth
+
+the shell and the daemon share `laplaya-remote.ini`, which sits beside the exe. the shell reads `[config]` for `api_base_url`, `player_base_url`, `control_port`, `cache_dir`, and `daemon_path`. it reads the token from `[auth]`, the bar's appearance from `[ui]` (`anchor`, `accent`, `always_on_top`, `fade`, and `idle_opacity`), the eq and crossfade settings from `[audio]` (`eq_json`, `crossfade_on`, and `crossfade_secs`), keybind overrides from `[keys]`, and `autolaunch` from `[player]`. environment variables win over the ini, the same as they do for the daemon.
+
+to authenticate, the shell posts the passcode to `POST {api}/auth` as `{"passcode":...}`. it writes the token it gets back into the ini under `[auth]`, and it pushes the token to the live daemon with the set-token verb. resetting auth clears the ini entry and sends set-token with an empty value. the api defaults to `https://api.casuconsulto.click/player`.
+
+## daemon lifecycle
+
+on launch, the shell checks whether the local protocol answers. if it does not, the shell spawns `laplaya.exe daemon` hidden. it looks for the daemon beside its own exe, in the parent directory, or at `[config] daemon_path`.
+
+stopping the daemon is a sequence of fallbacks. the shell first sends the shutdown verb, then tries the driver's stop-daemon verb, and then kills the process. the driver verbs the shell uses are status, reset-auth, config-path, auth-status, health, and stop-daemon. these are best-effort, so an older daemon degrades gracefully instead of breaking the shell.
+
+everything io-shaped in the shell is async and runs off the ui thread. that includes the protocol, the status file, the ini, the library, auth, and process spawning.
 
 ## layout
 
-```
-LaplayaWpf.csproj     net8.0-windows wpf+winforms, single-file
-                      framework-dependent publish, exe
-                      casu-deck-shell.exe (casu-deck.exe is
-                      the go bootstrapper: finds/installs
-                      the .net 8 desktop runtime locally)
-App.xaml(.cs)         single-instance (mutex + named pipe);
-                      second launch forwards --search /
-                      --cheatsheet / --options / --eq / --toggle
-MainWindow.xaml(.cs)  the bar: transport, now-playing, seek,
-                      shuffle/repeat, volume, find/eq/options,
-                      alt-drag snap, fade, context menu
-Hub/                  shell windows: audit, cheat sheet,
-                      dialogue/view, logs
-Player/               eq, pond, visualizer windows
-Services/             shared: protocol, daemon, auth, ini;
-                      Hub/ (appbar, tray, update),
-                      Player/ (library)
-CasuDeck.Contracts/   the module contract modules compile
-                      against
-Laplaya.Core/         pure logic, net8.0, no windows deps.
-                      Hub/ command registry + hub commands,
-                      Player/ player commands + eq/queue logic,
-                      shared protocol/keybinds/models at root.
-                      ownership map: ../docs/ownership.md
-tests/                xunit tests for Laplaya.Core
-Themes/Theme.xaml     dark + halftone dots + neon #7cfc9a, mono
-```
+| path | what is there |
+|---|---|
+| `LaplayaWpf.csproj` | the shell project, targeting net8.0-windows with wpf and winforms. it publishes as a single framework-dependent file named `casu-deck-shell.exe`. `casu-deck.exe` is the go bootstrapper, which finds the .NET 8 desktop runtime or installs it locally. |
+| `App.xaml(.cs)` | the application entry point, which enforces a single instance with a mutex and a named pipe. a second launch forwards its flag, one of `--search`, `--cheatsheet`, `--options`, `--eq`, or `--toggle`, to the running instance. |
+| `MainWindow.xaml(.cs)` | the bar itself, with transport controls, now-playing, seek, shuffle and repeat, volume, and the find, eq, and options entry points. it also handles alt-drag snapping, fading, and the context menu. |
+| `Hub/` | the shell's own windows, for audit, the cheat sheet, dialogue and view, and logs. |
+| `Player/` | the eq, pond, and visualizer windows. |
+| `Services/` | the shared services for the protocol, the daemon, auth, and the ini. `Services/Hub/` holds the appbar, tray, and update code, and `Services/Player/` holds the library code. |
+| `CasuDeck.Contracts/` | the module contract that modules compile against. |
+| `Laplaya.Core/` | pure logic on net8.0, with no Windows dependencies. `Hub/` holds the command registry and the hub commands, `Player/` holds the player commands and the eq and queue logic, and the shared protocol, keybinds, and models live at the root. the ownership map is [../docs/ownership.md](../docs/ownership.md). |
+| `tests/` | xunit tests for Laplaya.Core. |
+| `Themes/Theme.xaml` | the theme, which is dark with halftone dots, neon `#7cfc9a`, and a mono font. |
 
-## build / publish / test (windows)
+## build / publish / test (Windows)
 
 ```powershell
 dotnet test tests\Laplaya.Core.Tests\Laplaya.Core.Tests.csproj
@@ -74,23 +51,15 @@ dotnet publish LaplayaWpf.csproj -c Release
 # -> bin\Release\net8.0-windows\win-x64\publish\casu-deck-shell.exe
 ```
 
-the shell is framework-dependent: launch through
-`casu-deck.exe` (the go bootstrapper in `../go/cmd/bootstrapper`),
-which finds or locally installs the .net 8 desktop runtime.
-log: `casu-deck.log` beside the exe.
+the shell is framework-dependent, so launch it through `casu-deck.exe`, the go bootstrapper in `../go/cmd/bootstrapper`. the bootstrapper finds the .NET 8 desktop runtime or installs it locally. the shell logs to `casu-deck.log` beside the exe.
 
 ## bar behavior
 
-- anchored bottom-right by default; **alt-drag** snaps to the 8
-  anchors (corners + edge-centers, primary monitor work area)
-  with a dashed ghost preview. plain drag does nothing.
-- fades to `[ui] idle_opacity` (default 205/255) when not
-  hovered (`fade=0` disables). always-on-top default on.
-- close/hide goes to tray; quit (ui only) is explicit
-  (tray/menu); ctrl+alt+win+x kills wpf + daemon, no confirm.
-- click the progress bar to seek. volume slider debounced.
-- no token on launch → options opens on the auth section
-  (non-blocking; the bar stays usable).
+- the bar is anchored bottom-right by default. alt-drag snaps it to one of the 8 anchors, which are the corners and the edge-centers of the primary monitor's work area, and a dashed ghost previews where it will land. a plain drag does nothing.
+- when the bar is not hovered, it fades to `[ui] idle_opacity`, which defaults to 205/255. setting `fade=0` disables fading. always-on-top is on by default.
+- closing or hiding the bar sends it to the tray. quitting the ui only is an explicit action in the tray or the menu. ctrl+alt+win+x kills both the shell and the daemon, with no confirmation.
+- clicking the progress bar seeks. the volume slider is debounced.
+- if there is no token on launch, options opens on the auth section. this is non-blocking, and the bar stays usable.
 
 ## hotkeys (defaults)
 
@@ -113,26 +82,15 @@ log: `casu-deck.log` beside the exe.
 | ctrl+alt+win+m / f / h / p | mute / search / bar / daemon status |
 | ctrl+alt+win+q / l / o / r / x | queue+playlists / library / options / pond / kill player |
 
-in search: enter plays, shift+enter queues next, ctrl+enter
-queues last, up/down picks, esc closes.
+in search, enter plays the selected track, shift+enter queues it next, and ctrl+enter queues it last. up and down move the selection, and esc closes the window.
 
-overrides: ini `[keys] <slug>=<spec>` (slugs next, previous,
-toggle, stop, shuffle, repeat, mute, bar, daemon,
-keybinds, queue, options, sem-* incl. sem-search/sem-kill), human
-format (`ctrl+win+kp6`) or legacy
-format (`^#Numpad6`). double-tap binds are a general
-type: `double-<key>` or `ctrl+double-<key>`, observed
-by a passive keyboard hook (keys never suppressed),
-window `[keys] double_tap_ms` (default 350).
-editable in options, re-registered live.
-the cheat sheet renders from the same table that registers the
-hotkeys, so it cannot drift.
+you can override binds in the ini with `[keys] <slug>=<spec>`. the slugs are next, previous, toggle, stop, shuffle, repeat, mute, bar, daemon, keybinds, queue, and options, along with the `sem-*` slugs, including sem-search and sem-kill. a spec can be in human format, like `ctrl+win+kp6`, or in the legacy format, like `^#Numpad6`.
 
-known limits:
+double-tap binds are a general bind type, written `double-<key>` or `ctrl+double-<key>`. a passive keyboard hook observes them, and the keys are never suppressed. the double-tap window is `[keys] double_tap_ms`, which defaults to 350.
 
-- ctrl+win+enter is windows narrator, and `RegisterHotKey`
-  cannot tell numpad-enter from main enter (same VK_RETURN), so
-  there is no kpenter search bind; saved ctrl+win+kpenter/enter
-  binds are stripped from the ini on load and rejected in
-  options. search is ctrl+alt+win+f only.
-- anchoring uses the primary monitor work area.
+binds are editable in options and re-register live when they change. the cheat sheet renders from the same table that registers the hotkeys, so the two cannot drift apart.
+
+## known limits
+
+- ctrl+win+enter is Windows narrator, and `RegisterHotKey` cannot tell numpad-enter from main enter, because both are VK_RETURN. there is therefore no kpenter search bind. saved ctrl+win+kpenter and ctrl+win+enter binds are stripped from the ini on load and rejected in options, and search is ctrl+alt+win+f only.
+- anchoring uses the primary monitor's work area.

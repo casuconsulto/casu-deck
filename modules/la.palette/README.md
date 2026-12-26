@@ -1,31 +1,44 @@
 # la.palette
 
-the command palette for [casu-deck](../../README.md):
-`ctrl+alt+win+/`, type, run. every command every module
-declares, in one searchable list.
+la.palette is the command palette for
+[casu-deck](../../README.md). press `ctrl+alt+win+/`, type, and
+run. every command that every module declares is in the one
+searchable list.
 
 ## what it does
 
-- one composed registry: module commands, hub commands, theme
-  commands, generated commands (per-tenant overlay commands,
-  per-act pet previews) — aggregated by the host, rendered
-  here.
-- fuzzy search with ranked tiers — title, then id, keywords,
-  owner, description, subsequence last — grouped by owner by
-  default (`[ui] palette_group_by_owner`), descriptions
-  wrapped, selection readable in both themes.
-- keybind rows: each command shows its bind; right-arrow
-  expands capture/rebind. capture sees raw keys (la.keys
-  suspends), duplicates block naming the holder, overlaps
-  warn, and a registration failure surfaces with its reason —
-  the row never claims a bind is set when it isn't.
-- pet preview sub-mode: fuzzy-pick any pet behavior act and
-  preview it; esc restores your query.
+the list comes from one composed registry. it holds the module
+commands, the hub commands, and the theme commands. it also
+holds generated commands, such as the per-tenant overlay
+commands and the per-act pet previews. the host aggregates all
+of these, and this module renders them.
 
-the palette is a transient surface: it is not reopened on
-boot, and capture state never rides a generation
-swap — draining ends any capture, resumes hotkeys, and
-discards the half-captured chord unpersisted.
+search is fuzzy, and matches are ranked in tiers. a title match
+ranks first, then id, keywords, owner, and description, with a
+plain subsequence match last. results are grouped by owner by
+default, which the `[ui] palette_group_by_owner` setting
+controls. descriptions wrap, and the selection stays readable
+in both themes.
+
+each command row also shows its keybind. pressing right-arrow
+on a row expands it into a capture and rebind control. during
+capture the palette sees raw keys, because la.keys suspends
+itself for the duration. a duplicate bind blocks the change and
+names the command that already holds it. an overlapping bind
+warns instead. if registering the new bind fails, the row
+surfaces the failure with its reason. the row never claims a
+bind is set when it is not.
+
+the palette has a pet preview sub-mode as well. it fuzzy-picks
+any pet behavior act and previews it, and pressing esc restores
+the query you had before.
+
+the palette is a transient surface. it is not reopened on boot.
+capture state never rides a generation swap either: a generation
+is one loaded copy of a module's code, and when the host drains
+the outgoing copy before replacing it, draining ends any capture
+in progress, resumes the hotkeys, and discards the
+half-captured chord without persisting it.
 
 ## structure
 
@@ -34,19 +47,31 @@ PaletteModule.cs    entry: registry snapshot, dispatch, snapshot
 PaletteWindow.*     palette window, rows, capture ui
 ```
 
-ranking, capture, and rebind planning are pure logic in core
-(`CommandRegistry`, `KeyCapture`, `KeybindEdit`) and
-unit-tested there; this module is the surface.
+the ranking, capture, and rebind planning are pure logic in
+core, in `CommandRegistry`, `KeyCapture`, and `KeybindEdit`, and
+they are unit-tested there. this module is the surface over
+them.
 
 ## config
 
-ini `[ui] palette_group_by_owner`; binds themselves are ini
-`[keys]` (see [la.keys](../la.keys/README.md)).
+grouping is controlled by the ini setting
+`[ui] palette_group_by_owner`. the binds themselves live in the
+ini under `[keys]`. see [la.keys](../la.keys/README.md) for how
+binds work.
 
 ## lifecycle
 
-hot-swappable generation: open state, query, selection, and
-expanded row ride the snapshot and the new generation reopens
-on them. bundled artifact plus host last-good fallback; own
-artifact, version, and `module-la.palette` update channel.
-see [docs/hot-swap.md](../../docs/hot-swap.md).
+the module is hot-swappable, which means the host can replace
+its loaded generation with a newer one while the deck keeps
+running. the outgoing generation hands its state over as a
+snapshot, a serialized bundle that the incoming generation
+restores from. for la.palette that snapshot carries the open
+state, the query, the selection, and the expanded row, and the
+new generation reopens on them.
+
+a bundled copy of the module ships with the deck, and the host
+falls back to the last generation that worked if a new one
+fails. the module has its own artifact, its own version, and
+its own update channel, `module-la.palette`, which is the
+per-module stream its releases publish on. see
+[docs/hot-swap.md](../../docs/hot-swap.md) for the swap contract.

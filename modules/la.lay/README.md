@@ -1,32 +1,45 @@
 # la.lay
 
-a generalized overlay layer for [casu-deck](../../README.md):
-one summonable pane over borderless games and other windows,
-hosting surfaces other modules register as tenants. la.lay
-owns the pane; it owns no tenant content.
+la.lay is a generalized overlay layer for
+[casu-deck](../../README.md). It is one summonable pane that
+floats over borderless games and other windows, hosting
+surfaces that other modules register as tenants. A tenant is
+a module surface living inside the pane. la.lay owns the
+pane, and it owns no tenant content.
 
 ## what it does
 
-- summon/dismiss (`ctrl+alt+win+t`, `lay.toggle`), next/prev
-  tenant, and a generated `lay.<tenant>` command per registered
-  tenant. summoning lands on the last tenant you used.
-- tenants register an overlay element with the host — id,
-  title, surface factory, preferred size, anchor, pinnable,
-  focus behavior, summon/dismiss/pin callbacks — and la.lay
-  renders the shell-aggregated set in a tabbed pane. la.irc's
-  `irc.full` element is the first tenant.
-- pinning: a pinned element renders click-through in its own
-  layer while the overlay is closed, hides while overlay mode
-  owns the screen, and comes back on every dismiss path.
-  `lay.pin-toggle` and `lay.unpin-all` are palette commands;
-  pin state survives restart.
-- dim layer: summoning darkens the pane's monitor under the
-  overlay (`[lay] dim_opacity`, 0 disables). clicks pass
-  through it; clicking outside the pane dismisses it and the
-  click reaches the game.
-- exclusive fullscreen: if a true fullscreen app owns the
-  screen, the pane and pinned elements hide and restore
-  afterwards without stealing focus.
+`ctrl+alt+win+t`, or the `lay.toggle` command, summons and
+dismisses the pane. Commands move to the next or previous
+tenant, and each registered tenant also gets a generated
+`lay.<tenant>` command of its own. Summoning lands on the
+last tenant you used.
+
+A tenant registers an overlay element with the host. The
+registration carries an id, a title, a surface factory, a
+preferred size, an anchor, whether the element is pinnable,
+its focus behavior, and callbacks for summon, dismiss, and
+pin. la.lay renders the set the shell aggregated, in a
+tabbed pane. The `irc.full` element from la.irc is the first
+tenant.
+
+An element can be pinned. While the overlay is closed, a
+pinned element renders click-through in its own layer, so it
+stays visible over the game without taking clicks. It hides
+while overlay mode owns the screen, and it comes back on
+every dismiss path. `lay.pin-toggle` and `lay.unpin-all` are
+palette commands (the palette is the deck's searchable
+command list), and pin state survives a restart.
+
+Summoning the pane darkens the pane's monitor under the
+overlay. The darkness is `[lay] dim_opacity` in the ini, and
+0 disables it. Clicks pass through the dim layer. Clicking
+outside the pane dismisses it, and that click still reaches
+the game.
+
+If a true exclusive-fullscreen app owns the screen, the pane
+and any pinned elements hide. They restore afterwards
+without stealing focus.
 
 ## structure
 
@@ -37,22 +50,28 @@ LayLayers.cs    layer geometry/opacity handling
 LayState.cs     last tenant + pin persistence shape
 ```
 
-tenant registration, aggregation, and command generation are
-host/core concerns (`LayCommands`, the overlay element
-registry in the shell); this module consumes the snapshot of
-who is registered.
+Tenant registration, aggregation, and command generation are
+host and core concerns: `LayCommands` and the overlay
+element registry in the shell. This module consumes the
+snapshot of who is registered and renders it.
 
 ## config
 
-ini `[lay]`: `default_opacity`, `dim_opacity`, last tenant.
-see `laplaya-remote.ini.example` and
-[docs/la-lay.md](../../docs/la-lay.md).
+The ini `[lay]` section holds `default_opacity`,
+`dim_opacity`, and the last tenant used.
+`laplaya-remote.ini.example` documents the keys, and
+[docs/la-lay.md](../../docs/la-lay.md) covers the overlay in
+more depth.
 
 ## lifecycle
 
-hot-swappable generation: last tenant and summoned state ride
-the snapshot; draining hides the pane and drops the
-subscription only — tenants and their sessions are untouched.
-bundled artifact plus host last-good fallback; own artifact,
-version, and `module-la.lay` update channel. see
+la.lay is a hot-swappable generation, meaning the deck can
+replace the loaded build while running. The last tenant and
+the summoned state ride the snapshot across a swap. Draining
+hides the pane and drops the subscription only, so tenants
+and their sessions are untouched. If a new generation fails,
+the bundled artifact and the host's last-good copy are the
+fallback. The module has its own artifact, version, and
+`module-la.lay` update channel, so a change here ships
+without rebuilding the shell. See
 [docs/hot-swap.md](../../docs/hot-swap.md).

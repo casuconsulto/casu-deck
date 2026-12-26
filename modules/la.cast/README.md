@@ -1,33 +1,47 @@
 # la.cast
 
-send music and youtube to a roku tv from
-[casu-deck](../../README.md), and drive the tv once it's there.
+la.cast sends music and YouTube to a Roku tv from
+[casu-deck](../../README.md), and drives the tv once playback
+is there.
 
 ## what it does
 
-- association: finds the tv (ssdp discovery, then a subnet scan
-  for the roku ecp control port, then manual ip entry), tests
-  it, and remembers it. the header always says which tv, if
-  any, you're associated with.
-- youtube omnibox: type a search, a url, or a video id; browse
-  results and channels with thumbnails; click to cast.
-- send the current song, the station stream, or the whole
-  queue/playlist to the tv. in cast mode playback lives on the
-  tv and the bar transport drives it there.
-- remote: d-pad, ok/back/home, transport, volume/mute, power,
-  channel and hdmi input pickers, and a type-on-tv keyboard.
-  arrow keys and enter work while the popout is focused.
-- dlna fallback: the daemon advertises a media server
-  (`la.cast (casu-deck)`) the tv's own media player can browse,
-  for when no cast receiver channel is installed. nothing is
-  ever installed on the tv — it may be shared hardware.
+First the module associates with a tv. It looks for one with
+ssdp discovery, then scans the subnet for the Roku ecp
+control port, and finally accepts a manually entered ip
+address. It tests the tv it finds and remembers it. The
+window header always says which tv, if any, you are
+associated with.
 
-discovery, the dlna server, playlist chaining, and cast-mode
-transport live daemon-side; this module is the window and
-client surface. agent-initiated casts go through the approval
-gate (`policy.cast`); casts you click yourself are direct.
-restoring the window after a restart or swap never searches,
-pairs, or casts on its own.
+The YouTube omnibox takes a search, a url, or a video id.
+Results and channels come back with thumbnails to browse, and
+clicking one casts it to the tv.
+
+You can also send the current song, the station stream, or
+the whole queue or playlist. In cast mode, playback lives on
+the tv, and the transport controls on the bar drive it there
+instead of driving local playback.
+
+The remote covers the d-pad, ok, back, and home, along with
+transport, volume and mute, and power. There are pickers for
+channel and hdmi input, and a keyboard for typing on the tv.
+While the popout is focused, the arrow keys and enter work
+as the remote.
+
+If no cast receiver channel is installed on the tv, there is
+a dlna fallback. The daemon (the deck's background service)
+advertises a media server named `la.cast (casu-deck)`, and
+the tv's own media player can browse it. Nothing is ever
+installed on the tv itself, because the tv may be shared
+hardware.
+
+Discovery, the dlna server, playlist chaining, and cast-mode
+transport all live on the daemon side. This module is the
+window and the client surface. A cast started by an agent
+goes through the approval gate (`policy.cast`), while a cast
+you click yourself is direct. Restoring the window after a
+restart or a module swap never searches, pairs, or casts on
+its own.
 
 ## structure
 
@@ -37,21 +51,30 @@ CastWindow.cs          popout: omnibox, results, remote, layout
 CastWindow.State.cs    window state + restore shape
 ```
 
-commands (`cast.open`, find tv, send song/stream/playlist,
-youtube, remote, input, volume, power) are declared in core
-(`CastCommands`) and stay palette-visible when the module is
-down; dispatch fails by name.
+The commands are declared in core (`CastCommands`): `cast.open`,
+find tv, send song, stream, or playlist, YouTube, remote,
+input, volume, and power. They stay visible in the palette
+(the deck's searchable command list) when the module is down,
+and dispatching one then fails by name instead of silently
+doing nothing.
 
 ## config
 
-ini `[cast]`: layout sections, enabled/device/ip, restore.
-see `laplaya-remote.ini.example` and
-[docs/la-cast.md](../../docs/la-cast.md).
+The ini `[cast]` section holds the layout sections, whether
+casting is enabled, the device and ip, and restore behavior.
+`laplaya-remote.ini.example` documents each key, and
+[docs/la-cast.md](../../docs/la-cast.md) covers the module in
+more depth.
 
 ## lifecycle
 
-hot-swappable generation: open state, query, results, and
-geometry ride the snapshot; association and cast mode persist
-daemon-side. bundled artifact plus host last-good fallback;
-own artifact, version, and `module-la.cast` update channel.
-see [docs/hot-swap.md](../../docs/hot-swap.md).
+la.cast is a hot-swappable generation, meaning the deck can
+replace the loaded build while running. The open state, the
+current query, the results, and the window geometry ride the
+snapshot across a swap. The tv association and cast mode
+persist on the daemon side, so they survive regardless. If a
+new generation fails, the bundled artifact and the host's
+last-good copy are the fallback. The module has its own
+artifact, version, and `module-la.cast` update channel, so a
+change here ships without rebuilding the shell. See
+[docs/hot-swap.md](../../docs/hot-swap.md).

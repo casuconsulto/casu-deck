@@ -1,30 +1,189 @@
 # la.logia
 
-the log viewer for [casu-deck](../../README.md). the log sink
-and store live in the daemon; this module is the window over
-them. unloading the viewer doesn't stop logging.
+la.logia is the logging system for
+[casu-deck](../../README.md), and this module is its viewer
+window. The log sink and store live in the daemon, the
+deck's background service, so logging continues whether or
+not the viewer is loaded. Unloading the viewer does not stop
+logging. It only closes the window onto the log.
+
+Entries come from every part of the deck: the shell (the
+desktop app), the daemon, the supervisor (the process that
+starts and watches the others), and sidecars (helper
+processes a module runs alongside itself). They all land in
+one store, in one entry shape, so what you saw on screen and
+what a remote diagnostics query can pull back are the same
+set of entries. The design rulings live in the la.logia
+spec; this readme documents the current shape.
 
 ## what it does
 
-- `logia.open` in the palette, or tray `logs (la.logia)`,
-  toggles the viewer window.
-- clicking an error toast lands here on that module's pane.
-- source panes: all / shell / daemon / supervisor, plus one
-  pane per module seen in the store.
-- filter: level floor, kind, text or regex, errors-only.
-  level shows as shape + label (`■ [error]`), never color
-  alone.
-- follow-tail: new entries land live; scrolling up pauses
-  and the status line counts new errors while paused.
-- selecting an entry shows fields, objects, and exception
-  under the list. copy entry / copy filtered, export the
-  filtered set as jsonl or text.
-- crash banner across the top: native-crash, watchdog-
-  relaunch, and unclean-boot entries with dump name and
-  relaunch count. dismiss is per entry and persisted
-  (`cache/logia/banner-dismissed.json`).
-- remote queries don't go through this window: diagnostics
-  serves the same store by cursor (`log_since`).
+The `logia.open` command in the palette (the deck's
+searchable command list) toggles the viewer window, and so
+does the `logs (la.logia)` tray entry. Clicking an error
+toast lands here, on the pane for the module that raised it.
+
+Sources are panes. There is a pane for everything, one each
+for shell, daemon, and supervisor, and one per module seen
+in the store. Within a pane you can filter by level floor,
+by kind, by text or regex, or to errors only. Level always
+shows as a shape plus a label, such as `■ [error]`, never as
+color alone.
+
+Follow-tail keeps new entries landing live at the bottom.
+Scrolling up pauses the tail, and while paused the status
+line counts the new errors that arrived. Selecting an entry
+shows its fields, objects, and exception under the list. You
+can copy one entry or the whole filtered set, and export the
+filtered set as jsonl or plain text.
+
+A crash banner runs across the top of the window. It
+surfaces native-crash, watchdog-relaunch, and unclean-boot
+entries, with the dump name and relaunch count. Dismissing
+is per entry, and dismissals persist in
+`cache/logia/banner-dismissed.json`.
+
+Remote queries do not go through this window. Diagnostics
+serves the same store by cursor, through the `log_since`
+parameter described below.
+
+## entry schema
+
+An entry is a rich object, not a text line. The message is
+the caption, and the evidence rides along with it. A plain
+text line is always a valid entry, though: the message is
+the only required payload, and fields and objects attach
+when a producer has them.
+
+Every entry has three zones. The envelope is the reserved,
+versioned outer shape in the table below. The `fields` zone
+is freeform typed json that any producer can fill without
+registering anything first, within size and depth caps. The
+`objects` zone holds larger evidence, described after the
+table. Unknown top-level keys survive round-trip in the raw
+json, so an extension one producer adds is still there when
+another consumer reads the entry.
+
+| field | meaning |
+|---|---|
+| `v` | envelope schema version |
+| `seq` | sequence number, assigned by the sink |
+| `ts` | when the event happened, per the producer |
+| `ts_ingest` | when the sink took the entry in |
+| `source` | who emitted it: `component` (shell, daemon, supervisor, or sidecar), `module`, `generation`, `boot_id`, `pid`, `version` |
+| `level` | how bad it is: `debug`, `info`, `warn`, `error`, or `fatal` |
+| `kind` | what sort of thing it is, such as `toast` or `dispatch` |
+| `message` | the human-readable caption |
+| `fields` | freeform typed json evidence |
+| `objects` | attached evidence objects, inline or by blob reference |
+| `exception` | type, message, stack, and inner exception, when there is one |
+| `correlation_id` | ties entries from one user action together, across shell, daemon, and sidecar; `span_id` and `parent_span_id` nest work inside it |
+
+A generation, in the `source` zone, is one loaded build of a
+module. The deck can swap in a newer generation while
+running, and the entry records which one was speaking.
+
+Level is how bad, and kind is what sort of thing. The two
+are independent: a sanity check emits `level: info` with
+`kind: test`, and a dispatch nobody handled is an error.
+Kinds are open-ended, so a module can name its own, such as
+`asr.take-failed`. A few kinds are shared across the deck:
+
+| kind | meaning |
+|---|---|
+| `toast` | a toast was shown, with title, body, and route in `fields` |
+| `dispatch` | a dispatch table resolved an action, with the outcome in `fields` |
+| `test` | a sanity emit, filterable and excluded from error routing |
+| `progress` | progress spam, collapsed into one updating entry per source |
+| `legacy` | an existing string log call, wrapped with metadata |
+| `stdout` / `stderr` | a plain output line from a supervised process |
+
+The sink assigns `seq` and `ts_ingest` itself, never the
+producer, so ordering in the store is the sink's own.
+Readers poll with a cursor: `log_since` takes a `boot_id`
+and a `seq`, and returns only newer entries plus a
+`next_cursor` to poll from next time. A cursor from a dead
+boot is answered with a named resync, never a silent gap.
+Results are trimmed to a size budget oldest-first, and
+trimming is named with a `truncated` flag rather than done
+quietly.
+
+Objects are evidence attached to an event. Small json rides
+inline. Large things, such as a crash dump or a kept audio
+take, are stored once in a blob store addressed by content
+hash (`cache/logia/blobs/`, sha256), and the entry carries a
+reference with the hash, size, and media type. Each object
+is typed and schema-versioned. The viewer renders types it
+knows, and shows unknown types as a json tree or a download.
+An unknown object never crashes the viewer.
+
+Redaction and caps guard the edges. Entries are capped per
+entry, per field, and per blob, and redaction runs in the
+logging library and again where diagnostics serves entries
+out, scrubbing tokens and secret-looking values from every
+string. The sink never rejects an entry for schema sins.
+Oversize content truncates and is flagged, an unknown level
+is coerced with the original preserved, and a malformed
+object is kept as a blob of its raw bytes. A log that drops
+the entry about its own failure would be worse than a messy
+one.
+
+## routing rules
+
+Routing happens in the sink, by rule, not by each producer
+remembering to ask. Everything goes to the store. Live
+entries go to subscribers. Fatal and crash entries surface
+on the next boot, in the crash banner. Error and fatal
+entries also raise a
+toast, subject to the `error_toast_floor` and
+`error_toast_suppress_modules` settings below.
+
+Error toasts dedupe. The same error from the same module
+toasts once per 60-second window, and repeats inside the
+window log without toasting again. Every toast shown is
+itself an entry, of kind `toast`, whatever its level. If you
+saw it on screen, it is in the stream and a cursor poll can
+return it. No toast path bypasses the sink, and `toast` and
+`test` entries are excluded from error routing so toasts
+cannot trigger toasts.
+
+Dispatch resolution is an entry too. Open sets in the deck
+route through dispatch tables populated by declaration, and
+each resolution logs a `dispatch` entry: the `action`, the
+`owner` that declared it, the `handler` that actually ran,
+the `outcome` (handled, unresolved, refused, or error), the
+`duration_ms`, and a correlation id tying it to whatever
+the handler emitted. A handled dispatch logs at info. A
+refused one is a warning, and an unresolved or errored one
+is an error, because a dispatch nobody handled is an error
+surface, not a no-op. "Who handled this" is a query against
+the store, not an excavation through the code.
+
+## the plan
+
+la.logia is being built in four slices.
+
+| slice | what it covers | state |
+|---|---|---|
+| 1 | the sink in the daemon: entry type, store and blob store, ingest from supervisor capture and legacy log tails with twin dedupe and progress collapse, the diagnostics cursor, and error trapping in shell, daemon, and supervisor | built and device-verified |
+| 2 | the logging library for producers, default-on routing, and the error-toast rule | built; the device cursor is live, and the click-into-filtered-viewer leg closed with slice 3 |
+| 3 | this viewer module, with the crash banner | built |
+| 4 | producers move to structured writes source by source, and legacy tailing retires per source as each one moves | planned, not built |
+
+Two gaps are named plainly. The store today is an
+append-only jsonl file under `cache/logia/`, behind the same
+entry and cursor contract the spec describes. Sqlite is the
+spec'd store, and swapping the substrate is internal to the
+sink. And the four-way kill test (kill a sidecar, throw in a
+module command, panic a daemon module, native-crash the
+shell, and get four correctly tagged entries with no silent
+death) still has device legs to run on hardware.
+
+One piece is deferred by design: serialized structure
+snapshots that the viewer reconstructs and lets you probe,
+inspecting fields and diffing snapshots. That comes after
+the base is built. The entry schema already carries the
+type and schema version it needs.
 
 ## structure
 
@@ -33,30 +192,36 @@ LogiaModule.cs   entry: commands, settings rows, snapshot
 LogiaWindow.cs   viewer window (code-built, no xaml)
 ```
 
-filter, crash-banner, export, and follow-tail rules live in
-core (`Laplaya.Core/Hub/LogiaViewer.cs`), test-pinned; the
-window is rendering plus the store tail. the command is
-declared in core (`LogiaCommands`) so it stays bindable and
-palette-visible when this generation is down; dispatch then
-fails by name, and the tray falls back to the old logs
-window.
+The filter, crash-banner, export, and follow-tail rules live
+in core, in `Laplaya.Core/Hub/LogiaViewer.cs`, pinned by
+tests. The window is rendering plus the store tail. The
+command is declared in core (`LogiaCommands`), so it stays
+bindable and palette-visible when this generation is down.
+Dispatching it then fails by name, and the tray falls back
+to the old logs window.
 
 ## config
 
-`[logia]` in the ini, also in options under la.logia:
+The ini `[logia]` section holds these settings, and they
+also appear in options under la.logia.
 
-- `retention_days` — viewer hides older entries; 0 = all.
-- `progress_collapse` — hide `kind=progress` rows.
-- `error_toast_floor` — `error` | `fatal` | `off`: lowest
-  level that raises a toast. entries always land in the log.
-- `error_toast_suppress_modules` — comma-separated module
-  ids whose errors log without a toast.
+| key | meaning |
+|---|---|
+| `retention_days` | the viewer hides entries older than this; 0 shows all |
+| `progress_collapse` | hide `kind=progress` rows in the viewer |
+| `error_toast_floor` | `error`, `fatal`, or `off`: the lowest level that raises a toast |
+| `error_toast_suppress_modules` | comma-separated module ids whose errors log without a toast |
 
-the store is the daemon's (`cache/logia/` beside the daemon).
+Entries always land in the log, whatever the toast settings
+say. The store itself is the daemon's, at `cache/logia/`
+beside the daemon.
 
 ## lifecycle
 
-hot-swappable generation: open state and filter ride the
-snapshot. bundled artifact plus host last-good fallback; own
-artifact, version, and `module-la.logia` update channel. see
+la.logia is a hot-swappable generation. The open state and
+the filter ride the snapshot across a swap. If a new
+generation fails, the bundled artifact and the host's
+last-good copy are the fallback. The module has its own
+artifact, version, and `module-la.logia` update channel, so
+a change here ships without rebuilding the shell. See
 [docs/hot-swap.md](../../docs/hot-swap.md).

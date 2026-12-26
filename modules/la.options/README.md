@@ -1,38 +1,49 @@
 # la.options
 
-the settings window for [casu-deck](../../README.md): every
-knob the deck has, in one place, editable live.
+la.options is the settings window for [casu-deck](../../README.md).
+every knob the deck has lives here, in one place, and most of
+them can be edited live while the deck is running.
 
 ## what it does
 
-- tabbed by owner: each module describes its own settings
-  (rows, kinds, ranges, help, ui shape) and la.options
-  aggregates the declarations into a per-module/property tab.
-  external modules
-  are included — their declared rows merge into the same
-  registry the window renders and `hub_config_set` validates
-  against.
-- global search across all settings; clicking a result jumps
-  to the setting in its tab, or edits inline from the result.
-- rows render by kind — bool, int, double, enum, text, secret
-  — with sliders whose travel is constrained to a sensible
-  range, a value box that accepts the full range, spinner and
-  arrow-key stepping, reset-to-default, and a badge saying
-  where the current value came from. secrets are write-only:
-  never shown, never in snapshots or logs.
-- connection/auth presentation (api base, passcode → token,
-  passkey), bar anchor/theme/accent/appbar, bar buttons
-  enabled/disabled, fonts, audio eq/crossfade, updates,
-  keybind double-tap timing, and a modules section (loaded
-  generations, reload/rollback) behind the debug expander —
-  debug stays hidden unless requested.
-- settings areas with more than a few items are expandable
-  sections; nested scrolling scrolls the innermost surface
-  first.
+the window is tabbed by owner. each module describes its own
+settings — the rows, their kinds, their ranges, their help text,
+and the shape of their controls — and la.options gathers those
+declarations into one tab per module or property. modules that
+live outside this repo are included on the same terms. their
+declared rows merge into the same registry that the window
+renders and that the `hub_config_set` command validates against.
 
-la.options declares no settings rows of its own: it renders
-the registry, and row meanings stay owned by the module or
-shell surface that declared them.
+a global search runs across all settings at once. clicking a
+search result jumps to that setting in its own tab, and a result
+can also be edited inline, without leaving the search.
+
+each row renders according to its kind: bool, int, double, enum,
+text, or secret. numeric rows get a slider whose travel is
+constrained to a sensible range, alongside a value box that
+accepts the full range. they also support spinner and arrow-key
+stepping, a reset-to-default control, and a badge that says where
+the current value came from. secret values are write-only. they
+are never shown, and they never appear in snapshots or logs.
+
+the window also carries the deck's own surfaces. there is the
+connection and auth presentation, covering the api base, the
+passcode-to-token exchange, and passkeys. there are the bar's
+anchor, theme, accent, and appbar settings, and a picker for
+which bar buttons are enabled. fonts, audio eq and crossfade,
+updates, and keybind double-tap timing all live here too. a
+modules section lists the loaded generations — a generation is
+one loaded copy of a module's code — with reload and rollback
+controls. that section sits behind the debug expander, and debug
+stays hidden unless it is requested.
+
+settings areas with more than a few items are expandable
+sections. when surfaces nest, scrolling moves the innermost
+surface first.
+
+la.options declares no settings rows of its own. it renders the
+registry, and the meaning of each row stays with the module or
+shell surface that declared it.
 
 ## structure
 
@@ -48,16 +59,25 @@ PetActionWeightsEditor.cs     pet behavior weights editor
 
 ## config
 
-the window edits `laplaya-remote.ini` (see
-`laplaya-remote.ini.example`, the full key inventory) and
-applies live where the row says live. its own restore state
-is ini `[options] restore.json`.
+the window edits `laplaya-remote.ini`, and it applies changes
+live wherever a row says it does. `laplaya-remote.ini.example`
+is the full inventory of keys. the window's own restore state is
+stored in the ini under `[options] restore.json`.
 
 ## lifecycle
 
-hot-swappable generation: open state, tab, search, expanded
-sections, and scrolls ride the snapshot; secret fields are
-blank across a swap by construction. bundled artifact plus
-host last-good fallback; own artifact, version, and
-`module-la.options` update channel. see
-[docs/hot-swap.md](../../docs/hot-swap.md).
+the module is hot-swappable, which means the host can replace
+its loaded generation with a newer one while the deck keeps
+running. the outgoing generation hands its state over as a
+snapshot, a serialized bundle that the incoming generation
+restores from. for la.options that snapshot carries the open
+state, the current tab, the search, the expanded sections, and
+the scroll positions. secret fields are blank across a swap by
+construction.
+
+a bundled copy of the module ships with the deck, and the host
+falls back to the last generation that worked if a new one
+fails. the module has its own artifact, its own version, and
+its own update channel, `module-la.options`, which is the
+per-module stream its releases publish on. see
+[docs/hot-swap.md](../../docs/hot-swap.md) for the swap contract.

@@ -1,39 +1,54 @@
 # la.pet
 
-the desktop pet for [casu-deck](../../README.md): a glitchy
-glyph-cloud cat that lives on the desktop, mostly a cat, with
-a dog's enthusiasm for a thrown toy.
+la.pet is the desktop pet for [casu-deck](../../README.md). it is
+a glitchy glyph-cloud cat that lives on the desktop. it is
+mostly a cat, with a dog's enthusiasm for a thrown toy.
 
 ## what it does
 
-- forms and acts from a shared behavior registry (60 acts,
-  vendored byte-identical with the web pet so desktop and web
-  stay in parity): sitting cat by default, quadruped
-  locomotion with directional gaits, zoomies with wall flips,
-  loafing, kneading, tail flicks, batting at the cursor,
-  perching on window edges, examining content blocks, a toy
-  it chases, catches mid-flight, carries, and drops. acts
-  stack and compose; probabilities, durations, and parameters
-  are editable per act.
-- audio-reactive: bass bob, mids churn, highs sparkle, onset
-  hop, driven by the daemon's post-eq analysis tap while
-  music plays. visualizer forms (spectrum, scope,
-  spectrogram, waveform) and a keyboard form that mirrors
-  typing as keycaps — local render only, no key identity is
-  logged, stored, or transmitted.
-- interaction: poke it, drag it home, throw the toy,
-  right-click for settings/preview/hide. optional click-
-  through mode where clicks land on the window below and the
-  pet still counts the poke. it hides for fullscreen apps and
-  passkey ceremonies, and never appears in alt-tab.
-- settings live in the theme window's pet tab: every `[pet]`
-  row searchable, plus the behavior registry editor (fuzzy
-  search over acts and their settings, enable/disable,
-  weights). `pet.preview` fuzzy-picks any act to preview.
+the pet's forms and acts come from a shared behavior registry
+of 60 acts. the registry is vendored byte-identical with the web
+pet, so the desktop and web pets stay in parity. by default the
+pet is a sitting cat.
 
-state — enabled, clicks, scars, home position — persists in
-ini `[pet]`; the snapshot carries live toy/floating/visibility
-across a generation swap.
+its movement acts include quadruped locomotion with directional
+gaits, and zoomies with wall flips. its idle acts include
+loafing, kneading, and tail flicks. it also bats at the cursor,
+perches on window edges, and examines content blocks. given a
+toy, it chases the toy, catches it mid-flight, carries it, and
+drops it. acts stack and compose rather than replacing each
+other, and the probability, duration, and parameters of each
+act are editable.
+
+the pet is audio-reactive while music plays. the bass makes it
+bob, the mids make it churn, the highs make it sparkle, and an
+onset makes it hop. all of this is driven by the daemon's
+post-eq analysis tap. it also has visualizer forms — spectrum,
+scope, spectrogram, and waveform — and a keyboard form that
+mirrors typing as keycaps. the keyboard form is a local render
+only. no key identity is logged, stored, or transmitted.
+
+you can poke the pet, drag it home, and throw the toy.
+right-clicking it offers settings, preview, and hide. an
+optional click-through mode lets clicks land on the window
+below instead, and the pet still counts the poke. the pet hides
+for fullscreen apps and for passkey ceremonies, and it never
+appears in alt-tab.
+
+the pet's settings live in the theme window's pet tab. every
+`[pet]` settings row is searchable there, next to the behavior
+registry editor. the editor fuzzy-searches over acts and their
+settings, and it can enable or disable an act and adjust its
+weight. the `pet.preview` command fuzzy-picks any act to
+preview it.
+
+the durable state — whether the pet is enabled, its click
+count, its scars, and its home position — persists in the ini
+under `[pet]`. the live state, meaning the toy, the floating
+state, and visibility, rides the snapshot across a generation
+swap. a snapshot is the serialized bundle of state that an
+outgoing generation, one loaded copy of the module's code, hands
+to its replacement.
 
 ## structure
 
@@ -55,22 +70,28 @@ PetRegistryAdapter.cs   shared pet-registry.json adapter
 pet-registry.json       vendored shared registry (hash-pinned)
 ```
 
-commands (`pet.toggle`, `pet.settings`, `pet.click-through`,
-`pet.poke`, `pet.preview`, `pet.toy`) derive from core
-registries, one source of truth with the shell.
+the commands are `pet.toggle`, `pet.settings`,
+`pet.click-through`, `pet.poke`, `pet.preview`, and `pet.toy`.
+they derive from the core registries, which keeps one source of
+truth shared with the shell.
 
 ## config
 
-ini `[pet]`: enabled, form preference, follow mode, float
-size, click-through, audio reactivity, keyboard transform,
-ambient ears, action weights, and the rest — see
-`laplaya-remote.ini.example` and
-[docs/la-pet.md](../../docs/la-pet.md).
+settings live in the ini under `[pet]`. they cover whether the
+pet is enabled, its form preference, its follow mode, its float
+size, click-through, audio reactivity, the keyboard transform,
+ambient ears, and the action weights, among others. see
+`laplaya-remote.ini.example` for the full list and
+[docs/la-pet.md](../../docs/la-pet.md) for the detail.
 
 ## lifecycle
 
-own artifact, version, and `module-la.pet` channel; a pet-only
-change ships without touching shell or daemon. bundled
-artifact plus host last-good fallback. see
-[docs/hot-swap.md](../../docs/hot-swap.md) and
-[docs/module-feed.md](../../docs/module-feed.md).
+the module has its own artifact, its own version, and its own
+update channel, `module-la.pet`, which is the per-module stream
+its releases publish on. a pet-only change therefore ships
+without touching the shell or the daemon. a bundled copy ships
+with the deck, and the host falls back to the last generation
+that worked if a new one fails. see
+[docs/hot-swap.md](../../docs/hot-swap.md) for the swap contract
+and [docs/module-feed.md](../../docs/module-feed.md) for how
+module channels publish.
