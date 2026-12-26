@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -161,12 +162,42 @@ namespace LaplayaWpf.Services
                     _backoff.RecordStable();
                     return true;
                 }
-                if (_spawned != null && !_spawned.HasExited)
+                // protocol down but daemon process(es) alive =
+                // wedged daemon or orphan holder from a previous
+                // shell (running laplaya.exe.old-<build> after an
+                // in-place update). spawning a duplicate just
+                // collides on the control port and reads as
+                // "daemon did not come up" (oz dec 26 2026).
+                // autolaunch never kills; a forced start (tray /
+                // options / restart) is oz saying start, so it
+                // kill-escalates the wedge first.
+                var wedged = FindDaemonProcesses();
+                if (wedged.Count > 0)
                 {
-                    _log.Write("daemon pid " + _spawned.Id +
-                        " alive but protocol unanswering; not spawning " +
-                        "a duplicate (wedged daemon, see logs)");
-                    return false;
+                    var pids = string.Join(",",
+                        wedged.ConvertAll(w => w.Pid.ToString()));
+                    if (!force)
+                    {
+                        WarnWedgedThrottled(pids);
+                        DisposeAll(wedged);
+                        return false;
+                    }
+                    _log.Write("forced start: protocol down but " +
+                        "daemon pid(s) " + pids + " alive (wedged); " +
+                        "killing before spawn");
+                    _expectExit = true;
+                    var wedgedPids = wedged.ConvertAll(w => w.Pid);
+                    KillProcesses(wedged);
+                    if (!await WaitPidsGoneAsync(wedgedPids, 5)
+                            .ConfigureAwait(false))
+                    {
+                        _log.Write("forced start: wedged daemon " +
+                            "pid(s) " + pids + " still alive after " +
+                            "kill; not spawning a duplicate");
+                        return false;
+                    }
+                    if (await _protocol.ProbeAsync().ConfigureAwait(false))
+                        return true;
                 }
                 var rcfg = _ini.Current;
                 _backoff.BaseDelay = TimeSpan.FromSeconds(
@@ -226,15 +257,28 @@ namespace LaplayaWpf.Services
             }
             finally { _gate.Release(); }
 
-            for (int i = 0; i < 25; i++)
+            // wall-clock budget, short probes: a daemon that
+            // accepts tcp but never replies (wedged brain
+            // behind the holder) burned the full 2s protocol
+            // timeout per probe, 25 probes = ~55s of "did not
+            // come up" before anyone could act (oz dec 26).
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            while (DateTime.UtcNow < deadline)
             {
                 await Task.Delay(200).ConfigureAwait(false);
-                if (await _protocol.ProbeAsync().ConfigureAwait(false))
+                if (await _protocol.ProbeAsync(
+                        timeoutOverride: TimeSpan.FromMilliseconds(500))
+                        .ConfigureAwait(false))
                     return true;
                 if (_spawned != null && _spawned.HasExited) break;
             }
             _log.Write("daemon spawned but protocol still unreachable on port " +
-                _ini.Current.ControlPort);
+                _ini.Current.ControlPort +
+                (_spawned != null && !_spawned.HasExited
+                    ? " (pid " + _spawned.Id +
+                      " alive but unanswering -- wedged; " +
+                      "daemon stop/restart kill-escalates)"
+                    : ""));
             return false;
         }
 
@@ -307,95 +351,84 @@ namespace LaplayaWpf.Services
             catch { return "?"; }
         }
 
+        // stop, verified (oz dec 26 2026 wedge): success means
+        // protocol down AND no daemon process alive -- never
+        // probe alone. a wedged brain probes down while the
+        // holder (laplaya.exe.old-<build> after an in-place
+        // update) still owns the control port; the old code
+        // found nothing to kill by exact path/name and
+        // returned killed||!probe = true, so manual stop and
+        // update-install both "stopped" a daemon that was
+        // still there, and the next spawn collided with it.
+        // escalation: shutdown verb (holder intercepts it
+        // even with a wedged brain) with a drain-sized grace,
+        // driver stop-daemon, then kill every matching
+        // process tree, twice, verifying pids actually exit.
         public async Task<bool> StopAsync(string reason = "wpf-stop")
         {
             _expectExit = true;
-            // preferred: protocol shutdown verb
+            var before = FindDaemonProcesses();
+            var beforePids = before.ConvertAll(w => w.Pid);
+            DisposeAll(before);
+            bool probeUp = await _protocol.ProbeAsync(
+                timeoutOverride: TimeSpan.FromMilliseconds(500))
+                .ConfigureAwait(false);
+            _log.Write("daemon stop requested reason=" + reason +
+                " probe=" + (probeUp ? "up" : "down") +
+                " daemon pid(s)=" +
+                (beforePids.Count == 0
+                    ? "none" : string.Join(",", beforePids)));
+            if (!probeUp && beforePids.Count == 0)
+            {
+                _log.Write("daemon already stopped");
+                return true;
+            }
+
+            // preferred: protocol shutdown verb. grace covers
+            // holder drain (10s default) + brain stop kill-wait.
             var resp = await _protocol.SendAsync("shutdown",
                 new System.Text.Json.Nodes.JsonObject
                     { ["reason"] = reason }).ConfigureAwait(false);
-            if (resp.Ok && await WaitDownAsync().ConfigureAwait(false))
+            if (resp.Ok)
             {
-                _log.Write("daemon stopped via shutdown verb");
-                return true;
-            }
-            // fallback: driver verb
-            var (code, _, _) = await RunVerbAsync("stop-daemon", 5).ConfigureAwait(false);
-            if (code == 0 && await WaitDownAsync().ConfigureAwait(false))
-            {
-                _log.Write("daemon stopped via stop-daemon verb");
-                return true;
-            }
-            // last resort: kill by exe name/path. never ourselves:
-            // this process is casu-deck.exe, the daemon laplaya.exe.
-            bool killed = KillDaemonProcesses();
-            if (killed) await WaitDownAsync().ConfigureAwait(false);
-            return killed || !await _protocol.ProbeAsync().ConfigureAwait(false);
-        }
-
-        private async Task<bool> WaitDownAsync()
-        {
-            for (int i = 0; i < 15; i++)
-            {
-                if (!await _protocol.ProbeAsync().ConfigureAwait(false)) return true;
-                await Task.Delay(200).ConfigureAwait(false);
-            }
-            return false;
-        }
-
-        private bool KillDaemonProcesses()
-        {
-            bool any = false;
-            try
-            {
-                if (_spawned != null && !_spawned.HasExited)
+                if (await WaitStoppedAsync(15).ConfigureAwait(false))
                 {
-                    _spawned.Kill(entireProcessTree: true);
-                    any = true;
+                    _log.Write("daemon stopped via shutdown verb");
+                    return true;
                 }
+                _log.Write("daemon shutdown verb accepted but " +
+                    "still alive after grace; escalating to kill");
             }
-            catch (Exception ex) { _log.Error("killing spawned daemon", ex); }
-
-            var exe = ResolveDaemonPath();
-            var name = Path.GetFileNameWithoutExtension(exe);
-            if (string.IsNullOrEmpty(name) ||
-                string.Equals(name, "laplaya-wpf", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(name, "casu-deck", StringComparison.OrdinalIgnoreCase))
-                return any;
-            try
+            else
             {
-                foreach (var proc in Process.GetProcessesByName(name))
+                // fallback: driver verb (same shutdown, other
+                // door -- covers a shell-side protocol config
+                // drift the driver does not share)
+                var (code, _, _) = await RunVerbAsync(
+                    "stop-daemon", 5).ConfigureAwait(false);
+                if (code == 0 &&
+                    await WaitStoppedAsync(5).ConfigureAwait(false))
                 {
-                    try
-                    {
-                        if (proc.Id == Environment.ProcessId) continue;
-                        string? path = null;
-                        try { path = proc.MainModule?.FileName; } catch { }
-                        if (path != null &&
-                            !string.Equals(path, exe, StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        proc.Kill(entireProcessTree: true);
-                        any = true;
-                        _log.Write("killed daemon pid " + proc.Id);
-                    }
-                    catch (Exception ex)
-                    {
-                        _log.Error("killing daemon process", ex);
-                    }
-                    finally { proc.Dispose(); }
+                    _log.Write("daemon stopped via stop-daemon verb");
+                    return true;
                 }
+                _log.Write("daemon shutdown verb failed (" +
+                    resp.Error + "); escalating to kill");
             }
-            catch (Exception ex)
-            {
-                _log.Error("enumerating daemon processes", ex);
-            }
-            return any;
+
+            bool stopped = await KillEscalateAsync()
+                .ConfigureAwait(false);
+            _log.Write(stopped
+                ? "daemon stopped via kill escalation"
+                : "daemon stop FAILED: process(es) still alive " +
+                  "after kill escalation");
+            return stopped;
         }
 
-        // kill means kill (ctrl+alt+win+x): ask nicely once via the
-        // shutdown verb, give it a brief moment, then kill the
-        // process. no long wait-down loops -- the caller quits the
-        // ui right after regardless of the result.
+        // kill means kill (ctrl+alt+win+x): ask nicely once via
+        // the shutdown verb, brief moment, then kill. caller
+        // quits the ui right after regardless; still verify
+        // processes, not just probe, before claiming it.
         public async Task<bool> KillAsync()
         {
             _expectExit = true;
@@ -403,32 +436,250 @@ namespace LaplayaWpf.Services
                 new System.Text.Json.Nodes.JsonObject
                     { ["reason"] = "wpf-kill" })
                 .ConfigureAwait(false);
-            if (resp.Ok)
+            if (resp.Ok &&
+                await WaitStoppedAsync(2).ConfigureAwait(false))
             {
-                for (int i = 0; i < 5; i++)
-                {
-                    if (!await _protocol.ProbeAsync().ConfigureAwait(false))
-                    {
-                        _log.Write("daemon killed via shutdown verb");
-                        return true;
-                    }
-                    await Task.Delay(200).ConfigureAwait(false);
-                }
+                _log.Write("daemon killed via shutdown verb");
+                return true;
             }
-            bool killed = KillDaemonProcesses();
-            if (killed) _log.Write("daemon killed by process kill");
-            return killed ||
-                !await _protocol.ProbeAsync().ConfigureAwait(false);
+            bool stopped = await KillEscalateAsync()
+                .ConfigureAwait(false);
+            _log.Write(stopped
+                ? "daemon killed by process kill"
+                : "daemon kill FAILED: process(es) still alive");
+            return stopped;
         }
 
         public async Task<bool> RestartAsync()
         {
             _log.Write("daemon restart requested (options)");
-            await StopAsync("wpf-restart").ConfigureAwait(false);
+            bool stopped = await StopAsync("wpf-restart")
+                .ConfigureAwait(false);
+            if (!stopped)
+                _log.Write("daemon restart: stop did not verify; " +
+                    "forced start kill-escalates any wedge");
             await Task.Delay(300).ConfigureAwait(false);
             return await EnsureRunningAsync(force: true,
                 reason: "wpf-restart").ConfigureAwait(false);
         }
+
+        // stopped = probe down and no daemon process alive.
+        // wall-clock budget with short probes; a wedged
+        // accept-but-never-reply daemon must not stretch
+        // each poll to the 2s protocol timeout.
+        private async Task<bool> WaitStoppedAsync(double budgetSecs)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(budgetSecs);
+            var lastScan = DateTime.MinValue;
+            while (true)
+            {
+                bool probeUp = await _protocol.ProbeAsync(
+                    timeoutOverride: TimeSpan.FromMilliseconds(500))
+                    .ConfigureAwait(false);
+                // process scan is a full enumeration; once a
+                // second is plenty during a drain grace.
+                if (!probeUp &&
+                    DateTime.UtcNow - lastScan >=
+                        TimeSpan.FromSeconds(1))
+                {
+                    lastScan = DateTime.UtcNow;
+                    var left = FindDaemonProcesses();
+                    int count = left.Count;
+                    DisposeAll(left);
+                    if (count == 0) return true;
+                }
+                if (DateTime.UtcNow >= deadline)
+                {
+                    // final verdict scan, throttle or not
+                    if (probeUp) return false;
+                    var left = FindDaemonProcesses();
+                    int count = left.Count;
+                    DisposeAll(left);
+                    return count == 0;
+                }
+                await Task.Delay(250).ConfigureAwait(false);
+            }
+        }
+
+        // kill every matching daemon process tree, verify
+        // exit, rescan once (a brain can outlive its holder
+        // briefly; a holder can respawn nothing, but the
+        // rescan is cheap and the claim must be earned).
+        private async Task<bool> KillEscalateAsync()
+        {
+            for (int pass = 1; pass <= 2; pass++)
+            {
+                var found = FindDaemonProcesses();
+                if (found.Count == 0)
+                    return !await _protocol.ProbeAsync(
+                        timeoutOverride:
+                            TimeSpan.FromMilliseconds(500))
+                        .ConfigureAwait(false);
+                var pids = found.ConvertAll(w => w.Pid);
+                _log.Write("kill escalation pass " + pass +
+                    ": daemon pid(s) " + string.Join(",", pids));
+                KillProcesses(found);
+                if (await WaitPidsGoneAsync(pids, 5)
+                        .ConfigureAwait(false))
+                    return await WaitStoppedAsync(3)
+                        .ConfigureAwait(false);
+            }
+            var left = FindDaemonProcesses();
+            var leftPids = left.ConvertAll(w => w.Pid);
+            DisposeAll(left);
+            if (leftPids.Count > 0)
+                _log.Write("kill escalation: pid(s) " +
+                    string.Join(",", leftPids) + " still alive");
+            return leftPids.Count == 0;
+        }
+
+        private sealed class DaemonProc
+        {
+            public int Pid;
+            public string Path = "";
+            public Process Proc = null!;
+            public bool IsSpawned;
+        }
+
+        // every process running the daemon exe, its .bak, or
+        // a rename-aside of it (holder after in-place update),
+        // plus our spawned handle even if its path is
+        // unreadable. full scan: process name alone misses
+        // laplaya.exe.old-<build>, and stop is rare enough
+        // to pay for certainty. caller disposes via
+        // DisposeAll/KillProcesses.
+        private List<DaemonProc> FindDaemonProcesses()
+        {
+            var exe = ResolveDaemonPath();
+            var found = new List<DaemonProc>();
+            var seen = new HashSet<int>();
+            try
+            {
+                if (_spawned != null && !_spawned.HasExited &&
+                    _spawned.Id != Environment.ProcessId)
+                {
+                    found.Add(new DaemonProc
+                    {
+                        Pid = _spawned.Id,
+                        Path = exe + " (spawned)",
+                        Proc = _spawned,
+                        IsSpawned = true,
+                    });
+                    seen.Add(_spawned.Id);
+                }
+            }
+            catch { /* spawned handle raced its exit */ }
+            Process[] all;
+            try { all = Process.GetProcesses(); }
+            catch (Exception ex)
+            {
+                _log.Error("enumerating processes", ex);
+                return found;
+            }
+            foreach (var proc in all)
+            {
+                try
+                {
+                    if (proc.Id == Environment.ProcessId ||
+                        seen.Contains(proc.Id))
+                    {
+                        proc.Dispose();
+                        continue;
+                    }
+                    string? path = null;
+                    try { path = proc.MainModule?.FileName; }
+                    catch { /* system/elevated: not ours */ }
+                    if (path == null ||
+                        !DaemonProcessMatch.IsDaemonExePath(path, exe))
+                    {
+                        proc.Dispose();
+                        continue;
+                    }
+                    found.Add(new DaemonProc
+                    {
+                        Pid = proc.Id, Path = path, Proc = proc,
+                    });
+                    seen.Add(proc.Id);
+                }
+                catch
+                {
+                    try { proc.Dispose(); } catch { }
+                }
+            }
+            return found;
+        }
+
+        private void KillProcesses(List<DaemonProc> procs)
+        {
+            foreach (var dp in procs)
+            {
+                try
+                {
+                    if (!dp.Proc.HasExited)
+                    {
+                        dp.Proc.Kill(entireProcessTree: true);
+                        _log.Write("killed daemon pid " + dp.Pid +
+                            " (" + dp.Path + ")");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _log.Error("killing daemon pid " + dp.Pid, ex);
+                }
+            }
+            DisposeAll(procs);
+        }
+
+        private static void DisposeAll(List<DaemonProc> procs)
+        {
+            foreach (var dp in procs)
+            {
+                // never dispose the shared spawned handle;
+                // WatchSpawned/exit logging still owns it.
+                if (dp.IsSpawned) continue;
+                try { dp.Proc.Dispose(); } catch { }
+            }
+            procs.Clear();
+        }
+
+        private async Task<bool> WaitPidsGoneAsync(
+            List<int> pids, double budgetSecs)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(budgetSecs);
+            while (true)
+            {
+                bool anyAlive = false;
+                foreach (var pid in pids)
+                {
+                    try
+                    {
+                        using var proc = Process.GetProcessById(pid);
+                        if (!proc.HasExited) anyAlive = true;
+                    }
+                    catch (ArgumentException) { /* gone */ }
+                    catch { /* raced exit counts as gone-ish;
+                               rescan decides */ }
+                }
+                if (!anyAlive) return true;
+                if (DateTime.UtcNow >= deadline) return false;
+                await Task.Delay(200).ConfigureAwait(false);
+            }
+        }
+
+        private DateTime _lastWedgedWarn = DateTime.MinValue;
+
+        private void WarnWedgedThrottled(string pids)
+        {
+            if (DateTime.Now - _lastWedgedWarn <
+                    TimeSpan.FromMinutes(1))
+                return;
+            _lastWedgedWarn = DateTime.Now;
+            _log.Write("daemon pid(s) " + pids +
+                " alive but protocol unanswering; not spawning " +
+                "a duplicate (wedged daemon -- daemon " +
+                "stop/restart kill-escalates)");
+        }
+
 
         // driver verbs: status, reset-auth, config-path,
         // auth-status, health, stop-daemon. older daemons may not

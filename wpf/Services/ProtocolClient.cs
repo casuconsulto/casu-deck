@@ -76,10 +76,12 @@ namespace LaplayaWpf.Services
         // restarts (update overlap): quiet, callers log
         // state transitions, not every timeout (oz dec 16
         // 2026 error-log triage).
-        public async Task<bool> ProbeAsync(CancellationToken ct = default)
+        public async Task<bool> ProbeAsync(CancellationToken ct = default,
+            TimeSpan? timeoutOverride = null)
         {
             var resp = await SendAsync(Protocol.ProbeVerb, null, ct,
-                quiet: true).ConfigureAwait(false);
+                quiet: true, timeoutOverride: timeoutOverride)
+                .ConfigureAwait(false);
             return resp.Ok;
         }
     }

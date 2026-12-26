@@ -642,7 +642,19 @@ namespace LaplayaWpf.Services
                 // NotEligible / FellBack: restart path.
 
                 progress("stopping daemon…");
-                await _daemon.StopAsync("wpf-update").ConfigureAwait(false);
+                // verified stop or no update: proceeding with
+                // a live daemon (orphan holder on
+                // laplaya.exe.old-<build>) is how updates
+                // "installed" into a daemon that never came
+                // up (oz dec 26 2026). nothing swapped yet on
+                // this path, so aborting keeps the old build.
+                if (!await _daemon.StopAsync("wpf-update")
+                        .ConfigureAwait(false))
+                    return UpdateApplyResult.Fail(
+                        "daemon did not stop (still running " +
+                        "after kill escalation); update not " +
+                        "applied, nothing changed -- daemon " +
+                        "stop/restart, then retry the update");
 
                 var daemonTarget = _daemon.ResolveDaemonPath();
                 var args = "--apply-update" +
@@ -1895,37 +1907,48 @@ namespace LaplayaWpf.Services
             try { return p.ExitCode.ToString(); } catch { return "?"; }
         }
 
+        // straggler kill for the staged updater: matcher
+        // scan, not name+exact-path -- the holder runs from
+        // laplaya.exe.old-<build> after an in-place swap and
+        // both name and path miss it (oz dec 26 2026 daemon
+        // stop wedge). two passes, survivors logged by pid.
         private static void KillProcessesAt(string exePath,
             Action<string> log)
         {
-            var name = Path.GetFileNameWithoutExtension(exePath);
-            if (name == "" ||
-                string.Equals(name, "laplaya-wpf",
-                    StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(name, "casu-deck",
-                    StringComparison.OrdinalIgnoreCase))
-                return; // never kill a ui (incl. ourselves)
-            try
+            for (int pass = 1; pass <= 2; pass++)
             {
-                foreach (var proc in Process.GetProcessesByName(name))
+                var survivors = new List<int>();
+                try
                 {
-                    try
+                    foreach (var proc in Process.GetProcesses())
                     {
-                        if (proc.Id == Environment.ProcessId) continue;
-                        string? path = null;
-                        try { path = proc.MainModule?.FileName; } catch { }
-                        if (path != null && !string.Equals(path, exePath,
-                                StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        log("killing straggler daemon pid " + proc.Id);
-                        proc.Kill(entireProcessTree: true);
-                        proc.WaitForExit(5000);
+                        try
+                        {
+                            if (proc.Id == Environment.ProcessId)
+                                continue;
+                            string? path = null;
+                            try { path = proc.MainModule?.FileName; }
+                            catch { /* system/elevated */ }
+                            if (path == null ||
+                                !DaemonProcessMatch.IsDaemonExePath(
+                                    path, exePath))
+                                continue;
+                            log("killing straggler daemon pid " +
+                                proc.Id + " (" + path + ")");
+                            proc.Kill(entireProcessTree: true);
+                            if (!proc.WaitForExit(5000))
+                                survivors.Add(proc.Id);
+                        }
+                        catch { }
+                        finally { proc.Dispose(); }
                     }
-                    catch { }
-                    finally { proc.Dispose(); }
                 }
+                catch { }
+                if (survivors.Count == 0) return;
+                log("straggler daemon pid(s) " +
+                    string.Join(",", survivors) +
+                    " still alive after kill pass " + pass);
             }
-            catch { }
         }
     }
 }
