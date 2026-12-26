@@ -790,6 +790,14 @@ namespace Laplaya.Core.Hub
                 "([lay.<tenant>.<element>] opacity); " +
                 "the one overlay-specific visual knob",
                 0.2, 1.0, step: 0.01),
+            F("lay", "dim_opacity",
+                "lay dim opacity", "lay", "0.45",
+                Live,
+                "how dark the screen under the " +
+                "la.lay pane gets while overlay " +
+                "mode is on (oz dec 26 2026); " +
+                "0 turns the dim layer off",
+                0, 0.9, step: 0.01),
 
             // ---- prompt ([prompt]) ----
             T("prompt", "endpoint", "prompt endpoint",

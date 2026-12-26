@@ -74,6 +74,40 @@ namespace Laplaya.Core.Hub
                     "lay overlay previous tenant " +
                     "tab switch",
             },
+            // pinning (oz dec 26 2026 device
+            // feedback: no obvious way to pin):
+            // pin toggle for the shown element,
+            // unpin-all as the escape hatch. the
+            // pane header button is the obvious
+            // surface; these make it palette +
+            // bindable too.
+            new CommandDef
+            {
+                Id = "lay.pin-toggle",
+                Module = "lay",
+                Title = "lay pin toggle",
+                Description =
+                    "pin / unpin the shown la.lay " +
+                    "element (pinned stays visible " +
+                    "click-through after dismiss)",
+                Action = "lay-pin-toggle",
+                Keywords =
+                    "lay overlay pin unpin pinned " +
+                    "element",
+            },
+            new CommandDef
+            {
+                Id = "lay.unpin-all",
+                Module = "lay",
+                Title = "lay unpin all",
+                Description =
+                    "unpin every pinned la.lay " +
+                    "element",
+                Action = "lay-unpin-all",
+                Keywords =
+                    "lay overlay unpin all pinned " +
+                    "clear",
+            },
         };
 
         // tenant short name: la.irc -> irc. element

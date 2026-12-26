@@ -514,11 +514,17 @@
 ; default_opacity=0.92    ; pane opacity when an
 ;                         ; element has no
 ;                         ; per-element opacity
+; dim_opacity=0.45        ; screen darkening under
+;                         ; the pane while overlay
+;                         ; mode is on; 0 = off
 ; last_tenant=            ; (written) tenant the
 ;                         ; summon lands on.
 ; per-element sections [lay.irc.full] etc. are
 ; written by la.lay: anchor, offset_x, offset_y,
-; width, height, optional opacity.
+; width, height, optional opacity, pinned
+; (1 = stays visible click-through after the
+; overlay closes; pin button in the pane header,
+; palette: lay unpin all).
 
 [prompt]
 ; prompt dispatch -> 343-harness (docs/prompt-harness.md):

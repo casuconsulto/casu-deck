@@ -42,7 +42,8 @@ against.
   generation. la.lay draining drops only its
   subscription; tenants are untouched.
 - commands: la.lay declares `lay.toggle`,
-  `lay.next-tenant`, `lay.prev-tenant` (declared in
+  `lay.next-tenant`, `lay.prev-tenant`,
+  `lay.pin-toggle`, `lay.unpin-all` (declared in
   core `LayCommands`, reserved + bindable while the
   module is down). one `lay.<tenant>` command per
   registered tenant is generated from the snapshot by
@@ -58,10 +59,12 @@ against.
   names each active generation's registered element
   ids.
 - settings: `[lay] default_opacity` (0.2-1.0, default
-  0.92). per-element geometry/opacity persist under
+  0.92), `[lay] dim_opacity` (0-0.9, default 0.45,
+  0 disables the dim layer). per-element
+  geometry/opacity/pinned persist under
   `[lay.<tenant>.<element>]`, written by la.lay.
 
-## overlay window (slice 1, shipped)
+## overlay window (slices 1-2, shipped)
 
 `modules/la.lay` owns the pane: `LayModule` (states,
 dispatch, persistence) + `LayWindow` (code-built, no
@@ -154,7 +157,10 @@ ordering, geometry math, ini shape).
   re-anchors to the pre-summon foreground window's
   display. drag (header) and resize (grip) while
   summoned rewrite the same keys, debounced and on
-  dismiss/switch; opacity is never written by
+  dismiss/switch -- the irc.full default (980x720
+  center-right) covers a real chunk of game until
+  dragged/resized once, then the persisted geometry
+  is the user's. opacity is never written by
   drag/resize, so `[lay] default_opacity` (live)
   still reaches elements without their own.
   mixed-dpi multi-monitor conversion is approximate
@@ -168,9 +174,60 @@ ordering, geometry math, ini shape).
   the overlay is open (toggle = dismiss); a tenant
   that wants dismiss-without-toggle semantics needs
   the callback added to the contract.
-- pinning (slice 2) and canvas (slice 3) are
-  contract-shaped, not shipped: the pinnable flag
-  and per-element geometry keys already exist.
+- pinning (slice 2, shipped; oz dec 26 2026 device
+  feedback -- no obvious way to pin, overlay mode
+  should darken the screen under it): pin toggle
+  button in the pane header (`pin: off` / `pin: on`,
+  words + weight + underline, never color alone;
+  tooltip names the on-stream consequence), tab
+  label carries `(pinned)`, palette/bindable
+  `lay.pin-toggle` + `lay.unpin-all`. pinned state
+  persists per element (`[lay.<element-id>] pinned`)
+  and restores at activate. a pinned element renders
+  in its own click-through window (transparent +
+  no-activate + toolwindow, shell-registered
+  `lay.pin.<element-id>` for topmost/ceremony drop)
+  hosting a separate surface instance over tenant
+  shared state, never reparented; full surface at
+  the element's persisted geometry (compact mode
+  decided against for slice 2: irc.full reads fine
+  full-size, a compact contract is per-tenant work
+  nobody has asked for yet). pinned windows hide
+  while overlay mode is on (pane + dim own the
+  screen, no duplicate surface) and return on every
+  dismiss path -- esc, hotkey, focus loss. tenant
+  drain removes the pinned window without invoking
+  the dead generation; the pin survives in ini and
+  the next generation's surface takes its place.
+  la.lay drain removes the pinned layer and fires
+  `OnUnpinned`; tenant sessions untouched.
+  exclusive-fullscreen probe hides pins too and
+  restores them after.
+- dim layer (slice 2): while overlay mode is on, a
+  click-through black layer at `[lay] dim_opacity`
+  covers the pane display's monitor bounds (the
+  game area; other displays untouched), behind the
+  pane, above the game. static, shown/hidden with
+  summon/dismiss, never activates, alt-tab/taskbar
+  hidden, shell-registered (`lay.dim`) for ceremony
+  drop, exclusive probe hides it with the pane.
+  outside clicks pass through it to the game and
+  focus-loss dismiss fires unchanged. named risk:
+  a monitor-covering topmost window can trip
+  windows automatic-dnd heuristics (la.pet particle
+  lesson, dec 21); it exists only while overlay
+  mode is on, device check owed.
+- pet/toy visibility (oz dec 26 2026: la.pet and
+  its toy are visible while overlay mode is on):
+  host policy, not la.lay reaching into la.pet.
+  the seam casu-deck lane owns: shell publishes
+  overlay-mode state (summoned/dismissed) the way
+  it publishes ceremony/fullscreen state, la.pet
+  hides pet + toy while overlay mode is on and
+  restores after. not built in this slice; la.lay
+  exposes no pet knowledge.
+- canvas (slice 3) remains contract-shaped, not
+  shipped.
 
 ## acceptance state
 
@@ -193,8 +250,19 @@ ordering, geometry math, ini shape).
   / owned dialog / ceremony / transient stay,
   outside foreground dismisses without focus
   return, esc still returns focus).
+- la.lay slice 2 tests: pin/unpin persistence,
+  dismiss + focus-loss leave pins visible
+  click-through, tenant drain removes pinned
+  surface and pin restores on return, unpin-all,
+  pin restores from ini at activate, dim show/hide
+  with summon/dismiss, dim click-through flags,
+  dim_opacity 0 disables + live change.
 - device checks owed on the lenovo, named as owed
-  until done: summon over a borderless game, focus
+  until done: pin irc in-game, dismiss, pin stays
+  click-through over the game, unpin from pane and
+  palette, dim visible under pane + click outside
+  still lands and dismisses, dim does not trip
+  automatic dnd, summon over a borderless game, focus
   lands in composer, type and send, esc dismiss
   returns focus to the game, hotkey toggle from
   in-game, click outside pane reaches the game and

@@ -232,6 +232,14 @@ namespace Laplaya.Core.Tests
             Assert.Contains(
                 CommandRegistry.DeclaredModuleCommands,
                 c => c.Id == "lay.prev-tenant");
+            Assert.Contains(
+                CommandRegistry.DeclaredModuleCommands,
+                c => c.Id == "lay.pin-toggle" &&
+                    c.Action == "lay-pin-toggle");
+            Assert.Contains(
+                CommandRegistry.DeclaredModuleCommands,
+                c => c.Id == "lay.unpin-all" &&
+                    c.Action == "lay-unpin-all");
             // ctrl+alt+win+t default, rebindable row
             var bind = Keybinds.Defaults.Single(d =>
                 d.Action == "lay-toggle");

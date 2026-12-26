@@ -46,6 +46,9 @@ namespace Laplaya.Wpf.Tests
             public bool Unsubscribed { get; private set; }
             public ModuleWindowDescriptor?
                 WindowDescriptor { get; private set; }
+            public List<ModuleWindowDescriptor>
+                WindowDescriptors { get; } =
+                new List<ModuleWindowDescriptor>();
 
             public void Log(string message) =>
                 Logs.Add(message);
@@ -85,7 +88,8 @@ namespace Laplaya.Wpf.Tests
                 Action<bool>?
                     onFullscreenChanged = null)
             {
-                WindowDescriptor = descriptor;
+                WindowDescriptor ??= descriptor;
+                WindowDescriptors.Add(descriptor);
                 return new FakeWindowHandle(
                     descriptor.Key);
             }
@@ -148,6 +152,8 @@ namespace Laplaya.Wpf.Tests
             public int Dismissed;
             public int Focused;
             public int Created;
+            public int Pinned;
+            public int Unpinned;
             public OverlayElementSnapshot Entry(
                 string tenant, string id,
                 int generation = 1) =>
@@ -181,6 +187,10 @@ namespace Laplaya.Wpf.Tests
                                 Summoned++,
                             OnDismissed = () =>
                                 Dismissed++,
+                            OnPinned = () =>
+                                Pinned++,
+                            OnUnpinned = () =>
+                                Unpinned++,
                         },
                 };
         }
@@ -217,6 +227,8 @@ namespace Laplaya.Wpf.Tests
                 {
                     "lay.toggle", "lay.next-tenant",
                     "lay.prev-tenant",
+                    "lay.pin-toggle",
+                    "lay.unpin-all",
                 },
                 module.Commands.Select(c => c.Id)
                     .ToArray());
@@ -225,6 +237,9 @@ namespace Laplaya.Wpf.Tests
             Assert.Contains(module.SettingsRows,
                 r => r.Section == "lay" &&
                     r.Key == "default_opacity");
+            Assert.Contains(module.SettingsRows,
+                r => r.Section == "lay" &&
+                    r.Key == "dim_opacity");
         }
 
         [Fact]
@@ -582,6 +597,191 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
+        // oz dec 26 2026 device feedback: pinning
+        // had no obvious surface, overlay mode
+        // should darken the screen under it.
+        // pinned elements stay click-through
+        // after every dismiss path; dim shows
+        // only while overlay mode is on.
+        [Fact]
+        public void PinningAndDim()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                var irc = new FakeTenant();
+                host.Elements.Add(irc.Entry(
+                    "la.irc", "irc.full"));
+                using var module = Start(host);
+                module.ForegroundProbe = () =>
+                    new IntPtr(7777);
+                module.OwnerProbe = _ => IntPtr.Zero;
+                module.SameProcessProbe = _ => false;
+
+                // dim registered click-through,
+                // hidden while closed
+                Assert.Contains(
+                    host.WindowDescriptors, d =>
+                        d.Key == "lay.dim" &&
+                        d.ClickThrough);
+                Assert.False(
+                    module.DimWindow!.IsVisible);
+                Assert.Null(
+                    module.PinWindowFor("irc.full"));
+
+                module.ExecuteCommand("lay-toggle");
+                Assert.True(module.Summoned);
+                // dim on while overlay mode is on,
+                // click-through style applied
+                Assert.True(
+                    module.DimWindow.IsVisible);
+                Assert.True(module.DimWindow
+                    .ClickThroughStyleApplied);
+                Assert.False(
+                    module.DimWindow.ShowInTaskbar);
+                Assert.Equal(0.45,
+                    module.DimWindow.Opacity, 3);
+                // pin button obvious in header
+                Assert.True(module.Window!
+                    .PinButtonVisible);
+                Assert.Equal("pin: off",
+                    module.Window.PinButtonText);
+
+                // pin via command: persisted,
+                // callback fired, pin window exists
+                // but hides while overlay mode owns
+                // the screen
+                module.ExecuteCommand(
+                    "lay-pin-toggle");
+                Assert.Equal(1, irc.Pinned);
+                Assert.Equal("1", host.Ini[
+                    "lay.irc.full/pinned"]);
+                Assert.Equal("pin: on",
+                    module.Window.PinButtonText);
+                var pin = module.PinWindowFor(
+                    "irc.full");
+                Assert.NotNull(pin);
+                Assert.False(pin!.IsVisible);
+                Assert.Contains(
+                    host.WindowDescriptors, d =>
+                        d.Key ==
+                            "lay.pin.irc.full" &&
+                        d.ClickThrough);
+                // separate surface instance from
+                // the pane's, never reparented
+                Assert.NotSame(
+                    module.Window.HostedSurface,
+                    pin.HostedSurface);
+                Assert.Equal(2, irc.Created);
+
+                // dismiss: dim down, pin stays
+                // visible click-through
+                module.ExecuteCommand("lay-toggle");
+                Assert.False(module.Summoned);
+                Assert.False(
+                    module.DimWindow.IsVisible);
+                Assert.True(pin.IsVisible);
+                Assert.True(
+                    pin.ClickThroughStyleApplied);
+                Assert.False(pin.ShowInTaskbar);
+                Assert.False(pin.Focusable);
+
+                // summon hides pin, focus-loss
+                // dismiss brings it back
+                module.ExecuteCommand("lay-toggle");
+                Assert.False(pin.IsVisible);
+                Assert.True(
+                    module.DimWindow.IsVisible);
+                module.CheckFocusLoss();
+                Assert.False(module.Summoned);
+                Assert.False(
+                    module.DimWindow.IsVisible);
+                Assert.True(pin.IsVisible);
+
+                // dim_opacity 0 disables the layer
+                host.Ini["lay/dim_opacity"] = "0";
+                module.ExecuteCommand("lay-toggle");
+                Assert.True(module.Summoned);
+                Assert.False(
+                    module.DimWindow.IsVisible);
+                host.Ini["lay/dim_opacity"] =
+                    "0.6";
+                module.OnConfigChanged();
+                Assert.True(
+                    module.DimWindow.IsVisible);
+                Assert.Equal(0.6,
+                    module.DimWindow.Opacity, 3);
+                module.ExecuteCommand("lay-toggle");
+                Assert.True(pin.IsVisible);
+
+                // tenant drains: pinned surface
+                // removed cleanly, pin survives in
+                // ini, no dead-generation callback
+                int unpinnedBefore = irc.Unpinned;
+                host.Subscriber!(
+                    Array.Empty<
+                        OverlayElementSnapshot>());
+                Assert.Null(
+                    module.PinWindowFor(
+                        "irc.full"));
+                Assert.Equal(unpinnedBefore,
+                    irc.Unpinned);
+                Assert.Equal("1", host.Ini[
+                    "lay.irc.full/pinned"]);
+
+                // tenant returns: pin restores
+                host.Subscriber!(new[]
+                {
+                    irc.Entry("la.irc",
+                        "irc.full"),
+                });
+                pin = module.PinWindowFor(
+                    "irc.full");
+                Assert.NotNull(pin);
+                Assert.True(pin!.IsVisible);
+
+                // unpin-all: window gone, ini
+                // cleared, callback fired
+                module.ExecuteCommand(
+                    "lay-unpin-all");
+                Assert.Null(
+                    module.PinWindowFor(
+                        "irc.full"));
+                Assert.Equal("0", host.Ini[
+                    "lay.irc.full/pinned"]);
+                Assert.True(
+                    irc.Unpinned > unpinnedBefore);
+                Assert.Empty(
+                    module.PinnedElementIds);
+                module.Drain();
+            });
+        }
+
+        // pinned state restores from ini at
+        // activate, before any summon
+        [Fact]
+        public void PinRestoresFromIni()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                host.Ini["lay.irc.full/pinned"] =
+                    "1";
+                var irc = new FakeTenant();
+                host.Elements.Add(irc.Entry(
+                    "la.irc", "irc.full"));
+                using var module = Start(host);
+                var pin = module.PinWindowFor(
+                    "irc.full");
+                Assert.NotNull(pin);
+                Assert.True(pin!.IsVisible);
+                Assert.Equal(1, irc.Pinned);
+                Assert.False(module.Summoned);
+                module.Drain();
+                Assert.Equal(1, irc.Unpinned);
+            });
+        }
+
         [Fact]
         public void GeometryMath()
         {
@@ -713,6 +913,25 @@ namespace Laplaya.Wpf.Tests
                 .FocusLossDismisses(true, false,
                     false, true, false, false,
                     true));
+
+            // pinned ini parse: explicit only
+            Assert.True(LayState.ParsePinned("1"));
+            Assert.True(
+                LayState.ParsePinned(" true "));
+            Assert.False(LayState.ParsePinned("0"));
+            Assert.False(
+                LayState.ParsePinned("junk"));
+            Assert.False(LayState.ParsePinned(null));
+
+            // dim opacity clamp: 0 disables
+            Assert.Equal(0.0,
+                LayState.ClampDimOpacity(0));
+            Assert.Equal(0.45,
+                LayState.ClampDimOpacity(0.45));
+            Assert.Equal(0.9,
+                LayState.ClampDimOpacity(5));
+            Assert.Equal(0.45, LayState
+                .ClampDimOpacity(double.NaN));
         }
     }
 }

@@ -26,20 +26,23 @@ namespace CasuDeck.LaLay
     // generation, element) and removed when the
     // snapshot drops them.
     //
-    // states: closed (window hidden, nothing
-    // takes focus or clicks), summoned (pane
-    // visible, focus in the tenant),
-    // hidden-for-exclusive (pane summoned but
-    // an exclusive-fullscreen app owns the
+    // states: closed (pane hidden; pinned
+    // elements, if any, render click-through
+    // in their own layer), summoned (dim layer
+    // darkens the pane's display, pane visible,
+    // focus in the tenant; pinned windows hide
+    // while overlay mode owns the screen),
+    // hidden-for-exclusive (summoned or pinned
+    // but an exclusive-fullscreen app owns the
     // screen; restores without stealing
     // focus). clicking outside the pane exits
     // overlay mode (oz dec 25 2026 device
     // feedback): the click reaches the game,
-    // focus loss dismisses, no mouse hook.
-    // pinning is slice 2, canvas slice 3; the
-    // element contract already carries both,
-    // and dismiss ends overlay mode only -- a
-    // pinned layer survives it.
+    // focus loss dismisses, no mouse hook, and
+    // pinned elements stay visible through it
+    // (oz dec 26 2026: pinning had no obvious
+    // surface, overlay mode should darken the
+    // screen under it). canvas is slice 3.
     //
     // swap: snapshot carries last tenant +
     // summoned state; draining hides the pane and
@@ -98,7 +101,33 @@ namespace CasuDeck.LaLay
         private IModuleHostContext? _host;
         private LayWindow? _window;
         private IModuleWindowHandle? _windowHandle;
+        private LayDimWindow? _dim;
+        private IModuleWindowHandle? _dimHandle;
         private IDisposable? _subscription;
+        // pinned layer (slice 2): element ids the
+        // user pinned (ini [lay.<element-id>]
+        // pinned), one click-through window per
+        // pinned element hosting a separate
+        // surface instance over tenant state.
+        private readonly HashSet<string> _pinned =
+            new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string>
+            _pinKnown = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string,
+            PinEntry> _pinWindows =
+            new Dictionary<string, PinEntry>(
+                StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string>
+            _pinNotified = new HashSet<string>();
+
+        private sealed class PinEntry
+        {
+            public LayPinWindow Window = null!;
+            public IModuleWindowHandle? Handle;
+            public string SurfaceKey = "";
+        }
         private bool _drained;
         private IReadOnlyList<OverlayElementSnapshot>
             _elements =
@@ -122,6 +151,8 @@ namespace CasuDeck.LaLay
         private string _geometryElementId = "";
         private (double L, double T, double W,
             double H) _workArea;
+        private (double L, double T, double W,
+            double H) _monitorArea;
         private bool _applyingGeometry;
         private DispatcherTimer? _exclusiveTimer;
         private DispatcherTimer? _persistTimer;
@@ -157,6 +188,15 @@ namespace CasuDeck.LaLay
         internal bool HiddenForExclusive =>
             _hiddenForExclusive;
         internal LayWindow? Window => _window;
+        internal LayDimWindow? DimWindow => _dim;
+        internal IReadOnlyCollection<string>
+            PinnedElementIds => _pinned;
+        internal LayPinWindow? PinWindowFor(
+            string elementId) =>
+            _pinWindows.TryGetValue(elementId,
+                out var entry)
+                ? entry.Window
+                : null;
         internal int HostedSurfaceCount =>
             _surfaces.Count;
 
@@ -172,6 +212,8 @@ namespace CasuDeck.LaLay
                     ShowTenant(tenant,
                         focus: true);
             };
+            window.PinChosen += () =>
+                TogglePinCurrent();
             window.EscapePressed += () =>
                 Dismiss(returnFocus: true);
             window.CloseChosen += () =>
@@ -219,6 +261,22 @@ namespace CasuDeck.LaLay
                     HideOnFullscreen = false,
                     ClickThrough = false,
                 });
+            // dim layer: shell registration for
+            // topmost + ceremony drop; click-
+            // through by window style, never
+            // activates. exclusive hide is the
+            // module probe, same as the pane.
+            _dim = new LayDimWindow();
+            _dimHandle = host.RegisterWindow(
+                _dim,
+                new ModuleWindowDescriptor
+                {
+                    Key = "lay.dim",
+                    Title = "casu-deck la.lay dim",
+                    DefaultPinned = pinned,
+                    HideOnFullscreen = false,
+                    ClickThrough = true,
+                });
         }
 
         public void Activate()
@@ -239,6 +297,12 @@ namespace CasuDeck.LaLay
                     e => e.Element.Id + " (" +
                         e.TenantModuleId + " gen " +
                         e.Generation + ")")) + "]");
+            // pinned elements restore from ini and
+            // show click-through right away (a
+            // generation swap must not blink them
+            // away for good); summon below hides
+            // them again if overlay mode reopens.
+            ReconcilePins();
             // generation swap while summoned: the
             // snapshot said so, reopen on the same
             // tenant with focus (the user was
@@ -266,10 +330,17 @@ namespace CasuDeck.LaLay
             var window = _window;
             if (window == null || _drained) return;
             if (window.Dispatcher.CheckAccess())
+            {
                 ReconcileSurfaces();
+                ReconcilePins();
+            }
             else
                 window.Dispatcher.BeginInvoke(
-                    new Action(ReconcileSurfaces));
+                    new Action(() =>
+                    {
+                        ReconcileSurfaces();
+                        ReconcilePins();
+                    }));
         }
 
         // drop surfaces the snapshot no longer
@@ -287,6 +358,10 @@ namespace CasuDeck.LaLay
             var live = new HashSet<string>(
                 _elements.Select(
                     LayState.SurfaceKey));
+            // pinned instances are separate cache
+            // entries over the same tenant state
+            foreach (var key in live.ToList())
+                live.Add(key + "|pin");
             foreach (var key in _surfaces.Keys
                      .Where(k => !live.Contains(k))
                      .ToList())
@@ -323,11 +398,14 @@ namespace CasuDeck.LaLay
 
         public void OnConfigChanged()
         {
-            // [lay] default_opacity is live
+            // [lay] default_opacity + dim_opacity
+            // are live
             if (_summoned && _window != null &&
                 _geometry != null)
                 _window.SetPaneOpacity(
                     ResolvedOpacity(_geometry));
+            if (_summoned && !_hiddenForExclusive)
+                ShowDim();
         }
 
         public string? ExecuteCommand(string action)
@@ -383,6 +461,10 @@ namespace CasuDeck.LaLay
                                 : -1),
                         focus: true);
                     return null;
+                case "lay-pin-toggle":
+                    return TogglePinCurrent();
+                case "lay-unpin-all":
+                    return UnpinAll();
                 default:
                     throw new
                         InvalidOperationException(
@@ -409,11 +491,18 @@ namespace CasuDeck.LaLay
                 _summoned = true;
                 _focusArmed = false;
                 _hiddenForExclusive = false;
+                // overlay mode owns the screen:
+                // pinned windows hide (the pane +
+                // dim are the surface now) and
+                // come back on dismiss
+                HidePinWindows();
             }
             string target = LayState.ResolveTenant(
                 _elements, tenant, _lastTenant);
             ShowTenant(target, focus: true,
                 forceNotify: true);
+            if (!_hiddenForExclusive)
+                ShowDim();
             StartExclusiveProbe();
         }
 
@@ -448,6 +537,7 @@ namespace CasuDeck.LaLay
                 : LayState.FirstElement(_elements,
                     tenant);
             RefreshTabs();
+            RefreshPinButton(entry);
             if (entry == null)
             {
                 _window.SetSurface(null);
@@ -503,9 +593,22 @@ namespace CasuDeck.LaLay
                     " OnDismissed");
             _summoned = false;
             _focusArmed = false;
-            _hiddenForExclusive = false;
-            StopExclusiveProbe();
+            // dismiss ends overlay mode only:
+            // dim goes down, pinned elements come
+            // back (unless an exclusive app owns
+            // the screen -- the probe restores
+            // them when it ends)
+            _hiddenForExclusive =
+                LayState.HideForExclusive(
+                    NotificationStateProbe());
+            _dim?.Hide();
             _window.Hide();
+            if (!_hiddenForExclusive)
+                ShowPinWindows();
+            if (_pinWindows.Count == 0)
+                StopExclusiveProbe();
+            else
+                StartExclusiveProbe();
             if (returnFocus &&
                 _preSummonForeground !=
                     IntPtr.Zero &&
@@ -613,18 +716,423 @@ namespace CasuDeck.LaLay
                 .Select(t => (t,
                     LayCommands.TenantShort(t)))
                 .ToList();
+            var pinnedTenants = _elements
+                .Where(e => _pinned.Contains(
+                    e.Element.Id))
+                .Select(e => e.TenantModuleId)
+                .Distinct(StringComparer
+                    .OrdinalIgnoreCase)
+                .ToList();
             _window.SetTabs(tenants,
-                _currentTenant);
+                _currentTenant, pinnedTenants);
+        }
+
+        private void RefreshPinButton(
+            OverlayElementSnapshot? entry = null)
+        {
+            if (_window == null) return;
+            entry ??= LayState.FirstElement(
+                _elements, _currentTenant);
+            _window.SetPinState(
+                entry?.Element.Pinnable ?? false,
+                entry != null && _pinned.Contains(
+                    entry.Element.Id));
+        }
+
+        // ---- pinning (slice 2) ----
+
+        // pin toggle for the shown element, from
+        // the pane header button or
+        // lay.pin-toggle. returns an info string
+        // for palette dispatch, null for the
+        // button path's silence.
+        internal string? TogglePinCurrent()
+        {
+            var entry = LayState.FirstElement(
+                _elements, _currentTenant);
+            if (!_summoned || entry == null)
+                return "la.lay: summon the " +
+                    "overlay first, then pin";
+            if (!entry.Element.Pinnable)
+                return "la.lay: " +
+                    entry.Element.Id +
+                    " is not pinnable";
+            bool pin = !_pinned.Contains(
+                entry.Element.Id);
+            SetPinned(entry, pin);
+            return pin
+                ? "la.lay: pinned " +
+                  entry.Element.Id +
+                  " (stays visible click-" +
+                  "through after dismiss)"
+                : "la.lay: unpinned " +
+                  entry.Element.Id;
+        }
+
+        internal string? UnpinAll()
+        {
+            if (_pinned.Count == 0)
+                return "la.lay: nothing pinned";
+            var writes =
+                new List<ModuleIniWrite>();
+            foreach (var elementId in
+                     _pinned.ToList())
+            {
+                writes.Add(PinIniWrite(
+                    elementId, false));
+                var entry = _elements
+                    .FirstOrDefault(e =>
+                        string.Equals(
+                            e.Element.Id,
+                            elementId,
+                            StringComparison
+                                .OrdinalIgnoreCase));
+                ClosePinWindow(elementId);
+                if (entry != null)
+                    SafeCallback(
+                        entry.Element.OnUnpinned,
+                        entry.Element.Id +
+                        " OnUnpinned");
+            }
+            _pinned.Clear();
+            if (_host != null)
+                _ = _host.SetIniValuesAsync(
+                    writes);
+            RefreshTabs();
+            RefreshPinButton();
+            if (!_summoned)
+                StopExclusiveProbe();
+            return "la.lay: unpinned all";
+        }
+
+        private static ModuleIniWrite PinIniWrite(
+            string elementId, bool pinned) =>
+            new ModuleIniWrite
+            {
+                Section = LayGeometry.SectionFor(
+                    elementId),
+                Key = "pinned",
+                Value = pinned ? "1" : "0",
+            };
+
+        private void SetPinned(
+            OverlayElementSnapshot entry,
+            bool pin)
+        {
+            string elementId = entry.Element.Id;
+            _pinKnown.Add(elementId);
+            if (pin)
+            {
+                _pinned.Add(elementId);
+                EnsurePinWindow(entry);
+                string key = LayState.SurfaceKey(
+                    entry);
+                if (_pinNotified.Add(key))
+                    SafeCallback(
+                        entry.Element.OnPinned,
+                        elementId + " OnPinned");
+                StartExclusiveProbe();
+            }
+            else
+            {
+                _pinned.Remove(elementId);
+                ClosePinWindow(elementId);
+                _pinNotified.Remove(
+                    LayState.SurfaceKey(entry));
+                SafeCallback(
+                    entry.Element.OnUnpinned,
+                    elementId + " OnUnpinned");
+                if (!_summoned &&
+                    _pinWindows.Count == 0)
+                    StopExclusiveProbe();
+            }
+            if (_host != null)
+                _ = _host.SetIniValuesAsync(
+                    new[]
+                    {
+                        PinIniWrite(elementId, pin),
+                    });
+            RefreshTabs();
+            RefreshPinButton(entry);
+        }
+
+        // reconcile pinned layer against the
+        // element snapshot + ini: restore pins
+        // for newly seen elements, drop windows
+        // whose element drained (never invoke a
+        // dead generation's callbacks; the pin
+        // itself survives in ini and the next
+        // generation's surface takes its place),
+        // create windows for pinned elements
+        // that lack one, show/hide per state.
+        private void ReconcilePins()
+        {
+            if (_host == null || _drained) return;
+            foreach (var entry in _elements)
+            {
+                string elementId =
+                    entry.Element.Id;
+                if (!_pinKnown.Contains(elementId))
+                {
+                    _pinKnown.Add(elementId);
+                    if (entry.Element.Pinnable &&
+                        LayState.ParsePinned(
+                            _host.GetIniValue(
+                                LayGeometry
+                                    .SectionFor(
+                                        elementId),
+                                "pinned")))
+                        _pinned.Add(elementId);
+                }
+            }
+            foreach (var elementId in
+                     _pinWindows.Keys.ToList())
+            {
+                var entry = _elements
+                    .FirstOrDefault(e =>
+                        string.Equals(
+                            e.Element.Id,
+                            elementId,
+                            StringComparison
+                                .OrdinalIgnoreCase));
+                if (entry == null ||
+                    !_pinned.Contains(elementId))
+                {
+                    ClosePinWindow(elementId);
+                    continue;
+                }
+                // generation swap: surface must be
+                // rebuilt from the new factory
+                string key = LayState.SurfaceKey(
+                    entry);
+                if (_pinWindows[elementId]
+                        .SurfaceKey != key)
+                {
+                    ClosePinWindow(elementId);
+                    _pinNotified.RemoveWhere(k =>
+                        k.EndsWith("|" +
+                            elementId,
+                            StringComparison
+                                .OrdinalIgnoreCase));
+                }
+            }
+            foreach (var entry in _elements)
+            {
+                if (!_pinned.Contains(
+                        entry.Element.Id) ||
+                    !entry.Element.Pinnable)
+                    continue;
+                EnsurePinWindow(entry);
+                string key = LayState.SurfaceKey(
+                    entry);
+                if (_pinNotified.Add(key))
+                    SafeCallback(
+                        entry.Element.OnPinned,
+                        entry.Element.Id +
+                        " OnPinned");
+            }
+            if (_summoned || _hiddenForExclusive)
+                HidePinWindows();
+            else
+                ShowPinWindows();
+            if (_pinWindows.Count > 0)
+                StartExclusiveProbe();
+            RefreshTabs();
+            RefreshPinButton();
+        }
+
+        private void EnsurePinWindow(
+            OverlayElementSnapshot entry)
+        {
+            if (_host == null) return;
+            string elementId = entry.Element.Id;
+            if (_pinWindows.ContainsKey(elementId))
+                return;
+            var window = new LayPinWindow(
+                elementId);
+            window.SetSurface(EnsureSurface(
+                entry, pinned: true));
+            var geometry = LayGeometry.Resolve(
+                entry.Element,
+                key => _host.GetIniValue(
+                    LayGeometry.SectionFor(
+                        elementId), key));
+            var work = _workArea.W > 0
+                ? _workArea
+                : ForegroundWorkArea();
+            var (left, top, width, height) =
+                geometry.Place(work.L, work.T,
+                    work.W, work.H);
+            window.Left = left;
+            window.Top = top;
+            window.Width = width;
+            window.Height = height;
+            window.SetPinOpacity(
+                ResolvedOpacity(geometry));
+            var handle = _host.RegisterWindow(
+                window,
+                new ModuleWindowDescriptor
+                {
+                    Key = "lay.pin." + elementId,
+                    Title = "casu-deck la.lay " +
+                        "pinned " + elementId,
+                    DefaultPinned = true,
+                    HideOnFullscreen = false,
+                    ClickThrough = true,
+                });
+            _pinWindows[elementId] = new PinEntry
+            {
+                Window = window,
+                Handle = handle,
+                SurfaceKey =
+                    LayState.SurfaceKey(entry),
+            };
+            if (!_summoned &&
+                !_hiddenForExclusive)
+                window.Show();
+        }
+
+        private void ClosePinWindow(
+            string elementId)
+        {
+            if (!_pinWindows.TryGetValue(
+                    elementId, out var pin))
+                return;
+            _pinWindows.Remove(elementId);
+            pin.Window.SetSurface(null);
+            pin.Window.Hide();
+            pin.Window.Close();
+            pin.Handle?.Dispose();
+            _surfaces.Remove(
+                pin.SurfaceKey + "|pin");
+        }
+
+        private void ShowPinWindows()
+        {
+            foreach (var (elementId, pin) in
+                     _pinWindows)
+            {
+                // re-place from persisted geometry:
+                // the pane may have been dragged
+                // while overlay mode owned the
+                // screen and pins were hidden
+                var entry = _elements
+                    .FirstOrDefault(e =>
+                        string.Equals(
+                            e.Element.Id,
+                            elementId,
+                            StringComparison
+                                .OrdinalIgnoreCase));
+                if (entry != null &&
+                    _host != null)
+                {
+                    var geometry =
+                        LayGeometry.Resolve(
+                            entry.Element,
+                            key => _host
+                                .GetIniValue(
+                                    LayGeometry
+                                        .SectionFor(
+                                            elementId),
+                                    key));
+                    var work = _workArea.W > 0
+                        ? _workArea
+                        : ForegroundWorkArea();
+                    var (left, top, width,
+                        height) = geometry.Place(
+                            work.L, work.T,
+                            work.W, work.H);
+                    pin.Window.Left = left;
+                    pin.Window.Top = top;
+                    pin.Window.Width = width;
+                    pin.Window.Height = height;
+                    pin.Window.SetPinOpacity(
+                        ResolvedOpacity(geometry));
+                }
+                pin.Window.Show();
+            }
+        }
+
+        private void HidePinWindows()
+        {
+            foreach (var pin in
+                     _pinWindows.Values)
+                pin.Window.Hide();
+        }
+
+        // ---- dim layer ----
+
+        private double DimOpacity()
+        {
+            var raw = _host?.GetIniValue("lay",
+                "dim_opacity");
+            return raw != null &&
+                double.TryParse(raw,
+                    System.Globalization
+                        .NumberStyles.Float,
+                    System.Globalization
+                        .CultureInfo
+                        .InvariantCulture,
+                    out var v)
+                ? LayState.ClampDimOpacity(v)
+                : 0.45;
+        }
+
+        // darken the pane's display while overlay
+        // mode is on (oz dec 26 2026). shown
+        // after the pane, then the pane is
+        // brought back in front: both are
+        // topmost, show order is z-order.
+        // click-through by style, so outside
+        // clicks reach the game and focus-loss
+        // dismiss fires as slice 1.
+        private void ShowDim()
+        {
+            if (_dim == null || _window == null)
+                return;
+            double opacity = DimOpacity();
+            if (opacity <= 0)
+            {
+                _dim.Hide();
+                return;
+            }
+            var area = _monitorArea.W > 0
+                ? _monitorArea
+                : _workArea;
+            if (area.W <= 0)
+            {
+                ForegroundWorkArea();
+                area = _monitorArea.W > 0
+                    ? _monitorArea
+                    : _workArea;
+            }
+            _dim.Left = area.L;
+            _dim.Top = area.T;
+            _dim.Width = area.W;
+            _dim.Height = area.H;
+            _dim.Opacity = opacity;
+            _dim.Show();
+            if (_window.IsVisible)
+            {
+                _host?.BringWindowToFront(
+                    _window, "lay");
+                _window.Activate();
+            }
         }
 
         // surface cache: one instance per
-        // (tenant, generation, element), created
-        // lazily on first show. factory failure is
-        // named in the pane, never a silent blank.
+        // (tenant, generation, element) per host
+        // -- pane and pinned layer each get their
+        // own instance over tenant shared state,
+        // never reparented. created lazily on
+        // first show. factory failure is named
+        // in the pane, never a silent blank.
         private UIElement? EnsureSurface(
-            OverlayElementSnapshot entry)
+            OverlayElementSnapshot entry,
+            bool pinned = false)
         {
-            string key = LayState.SurfaceKey(entry);
+            string key = LayState.SurfaceKey(entry)
+                + (pinned ? "|pin" : "");
             if (_surfaces.TryGetValue(key,
                     out var cached))
                 return cached;
@@ -845,6 +1353,15 @@ namespace CasuDeck.LaLay
                         GetMonitorInfo(mon, ref info))
                     {
                         double scale = DpiScale(fg);
+                        _monitorArea = (
+                            info.Monitor.Left / scale,
+                            info.Monitor.Top / scale,
+                            (info.Monitor.Right -
+                             info.Monitor.Left) /
+                                scale,
+                            (info.Monitor.Bottom -
+                             info.Monitor.Top) /
+                                scale);
                         return (
                             info.Work.Left / scale,
                             info.Work.Top / scale,
@@ -860,8 +1377,9 @@ namespace CasuDeck.LaLay
                 // probe failure: primary work area
             }
             var area = SystemParameters.WorkArea;
-            return (area.Left, area.Top,
+            _monitorArea = (area.Left, area.Top,
                 area.Width, area.Height);
+            return _monitorArea;
         }
 
         private double DpiScale(IntPtr hwnd)
@@ -916,7 +1434,9 @@ namespace CasuDeck.LaLay
         // borderless never triggers this.
         internal void TickExclusiveProbe()
         {
-            if (!_summoned || _window == null)
+            if (_window == null ||
+                (!_summoned &&
+                 _pinWindows.Count == 0))
                 return;
             bool hide = LayState.HideForExclusive(
                 NotificationStateProbe());
@@ -931,13 +1451,21 @@ namespace CasuDeck.LaLay
                 // click-outside works as usual)
                 _focusArmed = false;
                 _window.Hide();
+                _dim?.Hide();
+                HidePinWindows();
                 _host?.Log("la.lay hidden: " +
                     "exclusive fullscreen");
             }
             else if (!hide && _hiddenForExclusive)
             {
                 _hiddenForExclusive = false;
-                _window.Show();
+                if (_summoned)
+                {
+                    _window.Show();
+                    ShowDim();
+                }
+                else
+                    ShowPinWindows();
                 _host?.Log("la.lay restored " +
                     "after exclusive fullscreen");
             }
@@ -1021,11 +1549,35 @@ namespace CasuDeck.LaLay
                         " OnDismissed");
                 _summoned = false;
             }
+            // pinned layer goes with la.lay;
+            // tenant sessions untouched, pins
+            // restore from ini next generation
+            foreach (var elementId in
+                     _pinWindows.Keys.ToList())
+            {
+                var entry = _elements
+                    .FirstOrDefault(e =>
+                        string.Equals(
+                            e.Element.Id,
+                            elementId,
+                            StringComparison
+                                .OrdinalIgnoreCase));
+                ClosePinWindow(elementId);
+                if (entry != null)
+                    SafeCallback(
+                        entry.Element.OnUnpinned,
+                        elementId +
+                        " OnUnpinned");
+            }
             _drained = true;
             StopExclusiveProbe();
             _persistTimer?.Stop();
             _subscription?.Dispose();
             _subscription = null;
+            _dim?.Hide();
+            _dim?.Close();
+            _dimHandle?.Dispose();
+            _dimHandle = null;
             _window?.Hide();
             _window?.Close();
             _windowHandle?.Dispose();

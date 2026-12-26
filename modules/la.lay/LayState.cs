@@ -161,6 +161,31 @@ namespace CasuDeck.LaLay
             !foregroundIsPane &&
             !foregroundOwnedByPane &&
             !foregroundSameProcess;
+
+        // pinned state persisted per element
+        // ([lay.<element-id>] pinned): only an
+        // explicit 1/true pins; garbage or absence
+        // is unpinned, never a surprise overlay
+        // element on screen.
+        public static bool ParsePinned(
+            string? raw) =>
+            raw != null &&
+            (raw.Trim() == "1" ||
+             string.Equals(raw.Trim(), "true",
+                 StringComparison
+                     .OrdinalIgnoreCase));
+
+        // dim layer opacity ([lay] dim_opacity,
+        // oz dec 26 2026): 0 disables the layer
+        // entirely, cap below opaque so the game
+        // stays legible under the pane.
+        public static double ClampDimOpacity(
+            double value) =>
+            double.IsNaN(value) ||
+            double.IsInfinity(value)
+                ? 0.45
+                : Math.Min(0.9,
+                    Math.Max(0.0, value));
     }
 
     // per-element geometry + opacity, persisted

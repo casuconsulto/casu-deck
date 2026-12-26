@@ -33,12 +33,17 @@ namespace CasuDeck.LaLay
     internal sealed class LayWindow : Window
     {
         private readonly StackPanel _tabs;
+        private readonly Button _pin;
         private readonly ContentControl _host;
         private readonly TextBlock _empty;
         private readonly Border _root;
 
         // tenant tab chosen in the switcher
         public event Action<string>? TenantChosen;
+        // pin toggle for the shown element
+        // (oz dec 26 2026: pinning had no obvious
+        // surface; the header button is it)
+        public event Action? PinChosen;
         // unhandled esc while focused (tenant-local
         // esc layers run in the surface's tunnel
         // handlers and mark handled first)
@@ -87,6 +92,31 @@ namespace CasuDeck.LaLay
             close.Click += (_, _) =>
                 CloseChosen?.Invoke();
 
+            // pin state in words + weight +
+            // underline, never color alone
+            // (protanomaly). tooltip names the
+            // stream consequence where the choice
+            // is made (spec slice 2).
+            _pin = new Button
+            {
+                Content = "pin: off",
+                Margin = new Thickness(8, 6, 0, 0),
+                Padding = new Thickness(
+                    10, 4, 10, 4),
+                VerticalAlignment =
+                    VerticalAlignment.Center,
+                ToolTip =
+                    "pinned elements stay visible " +
+                    "click-through after the " +
+                    "overlay closes -- including " +
+                    "on stream",
+                Visibility = Visibility.Collapsed,
+            };
+            _pin.SetResourceReference(
+                StyleProperty, "ChipButton");
+            _pin.Click += (_, _) =>
+                PinChosen?.Invoke();
+
             var header = new Grid
             {
                 // transparent, not null: empty
@@ -104,9 +134,16 @@ namespace CasuDeck.LaLay
                 {
                     Width = GridLength.Auto,
                 });
+            header.ColumnDefinitions.Add(
+                new ColumnDefinition
+                {
+                    Width = GridLength.Auto,
+                });
             Grid.SetColumn(_tabs, 0);
-            Grid.SetColumn(close, 1);
+            Grid.SetColumn(_pin, 1);
+            Grid.SetColumn(close, 2);
             header.Children.Add(_tabs);
+            header.Children.Add(_pin);
             header.Children.Add(close);
             // drag by the header background; tab and
             // close buttons keep their own clicks
@@ -183,13 +220,48 @@ namespace CasuDeck.LaLay
             };
         }
 
+        // pin toggle state for the shown element:
+        // hidden when the element is not pinnable
+        // (or the empty state), words + weight +
+        // underline when pinned.
+        public void SetPinState(bool pinnable,
+            bool pinned)
+        {
+            _pin.Visibility = pinnable
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            _pin.Content = pinned
+                ? "pin: on"
+                : "pin: off";
+            _pin.FontWeight = pinned
+                ? FontWeights.Bold
+                : FontWeights.Normal;
+            _pin.BorderThickness = new Thickness(
+                0, 0, 0, pinned ? 3 : 0);
+            if (pinned)
+                _pin.SetResourceReference(
+                    BorderBrushProperty, "Accent");
+            else
+                _pin.ClearValue(
+                    BorderBrushProperty);
+        }
+
+        public bool PinButtonVisible =>
+            _pin.Visibility == Visibility.Visible;
+        public string PinButtonText =>
+            _pin.Content?.ToString() ?? "";
+
         // rebuild the tab switcher from the tenant
         // list; selected tab carries shape (bold +
         // accent underline), never color alone.
+        // a tenant whose shown element is pinned
+        // says so in the tab label.
         public void SetTabs(
             IReadOnlyList<(string Tenant,
                 string Label)> tenants,
-            string currentTenant)
+            string currentTenant,
+            IReadOnlyCollection<string>?
+                pinnedTenants = null)
         {
             _tabs.Children.Clear();
             foreach (var (tenant, label) in tenants)
@@ -198,9 +270,18 @@ namespace CasuDeck.LaLay
                     tenant, currentTenant,
                     StringComparison
                         .OrdinalIgnoreCase);
+                bool pinned = pinnedTenants !=
+                        null &&
+                    System.Linq.Enumerable.Any(
+                        pinnedTenants, t =>
+                            string.Equals(t, tenant,
+                                StringComparison
+                                    .OrdinalIgnoreCase));
                 var tab = new Button
                 {
-                    Content = label,
+                    Content = pinned
+                        ? label + " (pinned)"
+                        : label,
                     Margin = new Thickness(0, 0, 6, 0),
                     Padding = new Thickness(
                         10, 4, 10, 4),
