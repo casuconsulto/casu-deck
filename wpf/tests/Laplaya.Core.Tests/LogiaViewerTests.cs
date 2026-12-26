@@ -116,5 +116,35 @@ namespace Laplaya.Core.Tests
             Assert.Equal(0, tail.PausedNewErrors);
             Assert.True(tail.Following);
         }
+        [Fact]
+        public void ParseQueryResponseEntriesAndOldDaemon()
+        {
+            var raw = "{\"ok\":true,\"entries\":[" +
+                "{\"seq\":1,\"ts\":\"2026-12-26T07:00:00Z\"," +
+                "\"level\":\"error\",\"kind\":\"toast\"," +
+                "\"message\":\"boom\",\"source\":" +
+                "{\"component\":\"shell\"," +
+                "\"module\":\"la.logos\"}}]," +
+                "\"next_cursor\":{\"boot_id\":\"b1\"," +
+                "\"seq\":1},\"resync\":false," +
+                "\"truncated\":false}";
+            var entries =
+                LogiaViewer.ParseQueryResponse(raw);
+            Assert.NotNull(entries);
+            Assert.Single(entries!);
+            Assert.Equal("la.logos", entries![0].Module);
+            // older daemon: unknown verb, plain ok
+            Assert.Null(LogiaViewer.ParseQueryResponse(
+                "{\"ok\":true}"));
+            Assert.Null(
+                LogiaViewer.ParseQueryResponse(""));
+            Assert.Null(LogiaViewer.ParseQueryResponse(
+                "not json"));
+            var empty = LogiaViewer.ParseQueryResponse(
+                "{\"ok\":true,\"entries\":[]}");
+            Assert.NotNull(empty);
+            Assert.Empty(empty!);
+        }
+
     }
 }

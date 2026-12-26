@@ -17,9 +17,12 @@ namespace CasuDeck.LaLogia
     // follow-tail (scroll up pauses, badge counts
     // new errors), entry detail expand, copy +
     // export, crash banner with per-entry dismiss
-    // persisted beside the store. read-only over
-    // the daemon sink store; remote query stays
-    // diagnostics cursor. level = shape + label.
+    // persisted beside the store. entries come from
+    // the daemon sink through the logia-query local
+    // protocol verb (host QueryDaemonVerbAsync); the
+    // viewer never opens the store itself. remote
+    // query stays diagnostics cursor. level = shape
+    // + label.
     public sealed class LogiaWindow : Window
     {
         private readonly IModuleHostContext _host;
@@ -42,6 +45,9 @@ namespace CasuDeck.LaLogia
             new List<LogiaEntry>();
         private long _maxSeqSeen;
         private bool _rebuildingTabs;
+        private bool _reloading;
+        private bool _queryFailed;
+        private string _pendingFilter = "";
 
         public string Filter => _filterBox.Text.Trim();
 
@@ -188,9 +194,9 @@ namespace CasuDeck.LaLogia
             root.Children.Add(_list);
             Content = root;
 
-            // follow-tail poll: store is append-only
-            // jsonl; re-read tail, badge new errors
-            // while paused. closed/hidden = no poll.
+            // follow-tail poll: query the sink tail
+            // window, badge new errors while paused.
+            // closed/hidden = no poll.
             _timer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromSeconds(2),
@@ -230,54 +236,80 @@ namespace CasuDeck.LaLogia
         public void ShowFiltered(string filter)
         {
             Show();
+            // toast click lands filtered to the
+            // module; the sink query is async now, so
+            // the filter applies when the window
+            // lands (ApplyPendingFilter) as well as
+            // against whatever is already loaded.
+            _pendingFilter = filter ?? "";
             Reload(scrollToEnd: true);
-            if (!string.IsNullOrEmpty(filter))
-            {
-                // toast click lands filtered to the
-                // module: select its pane when known,
-                // else text filter
-                var pane = "module:" + filter;
-                var idx = _tabs.Items.Cast<TabItem>()
-                    .ToList().FindIndex(t =>
-                        (t.Tag as string) == pane);
-                if (idx >= 0)
-                    _tabs.SelectedIndex = idx;
-                else
-                    _filterBox.Text = filter;
-                ApplyFilter();
-            }
+            ApplyPendingFilter();
             ScrollToEnd();
         }
 
-        private string StorePath => Path.Combine(
-            _host.CacheDir, "logia", "entries.jsonl");
+        private void ApplyPendingFilter()
+        {
+            if (string.IsNullOrEmpty(_pendingFilter))
+                return;
+            var pane = "module:" + _pendingFilter;
+            var idx = _tabs.Items.Cast<TabItem>()
+                .ToList().FindIndex(t =>
+                    (t.Tag as string) == pane);
+            if (idx >= 0)
+            {
+                _tabs.SelectedIndex = idx;
+                _pendingFilter = "";
+            }
+            else if (_entries.Count > 0)
+            {
+                _filterBox.Text = _pendingFilter;
+                _pendingFilter = "";
+            }
+            ApplyFilter();
+        }
+
         private string DismissedPath => Path.Combine(
             _host.CacheDir, "logia",
             "banner-dismissed.json");
 
-        private void Reload(bool scrollToEnd)
+        // query the sink through the daemon. the
+        // daemon ingests the shell spool before
+        // answering, so a just-shown toast is in the
+        // window. failure (daemon down, older daemon
+        // without the verb) names itself in the
+        // status line and keeps the last good window;
+        // it logs once per failure stretch, not per
+        // 2s poll.
+        private async void Reload(bool scrollToEnd)
         {
+            if (_reloading) return;
+            _reloading = true;
             try
             {
-                if (!File.Exists(StorePath))
+                var resp = await _host.QueryDaemonVerbAsync(
+                    "logia-query", "{\"limit\":2000}");
+                var parsed = resp.Ok
+                    ? LogiaViewer.ParseQueryResponse(
+                        resp.RawJson)
+                    : null;
+                if (parsed == null)
                 {
+                    var why = resp.Ok
+                        ? "daemon answered without entries " +
+                            "(older daemon?)"
+                        : resp.Error;
                     _status.Text =
-                        "sink store not found: " +
-                        StorePath;
+                        "sink query failed: " + why;
+                    if (!_queryFailed)
+                    {
+                        _queryFailed = true;
+                        _host.Log(
+                            "la.logia viewer sink query " +
+                            "failed: " + why);
+                    }
                     return;
                 }
-                string[] lines;
-                using (var fs = new FileStream(StorePath,
-                    FileMode.Open, FileAccess.Read,
-                    FileShare.ReadWrite))
-                using (var sr = new StreamReader(fs))
-                    lines = sr.ReadToEnd().Split('\n');
-                var parsed = new List<LogiaEntry>();
-                foreach (var line in lines)
-                {
-                    var e = LogiaEntry.Parse(line);
-                    if (e != null) parsed.Add(e);
-                }
+                _queryFailed = false;
                 // progress collapse + retention
                 // window are viewer settings rows
                 // ([logia] in ini)
@@ -296,9 +328,6 @@ namespace CasuDeck.LaLogia
                         ts.ToUniversalTime() >= cutoff)
                         .ToList();
                 }
-                if (parsed.Count > 2000)
-                    parsed.RemoveRange(0,
-                        parsed.Count - 2000);
                 var fresh = parsed
                     .Where(e => e.Seq > _maxSeqSeen)
                     .ToList();
@@ -309,6 +338,7 @@ namespace CasuDeck.LaLogia
                         parsed.Max(e => e.Seq));
                 _entries = parsed;
                 RebuildTabs();
+                ApplyPendingFilter();
                 RebuildBanner();
                 ApplyFilter();
                 if (scrollToEnd) ScrollToEnd();
@@ -317,8 +347,14 @@ namespace CasuDeck.LaLogia
             {
                 _status.Text = "read failed: " +
                     ex.Message;
-                _host.LogError("la.logia viewer read", ex);
+                if (!_queryFailed)
+                {
+                    _queryFailed = true;
+                    _host.LogError(
+                        "la.logia viewer read", ex);
+                }
             }
+            finally { _reloading = false; }
         }
 
         private bool IniBool(string key, bool fallback)

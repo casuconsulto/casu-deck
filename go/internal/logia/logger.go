@@ -59,18 +59,21 @@ func (l *Logger) Test(m string) Entry {
 }
 
 // routing: store calls OnRoute once per dedupe window
-// for error/fatal (not toast/test kinds).
+// for error/fatal (not toast/test kinds). the wanted
+// check runs under the store lock; the call itself
+// runs after unlock in put, so a handler that logs
+// cannot deadlock and routing stays ordered.
 var RouteWindow = 60 * time.Second
 
-func (s *Store) routeLocked(e Entry) {
+func (s *Store) routeWantedLocked(e Entry) bool {
 	if s.OnRoute == nil {
-		return
+		return false
 	}
 	if e.Level != "error" && e.Level != "fatal" {
-		return
+		return false
 	}
 	if e.Kind == "toast" || e.Kind == "test" {
-		return
+		return false
 	}
 	if s.routed == nil {
 		s.routed = map[string]time.Time{}
@@ -79,10 +82,10 @@ func (s *Store) routeLocked(e Entry) {
 	now := time.Now()
 	if t, ok := s.routed[key]; ok &&
 		now.Sub(t) < RouteWindow {
-		return
+		return false
 	}
 	s.routed[key] = now
-	go s.OnRoute(e)
+	return true
 }
 
 // library-less sidecar stdout/stderr, tagged.

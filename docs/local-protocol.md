@@ -52,6 +52,7 @@ request: `{"cmd": "<verb>", "args": { ... }}`
 | dialogue-answer | `{"id": s, "decision": "yes\|no\|other", "other_kind": "yes-and\|no-instead", "text": s, "answers": {...}, "via": "wpf\|keybind"}` | resolve a pending entry: approval yes / other+yes-and executes the held mcp command, no / other+no-instead drops it; dialogue records answers, executes nothing |
 | dialogue-pause | `{"id": s, "paused": bool}` | hold/release a pending approval's ask/veto timer while you interact (other-text focus); paused entries never expire, remainder freezes; local only, mcp refused |
 | audit-list | `{"limit": n}` (default 20, max 500) | response: audit[] mcp audit entries, chronological |
+| logia-query | `{"limit": n, "errors_only": bool, "q": s, "cursor": {"boot_id": s, "seq": n}}` all optional | response: entries[] from the la.logia sink (newest limit, oldest first; cursor = delta after seq), next_cursor, resync, truncated; local only, mcp/remote refused (remote reads use diagnostics `log_since`) |
 | view-action | `{"view_id": s, "button": s, "answers": {...}, "via": s}` | report a button/field submit on an agent-presented view; posts result kind `view` to the api, view stays up |
 | diagnostics | `{"log_lines": n, "audit_limit": n, "errors_only": bool}` optional | response: `{ok, diagnostics}` casu-deck-diagnostics/v1 payload (below); local only, mcp uses `__diagnostics`, remote refused |
 | shutdown | {reason} | daemon exits cleanly, reason logged with uptime |

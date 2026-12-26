@@ -110,6 +110,7 @@ func sink(cfg *config.Config, bootID string) *logia.Store {
 	sinkMu.Lock()
 	defer sinkMu.Unlock()
 	if sinkStore != nil && sinkCacheDir == cfg.CacheDir {
+		sinkStore.SetBootID(bootID)
 		return sinkStore
 	}
 	st, err := logia.Open(cfg.CacheDir, bootID)

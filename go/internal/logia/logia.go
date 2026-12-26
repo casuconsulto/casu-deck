@@ -1,18 +1,28 @@
 // la.logia (oz dec 26 2026): daemon-side log sink.
-// append-only jsonl store under cache/logia, blob dir by
-// hash, structured producer ingest (slice 4: daemon puts
-// directly, shell spools entry json), legacy tail ingest
-// only for sources not yet structured (staged updater),
-// progress collapse, cursor query for diagnostics. sqlite
-// is the spec store; jsonl is the substrate behind the
-// same entry/cursor contract (cgo is off, no pure-go
-// sqlite dep vendored yet) -- swap is internal.
+// sqlite store under cache/logia (entries.db, WAL,
+// single writer: this process, one connection behind
+// the store mutex), typed columns + indexes on
+// time/source/module/level/kind, FTS5 on message, raw
+// entry json alongside so unknown extension keys
+// survive round-trip, blob dir by hash. structured
+// producer ingest (slice 4: daemon puts directly,
+// shell spools entry json), legacy tail ingest only
+// for sources not yet structured (staged updater),
+// progress collapse, cursor query for diagnostics,
+// tail/search query for the viewer through the daemon
+// local protocol. nobody opens the db directly: the
+// viewer and diagnostics query through this sink.
+// the pre-sqlite entries.jsonl imports once on open
+// and is renamed aside, never dropped.
 package logia
 
 import (
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,6 +31,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	_ "modernc.org/sqlite"
 )
 
 type Source struct {
@@ -43,6 +55,23 @@ type Entry struct {
 	Fields        map[string]any `json:"fields,omitempty"`
 	CorrelationID string         `json:"correlation_id,omitempty"`
 	Hash          string         `json:"hash,omitempty"`
+
+	// rawJSON is the stored raw entry: producer json
+	// with sink-assigned fields overlaid, so unknown
+	// extension keys (objects, exception, future
+	// envelope keys) survive the typed struct.
+	rawJSON string
+}
+
+// MarshalJSON returns the stored raw entry when there
+// is one, so egress (diagnostics, viewer verb) carries
+// the same bytes the store holds.
+func (e Entry) MarshalJSON() ([]byte, error) {
+	if e.rawJSON != "" {
+		return []byte(e.rawJSON), nil
+	}
+	type plain Entry
+	return json.Marshal((*plain)(&e))
 }
 
 type Cursor struct {
@@ -54,67 +83,348 @@ type Store struct {
 	mu       sync.Mutex
 	dir      string
 	bootID   string
-	entries  []Entry
-	byHash   map[string]bool
+	db       *sql.DB
 	progress map[string]int64 // collapse key -> seq
 	nextSeq  int64
+	spoolOff map[string]int64 // spool path -> bytes consumed
 	OnRoute  func(Entry)
 	routed   map[string]time.Time
 }
 
+const schema = `
+CREATE TABLE IF NOT EXISTS entries (
+	seq INTEGER PRIMARY KEY,
+	v INTEGER NOT NULL,
+	ts TEXT NOT NULL,
+	ts_ingest TEXT NOT NULL,
+	component TEXT NOT NULL,
+	module TEXT NOT NULL DEFAULT '',
+	generation INTEGER NOT NULL DEFAULT 0,
+	boot_id TEXT NOT NULL DEFAULT '',
+	pid INTEGER NOT NULL DEFAULT 0,
+	level TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	message TEXT NOT NULL,
+	correlation_id TEXT NOT NULL DEFAULT '',
+	hash TEXT NOT NULL DEFAULT '',
+	raw TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS entries_ts ON entries(ts);
+CREATE INDEX IF NOT EXISTS entries_source
+	ON entries(component, module);
+CREATE INDEX IF NOT EXISTS entries_module
+	ON entries(module);
+CREATE INDEX IF NOT EXISTS entries_level
+	ON entries(level);
+CREATE INDEX IF NOT EXISTS entries_kind
+	ON entries(kind);
+CREATE INDEX IF NOT EXISTS entries_hash
+	ON entries(hash) WHERE hash <> '';
+CREATE VIRTUAL TABLE IF NOT EXISTS entries_fts
+	USING fts5(message, content='entries',
+		content_rowid='seq');
+CREATE TRIGGER IF NOT EXISTS entries_ai
+	AFTER INSERT ON entries BEGIN
+	INSERT INTO entries_fts(rowid, message)
+		VALUES (new.seq, new.message);
+END;
+CREATE TRIGGER IF NOT EXISTS entries_ad
+	AFTER DELETE ON entries BEGIN
+	INSERT INTO entries_fts(entries_fts, rowid, message)
+		VALUES ('delete', old.seq, old.message);
+END;
+CREATE TRIGGER IF NOT EXISTS entries_au
+	AFTER UPDATE ON entries BEGIN
+	INSERT INTO entries_fts(entries_fts, rowid, message)
+		VALUES ('delete', old.seq, old.message);
+	INSERT INTO entries_fts(rowid, message)
+		VALUES (new.seq, new.message);
+END;
+CREATE TABLE IF NOT EXISTS meta (
+	key TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+);
+`
+
 func Open(cacheDir, bootID string) (*Store, error) {
 	dir := filepath.Join(cacheDir, "logia")
-	if err := os.MkdirAll(filepath.Join(dir, "blobs"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "blobs"),
+		0o755); err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, bootID: bootID,
-		byHash: map[string]bool{}, progress: map[string]int64{},
-		nextSeq: 1}
-	b, err := os.ReadFile(filepath.Join(dir, "entries.jsonl"))
+	dsn := (&url.URL{Scheme: "file",
+		Path: filepath.ToSlash(
+			filepath.Join(dir, "entries.db"))}).String() +
+		"?_pragma=journal_mode(WAL)" +
+		"&_pragma=synchronous(NORMAL)" +
+		"&_pragma=busy_timeout(5000)"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	// single writer: one connection, every access
+	// already serialized by the store mutex.
+	db.SetMaxOpenConns(1)
+	s := &Store{dir: dir, bootID: bootID, db: db,
+		progress: map[string]int64{},
+		spoolOff: map[string]int64{}, nextSeq: 1}
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		return nil, err
+	}
+	// pre-sqlite store + emergency fallback import
+	// once, then rename aside. a failed rename (an
+	// old viewer generation still holding the file)
+	// leaves it for the next open; import is
+	// idempotent, so nothing double-stores and
+	// nothing is dropped either way.
+	for _, name := range []string{
+		"entries.jsonl", "entries-emergency.jsonl"} {
+		s.importJSONLLocked(filepath.Join(dir, name))
+	}
+	var maxSeq sql.NullInt64
+	if err := db.QueryRow(
+		`SELECT max(seq) FROM entries`).Scan(&maxSeq); err == nil &&
+		maxSeq.Valid {
+		s.nextSeq = maxSeq.Int64 + 1
+	}
+	rows, err := db.Query(`SELECT component, module,
+		max(seq) FROM entries WHERE kind='progress'
+		GROUP BY component, module`)
 	if err == nil {
-		bySeq := map[int64]Entry{}
-		for _, line := range strings.Split(string(b), "\n") {
-			if strings.TrimSpace(line) == "" {
-				continue
-			}
-			var e Entry
-			if json.Unmarshal([]byte(line), &e) != nil || e.Seq == 0 {
-				continue
-			}
-			bySeq[e.Seq] = e // progress updates: last wins
-			if e.Hash != "" {
-				s.byHash[e.Hash] = true
-			}
-			if e.Seq >= s.nextSeq {
-				s.nextSeq = e.Seq + 1
+		for rows.Next() {
+			var comp, mod string
+			var seq int64
+			if rows.Scan(&comp, &mod, &seq) == nil {
+				s.progress[comp+"|"+mod] = seq
 			}
 		}
-		for _, e := range bySeq {
-			s.entries = append(s.entries, e)
-		}
-		sort.Slice(s.entries, func(i, j int) bool {
-			return s.entries[i].Seq < s.entries[j].Seq
-		})
+		rows.Close()
 	}
 	return s, nil
 }
 
-func (s *Store) appendLocked(e Entry) {
-	b, _ := json.Marshal(e)
-	f, err := os.OpenFile(filepath.Join(s.dir, "entries.jsonl"),
+func (s *Store) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil {
+		return nil
+	}
+	err := s.db.Close()
+	s.db = nil
+	return err
+}
+
+// SetBootID binds the daemon boot epoch when it is
+// known after the sink first opened (the daemon Log
+// path can open the sink before its boot id exists).
+// cursor resync compares against this, so an empty
+// boot id would resync every poll.
+func (s *Store) SetBootID(bootID string) {
+	if bootID == "" {
+		return
+	}
+	s.mu.Lock()
+	s.bootID = bootID
+	s.mu.Unlock()
+}
+
+func (s *Store) BootID() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.bootID
+}
+
+// importJSONLLocked folds a jsonl store file into
+// sqlite, preserving seq and raw bytes (progress
+// updates: last line per seq wins, as the jsonl
+// reader did). a seq already in the db with
+// identical raw is a re-import and skips; a seq
+// taken by a different entry (an old binary kept
+// appending after migration) lands under a fresh
+// seq instead of being dropped. malformed lines
+// stay in the renamed file, counted in a migration
+// entry. caller holds no lock (Open only).
+func (s *Store) importJSONLLocked(path string) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	bySeq := map[int64]Entry{}
+	order := []int64{}
+	malformed := 0
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var e Entry
+		if json.Unmarshal([]byte(line), &e) != nil ||
+			e.Seq == 0 {
+			malformed++
+			continue
+		}
+		e.rawJSON = strings.TrimSpace(line)
+		if _, seen := bySeq[e.Seq]; !seen {
+			order = append(order, e.Seq)
+		}
+		bySeq[e.Seq] = e
+	}
+	sort.Slice(order, func(i, j int) bool {
+		return order[i] < order[j]
+	})
+	imported, skipped := 0, 0
+	tx, err := s.db.Begin()
+	if err != nil {
+		return
+	}
+	for _, seq := range order {
+		e := bySeq[seq]
+		var raw string
+		err := tx.QueryRow(`SELECT raw FROM entries
+			WHERE seq=?`, seq).Scan(&raw)
+		if err == nil && raw == e.rawJSON {
+			skipped++
+			continue
+		}
+		if err == nil {
+			// seq collision with a different entry:
+			// keep both, this one under a fresh seq.
+			var maxSeq sql.NullInt64
+			_ = tx.QueryRow(
+				`SELECT max(seq) FROM entries`).
+				Scan(&maxSeq)
+			e.Seq = maxSeq.Int64 + 1
+			e.rawJSON = overlayRaw(e)
+		}
+		if err := insertTx(tx, e); err != nil {
+			skipped++
+			continue
+		}
+		imported++
+	}
+	if err := tx.Commit(); err != nil {
+		return
+	}
+	aside := path + ".migrated-" +
+		time.Now().UTC().Format("20060102-150405")
+	renamed := os.Rename(path, aside) == nil
+	if imported+malformed > 0 {
+		note := fmt.Sprintf(
+			"imported %d entries from %s into sqlite "+
+				"(%d already present, %d malformed lines "+
+				"kept in the renamed file, renamed=%v)",
+			imported, filepath.Base(path), skipped,
+			malformed, renamed)
+		s.Put(Entry{Level: "info", Kind: "migration",
+			Message: note,
+			Source: Source{Component: "daemon",
+				Module: "la.logia"}})
+	}
+}
+
+// overlayRaw renders the stored raw entry: producer
+// json (unknown keys intact) with the sink-assigned
+// and normalized envelope fields overlaid.
+func overlayRaw(e Entry) string {
+	m := map[string]any{}
+	if e.rawJSON != "" {
+		_ = json.Unmarshal([]byte(e.rawJSON), &m)
+	}
+	if m == nil {
+		m = map[string]any{}
+	}
+	m["v"] = e.V
+	m["seq"] = e.Seq
+	m["ts"] = e.TS
+	m["ts_ingest"] = e.TSIngest
+	src := map[string]any{
+		"component": e.Source.Component,
+		"boot_id":   e.Source.BootID,
+	}
+	if e.Source.Module != "" {
+		src["module"] = e.Source.Module
+	}
+	if e.Source.Generation != 0 {
+		src["generation"] = e.Source.Generation
+	}
+	if e.Source.PID != 0 {
+		src["pid"] = e.Source.PID
+	}
+	// producer source extras (version etc) survive
+	if old, ok := m["source"].(map[string]any); ok {
+		for k, v := range old {
+			if _, set := src[k]; !set {
+				src[k] = v
+			}
+		}
+	}
+	m["source"] = src
+	m["level"] = e.Level
+	m["kind"] = e.Kind
+	m["message"] = e.Message
+	if e.Fields != nil {
+		m["fields"] = e.Fields
+	}
+	if e.CorrelationID != "" {
+		m["correlation_id"] = e.CorrelationID
+	}
+	if e.Hash != "" {
+		m["hash"] = e.Hash
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		b, _ = json.Marshal(e)
+	}
+	return string(b)
+}
+
+func insertTx(tx *sql.Tx, e Entry) error {
+	_, err := tx.Exec(`INSERT INTO entries
+		(seq, v, ts, ts_ingest, component, module,
+		 generation, boot_id, pid, level, kind,
+		 message, correlation_id, hash, raw)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		e.Seq, e.V, e.TS, e.TSIngest,
+		e.Source.Component, e.Source.Module,
+		e.Source.Generation, e.Source.BootID,
+		e.Source.PID, e.Level, e.Kind, e.Message,
+		e.CorrelationID, e.Hash, e.rawJSON)
+	return err
+}
+
+func (s *Store) hasHashLocked(hash string) bool {
+	if hash == "" {
+		return false
+	}
+	var n int
+	err := s.db.QueryRow(`SELECT count(*) FROM entries
+		WHERE hash=?`, hash).Scan(&n)
+	return err == nil && n > 0
+}
+
+// emergencyLocked is the fallback when sqlite itself
+// fails: append the raw entry to the emergency file,
+// imported on next open. the trap never throws and
+// the entry is never silently dropped.
+func (s *Store) emergencyLocked(e Entry) {
+	f, err := os.OpenFile(filepath.Join(s.dir,
+		"entries-emergency.jsonl"),
 		os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err == nil {
-		f.Write(append(b, '\n'))
+		f.WriteString(e.rawJSON + "\n")
 		f.Close()
 	}
 }
 
-// Put assigns seq/ts_ingest and stores. progress-kind
+// put assigns seq/ts_ingest and stores. progress-kind
 // entries collapse onto one seq per collapse key.
-func (s *Store) Put(e Entry) Entry {
+// dedupe by hash is decided here, under the lock, so
+// concurrent identical producers store once. second
+// return: false when deduped away.
+func (s *Store) put(e Entry) (Entry, bool) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	now := time.Now().UTC().
+		Format("2006-01-02T15:04:05.000Z")
 	if e.TS == "" {
 		e.TS = now
 	}
@@ -123,32 +433,71 @@ func (s *Store) Put(e Entry) Entry {
 	if e.Source.BootID == "" {
 		e.Source.BootID = s.bootID
 	}
+	if s.hasHashLocked(e.Hash) {
+		s.mu.Unlock()
+		return e, false
+	}
+	collapsed := false
 	if e.Kind == "progress" {
 		key := e.Source.Component + "|" + e.Source.Module
 		if seq, ok := s.progress[key]; ok {
 			e.Seq = seq
-			for i := range s.entries {
-				if s.entries[i].Seq == seq {
-					s.entries[i] = e
-				}
-			}
-			s.appendLocked(e)
-			return e
+			collapsed = true
+		} else {
+			e.Seq = s.nextSeq
+			s.nextSeq++
+			s.progress[key] = e.Seq
 		}
-		e.Seq = s.nextSeq
-		s.nextSeq++
-		s.progress[key] = e.Seq
 	} else {
 		e.Seq = s.nextSeq
 		s.nextSeq++
 	}
-	s.entries = append(s.entries, e)
-	s.routeLocked(e)
-	if e.Hash != "" {
-		s.byHash[e.Hash] = true
+	e.rawJSON = overlayRaw(e)
+	var err error
+	if collapsed {
+		_, err = s.db.Exec(`UPDATE entries SET
+			v=?, ts=?, ts_ingest=?, component=?,
+			module=?, generation=?, boot_id=?, pid=?,
+			level=?, kind=?, message=?,
+			correlation_id=?, hash=?, raw=?
+			WHERE seq=?`,
+			e.V, e.TS, e.TSIngest, e.Source.Component,
+			e.Source.Module, e.Source.Generation,
+			e.Source.BootID, e.Source.PID, e.Level,
+			e.Kind, e.Message, e.CorrelationID,
+			e.Hash, e.rawJSON, e.Seq)
+	} else {
+		tx, terr := s.db.Begin()
+		if terr != nil {
+			err = terr
+		} else {
+			err = insertTx(tx, e)
+			if err == nil {
+				err = tx.Commit()
+			} else {
+				tx.Rollback()
+			}
+		}
 	}
-	s.appendLocked(e)
-	return e
+	if err != nil {
+		s.emergencyLocked(e)
+	}
+	route := !collapsed && s.routeWantedLocked(e)
+	s.mu.Unlock()
+	// route outside the lock: the handler may log,
+	// and a synchronous call keeps routing ordered
+	// with the put that caused it.
+	if route && s.OnRoute != nil {
+		s.OnRoute(e)
+	}
+	return e, true
+}
+
+// Put assigns seq/ts_ingest and stores. progress-kind
+// entries collapse onto one seq per collapse key.
+func (s *Store) Put(e Entry) Entry {
+	stored, _ := s.put(e)
+	return stored
 }
 
 // Blob stores bytes by hash, returns sha256 hex.
@@ -186,12 +535,6 @@ func (s *Store) IngestLine(component, line string) *Entry {
 	}
 	h := sha256.Sum256([]byte(twin + "|" + ts + "|" + msg))
 	hash := hex.EncodeToString(h[:16])
-	s.mu.Lock()
-	seen := s.byHash[hash]
-	s.mu.Unlock()
-	if seen {
-		return nil
-	}
 	e := Entry{TS: ts, Level: "info", Kind: "legacy",
 		Message: msg, Hash: hash,
 		Source: Source{Component: component}}
@@ -227,7 +570,10 @@ func (s *Store) IngestLine(component, line string) *Entry {
 	} else if errRe.MatchString(msg) {
 		e.Level = "error"
 	}
-	stored := s.Put(e)
+	stored, ok := s.put(e)
+	if !ok {
+		return nil
+	}
 	return &stored
 }
 
@@ -262,28 +608,18 @@ func (s *Store) IngestStructured(line string) *Entry {
 		e.Message == "" && e.Kind == "" {
 		h := sha256.Sum256([]byte("spool|" + line))
 		hash := hex.EncodeToString(h[:16])
-		s.mu.Lock()
-		seen := s.byHash[hash]
-		s.mu.Unlock()
-		if seen {
-			return nil
-		}
-		stored := s.Put(Entry{Level: "warn",
+		stored, ok := s.put(Entry{Level: "warn",
 			Kind: "spool-malformed", Message: line,
 			Hash:   hash,
 			Source: Source{Component: "shell"}})
+		if !ok {
+			return nil
+		}
 		return &stored
 	}
 	e.Seq = 0
 	e.TSIngest = ""
-	if e.Hash != "" {
-		s.mu.Lock()
-		seen := s.byHash[e.Hash]
-		s.mu.Unlock()
-		if seen {
-			return nil
-		}
-	}
+	e.rawJSON = line
 	if e.Level == "" {
 		e.Level = InferLevel(e.Message)
 	}
@@ -293,26 +629,61 @@ func (s *Store) IngestStructured(line string) *Entry {
 	if e.Source.Component == "" {
 		e.Source.Component = "shell"
 	}
-	stored := s.Put(e)
+	stored, ok := s.put(e)
+	if !ok {
+		return nil
+	}
 	return &stored
 }
 
-// IngestSpoolFile ingests every structured line in a
-// producer spool file. dedupe makes re-reads idempotent;
-// the spool is the shell's crash-safe queue while the
-// daemon is down, not a second store.
+// IngestSpoolFile ingests structured lines appended
+// to a producer spool file since the last call (the
+// viewer verb polls it; re-reading the whole spool
+// every poll would stall the daemon main loop as the
+// file grows). a partial trailing line waits for its
+// newline. dedupe by hash makes the restart re-read
+// idempotent; the spool is the shell's crash-safe
+// queue while the daemon is down, not a second store.
 func (s *Store) IngestSpoolFile(path string) int {
-	b, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return 0
 	}
-	n := 0
-	for _, line := range strings.Split(string(b), "\n") {
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return 0
+	}
+	s.mu.Lock()
+	off := s.spoolOff[path]
+	s.mu.Unlock()
+	if st.Size() < off {
+		off = 0 // rotated/truncated: start over
+	}
+	if st.Size() == off {
+		return 0
+	}
+	if _, err := f.Seek(off, 0); err != nil {
+		return 0
+	}
+	b := make([]byte, st.Size()-off)
+	n, _ := f.Read(b)
+	b = b[:n]
+	last := strings.LastIndex(string(b), "\n")
+	if last < 0 {
+		return 0
+	}
+	chunk := string(b[:last+1])
+	s.mu.Lock()
+	s.spoolOff[path] = off + int64(last+1)
+	s.mu.Unlock()
+	count := 0
+	for _, line := range strings.Split(chunk, "\n") {
 		if s.IngestStructured(line) != nil {
-			n++
+			count++
 		}
 	}
-	return n
+	return count
 }
 
 // Query returns entries after cursor. dead-boot cursor
@@ -333,21 +704,88 @@ func (s *Store) Query(cur *Cursor, errorsOnly bool,
 			after = 0
 		}
 	}
-	for _, e := range s.entries {
-		if e.Seq <= after {
-			continue
-		}
-		if errorsOnly && e.Level != "error" && e.Level != "fatal" {
-			continue
-		}
-		entries = append(entries, e)
+	where := `seq > ?`
+	args := []any{after}
+	if errorsOnly {
+		where += ` AND level IN ('error','fatal')`
 	}
-	if limit > 0 && len(entries) > limit {
-		entries = entries[len(entries)-limit:]
-		truncated = true
+	var total int
+	_ = s.db.QueryRow(`SELECT count(*) FROM entries
+		WHERE `+where, args...).Scan(&total)
+	q := `SELECT raw FROM entries WHERE ` + where +
+		` ORDER BY seq DESC`
+	if limit > 0 {
+		q += ` LIMIT ?`
+		args = append(args, limit)
+		if total > limit {
+			truncated = true
+		}
+	}
+	entries = s.scanRawLocked(q, args...)
+	// newest-first fetch, oldest-first answer
+	for i, j := 0, len(entries)-1; i < j; i, j = i+1, j-1 {
+		entries[i], entries[j] = entries[j], entries[i]
 	}
 	if entries == nil {
 		entries = []Entry{}
 	}
 	return entries, next, resync, truncated
+}
+
+// Search is the FTS5 message query through the sink:
+// match syntax is sqlite's (terms, phrases, AND/OR/
+// NOT, prefix*). newest limit entries, oldest first.
+func (s *Store) Search(match string,
+	limit int) ([]Entry, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if limit <= 0 {
+		limit = 200
+	}
+	rows, err := s.db.Query(`SELECT e.raw FROM entries e
+		JOIN entries_fts f ON f.rowid = e.seq
+		WHERE entries_fts MATCH ?
+		ORDER BY e.seq DESC LIMIT ?`, match, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	entries := []Entry{}
+	for rows.Next() {
+		var raw string
+		if rows.Scan(&raw) != nil {
+			continue
+		}
+		var e Entry
+		if json.Unmarshal([]byte(raw), &e) == nil {
+			e.rawJSON = raw
+			entries = append(entries, e)
+		}
+	}
+	for i, j := 0, len(entries)-1; i < j; i, j = i+1, j-1 {
+		entries[i], entries[j] = entries[j], entries[i]
+	}
+	return entries, rows.Err()
+}
+
+func (s *Store) scanRawLocked(q string,
+	args ...any) []Entry {
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var entries []Entry
+	for rows.Next() {
+		var raw string
+		if rows.Scan(&raw) != nil {
+			continue
+		}
+		var e Entry
+		if json.Unmarshal([]byte(raw), &e) == nil {
+			e.rawJSON = raw
+			entries = append(entries, e)
+		}
+	}
+	return entries
 }

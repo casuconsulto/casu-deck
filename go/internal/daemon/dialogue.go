@@ -190,6 +190,10 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 		default: // local / local-approved: never gates
 			return false, rt.queueHubAction(c, c.Origin, "yes", "", "", "local")
 		}
+	case "logia-query":
+		// viewer query through the sink (logia_query.go):
+		// local only, mcp/remote refused there.
+		return false, rt.applyLogiaQuery(c)
 	case "__diagnostics", "diagnostics":
 		// remote diagnostics (oz dec 16 2026): mcp read-only,
 		// no card, audited; remote refused; local verb

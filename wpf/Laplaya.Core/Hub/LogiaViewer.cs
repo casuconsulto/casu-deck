@@ -10,8 +10,8 @@ namespace Laplaya.Core.Hub
     // la.logia slice 3 viewer logic (oz dec 26 2026):
     // pure entry parse / filter / crash-banner /
     // export rules, test-pinned in core; the module
-    // window is rendering + file tail only. level is
-    // shape + label, never color alone.
+    // window is rendering + the sink query only.
+    // level is shape + label, never color alone.
     public sealed class LogiaEntry
     {
         public long Seq;
@@ -276,6 +276,37 @@ namespace Laplaya.Core.Hub
                     StringComparer.OrdinalIgnoreCase))
                 panes.Add("module:" + mod);
             return panes;
+        }
+
+        // logia-query verb response (daemon local
+        // protocol): {ok, entries[], next_cursor,
+        // resync, truncated}. the viewer queries
+        // through the sink; it never opens the store.
+        // null = no entries array (older daemon that
+        // answered the unknown verb with a plain ok,
+        // or a malformed reply) -- the window names
+        // that instead of showing an empty log.
+        public static List<LogiaEntry>?
+            ParseQueryResponse(string? rawJson)
+        {
+            if (string.IsNullOrWhiteSpace(rawJson))
+                return null;
+            try
+            {
+                var o = JsonNode.Parse(rawJson)
+                    as JsonObject;
+                if (o?["entries"] is not JsonArray arr)
+                    return null;
+                var entries = new List<LogiaEntry>();
+                foreach (var node in arr)
+                {
+                    var e = LogiaEntry.Parse(
+                        node?.ToJsonString() ?? "");
+                    if (e != null) entries.Add(e);
+                }
+                return entries;
+            }
+            catch { return null; }
         }
 
         public static string ExportJsonl(

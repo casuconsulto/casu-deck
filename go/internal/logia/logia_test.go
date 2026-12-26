@@ -3,6 +3,9 @@ package logia
 import (
 	"time"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -211,5 +214,182 @@ func TestSlice4StructuredSpool(t *testing.T) {
 		InferLevel("api timeout") != "error" ||
 		InferLevel("all quiet") != "info" {
 		t.Fatal("infer level")
+	}
+}
+
+// sqlite store: WAL on, indexes + FTS5 present, FTS
+// search finds by message term and follows progress
+// collapse updates, unknown extension keys survive
+// raw round-trip through MarshalJSON.
+func TestSqliteStoreShape(t *testing.T) {
+	s := open(t)
+	defer s.Close()
+	var mode string
+	if err := s.db.QueryRow(
+		`PRAGMA journal_mode`).Scan(&mode); err != nil ||
+		mode != "wal" {
+		t.Fatalf("journal_mode=%q err=%v", mode, err)
+	}
+	for _, idx := range []string{"entries_ts",
+		"entries_source", "entries_module",
+		"entries_level", "entries_kind"} {
+		var n int
+		_ = s.db.QueryRow(`SELECT count(*) FROM
+			sqlite_master WHERE type='index'
+			AND name=?`, idx).Scan(&n)
+		if n != 1 {
+			t.Fatalf("index %s missing", idx)
+		}
+	}
+	s.IngestStructured(`{"v":1,"source":{"component":"shell",` +
+		`"module":"la.logos","version":"0.2.0+build.15"},` +
+		`"level":"error","kind":"asr.take-failed",` +
+		`"message":"transcription failed audio kept",` +
+		`"objects":[{"type":"logos.take-record",` +
+		`"schema_version":3,"summary":"take t-881"}],` +
+		`"future_key":{"nested":true},"hash":"h-fts"}`)
+	hits, err := s.Search("transcription", 10)
+	if err != nil || len(hits) != 1 {
+		t.Fatalf("fts hits=%v err=%v", hits, err)
+	}
+	raw := string(mustJSON(t, hits[0]))
+	for _, want := range []string{`"future_key"`,
+		`"logos.take-record"`, `"0.2.0+build.15"`} {
+		if !strings.Contains(raw, want) {
+			t.Fatalf("raw lost %s: %s", want, raw)
+		}
+	}
+	// progress collapse updates the FTS row in place
+	s.Put(Entry{Level: "debug", Kind: "progress",
+		Message: "download alpha 10%",
+		Source:  Source{Component: "update"}})
+	s.Put(Entry{Level: "debug", Kind: "progress",
+		Message: "download beta 90%",
+		Source:  Source{Component: "update"}})
+	if hits, _ := s.Search("alpha", 10); len(hits) != 0 {
+		t.Fatalf("stale fts row %v", hits)
+	}
+	if hits, _ := s.Search("beta", 10); len(hits) != 1 {
+		t.Fatalf("fts update lost %v", hits)
+	}
+}
+
+func mustJSON(t *testing.T, e Entry) []byte {
+	t.Helper()
+	b, err := e.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+
+// migration: entries.jsonl imports once (progress
+// last-wins, malformed kept in the renamed file),
+// renames aside, reopen does not double-store, and a
+// seq collision with a different entry keeps both.
+func TestMigrationFromJSONL(t *testing.T) {
+	dir := t.TempDir()
+	logiaDir := filepath.Join(dir, "logia")
+	if err := os.MkdirAll(logiaDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	jsonl := strings.Join([]string{
+		`{"v":1,"seq":1,"ts":"2026-12-26T00:00:00.000Z","ts_ingest":"2026-12-26T00:00:00.000Z","source":{"component":"daemon","boot_id":"old"},"level":"info","kind":"legacy","message":"first","hash":"aaa"}`,
+		`{"v":1,"seq":2,"ts":"2026-12-26T00:01:00.000Z","ts_ingest":"2026-12-26T00:01:00.000Z","source":{"component":"update","boot_id":"old"},"level":"debug","kind":"progress","message":"download 10%"}`,
+		`{"v":1,"seq":2,"ts":"2026-12-26T00:02:00.000Z","ts_ingest":"2026-12-26T00:02:00.000Z","source":{"component":"update","boot_id":"old"},"level":"debug","kind":"progress","message":"download 90%"}`,
+		`not json at all`,
+		`{"v":1,"seq":3,"ts":"2026-12-26T00:03:00.000Z","ts_ingest":"2026-12-26T00:03:00.000Z","source":{"component":"shell","module":"la.logos","boot_id":"old"},"level":"error","kind":"toast","message":"toast shown","hash":"bbb"}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(filepath.Join(logiaDir,
+		"entries.jsonl"), []byte(jsonl), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(dir, "boot-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, next, _, _ := s.Query(nil, false, 0)
+	// 3 imported + 1 migration note
+	if len(entries) != 4 || next.Seq != 4 {
+		t.Fatalf("migrated %d next=%+v", len(entries), next)
+	}
+	if entries[1].Message != "download 90%" {
+		t.Fatalf("progress last-wins lost: %+v", entries[1])
+	}
+	if entries[3].Kind != "migration" {
+		t.Fatalf("migration note missing: %+v", entries[3])
+	}
+	// dedupe hash survived migration
+	if s.IngestStructured(
+		`{"source":{"component":"shell"},"level":"error",`+
+			`"kind":"toast","message":"toast shown",`+
+			`"hash":"bbb"}`) != nil {
+		t.Fatal("migrated hash not deduped")
+	}
+	if _, err := os.Stat(filepath.Join(logiaDir,
+		"entries.jsonl")); !os.IsNotExist(err) {
+		t.Fatal("entries.jsonl not renamed aside")
+	}
+	asides, _ := filepath.Glob(filepath.Join(logiaDir,
+		"entries.jsonl.migrated-*"))
+	if len(asides) != 1 {
+		t.Fatalf("renamed aside %v", asides)
+	}
+	kept, _ := os.ReadFile(asides[0])
+	if !strings.Contains(string(kept), "not json at all") {
+		t.Fatal("malformed line dropped")
+	}
+	s.Close()
+
+	// reopen: no re-import, no second migration note;
+	// an old binary appending a colliding seq keeps
+	// both entries.
+	if err := os.WriteFile(filepath.Join(logiaDir,
+		"entries.jsonl"), []byte(
+		`{"v":1,"seq":1,"ts":"2026-12-26T01:00:00.000Z","ts_ingest":"2026-12-26T01:00:00.000Z","source":{"component":"daemon","boot_id":"old"},"level":"warn","kind":"legacy","message":"old binary still writing"}`+"\n"),
+		0o644); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := Open(dir, "boot-3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	entries, _, _, _ = s2.Query(nil, false, 0)
+	found := 0
+	for _, e := range entries {
+		if e.Message == "old binary still writing" ||
+			e.Message == "first" {
+			found++
+		}
+	}
+	if found != 2 {
+		t.Fatalf("collision dropped an entry: %v", entries)
+	}
+}
+
+// spool ingest reads only appended bytes; a partial
+// trailing line waits for its newline.
+func TestSpoolOffsetPartialLine(t *testing.T) {
+	s := open(t)
+	defer s.Close()
+	path := filepath.Join(t.TempDir(), "spool.jsonl")
+	line := `{"source":{"component":"shell"},"level":"info","kind":"legacy","message":"one","hash":"s1"}` + "\n"
+	if err := os.WriteFile(path, []byte(line[:20]),
+		0o644); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.IngestSpoolFile(path); n != 0 {
+		t.Fatalf("partial line ingested %d", n)
+	}
+	f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	f.WriteString(line[20:])
+	f.Close()
+	if n := s.IngestSpoolFile(path); n != 1 {
+		t.Fatalf("completed line n=%d", n)
+	}
+	if n := s.IngestSpoolFile(path); n != 0 {
+		t.Fatalf("re-poll re-ingested %d", n)
 	}
 }

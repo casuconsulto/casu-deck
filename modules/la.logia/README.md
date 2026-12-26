@@ -43,9 +43,12 @@ entries, with the dump name and relaunch count. dismissing
 is per entry, and dismissals persist in
 `cache/logia/banner-dismissed.json`.
 
-remote queries do not go through this window. diagnostics
-serves the same store by cursor, through the `log_since`
-parameter described below.
+this window reads through the daemon, over the
+`logia-query` verb on the local protocol; it never opens
+the store itself. remote queries do not go through this
+window either. diagnostics serves the same store by
+cursor, through the `log_since` parameter described
+below.
 
 ## entry schema
 
@@ -170,11 +173,21 @@ la.logia was built in four slices, and all four are in.
 | 3 | this viewer module, with the crash banner | built |
 | 4 | producers move to structured writes source by source, and legacy tailing retires per source as each one moves | built: the daemon puts entries into the sink directly (its stderr echo, and the line duplication it caused, are gone), and the shell spools structured entry json that the sink ingests with dedupe; toast, dispatch, and module writes carry typed fields and module/generation. legacy tailing remains only for the staged updater log, which is written by a separate short-lived process |
 
-one gap is named plainly. the store today is an
-append-only jsonl file under `cache/logia/`, behind the same
-entry and cursor contract the spec describes. sqlite is the
-spec'd store, and swapping the substrate is internal to the
-sink.
+the store is sqlite (`cache/logia/entries.db`, write-ahead
+log, the daemon sink as its single writer): typed columns
+with indexes on time, source, module, level, and kind, a
+full-text index over the message, and the raw entry json
+stored beside the columns so unknown extension keys survive
+round-trip. the blob store stays a directory of files named
+by content hash. nobody opens the database directly. this
+viewer asks the daemon through the `logia-query` local
+protocol verb, and diagnostics serves the same sink by
+cursor, so redaction and caps live at that one egress. the
+append-only jsonl file the store used before sqlite imports
+once when the sink first opens the database and is renamed
+aside, never dropped; a malformed line in it stays in the
+renamed file, counted in a migration entry in the log
+itself.
 
 the four-way kill test (kill a sidecar, throw in a module
 command, panic a daemon module, native-crash the shell, and
@@ -211,7 +224,7 @@ LogiaWindow.cs   viewer window (code-built, no xaml)
 
 the filter, crash-banner, export, and follow-tail rules live
 in core, in `Laplaya.Core/Hub/LogiaViewer.cs`, pinned by
-tests. the window is rendering plus the store tail. the
+tests. the window is rendering plus the sink query. the
 command is declared in core (`LogiaCommands`), so it stays
 bindable and palette-visible when this generation is down.
 dispatching it then fails by name, and the tray falls back
