@@ -799,6 +799,33 @@ jobs:
           if ($moduleAssets.Count -eq 0) {
             Write-Host "components: daemon+shell only (no modules/* projects yet)"
           }
+          # module channel pointers computed before the
+          # version hash (statements cannot live inside
+          # a hash literal): in-repo modules + external
+          # first-party modules (own repo/channel,
+          # deploy/external-modules.json; la.logos).
+          $moduleChannels = @(
+            Get-ChildItem modules -Directory -ErrorAction SilentlyContinue |
+            ForEach-Object {
+              [ordered]@{
+                id = $_.Name
+                urls = @(
+                  "$mirror/module-$($_.Name).json",
+                  "https://github.com/$env:GITHUB_REPOSITORY/releases/download/module-$($_.Name)/module-$($_.Name).json"
+                )
+              }
+            }
+          )
+          if (Test-Path deploy/external-modules.json) {
+            $external = Get-Content deploy/external-modules.json -Raw | ConvertFrom-Json
+            foreach ($ext in @($external.modules)) {
+              $moduleChannels += [ordered]@{
+                id = $ext.id
+                urls = @($ext.channel_urls)
+              }
+              Write-Host "external module channel pointer: $($ext.id)"
+            }
+          }
           $version = [ordered]@{
             # build = feed snapshot id (v1 compat name);
             # snapshot says what it is. neither is any
@@ -828,33 +855,7 @@ jobs:
             # module's channel manifest over this snapshot,
             # so module-only publishes land with no snapshot
             # bump. old clients ignore the field.
-            module_channels = @(
-              Get-ChildItem modules -Directory -ErrorAction SilentlyContinue |
-              ForEach-Object {
-                [ordered]@{
-                  id = $_.Name
-                  urls = @(
-                    "$mirror/module-$($_.Name).json",
-                    "https://github.com/$env:GITHUB_REPOSITORY/releases/download/module-$($_.Name)/module-$($_.Name).json"
-                  )
-                }
-              }
-            )
-            # external first-party modules (own repo,
-            # own channel publish; docs/module-feed.md):
-            # pointer only -- artifact dll+sidecars
-            # publish from that repo's ci, client merge
-            # adds the component absent from snapshot.
-            if (Test-Path deploy/external-modules.json) {
-              $external = Get-Content deploy/external-modules.json -Raw | ConvertFrom-Json
-              foreach ($ext in @($external.modules)) {
-                $module_channels += [ordered]@{
-                  id = $ext.id
-                  urls = @($ext.channel_urls)
-                }
-                Write-Host "external module channel pointer: $($ext.id)"
-              }
-            }
+            module_channels = @($moduleChannels)
             published_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
           }
           $version | ConvertTo-Json -Depth 8 | Set-Content version.json -Encoding utf8
