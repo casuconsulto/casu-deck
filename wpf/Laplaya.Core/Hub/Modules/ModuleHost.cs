@@ -430,16 +430,21 @@ namespace Laplaya.Core.Hub.Modules
             Path.Combine(_options.ModulesDir, ".stash",
                 "quarantine", id + ".loading");
 
-        private string? QuarantinedSha(string id)
+        // marker holds every sha that died/wedged
+        // loading, one per line: candidates ping-pong
+        // modules_dir -> last-good -> modules_dir
+        // otherwise, each boot re-wedging on the
+        // other artifact (oz dec 26 2026, la.midi).
+        private string[] QuarantinedShas(string id)
         {
             try
             {
                 var path = QuarantineMarkerPath(id);
                 return File.Exists(path)
-                    ? File.ReadAllText(path).Trim()
-                    : null;
+                    ? File.ReadAllLines(path)
+                    : Array.Empty<string>();
             }
-            catch { return null; }
+            catch { return Array.Empty<string>(); }
         }
 
         private void WriteQuarantineMarker(
@@ -450,16 +455,25 @@ namespace Laplaya.Core.Hub.Modules
                 var path = QuarantineMarkerPath(id);
                 Directory.CreateDirectory(
                     Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, sha);
+                var shas = QuarantinedShas(id)
+                    .Append(sha).Distinct();
+                File.WriteAllLines(path, shas);
             }
             catch { /* quarantine is best-effort */ }
         }
 
-        private void ClearQuarantineMarker(string id)
+        private void ClearQuarantineMarker(
+            string id, string sha)
         {
             try
             {
-                File.Delete(QuarantineMarkerPath(id));
+                var path = QuarantineMarkerPath(id);
+                var shas = QuarantinedShas(id)
+                    .Where(s => s != sha).ToArray();
+                if (shas.Length == 0)
+                    File.Delete(path);
+                else
+                    File.WriteAllLines(path, shas);
             }
             catch { /* best-effort */ }
         }
@@ -720,8 +734,8 @@ namespace Laplaya.Core.Hub.Modules
                 // one wedged module takes hotkeys and
                 // every later module down on every
                 // watchdog relaunch, forever.
-                if (QuarantinedSha(id) ==
-                    candidate.Manifest.Sha256)
+                if (QuarantinedShas(id).Contains(
+                    candidate.Manifest.Sha256))
                 {
                     var quarantined =
                         "quarantined: previous boot " +
@@ -750,7 +764,8 @@ namespace Laplaya.Core.Hub.Modules
                 }
                 finally
                 {
-                    ClearQuarantineMarker(id);
+                    ClearQuarantineMarker(id,
+                        candidate.Manifest.Sha256);
                 }
                 if (last.Ok) return last;
                 _options.Log("module " + id + " from " +
