@@ -26,11 +26,11 @@ namespace CasuDeck.LaOptions
     // auth presentation, bar anchor/theme combo +
     // picker button/accent/appbar/strip, bar
     // buttons enabled/disabled expanders, fonts,
-    // all-settings registry rendering (bool/int/
+    // settings-page registry rendering (bool/int/
     // double/enum/text/secret parity with
-    // ini.example, grouped expanders + search,
-    // SettingRow slider/value/reset badges, pet
-    // group + action-weights editor), audio,
+    // ini.example, left rail + search, one page
+    // per group, SettingRow slider/value/reset
+    // badges, pet pointer page), audio,
     // daemon/debug (hidden unless requested),
     // modules debug expandable reload/rollback,
     // updates, keybinds double-tap, nested wheel.
@@ -49,10 +49,10 @@ namespace CasuDeck.LaOptions
     // here would duplicate ownership.
     //
     // swap: snapshot carries open/focus target/
-    // section expanded (all-settings, disabled
-    // bar, daemon status, modules, keybinds, each
-    // settings group)/search (all-settings, bar
-    // filter, daemon)/scroll (outer + inner)/
+    // selected page/section expanded (disabled
+    // bar, daemon status, modules, keybinds)/
+    // search (settings, bar filter, daemon)/
+    // scroll/
     // show-debug/main non-secret text fields/
     // status/pinned/geometry; secret fields
     // (passcode, secret rows) are blank on swap

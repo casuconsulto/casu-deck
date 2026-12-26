@@ -92,10 +92,10 @@ namespace Laplaya.Wpf.Tests
         }
 
         // oz dec 21 2026: pet settings moved to the
-        // theme window; options all-settings carries
-        // no pet group, only a pointer.
+        // theme window; options carries a pet page
+        // with a pointer, no duplicate surface.
         [Fact]
-        public void OptionsHasNoPetGroup()
+        public void OptionsPetPageIsPointer()
         {
             WpfTestHost.Run(() =>
             {
@@ -105,18 +105,28 @@ namespace Laplaya.Wpf.Tests
                 window.Show();
                 window.UpdateLayout();
                 typeof(OptionsWindow).GetMethod(
-                    "BuildAllSettings",
+                    "BuildSettingsPages",
                     BindingFlags.Instance |
                     BindingFlags.NonPublic)!.Invoke(window,
                     Array.Empty<object>());
                 window.UpdateLayout();
-                var panel = (StackPanel)window.FindName(
-                    "AllSettingsPanel");
-                Assert.DoesNotContain(
-                    panel.Children.OfType<Expander>(),
-                    e => (e.Header as string) == "pet");
+                var rail = (StackPanel)window.FindName(
+                    "PageRail");
                 Assert.Contains(
-                    panel.Children.OfType<TextBlock>(),
+                    rail.Children.OfType<Button>(),
+                    b => (b.Content as string) == "pet");
+                Assert.Contains(
+                    rail.Children.OfType<Button>(),
+                    b => (b.Content as string) ==
+                        "\u25b8 options");
+                window.FocusSettings("pet", null);
+                window.UpdateLayout();
+                var panel = (StackPanel)window.FindName(
+                    "SettingsPagePanel");
+                Assert.Contains(
+                    panel.Children.OfType<StackPanel>()
+                        .SelectMany(p => p.Children
+                            .OfType<TextBlock>()),
                     b => b.Text.Contains(
                         "pet settings: theme window"));
                 window.Close();

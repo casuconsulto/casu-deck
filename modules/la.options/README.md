@@ -6,18 +6,23 @@ them can be edited live while the deck is running.
 
 ## what it does
 
-the window is tabbed by owner. each module describes its own
+the window is a page rail on the left and one page in the main
+pane. the first page is the deck's own options. after it, one
+page per settings group. each module describes its own
 settings — the rows, their kinds, their ranges, their help text,
 and the shape of their controls — and la.options gathers those
-declarations into one tab per module or property. modules that
-live outside this repo are included on the same terms. their
-declared rows merge into the same registry that the window
-renders and that the `hub_config_set` command validates against.
+declarations into that module's page. modules that live outside
+this repo are included on the same terms. their declared rows
+merge into the same registry that the window renders and that
+the `hub_config_set` command validates against. there is no
+all-options section; a setting lives on its page, or you find
+it through search.
 
-a global search runs across all settings at once, because
-nobody remembers which tab a knob lives in. clicking a
-search result jumps to that setting in its own tab, and a result
-can also be edited inline, without leaving the search.
+search sits at the top of the rail and runs across every page
+at once, because nobody remembers which page a knob lives on.
+results group under their page heading, which jumps to that
+page, and a result can also be edited inline, without leaving
+the search.
 
 each row renders according to its kind: bool, int, double, enum,
 text, or secret. numeric rows get a slider whose travel is
@@ -50,8 +55,8 @@ shell surface that declared it.
 
 ```
 OptionsModule.cs              entry: commands, registry snapshot
-OptionsWindow.*               window: tabs, search, sections
-OptionsWindow.AllSettings.cs  registry rendering
+OptionsWindow.*               window: rail, search, pages
+OptionsWindow.SettingsPages.cs registry rendering
 OptionsWindow.BarButtons.cs   bar button picker
 OptionsWindow.Modules.cs      module generations, reload/rollback
 SettingRow.cs                 one setting row (slider/box/badge)

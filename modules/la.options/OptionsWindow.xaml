@@ -20,9 +20,28 @@
                         Style="{StaticResource ChipButton}" x:Name="CloseBtn" />
             </Grid>
 
-            <ScrollViewer x:Name="OptionsScroll" Grid.Row="1" Margin="0,8,0,0"
+            <Grid Grid.Row="1" Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="170" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid Grid.Column="0" Margin="0,0,12,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBox x:Name="SettingsSearchBox" Grid.Row="0"
+                             Style="{StaticResource DarkTextBox}"
+                             ToolTip="search every setting" />
+                    <ScrollViewer Grid.Row="1" Margin="0,8,0,0"
+                                  VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="PageRail" Margin="0,0,6,0" />
+                    </ScrollViewer>
+                </Grid>
+            <ScrollViewer x:Name="OptionsScroll" Grid.Column="1"
                           VerticalScrollBarVisibility="Auto">
                 <StackPanel x:Name="OptionsContent" Margin="0,0,10,0">
+                <StackPanel x:Name="MainPage">
 
                     <TextBlock Text="connection" Style="{StaticResource HeadingText}"
                                Margin="0,10,0,6" />
@@ -158,24 +177,7 @@
                                    VerticalAlignment="Center" />
                     </WrapPanel>
 
-                    <Expander x:Name="AllSettingsExpander" Header="all settings" IsExpanded="False" Margin="0,18,0,0"
-                              Style="{StaticResource DarkExpander}">
-                    <StackPanel>
-                    <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
-                               Text="every ini option, grouped. changes save to ini immediately; each row says live, daemon reload, or restart. secrets are write-only." />
-                    <TextBlock Text="search all settings"
-                               Style="{StaticResource MutedText}"
-                               Margin="0,8,0,0" />
-                    <TextBox x:Name="AllSettingsSearchBox"
-                             Style="{StaticResource DarkTextBox}"
-                             Margin="0,4,0,4"
-                             ToolTip="search settings (editor, caret, policy, screenshots…)" />
-                    <WrapPanel x:Name="AllSettingsTabs" Margin="0,2,0,6" />
-                    <ScrollViewer x:Name="AllSettingsScroll" MaxHeight="340" VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="AllSettingsPanel" Margin="0,0,6,0" />
-                    </ScrollViewer>
-                    </StackPanel>
-                    </Expander>
+                    
 
                     <TextBlock Text="audio" Style="{StaticResource HeadingText}"
                                Margin="0,18,0,6" />
@@ -393,7 +395,15 @@
                     </ScrollViewer>
                     </Expander>
                 </StackPanel>
+                <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
+                    <TextBlock x:Name="SettingsPageHeading"
+                               Style="{StaticResource HeadingText}"
+                               Margin="0,10,0,6" />
+                    <StackPanel x:Name="SettingsPagePanel" />
+                </StackPanel>
+                </StackPanel>
             </ScrollViewer>
+            </Grid>
 
             <TextBlock x:Name="StatusText" Grid.Row="2" Margin="0,10,0,0"
                        Style="{StaticResource MutedText}" TextWrapping="Wrap" />

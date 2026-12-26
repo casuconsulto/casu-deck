@@ -4,11 +4,11 @@ using Xunit;
 
 namespace Laplaya.Core.Tests
 {
-    // options rework (oz dec 18 13:19 cst): bar buttons
-    // enabled/disabled sections (disabled collapsed),
-    // all-settings + keybinds expandable collapsed, each
-    // expanded pane scrolls independently with capped
-    // height so options doesn't scroll forever.
+    // options layout: left page rail with search on
+    // top, one page in the main pane, no all-options
+    // section (oz dec 26 2026). bar buttons
+    // enabled/disabled sections (disabled collapsed)
+    // scroll independently with capped height.
     public class OptionsLayoutTests
     {
         private static string OptionsXaml()
@@ -30,7 +30,6 @@ namespace Laplaya.Core.Tests
 
         [Theory]
         [InlineData("disabled")]
-        [InlineData("all settings")]
         [InlineData("keys")]
         [InlineData("daemon status")]
         public void SectionIsCollapsedExpander(string header)
@@ -59,6 +58,33 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void RailSearchPagesNoAllOptions()
+        {
+            var xaml = OptionsXaml();
+            Assert.Contains(
+                "x:Name=\"SettingsSearchBox\"", xaml);
+            Assert.Contains(
+                "x:Name=\"PageRail\"", xaml);
+            Assert.Contains(
+                "x:Name=\"MainPage\"", xaml);
+            Assert.Contains(
+                "x:Name=\"SettingsPage\"", xaml);
+            Assert.DoesNotContain("AllSettings", xaml);
+            Assert.DoesNotContain("all settings", xaml);
+            // search sits above the rail, rail left of
+            // the main pane
+            Assert.True(xaml.IndexOf(
+                "SettingsSearchBox",
+                StringComparison.Ordinal) <
+                xaml.IndexOf("PageRail",
+                    StringComparison.Ordinal));
+            Assert.True(xaml.IndexOf("PageRail",
+                StringComparison.Ordinal) <
+                xaml.IndexOf("OptionsScroll",
+                    StringComparison.Ordinal));
+        }
+
+        [Fact]
         public void PanesScrollIndependentlyCapped()
         {
             var xaml = OptionsXaml();
@@ -66,7 +92,6 @@ namespace Laplaya.Core.Tests
             {
                 "BarButtonsPanel",
                 "DisabledBarButtonsPanel",
-                "AllSettingsPanel",
             })
             {
                 var at = xaml.IndexOf(panel,
@@ -74,9 +99,7 @@ namespace Laplaya.Core.Tests
                 Assert.True(at > 0, panel);
                 var before = xaml.Substring(
                     Math.Max(0, at - 200), Math.Min(200, at));
-                // attribute order free: named scroll
-                // viewers (AllSettingsScroll, pet focus)
-                // carry x:Name before MaxHeight
+                // attribute order free
                 Assert.Matches(
                     "ScrollViewer[^>]*MaxHeight=", before);
             }

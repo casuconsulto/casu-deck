@@ -160,8 +160,8 @@ namespace Laplaya.Core.Tests
             Assert.Contains("x:Key=\"DarkExpander\"", theme);
             var all = File.ReadAllText(Path.Combine(root,
                 "..", "modules", "la.options",
-                "OptionsWindow.AllSettings.cs"));
-            Assert.Contains("\"DarkExpander\"", all);
+                "OptionsWindow.SettingsPages.cs"));
+            Assert.Contains("\"ChipButton\"", all);
             var bar = File.ReadAllText(Path.Combine(root,
                 "..", "modules", "la.options",
                 "OptionsWindow.BarButtons.cs"));

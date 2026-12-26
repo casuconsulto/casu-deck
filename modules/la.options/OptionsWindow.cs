@@ -18,9 +18,9 @@ namespace CasuDeck.LaOptions
     // extractions, sequence after la.prompt):
     // connection/auth, bar anchor/theme/accent/
     // appbar/strip, bar buttons enabled/disabled
-    // expanders, fonts, all-settings registry
-    // (bool/int/double/enum/text/secret, grouped
-    // expanders + search, SettingRow slider/value/
+    // expanders, fonts, settings pages in a left rail
+    // (bool/int/double/enum/text/secret, one page
+    // per group + search, SettingRow slider/value/
     // reset badges), audio, daemon/debug (hidden
     // unless requested), modules debug expandable
     // reload/rollback, updates, keybinds double-
@@ -106,7 +106,6 @@ namespace CasuDeck.LaOptions
             // module-side (secret fields never ride)
             foreach (var expander in new[]
                      {
-                         AllSettingsExpander,
                          DisabledBarExpander,
                          DaemonStatusExpander,
                          ModulesExpander,
@@ -120,8 +119,6 @@ namespace CasuDeck.LaOptions
             }
             OptionsScroll.ScrollChanged += (_, _) =>
                 _stateChanged();
-            AllSettingsScroll.ScrollChanged +=
-                (_, _) => _stateChanged();
             Loaded += async (_, _) =>
             {
                 _everShown = true;
@@ -160,7 +157,7 @@ namespace CasuDeck.LaOptions
                 ShowDebugCheck.IsChecked =
                     _snapshot.ShowDebug || _focusDebug;
                 ApplyDebugVisibility();
-                BuildAllSettings();
+                BuildSettingsPages();
                 RefreshModules();
             }
             finally { _loading = false; }
@@ -172,6 +169,9 @@ namespace CasuDeck.LaOptions
                 ApplyRestoreState(restore);
                 return;
             }
+            if (_focusAuth || _focusFonts ||
+                _focusDebug)
+                ShowPage("");
             if (_focusAuth) PasscodeBox.Focus();
             if (_focusFonts)
             {
@@ -258,6 +258,9 @@ namespace CasuDeck.LaOptions
             _focusFonts = focusFonts;
             _focusDebug = focusDebug;
             _focusPet = focusPet;
+            if (_focusAuth || _focusFonts ||
+                _focusDebug)
+                ShowPage("");
             if (_focusDebug)
             {
                 bool wasLoading = _loading;
@@ -277,53 +280,18 @@ namespace CasuDeck.LaOptions
                 BodyFontCombo.Focus();
             }
             if (_focusAuth) PasscodeBox.Focus();
-            // pet group lives inside all-settings; if
-            // the async load has not built it yet,
-            // LoadAsync consumes _focusPet after
-            // BuildAllSettings
-            if (_focusPet && _allSettingsBuilt)
+            // pet is its own page; if the async load
+            // has not built it yet, LoadAsync
+            // consumes _focusPet after
+            // BuildSettingsPages
+            if (_focusPet && _settingsBuilt)
                 FocusPetGroup();
             _stateChanged();
         }
 
-        // pet settings entry (oz dec 19 13:57 cst:
-        // palette pet.settings opened plain options,
-        // pet group collapsed/buried in all-settings,
-        // looked like nothing happened): expand
-        // all-settings + pet group, clear any search
-        // filter hiding rows, scroll both panes
-        // post-layout so the pet heading lands at
-        // the top of the inner pane.
-        private void FocusPetGroup()
-        {
-            if (AllSettingsSearchBox.Text != "")
-                AllSettingsSearchBox.Text = "";
-            AllSettingsExpander.IsExpanded = true;
-            if (_petGroupExpander != null)
-                _petGroupExpander.IsExpanded = true;
-            Dispatcher.BeginInvoke(
-                DispatcherPriority.Loaded, new Action(() =>
-            {
-                if (!IsLoaded) return;
-                UpdateLayout();
-                var outer = AllSettingsExpander
-                    .TransformToAncestor(OptionsContent)
-                    .Transform(new Point(0, 0));
-                OptionsScroll.ScrollToVerticalOffset(
-                    Math.Max(0, outer.Y - 8));
-                if (_petGroupExpander != null &&
-                    _petGroupExpander.IsVisible)
-                {
-                    var inner = _petGroupExpander
-                        .TransformToAncestor(
-                            AllSettingsPanel)
-                        .Transform(new Point(0, 0));
-                    AllSettingsScroll
-                        .ScrollToVerticalOffset(
-                            Math.Max(0, inner.Y - 8));
-                }
-            }));
-        }
+        // pet settings entry: the pet page in the
+        // rail, pointer to the theme window.
+        private void FocusPetGroup() => ShowPage("pet");
 
         // explicit post-layout scroll: expand first,
         // wait for layout, then set the outer scroll
@@ -1033,17 +1001,11 @@ namespace CasuDeck.LaOptions
 
         internal OptionsWindowState CaptureState()
         {
-            var groups =
-                new Dictionary<string, bool>();
-            foreach (var pair in _groupExpanders)
-                groups[pair.Key] =
-                    pair.Value.IsExpanded;
             return new OptionsWindowState
             {
                 Focus = CurrentFocus.ToString()
                     .ToLowerInvariant(),
-                AllSettingsExpanded =
-                    AllSettingsExpander.IsExpanded,
+                SelectedPage = _selectedPage,
                 DisabledBarExpanded =
                     DisabledBarExpander.IsExpanded,
                 DaemonStatusExpanded =
@@ -1054,17 +1016,14 @@ namespace CasuDeck.LaOptions
                     KeybindsExpander.IsExpanded,
                 ShowDebug =
                     ShowDebugCheck.IsChecked == true,
-                GroupExpanded = groups,
-                AllSettingsSearch =
-                    AllSettingsSearchBox.Text,
+                SettingsSearch =
+                    SettingsSearchBox.Text,
                 BarFilter = BarButtonsFilterBox.Text,
                 DaemonSearch = DaemonSearchBox.Text,
                 DaemonRaw =
                     DaemonRawToggle.IsChecked == true,
                 ScrollOffset =
                     OptionsScroll.VerticalOffset,
-                AllSettingsScrollOffset =
-                    AllSettingsScroll.VerticalOffset,
                 ApiBase = ApiBaseBox.Text,
                 PlayerBase = PlayerBaseBox.Text,
                 Accent = AccentBox.Text,
@@ -1077,7 +1036,7 @@ namespace CasuDeck.LaOptions
         internal void RestoreState(
             OptionsWindowState state)
         {
-            if (_loading || !_allSettingsBuilt)
+            if (_loading || !_settingsBuilt)
             {
                 _pendingRestore = state;
                 return;
@@ -1114,24 +1073,21 @@ namespace CasuDeck.LaOptions
             }
             finally { _loading = wasLoading; }
             ApplyDebugVisibility();
-            // search first (it auto-expands matching
-            // groups), then the captured expanded
-            // set wins exactly
+            // page first, then search on top of it
+            ShowPage(state.SelectedPage);
             if (BarButtonsFilterBox.Text !=
                 state.BarFilter)
                 BarButtonsFilterBox.Text =
                     state.BarFilter;
-            if (AllSettingsSearchBox.Text !=
-                state.AllSettingsSearch)
-                AllSettingsSearchBox.Text =
-                    state.AllSettingsSearch;
+            if (SettingsSearchBox.Text !=
+                state.SettingsSearch)
+                SettingsSearchBox.Text =
+                    state.SettingsSearch;
             if (DaemonSearchBox.Text !=
                 state.DaemonSearch)
                 DaemonSearchBox.Text =
                     state.DaemonSearch;
             DaemonRawToggle.IsChecked = state.DaemonRaw;
-            AllSettingsExpander.IsExpanded =
-                state.AllSettingsExpanded;
             DisabledBarExpander.IsExpanded =
                 state.DisabledBarExpanded;
             DaemonStatusExpander.IsExpanded =
@@ -1140,10 +1096,6 @@ namespace CasuDeck.LaOptions
                 state.ModulesExpanded;
             KeybindsExpander.IsExpanded =
                 state.KeybindsExpanded;
-            foreach (var pair in state.GroupExpanded)
-                if (_groupExpanders.TryGetValue(
-                        pair.Key, out var expander))
-                    expander.IsExpanded = pair.Value;
             if (ShowDebugCheck.IsChecked == true)
                 LoadDebugInfo();
             Dispatcher.BeginInvoke(
@@ -1153,9 +1105,6 @@ namespace CasuDeck.LaOptions
                 UpdateLayout();
                 OptionsScroll.ScrollToVerticalOffset(
                     state.ScrollOffset);
-                AllSettingsScroll
-                    .ScrollToVerticalOffset(
-                        state.AllSettingsScrollOffset);
                 if (_focusAuth) PasscodeBox.Focus();
                 else if (_focusFonts)
                     BodyFontCombo.Focus();
@@ -1164,7 +1113,7 @@ namespace CasuDeck.LaOptions
 
         private void ClearSecretBoxes()
         {
-            foreach (var row in _allSettingRows)
+            foreach (var row in _settingRows)
                 if (row.Row is SettingRow setting)
                     setting.SecretBox?.Clear();
         }
@@ -1205,23 +1154,19 @@ namespace CasuDeck.LaOptions
     internal sealed class OptionsWindowState
     {
         public string Focus { get; set; } = "none";
-        public bool AllSettingsExpanded { get; set; }
+        public string SelectedPage { get; set; } =
+            "";
         public bool DisabledBarExpanded { get; set; }
         public bool DaemonStatusExpanded { get; set; }
         public bool ModulesExpanded { get; set; }
         public bool KeybindsExpanded { get; set; }
         public bool ShowDebug { get; set; }
-        public Dictionary<string, bool> GroupExpanded
-            { get; set; } =
-            new Dictionary<string, bool>();
-        public string AllSettingsSearch { get; set; } =
+        public string SettingsSearch { get; set; } =
             "";
         public string BarFilter { get; set; } = "";
         public string DaemonSearch { get; set; } = "";
         public bool DaemonRaw { get; set; }
         public double ScrollOffset { get; set; }
-        public double AllSettingsScrollOffset
-            { get; set; }
         public string ApiBase { get; set; } = "";
         public string PlayerBase { get; set; } = "";
         public string Accent { get; set; } = "";

@@ -7,7 +7,7 @@ namespace CasuDeck.LaOptions
     // loose-xaml fields + window shape for options
     // (field set mirrors the x:Name inventory in
     // OptionsWindow.xaml; shape mirrors the
-    // compiled-in window: 600x700, borderless
+    // compiled-in window: 760x700 (rail + page), borderless
     // transparent, no-resize, not topmost by
     // default -- pin intent is the module's ask,
     // ceremony drop shell-owned -- center screen,
@@ -51,11 +51,12 @@ namespace CasuDeck.LaOptions
         private TextBlock FontPreviewEmphasis = null!;
         private Button ResetFontsBtn = null!;
         private TextBlock FontStatusText = null!;
-        private Expander AllSettingsExpander = null!;
-        private TextBox AllSettingsSearchBox = null!;
-        private ScrollViewer AllSettingsScroll = null!;
-        private StackPanel AllSettingsPanel = null!;
-        private WrapPanel AllSettingsTabs = null!;
+        private TextBox SettingsSearchBox = null!;
+        private StackPanel PageRail = null!;
+        private StackPanel MainPage = null!;
+        private StackPanel SettingsPage = null!;
+        private TextBlock SettingsPageHeading = null!;
+        private StackPanel SettingsPagePanel = null!;
         private CheckBox CrossfadeCheck = null!;
         private Slider CrossfadeSecsSlider = null!;
         private TextBlock CrossfadeSecsText = null!;
@@ -98,9 +99,9 @@ namespace CasuDeck.LaOptions
         private void LoadLooseXaml()
         {
             Title = "la.playa options";
-            Width = 600;
+            Width = 760;
             Height = 700;
-            MinWidth = 600;
+            MinWidth = 760;
             MinHeight = 700;
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
@@ -187,16 +188,19 @@ namespace CasuDeck.LaOptions
                 this, "ResetFontsBtn");
             FontStatusText = LooseXaml.Named<TextBlock>(
                 this, "FontStatusText");
-            AllSettingsExpander = LooseXaml.Named<Expander>(
-                this, "AllSettingsExpander");
-            AllSettingsSearchBox = LooseXaml.Named<TextBox>(
-                this, "AllSettingsSearchBox");
-            AllSettingsScroll = LooseXaml.Named<ScrollViewer>(
-                this, "AllSettingsScroll");
-            AllSettingsPanel = LooseXaml.Named<StackPanel>(
-                this, "AllSettingsPanel");
-            AllSettingsTabs = LooseXaml.Named<WrapPanel>(
-                this, "AllSettingsTabs");
+            SettingsSearchBox = LooseXaml.Named<TextBox>(
+                this, "SettingsSearchBox");
+            PageRail = LooseXaml.Named<StackPanel>(
+                this, "PageRail");
+            MainPage = LooseXaml.Named<StackPanel>(
+                this, "MainPage");
+            SettingsPage = LooseXaml.Named<StackPanel>(
+                this, "SettingsPage");
+            SettingsPageHeading =
+                LooseXaml.Named<TextBlock>(this,
+                    "SettingsPageHeading");
+            SettingsPagePanel = LooseXaml.Named<StackPanel>(
+                this, "SettingsPagePanel");
             CrossfadeCheck = LooseXaml.Named<CheckBox>(
                 this, "CrossfadeCheck");
             CrossfadeSecsSlider = LooseXaml.Named<Slider>(
@@ -318,8 +322,8 @@ namespace CasuDeck.LaOptions
                 FontCombo_SelectionChanged;
             ResetFontsBtn.Click +=
                 ResetFontsBtn_Click;
-            AllSettingsSearchBox.TextChanged +=
-                AllSettingsSearch_TextChanged;
+            SettingsSearchBox.TextChanged +=
+                SettingsSearch_TextChanged;
             CrossfadeSecsSlider.ValueChanged +=
                 CrossfadeSecsSlider_ValueChanged;
             ApplyAudioBtn.Click +=

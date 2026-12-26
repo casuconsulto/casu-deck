@@ -2,7 +2,7 @@
   <!-- la.options: windowed hot-swap module (oz dec 19
        15:43 boundary rule, dec 20 17:55 cst continue
        extractions, sequence after la.prompt):
-       options window/all-settings/bar-buttons/fonts/
+       options window/settings pages/bar-buttons/fonts/
        modules-debug surface extracted from the shell.
        contracts + core ONLY. the surface markup ships as loose xaml
        embedded resource parsed by XamlReader, never

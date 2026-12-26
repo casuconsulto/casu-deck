@@ -49,7 +49,7 @@ namespace CasuDeck.LaOptions
                 // measures the checkbox at infinite width,
                 // so long "label · id -- title" content
                 // clipped flush at the right border (same
-                // class as the all-settings rows, dec 19).
+                // class as the settings rows, dec 19).
                 // star column + ellipsis + right padding;
                 // full text in the tooltip.
                 var rowText = BarButtons.Label(cmd) +

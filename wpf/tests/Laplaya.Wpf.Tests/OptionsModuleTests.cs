@@ -148,37 +148,48 @@ namespace Laplaya.Wpf.Tests
                 Flush(window);
                 try
                 {
+                    // rail + pages, no all-options
+                    // section (oz dec 26 2026): search
+                    // at the top of the rail spans every
+                    // page, rows edit inline in results
+                    var rail = (StackPanel)window
+                        .FindName("PageRail");
+                    Assert.True(rail.Children.Count > 3);
+                    var search = (TextBox)window
+                        .FindName("SettingsSearchBox");
+                    search.Text = "strip width";
+                    Flush(window);
                     var panel = (StackPanel)window
-                        .FindName("AllSettingsPanel");
+                        .FindName("SettingsPagePanel");
                     var rows = Rows(panel).ToList();
-                    Assert.True(rows.Count > 50,
-                        "rows " + rows.Count);
                     var scrollRow = rows.First(r =>
                         (r.Label.ToolTip?.ToString() ??
                             "").Contains(
                             "strip_width"));
-                    // search filters + auto-expands
-                    var search = (TextBox)window
-                        .FindName(
-                            "AllSettingsSearchBox");
-                    search.Text = "strip width";
-                    Flush(window);
                     Assert.Equal(Visibility.Visible,
                         scrollRow.Visibility);
-                    Assert.Contains(rows, r =>
-                        r.Visibility ==
-                            Visibility.Collapsed);
-                    search.Text = "";
+                    // group heading jumps to its page
+                    var heading = panel.Children
+                        .OfType<Button>().First();
+                    heading.RaiseEvent(
+                        new RoutedEventArgs(
+                            Button.ClickEvent));
                     Flush(window);
-                    // tabbed groups + deep-link +
+                    Assert.Equal("", search.Text);
+                    Assert.Contains(Rows(panel), r =>
+                        (r.Label.ToolTip?.ToString() ??
+                            "").Contains(
+                            "strip_width"));
+                    // deep-link lands on the page;
                     // connection shows resolved, not
                     // blank (oz dec 26 2026)
-                    var tabs = (WrapPanel)window
-                        .FindName("AllSettingsTabs");
-                    Assert.True(tabs.Children.Count > 3);
                     window.FocusSettings(
                         "appearance", null);
                     Flush(window);
+                    scrollRow = Rows(panel).First(r =>
+                        (r.Label.ToolTip?.ToString() ??
+                            "").Contains(
+                            "strip_width"));
                     Assert.Equal(Visibility.Visible,
                         scrollRow.Visibility);
                     Assert.NotEqual("", ((TextBox)window
@@ -289,11 +300,8 @@ namespace Laplaya.Wpf.Tests
                 Assert.NotNull(window);
                 Flush(window!);
                 ((TextBox)window!.FindName(
-                        "AllSettingsSearchBox")).Text =
+                        "SettingsSearchBox")).Text =
                     "scroll";
-                ((Expander)window.FindName(
-                        "AllSettingsExpander"))
-                    .IsExpanded = true;
                 var passcode = (PasswordBox)window
                     .FindName("PasscodeBox");
                 passcode.Password =
