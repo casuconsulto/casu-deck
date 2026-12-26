@@ -100,9 +100,37 @@ jobs:
             Write-Host "simulate_paths dry run: $(Get-Content changed.txt -Raw)"
           } elseif ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:EVENT_BEFORE -and
                     $env:EVENT_BEFORE -notmatch '^0+$') {
-            git cat-file -e "$env:EVENT_BEFORE^{commit}" 2>$null
-            if ($LASTEXITCODE -eq 0) {
-              git diff --name-only $env:EVENT_BEFORE $env:GITHUB_SHA |
+            # diff base = last PUBLISHED edge sha, not
+            # the previous push: a failed run publishes
+            # nothing, and diffing from EVENT_BEFORE
+            # would carry stale manifests whose computed
+            # versions already moved (dec 26: contract
+            # v18 run failed tests, tests-only follow-up
+            # carried la.pet 4eff862 vs computed
+            # ae520af, publish gate refused). diffing
+            # from the published sha re-selects every
+            # unpublished change. fall back to
+            # EVENT_BEFORE when no usable published sha.
+            $diffBase = $null
+            New-Item -ItemType Directory -Force prev-edge | Out-Null
+            gh release download edge --pattern version.json --dir prev-edge --clobber 2>$null
+            if ($LASTEXITCODE -eq 0 -and (Test-Path prev-edge/version.json)) {
+              $pubSha = (Get-Content prev-edge/version.json -Raw | ConvertFrom-Json).sha
+              if ($pubSha) {
+                $pubFull = git rev-parse --verify --quiet "$pubSha^{commit}" 2>$null
+                if ($LASTEXITCODE -eq 0 -and $pubFull) {
+                  git merge-base --is-ancestor $pubFull $env:GITHUB_SHA 2>$null
+                  if ($LASTEXITCODE -eq 0) { $diffBase = $pubFull }
+                }
+              }
+            }
+            if (-not $diffBase) {
+              git cat-file -e "$env:EVENT_BEFORE^{commit}" 2>$null
+              if ($LASTEXITCODE -eq 0) { $diffBase = $env:EVENT_BEFORE }
+            }
+            if ($diffBase) {
+              Write-Host "selection diff base: $diffBase"
+              git diff --name-only $diffBase $env:GITHUB_SHA |
                 Set-Content changed.txt
             } else {
               Write-Host "before commit $env:EVENT_BEFORE not in history; building all"
