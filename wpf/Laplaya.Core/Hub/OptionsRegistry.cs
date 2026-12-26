@@ -1435,6 +1435,11 @@ namespace Laplaya.Core.Hub
                 "written visualizer window option"),
             ("viz343", "mouse",
                 "written visualizer window option"),
+            ("lay", "last_tenant",
+                "written la.lay last-tenant state; " +
+                "summon lands there, per-element " +
+                "geometry lives under " +
+                "[lay.<element-id>] sections"),
             ("screenshots", "paused",
                 "written palette/tray pause toggle"),
             ("trackist", "restore.json",
