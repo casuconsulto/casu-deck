@@ -673,10 +673,11 @@ func (rt *runtime) executeBusResolution(p *pendingDialogue,
 		Log(rt.cfg, "card bus resolution refused for "+p.ID+
 			": "+problem)
 		rt.audit("denied", p.ID, p.Origin, p.Kind, p.Cmd, p.Title,
-			map[string]any{"decision": "no", "via": "bus-refused",
-				"text": problem})
+			mergeExtra(map[string]any{"decision": "no",
+				"via": "bus-refused",
+				"text": problem}, identityAuditExtra(p)))
 		rt.removePending(p.ID)
-		rt.postResult(p.ID, p.Origin, answerResult(p.ID, p.Kind,
+		rt.postResultWaiters(p, answerResult(p.ID, p.Kind,
 			"no", "", "bus resolution refused: "+problem,
 			nil, false, "bus-refused"))
 		rt.busPostAsync("/cards/"+p.ID+"/executor-outcome",
@@ -708,9 +709,11 @@ func (rt *runtime) executeBusResolution(p *pendingDialogue,
 			cmd = "__dialogue"
 		}
 		rt.audit("timeout", p.ID, p.Origin, p.Kind, cmd, p.Title,
-			map[string]any{"decision": "timeout", "via": "timeout",
-				"class": p.Class, "policy": "bus"})
-		rt.postResult(p.ID, p.Origin, answerResult(p.ID, p.Kind,
+			mergeExtra(map[string]any{"decision": "timeout",
+				"via": "timeout",
+				"class": p.Class, "policy": "bus"},
+				identityAuditExtra(p)))
+		rt.postResultWaiters(p, answerResult(p.ID, p.Kind,
 			"timeout", "", "", nil, false, "timeout"))
 		Log(rt.cfg, fmt.Sprintf(
 			"card bus %s timed out: %s (%s) -- not executed",

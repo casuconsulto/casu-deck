@@ -495,6 +495,30 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void IdentityFieldsParseAndRenderAskedAgain()
+        {
+            var json = "{\"pending_dialogues\":[{" +
+                "\"id\":\"a1\",\"kind\":\"approval\"," +
+                "\"cmd\":\"pause\",\"title\":\"t\"," +
+                "\"dedupe_key\":\"abc123\"," +
+                "\"ask_count\":3," +
+                "\"last_asked_at\":\"2026-12-26T20:50:00.000Z\"," +
+                "\"consequence\":\"yes: it runs once.\"," +
+                "\"fields\":[]}]}";
+            using var doc = JsonDocument.Parse(json);
+            var d = Assert.Single(
+                Dialogue.ParsePending(doc.RootElement));
+            Assert.Equal("abc123", d.DedupeKey);
+            Assert.Equal(3, d.AskCount);
+            Assert.Contains("asked again",
+                ApprovalsQueue.RowText(
+                    d, DateTimeOffset.Now));
+            Assert.Contains("asked 3 times",
+                ApprovalsQueue.DetailMeta(
+                    d, DateTimeOffset.Now));
+        }
+
+        [Fact]
         public void CountLabelAndPauseArgs()
         {
             Assert.Equal("", ApprovalsQueue.CountLabel(0));

@@ -37,7 +37,11 @@ type historyEntry struct {
 	Resolution   string `json:"resolution,omitempty"`
 	AnsweredVia  string `json:"answered_via,omitempty"`
 	ExpiresAt    string `json:"expires_at,omitempty"`
-	Source       string `json:"source"` // api | local
+	// card identity (identity.go): dedupe key + how many
+	// times the question was asked before it resolved.
+	DedupeKey string `json:"dedupe_key,omitempty"`
+	AskCount  int    `json:"ask_count,omitempty"`
+	Source    string `json:"source"` // api | local
 }
 
 func (e historyEntry) sortTime() string {
@@ -283,6 +287,13 @@ func (rt *runtime) localAuditHistory() []historyEntry {
 		if v, _ := a["cmd"].(string); v != "" &&
 			e.ScopeSummary == "" {
 			e.ScopeSummary = v
+		}
+		if v, _ := a["dedupe_key"].(string); v != "" {
+			e.DedupeKey = v
+		}
+		if v, ok := a["ask_count"].(float64); ok &&
+			int(v) > e.AskCount {
+			e.AskCount = int(v)
 		}
 		switch event {
 		case "requested":

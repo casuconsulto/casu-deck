@@ -23,6 +23,8 @@ namespace Laplaya.Core.Hub
         public string ResolvedAt { get; set; } = "";
         public string Resolution { get; set; } = "";
         public string AnsweredVia { get; set; } = "";
+        public string DedupeKey { get; set; } = "";
+        public int AskCount { get; set; }
         public string Source { get; set; } = "";
 
         public string RowText()
@@ -38,6 +40,8 @@ namespace Laplaya.Core.Hub
             parts.Add(Title != "" ? Title : Id);
             if (AnsweredVia != "")
                 parts.Add("via " + AnsweredVia);
+            if (AskCount > 1)
+                parts.Add("asked \u00d7" + AskCount);
             if (Source != "") parts.Add(Source);
             return string.Join(" · ", parts);
         }
@@ -54,6 +58,11 @@ namespace Laplaya.Core.Hub
                 lines.Add("resolved " + ResolvedAt +
                     (Resolution != ""
                         ? " · " + Resolution : ""));
+            if (AskCount > 0)
+                lines.Add("asked " + AskCount +
+                    (AskCount == 1 ? " time" : " times"));
+            if (DedupeKey != "")
+                lines.Add("dedupe key " + DedupeKey);
             lines.Add("id " + Id + " · source " + Source);
             return string.Join("\n", lines);
         }
@@ -133,6 +142,11 @@ namespace Laplaya.Core.Hub
             ResolvedAt = Str(el, "resolved_at"),
             Resolution = Str(el, "resolution"),
             AnsweredVia = Str(el, "answered_via"),
+            DedupeKey = Str(el, "dedupe_key"),
+            AskCount = el.TryGetProperty("ask_count",
+                out var ac) &&
+                ac.ValueKind == JsonValueKind.Number
+                ? ac.GetInt32() : 0,
             Source = Str(el, "source"),
         };
 

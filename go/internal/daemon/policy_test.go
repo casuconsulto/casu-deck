@@ -384,10 +384,13 @@ func TestModuleUpdateHubActionQueues(t *testing.T) {
 		!strings.HasPrefix(pending.Policy, "ask:") {
 		t.Fatalf("pending module-update card: %+v", pending)
 	}
-	// duplicate while pending refused
+	// duplicate while pending coalesces (card identity):
+	// same card, ask-count 2, still one pending entry
 	resp = h.mcp("__hub", "mod-2",
 		`{"action":"module-update"}`)
-	if resp["pending"] == true {
-		t.Fatalf("duplicate module-update must refuse: %v", resp)
+	if resp["coalesced"] != true ||
+		len(h.rt.st.pendingDialogues) != 1 ||
+		h.rt.st.pendingDialogues[0].AskCount != 2 {
+		t.Fatalf("duplicate module-update must coalesce: %v", resp)
 	}
 }

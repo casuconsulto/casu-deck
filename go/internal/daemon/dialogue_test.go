@@ -692,6 +692,7 @@ func TestViewAppendMode(t *testing.T) {
 // mode=auto alone never ungates it, default veto:120,
 // explicit policy can ask. yes queues for wpf instead of
 // executing, result posts only on hub-action-done,
+// pending duplicates coalesce (card identity), queued
 // duplicates refused, unclaimed expires.
 func TestHubUpdateGatesAndQueues(t *testing.T) {
 	h := newDialogueHarness(t)
@@ -707,18 +708,20 @@ func TestHubUpdateGatesAndQueues(t *testing.T) {
 		!strings.Contains(p.Body, "nothing runs until you answer") {
 		t.Fatalf("hub entry wrong: cmd=%s body=%q", p.Cmd, p.Body)
 	}
-	// duplicate while pending: refused, answered no
+	// duplicate while pending: coalesces onto the card
+	// (card identity), no second card, no result yet
 	resp = h.mcp("__hub", "hub-2", `{"action":"update"}`)
-	if resp["ok"] != false || len(h.results) != 1 ||
-		h.results[0]["decision"] != "no" {
-		t.Fatalf("duplicate hub update must refuse: resp=%v results=%v", resp, h.results)
+	if resp["coalesced"] != true ||
+		len(h.rt.st.pendingDialogues) != 1 ||
+		len(h.results) != 0 {
+		t.Fatalf("duplicate hub update must coalesce: resp=%v results=%v", resp, h.results)
 	}
 	// yes queues for wpf; no result yet, not executed
 	resp = h.answer(`{"id":"hub-1","decision":"yes","via":"wpf"}`)
 	if resp["queued"] != true || resp["executed"] != false {
 		t.Fatalf("yes must queue, not execute: %v", resp)
 	}
-	if len(h.results) != 1 {
+	if len(h.results) != 0 {
 		t.Fatalf("no result before hub-action-done: %v", h.results)
 	}
 	status := statusSnapshot(h.cfg, h.rt.st)

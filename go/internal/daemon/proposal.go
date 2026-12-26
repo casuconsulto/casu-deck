@@ -115,7 +115,15 @@ func (rt *runtime) applyLocalProposal(c Cmd) map[string]any {
 			surfaced, _ = time.Parse(
 				"2006-01-02T15:04:05.000Z", p.RequestedAt)
 		}
-		p.Title, p.Body = r.Title, r.ScopeSummary
+		p.AskCount++
+		p.LastAskedAt = now.UTC().Format(
+			"2006-01-02T15:04:05.000Z")
+		p.DedupeKey = proposalIdentity(r, kind)
+		p.Title = r.Title
+		p.Consequence = consequenceLine("proposal", "",
+			approvalPolicy{Kind: policyAsk}, 0)
+		p.Body = withConsequence(p.Consequence,
+			r.ScopeSummary)
 		p.ApproveURL, p.ProposalKind = r.ApproveURL, kind
 		p.Class = "local-agent." + kind
 		p.ExpiresAt = expires.UTC().Format("2006-01-02T15:04:05.000Z")
@@ -123,21 +131,32 @@ func (rt *runtime) applyLocalProposal(c Cmd) map[string]any {
 		p.Policy = "ask:" + fmt.Sprint(p.TimeoutSecs)
 		p.expires = expires
 		if now.Sub(surfaced) < proposalDedupeWindow {
+			rt.audit("asked-again", p.ID, p.Origin, p.Kind,
+				"__local_proposal", p.Title,
+				mergeExtra(map[string]any{
+					"presentation": "toast",
+					"proposal_kind": kind,
+					"deduped": true},
+					identityAuditExtra(p)))
 			writeStatus(rt.cfg, rt.st)
 			return map[string]any{"ok": true, "pending": true,
 				"id": p.ID, "kind": "proposal",
 				"presentation": "toast", "deduped": true,
-				"surface_seq": p.SurfaceSeq, "label": label}
+				"surface_seq": p.SurfaceSeq, "label": label,
+				"dedupe_key": p.DedupeKey,
+				"ask_count":  p.AskCount}
 		}
 		p.SurfaceSeq++
 		p.surfacedAt = now
-		rt.audit("requested", p.ID, p.Origin, p.Kind, "__local_proposal", p.Title, map[string]any{"presentation": "toast", "proposal_kind": kind, "escalated": true, "surface_seq": p.SurfaceSeq})
+		rt.audit("requested", p.ID, p.Origin, p.Kind, "__local_proposal", p.Title, mergeExtra(map[string]any{"presentation": "toast", "proposal_kind": kind, "escalated": true, "surface_seq": p.SurfaceSeq}, identityAuditExtra(p)))
 		Log(rt.cfg, fmt.Sprintf("local-agent proposal re-surfaced (%s) -- sign on phone or deck (%s)", label, p.ID))
 		writeStatus(rt.cfg, rt.st)
 		return map[string]any{"ok": true, "pending": true,
 			"id": p.ID, "kind": "proposal",
 			"presentation": "toast", "escalated": true,
-			"surface_seq": p.SurfaceSeq, "label": label}
+			"surface_seq": p.SurfaceSeq, "label": label,
+			"dedupe_key": p.DedupeKey,
+			"ask_count":  p.AskCount}
 	}
 	// one pending local-agent proposal: replace same id, clear others (agent invariant)
 	kept := rt.st.pendingDialogues[:0]
@@ -147,10 +166,27 @@ func (rt *runtime) applyLocalProposal(c Cmd) map[string]any {
 		}
 	}
 	rt.st.pendingDialogues = kept
-	p := &pendingDialogue{ID: r.ID, Kind: "proposal", Title: r.Title, Body: r.ScopeSummary, Origin: "local-agent", RequestedAt: isoNow(), ExpiresAt: expires.UTC().Format("2006-01-02T15:04:05.000Z"), TimeoutSecs: int(time.Until(expires).Seconds()), Class: "local-agent." + kind, Policy: "ask:" + fmt.Sprint(int(time.Until(expires).Seconds())), Presentation: "toast", ApproveURL: r.ApproveURL, ProposalKind: kind, SurfaceSeq: 1, expires: expires, policyKind: policyAsk, surfacedAt: now}
+	consequence := consequenceLine("proposal", "",
+		approvalPolicy{Kind: policyAsk}, 0)
+	p := &pendingDialogue{
+		ID: r.ID, Kind: "proposal", Title: r.Title,
+		Body:         withConsequence(consequence, r.ScopeSummary),
+		Consequence:  consequence,
+		DedupeKey:    proposalIdentity(r, kind),
+		AskCount:     1,
+		LastAskedAt:  now.UTC().Format("2006-01-02T15:04:05.000Z"),
+		Origin:       "local-agent", RequestedAt: isoNow(),
+		ExpiresAt:    expires.UTC().Format("2006-01-02T15:04:05.000Z"),
+		TimeoutSecs:  int(time.Until(expires).Seconds()),
+		Class:        "local-agent." + kind,
+		Policy:       "ask:" + fmt.Sprint(int(time.Until(expires).Seconds())),
+		Presentation: "toast", ApproveURL: r.ApproveURL,
+		ProposalKind: kind, SurfaceSeq: 1,
+		expires: expires, policyKind: policyAsk,
+		surfacedAt: now}
 	rt.st.pendingDialogues = append(rt.st.pendingDialogues, p)
-	rt.audit("requested", p.ID, p.Origin, p.Kind, "__local_proposal", p.Title, map[string]any{"presentation": "toast", "proposal_kind": kind})
+	rt.audit("requested", p.ID, p.Origin, p.Kind, "__local_proposal", p.Title, mergeExtra(map[string]any{"presentation": "toast", "proposal_kind": kind}, identityAuditExtra(p)))
 	Log(rt.cfg, fmt.Sprintf("local-agent proposal pending: %s (%s) -- sign on phone", p.Title, p.ID))
 	writeStatus(rt.cfg, rt.st)
-	return map[string]any{"ok": true, "pending": true, "id": p.ID, "kind": "proposal", "presentation": "toast", "surface_seq": p.SurfaceSeq, "label": label}
+	return map[string]any{"ok": true, "pending": true, "id": p.ID, "kind": "proposal", "presentation": "toast", "surface_seq": p.SurfaceSeq, "label": label, "dedupe_key": p.DedupeKey, "ask_count": 1}
 }

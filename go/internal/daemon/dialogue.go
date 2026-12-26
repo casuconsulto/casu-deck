@@ -88,9 +88,21 @@ type pendingDialogue struct {
 	// publish escalates past the dedupe window (proposal.go);
 	// wpf re-toasts on a bump despite the id being seen.
 	SurfaceSeq int `json:"surface_seq,omitempty"`
+	// card identity (identity.go): dedupe key + ask-count
+	// + last-asked. a repeat ask with the same key
+	// coalesces onto this card instead of stacking a
+	// second one; surfaces render "asked again xN".
+	DedupeKey   string `json:"dedupe_key,omitempty"`
+	AskCount    int    `json:"ask_count,omitempty"`
+	LastAskedAt string `json:"last_asked_at,omitempty"`
+	// Consequence: plain-words yes/no/silence line,
+	// generated daemon-side (identity.go); also the
+	// opening lines of Body so phone/bus render it too.
+	Consequence string `json:"consequence,omitempty"`
 
 	held    Cmd       // approval: command to execute on yes
 	expires time.Time // deadline; tick expires past it
+	waiters []string  // coalesced repeat request ids
 
 	policyKind      string         // ask | veto (approval)
 	paused          bool           // timer held by interaction
@@ -320,12 +332,35 @@ func (rt *runtime) holdApproval(c Cmd, pol approvalPolicy) map[string]any {
 	if timeout <= 0 {
 		timeout = cfg.ApprovalTimeoutEffective()
 	}
+	// card identity: the same question asked again while
+	// pending coalesces onto the pending card (identity.go)
+	// -- one card, ask-count moves, this request waits on
+	// the same resolution. no second card, no re-toast, no
+	// moved expiry.
+	key := approvalIdentity(c, pol)
+	if existing := rt.findPendingByKey(key); existing != nil {
+		rt.attachAsk(existing, id)
+		return map[string]any{"ok": true, "pending": true,
+			"id": existing.ID, "kind": "approval",
+			"policy": existing.Policy,
+			"approval_class": existing.Class,
+			"presentation":   existing.Presentation,
+			"coalesced":      true,
+			"dedupe_key":     key,
+			"ask_count":      existing.AskCount}
+	}
 	now := time.Now()
 	tier, tierSource := rt.resolvePresentation(c, "approval")
+	consequence := consequenceLine("approval", c.Cmd, pol,
+		timeout)
 	p := &pendingDialogue{
 		ID: id, Kind: "approval",
 		Title: "mcp request: " + c.Cmd,
-		Body:  rt.approvalBody(c, pol),
+		Body: withConsequence(consequence,
+			rt.approvalBody(c, pol)),
+		Consequence: consequence,
+		DedupeKey:   key, AskCount: 1,
+		LastAskedAt: now.UTC().Format("2006-01-02T15:04:05.000Z"),
 		Fields: []dialogueField{{ID: "decision", Label: "approve?",
 			Type: "yes-no-other", Required: true}},
 		Origin: c.Origin, Cmd: c.Cmd, Args: c.Args,
@@ -340,9 +375,12 @@ func (rt *runtime) holdApproval(c Cmd, pol approvalPolicy) map[string]any {
 	p.legacyPolicy = pol
 	st.pendingDialogues = append(st.pendingDialogues, p)
 	rt.audit("requested", id, c.Origin, "approval", c.Cmd, p.Title,
-		map[string]any{"class": pol.Class, "policy": pol.String(),
+		mergeExtra(map[string]any{"class": pol.Class,
+			"policy": pol.String(),
 			"source": pol.Source, "bus": rt.busActive(),
-			"presentation": tier, "presentation_source": tierSource})
+			"presentation": tier,
+			"presentation_source": tierSource},
+			identityAuditExtra(p)))
 	Log(cfg, fmt.Sprintf("mcp approval pending: %s (%s) -- policy %s, %ds, presentation %s (%s)",
 		c.Cmd, id, pol.String(), timeout, tier, tierSource))
 	if rt.busActive() {
@@ -356,7 +394,8 @@ func (rt *runtime) holdApproval(c Cmd, pol approvalPolicy) map[string]any {
 	writeStatus(cfg, st)
 	return map[string]any{"ok": true, "pending": true, "id": id,
 		"kind": "approval", "policy": pol.String(),
-		"approval_class": pol.Class, "presentation": tier}
+		"approval_class": pol.Class, "presentation": tier,
+		"dedupe_key": key, "ask_count": 1}
 }
 
 func (rt *runtime) approvalBody(c Cmd, pol approvalPolicy) string {
@@ -569,10 +608,25 @@ func (rt *runtime) requestDialogue(c Cmd) map[string]any {
 	if timeout > 3600 {
 		timeout = 3600
 	}
+	key := dialogueIdentity(c, req, timeout)
+	if existing := rt.findPendingByKey(key); existing != nil {
+		rt.attachAsk(existing, id)
+		return map[string]any{"ok": true, "pending": true,
+			"id": existing.ID, "kind": "dialogue",
+			"presentation": existing.Presentation,
+			"coalesced":    true, "dedupe_key": key,
+			"ask_count": existing.AskCount}
+	}
 	now := time.Now()
 	tier, tierSource := rt.resolvePresentation(c, "dialogue")
+	consequence := consequenceLine("dialogue", "",
+		approvalPolicy{Kind: policyAsk}, timeout)
 	p := &pendingDialogue{
-		ID: id, Kind: "dialogue", Title: req.Title, Body: req.Body,
+		ID: id, Kind: "dialogue", Title: req.Title,
+		Body:         withConsequence(consequence, req.Body),
+		Consequence:  consequence,
+		DedupeKey:    key, AskCount: 1,
+		LastAskedAt:  now.UTC().Format("2006-01-02T15:04:05.000Z"),
 		Presentation: tier,
 		Fields:       req.Fields, Origin: c.Origin,
 		RequestedAt: now.UTC().Format("2006-01-02T15:04:05.000Z"),
@@ -584,8 +638,9 @@ func (rt *runtime) requestDialogue(c Cmd) map[string]any {
 		Class: "dialogue", Source: "dialogue"}
 	st.pendingDialogues = append(st.pendingDialogues, p)
 	rt.audit("requested", id, c.Origin, "dialogue", "__dialogue", req.Title,
-		map[string]any{"presentation": tier,
-			"presentation_source": tierSource})
+		mergeExtra(map[string]any{"presentation": tier,
+			"presentation_source": tierSource},
+			identityAuditExtra(p)))
 	Log(cfg, fmt.Sprintf("mcp dialogue pending: %q (%s, %d fields) -- presentation %s, expires in %ds",
 		req.Title, id, len(req.Fields), tier, timeout))
 	if rt.busActive() {
@@ -598,7 +653,8 @@ func (rt *runtime) requestDialogue(c Cmd) map[string]any {
 	}
 	writeStatus(cfg, st)
 	return map[string]any{"ok": true, "pending": true, "id": id,
-		"kind": "dialogue", "presentation": tier}
+		"kind": "dialogue", "presentation": tier,
+		"dedupe_key": key, "ask_count": 1}
 }
 
 func (rt *runtime) refuseDialogue(c Cmd, id, title, problem string) map[string]any {
@@ -768,9 +824,11 @@ func (rt *runtime) answerDialogueVia(a map[string]any,
 	if p.Kind == "approval" {
 		event := map[string]string{"yes": "approved", "no": "denied", "other": "other"}[decision]
 		rt.audit(event, p.ID, p.Origin, p.Kind, p.Cmd, p.Title,
-			map[string]any{"decision": decision, "other_kind": otherKind,
+			mergeExtra(map[string]any{"decision": decision,
+				"other_kind": otherKind,
 				"text": text, "via": via,
-				"class": p.Class, "policy": p.Policy})
+				"class": p.Class, "policy": p.Policy},
+				identityAuditExtra(p)))
 		if decision == "yes" || (decision == "other" && otherKind == "yes-and") {
 			held := p.held
 			held.Origin = "local-approved" // approved by oz; never re-gate
@@ -785,7 +843,9 @@ func (rt *runtime) answerDialogueVia(a map[string]any,
 				if rd, _ := a["_result_decision"].(string); rd != "" {
 					hubDecision = rd
 				}
+				held.ID = p.ID
 				rt.queueHubAction(held, p.Origin, hubDecision, otherKind, text, via)
+				rt.attachHubWaiters(held.ID, p)
 				queued = true
 			} else {
 				rt.apply(held)
@@ -800,15 +860,17 @@ func (rt *runtime) answerDialogueVia(a map[string]any,
 		}
 	} else {
 		rt.audit("answered", p.ID, p.Origin, p.Kind, "__dialogue", p.Title,
-			map[string]any{"decision": decision, "other_kind": otherKind,
-				"text": text, "via": via, "answers": answers})
+			mergeExtra(map[string]any{"decision": decision,
+				"other_kind": otherKind,
+				"text": text, "via": via, "answers": answers},
+				identityAuditExtra(p)))
 	}
 	if !queued {
 		resultDecision := decision
 		if rd, _ := a["_result_decision"].(string); rd != "" {
 			resultDecision = rd // bus auto/global: auto-approved
 		}
-		rt.postResult(p.ID, p.Origin,
+		rt.postResultWaiters(p,
 			answerResult(p.ID, p.Kind, resultDecision, otherKind, text, answers, executed, via))
 	}
 	// card resolved either way (hub queued = answered, the
@@ -926,14 +988,17 @@ func (rt *runtime) expireDialogues(now time.Time) {
 		}
 		if p.Kind == "proposal" {
 			rt.audit("timeout", p.ID, p.Origin, p.Kind, "__local_proposal", p.Title,
-				map[string]any{"decision": "expired", "via": "timeout"})
+				mergeExtra(map[string]any{"decision": "expired",
+					"via": "timeout"}, identityAuditExtra(p)))
 			Log(cfg, fmt.Sprintf("local-agent proposal expired: %s (%s) -- cleared", p.Title, p.ID))
 			continue
 		}
 		rt.audit("timeout", p.ID, p.Origin, p.Kind, cmd, p.Title,
-			map[string]any{"decision": "timeout", "via": "timeout",
-				"class": p.Class, "policy": p.Policy})
-		rt.postResult(p.ID, p.Origin,
+			mergeExtra(map[string]any{"decision": "timeout",
+				"via": "timeout",
+				"class": p.Class, "policy": p.Policy},
+				identityAuditExtra(p)))
+		rt.postResultWaiters(p,
 			answerResult(p.ID, p.Kind, "timeout", "", "", nil, false, "timeout"))
 		rt.postPhoneResolved(p.ID, "timeout", "timeout")
 		Log(cfg, fmt.Sprintf("mcp %s timed out: %s (%s) -- not executed", p.Kind, p.Title, p.ID))
@@ -948,8 +1013,10 @@ func (rt *runtime) expireDialogues(now time.Time) {
 // the hub action with that decision, so the final
 // hub_update/hub_reload result carries it too.
 func (rt *runtime) lapseApproval(p *pendingDialogue) {
-	extra := map[string]any{"decision": "auto-approved",
-		"via": "veto-window", "class": p.Class, "policy": p.Policy}
+	extra := mergeExtra(map[string]any{
+		"decision": "auto-approved",
+		"via": "veto-window", "class": p.Class,
+		"policy": p.Policy}, identityAuditExtra(p))
 	rt.audit("auto-approved", p.ID, p.Origin, p.Kind, p.Cmd,
 		p.Title, extra)
 	rt.postPhoneResolved(p.ID, "veto-window", "auto-approved")
@@ -959,6 +1026,7 @@ func (rt *runtime) lapseApproval(p *pendingDialogue) {
 	if isHubCmd(p.Cmd) {
 		rt.queueHubAction(held, p.Origin, "auto-approved",
 			"", "", "veto-window")
+		rt.attachHubWaiters(held.ID, p)
 		Log(rt.cfg, fmt.Sprintf(
 			"mcp approval veto window lapsed: %s (%s) -- auto-approved, hub action queued",
 			p.Cmd, p.ID))
@@ -966,7 +1034,7 @@ func (rt *runtime) lapseApproval(p *pendingDialogue) {
 	}
 	rt.apply(held)
 	rt.audit("executed", p.ID, p.Origin, p.Kind, p.Cmd, p.Title, extra)
-	rt.postResult(p.ID, p.Origin,
+	rt.postResultWaiters(p,
 		answerResult(p.ID, p.Kind, "auto-approved", "", "",
 			nil, true, "veto-window"))
 	Log(rt.cfg, fmt.Sprintf(
@@ -1084,6 +1152,9 @@ type hubAction struct {
 	text      string // other/yes-and text, returned in result
 	via       string
 	expires   time.Time
+	waiters   []string // coalesced repeat request ids
+	dedupeKey string
+	askCount  int
 }
 
 const hubActionTTLSecs = 600
@@ -1166,14 +1237,13 @@ func (rt *runtime) requestHub(c Cmd) map[string]any {
 	}
 	held := Cmd{Cmd: "hub-" + action, Args: c.Args,
 		Origin: c.Origin, ID: c.ID}
-	// one at a time: a second card/action of the same kind
-	// while one is pending or queued is refused, audited,
-	// and answered as a plain no with the reason.
-	for _, p := range rt.st.pendingDialogues {
-		if p.Cmd == held.Cmd {
-			return rt.refuseMCP(held, held.Cmd+" already pending approval")
-		}
-	}
+	// one queued action of a kind at a time: a second
+	// while one is queued is refused, audited, and
+	// answered as a plain no with the reason. a second
+	// while one is merely pending goes through card
+	// identity in gateApproval: same question coalesces
+	// onto the pending card, widened scope (different
+	// config-set settings) is a new card.
 	for _, h := range rt.st.hubActions {
 		if "hub-"+h.Action == held.Cmd {
 			return rt.refuseMCP(held, held.Cmd+" already queued")
@@ -1256,8 +1326,10 @@ func (rt *runtime) hubActionDone(a map[string]any) map[string]any {
 	}
 	rt.audit(event, h.ID, h.Origin, "approval", "hub-"+h.Action,
 		"mcp request: hub-"+h.Action,
-		map[string]any{"decision": h.decision, "via": h.via,
-			"detail": detail, "phase": phase})
+		mergeExtra(map[string]any{"decision": h.decision,
+			"via": h.via,
+			"detail": detail, "phase": phase},
+			hubIdentityExtra(h)))
 	result := answerResult(h.ID, "approval", h.decision,
 		h.otherKind, h.text, nil, ok, h.via)
 	result["action"] = h.Action
@@ -1265,7 +1337,7 @@ func (rt *runtime) hubActionDone(a map[string]any) map[string]any {
 	if phase != "" {
 		result["phase"] = phase
 	}
-	rt.postResult(h.ID, h.Origin, result)
+	rt.postHubResultWaiters(h, result)
 	Log(rt.cfg, fmt.Sprintf("hub action done: hub-%s ok=%v phase=%s detail=%s",
 		h.Action, ok, phase, detail))
 	writeStatus(rt.cfg, rt.st)
@@ -1300,12 +1372,13 @@ func (rt *runtime) expireHubActions(now time.Time) {
 			"claimed it (wpf not running?); not executed"
 		rt.audit("timeout", h.ID, h.Origin, "approval",
 			"hub-"+h.Action, "mcp request: hub-"+h.Action,
-			map[string]any{"decision": "timeout", "detail": detail})
+			mergeExtra(map[string]any{"decision": "timeout",
+				"detail": detail}, hubIdentityExtra(h)))
 		result := answerResult(h.ID, "approval", "timeout",
 			"", "", nil, false, "timeout")
 		result["action"] = h.Action
 		result["detail"] = detail
-		rt.postResult(h.ID, h.Origin, result)
+		rt.postHubResultWaiters(h, result)
 		Log(rt.cfg, "hub action expired unclaimed: hub-"+h.Action+" ("+h.ID+")")
 	}
 	writeStatus(rt.cfg, rt.st)

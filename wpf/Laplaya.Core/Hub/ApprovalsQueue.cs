@@ -224,6 +224,8 @@ namespace Laplaya.Core.Hub
             var parts = new List<string> { d.DisplayTitle };
             if (d.ApprovalClass != "") parts.Add(d.ApprovalClass);
             if (d.Policy != "") parts.Add(d.Policy);
+            if (d.AskCount > 1)
+                parts.Add("asked again \u00d7" + d.AskCount);
             parts.Add(ApprovalPresentation.TierOf(d));
             var countdown = Dialogue.FormatApprovalCountdown(d, now);
             if (countdown != "") parts.Add(countdown);
@@ -259,6 +261,10 @@ namespace Laplaya.Core.Hub
             parts.Add("presentation " +
                 ApprovalPresentation.TierOf(d));
             if (d.Origin != "") parts.Add("from " + d.Origin);
+            if (d.AskCount > 1)
+                parts.Add("asked " + d.AskCount + " times" +
+                    (d.LastAskedAt != ""
+                        ? ", last " + d.LastAskedAt : ""));
             if (d.CreatedAt.HasValue)
                 parts.Add("requested " + d.CreatedAt.Value
                     .ToLocalTime().ToString("HH:mm:ss"));

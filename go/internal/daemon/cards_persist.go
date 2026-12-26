@@ -79,6 +79,11 @@ type persistedCard struct {
 	ApproveURL      string          `json:"approve_url,omitempty"`
 	ProposalKind    string          `json:"proposal_kind,omitempty"`
 	SurfaceSeq      int             `json:"surface_seq,omitempty"`
+	DedupeKey       string          `json:"dedupe_key,omitempty"`
+	AskCount        int             `json:"ask_count,omitempty"`
+	LastAskedAt     string          `json:"last_asked_at,omitempty"`
+	Consequence     string          `json:"consequence,omitempty"`
+	Waiters         []string        `json:"waiters,omitempty"`
 
 	HeldCmd           Cmd            `json:"held_cmd"`
 	PolicyKind        string         `json:"policy_kind,omitempty"`
@@ -103,6 +108,11 @@ func persistCard(p *pendingDialogue) persistedCard {
 		ApproveURL:      p.ApproveURL,
 		ProposalKind:    p.ProposalKind,
 		SurfaceSeq:      p.SurfaceSeq,
+		DedupeKey:       p.DedupeKey,
+		AskCount:        p.AskCount,
+		LastAskedAt:     p.LastAskedAt,
+		Consequence:     p.Consequence,
+		Waiters:         p.waiters,
 		HeldCmd:         p.held, PolicyKind: p.policyKind,
 		PausedRemainingMs: p.pausedRemaining.Milliseconds(),
 		PhoneHash:         p.phoneHash,
@@ -129,6 +139,9 @@ type persistedHubAction struct {
 	OtherKind   string          `json:"other_kind,omitempty"`
 	Text        string          `json:"text,omitempty"`
 	Via         string          `json:"via,omitempty"`
+	Waiters     []string        `json:"waiters,omitempty"`
+	DedupeKey   string          `json:"dedupe_key,omitempty"`
+	AskCount    int             `json:"ask_count,omitempty"`
 }
 
 type cardsFile struct {
@@ -171,6 +184,9 @@ func (rt *runtime) snapshotCardsFile() cardsFile {
 				Decision:    h.decision,
 				OtherKind:   h.otherKind,
 				Text:        h.text, Via: h.via,
+				Waiters:   h.waiters,
+				DedupeKey: h.dedupeKey,
+				AskCount:  h.askCount,
 			})
 	}
 	return f
@@ -329,6 +345,11 @@ func reviveCard(pc persistedCard, now time.Time) (*pendingDialogue, bool) {
 		ApproveURL:      pc.ApproveURL,
 		ProposalKind:    pc.ProposalKind,
 		SurfaceSeq:      pc.SurfaceSeq,
+		DedupeKey:       pc.DedupeKey,
+		AskCount:        pc.AskCount,
+		LastAskedAt:     pc.LastAskedAt,
+		Consequence:     pc.Consequence,
+		waiters:         pc.Waiters,
 	}
 	p.held = pc.HeldCmd
 	p.policyKind = pc.PolicyKind
@@ -376,6 +397,9 @@ func reviveHubAction(pa persistedHubAction, now time.Time) (*hubAction, bool) {
 	h.otherKind = pa.OtherKind
 	h.text = pa.Text
 	h.via = pa.Via
+	h.waiters = pa.Waiters
+	h.dedupeKey = pa.DedupeKey
+	h.askCount = pa.AskCount
 	expires, err := time.Parse(
 		"2006-01-02T15:04:05.000Z", h.ExpiresAt)
 	if err != nil {

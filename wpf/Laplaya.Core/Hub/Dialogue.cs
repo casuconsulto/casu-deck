@@ -87,6 +87,16 @@ namespace Laplaya.Core
         // even though the id was already seen. 0 = older
         // daemon / first surface.
         public int SurfaceSeq { get; set; }
+        // card identity (daemon identity.go): dedupe key,
+        // ask-count, last-asked, consequence line. repeat
+        // asks coalesce onto one card; ask-count > 1
+        // renders "asked again" so the queue never shows
+        // the same question three times. older daemons
+        // send none of this.
+        public string DedupeKey { get; set; } = "";
+        public int AskCount { get; set; }
+        public string LastAskedAt { get; set; } = "";
+        public string Consequence { get; set; } = "";
 
         public bool IsApproval => Kind == KindApproval;
         public bool IsProposal => Kind == KindProposal;
@@ -289,6 +299,14 @@ namespace Laplaya.Core
                     item, "proposal_kind"),
                 SurfaceSeq = StatusSnapshot.GetInt(
                     item, "surface_seq"),
+                DedupeKey = StatusSnapshot.GetString(
+                    item, "dedupe_key"),
+                AskCount = StatusSnapshot.GetInt(
+                    item, "ask_count"),
+                LastAskedAt = StatusSnapshot.GetString(
+                    item, "last_asked_at"),
+                Consequence = StatusSnapshot.GetString(
+                    item, "consequence"),
                 Paused = StatusSnapshot.GetBool(item, "paused"),
                 RemainingSecs = StatusSnapshot.GetInt(
                     item, "remaining_secs"),

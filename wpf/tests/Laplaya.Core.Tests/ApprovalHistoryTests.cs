@@ -27,6 +27,24 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void ParseIdentityKeyAndAskCount()
+        {
+            var page = ApprovalHistory.Parse(
+                "{\"entries\":[{\"id\":\"r1\"," +
+                "\"kind\":\"approval\",\"title\":\"pause\"," +
+                "\"resolution\":\"approved\"," +
+                "\"dedupe_key\":\"abc123\"," +
+                "\"ask_count\":3,\"source\":\"local\"}],\" +
+                "\"sync\":{\"cached\":1}}");
+            var e = Assert.Single(page.Entries);
+            Assert.Equal("abc123", e.DedupeKey);
+            Assert.Equal(3, e.AskCount);
+            Assert.Contains("asked", e.RowText());
+            Assert.Contains("dedupe key abc123",
+                e.DetailText());
+        }
+
+        [Fact]
         public void ParseOfflineSyncStatus()
         {
             var page = ApprovalHistory.Parse(
