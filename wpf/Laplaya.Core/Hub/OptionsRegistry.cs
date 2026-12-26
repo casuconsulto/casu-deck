@@ -340,8 +340,8 @@ namespace Laplaya.Core.Hub
                 "eligible, unknown ids ignored + logged. " +
                 "empty/none = no buttons. " +
                 "env LAPLAYA_BAR_BUTTONS"),
-            I("keybinds", "double_tap_ms",
-                "double-tap window (ms)", "keybinds", "350",
+            I("keys", "double_tap_ms",
+                "double-tap window (ms)", "keys", "350",
                 Live,
                 "release->second-press window for " +
                 "double-tap binds. slug binds themselves " +
@@ -577,7 +577,7 @@ namespace Laplaya.Core.Hub
             B("hub", "modules_enabled", "modules enabled",
                 "hub", true, RS,
                 "hot-swap tier 2 kill switch: off = no " +
-                "module loads (la.pet/la.keybinds/la.irc " +
+                "module loads (la.pet/la.keys/la.irc " +
                 "absent, named in " +
                 "log/options). env LAPLAYA_MODULES_ENABLED"),
             I("hub", "module_unload_timeout_secs",
@@ -1456,7 +1456,7 @@ namespace Laplaya.Core.Hub
             ("views", "*.*",
                 "written per-view geometry " +
                 "(<view>.x/y/w/h)"),
-            ("keybinds", "*",
+            ("keys", "*",
                 "keybind slugs; captured as actual " +
                 "presses in the command palette, not " +
                 "free text (double_tap_ms is a def)"),

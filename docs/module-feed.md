@@ -120,7 +120,7 @@ land a few counts higher -- daemon 0.1.72, shell
   shell publish (`modules/la.approvals/` dll +
   hash-verified module.json, contract v5);
   module-only changes publish the la.approvals
-  channel snapshot-free like la.pet/la.keybinds/
+  channel snapshot-free like la.pet/la.keys/
   la.irc. contracts/core changes (the v5 seam)
   publish a snapshot with shell + all modules,
   as always.
@@ -132,7 +132,7 @@ land a few counts higher -- daemon 0.1.72, shell
   shell publish (`modules/la.palette/` dll +
   hash-verified module.json, contract v6);
   module-only changes publish the la.palette
-  channel snapshot-free like la.pet/la.keybinds/
+  channel snapshot-free like la.pet/la.keys/
   la.irc/la.approvals. contracts/core changes
   (the v6 seam) publish a snapshot with shell +
   all modules, as always.
@@ -145,7 +145,7 @@ land a few counts higher -- daemon 0.1.72, shell
   dll + hash-verified module.json, contract
   v7); module-only changes publish the
   la.prompt channel snapshot-free like
-  la.pet/la.keybinds/la.irc/la.approvals/
+  la.pet/la.keys/la.irc/la.approvals/
   la.palette. contracts/core changes (the v7
   seam) publish a snapshot with shell + all
   modules, as always.
@@ -157,7 +157,7 @@ land a few counts higher -- daemon 0.1.72, shell
   shell publish (`modules/la.options/` dll +
   hash-verified module.json, contract v8);
   module-only changes publish the la.options
-  channel snapshot-free like la.pet/la.keybinds/
+  channel snapshot-free like la.pet/la.keys/
   la.irc/la.approvals/la.palette/la.prompt.
   contracts/core changes (the v8 seam) publish a
   snapshot with shell + all modules, as always.
@@ -169,7 +169,7 @@ land a few counts higher -- daemon 0.1.72, shell
   shell publish (`modules/la.library/` dll +
   hash-verified module.json, contract v9);
   module-only changes publish the la.library
-  channel snapshot-free like la.pet/la.keybinds/
+  channel snapshot-free like la.pet/la.keys/
   la.irc/la.approvals/la.palette/la.prompt/
   la.options. contracts/core changes (the v9
   seam) publish a snapshot with shell + all
@@ -182,7 +182,7 @@ land a few counts higher -- daemon 0.1.72, shell
   shell publish (`modules/la.cast/` dll +
   hash-verified module.json, contract v10);
   module-only changes publish the la.cast
-  channel snapshot-free like la.pet/la.keybinds/
+  channel snapshot-free like la.pet/la.keys/
   la.irc/la.approvals/la.palette/la.prompt/
   la.options/la.library. contracts/core changes
   (the v10 seam) publish a snapshot with shell +
@@ -197,7 +197,7 @@ land a few counts higher -- daemon 0.1.72, shell
   hash-verified module.json, contract v11);
   module-only changes publish the
   la.screenshots channel snapshot-free like
-  la.pet/la.keybinds/la.irc/la.approvals/
+  la.pet/la.keys/la.irc/la.approvals/
   la.palette/la.prompt/la.options/la.library/
   la.cast. contracts/core changes (the v11
   seam) publish a snapshot with shell + all
@@ -210,7 +210,7 @@ land a few counts higher -- daemon 0.1.72, shell
   publish (`modules/la.search/` dll +
   hash-verified module.json, contract v12);
   module-only changes publish the la.search
-  channel snapshot-free like la.pet/la.keybinds/
+  channel snapshot-free like la.pet/la.keys/
   la.irc/la.approvals/la.palette/la.prompt/
   la.options/la.library/la.cast/la.screenshots.
   contracts/core changes (the v12 seam) publish
@@ -224,7 +224,7 @@ land a few counts higher -- daemon 0.1.72, shell
   (`modules/la.themes/` dll + hash-verified
   module.json, contract v13); module-only
   changes publish the la.themes channel
-  snapshot-free like la.pet/la.keybinds/
+  snapshot-free like la.pet/la.keys/
   la.irc/la.approvals/la.palette/la.prompt/
   la.options/la.library/la.cast/
   la.screenshots/la.search. contracts/core
@@ -250,7 +250,7 @@ land a few counts higher -- daemon 0.1.72, shell
   bundled fallback rides the shell publish
   (`modules/la.irc/` dll + hash-verified module.json,
   contract v4); module-only changes publish the
-  la.irc channel snapshot-free like la.pet/la.keybinds.
+  la.irc channel snapshot-free like la.pet/la.keys.
 
 surfaces: ci stamps shell/module assemblies
 (`AssemblyInformationalVersion`; the shell csproj strips

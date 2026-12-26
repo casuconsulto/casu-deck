@@ -135,6 +135,12 @@ namespace Laplaya.Core.Hub.Modules
             return obj.ToJsonString(new JsonSerializerOptions
             {
                 WriteIndented = true,
+                // JsonArray.Add<T> values are customized
+                // nodes; without a resolver they throw on
+                // write (snapshot 442 dependency tests).
+                TypeInfoResolver = new System.Text.Json
+                    .Serialization.Metadata
+                    .DefaultJsonTypeInfoResolver(),
             });
         }
 

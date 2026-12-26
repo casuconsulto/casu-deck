@@ -388,8 +388,8 @@ machine.
   shell still held every chord -- transient, recovered
   to 38/38, but the module swap must not reproduce it
   in-process).
-- **la.keybinds extracted** (oz dec 20 02:20 cst
-  "extract"): `modules/la.keybinds`, headless, contract
+- **la.keys extracted** (oz dec 20 02:20 cst
+  "extract"): `modules/la.keys`, headless, contract
   v3 (host lends bar handle + resolved bind table +
   dispatch + registration report; v3 module on v2 shell
   refused by name, last-good holds chords). module owns
@@ -507,7 +507,7 @@ machine.
   pet.preview, core fuzzy tiers title/id/
   keywords/owner/description + keybind chord
   tiers shared, no duplicate registry -- bind
-  table/rebind persistence + la.keybinds
+  table/rebind persistence + la.keys
   capture suspend/resume, window registration
   topmost/ceremony/fullscreen tracking + pin
   chrome, settings/ini/log; v6 module on v5
@@ -574,7 +574,7 @@ machine.
   answered/failed, cancel, carry-context
   toggle), and history presentation (reply
   title/provenance/body, copy). double-alt is
-  la.keybinds dispatching action `prompt`
+  la.keys dispatching action `prompt`
   through the shell registry to this module.
   no guide/voice surface exists on this window
   today, so no seam is invented for one.
@@ -1148,32 +1148,53 @@ one per declared dependency per generation):
   module shows brain-down/restarting instead of probing
   or spawning.
 
-### capture suspend covers module hooks; press/release binds stay module-owned (dec 25 2026)
+### la.keys: hold binds, capture suspend, rename (oz dec 25 2026)
 
-palette keybind capture suspends la.keybinds chords, but
-a module owning its own keyboard hook (la.logos caps
-gesture hook) kept firing during capture -- capturing a
-caps bind would toggle dictation. contract v16 closes
-it: the shell broadcasts capture suspend/resume to every
-active generation
-(`ICasuModule.OnKeybindCaptureSuspendChanged`) and lends
-current state (`IModuleHostContext.KeybindCaptureSuspended`)
-for a generation activating mid-capture. hook-owning
-modules unhook / ignore edges while suspended.
+la.keybinds renamed **la.keys** (oz dec 25 2026, own
+official side chat owns module design, casu-deck chat
+host integration). migration inventory: module id +
+directory `modules/la.keys` + assembly
+`CasuDeck.LaKeys` + entry `CasuDeck.LaKeys.KeysModule`;
+commands `keys.status` / `keys.reregister`, actions
+`keys-register|suspend|status`; ini `[keybinds]` ->
+`[keys]` migrated on load ([keys] wins, legacy removed;
+unmigrated files merge legacy under [keys] at resolve);
+palette/options writers write [keys]; channel
+`module-la.keys` replaces `module-la.keybinds` (old
+channel orphaned, snapshot pointers enumerate the new
+directory); bundled tree carries `modules/la.keys`;
+host discovery skips a stale `la.keybinds` artifact by
+name (retired-id table) so it cannot double-register
+chords beside la.keys. contract version 16 (hold
+descriptor + esc-arm seam): a pre-v16 shell refuses the
+generation by name at the manifest gate.
 
-press/release/suppress binds in la.keybinds: ruled not
-now, evidence-based. la.keybinds is press-only chords
-that never suppress (RegisterHotKey + passive double-tap
-hook). a suppress bind needs a global low-level hook
-swallowing specific keys, press+release dispatch,
-stuck-key safety when a generation swaps mid-hold, and
-capture grammar for hold gestures. the only consumer is
-the la.logos caps gesture state machine, which already
-owns exactly that hook under the la.keybinds precedent
-(headless module owning its hook, drain unhooks before
-the next generation). generalizing waits for a second
-consumer; the capture-suspend broadcast is the seam
-that makes module-owned hooks safe meanwhile.
+press/release/suppress binds: oz go dec 25 2026 (caps
+hold for la.logos), superseding the same-day
+module-owned-hook framing. spec `hold-<key>` /
+`ctrl+hold-<key>` in [keys] on any command slug.
+la.keys hook lane: exact modifier gate at press
+(mismatch passes through untracked), press dispatches
+the action, release dispatches `action-release` (raw
+edges; double-tap timing stays consumer-side),
+auto-repeat swallowed silent, key never reaches the
+foreground app. conditional esc: swallowed +
+`action-esc` only while the hold key is down or the
+consumer armed it (`IModuleHostContext.SetHoldEscArmed`
+by slug; la.logos arms while a take runs). capture
+suspend unregisters chords + hook with synthetic
+releases first; rebind/drain/swap take the same path,
+so no consumer sticks in a held state and no
+generation fights its predecessor for the hook.
+capture grammar: bare key held past the double-tap
+window commits `hold-<key>`. duplicate hold specs
+dropped + named at resolve; chord/double-tap on a
+swallowed key named as will-not-fire. edge variants
+route in the host to the module owning the press
+command. module-owned hooks remain legal for other
+gestures; capture-suspend broadcast
+(`OnKeybindCaptureSuspendChanged` +
+`KeybindCaptureSuspended`) still covers them.
 
 ### hub.update / hub.restart palette + tray (oz dec 25 2026)
 

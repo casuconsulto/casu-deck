@@ -519,6 +519,16 @@ namespace Laplaya.Core.Hub.Modules
             }
             Scan(_options.ModulesDir);
             Scan(_options.BundledDir);
+            // retired ids (renames): a stale artifact in
+            // modules_dir must not load beside its
+            // successor -- la.keybinds -> la.keys (oz
+            // dec 25 2026) would double-register every
+            // chord. skipped by name, logged.
+            foreach (var retired in RetiredModuleIds)
+                if (ids.Remove(retired.Key))
+                    _options.Log("module scan: skipping " +
+                        retired.Key + " (retired, renamed " +
+                        retired.Value + ")");
             return ids.ToList();
         }
 
@@ -1366,6 +1376,14 @@ namespace Laplaya.Core.Hub.Modules
         // false = no loaded module owns it (shell decides
         // what that means); error set = module threw or
         // refused, message is the honest reason.
+        // renamed modules: old id -> successor.
+        private static readonly Dictionary<string, string>
+            RetiredModuleIds = new Dictionary<string, string>(
+                StringComparer.OrdinalIgnoreCase)
+            {
+                ["la.keybinds"] = "la.keys",
+            };
+
         public bool TryExecute(string action,
             out string? message, out string error)
         {
@@ -1380,6 +1398,28 @@ namespace Laplaya.Core.Hub.Modules
                             StringComparison
                                 .OrdinalIgnoreCase)))
                         owner = g;
+                // hold-bind edge variants (contract v16):
+                // action+"-release" / action+"-esc" route
+                // to the module owning the press command;
+                // the full variant action is delivered.
+                if (owner == null)
+                    foreach (var suffix in new[]
+                        { "-release", "-esc" })
+                    {
+                        if (!action.EndsWith(suffix,
+                                StringComparison
+                                    .OrdinalIgnoreCase))
+                            continue;
+                        var baseAction = action.Substring(
+                            0, action.Length - suffix.Length);
+                        foreach (var g in _active.Values)
+                            if (g.Commands.Any(c =>
+                                    string.Equals(c.Action,
+                                        baseAction,
+                                        StringComparison
+                                            .OrdinalIgnoreCase)))
+                                owner = g;
+                    }
             }
             if (owner?.Module == null) return false;
             try
@@ -1450,7 +1490,7 @@ namespace Laplaya.Core.Hub.Modules
         }
 
         // palette keybind capture suspend/resume
-        // broadcast (contract v16): la.keybinds
+        // broadcast (contract v16): la.keys
         // chords are suspended by the shell;
         // modules owning keyboard hooks (la.logos
         // caps) stand down on this signal.

@@ -31,7 +31,7 @@ namespace Laplaya.Core.Tests
         [Theory]
         [InlineData("disabled")]
         [InlineData("all settings")]
-        [InlineData("keybinds")]
+        [InlineData("keys")]
         [InlineData("daemon status")]
         public void SectionIsCollapsedExpander(string header)
         {

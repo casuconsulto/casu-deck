@@ -59,9 +59,9 @@ namespace Laplaya.Core
             ConfigResolver.DefaultCrossfadeSecs;
         public Dictionary<string, string> KeybindOverrides { get; set; } =
             new Dictionary<string, string>();
-        // [keybinds] double_tap_ms: double-tap gesture window
+        // [keys] double_tap_ms: double-tap gesture window
         // (release -> second press), env LAPLAYA_DOUBLE_TAP_MS.
-        // lives in [keybinds] beside the binds it times; it is
+        // lives in [keys] beside the binds it times; it is
         // not a slug, Resolve ignores it as an override.
         public int DoubleTapMs { get; set; } =
             Hub.DoubleTapDetector.DefaultWindowMs;
@@ -402,6 +402,17 @@ namespace Laplaya.Core
             return (player0, player0 + "/api/player");
         }
 
+        private static Dictionary<string, string>
+            MergeKeySections(IniDocument ini)
+        {
+            var merged = new Dictionary<string, string>(
+                ini.SectionValues("keybinds"),
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in ini.SectionValues("keys"))
+                merged[kv.Key] = kv.Value;
+            return merged;
+        }
+
         public static AppConfig Resolve(IniDocument ini, string baseDir,
             Func<string, string?>? env = null)
         {
@@ -445,7 +456,10 @@ namespace Laplaya.Core
                 AutolaunchDaemon = IniValues.Bool(ini.Get("player", "autolaunch", ""), true),
                 EqJson = ini.Get("audio", "eq_json", ""),
                 CrossfadeOn = IniValues.Bool(ini.Get("audio", "crossfade_on", ""), false),
-                KeybindOverrides = ini.SectionValues("keybinds"),
+                // [keys] canonical (la.keys rename dec 25
+                // 2026); legacy [keybinds] merged under it
+                // for unmigrated files, [keys] wins.
+                KeybindOverrides = MergeKeySections(ini),
                 ManifestDirRaw = Get("LAPLAYA_MANIFEST_DIR",
                     "hub", "manifest_dir"),
                 SpectrumMode = Player.SpectrumDisplay.Normalize(
@@ -477,8 +491,12 @@ namespace Laplaya.Core
             if (IniValues.TryDouble(ini.Get("audio", "crossfade_secs", ""), out var secs))
                 cfg.CrossfadeSecs = Math.Min(12, Math.Max(0, secs));
 
-            if (IniValues.TryInt(Get("LAPLAYA_DOUBLE_TAP_MS",
-                    "keybinds", "double_tap_ms"), out var dtMs))
+            var dtRaw = Get("LAPLAYA_DOUBLE_TAP_MS",
+                "keys", "double_tap_ms");
+            if (string.IsNullOrEmpty(dtRaw))
+                dtRaw = ini.Get("keybinds",
+                    "double_tap_ms", "");
+            if (IniValues.TryInt(dtRaw, out var dtMs))
                 cfg.DoubleTapMs =
                     Hub.DoubleTapDetector.ClampWindowMs(dtMs);
 

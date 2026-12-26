@@ -283,7 +283,7 @@ namespace LaplayaWpf
             var source = HwndSource.FromHwnd(hwnd);
             source?.AddHook(WndProc);
             PositionAtAnchor(_anchor);
-            // hotkeys live in la.keybinds module (oz
+            // hotkeys live in la.keys module (oz
             // dec 20 extract); RebindHotkeysAsync routes
             // registration through it once hwnd + binds
             // exist (module Activate deferred at boot).
@@ -921,8 +921,8 @@ namespace LaplayaWpf
                 case "pet-preview-window":
                     ExecuteModuleAction(
                         "pet-preview-window"); break;
-                case "keybinds-status":
-                case "keybinds-register":
+                case "keys-status":
+                case "keys-register":
                     ExecuteModuleAction(action); break;
                 case "module-list": ShowModuleList(); break;
                 case "module-reload": ReloadModule(); break;
@@ -1742,7 +1742,7 @@ namespace LaplayaWpf
         // commands included) and lends a snapshot;
         // the module owns the surface. bind
         // persistence + re-register stay shell /
-        // la.keybinds; pet preview entries read live
+        // la.keys; pet preview entries read live
         // editor weights from ini [pet].
         public CasuDeck.Contracts
             .PaletteRegistrySnapshot
@@ -1759,7 +1759,7 @@ namespace LaplayaWpf
             string slug, string? value)
         {
             await _services.Ini.SetManyAsync(new[]
-                { ("keybinds", slug, value) });
+                { ("keys", slug, value) });
             var result = await RebindHotkeysAsync();
             return new CasuDeck.Contracts
                 .PaletteBindResult
@@ -1915,7 +1915,7 @@ namespace LaplayaWpf
         }
 
         // la.prompt is a hot-swap module (dec 20
-        // 2026 extraction): double-alt (la.keybinds
+        // 2026 extraction): double-alt (la.keys
         // dispatch), bar, and palette route through
         // the module host; absent module is a named
         // dispatch failure, never a silent dead
@@ -2003,7 +2003,7 @@ namespace LaplayaWpf
 
         public void SuspendHotkeys()
         {
-            // la.keybinds unregisters + logs; palette
+            // la.keys unregisters + logs; palette
             // capture then listens without chords firing.
             // modules owning keyboard hooks (la.logos
             // caps) stand down on the broadcast
@@ -2011,11 +2011,11 @@ namespace LaplayaWpf
             _moduleHost?
                 .NotifyKeybindCaptureSuspendChanged(
                     true);
-            ExecuteModuleActionQuiet("keybinds-suspend");
+            ExecuteModuleActionQuiet("keys-suspend");
         }
 
         // resolved binds as contracts data for
-        // la.keybinds (shell resolves, module registers)
+        // la.keys (shell resolves, module registers)
         public (IReadOnlyList<
             CasuDeck.Contracts.HotkeyBindDescriptor>, int)
             HotkeyBindDescriptors()
@@ -2030,6 +2030,7 @@ namespace LaplayaWpf
                     Modifiers = (int)b.Modifiers,
                     VirtualKey = b.VirtualKey,
                     DoubleTap = b.DoubleTap,
+                    Hold = b.Hold,
                 }).ToList();
             return (list, _services.Config.DoubleTapMs);
         }
@@ -2060,15 +2061,15 @@ namespace LaplayaWpf
             ApplyBarTooltips();
             foreach (var error in resolved.Errors)
                 _services.Log.Write(error);
-            // registration lives in la.keybinds; report
+            // registration lives in la.keys; report
             // callback fills _hotkeyFailures synchronously.
             // module absent = named failure, never silent
             // dead chords.
             _hotkeyFailures = new List<string>();
-            if (!ExecuteModuleActionQuiet("keybinds-register"))
+            if (!ExecuteModuleActionQuiet("keys-register"))
                 _hotkeyFailures = new List<string>
                 {
-                    "la.keybinds module not loaded; " +
+                    "la.keys module not loaded; " +
                     "hotkeys unavailable (module list / " +
                     "options modules section names why)",
                 };

@@ -262,7 +262,12 @@ namespace LaplayaWpf
                             keybindCaptureSuspended: () =>
                                 _moduleHost?
                                     .KeybindCaptureSuspended
-                                    ?? false),
+                                    ?? false,
+                            setHoldEscArmed: (slug, armed) =>
+                                ExecuteModuleActionFor(
+                                    "la.keys",
+                                    "keys-esc-arm:" + slug +
+                                    ":" + (armed ? "1" : "0"))),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot
@@ -307,7 +312,7 @@ namespace LaplayaWpf
             {
                 _services.Log.Write(
                     "modules disabled by [hub] " +
-                    "modules_enabled=false; la.pet + la.keybinds + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library + la.cast + la.screenshots + la.search + la.themes + la.toasts + la.trackist + la.midi absent (hotkeys/irc/approvals/palette/prompt/options/library/cast/screenshots/search/themes/toasts/trackist/midi unavailable, current theme keeps rendering, toast raises fall back to subtitle flash + approval queue/badge; screenshot watcher paused, shots accumulate in the folder)");
+                    "modules_enabled=false; la.pet + la.keys + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library + la.cast + la.screenshots + la.search + la.themes + la.toasts + la.trackist + la.midi absent (hotkeys/irc/approvals/palette/prompt/options/library/cast/screenshots/search/themes/toasts/trackist/midi unavailable, current theme keeps rendering, toast raises fall back to subtitle flash + approval queue/badge; screenshot watcher paused, shots accumulate in the folder)");
                 return;
             }
             _services.Log.Write(

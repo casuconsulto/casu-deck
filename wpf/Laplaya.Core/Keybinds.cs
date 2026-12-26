@@ -29,6 +29,14 @@ namespace Laplaya.Core
         // DoubleTapDetector decides. Modifiers = held set
         // required during both taps (empty for double-alt).
         public bool DoubleTap { get; set; }
+        // press/release suppress bind (oz dec 25 2026
+        // go): spec hold-<key> or ctrl+hold-<key>. not a
+        // RegisterHotKey chord -- la.keys hook swallows
+        // the key, dispatches Action on press and
+        // Action+"-release" on release (raw edges, repeat
+        // suppressed), Action+"-esc" on conditional esc.
+        // Modifiers = held set required at press.
+        public bool Hold { get; set; }
     }
 
     // one table registers the binds AND renders the cheat sheet, so
@@ -40,7 +48,7 @@ namespace Laplaya.Core
     // ctrl+win+enter, which is windows narrator's keybind
     // (oz dec 14 2026). saved kpenter binds are stripped on load
     // (StripRetiredBinds) and rejected in Resolve/options.
-    // overrides: ini [keybinds] <slug>=<spec>, human format
+    // overrides: ini [keys] <slug>=<spec>, human format
     // (ctrl+win+kp6) or legacy ahk format (^#Numpad6, ^!#Space, ^!/).
     public static class Keybinds
     {
@@ -48,7 +56,8 @@ namespace Laplaya.Core
             string label, string display)
         {
             if (!TryParse(display, out var mods, out var vk,
-                    out var normalized, out var doubleTap))
+                    out var normalized, out var doubleTap,
+                    out var hold))
                 throw new InvalidOperationException("bad built-in keybind: " + display);
             return new KeybindDef
             {
@@ -60,6 +69,7 @@ namespace Laplaya.Core
                 Modifiers = mods,
                 VirtualKey = vk,
                 DoubleTap = doubleTap,
+                Hold = hold,
             };
         }
 
@@ -120,7 +130,7 @@ namespace Laplaya.Core
             // 2026 ~00:47 cst: win+alt was a modifier-only
             // chord and awkward; prompt is double-alt (double-
             // tap bind type, passive hook observation, timing
-            // [keybinds] double_tap_ms). win+alt remains a
+            // [keys] double_tap_ms). win+alt remains a
             // parseable override. both are ordinary
             // rebindable presets in settings; saved ini
             // overrides keep their exact meaning, and settings
@@ -219,9 +229,11 @@ namespace Laplaya.Core
                     continue;
                 }
                 if (TryParse(spec, out var mods, out var vk,
-                        out var display, out var doubleTap))
+                        out var display, out var doubleTap,
+                        out var hold))
                 {
-                    if (!doubleTap && IsNarratorCombo(mods, vk))
+                    if (!doubleTap && !hold &&
+                        IsNarratorCombo(mods, vk))
                     {
                         result.Errors.Add("keybind " + def.Slug + ": \"" +
                             spec.Trim() + "\" is ctrl+win+enter (windows " +
@@ -235,6 +247,7 @@ namespace Laplaya.Core
                     bind.VirtualKey = vk;
                     bind.Display = display;
                     bind.DoubleTap = doubleTap;
+                    bind.Hold = hold;
                     result.Binds.Add(bind);
                 }
                 else
@@ -277,6 +290,42 @@ namespace Laplaya.Core
                     result.Errors.Add("keybind " + b.Slug + ": " +
                         b.Display + " overlaps chord " + c.Slug +
                         " (" + c.Display + "); both will fire");
+                }
+            }
+            // hold conflicts: two hold binds on the same
+            // spec would both swallow + dispatch on one
+            // edge -- keep first, drop + name rest. a chord
+            // or double-tap on the same mods+key as a hold
+            // bind can never see the key (swallowed):
+            // named, kept (the hold bind is the deliberate
+            // one; removing it restores the other).
+            var seenHold = new Dictionary<string, KeybindDef>();
+            for (int i = result.Binds.Count - 1; i >= 0; i--)
+            {
+                var b = result.Binds[i];
+                if (!b.Hold) continue;
+                var key = (int)b.Modifiers + ":" + b.VirtualKey;
+                if (seenHold.TryGetValue(key, out var first))
+                {
+                    result.Errors.Add("keybind " + b.Slug + ": " +
+                        b.Display + " duplicates " + first.Slug +
+                        " (" + first.Display + "); dropped");
+                    result.Binds.RemoveAt(i);
+                }
+                else seenHold[key] = b;
+            }
+            foreach (var b in result.Binds)
+            {
+                if (!b.Hold) continue;
+                foreach (var c in result.Binds)
+                {
+                    if (c.Hold || c.VirtualKey != b.VirtualKey ||
+                        c.Modifiers != b.Modifiers) continue;
+                    result.Errors.Add("keybind " + b.Slug + ": " +
+                        b.Display + " swallows the key " +
+                        c.Slug + " (" + c.Display + ") needs; " +
+                        c.Slug + " will not fire while the " +
+                        "hold bind stands");
                 }
             }
             return result;
@@ -340,9 +389,9 @@ namespace Laplaya.Core
             RegistrationCombos(KeybindDef bind)
         {
             var combos = new List<(HotkeyModifiers, int)>();
-            // double-tap binds never RegisterHotKey; the
-            // passive hook lane owns them (la.keybinds)
-            if (bind.DoubleTap) return combos;
+            // double-tap + hold binds never RegisterHotKey;
+            // the hook lane owns them (la.keys)
+            if (bind.DoubleTap || bind.Hold) return combos;
             void Add(HotkeyModifiers m, int vk)
             {
                 if (!combos.Contains((m, vk))) combos.Add((m, vk));
@@ -397,8 +446,37 @@ namespace Laplaya.Core
             }
         }
 
+        // ini section rename (oz dec 25 2026, la.keybinds
+        // -> la.keys): [keybinds] entries move to [keys];
+        // an existing [keys] value wins, legacy key is
+        // removed either way so the file converges.
+        // returns notes; empty = nothing to migrate.
+        public static List<string> MigrateIniSection(
+            IniDocument ini)
+        {
+            var notes = new List<string>();
+            var legacy = ini.SectionValues("keybinds");
+            if (legacy.Count == 0) return notes;
+            var current = ini.SectionValues("keys");
+            foreach (var kv in legacy)
+            {
+                ini.Remove("keybinds", kv.Key);
+                if (current.ContainsKey(kv.Key))
+                {
+                    notes.Add("ini [keybinds] " + kv.Key +
+                        " dropped, [keys] value stands " +
+                        "(la.keys rename)");
+                    continue;
+                }
+                ini.Set("keys", kv.Key, kv.Value);
+                notes.Add("ini [keybinds] " + kv.Key +
+                    " moved to [keys] (la.keys rename)");
+            }
+            return notes;
+        }
+
         // migration for saved ini binds (oz dec 14 2026): strip any
-        // [keybinds] entry that resolves to ctrl+win+enter/kpenter,
+        // [keys] entry that resolves to ctrl+win+enter/kpenter,
         // whatever slug it sits on. a non-narrator override on the
         // retired "search" slug moves to sem-search (unless that
         // slug already has its own override) so a custom search
@@ -407,12 +485,12 @@ namespace Laplaya.Core
         public static List<string> StripRetiredBinds(IniDocument ini)
         {
             var notes = new List<string>();
-            var saved = ini.SectionValues("keybinds");
+            var saved = ini.SectionValues("keys");
             foreach (var kv in saved)
             {
                 if (IsNarratorSpec(kv.Value))
                 {
-                    ini.Remove("keybinds", kv.Key);
+                    ini.Remove("keys", kv.Key);
                     notes.Add("stripped saved keybind " + kv.Key + "=" +
                         kv.Value + " (ctrl+win+enter is windows narrator)");
                 }
@@ -420,11 +498,11 @@ namespace Laplaya.Core
             if (saved.TryGetValue("search", out var searchSpec) &&
                 !IsNarratorSpec(searchSpec))
             {
-                ini.Remove("keybinds", "search");
-                if (!ini.SectionValues("keybinds").ContainsKey("sem-search") &&
+                ini.Remove("keys", "search");
+                if (!ini.SectionValues("keys").ContainsKey("sem-search") &&
                     TryParse(searchSpec, out _, out _, out var normalized))
                 {
-                    ini.Set("keybinds", "sem-search", normalized);
+                    ini.Set("keys", "sem-search", normalized);
                     notes.Add("moved saved keybind search=" + searchSpec +
                         " to sem-search=" + normalized +
                         " (search slug retired)");
@@ -448,6 +526,7 @@ namespace Laplaya.Core
             Modifiers = d.Modifiers,
             VirtualKey = d.VirtualKey,
             DoubleTap = d.DoubleTap,
+            Hold = d.Hold,
         };
 
         // parses human (ctrl+alt+win+f) and ahk (^!#f, ^#Numpad6)
@@ -457,7 +536,8 @@ namespace Laplaya.Core
         // still parse.
         public static bool TryParse(string? spec, out HotkeyModifiers modifiers,
             out int virtualKey, out string display) =>
-            TryParse(spec, out modifiers, out virtualKey, out display, out _);
+            TryParse(spec, out modifiers, out virtualKey, out display,
+                out _, out _);
 
         // double-tap specs (oz dec 16 2026): double-<key> bare
         // (double-alt, double-ctrl, double-f) or with a held
@@ -466,12 +546,24 @@ namespace Laplaya.Core
         // observing it is passive -- keys are never
         // suppressed, so double-f still types ff.
         public static bool TryParse(string? spec, out HotkeyModifiers modifiers,
-            out int virtualKey, out string display, out bool doubleTap)
+            out int virtualKey, out string display, out bool doubleTap) =>
+            TryParse(spec, out modifiers, out virtualKey, out display,
+                out doubleTap, out _);
+
+        // hold specs (oz dec 25 2026): hold-<key> bare
+        // (hold-capslock) or with a held set
+        // (ctrl+hold-capslock). bare ordinary keys stay
+        // rejected; bare hold is the point, and the key
+        // is swallowed while the bind stands.
+        public static bool TryParse(string? spec, out HotkeyModifiers modifiers,
+            out int virtualKey, out string display, out bool doubleTap,
+            out bool hold)
         {
             modifiers = HotkeyModifiers.None;
             virtualKey = 0;
             display = "";
             doubleTap = false;
+            hold = false;
             if (string.IsNullOrWhiteSpace(spec)) return false;
             var s = spec.Trim();
 
@@ -481,6 +573,7 @@ namespace Laplaya.Core
             int firstPlus = s.IndexOf('+');
             bool human = IsModifierWord(s) ||
                 s.StartsWith("double-", StringComparison.OrdinalIgnoreCase) ||
+                s.StartsWith("hold-", StringComparison.OrdinalIgnoreCase) ||
                 (firstPlus > 0 && TryModifier(s.Substring(0, firstPlus), out _));
             if (human)
             {
@@ -519,10 +612,17 @@ namespace Laplaya.Core
                 doubleTap = true;
                 keyPart = keyPart.Substring("double-".Length);
             }
+            if (keyPart.StartsWith("hold-",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                hold = true;
+                keyPart = keyPart.Substring("hold-".Length);
+            }
             if (!TryVirtualKey(keyPart, out virtualKey, out var keyDisplay))
                 return false;
-            if (modifiers == HotkeyModifiers.None && !doubleTap)
-                return false; // global bare keys: no (double-tap excepted)
+            if (modifiers == HotkeyModifiers.None &&
+                !doubleTap && !hold)
+                return false; // global bare keys: no (double-tap/hold excepted)
             // modifier-only chord: terminal key is a modifier
             // (win+alt). it must add a modifier not already in
             // the held set -- win+win / alt+alt are not chords.
@@ -530,7 +630,8 @@ namespace Laplaya.Core
                 (modifiers & terminal) != 0)
                 return false;
             display = FormatDisplay(modifiers,
-                doubleTap ? "double-" + keyDisplay : keyDisplay);
+                doubleTap ? "double-" + keyDisplay
+                : hold ? "hold-" + keyDisplay : keyDisplay);
             return true;
         }
 

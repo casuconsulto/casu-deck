@@ -130,7 +130,7 @@ namespace Laplaya.Core.Tests
             Assert.NotNull(surface);
             Assert.Equal("surface_policy.*", surface!.Key);
             // exact def beats the keybinds slug pattern
-            var tap = OptionsRegistry.Find("keybinds",
+            var tap = OptionsRegistry.Find("keys",
                 "double_tap_ms");
             Assert.NotNull(tap);
             Assert.Equal(OptionKind.Int, tap!.Kind);
@@ -141,7 +141,7 @@ namespace Laplaya.Core.Tests
             Assert.True(OptionsRegistry.IsCovered(
                 "views", "some-view.w"));
             Assert.True(OptionsRegistry.IsCovered(
-                "keybinds", "sem-approve"));
+                "keys", "sem-approve"));
             Assert.Contains(OptionsRegistry.Excluded,
                 e => e.Section == "audio" &&
                      e.Key == "eq_json" &&

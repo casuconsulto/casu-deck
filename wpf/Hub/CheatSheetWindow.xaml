@@ -24,7 +24,7 @@
             </ScrollViewer>
             <TextBlock Grid.Row="2" Margin="0,10,0,0"
                        Style="{StaticResource MutedText}" TextWrapping="Wrap"
-                       Text="resolved live from the command registry + your overrides. ctrl+win+enter is windows narrator and is never bound. overrides live in laplaya-remote.ini [keybinds], editable in options." />
+                       Text="resolved live from the command registry + your overrides. ctrl+win+enter is windows narrator and is never bound. overrides live in laplaya-remote.ini [keys], editable in options." />
         </Grid>
     </Border>
 </Window>

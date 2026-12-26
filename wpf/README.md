@@ -16,7 +16,7 @@ sleek anchored bar for the la.playa daemon. the daemon
   (`[config] api_base_url player_base_url control_port cache_dir
   daemon_path`, `[auth] token`, `[ui] anchor accent
   always_on_top fade idle_opacity`, `[audio] eq_json
-  crossfade_on crossfade_secs`, `[keybinds]` overrides,
+  crossfade_on crossfade_secs`, `[keys]` overrides,
   `[player] autolaunch`). env wins over ini, same as the daemon.
 - **auth**: `POST {api}/auth {"passcode":...}` → token written
   to ini `[auth]` and pushed to the live daemon via `set-token`.
@@ -112,14 +112,14 @@ no wpf deps, so linux runners work too).
 in search: enter plays, shift+enter queues next, ctrl+enter
 queues last, up/down picks, esc closes.
 
-overrides: ini `[keybinds] <slug>=<spec>` (slugs next, previous,
+overrides: ini `[keys] <slug>=<spec>` (slugs next, previous,
 toggle, stop, shuffle, repeat, mute, bar, daemon,
 keybinds, queue, options, sem-* incl. sem-search/sem-kill), human
 format (`ctrl+win+kp6`) or legacy ahk
 format (`^#Numpad6`). double-tap binds are a general
 type: `double-<key>` or `ctrl+double-<key>`, observed
 by a passive keyboard hook (keys never suppressed),
-window `[keybinds] double_tap_ms` (default 350).
+window `[keys] double_tap_ms` (default 350).
 editable in options, re-registered live.
 the cheat sheet renders from the same table that registers the
 hotkeys, so it cannot drift.

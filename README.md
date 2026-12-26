@@ -32,7 +32,7 @@ are hot-swappable: changing one doesn't rebuild the rest.
   capture, system tray, and self-update. it starts and supervises the
   daemon. (`laplaya-wpf.exe` ships as an identical transition alias;
   launched, it forwards to casu-deck.exe.)
-- `modules/` — the hot-swappable modules (la.pet, la.irc, la.keybinds,
+- `modules/` — the hot-swappable modules (la.pet, la.irc, la.keys,
   la.palette, la.prompt, la.approvals, la.search, la.library,
   la.options, la.toasts, la.themes, la.cast, la.midi, la.screenshots,
   la.trackist). a module may declare sidecar/daemon dependencies in
@@ -130,7 +130,7 @@ fall back to the default and are logged. the load-bearing endpoints:
 
 behavior knobs live beside them: `[approval]` (veto window,
 phone-approval relay — see [docs/phone-approvals.md](docs/phone-approvals.md)),
-`[bouncer]`, `[hub]`, `[state] volume`, `[ui]` bar knobs, `[keybinds]`
+`[bouncer]`, `[hub]`, `[state] volume`, `[ui]` bar knobs, `[keys]`
 overrides, `[windows]` per-window pins, `[views]`, and `[audio]`
 eq/crossfade/stream-cache. see the ini example.
 

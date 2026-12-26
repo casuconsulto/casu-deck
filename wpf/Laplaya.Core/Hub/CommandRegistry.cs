@@ -243,7 +243,7 @@ namespace Laplaya.Core.Hub
         // default binds (aliases included) plus one unbound row
         // per registered command with no default bind, so a new
         // command is bindable in settings with zero settings
-        // code. unbound slug = command id (ini [keybinds]
+        // code. unbound slug = command id (ini [keys]
         // player.eq=ctrl+alt+e); existing slug overrides keep
         // their meaning untouched.
         public List<KeybindDef> BindableDefs()

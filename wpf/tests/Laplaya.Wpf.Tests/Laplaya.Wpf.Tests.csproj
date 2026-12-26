@@ -27,7 +27,7 @@
          (test process only; the shell never references
          the module) -->
     <ProjectReference Include="..\..\..\modules\la.pet\CasuDeck.LaPet.csproj" />
-    <ProjectReference Include="..\..\..\modules\la.keybinds\CasuDeck.LaKeybinds.csproj" />
+    <ProjectReference Include="..\..\..\modules\la.keys\CasuDeck.LaKeys.csproj" />
     <ProjectReference Include="..\..\..\modules\la.irc\CasuDeck.LaIrc.csproj" />
     <ProjectReference Include="..\..\..\modules\la.approvals\CasuDeck.LaApprovals.csproj" />
     <ProjectReference Include="..\..\..\modules\la.palette\CasuDeck.LaPalette.csproj" />

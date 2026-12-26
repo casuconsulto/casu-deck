@@ -951,7 +951,7 @@ namespace CasuDeck.LaOptions
                 {
                     new ModuleIniWrite
                     {
-                        Section = "keybinds",
+                        Section = "keys",
                         Key = "double_tap_ms",
                         Value = value,
                     },
@@ -973,13 +973,13 @@ namespace CasuDeck.LaOptions
                              registry.BindableDefs())
                         writes.Add(new ModuleIniWrite
                         {
-                            Section = "keybinds",
+                            Section = "keys",
                             Key = def.Slug,
                             Value = null,
                         });
                 writes.Add(new ModuleIniWrite
                 {
-                    Section = "keybinds",
+                    Section = "keys",
                     Key = "double_tap_ms",
                     Value = null,
                 });

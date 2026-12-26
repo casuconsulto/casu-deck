@@ -84,12 +84,12 @@ namespace Laplaya.Core.Tests
         public void StripRetiredBindsMigration()
         {
             var ini = IniDocument.Parse(
-                "[keybinds]\nsearch=ctrl+win+kpenter\n" +
+                "[keys]\nsearch=ctrl+win+kpenter\n" +
                 "sem-search=^#NumpadEnter\nnext=ctrl+alt+n\n" +
                 "toggle=ctrl+win+enter\n[ui]\nanchor=top-left\n");
             var notes = Keybinds.StripRetiredBinds(ini);
             Assert.Equal(3, notes.Count);
-            var values = ini.SectionValues("keybinds");
+            var values = ini.SectionValues("keys");
             Assert.False(values.ContainsKey("search"));
             Assert.False(values.ContainsKey("sem-search"));
             Assert.False(values.ContainsKey("toggle"));
@@ -103,10 +103,10 @@ namespace Laplaya.Core.Tests
         public void StripRetiredBindsMovesCustomSearch()
         {
             var ini = IniDocument.Parse(
-                "[keybinds]\nsearch=ctrl+alt+s\n");
+                "[keys]\nsearch=ctrl+alt+s\n");
             var notes = Keybinds.StripRetiredBinds(ini);
             Assert.Single(notes);
-            var values = ini.SectionValues("keybinds");
+            var values = ini.SectionValues("keys");
             Assert.False(values.ContainsKey("search"));
             Assert.Equal("ctrl+alt+s", values["sem-search"]);
         }

@@ -5,21 +5,22 @@ using CasuDeck.Contracts;
 
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Laplaya.Wpf.Tests")]
 
-namespace CasuDeck.LaKeybinds
+namespace CasuDeck.LaKeys
 {
-    // la.keybinds entry (oz dec 19 15:43 boundary rule:
-    // headless services are modules; dec 20 02:20
-    // "extract"). naming: la.* is the module namespace
-    // (la.pet, la.playa, la.irc), so la.keybinds.
+    // la.keys entry (oz dec 19 15:43 boundary rule;
+    // dec 20 02:20 "extract" as la.keybinds; renamed
+    // la.keys oz dec 25 2026, press/release suppress
+    // binds same night). naming: la.* is the module
+    // namespace (la.pet, la.playa, la.irc).
     //
-    // owns RegisterHotKey, the passive double-tap hook,
+    // owns RegisterHotKey, the keyboard hook lane
+    // (passive double-tap + suppressing hold binds),
     // and registration lifecycle. the shell owns bind
     // resolution (registry + ini overrides + palette
-    // capture/rebind rows -- palette keybind data stays
-    // shell-side, read from the same resolved table the
-    // host lends here) and action dispatch. no window,
-    // no settings rows of its own: [keybinds] ini +
-    // double_tap_ms are shell config the host resolves.
+    // capture/rebind rows) and action dispatch. no
+    // window, no settings rows of its own: [keys] ini
+    // (legacy [keybinds] migrated) + double_tap_ms are
+    // shell config the host resolves.
     //
     // swap: host drains this generation (Drain
     // unregisters every chord + hook) before activating
@@ -27,15 +28,18 @@ namespace CasuDeck.LaKeybinds
     // fallback: bundled artifact + host last-good, same
     // as la.pet; a refused generation keeps the running
     // one holding the chords.
-    public sealed class KeybindsModule : ICasuModule
+    public sealed class KeysModule : ICasuModule
     {
-        public string Id => "la.keybinds";
+        public string Id => "la.keys";
         public string Version =>
-            typeof(KeybindsModule).Assembly
+            typeof(KeysModule).Assembly
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.1.0";
-        public int ContractVersion => 3;
+        // v16: hold descriptor + esc-arm seam; a
+        // pre-v16 shell refuses this generation by
+        // name instead of downgrading hold binds.
+        public int ContractVersion => 16;
 
         // palette-visible management commands; register/
         // suspend are shell-routed lifecycle actions, not
@@ -45,20 +49,20 @@ namespace CasuDeck.LaKeybinds
         {
             new ModuleCommandDescriptor
             {
-                Id = "keybinds.status",
-                Module = "keybinds",
-                Title = "keybinds status",
+                Id = "keys.status",
+                Module = "keys",
+                Title = "keys status",
                 Description = "registered hotkeys + failures",
-                Action = "keybinds-status",
+                Action = "keys-status",
                 Keywords = "hotkeys keybinds registered failures",
             },
             new ModuleCommandDescriptor
             {
-                Id = "keybinds.reregister",
-                Module = "keybinds",
+                Id = "keys.reregister",
+                Module = "keys",
                 Title = "re-register hotkeys",
                 Description = "unregister all chords, register fresh",
-                Action = "keybinds-register",
+                Action = "keys-register",
                 Keywords = "hotkeys keybinds reregister refresh",
             },
         };
@@ -86,7 +90,7 @@ namespace CasuDeck.LaKeybinds
             // at first boot the bar handle + resolved
             // binds may not exist yet (modules init before
             // the window); Register() defers honestly and
-            // the shell re-triggers keybinds-register once
+            // the shell re-triggers keys-register once
             // both exist. on swap/reload both exist and
             // chords come back immediately.
             Register();
@@ -94,14 +98,30 @@ namespace CasuDeck.LaKeybinds
 
         public void OnConfigChanged() => Register();
 
+        // capture suspend broadcast: unregister chords
+        // + hook (synthetic releases first, engine-side)
+        // so capture sees raw keys; resume re-registers
+        // through the shell keys-register path, this
+        // handler only stands down.
+        public void OnKeybindCaptureSuspendChanged(
+            bool suspended)
+        {
+            if (suspended && _engine != null && !_drained)
+            {
+                _engine.UnregisterAll();
+                _host?.Log("la.keys: capture suspend, " +
+                    "chords + hook unregistered");
+            }
+        }
+
         public string? ExecuteCommand(string action)
         {
             if (_engine == null || _host == null || _drained)
                 throw new InvalidOperationException(
-                    "la.keybinds generation not active");
+                    "la.keys generation not active");
             switch (action)
             {
-                case "keybinds-register":
+                case "keys-register":
                     var report = Register();
                     return report == null
                         ? "hotkeys deferred (no window/binds yet)"
@@ -111,12 +131,12 @@ namespace CasuDeck.LaKeybinds
                               ? "\n" + string.Join("\n",
                                   report.Failures)
                               : "");
-                case "keybinds-suspend":
+                case "keys-suspend":
                     _engine.UnregisterAll();
                     _host.Log("hotkeys suspended " +
                         "(keybind capture listening)");
                     return null;
-                case "keybinds-status":
+                case "keys-status":
                     return _lastReport == null
                         ? "hotkeys not registered yet"
                         : _lastReport.Registered + "/" +
@@ -127,8 +147,29 @@ namespace CasuDeck.LaKeybinds
                                   _lastReport.Failures)
                               : "");
                 default:
+                    // keys-esc-arm:<slug>:<0|1> conditional
+                    // esc arming from the host seam.
+                    if (action.StartsWith("keys-esc-arm:",
+                            StringComparison.Ordinal))
+                    {
+                        var rest = action.Substring(
+                            "keys-esc-arm:".Length);
+                        int cut = rest.LastIndexOf(':');
+                        if (cut > 0)
+                        {
+                            var slug = rest.Substring(0, cut);
+                            bool armed = rest.Substring(
+                                cut + 1) == "1";
+                            if (!_engine.SetEscArmed(
+                                    slug, armed))
+                                _host.Log("la.keys: esc arm " +
+                                    "for unknown hold bind " +
+                                    slug);
+                            return null;
+                        }
+                    }
                     throw new InvalidOperationException(
-                        "unknown la.keybinds action " + action);
+                        "unknown la.keys action " + action);
             }
         }
 
@@ -140,7 +181,7 @@ namespace CasuDeck.LaKeybinds
             var binds = _host.GetKeybinds(out int doubleTapMs);
             if (hwnd == IntPtr.Zero || binds.Count == 0)
             {
-                _host.Log("la.keybinds: registration deferred " +
+                _host.Log("la.keys: registration deferred " +
                     "(hwnd=" + (hwnd == IntPtr.Zero
                         ? "none" : "set") + ", binds=" +
                     binds.Count + ")");

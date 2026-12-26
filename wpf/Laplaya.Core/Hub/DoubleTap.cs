@@ -7,7 +7,7 @@ namespace Laplaya.Core.Hub
     // "double tapping alt is the key combination for it...
     // double tapping keys is a cool way of doing things").
     // pure state machine, fed normalized key events by the
-    // la.keybinds passive WH_KEYBOARD_LL hook;
+    // la.keys passive WH_KEYBOARD_LL hook;
     // the hook never suppresses a key, this only decides
     // when a gesture completed. a tap = key down + up with
     // no other key pressed in between and the required held

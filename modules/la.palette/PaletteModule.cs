@@ -35,7 +35,7 @@ namespace CasuDeck.LaPalette
     // command registry snapshot/dispatch (module
     // command aggregation incl. theme commands +
     // pet.preview; no duplicate registry), bind
-    // table/rebind persistence + la.keybinds
+    // table/rebind persistence + la.keys
     // suspend/resume for capture, window
     // registration (topmost/ceremony/fullscreen
     // tracking; user-summoned transient, so not

@@ -154,7 +154,7 @@
 ;                       ; follows radio.json. bar stream chip
 ;                       ; flips it; default direct.
 
-[keybinds]
+[keys]
 ; key overrides, human format, e.g. next=ctrl+win+kp6.
 ; empty value unbinds. all 37 slugs (registry-derived;
 ; command palette captures actual presses, every command bindable):
@@ -172,6 +172,10 @@
 ; registered, saved binds for it are stripped on load.
 ; double-tap binds: double-<key> or ctrl+double-<key>
 ; (passive hook, keys never suppressed).
+; hold binds: hold-<key> or ctrl+hold-<key> (la.keys
+; suppress hook: press/release raw edges dispatch,
+; key swallowed, conditional esc while armed).
+; legacy [keybinds] section migrates to [keys] on load.
 ; double_tap_ms=350   ; release->second-press window,
 ;                       ; 150-1000, env LAPLAYA_DOUBLE_TAP_MS
 
@@ -507,7 +511,7 @@
 ; the window/composer is the la.prompt hot-swap module
 ; (dec 20 2026); dispatch auth/bootstrap/history stay
 ; shell-side, so token/onboarding_token never enter the
-; module. double-alt routes through la.keybinds to the
+; module. double-alt routes through la.keys to the
 ; module -- module down is a named failure, never silent.
 ; restore.json=            ; (written) la.prompt restart
 ;   restore: open/draft/selection/geometry, honours

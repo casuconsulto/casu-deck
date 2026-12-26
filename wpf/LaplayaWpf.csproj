@@ -46,10 +46,10 @@
     <LaPetVersion>0.3.0</LaPetVersion>
     <LaPetBuild>0</LaPetBuild>
     <LaPetHistoryUrl></LaPetHistoryUrl>
-    <LaKeybindsSemver>0.1.0</LaKeybindsSemver>
-    <LaKeybindsVersion>0.1.0</LaKeybindsVersion>
-    <LaKeybindsBuild>0</LaKeybindsBuild>
-    <LaKeybindsHistoryUrl></LaKeybindsHistoryUrl>
+    <LaKeysSemver>0.1.0</LaKeysSemver>
+    <LaKeysVersion>0.1.0</LaKeysVersion>
+    <LaKeysBuild>0</LaKeysBuild>
+    <LaKeysHistoryUrl></LaKeysHistoryUrl>
     <LaIrcSemver>0.1.0</LaIrcSemver>
     <LaIrcVersion>0.1.0</LaIrcVersion>
     <LaIrcBuild>0</LaIrcBuild>
@@ -141,12 +141,12 @@
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
                       Properties="Version=$(LaPetSemver);InformationalVersion=$(LaPetVersion);ModuleVersion=$(LaPetVersion);ModuleBuild=$(LaPetBuild);ModuleHistoryUrl=$(LaPetHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.pet\;OutputPath=bin\shell-bundle-la.pet\" />
-    <!-- la.keybinds headless module, same bundle
+    <!-- la.keys headless module, same bundle
          shape as la.pet (oz dec 20 extract) -->
-    <ProjectReference Include="..\modules\la.keybinds\CasuDeck.LaKeybinds.csproj"
+    <ProjectReference Include="..\modules\la.keys\CasuDeck.LaKeys.csproj"
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
-                      Properties="Version=$(LaKeybindsSemver);InformationalVersion=$(LaKeybindsVersion);ModuleVersion=$(LaKeybindsVersion);ModuleBuild=$(LaKeybindsBuild);ModuleHistoryUrl=$(LaKeybindsHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.keybinds\;OutputPath=bin\shell-bundle-la.keybinds\" />
+                      Properties="Version=$(LaKeysSemver);InformationalVersion=$(LaKeysVersion);ModuleVersion=$(LaKeysVersion);ModuleBuild=$(LaKeysBuild);ModuleHistoryUrl=$(LaKeysHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.keys\;OutputPath=bin\shell-bundle-la.keys\" />
     <!-- la.irc windowed module, same bundle shape
          (oz dec 20 17:55 cst continue extractions);
          no compiled duplicate in the shell -->
@@ -344,35 +344,35 @@
         Overwrite="true" />
   </Target>
 
-  <!-- bundled la.keybinds artifact, mirror of la.pet -->
+  <!-- bundled la.keys artifact, mirror of la.pet -->
   <PropertyGroup>
-    <LaKeybindsDll>$(MSBuildProjectDirectory)\..\modules\la.keybinds\bin\shell-bundle-la.keybinds\CasuDeck.LaKeybinds.dll</LaKeybindsDll>
+    <LaKeysDll>$(MSBuildProjectDirectory)\..\modules\la.keys\bin\shell-bundle-la.keys\CasuDeck.LaKeys.dll</LaKeysDll>
   </PropertyGroup>
-  <Target Name="BundleLaKeybindsModule" AfterTargets="Build"
-          Condition="Exists('$(LaKeybindsDll)')">
-    <GetFileHash Files="$(LaKeybindsDll)" Algorithm="SHA256">
-      <Output TaskParameter="Hash" PropertyName="LaKeybindsSha256" />
+  <Target Name="BundleLaKeysModule" AfterTargets="Build"
+          Condition="Exists('$(LaKeysDll)')">
+    <GetFileHash Files="$(LaKeysDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaKeysSha256" />
     </GetFileHash>
-    <MakeDir Directories="$(OutDir)modules\la.keybinds" />
-    <Copy SourceFiles="$(LaKeybindsDll)"
-          DestinationFolder="$(OutDir)modules\la.keybinds" />
+    <MakeDir Directories="$(OutDir)modules\la.keys" />
+    <Copy SourceFiles="$(LaKeysDll)"
+          DestinationFolder="$(OutDir)modules\la.keys" />
     <WriteLinesToFile
-        File="$(OutDir)modules\la.keybinds\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.keybinds&quot;,&quot;version&quot;:&quot;$(LaKeybindsVersion)&quot;,&quot;build&quot;:$(LaKeybindsBuild),&quot;history_url&quot;:&quot;$(LaKeybindsHistoryUrl)&quot;,&quot;contract_version&quot;:3,&quot;assembly&quot;:&quot;CasuDeck.LaKeybinds.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaKeybinds.KeybindsModule&quot;,&quot;sha256&quot;:&quot;$(LaKeybindsSha256.ToLower())&quot;}"
+        File="$(OutDir)modules\la.keys\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.keys&quot;,&quot;version&quot;:&quot;$(LaKeysVersion)&quot;,&quot;build&quot;:$(LaKeysBuild),&quot;history_url&quot;:&quot;$(LaKeysHistoryUrl)&quot;,&quot;contract_version&quot;:3,&quot;assembly&quot;:&quot;CasuDeck.LaKeys.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaKeys.KeysModule&quot;,&quot;sha256&quot;:&quot;$(LaKeysSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
-  <Target Name="BundleLaKeybindsModulePublish"
+  <Target Name="BundleLaKeysModulePublish"
           AfterTargets="Publish"
-          Condition="Exists('$(LaKeybindsDll)') And '$(PublishDir)' != ''">
-    <GetFileHash Files="$(LaKeybindsDll)" Algorithm="SHA256">
-      <Output TaskParameter="Hash" PropertyName="LaKeybindsSha256" />
+          Condition="Exists('$(LaKeysDll)') And '$(PublishDir)' != ''">
+    <GetFileHash Files="$(LaKeysDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaKeysSha256" />
     </GetFileHash>
-    <MakeDir Directories="$(PublishDir)modules\la.keybinds" />
-    <Copy SourceFiles="$(LaKeybindsDll)"
-          DestinationFolder="$(PublishDir)modules\la.keybinds" />
+    <MakeDir Directories="$(PublishDir)modules\la.keys" />
+    <Copy SourceFiles="$(LaKeysDll)"
+          DestinationFolder="$(PublishDir)modules\la.keys" />
     <WriteLinesToFile
-        File="$(PublishDir)modules\la.keybinds\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.keybinds&quot;,&quot;version&quot;:&quot;$(LaKeybindsVersion)&quot;,&quot;build&quot;:$(LaKeybindsBuild),&quot;history_url&quot;:&quot;$(LaKeybindsHistoryUrl)&quot;,&quot;contract_version&quot;:3,&quot;assembly&quot;:&quot;CasuDeck.LaKeybinds.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaKeybinds.KeybindsModule&quot;,&quot;sha256&quot;:&quot;$(LaKeybindsSha256.ToLower())&quot;}"
+        File="$(PublishDir)modules\la.keys\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.keys&quot;,&quot;version&quot;:&quot;$(LaKeysVersion)&quot;,&quot;build&quot;:$(LaKeysBuild),&quot;history_url&quot;:&quot;$(LaKeysHistoryUrl)&quot;,&quot;contract_version&quot;:3,&quot;assembly&quot;:&quot;CasuDeck.LaKeys.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaKeys.KeysModule&quot;,&quot;sha256&quot;:&quot;$(LaKeysSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
 

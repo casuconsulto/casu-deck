@@ -30,7 +30,7 @@ namespace CasuDeck.LaPalette
     // tiers title/id/keywords/owner/description
     // + keybind chord tiers shared, no module
     // registry copy), dispatch, bind table +
-    // rebind persistence, la.keybinds capture
+    // rebind persistence, la.keys capture
     // suspend/resume, pet preview entries,
     // transient focus, pin chrome. the module
     // owns this window, the search surface, the
@@ -46,7 +46,7 @@ namespace CasuDeck.LaPalette
         // keybind editing lives here now (oz dec 18
         // 2026 13:06 cst): expand a command (right
         // arrow / keybind button), capture actual
-        // keys, persist [keybinds] ini + rebind
+        // keys, persist [keys] ini + rebind
         // live via the shell seam. duplicates
         // block, overlaps warn (core KeybindEdit).
         private string? _expandedAction;

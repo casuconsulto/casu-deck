@@ -6,7 +6,7 @@ using CasuDeck.Contracts;
 using Laplaya.Core;
 using Laplaya.Core.Hub;
 
-namespace CasuDeck.LaKeybinds
+namespace CasuDeck.LaKeys
 {
     // win32 seam, injectable so registration lifecycle
     // (order, partial refusal, swap) is testable without
@@ -94,10 +94,16 @@ namespace CasuDeck.LaKeybinds
     // is ever registered (windows narrator).
     //
     // double-tap binds ride a passive WH_KEYBOARD_LL hook
-    // that only observes: every event passes to
-    // CallNextHookEx untouched, nothing suppressed.
-    // hook exists only while a double-tap bind resolves;
-    // injected events ignored.
+    // that only observes. hold binds (oz dec 25 2026)
+    // ride the same hook suppressing: press/release raw
+    // edges dispatch, auto-repeat swallowed silent,
+    // conditional esc swallowed only while armed; every
+    // other event passes to CallNextHookEx untouched.
+    // hook exists only while a double-tap or hold bind
+    // resolves; injected events ignored. unregister
+    // (capture suspend, rebind, drain/swap) first
+    // dispatches synthetic releases for held keys, so a
+    // consumer never sticks believing a key is down.
     //
     // swap order is the load-bearing property: every
     // (re)register unregisters ALL old chords + hook
@@ -137,6 +143,7 @@ namespace CasuDeck.LaKeybinds
         private HwndSource? _source;
         private IntPtr _hook = IntPtr.Zero;
         private DoubleTapDetector? _detector;
+        private PressReleaseDetector? _pressRelease;
 
         public HotkeyEngine(IHotkeyRegistrar registrar,
             Action<string> dispatch, Action<string> log,
@@ -181,12 +188,18 @@ namespace CasuDeck.LaKeybinds
             int id = 1;
             int logicalOk = 0;
             var doubleBinds = new List<KeybindDef>();
+            var holdBinds = new List<KeybindDef>();
             foreach (var bind in binds)
             {
                 var def = ToDef(bind);
                 if (bind.DoubleTap)
                 {
                     doubleBinds.Add(def);
+                    continue;
+                }
+                if (bind.Hold)
+                {
+                    holdBinds.Add(def);
                     continue;
                 }
                 var combos = Keybinds.RegistrationCombos(def);
@@ -228,10 +241,15 @@ namespace CasuDeck.LaKeybinds
                     _log("hotkey: " + msg);
                 }
             }
-            if (doubleBinds.Count > 0)
+            if (doubleBinds.Count > 0 || holdBinds.Count > 0)
             {
-                _detector = new DoubleTapDetector(
-                    doubleBinds, doubleTapMs);
+                _detector = doubleBinds.Count > 0
+                    ? new DoubleTapDetector(
+                        doubleBinds, doubleTapMs)
+                    : null;
+                _pressRelease = holdBinds.Count > 0
+                    ? new PressReleaseDetector(holdBinds)
+                    : null;
                 _hook = _registrar.InstallHook(HookProc,
                     out int err);
                 if (_hook == IntPtr.Zero)
@@ -244,15 +262,27 @@ namespace CasuDeck.LaKeybinds
                         failures.Add(msg);
                         _log("hotkey: " + msg);
                     }
+                    foreach (var def in holdBinds)
+                    {
+                        var msg = def.Display + " (" + def.Label +
+                            ") could not install the hold " +
+                            "suppress hook, win32 error " + err;
+                        failures.Add(msg);
+                        _log("hotkey: " + msg);
+                    }
                     _detector = null;
+                    _pressRelease = null;
                 }
                 else
                 {
-                    logicalOk += doubleBinds.Count;
-                    _log("double-tap hook installed: " +
-                        doubleBinds.Count + " bind(s), window " +
-                        _detector.WindowMs + "ms, passive " +
-                        "(keys never suppressed)");
+                    logicalOk += doubleBinds.Count +
+                        holdBinds.Count;
+                    _log("keyboard hook installed: " +
+                        doubleBinds.Count + " double-tap " +
+                        "bind(s) passive, " +
+                        holdBinds.Count + " hold bind(s) " +
+                        "suppressing, window " +
+                        doubleTapMs + "ms");
                 }
             }
             RegisteredCount = logicalOk;
@@ -270,6 +300,20 @@ namespace CasuDeck.LaKeybinds
 
         public void UnregisterAll()
         {
+            // synthetic releases BEFORE unhook: capture
+            // suspend / rebind / drain mid-hold must not
+            // strand the consumer in a held state.
+            if (_pressRelease != null)
+                foreach (var action in
+                    _pressRelease.ReleaseAll())
+                {
+                    try { _dispatch(action); }
+                    catch (Exception ex)
+                    {
+                        _logError("hold synthetic " +
+                            "release " + action, ex);
+                    }
+                }
             foreach (var id in _byId.Keys)
                 _registrar.Unregister(_hwnd, id);
             _byId.Clear();
@@ -279,18 +323,32 @@ namespace CasuDeck.LaKeybinds
                 _hook = IntPtr.Zero;
             }
             _detector = null;
+            _pressRelease = null;
             RegisteredCount = 0;
         }
+
+        // conditional esc arming by bind slug; false =
+        // no such hold bind registered (named by caller).
+        public bool SetEscArmed(string slug, bool armed) =>
+            _pressRelease?.SetEscArmed(slug, armed) ??
+            false;
 
         // test seam: feed one hook event without the os.
         internal IntPtr FeedHookForTest(int msg, int vk,
             uint time, bool injected = false)
         {
-            if (_detector != null)
+            bool down = msg == WmKeyDown || msg == WmSysKeyDown;
+            bool up = msg == WmKeyUp || msg == WmSysKeyUp;
+            if ((down || up) && !injected)
             {
-                bool down = msg == WmKeyDown || msg == WmSysKeyDown;
-                bool up = msg == WmKeyUp || msg == WmSysKeyUp;
-                if ((down || up) && !injected)
+                if (_pressRelease != null)
+                {
+                    var r = _pressRelease.Feed(vk, down, time);
+                    foreach (var action in r.Dispatch)
+                        _dispatch(action);
+                    if (r.Swallow) return (IntPtr)1;
+                }
+                if (_detector != null)
                     foreach (var bind in _detector.Feed(
                         vk, down, time))
                         _dispatch(bind.Action);
@@ -303,7 +361,9 @@ namespace CasuDeck.LaKeybinds
         {
             try
             {
-                if (nCode >= 0 && _detector != null)
+                if (nCode >= 0 &&
+                    (_detector != null ||
+                     _pressRelease != null))
                 {
                     int msg = wParam.ToInt32();
                     bool down = msg == WmKeyDown ||
@@ -314,21 +374,50 @@ namespace CasuDeck.LaKeybinds
                         var data = Marshal.PtrToStructure<
                             KbdLlHookStruct>(lParam);
                         if ((data.Flags & LlkHfInjected) == 0)
-                            foreach (var bind in _detector.Feed(
-                                (int)data.VkCode, down, data.Time))
+                        {
+                            // hold lane first: a swallowed
+                            // key never reaches double-tap
+                            // detection or the foreground.
+                            if (_pressRelease != null)
                             {
-                                try { _dispatch(bind.Action); }
-                                catch (Exception ex)
+                                var r = _pressRelease.Feed(
+                                    (int)data.VkCode, down,
+                                    data.Time);
+                                foreach (var action in
+                                    r.Dispatch)
                                 {
-                                    _logError("double-tap " +
-                                        bind.Slug, ex);
+                                    try { _dispatch(action); }
+                                    catch (Exception ex)
+                                    {
+                                        _logError("hold " +
+                                            action, ex);
+                                    }
                                 }
+                                if (r.Swallow)
+                                    return (IntPtr)1;
                             }
+                            if (_detector != null)
+                                foreach (var bind in
+                                    _detector.Feed(
+                                        (int)data.VkCode, down,
+                                        data.Time))
+                                {
+                                    try
+                                    {
+                                        _dispatch(bind.Action);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        _logError("double-tap " +
+                                            bind.Slug, ex);
+                                    }
+                                }
+                        }
                     }
                 }
             }
             catch (Exception ex)
-            { _logError("double-tap hook", ex); }
+            { _logError("keyboard hook", ex); }
             return _registrar.CallNextHook(_hook, nCode,
                 wParam, lParam);
         }
@@ -357,6 +446,7 @@ namespace CasuDeck.LaKeybinds
             Modifiers = (HotkeyModifiers)bind.Modifiers,
             VirtualKey = bind.VirtualKey,
             DoubleTap = bind.DoubleTap,
+            Hold = bind.Hold,
         };
 
         public void Dispose()

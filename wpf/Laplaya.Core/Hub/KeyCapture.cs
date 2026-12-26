@@ -30,6 +30,9 @@ namespace Laplaya.Core.Hub
     //   modifier-only   win+alt           (press both, release)
     //   double-tap      double-alt        (tap, tap again)
     //   held double-tap ctrl+double-f     (ctrl held, tap f twice)
+    //   hold            hold-capslock     (bare key held past
+    //                   the window; press/release suppress
+    //                   bind, oz dec 25 2026)
     // a tap release arms a candidate for the double-tap
     // window: a second press of the same key with the same
     // held set completes the double-tap; if the window
@@ -104,8 +107,9 @@ namespace Laplaya.Core.Hub
                 if (commit != null)
                     return Captured(commit);
                 return Pending(KeyName(vk) +
-                    " alone is not a bind; double-tap it, or hold " +
-                    "a modifier (ctrl/alt/win/shift) with it");
+                    " alone is not a bind; double-tap it, hold " +
+                    "it for a hold bind, or hold a modifier " +
+                    "(ctrl/alt/win/shift) with it");
             }
             return Pending("");
         }
@@ -213,13 +217,13 @@ namespace Laplaya.Core.Hub
             }
             if (duration > _windowMs)
             {
-                // a hold is not a tap: chord commits now,
-                // bare hold just expires with the hint
+                // a hold is not a tap: chord commits now;
+                // bare key held past the window commits a
+                // hold bind (hold-capslock, oz dec 25
+                // 2026) -- the gesture is the spec.
                 return commit != null
                     ? Captured(commit)
-                    : Pending(KeyName(vk) +
-                        " alone is not a bind; double-tap it, or " +
-                        "hold a modifier with it");
+                    : Captured("hold-" + KeyName(vk));
             }
             _armed = true;
             _armedVk = vk;
@@ -304,7 +308,8 @@ namespace Laplaya.Core.Hub
         {
             var notes = new List<string>();
             if (!Keybinds.TryParse(spec, out var mods, out var vk,
-                    out var normalized, out var doubleTap))
+                    out var normalized, out var doubleTap,
+                    out var hold))
                 return notes;
             foreach (var (slug, otherSpec) in others)
             {
@@ -312,12 +317,17 @@ namespace Laplaya.Core.Hub
                         StringComparison.OrdinalIgnoreCase))
                     continue;
                 if (!Keybinds.TryParse(otherSpec, out var oMods,
-                        out var oVk, out var oNormalized, out var oDouble))
+                        out var oVk, out var oNormalized, out var oDouble,
+                        out var oHold))
                     continue;
                 if (oMods != mods || oVk != vk) continue;
-                if (oDouble == doubleTap)
+                if (oDouble == doubleTap && oHold == hold)
                     notes.Add(normalized + " duplicates " + slug +
                         " (" + oNormalized + ")");
+                else if (hold || oHold)
+                    notes.Add(normalized + " overlaps " + slug +
+                        " (" + oNormalized + "); the hold bind " +
+                        "swallows the key, the other will not fire");
                 else
                     notes.Add(normalized + " overlaps " + slug +
                         " (" + oNormalized + "); both will fire");

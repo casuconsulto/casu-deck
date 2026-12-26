@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- la.keybinds: first headless hot-swap module
+  <!-- la.keys: first headless hot-swap module
        (oz dec 19 15:43 boundary rule, dec 20 02:20
        "extract"): no graphical shell, owns
        RegisterHotKey + passive double-tap hook +
@@ -14,8 +14,8 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>12</LangVersion>
-    <AssemblyName>CasuDeck.LaKeybinds</AssemblyName>
-    <RootNamespace>CasuDeck.LaKeybinds</RootNamespace>
+    <AssemblyName>CasuDeck.LaKeys</AssemblyName>
+    <RootNamespace>CasuDeck.LaKeys</RootNamespace>
     <Version>0.1.0</Version>
     <ModuleVersion>0.1.0</ModuleVersion>
     <ModuleBuild>0</ModuleBuild>
@@ -33,12 +33,12 @@
                       GlobalPropertiesToRemove="Version;InformationalVersion" />
   </ItemGroup>
   <Target Name="GenerateModuleManifest" AfterTargets="Publish">
-    <GetFileHash Files="$(PublishDir)CasuDeck.LaKeybinds.dll" Algorithm="SHA256">
-      <Output TaskParameter="Hash" PropertyName="LaKeybindsDllSha256" />
+    <GetFileHash Files="$(PublishDir)CasuDeck.LaKeys.dll" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaKeysDllSha256" />
     </GetFileHash>
     <WriteLinesToFile
         File="$(PublishDir)module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.keybinds&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:3,&quot;assembly&quot;:&quot;CasuDeck.LaKeybinds.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaKeybinds.KeybindsModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaKeybindsDllSha256)').ToLowerInvariant())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.keys&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:16,&quot;assembly&quot;:&quot;CasuDeck.LaKeys.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaKeys.KeysModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaKeysDllSha256)').ToLowerInvariant())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

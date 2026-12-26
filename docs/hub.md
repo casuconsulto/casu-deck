@@ -1083,7 +1083,7 @@ display derive from the same registry). a tap is
 down+up with no other key pressed in between (alt+f
 chord use never counts) and the held set present;
 second press within the window fires, on the press,
-not the release. window is `[keybinds] double_tap_ms`
+not the release. window is `[keys] double_tap_ms`
 (env `LAPLAYA_DOUBLE_TAP_MS`, default 350, clamp
 150-1000), editable in options beside the binds.
 double-tap binds cannot RegisterHotKey, so they ride a
@@ -1913,19 +1913,110 @@ keys (chord / modifier-only / double-tap, esc cancels,
 backspace clears), clear removes the override. exact
 duplicates and ctrl+win+enter block with a named error,
 chord/double-tap overlap warns. saves persist immediately
-to ini `[keybinds]` (default-equal clears the override)
+to ini `[keys]` (default-equal clears the override; legacy `[keybinds]` migrates on load)
 and rebind live; global hotkeys suspend while capturing.
 options keeps only a pointer button, the double-tap
 window, and reset-all — the full row list is gone.
 
 
-## future: taskbar replacement (note only, oz dec 18 2026)
+## future: taskbar replacement (note only, oz dec 18 2026; discussion captured dec 25 2026)
 
 horizontal appbar mode (top/bottom full-width strip) is a step
 toward casu-deck eventually replacing the windows taskbar:
 appbar reservation on any edge, then start/launcher, running
 windows, tray/clock surfaces as deck modules. spec only --
 no build authorized beyond the appbar strip itself.
+
+relationship to what exists (verified dec 25 2026): the
+horizontal appbar strip is built (top/bottom full-width,
+ABM reservation, bar buttons registry, tray icon + menu,
+palette as launcher-shaped surface, module system for new
+surfaces). taskbar replacement is therefore not a new app;
+it is the strip growing the remaining taskbar jobs --
+running-window buttons, start/launcher, tray/clock --
+as modules, plus deciding what happens to the windows
+taskbar itself (hide it, coexist beside it, or replace
+the shell). that last choice is oz's and unmade.
+
+easy / hard split below is tacitus framing, unratified
+(oz has not ruled on any of it; captured for discussion,
+not a plan):
+
+easy (existing seams carry it):
+- clock/date, status chips, now-playing, approvals badge:
+  already bar/tray surfaces, move into the strip.
+- launcher: palette + command registry already is one;
+  a start button is a bar button opening it.
+- pinned/favorite apps: bar buttons registry + ini,
+  launch via process start; icons from exe extraction.
+- appbar reservation on any edge: built for top/bottom;
+  side strips exist as anchors.
+- themes/skins over the whole strip: la.themes already
+  reskins deck surfaces.
+
+hard (new os surface, each its own project):
+- running-window enumeration + buttons: EnumWindows /
+  shell hook (RegisterShellHookWindow) for create/
+  destroy/activate, grouping, thumbnails (dwm), flash
+  state, virtual-desktop filtering. uwp/store windows
+  and cloaked windows are the swamp.
+- tray icons of other apps: the notification area is
+  explorer-owned; a replacement cannot host other apps'
+  tray icons without implementing the shell tray
+  protocol (Shell_NotifyIcon sink) -- the known hard
+  wall for every taskbar replacement.
+- start menu proper: installed-app enumeration, search,
+  recent/frequent, power/session actions. palette
+  covers search; the rest is surface area.
+- hiding/replacing explorer's taskbar: auto-hide +
+  appbar coexistence is survivable; killing explorer or
+  replacing the shell breaks tray, desktop icons,
+  win+key chords, and update/recovery paths. recovery
+  story (deck crashes, no taskbar, no tray) must be
+  designed before any of it -- hub.restart + watchdog
+  are pieces, not the whole answer.
+- multi-monitor taskbars, per-monitor dpi, fullscreen
+  suppression, peek/show-desktop, jump lists: each is
+  small alone, together they are the long tail that
+  makes a taskbar feel finished.
+
+amendment (oz dec 25 2026): the windows taskbar is not
+deleted, it is hidden and summoned as fallback; the deck
+strip is the primary launcher / window surface. that
+settles the explorer question above in the survivable
+direction: explorer keeps running (tray protocol, desktop,
+win chords, recovery), its bar auto-hides / is hidden by
+the deck, and a summon path (edge hover, keybind, deck
+crash watchdog) brings it back. deck crash therefore
+degrades to the windows bar, not to no bar -- the recovery
+story is the fallback itself, provided the summon path
+does not depend on the deck being alive (watchdog in the
+daemon/holder, which outlives shell swaps, or explorer
+auto-hide reveal on edge hover, which needs no deck code
+at all). which summon mechanism is unmade.
+
+window-manager scope is open (oz dec 25 2026): how much
+window management the deck takes on beyond buttons +
+launcher is undecided. tractable end (tacitus framing):
+running-window buttons, activate/minimize/close, alt-tab
+replacement surface, snap-to-zone helpers via SetWindowPos,
+per-app grouping, virtual-desktop awareness read-only.
+tiling end: a real tiling wm (layout engine, focus
+follows, resize/reflow of other apps' windows, rules per
+app/class) fights dwm, uwp cloaking, elevated windows,
+and every app that resizes itself; existing windows
+tilers (komorebi, glazeWM, FancyZones) show it is
+possible and also how much surface it is. middle path if
+it ever goes there: zones/snap layouts owned by the deck
+without continuous reflow. no scope ruling yet; the
+buttons/launcher slices do not depend on it.
+
+backlog shape if oz ever says go (tacitus framing):
+slice 1 running-window buttons module beside the real
+taskbar (coexist, no hiding); slice 2 launcher/start
+surface; slice 3 clock/tray-of-ours consolidation;
+only then the explorer question, with recovery first.
+no build authorized by this note.
 
 ## transport layout (oz dec 18 2026 13:29 cst)
 

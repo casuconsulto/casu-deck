@@ -30,7 +30,7 @@ namespace CasuDeck.Contracts
     // gate refuses it by name instead and the last-good
     // generation keeps running until the shell updates.
     // v1 modules still load: MinSupported stays 1.
-    // v3 (oz dec 20 2026 "extract"): la.keybinds
+    // v3 (oz dec 20 2026 "extract"): la.keys
     // headless module -- host lends the bar window
     // handle, the resolved bind table, hotkey dispatch,
     // and a registration report sink. a v3 module on a
@@ -580,9 +580,9 @@ namespace CasuDeck.Contracts
         public bool Down { get; set; }
     }
 
-    // one resolved keybind, as data (la.keybinds,
+    // one resolved keybind, as data (la.keys,
     // contract v3). the shell owns bind resolution
-    // (registry defaults + ini [keybinds] overrides +
+    // (registry defaults + ini [keys] overrides +
     // palette capture/rebind rows); the keybinds module
     // owns RegisterHotKey + the passive double-tap hook
     // and reports back. modifiers is the core
@@ -597,6 +597,16 @@ namespace CasuDeck.Contracts
         public int Modifiers { get; set; }
         public int VirtualKey { get; set; }
         public bool DoubleTap { get; set; }
+        // press/release suppress bind (contract v16,
+        // oz dec 25 2026): la.keys hook swallows the
+        // key, dispatches Action on press,
+        // Action+"-release" on release (raw edges,
+        // auto-repeat suppressed), Action+"-esc" on
+        // conditional esc. a v16 descriptor on a
+        // pre-v16 shell is refused at the manifest
+        // gate by contract version, never silently
+        // downgraded to a chord.
+        public bool Hold { get; set; }
     }
 
     // registration outcome the keybinds module reports
@@ -748,8 +758,8 @@ namespace CasuDeck.Contracts
     }
 
     // rebind outcome (contract v6): the shell
-    // persisted [keybinds] + re-registered via
-    // la.keybinds; message is the registration
+    // persisted [keys] + re-registered via
+    // la.keys; message is the registration
     // report line, binds the fresh resolved
     // table (core KeybindDef objects) the
     // surface re-renders from.
@@ -1414,7 +1424,7 @@ namespace CasuDeck.Contracts
             Array.Empty<ModuleDependencyState>();
 
         // keybind capture suspend (contract v16):
-        // palette capture suspends la.keybinds
+        // palette capture suspends la.keys
         // chords; modules with their own keyboard
         // hooks (la.logos caps gesture hook) must
         // stand down too, or capturing a caps bind
@@ -1423,6 +1433,15 @@ namespace CasuDeck.Contracts
         // and lends current state here for a
         // generation activating mid-capture.
         bool KeybindCaptureSuspended => false;
+
+        // conditional esc for hold binds (contract
+        // v16): consumer arms esc swallow for its bind
+        // slug while a take/session is live (la.logos
+        // recording after a toggle tap, caps already
+        // up); esc then dispatches action+"-esc" and
+        // never reaches the foreground app. disarm on
+        // session end. capture suspend disarms all.
+        void SetHoldEscArmed(string slug, bool armed) { }
 
         void Log(string message);
         void LogError(string message, Exception? error);
@@ -1492,7 +1511,7 @@ namespace CasuDeck.Contracts
             Action<KeycapEvent> onKeycap,
             Action<bool> onCeremonyChanged);
 
-        // la.keybinds seam (contract v3, headless: no
+        // la.keys seam (contract v3, headless: no
         // window of its own). the bar window handle
         // RegisterHotKey posts WM_HOTKEY to; IntPtr.Zero
         // until the shell window exists, module defers
@@ -1762,9 +1781,9 @@ namespace CasuDeck.Contracts
         // never silent.
         void DispatchCommand(string action) { }
 
-        // persist one [keybinds] override (value
+        // persist one [keys] override (value
         // null removes it) + re-register chords
-        // through la.keybinds. the module plans
+        // through la.keys. the module plans
         // first through core KeybindEdit
         // (duplicates block, overlaps warn);
         // this seam only persists + rebinds.
@@ -1778,7 +1797,7 @@ namespace CasuDeck.Contracts
 
         // capture suspend/resume: while the
         // palette listens for actual keys, the
-        // la.keybinds generation unregisters
+        // la.keys generation unregisters
         // every chord + the double-tap hook so
         // capturing ctrl+alt+win+c cannot fire
         // the palette; resume re-registers from
@@ -2075,7 +2094,7 @@ namespace CasuDeck.Contracts
 
         void QuitOptionsShell() { }
 
-        // re-register chords after a [keybinds]
+        // re-register chords after a [keys]
         // ini write; returns the registration
         // report line.
         Task<string> RebindOptionsHotkeysAsync() =>
@@ -2688,15 +2707,12 @@ namespace CasuDeck.Contracts
         // (contract v16): true while palette
         // keybind capture is listening. a module
         // owning a keyboard hook unhooks / ignores
-        // edges until false; la.keybinds chords
-        // are suspended by the shell separately.
-        // press/release/suppress binds stay
-        // module-owned hooks (la.keybinds
-        // precedent), not a bind kind: swallowing
-        // a key globally + release dispatch +
-        // stuck-key safety is a gesture state
-        // machine, and the only consumer owns
-        // one already (la.logos caps).
+        // edges until false; la.keys unregisters
+        // chords + hook (synthetic releases first)
+        // on this broadcast. press/release
+        // suppress binds are a la.keys bind kind
+        // (hold-<key>, oz dec 25 2026); gesture
+        // timing stays consumer-side.
         void OnKeybindCaptureSuspendChanged(
             bool suspended) { }
 

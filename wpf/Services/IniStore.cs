@@ -147,7 +147,9 @@ namespace LaplayaWpf.Services
             // hand-inspected ini matches what actually registers.
             try
             {
-                var notes = Keybinds.StripRetiredBinds(_doc);
+                var notes = Keybinds.MigrateIniSection(_doc);
+                notes.AddRange(
+                    Keybinds.StripRetiredBinds(_doc));
                 if (notes.Count > 0)
                 {
                     foreach (var note in notes) _log.Write(note);

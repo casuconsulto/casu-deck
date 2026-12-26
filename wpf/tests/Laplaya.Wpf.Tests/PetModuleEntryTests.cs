@@ -50,12 +50,12 @@ namespace Laplaya.Wpf.Tests
 
 namespace Laplaya.Wpf.Tests
 {
-    // la.keybinds extraction (oz dec 20 2026): entry
+    // la.keys extraction (oz dec 20 2026): entry
     // resolves, registration lifecycle order, double-alt.
-    public sealed class KeybindsModuleTests
+    public sealed class KeysModuleTests
     {
         private sealed class FakeRegistrar :
-            CasuDeck.LaKeybinds.IHotkeyRegistrar
+            CasuDeck.LaKeys.IHotkeyRegistrar
         {
             public System.Collections.Generic.List<string>
                 Calls = new System.Collections.Generic.List<string>();
@@ -96,11 +96,11 @@ namespace Laplaya.Wpf.Tests
             };
 
         [Fact]
-        public void EntryResolvesContractV3()
+        public void EntryResolvesContractV16()
         {
-            var module = new CasuDeck.LaKeybinds.KeybindsModule();
-            Assert.Equal("la.keybinds", module.Id);
-            Assert.Equal(3, module.ContractVersion);
+            var module = new CasuDeck.LaKeys.KeysModule();
+            Assert.Equal("la.keys", module.Id);
+            Assert.Equal(16, module.ContractVersion);
             Assert.Empty(module.SettingsRows);
             // contracts v6 since la.palette
             // extraction; v3 generations stay
@@ -108,7 +108,7 @@ namespace Laplaya.Wpf.Tests
             Assert.Equal(16, ContractVersion.Current);
             Assert.True(ContractVersion.IsCompatible(3,
                 out _));
-            Assert.False(ContractVersion.IsCompatible(16,
+            Assert.False(ContractVersion.IsCompatible(17,
                 out var error));
             Assert.Contains("16", error);
         }
@@ -118,7 +118,7 @@ namespace Laplaya.Wpf.Tests
         {
             var fake = new FakeRegistrar();
             using var engine =
-                new CasuDeck.LaKeybinds.HotkeyEngine(fake,
+                new CasuDeck.LaKeys.HotkeyEngine(fake,
                     _ => { }, _ => { }, (_, _) => { });
             var binds = new[]
             {
@@ -147,7 +147,7 @@ namespace Laplaya.Wpf.Tests
             var fake = new FakeRegistrar();
             fake.RefuseVk.Add(0x41);
             using var engine =
-                new CasuDeck.LaKeybinds.HotkeyEngine(fake,
+                new CasuDeck.LaKeys.HotkeyEngine(fake,
                     _ => { }, _ => { }, (_, _) => { });
             var report = engine.RegisterAll(new[]
             {
@@ -166,7 +166,7 @@ namespace Laplaya.Wpf.Tests
             var dispatched =
                 new System.Collections.Generic.List<string>();
             var engine =
-                new CasuDeck.LaKeybinds.HotkeyEngine(fake,
+                new CasuDeck.LaKeys.HotkeyEngine(fake,
                     dispatched.Add, _ => { }, (_, _) => { });
             // double-alt: VK_MENU 0x12, no held modifiers
             var report = engine.RegisterAll(new[]
@@ -182,6 +182,40 @@ namespace Laplaya.Wpf.Tests
             Assert.Equal(new[] { "prompt" }, dispatched);
             engine.Dispose();
             Assert.Contains("hook:remove", fake.Calls);
+        }
+
+        [Fact]
+        public void HoldCapsEdgesSwallowAndSuspendReleases()
+        {
+            var fake = new FakeRegistrar();
+            var dispatched =
+                new System.Collections.Generic.List<string>();
+            var engine =
+                new CasuDeck.LaKeys.HotkeyEngine(fake,
+                    dispatched.Add, _ => { }, (_, _) => { });
+            var bind = Bind("logos.dictate",
+                "logos-dictate", 0, 0x14);
+            bind.Hold = true;
+            var report = engine.RegisterAll(
+                new[] { bind });
+            Assert.Equal(1, report.Registered);
+            Assert.Contains("hook:install", fake.Calls);
+            // press swallowed + dispatched, repeat silent
+            Assert.Equal((IntPtr)1,
+                engine.FeedHookForTest(0x0100, 0x14, 1000));
+            Assert.Equal((IntPtr)1,
+                engine.FeedHookForTest(0x0100, 0x14, 1100));
+            Assert.Equal(new[] { "logos-dictate" },
+                dispatched);
+            // capture suspend unregister mid-hold:
+            // synthetic release, hook removed
+            engine.UnregisterAll();
+            Assert.Equal(new[]
+            {
+                "logos-dictate", "logos-dictate-release",
+            }, dispatched);
+            Assert.Contains("hook:remove", fake.Calls);
+            engine.Dispose();
         }
     }
 }

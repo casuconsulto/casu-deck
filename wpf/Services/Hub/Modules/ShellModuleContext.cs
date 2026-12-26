@@ -158,6 +158,8 @@ namespace LaplayaWpf.Services
             _dependencyStates;
         private readonly Func<bool>?
             _keybindCaptureSuspended;
+        private readonly Action<string, bool>?
+            _setHoldEscArmed;
         private IDisposable? _toastSubscription;
         private bool _drained;
 
@@ -260,6 +262,8 @@ namespace LaplayaWpf.Services
                 ModuleDependencyState>>?
                 dependencyStates = null,
             Func<bool>? keybindCaptureSuspended =
+                null,
+            Action<string, bool>? setHoldEscArmed =
                 null)
         {
             _services = services;
@@ -331,6 +335,7 @@ namespace LaplayaWpf.Services
             _dependencyStates = dependencyStates;
             _keybindCaptureSuspended =
                 keybindCaptureSuspended;
+            _setHoldEscArmed = setHoldEscArmed;
         }
 
         private bool Refuse(string what)
@@ -509,7 +514,7 @@ namespace LaplayaWpf.Services
             return _keycapSub;
         }
 
-        // la.keybinds seam (contract v3): only the
+        // la.keys seam (contract v3): only the
         // keybinds generation is lent these; other
         // modules get inert defaults by construction
         // (factory passes callbacks to every context,
@@ -1056,7 +1061,7 @@ namespace LaplayaWpf.Services
         // la.palette seam (contract v6): shell
         // lends the composed registry snapshot,
         // dispatch, bind persistence + capture
-        // suspend/resume (la.keybinds owns the
+        // suspend/resume (la.keys owns the
         // chords), pet preview entries, and
         // transient focus; the module owns the
         // palette window/search/rebind surface.
@@ -3028,6 +3033,13 @@ namespace LaplayaWpf.Services
         public bool KeybindCaptureSuspended =>
             _keybindCaptureSuspended?.Invoke() ??
             false;
+
+        public void SetHoldEscArmed(string slug,
+            bool armed)
+        {
+            if (!Refuse("hold esc arm"))
+                _setHoldEscArmed?.Invoke(slug, armed);
+        }
 
         public void ShowError(string message)
         {

@@ -49,7 +49,7 @@ namespace CasuDeck.LaPrompt
     // chrome, transient focus with caret
     // preserved, window drag, vim shell, command
     // dispatch, settings/ini/log. double-alt
-    // itself is la.keybinds: the chord dispatches
+    // itself is la.keys: the chord dispatches
     // action "prompt" through the shell registry
     // to this module, so a down generation is a
     // named dispatch failure, never a silent

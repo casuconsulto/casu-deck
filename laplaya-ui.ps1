@@ -320,7 +320,7 @@ $script:Win.add_PreviewKeyDown({
 
 # ---------------------------------------------------------- keybinds
 # one data table registers the hotkeys AND renders the cheat
-# sheet. ini [keybinds] slug=ctrl+win+kp6 overrides any bind.
+# sheet. ini [keys] slug=ctrl+win+kp6 overrides any bind.
 $script:Binds = @(
     @{ slug='next';    group='transport'; keys='ctrl+win+kp6';     action='next';                cmd='next' },
     @{ slug='previous';group='transport'; keys='ctrl+win+kp4';     action='previous';            cmd='prev' },
