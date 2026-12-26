@@ -74,6 +74,22 @@ func TestShellExeForWatchdog(t *testing.T) {
 	if got := shellExeForWatchdog(sf); got != "" {
 		t.Fatalf("foreign exe must refuse, got %q", got)
 	}
+	// framework-dependent shell (oz dec 26 2026):
+	// heartbeat exe_path is casu-deck-shell.exe, relaunch
+	// goes through the bootstrapper beside it.
+	shell := filepath.Join(dir, "casu-deck-shell.exe")
+	if err := os.WriteFile(shell, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sf.ExePath = shell
+	if got := shellExeForWatchdog(sf); got != exe {
+		t.Fatalf("shell heartbeat must relaunch via bootstrapper: got %q want %q", got, exe)
+	}
+	if !isShellExeName("casu-deck-shell.exe") ||
+		!isShellExeName("casu-deck.exe") ||
+		isShellExeName("laplaya.exe") {
+		t.Fatal("isShellExeName wrong")
+	}
 }
 
 func TestCrashDumpNames(t *testing.T) {

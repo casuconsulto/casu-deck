@@ -20,6 +20,10 @@ namespace LaplayaWpf.Services
     //   apply  -> download zip, verify sha256, extract to temp
     //             staging, stop daemon gracefully, launch the
     //             STAGED casu-deck.exe --apply-update, quit.
+    //             (casu-deck.exe is the bootstrapper since
+    //             dec 26 2026: it ensures the .net runtime,
+    //             then forwards --apply-update to the staged
+    //             casu-deck-shell.exe beside it.)
     //             (pre-rename updaters launch the
     //             laplaya-wpf.exe forwarder stub in the zip;
     //             this code runs either way and relaunches

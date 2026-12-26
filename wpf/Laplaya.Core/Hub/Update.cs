@@ -19,8 +19,40 @@ namespace Laplaya.Core
     public static class AppIdentity
     {
         public const string Name = "casu-deck";
+        // casu-deck.exe is the bootstrapper (oz dec 26
+        // 2026): tiny go launcher that finds a .net 8
+        // desktop runtime or installs it locally beside
+        // the exe, then execs the framework-dependent
+        // shell. the shell used to BE casu-deck.exe,
+        // self-contained, ~68mb a download; now the
+        // runtime is a dependency and the shell download
+        // is app-only. every external launch path (run
+        // key, watchdog, shortcuts, staged updater,
+        // handoff) still names casu-deck.exe.
         public const string ExeName = "casu-deck.exe";
+        public const string ShellExeName =
+            "casu-deck-shell.exe";
         public const string LegacyExeName = "laplaya-wpf.exe";
+
+        // launcher path for self-relaunch surfaces (run
+        // key, restart relauncher): the bootstrapper
+        // beside the running shell when present, else
+        // the shell itself (dev builds, pre-bootstrapper
+        // installs). launching the shell directly skips
+        // the runtime check -- fine while it is running,
+        // wrong at login if the runtime was local-only.
+        public static string LauncherPath(
+            string exeDir, string processPath,
+            Func<string, bool> exists)
+        {
+            var launcher = System.IO.Path.Combine(
+                exeDir, ExeName);
+            return exists(launcher) ? launcher : processPath;
+        }
+
+        public static bool IsShellExeName(string? fileName) =>
+            string.Equals(fileName, ShellExeName,
+                StringComparison.OrdinalIgnoreCase);
         public const string AppUserModelId =
             "casuconsulto.casu-deck";
         public const string IconResource = "casu-deck.ico";

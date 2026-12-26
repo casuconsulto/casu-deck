@@ -283,7 +283,7 @@ jobs:
             }
           }
           if ($failed -gt 0) { exit 1 }
-      - name: publish wpf client (self-contained single file)
+      - name: publish wpf client (framework-dependent single file + bootstrapper)
         if: steps.select.outputs.dry != 'True' && steps.select.outputs.build_shell == 'True'
         shell: pwsh
         run: |
@@ -314,7 +314,15 @@ jobs:
           $layVer = $cv.components.'module:la.lay'
           Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keys $($kbVer.stamp); la.irc $($ircVer.stamp); la.approvals $($apprVer.stamp); la.palette $($palVer.stamp); la.prompt $($promptVer.stamp); la.options $($optionsVer.stamp); la.library $($libraryVer.stamp); la.cast $($castVer.stamp); la.screenshots $($screenshotsVer.stamp); la.search $($searchVer.stamp); la.themes $($themesVer.stamp); la.toasts $($toastsVer.stamp); la.trackist $($trackistVer.stamp); la.midi $($midiVer.stamp); la.lay $($layVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
           $proj = Get-ChildItem wpf -Filter *.csproj | Select-Object -First 1
-          dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true `
+          # framework-dependent (oz dec 26 2026): the
+          # runtime is a dependency, not cargo. self-
+          # contained re-shipped ~60mb of .net inside
+          # every 68mb shell download; now the shell is
+          # app-only single-file and casu-deck.exe is a
+          # tiny go bootstrapper that finds a .net 8
+          # desktop runtime or installs it locally
+          # beside the exe, once (go/cmd/bootstrapper).
+          dotnet publish $proj.FullName -c Release -r win-x64 --self-contained false `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:DebugType=none -p:DebugSymbols=false `
             -p:Version=$($shellVer.semver) -p:InformationalVersion=$($shellVer.stamp) `
@@ -352,7 +360,8 @@ jobs:
             -p:LaLayBuild=$($layVer.build) -p:LaLayHistoryUrl=$($layVer.history_url) `
             -o dist-wpf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe casu-deck.exe }
+          if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe casu-deck-shell.exe }
+          if (Test-Path dist-wpf/casu-deck.exe) { Rename-Item dist-wpf/casu-deck.exe casu-deck-shell.exe -Force }
           # rename transition (oz dec 16 22:38 cst): ship a
           # laplaya-wpf.exe alias -- pre-rename updaters
           # hardcode that staged-exe name, old shortcuts
@@ -365,8 +374,16 @@ jobs:
           $env:CGO_ENABLED = "0"; $env:GOOS = "windows"; $env:GOARCH = "amd64"
           go build -trimpath -ldflags "-s -w" -o ../dist-wpf/laplaya-wpf.exe ./cmd/alias
           $aliasExit = $LASTEXITCODE
+          # bootstrapper owns the casu-deck.exe name: gui
+          # subsystem (no console flash per launch), finds
+          # or locally installs the runtime, execs
+          # casu-deck-shell.exe beside it, waits, exits
+          # with its code.
+          go build -trimpath -ldflags "-s -w -H windowsgui" -o ../dist-wpf/casu-deck.exe ./cmd/bootstrapper
+          $bootExit = $LASTEXITCODE
           Pop-Location
           if ($aliasExit -ne 0) { exit $aliasExit }
+          if ($bootExit -ne 0) { exit $bootExit }
           Get-ChildItem dist-wpf
       - name: bundle go daemon beside wpf client
         if: steps.select.outputs.dry != 'True' && steps.select.outputs.build_daemon == 'True'
@@ -501,7 +518,7 @@ jobs:
           # alias is the tiny forwarder stub (never a second
           # full shell copy: zip size regression guard),
           # daemon + ini example present.
-          foreach ($f in 'casu-deck.exe','laplaya-wpf.exe','laplaya.exe','laplaya-remote.ini.example') {
+          foreach ($f in 'casu-deck.exe','casu-deck-shell.exe','laplaya-wpf.exe','laplaya.exe','laplaya-remote.ini.example') {
             if (-not (Test-Path "dist-wpf/$f")) { throw "package missing $f" }
           }
           # hot-swap tier 2 bundled module artifact: the
@@ -722,7 +739,15 @@ jobs:
           Write-Host "packaging ok: modules/la.lay v$($layManifest.version) sha256 verified"
           $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
           if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
-          Write-Host "packaging ok: casu-deck.exe + laplaya-wpf.exe forwarder stub ($aliasSize bytes)"
+          # framework-dependent guards (oz dec 26 2026):
+          # bootstrapper stays tiny, shell stays app-only.
+          # a shell creeping back toward 68mb means the
+          # runtime got bundled again.
+          $bootSize = (Get-Item dist-wpf/casu-deck.exe).Length
+          if ($bootSize -gt 5MB) { throw "bootstrapper too big: $bootSize bytes" }
+          $shellSize = (Get-Item dist-wpf/casu-deck-shell.exe).Length
+          if ($shellSize -gt 30MB) { throw "shell too big: $shellSize bytes (self-contained regression?)" }
+          Write-Host "packaging ok: bootstrapper casu-deck.exe ($bootSize bytes) + framework-dependent casu-deck-shell.exe ($shellSize bytes) + laplaya-wpf.exe forwarder stub ($aliasSize bytes)"
           Compress-Archive -Path dist-wpf/* -DestinationPath casu-deck.zip -Force
           Copy-Item casu-deck.zip laplaya-wpf.zip
           $hash = (Get-FileHash casu-deck.zip -Algorithm SHA256).Hash.ToLower()
@@ -813,7 +838,7 @@ jobs:
             }
           }
           $distRoot = (Resolve-Path dist-wpf).Path
-          $shellFiles = @('casu-deck.exe','laplaya-wpf.exe') | ForEach-Object { Get-Item "dist-wpf/$_" }
+          $shellFiles = @('casu-deck.exe','casu-deck-shell.exe','laplaya-wpf.exe') | ForEach-Object { Get-Item "dist-wpf/$_" }
           $daemonFiles = @(Get-Item dist-wpf/laplaya.exe)
           $components = @(
             (Component 'daemon' 'daemon' 'casu-deck-daemon.zip' "casu-deck-daemon-$build.zip" @{

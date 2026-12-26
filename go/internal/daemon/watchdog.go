@@ -126,18 +126,41 @@ func shellExeForWatchdog(sf shellStateFile) string {
 		dir := filepath.Dir(sf.WpfLogPath)
 		candidates = append(candidates,
 			filepath.Join(dir, "casu-deck.exe"),
+			filepath.Join(dir, "casu-deck-shell.exe"),
 			filepath.Join(dir, "laplaya-wpf.exe"))
 	}
 	for _, c := range candidates {
-		base := strings.ToLower(filepath.Base(c))
-		if base != "casu-deck.exe" && base != "laplaya-wpf.exe" {
+		if !isShellExeName(filepath.Base(c)) {
 			continue
 		}
 		if _, err := os.Stat(c); err == nil {
+			// relaunch through the bootstrapper when
+			// it sits beside the shell (oz dec 26
+			// 2026): casu-deck.exe finds/installs the
+			// runtime, then execs the shell. the
+			// heartbeat exe_path is the shell itself
+			// (pid identity), not the launcher.
+			boot := filepath.Join(filepath.Dir(c),
+				"casu-deck.exe")
+			if _, err := os.Stat(boot); err == nil {
+				return boot
+			}
 			return c
 		}
 	}
 	return ""
+}
+
+// isShellExeName: bootstrapper, framework-dependent
+// shell, or the legacy alias -- the three names a shell
+// pid / relaunch target may carry.
+func isShellExeName(base string) bool {
+	switch strings.ToLower(base) {
+	case "casu-deck.exe", "casu-deck-shell.exe",
+		"laplaya-wpf.exe":
+		return true
+	}
+	return false
 }
 
 func (rt *runtime) shellWatchdogLoop() {
@@ -234,7 +257,16 @@ func (rt *runtime) shellWatchdogRelaunch(now time.Time,
 	// pid is a plain crash.
 	if sf.PID > 0 && sf.PID != os.Getpid() {
 		if path, alive := shellProcessExe(sf.PID); alive {
-			if strings.EqualFold(path, exe) {
+			// hung-shell identity: the heartbeat pid is
+			// the shell process (casu-deck-shell.exe),
+			// while the relaunch target is the
+			// bootstrapper beside it -- same directory
+			// + a shell exe name is identity enough;
+			// exact-path equality would read every hung
+			// shell as pid reuse and never kill it.
+			if isShellExeName(filepath.Base(path)) &&
+				strings.EqualFold(filepath.Dir(path),
+					filepath.Dir(exe)) {
 				Log(rt.cfg, fmt.Sprintf(
 					"shell watchdog: shell pid %d heartbeat stale (hung); killing before relaunch",
 					sf.PID))
@@ -301,6 +333,7 @@ func crashDumpNames(wpfLogPath string) []string {
 			}
 			if !strings.HasPrefix(lower, "casu-deck-crash-") &&
 				!strings.HasPrefix(lower, "casu-deck.exe.") &&
+				!strings.HasPrefix(lower, "casu-deck-shell.exe.") &&
 				!strings.HasPrefix(lower, "laplaya-wpf.exe.") {
 				continue
 			}

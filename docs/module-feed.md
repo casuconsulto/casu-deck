@@ -376,7 +376,64 @@ contract rules:
   `modules/la.pet/*.csproj` and the next edge build
   carries `module:la.pet` with no ci change.**
 - daemon artifact = `laplaya.exe`; shell artifact =
-  `casu-deck.exe` + `laplaya-wpf.exe` forwarder stub.
+  `casu-deck.exe` bootstrapper + `casu-deck-shell.exe`
+  + `laplaya-wpf.exe` forwarder stub.
+
+### framework-dependent shell + bootstrapper (dec 26 2026)
+
+oz: "use the runtime as a dependency and have casu-deck
+attempt to find it, and, if it fails, simply install it
+locally." the shell used to publish self-contained
+single-file: ~60mb of .net runtime inside every ~68mb
+shell download, many snapshots a day, over metered
+mirror egress (dec 26 measurement: shell = 88% of
+mirror bytes) and slow wifi. now:
+
+- `casu-deck-shell.exe` publishes framework-dependent
+  single-file (`--self-contained false`): app dlls only,
+  needs Microsoft.WindowsDesktop.App 8.x. ci guards the
+  size (<30mb; creeping back toward 68mb fails the job).
+- `casu-deck.exe` is a tiny go bootstrapper
+  (`go/cmd/bootstrapper`, gui subsystem) owning the
+  name every launch path already uses (run key,
+  watchdog, shortcuts, staged updater, shell handoff).
+  it finds a runtime in order: `DOTNET_ROOT`, the local
+  install beside the exe (`dotnet\`), then system /
+  per-user roots; none found, it downloads the pinned
+  official windowsdesktop runtime zip from microsoft
+  (~37mb, sha512-verified against the release-metadata
+  hash pinned in source), extracts it locally beside
+  the exe (no admin), and launches the shell with
+  `DOTNET_ROOT` set. one time; every shell update after
+  is app-only. it waits and exits with the shell's
+  code -- the overlap handoff and staged updater watch
+  that pid for "new shell died instantly".
+- failure is named: `casu-deck-bootstrapper.log` beside
+  the exe + a message box. no silent no-launch.
+- identity seams that had to move: heartbeat `exe_path`
+  is the shell (pid identity); the daemon watchdog
+  accepts `casu-deck-shell.exe`, kills a hung shell by
+  same-dir + shell-name, and relaunches through the
+  bootstrapper. run key + restart relauncher name the
+  bootstrapper (`AppIdentity.LauncherPath`), so the
+  runtime check runs at login / restart, not just
+  manual launch. crash-dump patterns cover the new
+  name. selective ci + version inputs treat
+  `go/cmd/bootstrapper/**` and `go/cmd/alias/**` as
+  shell inputs, not daemon.
+- transition: the first framework-dependent snapshot
+  rides the normal update path -- the staged
+  bootstrapper ensures the runtime before forwarding
+  `--apply-update` to the staged shell, and the
+  in-place handoff spawns the installed bootstrapper.
+  rollback `.bak` set includes all three shell files;
+  a rolled-back self-contained shell ignores the local
+  `dotnet\` dir harmlessly.
+- named gaps: runtime pin bumps are deliberate commits
+  (no auto-servicing); net8.0 itself is the next
+  decision (framework epoch move touches every module);
+  bootstrapper download progress is log-only (no
+  progress window yet).
 - publish verification covers every asset (whole zip,
   alias zip, component zips, version.json): uploaded
   size + digest must match local or the job fails --
@@ -392,8 +449,10 @@ subrepos (contracts changes stay atomic across shell +
 modules, one feed manifest, cross-module refactors stay
 one commit). `deploy/select_components.py` maps changed
 paths to components over an explicit dependency graph:
-daemon <- `go/**` (tests excluded), shell <- `wpf/**`
-(tests excluded), module:<id> <- `modules/<id>/**` +
+daemon <- `go/**` (tests excluded, shell stubs
+excepted), shell <- `wpf/**` (tests excluded) +
+`go/cmd/bootstrapper/**` + `go/cmd/alias/**`,
+module:<id> <- `modules/<id>/**` +
 shared `wpf/CasuDeck.Contracts/**` + `wpf/Laplaya.Core/**`
 (contracts/core rebuild shell and every module);
 versioning/packaging/workflow changes and unknown paths

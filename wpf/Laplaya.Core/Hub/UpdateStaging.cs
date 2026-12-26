@@ -73,6 +73,8 @@ namespace Laplaya.Core.Hub
                         StringComparison.OrdinalIgnoreCase) ||
                     name.StartsWith("casu-deck.exe.",
                         StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("casu-deck-shell.exe.",
+                        StringComparison.OrdinalIgnoreCase) ||
                     name.StartsWith("laplaya-wpf.exe.",
                         StringComparison.OrdinalIgnoreCase));
         }

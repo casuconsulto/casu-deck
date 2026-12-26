@@ -2391,7 +2391,14 @@ namespace LaplayaWpf
         {
             if (_restarting) return;
             _restarting = true;
-            var exe = Environment.ProcessPath ?? "";
+            // relauncher goes through the bootstrapper
+            // (casu-deck.exe) when present so the runtime
+            // check runs on the way back up; it forwards
+            // --restart-after to the shell waiter.
+            var exe = Laplaya.Core.AppIdentity.LauncherPath(
+                _services.ExeDir,
+                Environment.ProcessPath ?? "",
+                System.IO.File.Exists);
             _services.Log.Write(
                 (shellOnly
                     ? "restart shell requested " +

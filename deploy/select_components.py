@@ -16,8 +16,13 @@ atomic across shell + modules.
 dependency graph (explicit, fail-safe):
 - daemon        <- go/** (tests/testdata excluded: they
                    do not change the artifact; build-go.yml
-                   still runs go tests on any go change)
-- shell         <- wpf/** (wpf/tests/** excluded)
+                   still runs go tests on any go change),
+                   except the shell's go stubs below
+- shell         <- wpf/** (wpf/tests/** excluded) +
+                   go/cmd/bootstrapper/** (casu-deck.exe
+                   launcher) + go/cmd/alias/**
+                   (laplaya-wpf.exe forwarder): both ship
+                   in the shell component, not the daemon
 - module:<id>   <- modules/<id>/** + shared deps
                    wpf/CasuDeck.Contracts/** and
                    wpf/Laplaya.Core/** (modules compile
@@ -68,8 +73,13 @@ REPACK_ONLY = ("docs/", "README.md",
                "laplaya-remote.ini.example")
 
 
+SHELL_GO_STUBS = ("go/cmd/bootstrapper/", "go/cmd/alias/")
+
+
 def is_daemon_input(p):
     if not p.startswith("go/"):
+        return False
+    if p.startswith(SHELL_GO_STUBS):
         return False
     if p.endswith("_test.go") or "/testdata/" in p:
         return False
@@ -77,6 +87,8 @@ def is_daemon_input(p):
 
 
 def is_shell_input(p):
+    if p.startswith(SHELL_GO_STUBS):
+        return not p.endswith("_test.go")
     return p.startswith("wpf/") and not p.startswith("wpf/tests/")
 
 

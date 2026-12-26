@@ -37,7 +37,10 @@ gui froze; this one is built so it can't.
 
 ```
 LaplayaWpf.csproj     net8.0-windows wpf+winforms, single-file
-                      self-contained publish, exe casu-deck.exe
+                      framework-dependent publish, exe
+                      casu-deck-shell.exe (casu-deck.exe is
+                      the go bootstrapper: finds/installs
+                      the .net 8 desktop runtime locally)
 App.xaml(.cs)         single-instance (mutex + named pipe);
                       second launch forwards --search /
                       --cheatsheet / --options / --eq / --toggle

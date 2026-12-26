@@ -8,6 +8,30 @@ namespace Laplaya.Core.Tests
     public class UpdateTests
     {
         [Fact]
+        public void LauncherPathPrefersBootstrapper()
+        {
+            // framework-dependent shell (oz dec 26 2026):
+            // run key / restart relauncher name the
+            // bootstrapper beside the shell so the
+            // runtime check runs; dev/pre-bootstrapper
+            // installs fall back to the shell itself.
+            var dir = @"C:\deck";
+            var shell = dir + @"\casu-deck-shell.exe";
+            Assert.Equal(dir + @"\casu-deck.exe",
+                AppIdentity.LauncherPath(dir, shell,
+                    _ => true));
+            Assert.Equal(shell,
+                AppIdentity.LauncherPath(dir, shell,
+                    _ => false));
+            Assert.True(AppIdentity.IsShellExeName(
+                "casu-deck-shell.exe"));
+            Assert.False(AppIdentity.IsShellExeName(
+                "casu-deck.exe"));
+            Assert.True(UpdateStaging.IsOurCrashDump(
+                "casu-deck-shell.exe.1234.dmp"));
+        }
+
+        [Fact]
         public void ParsesVersionJson()
         {
             var info = UpdateInfo.Parse(

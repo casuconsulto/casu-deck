@@ -1611,7 +1611,10 @@ namespace LaplayaWpf.Services
                 _services.Log.Write(StartOnLoginService
                     .Reconcile(
                         _services.Config.StartOnLogin,
-                        Environment.ProcessPath ?? ""));
+                        Laplaya.Core.AppIdentity.LauncherPath(
+                            _services.ExeDir,
+                            Environment.ProcessPath ?? "",
+                            System.IO.File.Exists)));
             }
             if (section == "ui" && key == "accent" &&
                 normalized != null && normalized != "")

@@ -53,8 +53,14 @@ specs: [docs/hub.md](docs/hub.md) (the shell),
 1. download the `edge` release zip from this repo's github releases
    and unzip it anywhere. (or build: ci artifacts `laplaya-go` +
    `casu-deck`.)
-2. double-click `casu-deck.exe`. it starts the daemon and shows the
-   bar; options > connection/auth takes your api base + passcode once.
+2. double-click `casu-deck.exe`. it is a small bootstrapper: the
+   shell (`casu-deck-shell.exe`) is framework-dependent, so the
+   bootstrapper finds a .NET 8 desktop runtime on the machine or,
+   failing that, downloads the official runtime zip from Microsoft
+   (sha512-verified) and installs it locally in a `dotnet\` folder
+   beside the exe — no admin, one time. then it starts the daemon
+   and shows the bar; options > connection/auth takes your api
+   base + passcode once.
    plainly: **the passcode is never saved, the token is** (stored in
    the ini `[auth]` section, ~30 days).
 3. tray > "start with windows" if you want it always there.

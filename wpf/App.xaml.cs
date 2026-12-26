@@ -226,7 +226,10 @@ namespace LaplayaWpf
                 // updater copies never register (core guard)
                 _services.Log.Write(StartOnLoginService
                     .Reconcile(_services.Config.StartOnLogin,
-                        Environment.ProcessPath ?? ""));
+                        Laplaya.Core.AppIdentity.LauncherPath(
+                            _services.ExeDir,
+                            Environment.ProcessPath ?? "",
+                            System.IO.File.Exists)));
                 _ = Task.Run(() =>
                 {
                     try { _services.Update.SweepStaging(); }

@@ -1,9 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- la.playa wpf bar. publish (windows):
+  <!-- la.playa wpf bar. publish (windows, ci):
        dotnet publish LaplayaWpf.csproj -c Release
-       -> bin/Release/net8.0-windows/win-x64/publish/casu-deck.exe
-       single-file self-contained; drop it beside laplaya.exe
-       (the go daemon) + laplaya-remote.ini.
+         -r win-x64 --self-contained false
+         -p:PublishSingleFile=true
+       -> casu-deck-shell.exe, framework-dependent
+       single-file (oz dec 26 2026: runtime is a
+       dependency; casu-deck.exe is the go bootstrapper
+       that finds/installs .net 8 desktop locally, then
+       execs this). drop beside laplaya.exe (the go
+       daemon) + laplaya-remote.ini.
        one nuget package: Microsoft.Web.WebView2, hosting the
        343 embed in the visualizer window (oz dec 15 2026:
        hosting was never the blocker, wpf had no webview).

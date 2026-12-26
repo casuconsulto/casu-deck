@@ -27,6 +27,15 @@ check("daemon only", ["go/internal/daemon/policy.go"],
       ["daemon"], ["shell", "module:la.pet"])
 check("shell only", ["wpf/Hub/OptionsWindow.cs"],
       ["shell"], ["daemon", "module:la.pet"])
+check("bootstrapper is shell, not daemon",
+      ["go/cmd/bootstrapper/main.go"],
+      ["shell"], ["daemon", "module:la.pet"])
+check("alias stub is shell, not daemon",
+      ["go/cmd/alias/main.go"],
+      ["shell"], ["daemon", "module:la.pet"])
+check("bootstrapper test only",
+      ["go/cmd/bootstrapper/runtime_test.go"],
+      [], ["daemon", "shell", "module:la.pet"])
 check("contracts rebuild shell+modules",
       ["wpf/CasuDeck.Contracts/ModuleHost.cs"],
       ["shell", "module:la.pet"], ["daemon"])
