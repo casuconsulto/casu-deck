@@ -1,8 +1,10 @@
-// la.logia slice 1 (oz dec 26 2026): daemon-side log sink.
+// la.logia (oz dec 26 2026): daemon-side log sink.
 // append-only jsonl store under cache/logia, blob dir by
-// hash, legacy tail ingest with twin dedupe + progress
-// collapse, cursor query for diagnostics. sqlite is the
-// spec store; jsonl is the slice-1 substrate behind the
+// hash, structured producer ingest (slice 4: daemon puts
+// directly, shell spools entry json), legacy tail ingest
+// only for sources not yet structured (staged updater),
+// progress collapse, cursor query for diagnostics. sqlite
+// is the spec store; jsonl is the substrate behind the
 // same entry/cursor contract (cgo is off, no pure-go
 // sqlite dep vendored yet) -- swap is internal.
 package logia
@@ -227,6 +229,90 @@ func (s *Store) IngestLine(component, line string) *Entry {
 	}
 	stored := s.Put(e)
 	return &stored
+}
+
+// InferLevel is the producer-side level guess for plain
+// message writes (daemon Log, shell legacy kind): the
+// same words the legacy tail parser used, now applied at
+// the producer instead of at ingest.
+func InferLevel(msg string) string {
+	if progressRe.MatchString(msg) {
+		return "debug"
+	}
+	if errRe.MatchString(msg) {
+		return "error"
+	}
+	return "info"
+}
+
+// IngestStructured stores one producer-written entry json
+// line (shell spool). seq/ts_ingest are sink-assigned;
+// producer ts/source/level/kind/fields/correlation ride
+// through. dedupe by producer hash (unique per write), so
+// re-reading the spool never double-stores. malformed
+// lines store as kind spool-malformed, never dropped
+// silently and never rejected.
+func (s *Store) IngestStructured(line string) *Entry {
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return nil
+	}
+	var e Entry
+	if json.Unmarshal([]byte(line), &e) != nil ||
+		e.Message == "" && e.Kind == "" {
+		h := sha256.Sum256([]byte("spool|" + line))
+		hash := hex.EncodeToString(h[:16])
+		s.mu.Lock()
+		seen := s.byHash[hash]
+		s.mu.Unlock()
+		if seen {
+			return nil
+		}
+		stored := s.Put(Entry{Level: "warn",
+			Kind: "spool-malformed", Message: line,
+			Hash:   hash,
+			Source: Source{Component: "shell"}})
+		return &stored
+	}
+	e.Seq = 0
+	e.TSIngest = ""
+	if e.Hash != "" {
+		s.mu.Lock()
+		seen := s.byHash[e.Hash]
+		s.mu.Unlock()
+		if seen {
+			return nil
+		}
+	}
+	if e.Level == "" {
+		e.Level = InferLevel(e.Message)
+	}
+	if e.Kind == "" {
+		e.Kind = "legacy"
+	}
+	if e.Source.Component == "" {
+		e.Source.Component = "shell"
+	}
+	stored := s.Put(e)
+	return &stored
+}
+
+// IngestSpoolFile ingests every structured line in a
+// producer spool file. dedupe makes re-reads idempotent;
+// the spool is the shell's crash-safe queue while the
+// daemon is down, not a second store.
+func (s *Store) IngestSpoolFile(path string) int {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, line := range strings.Split(string(b), "\n") {
+		if s.IngestStructured(line) != nil {
+			n++
+		}
+	}
+	return n
 }
 
 // Query returns entries after cursor. dead-boot cursor

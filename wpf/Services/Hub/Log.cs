@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -9,6 +11,14 @@ namespace LaplayaWpf.Services
     // casu-deck.log beside the exe (was laplaya-wpf.log). writes go through a queue +
     // background task so logging never blocks the ui thread, and
     // logging itself never throws.
+    //
+    // la.logia slice 4: the shell is a structured producer.
+    // every write also appends one entry-json line to the
+    // spool (cache/logia/spool-shell.jsonl) once the cache
+    // dir is known; the daemon sink ingests the spool and
+    // dedupes by the per-write hash. the text log stays as
+    // the human-readable copy. legacy tailing of this log
+    // by diagnostics is retired.
     public sealed class Log : IDisposable
     {
         private readonly Channel<string> _queue =
@@ -18,18 +28,72 @@ namespace LaplayaWpf.Services
 
         public string FilePath { get; }
 
+        private string? _spoolPath;
+
+        // called once config loads (cache dir known); writes
+        // before that are text-log only, named in the first
+        // structured entry's fields.
+        public void SetSpoolDir(string cacheDir)
+        {
+            try
+            {
+                var dir = Path.Combine(cacheDir, "logia");
+                Directory.CreateDirectory(dir);
+                _spoolPath = Path.Combine(dir,
+                    "spool-shell.jsonl");
+            }
+            catch { /* spool is best-effort, never fatal */ }
+        }
+
         public Log(string exeDir)
         {
             FilePath = Path.Combine(exeDir, Laplaya.Core.AppIdentity.LogName);
             _writer = Task.Run(WriteLoopAsync);
         }
 
-        public void Write(string message)
+        public void Write(string message) =>
+            WriteStructured("legacy", message, null, "", 0,
+                InferLevel(message));
+
+        // structured entry + the same human text line.
+        // module/generation bind module-origin writes;
+        // fields carry the typed payload (toast, dispatch).
+        public void WriteStructured(string kind,
+            string message,
+            Dictionary<string, object?>? fields,
+            string module, int generation, string level,
+            string correlationId = "")
         {
             try
             {
                 var line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] " + message;
                 _queue.Writer.TryWrite(line);
+                var spool = _spoolPath;
+                if (spool == null) return;
+                var entry = new Dictionary<string, object?>
+                {
+                    ["v"] = 1,
+                    ["ts"] = DateTime.UtcNow.ToString(
+                        "yyyy-MM-ddTHH:mm:ss.fffZ"),
+                    ["source"] = new Dictionary<string, object?>
+                    {
+                        ["component"] = "shell",
+                        ["module"] = module == "" ? null : module,
+                        ["generation"] = generation == 0
+                            ? null : generation,
+                        ["boot_id"] = "",
+                        ["pid"] = Environment.ProcessId,
+                    },
+                    ["level"] = level,
+                    ["kind"] = kind,
+                    ["message"] = message,
+                    ["fields"] = fields,
+                    ["correlation_id"] = correlationId == ""
+                        ? null : correlationId,
+                    ["hash"] = Guid.NewGuid().ToString("N"),
+                };
+                _queue.Writer.TryWrite("\0spool\0" + spool +
+                    "\0" + JsonSerializer.Serialize(entry));
             }
             catch
             {
@@ -37,10 +101,24 @@ namespace LaplayaWpf.Services
             }
         }
 
+        // producer-side level guess, mirrors the sink's
+        // InferLevel words.
+        public static string InferLevel(string message)
+        {
+            var m = message.ToLowerInvariant();
+            foreach (var w in new[] { "error", "fail",
+                "exception", "timeout", "refused", "crash",
+                "fatal" })
+                if (m.Contains(w)) return "error";
+            return "info";
+        }
+
         public void Error(string message, Exception? ex = null)
         {
-            Write("error: " + message +
-                (ex == null ? "" : " -- " + Format(ex)));
+            WriteStructured("legacy",
+                "error: " + message +
+                (ex == null ? "" : " -- " + Format(ex)),
+                null, "", 0, "error");
         }
 
         // full chain, inner frames included (build 96: the
@@ -81,6 +159,18 @@ namespace LaplayaWpf.Services
                 {
                     while (_queue.Reader.TryRead(out var line))
                     {
+                        if (line.StartsWith("\0spool\0"))
+                        {
+                            var parts = line.Split('\0');
+                            try
+                            {
+                                await File.AppendAllTextAsync(
+                                    parts[2], parts[3] + "\n")
+                                    .ConfigureAwait(false);
+                            }
+                            catch { /* spool best-effort */ }
+                            continue;
+                        }
                         try
                         {
                             await File.AppendAllTextAsync(FilePath, line + "\n")

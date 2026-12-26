@@ -588,15 +588,20 @@ func (rt *runtime) buildDiagnostics(args diagnosticsArgs) map[string]any {
 		logs[src] = lastLines(lines, args.logLines)
 	}
 
-	// la.logia slice 1: ingest legacy tails (twin dedupe,
-	// progress collapse in sink), cursor query. founding
-	// test: toast line in wpf log returns via log_since.
+	// la.logia slice 4: daemon + shell are structured
+	// producers (daemon puts directly, shell spools entry
+	// json), so legacy tailing is retired for daemon,
+	// daemon_stderr and wpf. only the staged updater still
+	// writes a plain log file; its tail ingests legacy
+	// until it moves. founding test still holds: a toast
+	// shown on screen returns via log_since, now from the
+	// shell's structured spool entry.
 	logiaSection := map[string]any{"available": false}
-	if store, err := logia.Open(cfg.CacheDir, st.bootID); err == nil {
-		for _, src := range order {
-			for _, line := range windows[src] {
-				store.IngestLine(src, line)
-			}
+	if store := sink(cfg, st.bootID); store != nil {
+		store.IngestSpoolFile(filepath.Join(
+			cfg.CacheDir, "logia", "spool-shell.jsonl"))
+		for _, line := range windows["update"] {
+			store.IngestLine("update", line)
 		}
 		entries, next, resync, ltrunc := store.Query(
 			args.LogSince, args.ErrorsOnly, 25)
@@ -614,7 +619,7 @@ func (rt *runtime) buildDiagnostics(args diagnosticsArgs) map[string]any {
 			"resync": resync, "truncated": ltrunc,
 		}
 	} else {
-		logiaSection["note"] = "sink unavailable: " + err.Error()
+		logiaSection["note"] = "sink unavailable"
 	}
 
 	payload := map[string]any{

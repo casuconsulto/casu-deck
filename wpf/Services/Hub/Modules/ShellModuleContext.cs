@@ -383,7 +383,10 @@ namespace LaplayaWpf.Services
         }
 
         public void Log(string message) =>
-            _services.Log.Write(message);
+            _services.Log.WriteStructured("legacy",
+                message, null, ModuleId, Generation,
+                LaplayaWpf.Services.Log
+                    .InferLevel(message));
 
         private static readonly
             Laplaya.Core.Hub.LogiaErrorToastDedupe
@@ -393,9 +396,12 @@ namespace LaplayaWpf.Services
         public void LogError(string message,
             Exception? error)
         {
-            _services.Log.Error(
-                "logia error module=" + ModuleId +
-                " kind=legacy " + message, error);
+            _services.Log.WriteStructured("legacy",
+                "error: logia error module=" + ModuleId +
+                " kind=legacy " + message +
+                (error == null ? "" : " -- " +
+                    LaplayaWpf.Services.Log.Format(error)),
+                null, ModuleId, Generation, "error");
             // slice 2 routing: error toasts once
             // per dedupe window, click route
             // logia:<module> (viewer slice 3).

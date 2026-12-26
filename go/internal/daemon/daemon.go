@@ -32,6 +32,7 @@ import (
 	"regexp"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -40,6 +41,7 @@ import (
 	"laplaya/internal/config"
 	"laplaya/internal/eq"
 	"laplaya/internal/holder"
+	"laplaya/internal/logia"
 	"laplaya/internal/player"
 )
 
@@ -93,13 +95,49 @@ type Cmd struct {
 	reply chan map[string]any
 }
 
+// la.logia slice 4: the daemon is a structured producer.
+// Log puts an entry straight into the sink (single writer:
+// this process) and keeps the human-readable file. the old
+// stderr echo is gone -- the shell captures daemon stderr
+// to laplaya-daemon-stderr.log, so every line used to land
+// twice and diagnostics needed twin dedupe. stderr now
+// carries only what bypasses Log (panics, early boot).
+var sinkMu sync.Mutex
+var sinkStore *logia.Store
+var sinkCacheDir string
+
+func sink(cfg *config.Config, bootID string) *logia.Store {
+	sinkMu.Lock()
+	defer sinkMu.Unlock()
+	if sinkStore != nil && sinkCacheDir == cfg.CacheDir {
+		return sinkStore
+	}
+	st, err := logia.Open(cfg.CacheDir, bootID)
+	if err != nil {
+		return nil
+	}
+	sinkStore, sinkCacheDir = st, cfg.CacheDir
+	return st
+}
+
 func Log(cfg *config.Config, msg string) {
 	line := fmt.Sprintf("[%s] %s\n", time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), msg)
-	fmt.Fprint(os.Stderr, line)
 	if f, err := os.OpenFile(filepath.Join(cfg.CacheDir, "laplaya-daemon.log"),
 		os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 		f.WriteString(line)
 		f.Close()
+	}
+	if st := sink(cfg, ""); st != nil {
+		kind := "daemon"
+		if logia.InferLevel(msg) == "debug" {
+			kind = "progress"
+		}
+		st.Put(logia.Entry{
+			Level: logia.InferLevel(msg), Kind: kind,
+			Message: msg,
+			Source: logia.Source{Component: "daemon",
+				PID: os.Getpid()},
+		})
 	}
 }
 

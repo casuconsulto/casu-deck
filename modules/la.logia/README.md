@@ -168,7 +168,7 @@ la.logia is being built in four slices.
 | 1 | the sink in the daemon: entry type, store and blob store, ingest from supervisor capture and legacy log tails with twin dedupe and progress collapse, the diagnostics cursor, and error trapping in shell, daemon, and supervisor | built and device-verified |
 | 2 | the logging library for producers, default-on routing, and the error-toast rule | built; the device cursor is live, and the click-into-filtered-viewer leg closed with slice 3 |
 | 3 | this viewer module, with the crash banner | built |
-| 4 | producers move to structured writes source by source, and legacy tailing retires per source as each one moves | planned, not built |
+| 4 | producers move to structured writes source by source, and legacy tailing retires per source as each one moves | built: the daemon puts entries into the sink directly (its stderr echo, and the line duplication it caused, are gone), and the shell spools structured entry json that the sink ingests with dedupe; toast, dispatch, and module writes carry typed fields and module/generation. legacy tailing remains only for the staged updater log, which is written by a separate short-lived process |
 
 Two gaps are named plainly. The store today is an
 append-only jsonl file under `cache/logia/`, behind the same

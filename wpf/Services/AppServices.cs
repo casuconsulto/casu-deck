@@ -131,6 +131,7 @@ namespace LaplayaWpf.Services
         public async Task InitializeAsync()
         {
             var cfg = await Ini.LoadAsync().ConfigureAwait(false);
+            Log.SetSpoolDir(cfg.CacheDir);
             Eq = EqState.Parse(cfg.EqJson);
             Log.Write("casu-deck starting; ini=" + Ini.IniPath +
                 " api=" + cfg.Api + " port=" + cfg.ControlPort +

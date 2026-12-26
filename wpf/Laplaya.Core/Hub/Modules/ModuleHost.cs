@@ -62,6 +62,13 @@ namespace Laplaya.Core.Hub.Modules
                 TimeSpan.FromSeconds(10);
             public Action<string> Log { get; set; } =
                 _ => { };
+            // la.logia slice 4 structured producer seam:
+            // (kind, message, fields, module, level,
+            // correlation_id). null = text Log only
+            // (tests, headless hosts).
+            public Action<string, string,
+                Dictionary<string, object?>, string, string,
+                string>? LogStructured { get; set; }
             // shell lends each generation its context.
             // the context must not root the module; if it
             // is IDisposable the host disposes it at drain
@@ -1596,9 +1603,9 @@ namespace Laplaya.Core.Hub.Modules
 
         // la.logia dispatch resolution entry (oz dec 26
         // 2026): every host action dispatch is one
-        // kind=dispatch entry the daemon sink ingests
-        // from this line. handled = info; unresolved =
-        // error surface, never a silent no-op.
+        // kind=dispatch structured entry (slice 4; the
+        // text line is the human copy). handled = info;
+        // unresolved = error surface, never silent.
         private void LogDispatch(string action,
             string owner, string handler,
             string outcome, Stopwatch sw)
@@ -1607,15 +1614,31 @@ namespace Laplaya.Core.Hub.Modules
                 string.IsNullOrWhiteSpace(v) ? "none" :
                 v.Replace(" ", "_").Replace("=", "_")
                  .Replace("\"", "_");
-            _options.Log("dispatch action=" + Tok(action) +
+            var corr = "act-" + Guid.NewGuid()
+                .ToString("N").Substring(0, 12);
+            var level = outcome == "handled" ? "info"
+                : outcome == "refused" ? "warn" : "error";
+            var text = "dispatch action=" + Tok(action) +
                 " owner=" + Tok(owner) +
                 " handler=" + Tok(handler) +
                 " outcome=" + outcome +
                 " duration_ms=" +
                 sw.ElapsedMilliseconds +
-                " correlation_id=act-" +
-                Guid.NewGuid().ToString("N")
-                    .Substring(0, 12));
+                " correlation_id=" + corr;
+            if (_options.LogStructured != null)
+                _options.LogStructured("dispatch", text,
+                    new Dictionary<string, object?>
+                    {
+                        ["action"] = action,
+                        ["owner"] = Tok(owner),
+                        ["handler"] = Tok(handler),
+                        ["outcome"] = outcome,
+                        ["duration_ms"] =
+                            sw.ElapsedMilliseconds,
+                    },
+                    owner ?? "", level, corr);
+            else
+                _options.Log(text);
         }
 
         public bool TryExecute(string action,

@@ -166,3 +166,45 @@ func TestSlice2LibraryRouting(t *testing.T) {
 		t.Fatal("kind:test not tagged")
 	}
 }
+
+// slice 4: structured producer spool (shell) ingests with
+// typed fields intact, dedupes on re-read, malformed
+// lines store named instead of vanishing.
+func TestSlice4StructuredSpool(t *testing.T) {
+	s, _ := Open(t.TempDir(), "b1")
+	line := `{"v":1,"ts":"2026-12-26T12:00:00.000Z",` +
+		`"source":{"component":"shell","module":"la.logos",` +
+		`"generation":7,"boot_id":"","pid":42},` +
+		`"level":"error","kind":"toast",` +
+		`"message":"toast shown kind=error",` +
+		`"fields":{"toast_kind":"error","title":"la.logos"},` +
+		`"correlation_id":"act-1","hash":"abc123"}`
+	e := s.IngestStructured(line)
+	if e == nil || e.Kind != "toast" ||
+		e.Source.Module != "la.logos" ||
+		e.Source.Generation != 7 ||
+		e.Fields["toast_kind"] != "error" ||
+		e.CorrelationID != "act-1" || e.Seq == 0 {
+		t.Fatalf("structured entry %+v", e)
+	}
+	if s.IngestStructured(line) != nil {
+		t.Fatal("spool re-read double-stored")
+	}
+	bad := s.IngestStructured("not json at all")
+	if bad == nil || bad.Kind != "spool-malformed" ||
+		bad.Level != "warn" {
+		t.Fatalf("malformed %+v", bad)
+	}
+	if s.IngestStructured("not json at all") != nil {
+		t.Fatal("malformed re-read double-stored")
+	}
+	errs, _, _, _ := s.Query(nil, true, 50)
+	if len(errs) != 1 || errs[0].Kind != "toast" {
+		t.Fatalf("errors-only %+v", errs)
+	}
+	if InferLevel("download 43% 12mb/") != "debug" ||
+		InferLevel("api timeout") != "error" ||
+		InferLevel("all quiet") != "info" {
+		t.Fatal("infer level")
+	}
+}

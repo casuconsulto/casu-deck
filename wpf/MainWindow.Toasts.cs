@@ -111,15 +111,25 @@ namespace LaplayaWpf
                         originGeneration);
             }
             // la.logia founding seam: every toast shown
-            // is a log entry (kind toast) the daemon
-            // sink ingests from this line; if oz saw
-            // it, diagnostics cursor can return it.
-            _services.Log.Write(
+            // is a structured log entry (kind toast,
+            // slice 4 spool); if oz saw it, diagnostics
+            // cursor can return it.
+            _services.Log.WriteStructured("toast",
                 "toast shown kind=" + (kind ?? "") +
                 " route=" + (route ?? "") +
                 " title=\"" + (title ?? "") +
                 "\" body=\"" + (body ?? "") +
-                "\" origin=" + originModule);
+                "\" origin=" + originModule,
+                new System.Collections.Generic
+                    .Dictionary<string, object?>
+                {
+                    ["toast_kind"] = kind ?? "",
+                    ["route"] = route ?? "",
+                    ["title"] = title ?? "",
+                    ["body"] = body ?? "",
+                },
+                originModule, originGeneration,
+                (kind ?? "") == "error" ? "error" : "info");
             if (_toastSink != null)
             {
                 try { _toastSink.Raise(request); }

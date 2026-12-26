@@ -103,6 +103,11 @@ namespace LaplayaWpf
                     UnloadTimeout = TimeSpan.FromSeconds(
                         cfg.ModuleUnloadTimeoutSecs),
                     Log = m => _services.Log.Write(m),
+                    LogStructured = (kind, message, fields,
+                        module, level, corr) =>
+                        _services.Log.WriteStructured(kind,
+                            message, fields, module, 0,
+                            level, corr),
                     DependencyIniValue =
                         (section, key) =>
                         {
