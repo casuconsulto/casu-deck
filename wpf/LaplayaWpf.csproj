@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- la.playa wpf bar. publish (windows, ci):
        dotnet publish LaplayaWpf.csproj -c Release
-         -r win-x64 --self-contained false
+         -r win-x64, self-contained false
          -p:PublishSingleFile=true
        -> casu-deck-shell.exe, framework-dependent
        single-file (oz dec 26 2026: runtime is a
