@@ -840,6 +840,21 @@ jobs:
                 }
               }
             )
+            # external first-party modules (own repo,
+            # own channel publish; docs/module-feed.md):
+            # pointer only -- artifact dll+sidecars
+            # publish from that repo's ci, client merge
+            # adds the component absent from snapshot.
+            if (Test-Path deploy/external-modules.json) {
+              $external = Get-Content deploy/external-modules.json -Raw | ConvertFrom-Json
+              foreach ($ext in @($external.modules)) {
+                $module_channels += [ordered]@{
+                  id = $ext.id
+                  urls = @($ext.channel_urls)
+                }
+                Write-Host "external module channel pointer: $($ext.id)"
+              }
+            }
             published_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
           }
           $version | ConvertTo-Json -Depth 8 | Set-Content version.json -Encoding utf8

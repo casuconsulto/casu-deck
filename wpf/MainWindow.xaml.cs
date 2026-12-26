@@ -242,6 +242,8 @@ namespace LaplayaWpf
                 Options = () => ShowOptions(),
                 CheckUpdate = () => _ = Guard(
                     () => CheckForUpdatesAsync()),
+                Restart = () => _ = Guard(
+                    () => RestartDeckAsync()),
                 Logs = ShowLogs,
                 Audit = ToggleAudit,
                 Approvals = ToggleApprovalsQueue,
@@ -398,6 +400,12 @@ namespace LaplayaWpf
                 case "pet-toggle": TogglePet(); break;
                 case "pet-poke": PokePet(); break;
                 case "pet-toy": RecallPetToy(); break;
+                case "hub-update":
+                    _ = Guard(() =>
+                        CheckForUpdatesAsync()); break;
+                case "hub-restart":
+                    _ = Guard(() =>
+                        RestartDeckAsync()); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
                 case "toggle": ToggleBar(); break;
                 default:
@@ -920,6 +928,10 @@ namespace LaplayaWpf
                 case "module-reload": ReloadModule(); break;
                 case "module-rollback":
                     RollbackModule(); break;
+                case "hub-update":
+                    await CheckForUpdatesAsync(); break;
+                case "hub-restart":
+                    await RestartDeckAsync(); break;
                 case "kill": await KillPlayerAsync(); break;
             }
         }
@@ -1992,7 +2004,13 @@ namespace LaplayaWpf
         public void SuspendHotkeys()
         {
             // la.keybinds unregisters + logs; palette
-            // capture then listens without chords firing
+            // capture then listens without chords firing.
+            // modules owning keyboard hooks (la.logos
+            // caps) stand down on the broadcast
+            // (contract v16).
+            _moduleHost?
+                .NotifyKeybindCaptureSuspendChanged(
+                    true);
             ExecuteModuleActionQuiet("keybinds-suspend");
         }
 
@@ -2026,6 +2044,9 @@ namespace LaplayaWpf
         public async Task ResumeHotkeysAsync()
         {
             await RebindHotkeysAsync();
+            _moduleHost?
+                .NotifyKeybindCaptureSuspendChanged(
+                    false);
             _services.Log.Write("hotkeys resumed after capture");
         }
 
@@ -2249,6 +2270,68 @@ namespace LaplayaWpf
             catch (Exception ex)
             {
                 _services.Log.Error("killing daemon", ex);
+            }
+            Quit();
+        }
+
+        private bool _restarting;
+
+        // hub.restart / tray "restart casu-deck
+        // (finish update)" (oz dec 25 2026): full
+        // restart into the installed build. spawn
+        // the on-disk exe as a --restart-after
+        // waiter first (it launches the installed
+        // build once this pid exits), then kill
+        // the daemon (holder included -- a stale
+        // holder is exactly what a half-applied
+        // update leaves behind), then quit. the
+        // new shell autolaunches a fresh daemon.
+        public async Task RestartDeckAsync()
+        {
+            if (_restarting) return;
+            _restarting = true;
+            var exe = Environment.ProcessPath ?? "";
+            _services.Log.Write(
+                "restart casu-deck requested " +
+                "(hub.restart / tray); relauncher " +
+                "waits on pid " +
+                Environment.ProcessId);
+            ShowInfo("restarting casu-deck…");
+            FlushUiSnapshot();
+            try
+            {
+                if (exe != "")
+                    System.Diagnostics.Process.Start(
+                        new System.Diagnostics
+                            .ProcessStartInfo
+                        {
+                            FileName = exe,
+                            Arguments =
+                                Laplaya.Core
+                                    .UpdateHandoff
+                                    .RestartAfterArg +
+                                " " +
+                                Environment.ProcessId,
+                            WorkingDirectory =
+                                _services.ExeDir,
+                            UseShellExecute = false,
+                        });
+            }
+            catch (Exception ex)
+            {
+                _restarting = false;
+                _services.Log.Error(
+                    "restart relauncher spawn", ex);
+                ShowError("restart: relauncher " +
+                    "failed to start (" +
+                    ex.Message + "); not quitting");
+                return;
+            }
+            try { await _services.Daemon.KillAsync(); }
+            catch (Exception ex)
+            {
+                _services.Log.Error(
+                    "restart daemon kill", ex);
             }
             Quit();
         }

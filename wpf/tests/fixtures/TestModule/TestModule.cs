@@ -195,6 +195,11 @@ namespace TestModule
         public void OnConfigChanged() =>
             _host?.Log("fixture config changed");
 
+        public void OnKeybindCaptureSuspendChanged(
+            bool suspended) =>
+            _host?.Log("fixture capture suspended=" +
+                suspended);
+
         public string? ExecuteCommand(string action)
         {
             switch (action)

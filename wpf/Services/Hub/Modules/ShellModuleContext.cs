@@ -156,6 +156,8 @@ namespace LaplayaWpf.Services
         private readonly Func<IReadOnlyList<
             ModuleDependencyState>>?
             _dependencyStates;
+        private readonly Func<bool>?
+            _keybindCaptureSuspended;
         private IDisposable? _toastSubscription;
         private bool _drained;
 
@@ -256,7 +258,9 @@ namespace LaplayaWpf.Services
                 dependencyState = null,
             Func<IReadOnlyList<
                 ModuleDependencyState>>?
-                dependencyStates = null)
+                dependencyStates = null,
+            Func<bool>? keybindCaptureSuspended =
+                null)
         {
             _services = services;
             _windows = windows;
@@ -325,6 +329,8 @@ namespace LaplayaWpf.Services
             _dropToastOrigin = dropToastOrigin;
             _dependencyState = dependencyState;
             _dependencyStates = dependencyStates;
+            _keybindCaptureSuspended =
+                keybindCaptureSuspended;
         }
 
         private bool Refuse(string what)
@@ -3018,6 +3024,10 @@ namespace LaplayaWpf.Services
             GetDependencyStates() =>
             _dependencyStates?.Invoke() ??
             Array.Empty<ModuleDependencyState>();
+
+        public bool KeybindCaptureSuspended =>
+            _keybindCaptureSuspended?.Invoke() ??
+            false;
 
         public void ShowError(string message)
         {

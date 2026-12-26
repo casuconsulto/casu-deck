@@ -503,6 +503,58 @@ cast, screenshots, search, themes,
 toasts -- each extracted module automatically gets its
 own channel, version, and snapshot-free publishes.
 
+## external modules (own repo, own channel; dec 25 2026)
+
+la.logos is the first module that lives in its own repo
+(`casuconsulto/la-logos`: go brain + wpf module) instead
+of `modules/<id>` here. ruling, from the evidence:
+**external repo + own channel publish, not monorepo.**
+the client already merges a channel component absent
+from the snapshot (`ModuleChannelFeed.Merge` adds it),
+pointers are generic urls, and the artifact is just a
+zip of files with hashes -- nothing in the feed requires
+the module source to live here. monorepo would force
+deck ci to build another repo's go brain at a pinned rev
+and couple its release cadence to snapshot publishes,
+for no client-side gain.
+
+shape:
+
+- registry: `deploy/external-modules.json` in this repo
+  lists external modules + channel urls. snapshot
+  publishes append their `module_channels` pointers
+  beside the in-repo modules. that pointer is the whole
+  deck-side enrollment.
+- publish (external repo ci): rolling release
+  `module-<id>` with `module-<id>.json` (channel
+  manifest, same shape) + artifact zip
+  `casu-deck-module-<id>-<build>.zip`. artifact contents
+  for la.logos: `CasuDeck.LaLogos.dll`, private deps,
+  `logos-brain.exe` (declared sidecar), `module.json`
+  (contract 16, `dependencies` with the brain sha256).
+  per-file hashes in the component entry cover dll and
+  brain alike; the host re-verifies the sidecar hash
+  before every start. model/python are settings
+  (`{ini:logos.model_dir}` arg placeholders), never
+  artifact contents.
+- mirror sync reads the pointer's github fallback url
+  instead of assuming the casu-deck repo, so external
+  channels mirror to `up.casuconsulto.click/deck/` like
+  in-repo ones. failure leaves the mirror standing.
+- contracts distribution: external modules compile
+  against a vendored compile-only reference subset
+  (`Private=false`, never ships; host assembly is truth,
+  identity pinned). the subset is a drift risk by
+  construction -- la.logos vendored 210 lines against a
+  ~2700-line contracts file and was already stale at
+  contract 16 -- so the external repo's ci must carry a
+  drift gate: contract version it declares must exist in
+  the deck release it targets, and every member it uses
+  must be in the subset it vendored from that release.
+  a nuget package is the upgrade path if a second
+  external module appears; one consumer does not justify
+  package infrastructure yet.
+
 ## client apply (shell)
 
 decision logic is pure core

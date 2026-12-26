@@ -448,6 +448,13 @@ namespace CasuDeck.Contracts
         public string Sha256 { get; set; } = "";
         public string[] Args { get; set; } =
             Array.Empty<string>();
+        // optional loopback health endpoint the
+        // module itself polls (la.logos brain
+        // /status); host lifecycle is process
+        // state, health is module-read readiness.
+        // declared here so diagnostics/docs name
+        // one endpoint, not two.
+        public string HealthUrl { get; set; } = "";
         // required (default): a start failure fails
         // Activate and the swap rolls back -- the
         // module without its brain is not the
@@ -1405,6 +1412,17 @@ namespace CasuDeck.Contracts
         IReadOnlyList<ModuleDependencyState>
             GetDependencyStates() =>
             Array.Empty<ModuleDependencyState>();
+
+        // keybind capture suspend (contract v16):
+        // palette capture suspends la.keybinds
+        // chords; modules with their own keyboard
+        // hooks (la.logos caps gesture hook) must
+        // stand down too, or capturing a caps bind
+        // toggles dictation. host broadcasts via
+        // ICasuModule.OnKeybindCaptureSuspendChanged
+        // and lends current state here for a
+        // generation activating mid-capture.
+        bool KeybindCaptureSuspended => false;
 
         void Log(string message);
         void LogError(string message, Exception? error);
@@ -2665,6 +2683,22 @@ namespace CasuDeck.Contracts
         IReadOnlyList<ModuleDependencyDescriptor>
             Dependencies =>
             Array.Empty<ModuleDependencyDescriptor>();
+
+        // keybind capture suspend broadcast
+        // (contract v16): true while palette
+        // keybind capture is listening. a module
+        // owning a keyboard hook unhooks / ignores
+        // edges until false; la.keybinds chords
+        // are suspended by the shell separately.
+        // press/release/suppress binds stay
+        // module-owned hooks (la.keybinds
+        // precedent), not a bind kind: swallowing
+        // a key globally + release dispatch +
+        // stuck-key safety is a gesture state
+        // machine, and the only consumer owns
+        // one already (la.logos caps).
+        void OnKeybindCaptureSuspendChanged(
+            bool suspended) { }
 
         void Initialize(IModuleHostContext host);
         string? CaptureSnapshot();

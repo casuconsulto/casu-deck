@@ -118,6 +118,7 @@ namespace Laplaya.Core.Hub.Modules
                         ["executable"] = d.Executable,
                         ["sha256"] = d.Sha256,
                         ["args"] = args,
+                        ["health_url"] = d.HealthUrl,
                         ["required"] = d.Required,
                         ["restart"] = d.Restart,
                         ["max_restarts"] =
@@ -265,12 +266,33 @@ namespace Laplaya.Core.Hub.Modules
                         }
                         catch { return int.MinValue; }
                     }
+                    // kind/command are accepted
+                    // aliases (la.logos declaration
+                    // shape): kind must be sidecar
+                    // when present, command fills
+                    // executable. canonical write
+                    // stays executable + health_url.
+                    if (DS("kind") != "" &&
+                        DS("kind") != "sidecar")
+                    {
+                        error = "manifest dependency " +
+                            DS("id") + " kind '" +
+                            DS("kind") +
+                            "' unknown (sidecar)";
+                        return false;
+                    }
                     var d =
                         new ModuleDependencyDescriptor
                         {
                             Id = DS("id"),
                             Executable =
-                                DS("executable"),
+                                DS("executable") != ""
+                                    ? DS("executable")
+                                    : DS("command"),
+                            HealthUrl =
+                                DS("health_url") != ""
+                                    ? DS("health_url")
+                                    : DS("health"),
                             Sha256 = DS("sha256")
                                 .ToLowerInvariant(),
                             Restart =

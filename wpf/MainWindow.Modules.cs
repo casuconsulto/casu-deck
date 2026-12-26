@@ -85,6 +85,28 @@ namespace LaplayaWpf
                     UnloadTimeout = TimeSpan.FromSeconds(
                         cfg.ModuleUnloadTimeoutSecs),
                     Log = m => _services.Log.Write(m),
+                    DependencyIniValue =
+                        (section, key) =>
+                        {
+                            // secrets never resolve
+                            // into sidecar args
+                            if (key.Contains("token",
+                                    StringComparison
+                                        .OrdinalIgnoreCase) ||
+                                key.Contains("pass",
+                                    StringComparison
+                                        .OrdinalIgnoreCase) ||
+                                key.Contains("secret",
+                                    StringComparison
+                                        .OrdinalIgnoreCase))
+                                return null;
+                            var values = _services.Ini
+                                .SectionValuesCached(
+                                    section);
+                            return values.TryGetValue(
+                                key, out var v)
+                                ? v : null;
+                        },
                     ContextFactory = info =>
                         new ShellModuleContext(
                             _services, _moduleWindows!,
@@ -236,7 +258,11 @@ namespace LaplayaWpf
                                         info.Generation) ??
                                 new List<CasuDeck
                                     .Contracts
-                                    .ModuleDependencyState>()),
+                                    .ModuleDependencyState>(),
+                            keybindCaptureSuspended: () =>
+                                _moduleHost?
+                                    .KeybindCaptureSuspended
+                                    ?? false),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot

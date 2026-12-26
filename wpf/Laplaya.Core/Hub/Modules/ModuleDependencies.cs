@@ -208,6 +208,8 @@ namespace Laplaya.Core.Hub.Modules
         private readonly Action _changed;
         private readonly Func<TimeSpan, Task> _delay;
         private readonly Func<DateTimeOffset> _now;
+        private readonly Func<string, string,
+            string?>? _iniValue;
 
         private readonly object _gate = new object();
         private ISidecarProcess? _process;
@@ -229,7 +231,9 @@ namespace Laplaya.Core.Hub.Modules
             ISidecarLauncher launcher,
             Action<string> log, Action changed,
             Func<TimeSpan, Task>? delay = null,
-            Func<DateTimeOffset>? now = null)
+            Func<DateTimeOffset>? now = null,
+            Func<string, string, string?>?
+                iniValue = null)
         {
             _moduleId = moduleId;
             _generation = generation;
@@ -241,6 +245,87 @@ namespace Laplaya.Core.Hub.Modules
             _delay = delay ??
                 (t => Task.Delay(t));
             _now = now ?? (() => DateTimeOffset.Now);
+            _iniValue = iniValue;
+        }
+
+        // {ini:section.key[=default]} placeholders
+        // resolve at every (re)start, so a settings
+        // change applies on the next restart like
+        // the module's own spawn did. unresolved
+        // with no default = named start failure,
+        // never a literal placeholder reaching the
+        // sidecar.
+        private bool ResolveArgs(
+            out ModuleDependencyDescriptor resolved,
+            out string error)
+        {
+            resolved = _dependency;
+            error = "";
+            var args = _dependency.Args ??
+                Array.Empty<string>();
+            bool any = false;
+            foreach (var a in args)
+                if (a.Contains("{ini:")) any = true;
+            if (!any) return true;
+            var outArgs = new string[args.Length];
+            for (int i = 0; i < args.Length; i++)
+            {
+                var arg = args[i];
+                int open;
+                while ((open = arg.IndexOf("{ini:",
+                           StringComparison.Ordinal))
+                       >= 0)
+                {
+                    int close = arg.IndexOf('}',
+                        open);
+                    var inner = arg.Substring(
+                        open + 5, close - open - 5);
+                    var eq = inner.IndexOf('=');
+                    var path = eq >= 0
+                        ? inner.Substring(0, eq)
+                        : inner;
+                    var fallback = eq >= 0
+                        ? inner.Substring(eq + 1)
+                        : null;
+                    int dot = path.IndexOf('.');
+                    var value = _iniValue?.Invoke(
+                        path.Substring(0, dot),
+                        path.Substring(dot + 1));
+                    if (string.IsNullOrEmpty(value))
+                        value = fallback;
+                    if (value == null)
+                    {
+                        error = "dependency " +
+                            _dependency.Id +
+                            " arg placeholder {ini:" +
+                            path + "} unresolved " +
+                            "(no ini value, no " +
+                            "default)";
+                        return false;
+                    }
+                    arg = arg.Substring(0, open) +
+                        value +
+                        arg.Substring(close + 1);
+                }
+                outArgs[i] = arg;
+            }
+            resolved = new ModuleDependencyDescriptor
+            {
+                Id = _dependency.Id,
+                Executable = _dependency.Executable,
+                Sha256 = _dependency.Sha256,
+                Args = outArgs,
+                HealthUrl = _dependency.HealthUrl,
+                Required = _dependency.Required,
+                Restart = _dependency.Restart,
+                MaxRestarts = _dependency.MaxRestarts,
+                RestartWindowSeconds =
+                    _dependency.RestartWindowSeconds,
+                BackoffMs = _dependency.BackoffMs,
+                StopTimeoutMs =
+                    _dependency.StopTimeoutMs,
+            };
+            return true;
         }
 
         public string Id => _dependency.Id;
@@ -324,10 +409,16 @@ namespace Laplaya.Core.Hub.Modules
                 SetFailed(error);
                 return false;
             }
+            if (!ResolveArgs(out var resolved,
+                    out error))
+            {
+                SetFailed(error);
+                return false;
+            }
             ISidecarProcess process;
             try
             {
-                process = _launcher.Start(_dependency,
+                process = _launcher.Start(resolved,
                     _moduleId, _generation,
                     _artifactDir,
                     line => _log("module " + _moduleId +
@@ -648,9 +739,59 @@ namespace Laplaya.Core.Hub.Modules
                         "must be >= 0";
                 foreach (var arg in d.Args ??
                          Array.Empty<string>())
+                {
                     if (arg == null)
                         return "dependency " + d.Id +
                             " has a null arg";
+                    // {ini:section.key} /
+                    // {ini:section.key=default}
+                    // placeholders resolve from the
+                    // deck ini at every (re)start
+                    // (la.logos -model-dir/-python
+                    // are settings, not artifact
+                    // contents)
+                    int open = arg.IndexOf("{ini:",
+                        StringComparison.Ordinal);
+                    while (open >= 0)
+                    {
+                        int close = arg.IndexOf('}',
+                            open);
+                        if (close < 0)
+                            return "dependency " +
+                                d.Id + " arg '" + arg +
+                                "' has an unclosed " +
+                                "{ini:...} placeholder";
+                        var inner = arg.Substring(
+                            open + 5,
+                            close - open - 5);
+                        var eq = inner.IndexOf('=');
+                        var path = eq >= 0
+                            ? inner.Substring(0, eq)
+                            : inner;
+                        if (!path.Contains("."))
+                            return "dependency " +
+                                d.Id + " arg '" + arg +
+                                "' placeholder must " +
+                                "be {ini:section.key}";
+                        open = arg.IndexOf("{ini:",
+                            close,
+                            StringComparison.Ordinal);
+                    }
+                }
+                if ((d.HealthUrl ?? "") != "")
+                {
+                    if (!Uri.TryCreate(d.HealthUrl,
+                            UriKind.Absolute,
+                            out var health) ||
+                        (health.Scheme != "http" &&
+                         health.Scheme != "https") ||
+                        !health.IsLoopback)
+                        return "dependency " + d.Id +
+                            " health_url '" +
+                            d.HealthUrl +
+                            "' must be a loopback " +
+                            "http(s) url";
+                }
             }
             return "";
         }
@@ -708,6 +849,11 @@ namespace Laplaya.Core.Hub.Modules
                         manifest.BackoffMs ||
                     code.StopTimeoutMs !=
                         manifest.StopTimeoutMs ||
+                    !string.Equals(
+                        code.HealthUrl ?? "",
+                        manifest.HealthUrl ?? "",
+                        StringComparison
+                            .OrdinalIgnoreCase) ||
                     !ArgsEqual(code.Args,
                         manifest.Args))
                     return "dependency " + code.Id +

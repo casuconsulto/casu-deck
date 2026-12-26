@@ -127,6 +127,29 @@ namespace Laplaya.Core
             return "waiting";
         }
 
+        public const string RestartAfterArg =
+            "--restart-after";
+
+        // --restart-after <pid>: relauncher waiter
+        // spawned by hub.restart / tray restart.
+        // waits for the old shell pid to exit, then
+        // launches the installed exe plain. the
+        // waiter runs the on-disk build, so a
+        // half-applied update (files swapped, brain
+        // handoff refused, old shell still running)
+        // finishes into the new build. returns pid
+        // or -1.
+        public static int ParseRestartAfterPid(
+            string[] args)
+        {
+            for (int i = 0; i + 1 < args.Length; i++)
+                if (args[i] == RestartAfterArg &&
+                    int.TryParse(args[i + 1],
+                        out var pid) && pid > 0)
+                    return pid;
+            return -1;
+        }
+
         // generation from a __holder-reload response body;
         // -1 when absent/unparseable (never invent one).
         public static long ParseGeneration(string? rawJson)

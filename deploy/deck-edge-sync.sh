@@ -52,11 +52,20 @@ except Exception:
     sys.exit(0)
 for ch in v.get("module_channels", []):
     if ch.get("id"):
-        print(ch["id"])
+        urls = ch.get("urls") or []
+        # last url is the github fallback; external
+        # modules (la.logos) publish their channel
+        # from their own repo, in-repo modules from
+        # casu-deck. mirror url (first) is ours.
+        fb = urls[-1] if urls else ""
+        print(ch["id"] + "\t" + fb)
 PY
-  while read -r mid; do
+  while IFS=$'\t' read -r mid fburl; do
     [ -n "$mid" ] || continue
     local ghchan="https://github.com/casuconsulto/casu-deck/releases/download/module-$mid"
+    if [ -n "$fburl" ]; then
+      ghchan="${fburl%/*}"
+    fi
     if ! curl -fsSL --max-time 60 "$ghchan/module-$mid.json?t=$(date +%s)" -o "$tmp/module-$mid.json" 2>/dev/null; then
       echo "sync: channel $mid manifest fetch failed; mirror channel stands, github fallback in snapshot pointers"
       continue

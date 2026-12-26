@@ -69,6 +69,25 @@ namespace Laplaya.Core.Hub
             // hub.screenshots* are declared in
             // ScreenshotsCommands (la.screenshots
             // module, dec 20 2026 extraction).
+            // oz dec 25 2026: palette search
+            // "hub update" matched only pet
+            // click-through by subsequence -- no
+            // hub update command existed. title is
+            // the exact query so it ranks first.
+            C("update", "hub update",
+                "check the edge release and apply " +
+                "the update (same flow as tray " +
+                "check for updates)",
+                "hub-update",
+                "check for updates upgrade edge " +
+                "release version"),
+            C("restart", "hub restart",
+                "restart casu-deck (shell + daemon) " +
+                "into the installed build; finishes " +
+                "a half-applied update",
+                "hub-restart",
+                "restart relaunch finish update " +
+                "tray quit"),
             C("kill", "kill player",
                 "wpf + daemon, no confirm", "kill",
                 "quit exit stop everything"),

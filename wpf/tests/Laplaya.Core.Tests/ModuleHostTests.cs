@@ -117,8 +117,9 @@ namespace Laplaya.Core.Tests
                 };
             public IReadOnlyList<ModuleDependencyState>
                 GetDependencyStates() =>
-                _owner._hostRef?.DependencyStates(
-                    ModuleId, Generation) ??
+                (IReadOnlyList<ModuleDependencyState>?)
+                    _owner._hostRef?.DependencyStates(
+                        ModuleId, Generation) ??
                 Array.Empty<ModuleDependencyState>();
             public void ShowInfo(string message) { }
             public void ShowError(string message) { }
@@ -730,6 +731,8 @@ namespace Laplaya.Core.Tests
                 new List<FakeSidecarProcess>();
             public List<string> StartedDirs =
                 new List<string>();
+            public List<string[]> StartedArgs =
+                new List<string[]>();
             public int FailStarts;
             public bool HonourEof = true;
 
@@ -753,6 +756,8 @@ namespace Laplaya.Core.Tests
                 {
                     Processes.Add(process);
                     StartedDirs.Add(artifactDir);
+                    StartedArgs.Add(
+                        dependency.Args);
                 }
                 return process;
             }
@@ -1065,6 +1070,73 @@ namespace Laplaya.Core.Tests
                 launcher.Processes);
             Assert.True(process.StopRequested);
             Assert.True(process.Killed);
+        }
+
+        [Fact]
+        public void CaptureSuspendBroadcastsToModules()
+        {
+            var host = NewHost();
+            Stage(_modulesDir, "1.0.0");
+            Assert.True(host.LoadInitial("test.mod").Ok);
+            Assert.False(host.KeybindCaptureSuspended);
+            host.NotifyKeybindCaptureSuspendChanged(
+                true);
+            Assert.True(host.KeybindCaptureSuspended);
+            Assert.Contains(
+                "fixture capture suspended=True",
+                LogText);
+            host.NotifyKeybindCaptureSuspendChanged(
+                false);
+            Assert.Contains(
+                "fixture capture suspended=False",
+                LogText);
+            host.DrainAll();
+        }
+
+        [Fact]
+        public void DependencyIniPlaceholderArgsResolve()
+        {
+            var launcher = new FakeSidecarLauncher();
+            var host = new ModuleHost(
+                new ModuleHost.Options
+                {
+                    ModulesDir = _modulesDir,
+                    BundledDir = _bundledDir,
+                    Log = WriteLog,
+                    ContextFactory = info =>
+                        new FakeContext(this, info),
+                    DependencyLauncher = launcher,
+                    DependencyDelay = _ =>
+                        Task.CompletedTask,
+                    DependencyIniValue =
+                        (section, key) =>
+                            section == "logos" &&
+                            key == "model_dir"
+                                ? "D:\\models"
+                                : null,
+                });
+            _hostRef = host;
+            var brain = Brain(BrainSha());
+            brain.Args = new[]
+            {
+                "-model-dir",
+                "{ini:logos.model_dir}",
+                "-python",
+                "{ini:logos.python=python}",
+            };
+            StageWithBrain(_modulesDir, "1.0.0",
+                brain);
+            var result = host.LoadInitial("test.mod");
+            Assert.True(result.Ok, result.Error);
+            var args = Assert.Single(
+                launcher.StartedArgs);
+            Assert.Equal(
+                new[]
+                {
+                    "-model-dir", "D:\\models",
+                    "-python", "python",
+                }, args);
+            host.DrainAll();
         }
 
         [Fact]

@@ -102,6 +102,12 @@ namespace Laplaya.Core.Hub.Modules
             public Func<TimeSpan, Task>
                 DependencyDelay { get; set; } =
                 t => Task.Delay(t);
+            // {ini:section.key} arg placeholder
+            // resolver (shell lends ini reads;
+            // secrets never resolve through here --
+            // the shell resolver refuses them)
+            public Func<string, string, string?>?
+                DependencyIniValue { get; set; }
         }
 
         public sealed class GenerationInfo
@@ -968,7 +974,9 @@ namespace Laplaya.Core.Hub.Modules
                         _options.DependencyLauncher,
                         _options.Log,
                         () => Changed?.Invoke(),
-                        _options.DependencyDelay);
+                        _options.DependencyDelay,
+                        iniValue:
+                            _options.DependencyIniValue);
                 staged.Dependencies.Add(supervisor);
                 if (!supervisor.Start(out var error) &&
                     declared.Required)
@@ -1429,6 +1437,47 @@ namespace Laplaya.Core.Hub.Modules
                         c.Action, action,
                         StringComparison
                             .OrdinalIgnoreCase)));
+        }
+
+        private bool _keybindCaptureSuspended;
+        public bool KeybindCaptureSuspended
+        {
+            get
+            {
+                lock (_gate)
+                    return _keybindCaptureSuspended;
+            }
+        }
+
+        // palette keybind capture suspend/resume
+        // broadcast (contract v16): la.keybinds
+        // chords are suspended by the shell;
+        // modules owning keyboard hooks (la.logos
+        // caps) stand down on this signal.
+        public void NotifyKeybindCaptureSuspendChanged(
+            bool suspended)
+        {
+            List<Generation> gens;
+            lock (_gate)
+            {
+                _keybindCaptureSuspended = suspended;
+                gens = _active.Values.ToList();
+            }
+            foreach (var g in gens)
+            {
+                try
+                {
+                    g.Module?
+                        .OnKeybindCaptureSuspendChanged(
+                            suspended);
+                }
+                catch (Exception ex)
+                {
+                    _options.Log("module " + g.Id +
+                        " capture suspend change " +
+                        "failed: " + Unwrap(ex));
+                }
+            }
         }
 
         public void NotifyConfigChanged()

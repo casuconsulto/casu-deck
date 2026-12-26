@@ -109,6 +109,21 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void RestartAfterPidParses()
+        {
+            Assert.Equal(4242,
+                UpdateHandoff.ParseRestartAfterPid(
+                    new[] { "--restart-after",
+                        "4242" }));
+            Assert.Equal(-1,
+                UpdateHandoff.ParseRestartAfterPid(
+                    new[] { "--restart-after" }));
+            Assert.Equal(-1,
+                UpdateHandoff.ParseRestartAfterPid(
+                    new[] { "--show" }));
+        }
+
+        [Fact]
         public void StatusParsesHolderBlock()
         {
             var s = StatusSnapshot.Parse(

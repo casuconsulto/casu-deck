@@ -123,6 +123,44 @@ namespace LaplayaWpf
                     return;
                 }
             }
+            // hub.restart relauncher (oz dec 25
+            // 2026): wait for the old shell pid to
+            // exit, then launch the installed exe
+            // plain and exit. before the mutex: the
+            // old shell still holds it. bounded
+            // wait; on timeout launch anyway (single
+            // instance forwards show, never dupes).
+            int restartAfter = Laplaya.Core
+                .UpdateHandoff.ParseRestartAfterPid(
+                    e.Args);
+            if (restartAfter > 0)
+            {
+                try
+                {
+                    var old = Process.GetProcessById(
+                        restartAfter);
+                    old.WaitForExit(60000);
+                }
+                catch { /* already gone */ }
+                try
+                {
+                    var self = Environment.ProcessPath
+                        ?? "";
+                    if (self != "")
+                        Process.Start(
+                            new ProcessStartInfo
+                            {
+                                FileName = self,
+                                WorkingDirectory =
+                                    Path.GetDirectoryName(
+                                        self) ?? "",
+                                UseShellExecute = false,
+                            });
+                }
+                catch { }
+                Shutdown(0);
+                return;
+            }
             var intent = ParseIntent(e.Args);
             try
             {

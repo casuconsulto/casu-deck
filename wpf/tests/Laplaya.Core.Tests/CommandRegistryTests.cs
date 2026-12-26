@@ -26,6 +26,7 @@ namespace Laplaya.Core.Tests
                 "options", "fonts", "debug", "logs", "approve-top", "veto-top",
                 "other-focus-top", "audit", "approvals", "bar", "cheatsheet",
                 "daemon", "kill", "palette", "prompt",
+                "hub-update", "hub-restart",
                 "irc", "pin-toggle",
                 "irc-next", "irc-prev", "irc-back", "irc-forward",
                 "irc-unread",
@@ -125,6 +126,36 @@ namespace Laplaya.Core.Tests
             Assert.Equal("hub.palette",
                 registry.Search("command palette")[0].Command.Id);
             Assert.Empty(registry.Search("zzzzqqqq"));
+        }
+
+        // oz dec 25 2026: palette search "hub
+        // update" matched only pet click-through
+        // by subsequence -- no hub update command
+        // existed. exact title ranks first now;
+        // hub.restart beside it.
+        [Fact]
+        public void PaletteHubUpdateAndRestartRankFirst()
+        {
+            var registry = LiveRegistry();
+            var update = registry.Search("hub update");
+            Assert.Equal("hub.update",
+                update[0].Command.Id);
+            var pet = update.FirstOrDefault(e =>
+                e.Command.Id == "pet.click-through");
+            if (pet != null)
+                Assert.True(
+                    update[0].Score > pet.Score,
+                    "exact title must beat " +
+                    "subsequence");
+            Assert.Equal("hub.update",
+                registry.Search("hub.update")[0]
+                    .Command.Id);
+            Assert.Equal("hub.restart",
+                registry.Search("hub restart")[0]
+                    .Command.Id);
+            Assert.Equal("hub.restart",
+                registry.Search("restart")[0]
+                    .Command.Id);
         }
 
         // oz dec 18 2026 14:56 cst: kept pressing

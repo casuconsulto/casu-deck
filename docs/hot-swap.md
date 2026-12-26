@@ -1148,6 +1148,49 @@ one per declared dependency per generation):
   module shows brain-down/restarting instead of probing
   or spawning.
 
+### capture suspend covers module hooks; press/release binds stay module-owned (dec 25 2026)
+
+palette keybind capture suspends la.keybinds chords, but
+a module owning its own keyboard hook (la.logos caps
+gesture hook) kept firing during capture -- capturing a
+caps bind would toggle dictation. contract v16 closes
+it: the shell broadcasts capture suspend/resume to every
+active generation
+(`ICasuModule.OnKeybindCaptureSuspendChanged`) and lends
+current state (`IModuleHostContext.KeybindCaptureSuspended`)
+for a generation activating mid-capture. hook-owning
+modules unhook / ignore edges while suspended.
+
+press/release/suppress binds in la.keybinds: ruled not
+now, evidence-based. la.keybinds is press-only chords
+that never suppress (RegisterHotKey + passive double-tap
+hook). a suppress bind needs a global low-level hook
+swallowing specific keys, press+release dispatch,
+stuck-key safety when a generation swaps mid-hold, and
+capture grammar for hold gestures. the only consumer is
+the la.logos caps gesture state machine, which already
+owns exactly that hook under the la.keybinds precedent
+(headless module owning its hook, drain unhooks before
+the next generation). generalizing waits for a second
+consumer; the capture-suspend broadcast is the seam
+that makes module-owned hooks safe meanwhile.
+
+### hub.update / hub.restart palette + tray (oz dec 25 2026)
+
+palette search "hub update" matched only pet
+click-through by subsequence: no hub update command
+existed. `hub.update` (exact title "hub update") and
+`hub.restart` are hub commands now; tray already had
+"check for updates" (same flow) and gains "restart
+casu-deck (finish update)". restart is a full restart
+into the installed build: spawn the on-disk exe as a
+`--restart-after <pid>` waiter, kill the daemon (holder
+included), quit; the waiter launches the installed exe
+once the old shell exits and the new shell autolaunches
+a fresh daemon. that is the finish path for a
+half-applied update (daemon files swapped, brain
+handoff refused by a stale holder, old shell running).
+
 ## tier 3 -- go daemon handoff (holder/brain)
 
 go has no windows plugin story worth having; the daemon swaps

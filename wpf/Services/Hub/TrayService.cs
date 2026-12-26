@@ -40,6 +40,7 @@ namespace LaplayaWpf.Services
             public Action CheatSheet { get; set; } = () => { };
             public Action Options { get; set; } = () => { };
             public Action CheckUpdate { get; set; } = () => { };
+            public Action Restart { get; set; } = () => { };
             public Action Logs { get; set; } = () => { };
             public Action Audit { get; set; } = () => { };
             public Action Approvals { get; set; } = () => { };
@@ -97,6 +98,13 @@ namespace LaplayaWpf.Services
             Add("keybinds", cb.CheatSheet);
             Add("options", cb.Options);
             Add("check for updates", cb.CheckUpdate);
+            // oz dec 25 2026: half-applied update
+            // (daemon files swapped, brain handoff
+            // refused) says "restart casu-deck to
+            // finish" -- the tray must offer that
+            // restart, not just quit/kill.
+            Add("restart casu-deck (finish update)",
+                cb.Restart);
             Add("logs", cb.Logs);
             _approvalsItem = new ToolStripMenuItem("approvals queue")
             {
