@@ -363,19 +363,6 @@ namespace CasuDeck.LaOptions
                 ApplySettingsVisibility();
             _stateChanged();
         }
-            foreach (var child in AllSettingsPanel.Children)
-                if (child is Expander expander)
-                {
-                    expander.Visibility =
-                        visibleGroups.Contains(expander)
-                            ? Visibility.Visible
-                            : Visibility.Collapsed;
-                    if (query != "" &&
-                        visibleGroups.Contains(expander))
-                        expander.IsExpanded = true;
-                }
-            _stateChanged();
-        }
 
 
     }
