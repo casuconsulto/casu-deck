@@ -37,6 +37,24 @@ namespace LaplayaWpf
                 ? null
                 : CommandRegistry.FlattenModuleSets(
                     _moduleHost.CommandSets);
+            // generated lay.<tenant> commands track
+            // the overlay element snapshot (contract
+            // v17): a tenant registering gains its
+            // summon command with zero la.lay code, a
+            // drained tenant loses it. ids a loaded
+            // module already owns win (no duplicates).
+            if (_moduleHost != null &&
+                moduleCommands != null)
+            {
+                var owned = new HashSet<string>(
+                    moduleCommands.Select(c => c.Id),
+                    StringComparer.OrdinalIgnoreCase);
+                moduleCommands.AddRange(
+                    LayCommands.Generated(
+                        _moduleHost.OverlayElements())
+                        .Where(c =>
+                            !owned.Contains(c.Id)));
+            }
             try
             {
                 if (_manifests != null)
@@ -267,7 +285,25 @@ namespace LaplayaWpf
                                 ExecuteModuleActionFor(
                                     "la.keys",
                                     "keys-esc-arm:" + slug +
-                                    ":" + (armed ? "1" : "0"))),
+                                    ":" + (armed ? "1" : "0")),
+                            registerOverlayElement:
+                                descriptor =>
+                                    _moduleHost!
+                                        .RegisterOverlayElement(
+                                            info.ModuleId,
+                                            info.Generation,
+                                            descriptor),
+                            overlayElements: () =>
+                                _moduleHost?
+                                    .OverlayElements() ??
+                                new List<CasuDeck
+                                    .Contracts
+                                    .OverlayElementSnapshot>(),
+                            subscribeOverlayElements:
+                                onChanged =>
+                                    _moduleHost!
+                                        .SubscribeOverlayElements(
+                                            onChanged)),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot
@@ -312,7 +348,7 @@ namespace LaplayaWpf
             {
                 _services.Log.Write(
                     "modules disabled by [hub] " +
-                    "modules_enabled=false; la.pet + la.keys + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library + la.cast + la.screenshots + la.search + la.themes + la.toasts + la.trackist + la.midi absent (hotkeys/irc/approvals/palette/prompt/options/library/cast/screenshots/search/themes/toasts/trackist/midi unavailable, current theme keeps rendering, toast raises fall back to subtitle flash + approval queue/badge; screenshot watcher paused, shots accumulate in the folder)");
+                    "modules_enabled=false; la.pet + la.keys + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library + la.cast + la.screenshots + la.search + la.themes + la.toasts + la.trackist + la.midi + la.lay absent (hotkeys/irc/approvals/palette/prompt/options/library/cast/screenshots/search/themes/toasts/trackist/midi/lay unavailable, current theme keeps rendering, toast raises fall back to subtitle flash + approval queue/badge; screenshot watcher paused, shots accumulate in the folder)");
                 return;
             }
             _services.Log.Write(
@@ -405,6 +441,39 @@ namespace LaplayaWpf
                     (error != "" ? error
                         : "module not loaded"));
             return ok && error == "";
+        }
+
+        // la.lay actions (contract v17): declared
+        // lay-toggle/next/prev + generated
+        // lay-tenant:<module-id> summon. toast-named
+        // failure when the generation is down, like
+        // every declared module action -- the
+        // ctrl+alt+win+t chord never silently does
+        // nothing.
+        public void ExecuteLayAction(string action)
+        {
+            if (_moduleHost == null)
+            {
+                ShowError("modules not initialized; " +
+                    action + " unavailable");
+                return;
+            }
+            if (_moduleHost.TryExecuteModule(
+                    "la.lay", action, out var message,
+                    out var error))
+            {
+                if (error != "") ShowError(error);
+                else if (message != null)
+                    ShowInfo(message);
+                return;
+            }
+            var states = _moduleHost.States();
+            var detail = states.Count == 0
+                ? "no modules loaded"
+                : string.Join("; ", states.Select(
+                    st => st.Describe()));
+            ShowError(action + ": la.lay module " +
+                "not loaded (" + detail + ")");
         }
 
         // la.options internal actions (auth/pet

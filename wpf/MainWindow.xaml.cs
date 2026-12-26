@@ -737,6 +737,16 @@ namespace LaplayaWpf
                 ExecuteThemesAction(action);
                 return;
             }
+            // generated lay.<tenant> dispatch
+            // (contract v17): summon landed on that
+            // tenant, routed to the la.lay generation;
+            // absent = named failure
+            if (LayCommands.TryParseTenantAction(
+                    action, out _))
+            {
+                ExecuteLayAction(action);
+                return;
+            }
             // pet preview act dispatch (palette
             // sub-mode): parameterized action,
             // routes to module
@@ -921,6 +931,10 @@ namespace LaplayaWpf
                 case "pet-preview-window":
                     ExecuteModuleAction(
                         "pet-preview-window"); break;
+                case "lay-toggle":
+                case "lay-next-tenant":
+                case "lay-prev-tenant":
+                    ExecuteLayAction(action); break;
                 case "keys-status":
                 case "keys-register":
                     ExecuteModuleAction(action); break;
@@ -2161,6 +2175,8 @@ namespace LaplayaWpf
                                     LastError =
                                         d.LastError,
                                 }).ToList(),
+                        OverlayElements =
+                            m.OverlayElements,
                     }).ToList();
                 if (synchronous)
                 {

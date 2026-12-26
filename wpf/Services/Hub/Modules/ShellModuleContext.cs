@@ -160,6 +160,22 @@ namespace LaplayaWpf.Services
             _keybindCaptureSuspended;
         private readonly Action<string, bool>?
             _setHoldEscArmed;
+        // la.lay overlay seam (contract v17):
+        // tenant registration + host snapshot /
+        // subscription, routed to the module host's
+        // aggregation registry with shell-stamped
+        // identity.
+        private readonly Func<
+            OverlayElementDescriptor,
+            IOverlayElementHandle>?
+            _registerOverlayElement;
+        private readonly Func<IReadOnlyList<
+            OverlayElementSnapshot>>?
+            _overlayElements;
+        private readonly Func<Action<IReadOnlyList<
+            OverlayElementSnapshot>>, IDisposable>?
+            _subscribeOverlayElements;
+        private IDisposable? _overlaySubscription;
         private IDisposable? _toastSubscription;
         private bool _drained;
 
@@ -264,7 +280,16 @@ namespace LaplayaWpf.Services
             Func<bool>? keybindCaptureSuspended =
                 null,
             Action<string, bool>? setHoldEscArmed =
-                null)
+                null,
+            Func<OverlayElementDescriptor,
+                IOverlayElementHandle>?
+                registerOverlayElement = null,
+            Func<IReadOnlyList<
+                OverlayElementSnapshot>>?
+                overlayElements = null,
+            Func<Action<IReadOnlyList<
+                OverlayElementSnapshot>>, IDisposable>?
+                subscribeOverlayElements = null)
         {
             _services = services;
             _windows = windows;
@@ -336,6 +361,11 @@ namespace LaplayaWpf.Services
             _keybindCaptureSuspended =
                 keybindCaptureSuspended;
             _setHoldEscArmed = setHoldEscArmed;
+            _registerOverlayElement =
+                registerOverlayElement;
+            _overlayElements = overlayElements;
+            _subscribeOverlayElements =
+                subscribeOverlayElements;
         }
 
         private bool Refuse(string what)
@@ -446,6 +476,76 @@ namespace LaplayaWpf.Services
                 return new DeadHandle(descriptor.Key);
             return _windows.Register(ModuleId, Generation,
                 w, descriptor, onFullscreenChanged);
+        }
+
+        // la.lay overlay seam (contract v17). tenant
+        // registration throws by name on an invalid
+        // or duplicate descriptor (Initialize fails,
+        // running generation kept); a drained
+        // generation gets a dead handle + log line,
+        // like window registration. snapshot +
+        // subscription are la.lay-only: the overlay
+        // host reads tenant surfaces, tenants never
+        // read each other's.
+        public IOverlayElementHandle
+            RegisterOverlayElement(
+                OverlayElementDescriptor descriptor)
+        {
+            if (Refuse("overlay element " +
+                    "registration") ||
+                _registerOverlayElement == null)
+            {
+                if (_registerOverlayElement == null &&
+                    !_drained)
+                    _services.Log.Write("module " +
+                        ModuleId + " gen " +
+                        Generation + " overlay " +
+                        "element registration " +
+                        "refused: seam not wired");
+                return new DeadOverlayHandle(
+                    descriptor?.Id ?? "");
+            }
+            return _registerOverlayElement(descriptor);
+        }
+
+        public IReadOnlyList<OverlayElementSnapshot>
+            GetOverlayElements()
+        {
+            if (ModuleId != "la.lay")
+            {
+                _services.Log.Write("module " +
+                    ModuleId + " gen " + Generation +
+                    " overlay snapshot refused: " +
+                    "la.lay is the overlay host");
+                return Array.Empty<
+                    OverlayElementSnapshot>();
+            }
+            if (Refuse("overlay snapshot"))
+                return Array.Empty<
+                    OverlayElementSnapshot>();
+            return _overlayElements?.Invoke() ??
+                Array.Empty<OverlayElementSnapshot>();
+        }
+
+        public IDisposable SubscribeOverlayElements(
+            Action<IReadOnlyList<
+                OverlayElementSnapshot>> onChanged)
+        {
+            if (ModuleId != "la.lay")
+            {
+                _services.Log.Write("module " +
+                    ModuleId + " gen " + Generation +
+                    " overlay subscription refused: " +
+                    "la.lay is the overlay host");
+                return new DeadDisposable();
+            }
+            if (Refuse("overlay subscription") ||
+                _subscribeOverlayElements == null)
+                return new DeadDisposable();
+            _overlaySubscription?.Dispose();
+            _overlaySubscription =
+                _subscribeOverlayElements(onChanged);
+            return _overlaySubscription;
         }
 
         public void RequestOptions(string focusGroup)
@@ -3110,11 +3210,30 @@ namespace LaplayaWpf.Services
             _pinnedWindows.Clear();
             _windows.UnregisterGeneration(ModuleId,
                 Generation);
+            // overlay subscription drops at drain so
+            // a dead la.lay generation is never called
+            // into and cannot pin itself; tenant
+            // registrations drop host-side in
+            // DrainGeneration (OnDrain + unregister),
+            // so la.lay draining leaves tenants
+            // untouched.
+            try { _overlaySubscription?.Dispose(); }
+            catch { /* drain continues */ }
+            _overlaySubscription = null;
         }
 
         private sealed class DeadDisposable :
             IDisposable
         {
+            public void Dispose() { }
+        }
+
+        private sealed class DeadOverlayHandle :
+            IOverlayElementHandle
+        {
+            public DeadOverlayHandle(string id) =>
+                Id = id;
+            public string Id { get; }
             public void Dispose() { }
         }
 

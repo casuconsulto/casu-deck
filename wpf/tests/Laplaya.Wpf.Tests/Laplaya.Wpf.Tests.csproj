@@ -41,6 +41,7 @@
     <ProjectReference Include="..\..\..\modules\la.toasts\CasuDeck.LaToasts.csproj" />
     <ProjectReference Include="..\..\..\modules\la.trackist\CasuDeck.LaTrackist.csproj" />
     <ProjectReference Include="..\..\..\modules\la.midi\CasuDeck.LaMidi.csproj" />
+    <ProjectReference Include="..\..\..\modules\la.lay\CasuDeck.LaLay.csproj" />
     <ProjectReference Include="..\..\CasuDeck.Contracts\CasuDeck.Contracts.csproj" />
   </ItemGroup>
 </Project>

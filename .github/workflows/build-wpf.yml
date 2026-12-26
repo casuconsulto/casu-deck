@@ -283,7 +283,8 @@ jobs:
           $toastsVer = $cv.components.'module:la.toasts'
           $trackistVer = $cv.components.'module:la.trackist'
           $midiVer = $cv.components.'module:la.midi'
-          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keys $($kbVer.stamp); la.irc $($ircVer.stamp); la.approvals $($apprVer.stamp); la.palette $($palVer.stamp); la.prompt $($promptVer.stamp); la.options $($optionsVer.stamp); la.library $($libraryVer.stamp); la.cast $($castVer.stamp); la.screenshots $($screenshotsVer.stamp); la.search $($searchVer.stamp); la.themes $($themesVer.stamp); la.toasts $($toastsVer.stamp); la.trackist $($trackistVer.stamp); la.midi $($midiVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
+          $layVer = $cv.components.'module:la.lay'
+          Write-Host "shell $($shellVer.stamp); la.pet $($petVer.stamp); la.keys $($kbVer.stamp); la.irc $($ircVer.stamp); la.approvals $($apprVer.stamp); la.palette $($palVer.stamp); la.prompt $($promptVer.stamp); la.options $($optionsVer.stamp); la.library $($libraryVer.stamp); la.cast $($castVer.stamp); la.screenshots $($screenshotsVer.stamp); la.search $($searchVer.stamp); la.themes $($themesVer.stamp); la.toasts $($toastsVer.stamp); la.trackist $($trackistVer.stamp); la.midi $($midiVer.stamp); la.lay $($layVer.stamp); snapshot $env:GITHUB_RUN_NUMBER"
           $proj = Get-ChildItem wpf -Filter *.csproj | Select-Object -First 1
           dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
@@ -319,6 +320,8 @@ jobs:
             -p:LaTrackistBuild=$($trackistVer.build) -p:LaTrackistHistoryUrl=$($trackistVer.history_url) `
             -p:LaMidiSemver=$($midiVer.semver) -p:LaMidiVersion=$($midiVer.stamp) `
             -p:LaMidiBuild=$($midiVer.build) -p:LaMidiHistoryUrl=$($midiVer.history_url) `
+            -p:LaLaySemver=$($layVer.semver) -p:LaLayVersion=$($layVer.stamp) `
+            -p:LaLayBuild=$($layVer.build) -p:LaLayHistoryUrl=$($layVer.history_url) `
             -o dist-wpf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path dist-wpf/LaplayaWpf.exe) { Rename-Item dist-wpf/LaplayaWpf.exe casu-deck.exe }
@@ -676,6 +679,19 @@ jobs:
           if ($midiManifest.version -ne $midiVer.stamp) { throw "la.midi manifest version $($midiManifest.version) != computed $($midiVer.stamp)" }
           if ($midiManifest.build -ne $midiVer.build) { throw "la.midi manifest build $($midiManifest.build) != computed $($midiVer.build)" }
           Write-Host "packaging ok: modules/la.midi v$($midiManifest.version) sha256 verified"
+          foreach ($f in 'modules/la.lay/CasuDeck.LaLay.dll','modules/la.lay/module.json') {
+            if (-not (Test-Path "dist-wpf/$f")) { throw "whole zip missing $f" }
+          }
+          $layManifest = Get-Content dist-wpf/modules/la.lay/module.json -Raw | ConvertFrom-Json
+          $layHash = (Get-FileHash dist-wpf/modules/la.lay/CasuDeck.LaLay.dll -Algorithm SHA256).Hash.ToLower()
+          if ($layManifest.sha256 -ne $layHash) { throw "la.lay manifest sha256 $($layManifest.sha256) != dll $layHash" }
+          if ($layManifest.id -ne 'la.lay') { throw "la.lay manifest id wrong: $($layManifest.id)" }
+          if ($layManifest.entry_type -ne 'CasuDeck.LaLay.LayModule') { throw "la.lay manifest entry_type wrong: $($layManifest.entry_type)" }
+          if ($layManifest.contract_version -ne 17) { throw "la.lay contract_version wrong: $($layManifest.contract_version)" }
+          $layVer = $cv.components.'module:la.lay'
+          if ($layManifest.version -ne $layVer.stamp) { throw "la.lay manifest version $($layManifest.version) != computed $($layVer.stamp)" }
+          if ($layManifest.build -ne $layVer.build) { throw "la.lay manifest build $($layManifest.build) != computed $($layVer.build)" }
+          Write-Host "packaging ok: modules/la.lay v$($layManifest.version) sha256 verified"
           $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
           if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
           Write-Host "packaging ok: casu-deck.exe + laplaya-wpf.exe forwarder stub ($aliasSize bytes)"

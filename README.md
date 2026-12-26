@@ -35,7 +35,7 @@ are hot-swappable: changing one doesn't rebuild the rest.
 - `modules/` — the hot-swappable modules (la.pet, la.irc, la.keys,
   la.palette, la.prompt, la.approvals, la.search, la.library,
   la.options, la.toasts, la.themes, la.cast, la.midi, la.screenshots,
-  la.trackist). a module may declare sidecar/daemon dependencies in
+  la.trackist, la.lay). a module may declare sidecar/daemon dependencies in
   its manifest + code; the host supervises them (start on load,
   restart on crash, kill on unload) -- see
   [docs/hot-swap.md](docs/hot-swap.md).

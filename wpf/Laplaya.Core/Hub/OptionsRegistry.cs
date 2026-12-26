@@ -775,6 +775,16 @@ namespace Laplaya.Core.Hub
                 "current octave (kp2/kp8 shift " +
                 "live)", 0, 8),
 
+            // ---- lay ([lay]) ----
+            F("lay", "default_opacity",
+                "lay default opacity", "lay", "0.92",
+                Live,
+                "la.lay overlay pane opacity when an " +
+                "element has no per-element opacity " +
+                "([lay.<tenant>.<element>] opacity); " +
+                "the one overlay-specific visual knob",
+                0.2, 1.0, step: 0.01),
+
             // ---- prompt ([prompt]) ----
             T("prompt", "endpoint", "prompt endpoint",
                 "prompt",

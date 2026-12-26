@@ -331,9 +331,24 @@ namespace CasuDeck.Contracts
     // and silently never start its brain, which is
     // exactly the failure the gate exists to name.
     // MinSupported stays 1.
+    // v17 (oz dec 25 2026, la.lay spec): overlay
+    // element registration -- a tenant module
+    // registers overlay elements (id, title, surface
+    // factory as object, preferred size/anchor,
+    // pinnable, focus + lifecycle callbacks) with
+    // the host during Initialize; the shell
+    // aggregates registrations across generations
+    // and lends the active-generation snapshot to
+    // la.lay, which hosts the surfaces over
+    // borderless games and never references a
+    // tenant assembly. a v17 module on a v16 shell
+    // is refused by name at the manifest gate -- an
+    // older host would load the tenant and silently
+    // never surface its element, and la.lay would
+    // summon an empty overlay. MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 16;
+        public const int Current = 17;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -408,6 +423,105 @@ namespace CasuDeck.Contracts
         // transparent): shell never focuses it, ceremony
         // drop still clears its topmost.
         public bool ClickThrough { get; set; }
+    }
+
+    // one overlay element a tenant module registers
+    // for la.lay hosting (contract v17, oz dec 25
+    // 2026 la.lay spec). the element is the contract
+    // unit, not the tenant: a module may register
+    // several (a full pane now, a badge/strip
+    // later), each independently placeable and
+    // pinnable. registration happens during
+    // Initialize through
+    // IModuleHostContext.RegisterOverlayElement;
+    // the shell stamps tenant module id + generation
+    // (a descriptor cannot claim another tenant's
+    // identity) and aggregates the active
+    // generations into the snapshot la.lay reads.
+    //
+    // id is "<tenant-short>.<element>" (la.irc ->
+    // "irc.full"); the host refuses ids outside the
+    // registering module's prefix by name, so two
+    // tenants can never collide or squat. the
+    // surface factory crosses as object (wpf
+    // control; contracts has no wpf reference) and
+    // is called by la.lay on the ui thread, possibly
+    // before the element is ever shown; the surface
+    // must tolerate sizes other than preferred.
+    // separate surface instances per host: a control
+    // is never reparented between the tenant's own
+    // window and the overlay.
+    //
+    // lifecycle callbacks are la.lay -> tenant
+    // notifications (summoned/dismissed/pinned/
+    // unpinned) plus host -> tenant drain. a tenant
+    // starts/stops rendering work on them; it never
+    // connects/disconnects its underlying session,
+    // which lives independent of any host surface.
+    // focus is a callback, not a control reference
+    // the host reaches into: la.lay calls it after
+    // summon so keyboard focus lands where the
+    // tenant wants it (la.irc composer). every
+    // callback runs on the ui thread and must not
+    // block; the host drops all of them at drain,
+    // so they cannot pin a dead generation.
+    public sealed class OverlayElementDescriptor
+    {
+        public string Id { get; set; } = "";   // irc.full
+        public string Title { get; set; } = "";
+        // () -> wpf control, as object
+        public Func<object>? CreateSurface { get; set; }
+        public double PreferredWidth { get; set; } = 720;
+        public double PreferredHeight { get; set; } = 480;
+        // center | top-left | top-center | top-right |
+        // center-left | center-right | bottom-left |
+        // bottom-center | bottom-right
+        public string Anchor { get; set; } = "center";
+        // pinning is slice 2 (click-through display
+        // while the overlay is closed); the flag is
+        // contract-shaped now so tenants declare
+        // intent before the pin layer ships.
+        public bool Pinnable { get; set; }
+        public Action? Focus { get; set; }
+        public Action? OnSummoned { get; set; }
+        public Action? OnDismissed { get; set; }
+        public Action? OnPinned { get; set; }
+        public Action? OnUnpinned { get; set; }
+        // host calls this as the tenant generation
+        // drains, before the module's own Drain:
+        // stop rendering into overlay surfaces; the
+        // snapshot already excludes this generation,
+        // so la.lay has removed (or is removing) its
+        // surfaces before the next generation
+        // activates.
+        public Action? OnDrain { get; set; }
+    }
+
+    // one registered element in the snapshot lent
+    // to la.lay: descriptor + shell-stamped tenant
+    // identity. generation lets la.lay tell a
+    // tenant swap (same element id, new generation,
+    // surface must be rebuilt) from an unchanged
+    // registration it already hosts.
+    public sealed class OverlayElementSnapshot
+    {
+        public string TenantModuleId { get; set; } = "";
+        public int Generation { get; set; }
+        public OverlayElementDescriptor Element
+            { get; set; } =
+            new OverlayElementDescriptor();
+    }
+
+    // shell-side registration for one overlay
+    // element. dispose unregisters early; the host
+    // force-unregisters a whole generation at
+    // drain, so a module that forgets cannot pin
+    // itself through the shell or leave a surface
+    // from a drained generation in the overlay.
+    public interface IOverlayElementHandle :
+        IDisposable
+    {
+        string Id { get; }
     }
 
     // one sidecar/daemon process a module declares
@@ -1463,6 +1577,50 @@ namespace CasuDeck.Contracts
         IModuleWindowHandle RegisterWindow(object window,
             ModuleWindowDescriptor descriptor,
             Action<bool>? onFullscreenChanged = null);
+
+        // la.lay overlay seam (contract v17).
+        // default members keep older hosts/modules
+        // compatible; a v17 module never runs on
+        // them (manifest gate), so defaults are
+        // inert only. generation-scoped like the
+        // rest: drained generations are refused by
+        // the shell implementation.
+        //
+        // tenant side: register one overlay element
+        // during Initialize. the shell validates +
+        // stamps tenant identity; an invalid or
+        // duplicate descriptor throws with the
+        // reason, failing Initialize by name (the
+        // running generation keeps serving) rather
+        // than silently never surfacing. la.lay
+        // itself is the host, not a tenant: its own
+        // registrations are refused by name.
+        IOverlayElementHandle RegisterOverlayElement(
+            OverlayElementDescriptor descriptor) =>
+            new ContractsDeadOverlayHandle(
+                descriptor?.Id ?? "");
+
+        // host side (la.lay only; other modules get
+        // an empty snapshot + dead subscription,
+        // logged shell-side): the aggregated
+        // active-generation element snapshot, and a
+        // change subscription fired whenever the
+        // snapshot's membership changes (tenant
+        // cutover, drain, rollback). the callback
+        // may fire on the thread driving the swap;
+        // la.lay marshals to its ui thread and must
+        // not block. dispose unsubscribes; drain
+        // disposes, so a dead la.lay generation is
+        // never called and tenants are untouched by
+        // la.lay draining.
+        IReadOnlyList<OverlayElementSnapshot>
+            GetOverlayElements() =>
+            Array.Empty<OverlayElementSnapshot>();
+
+        IDisposable SubscribeOverlayElements(
+            Action<IReadOnlyList<
+                OverlayElementSnapshot>> onChanged) =>
+            new ContractsDeadDisposable();
 
         // ask the shell to open options focused on a
         // settings group (pet.settings). unknown groups
@@ -2739,6 +2897,15 @@ namespace CasuDeck.Contracts
     internal sealed class ContractsDeadDisposable :
         IDisposable
     {
+        public void Dispose() { }
+    }
+
+    internal sealed class ContractsDeadOverlayHandle :
+        IOverlayElementHandle
+    {
+        public ContractsDeadOverlayHandle(string id) =>
+            Id = id;
+        public string Id { get; }
         public void Dispose() { }
     }
 

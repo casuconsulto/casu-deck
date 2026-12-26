@@ -500,6 +500,18 @@
 ;                         ; [hub] restore_state.
 ;                         ; armed never restores.
 
+[lay]
+; la.lay is a hot-swap module (dec 25 2026):
+; generalized overlay layer hosting tenant
+; elements (la.lay:irc first) over borderless
+; games; ctrl+alt+win+t summons (palette:
+; lay overlay). per-element geometry/opacity
+; persist under [lay.<tenant>.<element>],
+; written by la.lay.
+; default_opacity=0.92    ; pane opacity when an
+;                         ; element has no
+;                         ; per-element opacity
+
 [prompt]
 ; prompt dispatch -> 343-harness (docs/prompt-harness.md):
 ; stateless cold dispatch, bootstrap assembled fresh from

@@ -145,6 +145,12 @@ namespace Laplaya.Core.Hub.Modules
             public List<ModuleDependencyState>
                 Dependencies { get; set; } =
                 new List<ModuleDependencyState>();
+            // overlay elements this generation
+            // registered for la.lay (contract v17),
+            // element ids only -- diagnostics names
+            // the tenants la.lay can summon.
+            public List<string> OverlayElements
+                { get; set; } = new List<string>();
 
             public string Describe() =>
                 Id + " v" +
@@ -159,6 +165,10 @@ namespace Laplaya.Core.Hub.Modules
                     ? " deps[" + string.Join("; ",
                         Dependencies.ConvertAll(
                             d => d.Describe())) + "]"
+                    : "") +
+                (OverlayElements.Count > 0
+                    ? " overlay[" + string.Join(",",
+                        OverlayElements) + "]"
                     : "") +
                 (LastError == "" ? "" : " -- " + LastError);
         }
@@ -229,6 +239,13 @@ namespace Laplaya.Core.Hub.Modules
             _states = new Dictionary<string, ModuleState>(
                 StringComparer.OrdinalIgnoreCase);
         private int _nextGeneration = 1;
+        // overlay element aggregation (contract
+        // v17): tenants register during Initialize,
+        // snapshot carries active generations only,
+        // la.lay subscribes. see
+        // OverlayElementRegistry for the swap shape.
+        private readonly OverlayElementRegistry
+            _overlayElements;
 
         // immutable snapshot of every active module's
         // commands, swapped whole at cutover. readers
@@ -244,8 +261,58 @@ namespace Laplaya.Core.Hub.Modules
         // its registry + refreshes options from this.
         public event Action? Changed;
 
-        public ModuleHost(Options options) =>
+        public ModuleHost(Options options)
+        {
             _options = options;
+            _overlayElements =
+                new OverlayElementRegistry(
+                    options.Log);
+        }
+
+        // ---- overlay elements (contract v17) ----
+
+        private Dictionary<string, int>
+            ActiveGenerationsLocked() =>
+            _active.ToDictionary(
+                kv => kv.Key, kv => kv.Value.Number,
+                StringComparer.OrdinalIgnoreCase);
+
+        // tenant registration, routed from the shell
+        // context with shell-stamped identity. throws
+        // ArgumentException naming an invalid or
+        // duplicate descriptor (Initialize fails by
+        // name, running generation kept).
+        public IOverlayElementHandle
+            RegisterOverlayElement(string moduleId,
+                int generation,
+                OverlayElementDescriptor descriptor) =>
+            _overlayElements.Register(moduleId,
+                generation, descriptor);
+
+        // the active-generation snapshot lent to
+        // la.lay. staged candidates and drained
+        // generations are excluded by construction.
+        public List<OverlayElementSnapshot>
+            OverlayElements()
+        {
+            lock (_gate)
+                return _overlayElements.Snapshot(
+                    ActiveGenerationsLocked());
+        }
+
+        public IDisposable SubscribeOverlayElements(
+            Action<IReadOnlyList<
+                OverlayElementSnapshot>> onChanged) =>
+            _overlayElements.Subscribe(onChanged);
+
+        // publish snapshot membership to la.lay when
+        // it changed. called at cutover (before old
+        // drain / new Activate, so surfaces from the
+        // outgoing generation are removed first),
+        // activate-failure rollback, and shutdown.
+        private void PublishOverlayElementsLocked() =>
+            _overlayElements.PublishIfChanged(
+                ActiveGenerationsLocked());
 
         public IReadOnlyDictionary<string,
             IReadOnlyList<CommandDef>> CommandSets =>
@@ -269,6 +336,18 @@ namespace Laplaya.Core.Hub.Modules
                                 gen.Dependencies
                                     .ConvertAll(d =>
                                         d.Snapshot());
+                        clone.OverlayElements =
+                            _overlayElements.Snapshot(
+                                ActiveGenerationsLocked())
+                                .Where(e => string
+                                    .Equals(
+                                        e.TenantModuleId,
+                                        state.Id,
+                                        StringComparison
+                                            .OrdinalIgnoreCase))
+                                .Select(e =>
+                                    e.Element.Id)
+                                .ToList();
                         return clone;
                     }).ToList();
         }
@@ -891,6 +970,7 @@ namespace Laplaya.Core.Hub.Modules
                 _active[id] = staged;
                 PublishCommandSetsLocked();
                 RecordActiveLocked(staged);
+                PublishOverlayElementsLocked();
                 Changed?.Invoke();
 
                 // 5. drain old, activate new. old drains
@@ -928,6 +1008,7 @@ namespace Laplaya.Core.Hub.Modules
                     catch { /* fresh start on rollback */ }
                     _active.Remove(id);
                     PublishCommandSetsLocked();
+                    PublishOverlayElementsLocked();
                     DisposeGeneration(staged);
                     RecordFailureLocked(id, error,
                         keepActive: false);
@@ -1546,9 +1627,13 @@ namespace Laplaya.Core.Hub.Modules
                 gens = _active.Values.ToList();
                 _active.Clear();
                 PublishCommandSetsLocked();
+                PublishOverlayElementsLocked();
             }
             foreach (var g in gens)
             {
+                _overlayElements
+                    .UnregisterGeneration(g.Id,
+                        g.Number);
                 try { g.Module?.Drain(); }
                 catch (Exception ex)
                 {
@@ -1570,6 +1655,16 @@ namespace Laplaya.Core.Hub.Modules
 
         private void DrainGeneration(Generation gen)
         {
+            // overlay elements first (contract v17):
+            // OnDrain fires, registrations drop, and
+            // the snapshot already excludes this
+            // generation -- la.lay never holds a
+            // surface from a drained generation. a
+            // draining la.lay removes only its own
+            // (refused) registrations here; tenants
+            // are untouched.
+            _overlayElements.UnregisterGeneration(
+                gen.Id, gen.Number);
             try { gen.Module?.Drain(); }
             catch (Exception ex)
             {
@@ -1587,6 +1682,13 @@ namespace Laplaya.Core.Hub.Modules
         // fields before verification starts.
         private void DisposeGeneration(Generation gen)
         {
+            // staged generations that never activated
+            // (initialize/activate failure) drop their
+            // overlay registrations here; drained
+            // generations already dropped theirs in
+            // DrainGeneration (idempotent).
+            _overlayElements.UnregisterGeneration(
+                gen.Id, gen.Number);
             // activate-failure / initialize-failure
             // paths land here without DrainGeneration:
             // sidecars never outlive their generation
@@ -1898,6 +2000,8 @@ namespace Laplaya.Core.Hub.Modules
             LastGoodVersion = s.LastGoodVersion,
             ZombieGenerations =
                 new List<int>(s.ZombieGenerations),
+            OverlayElements =
+                new List<string>(s.OverlayElements),
             Dependencies = s.Dependencies.ConvertAll(
                 d => new ModuleDependencyState
                 {

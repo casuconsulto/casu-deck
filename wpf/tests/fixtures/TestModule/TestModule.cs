@@ -44,6 +44,11 @@ namespace TestModule
             Path.Combine(Dir, "legacy.txt"));
         private readonly bool _failActivate = File.Exists(
             Path.Combine(Dir, "fail-activate.txt"));
+        // overlay element knob (contract v17):
+        // overlay.txt present = register mod.full
+        // during Initialize
+        private readonly bool _overlay = File.Exists(
+            Path.Combine(Dir, "overlay.txt"));
         // declared-dependency knob (contract v16):
         // deps.txt lines id|executable|sha256|
         // required|restart|max_restarts|window_s|
@@ -158,6 +163,22 @@ namespace TestModule
         public void Initialize(IModuleHostContext host)
         {
             _host = host;
+            if (_overlay)
+                host.RegisterOverlayElement(
+                    new OverlayElementDescriptor
+                    {
+                        Id = "mod.full",
+                        Title = "test mod pane",
+                        CreateSurface =
+                            () => new object(),
+                        PreferredWidth = 640,
+                        PreferredHeight = 400,
+                        Anchor = "center",
+                        Pinnable = true,
+                        OnDrain = () => host.Log(
+                            "fixture overlay drained v" +
+                            Version),
+                    });
             host.Log("fixture initialized v" + Version +
                 " gen " + host.Generation);
         }

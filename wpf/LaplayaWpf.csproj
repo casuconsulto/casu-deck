@@ -102,6 +102,10 @@
     <LaMidiVersion>0.1.0</LaMidiVersion>
     <LaMidiBuild>0</LaMidiBuild>
     <LaMidiHistoryUrl></LaMidiHistoryUrl>
+    <LaLaySemver>0.1.0</LaLaySemver>
+    <LaLayVersion>0.1.0</LaLayVersion>
+    <LaLayBuild>0</LaLayBuild>
+    <LaLayHistoryUrl></LaLayHistoryUrl>
     <!-- per-monitor dpi: anchored bar must land on the real
          work-area edge at any scaling -->
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -244,6 +248,12 @@
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="Version;InformationalVersion"
                       Properties="Version=$(LaMidiSemver);InformationalVersion=$(LaMidiVersion);ModuleVersion=$(LaMidiVersion);ModuleBuild=$(LaMidiBuild);ModuleHistoryUrl=$(LaMidiHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.midi\;OutputPath=bin\shell-bundle-la.midi\" />
+    <!-- la.lay overlay host (oz dec 25 2026
+         spec), same bundle shape; contract v17 -->
+    <ProjectReference Include="..\modules\la.lay\CasuDeck.LaLay.csproj"
+                      ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="Version;InformationalVersion"
+                      Properties="Version=$(LaLaySemver);InformationalVersion=$(LaLayVersion);ModuleVersion=$(LaLayVersion);ModuleBuild=$(LaLayBuild);ModuleHistoryUrl=$(LaLayHistoryUrl);IntermediateOutputPath=obj\shell-bundle-la.lay\;OutputPath=bin\shell-bundle-la.lay\" />
     <PackageReference Include="Microsoft.Web.WebView2"
                       Version="1.0.2903.40" />
   </ItemGroup>
@@ -778,6 +788,37 @@
     <WriteLinesToFile
         File="$(PublishDir)modules\la.midi\module.json"
         Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.midi&quot;,&quot;version&quot;:&quot;$(LaMidiVersion)&quot;,&quot;build&quot;:$(LaMidiBuild),&quot;history_url&quot;:&quot;$(LaMidiHistoryUrl)&quot;,&quot;contract_version&quot;:15,&quot;assembly&quot;:&quot;CasuDeck.LaMidi.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaMidi.MidiModule&quot;,&quot;sha256&quot;:&quot;$(LaMidiSha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <!-- bundled la.lay artifact, mirror of la.midi -->
+  <PropertyGroup>
+    <LaLayDll>$(MSBuildProjectDirectory)\..\modules\la.lay\bin\shell-bundle-la.lay\CasuDeck.LaLay.dll</LaLayDll>
+  </PropertyGroup>
+  <Target Name="BundleLaLayModule" AfterTargets="Build"
+          Condition="Exists('$(LaLayDll)')">
+    <GetFileHash Files="$(LaLayDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaLaySha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(OutDir)modules\la.lay" />
+    <Copy SourceFiles="$(LaLayDll)"
+          DestinationFolder="$(OutDir)modules\la.lay" />
+    <WriteLinesToFile
+        File="$(OutDir)modules\la.lay\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.lay&quot;,&quot;version&quot;:&quot;$(LaLayVersion)&quot;,&quot;build&quot;:$(LaLayBuild),&quot;history_url&quot;:&quot;$(LaLayHistoryUrl)&quot;,&quot;contract_version&quot;:17,&quot;assembly&quot;:&quot;CasuDeck.LaLay.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaLay.LayModule&quot;,&quot;sha256&quot;:&quot;$(LaLaySha256.ToLower())&quot;}"
+        Overwrite="true" />
+  </Target>
+  <Target Name="BundleLaLayModulePublish"
+          AfterTargets="Publish"
+          Condition="Exists('$(LaLayDll)') And '$(PublishDir)' != ''">
+    <GetFileHash Files="$(LaLayDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="LaLaySha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(PublishDir)modules\la.lay" />
+    <Copy SourceFiles="$(LaLayDll)"
+          DestinationFolder="$(PublishDir)modules\la.lay" />
+    <WriteLinesToFile
+        File="$(PublishDir)modules\la.lay\module.json"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.lay&quot;,&quot;version&quot;:&quot;$(LaLayVersion)&quot;,&quot;build&quot;:$(LaLayBuild),&quot;history_url&quot;:&quot;$(LaLayHistoryUrl)&quot;,&quot;contract_version&quot;:17,&quot;assembly&quot;:&quot;CasuDeck.LaLay.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaLay.LayModule&quot;,&quot;sha256&quot;:&quot;$(LaLaySha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

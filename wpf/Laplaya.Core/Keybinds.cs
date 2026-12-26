@@ -105,6 +105,9 @@ namespace Laplaya.Core
             // la.irc slide-out (oz dec 16 2026): i for irc,
             // free in the chord family
             Def("sem-irc",     "semantic (ctrl+alt+win)", "irc",         "irc slide-out (la.irc)", "ctrl+alt+win+i"),
+            // la.lay overlay toggle (oz dec 25 2026
+            // spec): t for lay, l is library
+            Def("sem-lay",     "semantic (ctrl+alt+win)", "lay-toggle",  "lay overlay (la.lay)", "ctrl+alt+win+t"),
             // mcp approvals (oz dec 14 + dec 16 2026): the queue
             // is the canonical surface; y/n/u act ONLY on an
             // approval visible on screen (queue selection in

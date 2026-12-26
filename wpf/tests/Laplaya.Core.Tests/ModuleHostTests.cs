@@ -121,6 +121,21 @@ namespace Laplaya.Core.Tests
                     _owner._hostRef?.DependencyStates(
                         ModuleId, Generation) ??
                 Array.Empty<ModuleDependencyState>();
+            public IOverlayElementHandle
+                RegisterOverlayElement(
+                    OverlayElementDescriptor
+                        descriptor) =>
+                _owner._hostRef!.RegisterOverlayElement(
+                    ModuleId, Generation, descriptor);
+            public IReadOnlyList<OverlayElementSnapshot>
+                GetOverlayElements() =>
+                _owner._hostRef!.OverlayElements();
+            public IDisposable SubscribeOverlayElements(
+                Action<IReadOnlyList<
+                    OverlayElementSnapshot>>
+                    onChanged) =>
+                _owner._hostRef!
+                    .SubscribeOverlayElements(onChanged);
             public void ShowInfo(string message) { }
             public void ShowError(string message) { }
             public void Dispose() { }
@@ -217,6 +232,7 @@ namespace Laplaya.Core.Tests
                          "version.txt", "contract.txt",
                          "extra.txt", "fail-activate.txt",
                          "legacy.txt", "deps.txt",
+                         "overlay.txt",
                      })
             {
                 var stale = Path.Combine(dir, knob);
@@ -258,6 +274,68 @@ namespace Laplaya.Core.Tests
         // overrides) under palette owner irc. host
         // refuses undeclared off-prefix ids by name;
         // declared legacy ids load.
+        // la.lay host contract (contract v17): a
+        // tenant registers an overlay element in
+        // Initialize, the host snapshot carries the
+        // active generation, a swap flips membership
+        // at cutover and drains the old element, and
+        // generated lay.<tenant> commands track it.
+        [Fact]
+        public void OverlayElementTenantSwap()
+        {
+            Stage(_bundledDir, "1.0.0", dir =>
+                File.WriteAllText(
+                    Path.Combine(dir, "overlay.txt"),
+                    ""), contractVersion: 17);
+            var host = NewHost();
+            var published = new List<string>();
+            using var sub =
+                host.SubscribeOverlayElements(
+                    snapshot => published.Add(
+                        string.Join(",", snapshot
+                            .Select(e =>
+                                e.Element.Id + "@" +
+                                e.Generation))));
+            var results = host.LoadAll();
+            Assert.True(results[0].Ok,
+                results[0].Error);
+            var snapshot = host.OverlayElements();
+            var entry = Assert.Single(snapshot);
+            Assert.Equal("mod.full",
+                entry.Element.Id);
+            Assert.Equal("test.mod",
+                entry.TenantModuleId);
+            Assert.Equal(1, entry.Generation);
+            Assert.Equal(new[] { "mod.full@1" },
+                published);
+            Assert.Equal(new[] { "mod.full" },
+                Assert.Single(host.States())
+                    .OverlayElements);
+            var generated = LayCommands.Generated(
+                snapshot);
+            Assert.Equal("lay.mod",
+                Assert.Single(generated).Id);
+
+            // swap: gen 2 registers beside gen 1,
+            // membership flips at cutover, gen 1
+            // element drains before gen 2 activates
+            Stage(_modulesDir, "2.0.0", dir =>
+                File.WriteAllText(
+                    Path.Combine(dir, "overlay.txt"),
+                    ""), contractVersion: 17);
+            var reload = host.Reload("test.mod");
+            Assert.True(reload.Ok, reload.Error);
+            snapshot = host.OverlayElements();
+            entry = Assert.Single(snapshot);
+            Assert.Equal(2, entry.Generation);
+            Assert.Equal(
+                new[] { "mod.full@1", "mod.full@2" },
+                published);
+            Assert.Contains(
+                "fixture overlay drained v1.0.0",
+                LogText);
+        }
+
         [Fact]
         public void LegacyCommandIdNeedsDeclaration()
         {
