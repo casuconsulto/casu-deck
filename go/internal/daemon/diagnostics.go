@@ -30,6 +30,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"laplaya/internal/logia"
 )
 
 const (
@@ -46,9 +48,10 @@ const (
 )
 
 type diagnosticsArgs struct {
-	LogLines   *int `json:"log_lines"`
-	AuditLimit *int `json:"audit_limit"`
-	ErrorsOnly bool `json:"errors_only"`
+	LogLines   *int          `json:"log_lines"`
+	AuditLimit *int          `json:"audit_limit"`
+	ErrorsOnly bool          `json:"errors_only"`
+	LogSince   *logia.Cursor `json:"log_since"`
 	logLines   int
 	auditLimit int
 }
@@ -491,7 +494,7 @@ func (rt *runtime) buildDiagnostics(args diagnosticsArgs) map[string]any {
 		// history (version.go); never the feed snapshot.
 		"version": Version, "build": componentBuildOf(Version),
 		"history_url": HistoryURL,
-		"pid": os.Getpid(), "boot_id": st.bootID,
+		"pid":         os.Getpid(), "boot_id": st.bootID,
 		"boot_reason": st.bootReason,
 		"started_at":  started.UTC().Format("2006-01-02T15:04:05.000Z"),
 		"uptime_secs": int64(now.Sub(started).Seconds()),
@@ -585,6 +588,35 @@ func (rt *runtime) buildDiagnostics(args diagnosticsArgs) map[string]any {
 		logs[src] = lastLines(lines, args.logLines)
 	}
 
+	// la.logia slice 1: ingest legacy tails (twin dedupe,
+	// progress collapse in sink), cursor query. founding
+	// test: toast line in wpf log returns via log_since.
+	logiaSection := map[string]any{"available": false}
+	if store, err := logia.Open(cfg.CacheDir, st.bootID); err == nil {
+		for _, src := range order {
+			for _, line := range windows[src] {
+				store.IngestLine(src, line)
+			}
+		}
+		entries, next, resync, ltrunc := store.Query(
+			args.LogSince, args.ErrorsOnly, 25)
+		// generic maps so payload redaction walks entries
+		raw, _ := json.Marshal(entries)
+		var generic []any
+		_ = json.Unmarshal(raw, &generic)
+		if generic == nil {
+			generic = []any{}
+		}
+		logiaSection = map[string]any{
+			"available": true, "entries": generic,
+			"next_cursor": map[string]any{
+				"boot_id": next.BootID, "seq": next.Seq},
+			"resync": resync, "truncated": ltrunc,
+		}
+	} else {
+		logiaSection["note"] = "sink unavailable: " + err.Error()
+	}
+
 	payload := map[string]any{
 		"schema":        diagnosticsSchema,
 		"generated_at":  now.UTC().Format("2006-01-02T15:04:05.000Z"),
@@ -597,6 +629,7 @@ func (rt *runtime) buildDiagnostics(args diagnosticsArgs) map[string]any {
 		"logs":          logs,
 		"log_notes":     logNotes,
 		"recent_errors": recentErrorsFrom(windows, order),
+		"logia":         logiaSection,
 	}
 	// redaction is mandatory and total: walk every string in
 	// the payload (log lines, audit text, titles, errors)
@@ -619,6 +652,21 @@ func trimDiagnosticsToBudget(payload map[string]any) {
 		return
 	}
 	payload["truncated"] = true
+	halve := func(get func() int, set func(n int)) {
+		for size() > diagnosticsBudget && get() > 0 {
+			set(get() / 2)
+		}
+	}
+	if lg, ok := payload["logia"].(map[string]any); ok {
+		if ents, ok := lg["entries"].([]any); ok {
+			halve(func() int { return len(ents) },
+				func(n int) {
+					ents = append([]any{}, ents[len(ents)-n:]...)
+					lg["entries"] = ents
+					lg["truncated"] = true
+				})
+		}
+	}
 	logs, _ := payload["logs"].(map[string]any)
 	for size() > diagnosticsBudget {
 		trimmed := false
@@ -639,11 +687,6 @@ func trimDiagnosticsToBudget(payload map[string]any) {
 	// shed oldest entries until it fits. the payload must
 	// never exceed the budget -- a result the api rejects
 	// for size is worse than a trimmed one.
-	halve := func(get func() int, set func(n int)) {
-		for size() > diagnosticsBudget && get() > 0 {
-			set(get() / 2)
-		}
-	}
 	if re, ok := payload["recent_errors"].([]map[string]any); ok {
 		halve(func() int { return len(re) },
 			func(n int) {

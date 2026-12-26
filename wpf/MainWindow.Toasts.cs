@@ -110,6 +110,16 @@ namespace LaplayaWpf
                     (onClick, originModule,
                         originGeneration);
             }
+            // la.logia founding seam: every toast shown
+            // is a log entry (kind toast) the daemon
+            // sink ingests from this line; if oz saw
+            // it, diagnostics cursor can return it.
+            _services.Log.Write(
+                "toast shown kind=" + (kind ?? "") +
+                " route=" + (route ?? "") +
+                " title=\"" + (title ?? "") +
+                "\" body=\"" + (body ?? "") +
+                "\" origin=" + originModule);
             if (_toastSink != null)
             {
                 try { _toastSink.Raise(request); }
