@@ -147,30 +147,39 @@ namespace CasuDeck.LaKeys
                                   _lastReport.Failures)
                               : "");
                 default:
-                    // keys-esc-arm:<slug>:<0|1> conditional
-                    // esc arming from the host seam.
-                    if (action.StartsWith("keys-esc-arm:",
-                            StringComparison.Ordinal))
-                    {
-                        var rest = action.Substring(
-                            "keys-esc-arm:".Length);
-                        int cut = rest.LastIndexOf(':');
-                        if (cut > 0)
-                        {
-                            var slug = rest.Substring(0, cut);
-                            bool armed = rest.Substring(
-                                cut + 1) == "1";
-                            if (!_engine.SetEscArmed(
-                                    slug, armed))
-                                _host.Log("la.keys: esc arm " +
-                                    "for unknown hold bind " +
-                                    slug);
-                            return null;
-                        }
-                    }
+                    // keys-esc-arm:<slug>:<0|1> /
+                    // keys-enter-arm:<slug>:<0|1>:
+                    // conditional esc/enter arming from
+                    // the host seam (contract v16/v18).
+                    if (TryArm(action, "keys-esc-arm:",
+                            _engine.SetEscArmed) ||
+                        TryArm(action, "keys-enter-arm:",
+                            _engine.SetEnterArmed))
+                        return null;
                     throw new InvalidOperationException(
                         "unknown la.keys action " + action);
             }
+        }
+
+        // parse one conditional-arm action; false =
+        // not this prefix (or malformed), caller tries
+        // the next / refuses by name. unknown slug is
+        // logged by name, never silent.
+        private bool TryArm(string action, string prefix,
+            Func<string, bool, bool> setArmed)
+        {
+            if (!action.StartsWith(prefix,
+                    StringComparison.Ordinal))
+                return false;
+            var rest = action.Substring(prefix.Length);
+            int cut = rest.LastIndexOf(':');
+            if (cut <= 0) return false;
+            var slug = rest.Substring(0, cut);
+            bool armed = rest.Substring(cut + 1) == "1";
+            if (!setArmed(slug, armed))
+                _host!.Log("la.keys: " + prefix +
+                    " for unknown hold bind " + slug);
+            return true;
         }
 
         private HotkeyRegistrationReport? Register()

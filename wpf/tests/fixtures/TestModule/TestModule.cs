@@ -235,6 +235,8 @@ namespace TestModule
                     return "released v" + Version;
                 case "test-ping-esc":
                     return "escaped v" + Version;
+                case "test-ping-enter":
+                    return "entered v" + Version;
                 default:
                     throw new InvalidOperationException(
                         "unknown fixture action " + action);

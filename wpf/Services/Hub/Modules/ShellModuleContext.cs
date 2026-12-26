@@ -160,6 +160,8 @@ namespace LaplayaWpf.Services
             _keybindCaptureSuspended;
         private readonly Action<string, bool>?
             _setHoldEscArmed;
+        private readonly Action<string, bool>?
+            _setHoldEnterArmed;
         // la.lay overlay seam (contract v17):
         // tenant registration + host snapshot /
         // subscription, routed to the module host's
@@ -281,6 +283,8 @@ namespace LaplayaWpf.Services
                 null,
             Action<string, bool>? setHoldEscArmed =
                 null,
+            Action<string, bool>? setHoldEnterArmed =
+                null,
             Func<OverlayElementDescriptor,
                 IOverlayElementHandle>?
                 registerOverlayElement = null,
@@ -361,6 +365,7 @@ namespace LaplayaWpf.Services
             _keybindCaptureSuspended =
                 keybindCaptureSuspended;
             _setHoldEscArmed = setHoldEscArmed;
+            _setHoldEnterArmed = setHoldEnterArmed;
             _registerOverlayElement =
                 registerOverlayElement;
             _overlayElements = overlayElements;
@@ -3191,6 +3196,13 @@ namespace LaplayaWpf.Services
         {
             if (!Refuse("hold esc arm"))
                 _setHoldEscArmed?.Invoke(slug, armed);
+        }
+
+        public void SetHoldEnterArmed(string slug,
+            bool armed)
+        {
+            if (!Refuse("hold enter arm"))
+                _setHoldEnterArmed?.Invoke(slug, armed);
         }
 
         public void ShowError(string message)

@@ -33,6 +33,19 @@ namespace Laplaya.Core.Hub
     // untouched. esc repeat swallowed, esc release
     // swallowed iff its press was.
     //
+    // enter conditional (contract v18): bare enter is
+    // swallowed + dispatched as action+"-enter" only
+    // while the consumer armed it through the host
+    // seam (la.logos take recording: enter = end +
+    // send). hold key down alone never arms enter --
+    // a gesture still pending must not eat the user's
+    // enter -- and modified enter (shift/ctrl/alt/win
+    // held) always passes untouched. first press only:
+    // arming mid-press or releasing a modifier
+    // mid-press never turns a passed enter into a
+    // dispatched one. repeat swallowed iff its press
+    // was; release likewise.
+    //
     // stuck-key safety: ReleaseAll() returns synthetic
     // release dispatches for every key currently held;
     // la.keys calls it before unhooking on capture
@@ -52,6 +65,7 @@ namespace Laplaya.Core.Hub
             public KeybindDef Def = null!;
             public bool Down;
             public bool EscArmedByConsumer;
+            public bool EnterArmedByConsumer;
         }
 
         private readonly List<Bind> _binds =
@@ -59,6 +73,7 @@ namespace Laplaya.Core.Hub
         private readonly HashSet<int> _down =
             new HashSet<int>();
         private bool _escSwallowed;
+        private bool _enterSwallowed;
 
         public PressReleaseDetector(
             IEnumerable<KeybindDef> binds)
@@ -95,6 +110,21 @@ namespace Laplaya.Core.Hub
             return false;
         }
 
+        // consumer arming for conditional enter, by
+        // bind slug. unknown slug = false, named by
+        // caller.
+        public bool SetEnterArmed(string slug, bool armed)
+        {
+            foreach (var b in _binds)
+                if (string.Equals(b.Def.Slug, slug,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    b.EnterArmedByConsumer = armed;
+                    return true;
+                }
+            return false;
+        }
+
         public List<string> ReleaseAll()
         {
             var dispatch = new List<string>();
@@ -105,6 +135,7 @@ namespace Laplaya.Core.Hub
                 dispatch.Add(b.Def.Action + "-release");
             }
             _escSwallowed = false;
+            _enterSwallowed = false;
             return dispatch;
         }
 
@@ -168,6 +199,41 @@ namespace Laplaya.Core.Hub
                 if (_escSwallowed)
                 {
                     _escSwallowed = false;
+                    result.Swallow = true;
+                }
+                return result;
+            }
+
+            // conditional enter: an enter bind of its
+            // own (hold-enter) still wins below if
+            // declared. consumer-armed only, bare only,
+            // first press only (see header).
+            if (vk == 0x0D && !HasBindFor(0x0D))
+            {
+                if (isDown)
+                {
+                    if (_enterSwallowed)
+                    {
+                        result.Swallow = true;
+                        return result;
+                    }
+                    if (!repeat &&
+                        HeldModifiers() ==
+                            HotkeyModifiers.None)
+                        foreach (var b in _binds)
+                        {
+                            if (!b.EnterArmedByConsumer)
+                                continue;
+                            _enterSwallowed = true;
+                            result.Swallow = true;
+                            result.Dispatch.Add(
+                                b.Def.Action + "-enter");
+                        }
+                    return result;
+                }
+                if (_enterSwallowed)
+                {
+                    _enterSwallowed = false;
                     result.Swallow = true;
                 }
                 return result;

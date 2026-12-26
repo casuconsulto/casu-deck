@@ -1007,7 +1007,7 @@ namespace LaplayaWpf
                 case "kill": await KillPlayerAsync(); break;
                 // default: module-owned actions not
                 // named above (external modules e.g.
-                // la.logos logos-hold/-release/-esc,
+                // la.logos logos-hold/-release/-esc/-enter,
                 // logos-toggle) route to owning
                 // generation via TryExecute; unknown
                 // action = named failure toast, never

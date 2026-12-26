@@ -286,6 +286,12 @@ namespace LaplayaWpf
                                     "la.keys",
                                     "keys-esc-arm:" + slug +
                                     ":" + (armed ? "1" : "0")),
+                            setHoldEnterArmed:
+                                (slug, armed) =>
+                                ExecuteModuleActionFor(
+                                    "la.keys",
+                                    "keys-enter-arm:" + slug +
+                                    ":" + (armed ? "1" : "0")),
                             registerOverlayElement:
                                 descriptor =>
                                     _moduleHost!

@@ -1181,7 +1181,13 @@ auto-repeat swallowed silent, key never reaches the
 foreground app. conditional esc: swallowed +
 `action-esc` only while the hold key is down or the
 consumer armed it (`IModuleHostContext.SetHoldEscArmed`
-by slug; la.logos arms while a take runs). capture
+by slug; la.logos arms while a take runs). conditional
+enter (contract v18): bare enter swallowed +
+`action-enter` only while the consumer armed it
+(`IModuleHostContext.SetHoldEnterArmed` by slug;
+la.logos arms exactly while recording, enter = end +
+send) -- hold key down alone never arms enter, and
+modified enter always passes untouched. capture
 suspend unregisters chords + hook with synthetic
 releases first; rebind/drain/swap take the same path,
 so no consumer sticks in a held state and no

@@ -346,9 +346,25 @@ namespace CasuDeck.Contracts
     // older host would load the tenant and silently
     // never surface its element, and la.lay would
     // summon an empty overlay. MinSupported stays 1.
+    // v18 (oz dec 26 2026): conditional enter for
+    // hold binds -- consumer arms bare-enter swallow
+    // for its bind slug while a session is live
+    // (IModuleHostContext.SetHoldEnterArmed, beside
+    // v16 SetHoldEscArmed); enter then dispatches
+    // action+"-enter" and never reaches the
+    // foreground app (la.logos: enter ends the take,
+    // text inserts, enter synthesized = end + send).
+    // unlike esc, enter is armed ONLY by the
+    // consumer, never merely because the hold key
+    // is down, and modified enter (shift/ctrl/...)
+    // always passes untouched. a v18 module on a
+    // v17 shell is refused by name at the manifest
+    // gate -- an older host would load it and enter
+    // would silently reach the app mid-take.
+    // MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 17;
+        public const int Current = 18;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -716,7 +732,8 @@ namespace CasuDeck.Contracts
         // key, dispatches Action on press,
         // Action+"-release" on release (raw edges,
         // auto-repeat suppressed), Action+"-esc" on
-        // conditional esc. a v16 descriptor on a
+        // conditional esc, Action+"-enter" on
+        // conditional enter (v18). a v16 descriptor on a
         // pre-v16 shell is refused at the manifest
         // gate by contract version, never silently
         // downgraded to a chord.
@@ -1568,6 +1585,20 @@ namespace CasuDeck.Contracts
         // never reaches the foreground app. disarm on
         // session end. capture suspend disarms all.
         void SetHoldEscArmed(string slug, bool armed) { }
+
+        // conditional enter for hold binds (contract
+        // v18): consumer arms bare-enter swallow for
+        // its bind slug exactly while a take/session
+        // is live (la.logos recording); enter then
+        // dispatches action+"-enter" and never reaches
+        // the foreground app, so the consumer can end
+        // the session, insert, and synthesize its own
+        // enter (end + send). armed ONLY by the
+        // consumer -- hold key down alone never arms
+        // enter -- and modified enter always passes
+        // untouched. disarm on session end. capture
+        // suspend disarms all.
+        void SetHoldEnterArmed(string slug, bool armed) { }
 
         void Log(string message);
         void LogError(string message, Exception? error);

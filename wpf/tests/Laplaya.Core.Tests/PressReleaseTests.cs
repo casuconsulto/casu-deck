@@ -112,6 +112,57 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void EnterConditionalOnConsumerArmOnly()
+        {
+            var d = new PressReleaseDetector(
+                new[] { Caps() });
+            // unarmed: enter passes untouched
+            var enter = d.Feed(0x0D, true, 1000);
+            Assert.False(enter.Swallow);
+            Assert.Empty(enter.Dispatch);
+            d.Feed(0x0D, false, 1050);
+            // caps down alone never arms enter (unlike
+            // esc): gesture pending eats no enter
+            d.Feed(0x14, true, 1100);
+            enter = d.Feed(0x0D, true, 1200);
+            Assert.False(enter.Swallow);
+            Assert.Empty(enter.Dispatch);
+            d.Feed(0x0D, false, 1250);
+            d.Feed(0x14, false, 1300);
+            // consumer-armed (take recording): bare
+            // enter swallowed + dispatched once, repeat
+            // and release swallowed silent
+            Assert.True(d.SetEnterArmed(
+                "logos.dictate", true));
+            enter = d.Feed(0x0D, true, 1400);
+            Assert.True(enter.Swallow);
+            Assert.Equal(new[] { "logos-dictate-enter" },
+                enter.Dispatch);
+            var repeat = d.Feed(0x0D, true, 1450);
+            Assert.True(repeat.Swallow);
+            Assert.Empty(repeat.Dispatch);
+            Assert.True(d.Feed(0x0D, false, 1500).Swallow);
+            // modified enter passes even while armed,
+            // and releasing the modifier mid-press
+            // never turns it into a dispatch
+            d.Feed(0x10, true, 1600); // shift
+            enter = d.Feed(0x0D, true, 1610);
+            Assert.False(enter.Swallow);
+            Assert.Empty(enter.Dispatch);
+            d.Feed(0x10, false, 1650);
+            enter = d.Feed(0x0D, true, 1660); // repeat
+            Assert.False(enter.Swallow);
+            Assert.Empty(enter.Dispatch);
+            Assert.False(d.Feed(0x0D, false, 1700).Swallow);
+            // disarm: enter is the user's again
+            Assert.True(d.SetEnterArmed(
+                "logos.dictate", false));
+            Assert.False(d.Feed(0x0D, true, 1800).Swallow);
+            d.Feed(0x0D, false, 1850);
+            Assert.False(d.SetEnterArmed("nope", true));
+        }
+
+        [Fact]
         public void ReleaseAllSynthetic()
         {
             var d = new PressReleaseDetector(

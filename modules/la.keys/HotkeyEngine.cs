@@ -333,6 +333,13 @@ namespace CasuDeck.LaKeys
             _pressRelease?.SetEscArmed(slug, armed) ??
             false;
 
+        // conditional enter arming by bind slug;
+        // false = no such hold bind registered.
+        public bool SetEnterArmed(string slug,
+            bool armed) =>
+            _pressRelease?.SetEnterArmed(slug, armed) ??
+            false;
+
         // test seam: feed one hook event without the os.
         internal IntPtr FeedHookForTest(int msg, int vk,
             uint time, bool injected = false)

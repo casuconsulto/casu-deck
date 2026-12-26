@@ -34,7 +34,8 @@ namespace Laplaya.Core
         // RegisterHotKey chord -- la.keys hook swallows
         // the key, dispatches Action on press and
         // Action+"-release" on release (raw edges, repeat
-        // suppressed), Action+"-esc" on conditional esc.
+        // suppressed), Action+"-esc" on conditional esc,
+        // Action+"-enter" on conditional enter (v18).
         // Modifiers = held set required at press.
         public bool Hold { get; set; }
     }

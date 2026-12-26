@@ -383,7 +383,7 @@ namespace Laplaya.Core.Tests
 
         // hold-bind edge variants route to press
         // command owner with full variant action
-        // (la.logos logos-hold-release/-esc shape);
+        // (la.logos logos-hold-release/-esc/-enter shape);
         // unknown action routes nowhere
         [Fact]
         public void TryExecuteHoldEdgeVariants()
@@ -399,6 +399,10 @@ namespace Laplaya.Core.Tests
                 "test-ping-esc",
                 out var escaped, out var e2), e2);
             Assert.Equal("escaped v1.0.0", escaped);
+            Assert.True(host.TryExecute(
+                "test-ping-enter",
+                out var entered, out var e3), e3);
+            Assert.Equal("entered v1.0.0", entered);
             Assert.False(host.TryExecute(
                 "nope-hold-release",
                 out _, out _));

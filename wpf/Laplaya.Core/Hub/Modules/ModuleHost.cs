@@ -1614,13 +1614,14 @@ namespace Laplaya.Core.Hub.Modules
                             StringComparison
                                 .OrdinalIgnoreCase)))
                         owner = g;
-                // hold-bind edge variants (contract v16):
-                // action+"-release" / action+"-esc" route
+                // hold-bind edge variants (contract v16,
+                // "-enter" v18): action+"-release" /
+                // action+"-esc" / action+"-enter" route
                 // to the module owning the press command;
                 // the full variant action is delivered.
                 if (owner == null)
                     foreach (var suffix in new[]
-                        { "-release", "-esc" })
+                        { "-release", "-esc", "-enter" })
                     {
                         if (!action.EndsWith(suffix,
                                 StringComparison
