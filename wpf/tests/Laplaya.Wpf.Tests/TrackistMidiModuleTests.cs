@@ -151,7 +151,7 @@ namespace Laplaya.Wpf.Tests
             Assert.Equal("la.trackist", module.Id);
             Assert.Equal(15,
                 module.ContractVersion);
-            Assert.Equal(15,
+            Assert.Equal(16,
                 ContractVersion.Current);
             Assert.False(ContractVersion
                 .IsCompatible(17, out var error));
