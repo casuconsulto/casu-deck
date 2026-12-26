@@ -41,7 +41,7 @@ namespace Laplaya.Wpf.Tests
             var module = new SearchModule();
             Assert.Equal("la.search", module.Id);
             Assert.Equal(12, module.ContractVersion);
-            Assert.Equal(15, ContractVersion.Current);
+            Assert.Equal(16, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.True(ContractVersion

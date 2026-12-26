@@ -44,6 +44,49 @@ namespace TestModule
             Path.Combine(Dir, "legacy.txt"));
         private readonly bool _failActivate = File.Exists(
             Path.Combine(Dir, "fail-activate.txt"));
+        // declared-dependency knob (contract v16):
+        // deps.txt lines id|executable|sha256|
+        // required|restart|max_restarts|window_s|
+        // backoff_ms|stop_ms|arg1,arg2
+        private readonly List<
+            ModuleDependencyDescriptor> _dependencies =
+            ParseDependencies();
+
+        private static List<ModuleDependencyDescriptor>
+            ParseDependencies()
+        {
+            var deps = new List<
+                ModuleDependencyDescriptor>();
+            var path = Path.Combine(Dir, "deps.txt");
+            if (!File.Exists(path)) return deps;
+            foreach (var line in
+                     File.ReadAllLines(path))
+            {
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+                var f = line.Split('|');
+                deps.Add(new ModuleDependencyDescriptor
+                {
+                    Id = f[0],
+                    Executable = f[1],
+                    Sha256 = f[2],
+                    Required = f[3] == "1",
+                    Restart = f[4],
+                    MaxRestarts = int.Parse(f[5]),
+                    RestartWindowSeconds =
+                        int.Parse(f[6]),
+                    BackoffMs = int.Parse(f[7]),
+                    StopTimeoutMs = int.Parse(f[8]),
+                    Args = f.Length > 9 && f[9] != ""
+                        ? f[9].Split(',')
+                        : Array.Empty<string>(),
+                });
+            }
+            return deps;
+        }
+
+        public IReadOnlyList<ModuleDependencyDescriptor>
+            Dependencies => _dependencies;
 
         public string Id => "test.mod";
         public string Version => _version;
@@ -139,6 +182,14 @@ namespace TestModule
                 throw new InvalidOperationException(
                     "fixture activate failure (knob)");
             _host?.Log("fixture activated v" + Version);
+            // dependency state at Activate: the host
+            // starts declared sidecars first (v16)
+            if (_host != null)
+                foreach (var dep in _dependencies)
+                    _host.Log("fixture dep " + dep.Id +
+                        " at activate: " +
+                        _host.GetDependencyState(dep.Id)
+                            .State);
         }
 
         public void OnConfigChanged() =>

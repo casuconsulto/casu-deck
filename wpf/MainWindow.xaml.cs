@@ -2125,6 +2125,20 @@ namespace LaplayaWpf
                         LastError = m.LastError,
                         ZombieGenerations =
                             m.ZombieGenerations,
+                        Dependencies = m.Dependencies
+                            .Select(d =>
+                                new ShellState
+                                    .DependencyEntry
+                                {
+                                    Id = d.Id,
+                                    State = d.State,
+                                    Pid = d.Pid,
+                                    Restarts = d.Restarts,
+                                    LastExitCode =
+                                        d.LastExitCode,
+                                    LastError =
+                                        d.LastError,
+                                }).ToList(),
                     }).ToList();
                 if (synchronous)
                 {

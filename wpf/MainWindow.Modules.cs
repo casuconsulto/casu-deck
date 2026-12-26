@@ -213,7 +213,30 @@ namespace LaplayaWpf
                                 ReportToastState,
                             toastSettled: ToastSettled,
                             dropToastOrigin:
-                                DropToastOrigin),
+                                DropToastOrigin,
+                            dependencyState: depId =>
+                                _moduleHost?
+                                    .DependencyState(
+                                        info.ModuleId,
+                                        info.Generation,
+                                        depId) ??
+                                new CasuDeck.Contracts
+                                    .ModuleDependencyState
+                                {
+                                    Id = depId,
+                                    State = "stopped",
+                                    LastError =
+                                        "module host " +
+                                        "not ready",
+                                },
+                            dependencyStates: () =>
+                                _moduleHost?
+                                    .DependencyStates(
+                                        info.ModuleId,
+                                        info.Generation) ??
+                                new List<CasuDeck
+                                    .Contracts
+                                    .ModuleDependencyState>()),
                     ReservedCommandIds = () =>
                         CommandRegistry.ModuleReservedIds
                             .Concat(_manifests?.Slot

@@ -312,9 +312,28 @@ namespace CasuDeck.Contracts
     // surfaces are new), so the declared
     // palette rows name the dead module until
     // the shell updates. MinSupported stays 1.
+    // v16 (oz dec 25 2026): declared module
+    // dependencies with host lifecycle -- a module
+    // declares sidecar/daemon processes it needs
+    // (ICasuModule.Dependencies, mirrored in
+    // module.json "dependencies"); the HOST starts
+    // them before Activate, restarts them on crash
+    // while the generation runs (backoff + cap),
+    // and kills them when the generation drains/
+    // unloads. supervision is the host's job, never
+    // each module hand-rolling spawn/attach (first
+    // consumer: la.logos, whose go brain is a
+    // sidecar behind loopback endpoints; the deck
+    // module declares it instead of attaching to /
+    // spawning it itself). a v16 module on a v15
+    // shell is refused by name at the manifest
+    // gate -- an older host would load the module
+    // and silently never start its brain, which is
+    // exactly the failure the gate exists to name.
+    // MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 15;
+        public const int Current = 16;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -389,6 +408,98 @@ namespace CasuDeck.Contracts
         // transparent): shell never focuses it, ceremony
         // drop still clears its topmost.
         public bool ClickThrough { get; set; }
+    }
+
+    // one sidecar/daemon process a module declares
+    // as a dependency (contract v16, oz dec 25
+    // 2026). declaration is data, in two carriers
+    // that must agree: this descriptor from the
+    // constructed module, and module.json
+    // "dependencies" in the artifact manifest (so
+    // the host can hash-verify + name the sidecar
+    // before any module code runs, and diagnostics
+    // can list it for a module that failed to
+    // load). the host owns the lifecycle:
+    // start before Activate, restart on crash
+    // while the generation is active, kill at
+    // drain/unload. the module never spawns,
+    // attaches to, or kills its own sidecar.
+    //
+    // executable is a plain file name beside the
+    // module assembly in the artifact dir -- never
+    // a path, never a system binary: the artifact
+    // ships the sidecar and the manifest pins its
+    // sha256, verified before every (re)start
+    // exactly like the assembly hash. args are
+    // passed verbatim (no shell). the host sets
+    // CASU_DECK_MODULE_ID / CASU_DECK_DEPENDENCY_ID
+    // / CASU_DECK_GENERATION in the environment,
+    // working directory = artifact dir, stdin is a
+    // pipe the host closes to ask for graceful
+    // shutdown (EOF = stop; kill tree after
+    // StopTimeoutMs), stderr lines ride the deck
+    // log prefixed, stdout is drained + discarded
+    // (a sidecar must not log content to stderr).
+    public sealed class ModuleDependencyDescriptor
+    {
+        // stable within the module: "brain"
+        public string Id { get; set; } = "";
+        public string Executable { get; set; } = "";
+        public string Sha256 { get; set; } = "";
+        public string[] Args { get; set; } =
+            Array.Empty<string>();
+        // required (default): a start failure fails
+        // Activate and the swap rolls back -- the
+        // module without its brain is not the
+        // module. optional: module loads degraded,
+        // state named in diagnostics + context.
+        public bool Required { get; set; } = true;
+        // always | on-failure | never. always also
+        // restarts a clean exit (a daemon that exits
+        // 0 while its module runs is down either
+        // way); never = start once, crash is final
+        // named state.
+        public string Restart { get; set; } =
+            "on-failure";
+        // crash-loop cap: at most MaxRestarts
+        // restarts inside RestartWindowSeconds, then
+        // state=failed until the generation reloads.
+        // 0 = no cap (backoff still applies).
+        public int MaxRestarts { get; set; } = 5;
+        public int RestartWindowSeconds { get; set; }
+            = 60;
+        // first restart delay; doubles per
+        // consecutive crash, capped at 30s, resets
+        // after a run survives the restart window.
+        public int BackoffMs { get; set; } = 500;
+        // graceful-stop budget after stdin EOF
+        // before the host kills the process tree.
+        public int StopTimeoutMs { get; set; } = 3000;
+    }
+
+    // host-reported state of one declared
+    // dependency, as data (diagnostics + the
+    // module's own surface read the same shape).
+    // state: starting | running | restarting |
+    // failed | stopped. text, never colour alone.
+    public sealed class ModuleDependencyState
+    {
+        public string Id { get; set; } = "";
+        public string State { get; set; } = "stopped";
+        public int Pid { get; set; }
+        public int Restarts { get; set; }
+        public int? LastExitCode { get; set; }
+        public string LastError { get; set; } = "";
+
+        public string Describe() =>
+            Id + " " + State +
+            (Pid > 0 ? " pid " + Pid : "") +
+            (Restarts > 0
+                ? " restarts " + Restarts : "") +
+            (LastExitCode.HasValue
+                ? " last-exit " + LastExitCode.Value
+                : "") +
+            (LastError == "" ? "" : " -- " + LastError);
     }
 
     // shell-side registration for one module window.
@@ -1274,6 +1385,26 @@ namespace CasuDeck.Contracts
         string ModuleDir { get; }
         string InstallDir { get; }
         string CacheDir { get; }
+
+        // declared-dependency state for THIS
+        // generation (contract v16): the module
+        // reads whether its sidecar is running /
+        // restarting / failed instead of probing
+        // or spawning it. unknown id = stopped
+        // state naming the miss, never a throw.
+        ModuleDependencyState GetDependencyState(
+            string dependencyId) =>
+            new ModuleDependencyState
+            {
+                Id = dependencyId,
+                State = "stopped",
+                LastError = "host does not supervise " +
+                    "dependencies (pre-v16 shell)",
+            };
+
+        IReadOnlyList<ModuleDependencyState>
+            GetDependencyStates() =>
+            Array.Empty<ModuleDependencyState>();
 
         void Log(string message);
         void LogError(string message, Exception? error);
@@ -2521,6 +2652,19 @@ namespace CasuDeck.Contracts
             { get; }
         IReadOnlyList<ModuleSettingsRowDescriptor>
             SettingsRows { get; }
+
+        // declared sidecar/daemon dependencies
+        // (contract v16): must mirror module.json
+        // "dependencies" exactly -- the host
+        // refuses a generation whose code and
+        // manifest disagree, by name, before
+        // cutover. host starts them before
+        // Activate, restarts on crash, kills at
+        // drain. default: none (every pre-v16
+        // module, unchanged).
+        IReadOnlyList<ModuleDependencyDescriptor>
+            Dependencies =>
+            Array.Empty<ModuleDependencyDescriptor>();
 
         void Initialize(IModuleHostContext host);
         string? CaptureSnapshot();

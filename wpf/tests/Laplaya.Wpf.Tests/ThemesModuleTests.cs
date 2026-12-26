@@ -46,7 +46,7 @@ namespace Laplaya.Wpf.Tests
             var module = new ThemesModule();
             Assert.Equal("la.themes", module.Id);
             Assert.Equal(13, module.ContractVersion);
-            Assert.Equal(15, ContractVersion.Current);
+            Assert.Equal(16, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.True(ContractVersion

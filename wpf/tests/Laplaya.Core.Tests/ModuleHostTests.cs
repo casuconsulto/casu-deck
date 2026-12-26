@@ -28,6 +28,7 @@ namespace Laplaya.Core.Tests
         private readonly List<string> _log =
             new List<string>();
         private readonly object _logGate = new object();
+        private ModuleHost? _hostRef;
 
         public ModuleHostTests()
         {
@@ -103,6 +104,22 @@ namespace Laplaya.Core.Tests
             {
                 public void Dispose() { }
             }
+            public ModuleDependencyState
+                GetDependencyState(string dependencyId) =>
+                _owner._hostRef?.DependencyState(
+                    ModuleId, Generation,
+                    dependencyId) ??
+                new ModuleDependencyState
+                {
+                    Id = dependencyId,
+                    State = "stopped",
+                    LastError = "no host ref",
+                };
+            public IReadOnlyList<ModuleDependencyState>
+                GetDependencyStates() =>
+                _owner._hostRef?.DependencyStates(
+                    ModuleId, Generation) ??
+                Array.Empty<ModuleDependencyState>();
             public void ShowInfo(string message) { }
             public void ShowError(string message) { }
             public void Dispose() { }
@@ -132,7 +149,12 @@ namespace Laplaya.Core.Tests
         }
 
         private ModuleHost NewHost(
-            bool legacyIds = false) => new ModuleHost(
+            bool legacyIds = false,
+            ISidecarLauncher? launcher = null,
+            Func<TimeSpan, Task>? dependencyDelay =
+                null)
+        {
+            var host = new ModuleHost(
             new ModuleHost.Options
             {
                 ModulesDir = _modulesDir,
@@ -148,7 +170,14 @@ namespace Laplaya.Core.Tests
                 LegacyCommandIds = () => legacyIds
                     ? new[] { "hub.legacy" }
                     : Array.Empty<string>(),
+                DependencyLauncher = launcher ??
+                    new ProcessSidecarLauncher(),
+                DependencyDelay = dependencyDelay ??
+                    (t => Task.Delay(t)),
             });
+            _hostRef = host;
+            return host;
+        }
 
         private static string FixtureDll()
         {
@@ -176,7 +205,9 @@ namespace Laplaya.Core.Tests
             int contractVersion = 1,
             string? shaOverride = null,
             string entryType =
-                "TestModule.FixtureModule")
+                "TestModule.FixtureModule",
+            List<ModuleDependencyDescriptor>? deps =
+                null)
         {
             var dir = Path.Combine(root, "test.mod");
             Directory.CreateDirectory(dir);
@@ -184,7 +215,7 @@ namespace Laplaya.Core.Tests
                      {
                          "version.txt", "contract.txt",
                          "extra.txt", "fail-activate.txt",
-                         "legacy.txt",
+                         "legacy.txt", "deps.txt",
                      })
             {
                 var stale = Path.Combine(dir, knob);
@@ -204,6 +235,9 @@ namespace Laplaya.Core.Tests
                 EntryType = entryType,
                 Sha256 = shaOverride ??
                     ModuleManifest.Sha256OfFile(dll),
+                Dependencies = deps ??
+                    new List<
+                        ModuleDependencyDescriptor>(),
             };
             File.WriteAllText(Path.Combine(dir,
                 ModuleManifest.FileName), manifest.ToJson());
@@ -647,6 +681,392 @@ namespace Laplaya.Core.Tests
             host2.DrainAll();
         }
 
+
+        // ---- declared dependencies (contract v16) ----
+
+        private sealed class FakeSidecarProcess :
+            ISidecarProcess
+        {
+            private static int _nextPid = 4100;
+            public int Pid { get; } =
+                Interlocked.Increment(ref _nextPid);
+            public bool HasExited { get; private set; }
+            public int? ExitCode { get; private set; }
+            public bool StopRequested { get; private set; }
+            public bool Killed { get; private set; }
+            public bool HonourEof { get; set; } = true;
+            public event Action? Exited;
+
+            public void Exit(int code)
+            {
+                if (HasExited) return;
+                HasExited = true;
+                ExitCode = code;
+                Exited?.Invoke();
+            }
+
+            public void RequestStop()
+            {
+                StopRequested = true;
+                if (HonourEof) Exit(0);
+            }
+
+            public bool WaitForExit(TimeSpan timeout) =>
+                HasExited;
+
+            public void KillTree()
+            {
+                Killed = true;
+                Exit(-9);
+            }
+
+            public void Dispose() { }
+        }
+
+        private sealed class FakeSidecarLauncher :
+            ISidecarLauncher
+        {
+            public List<FakeSidecarProcess> Processes =
+                new List<FakeSidecarProcess>();
+            public List<string> StartedDirs =
+                new List<string>();
+            public int FailStarts;
+            public bool HonourEof = true;
+
+            public ISidecarProcess Start(
+                ModuleDependencyDescriptor dependency,
+                string moduleId, int generation,
+                string artifactDir,
+                Action<string> stderrLine)
+            {
+                if (FailStarts > 0)
+                {
+                    FailStarts--;
+                    throw new InvalidOperationException(
+                        "fake launch failure");
+                }
+                var process = new FakeSidecarProcess
+                {
+                    HonourEof = HonourEof,
+                };
+                lock (Processes)
+                {
+                    Processes.Add(process);
+                    StartedDirs.Add(artifactDir);
+                }
+                return process;
+            }
+        }
+
+        private static ModuleDependencyDescriptor Brain(
+            string sha, bool required = true,
+            string restart = "on-failure",
+            int maxRestarts = 5) =>
+            new ModuleDependencyDescriptor
+            {
+                Id = "brain",
+                Executable = "brain.exe",
+                Sha256 = sha,
+                Args = new[] { "--port", "47841" },
+                Required = required,
+                Restart = restart,
+                MaxRestarts = maxRestarts,
+                RestartWindowSeconds = 60,
+                BackoffMs = 0,
+                StopTimeoutMs = 100,
+            };
+
+        // stage test.mod v<version> declaring brain;
+        // sidecar bytes + deps.txt knob + manifest
+        // all agree unless shaOverride lies.
+        private void StageWithBrain(string root,
+            string version,
+            ModuleDependencyDescriptor brain,
+            bool writeSidecar = true,
+            bool writeKnob = true)
+        {
+            Stage(root, version, dir =>
+            {
+                if (writeSidecar)
+                    File.WriteAllText(
+                        Path.Combine(dir, "brain.exe"),
+                        "fake brain bytes");
+                if (writeKnob)
+                    File.WriteAllText(
+                        Path.Combine(dir, "deps.txt"),
+                        string.Join("|", brain.Id,
+                            brain.Executable, brain.Sha256,
+                            brain.Required ? "1" : "0",
+                            brain.Restart,
+                            brain.MaxRestarts,
+                            brain.RestartWindowSeconds,
+                            brain.BackoffMs,
+                            brain.StopTimeoutMs,
+                            string.Join(",", brain.Args)));
+            }, contractVersion: 16,
+                deps: new List<
+                    ModuleDependencyDescriptor>
+                    { brain });
+        }
+
+        private static string BrainSha() =>
+            ModuleManifest.Sha256OfFile(
+                WriteTempBrain());
+
+        private static string WriteTempBrain()
+        {
+            var path = Path.Combine(
+                Path.GetTempPath(),
+                "casu-fake-brain-" +
+                Guid.NewGuid().ToString("N") + ".exe");
+            File.WriteAllText(path, "fake brain bytes");
+            return path;
+        }
+
+        private static void WaitFor(
+            Func<bool> condition, string what)
+        {
+            var deadline = DateTime.UtcNow +
+                TimeSpan.FromSeconds(10);
+            while (!condition())
+            {
+                if (DateTime.UtcNow > deadline)
+                    throw new TimeoutException(
+                        "waiting for " + what);
+                Thread.Sleep(10);
+            }
+        }
+
+        [Fact]
+        public void DependencyStartsBeforeActivateAndStopsOnDrain()
+        {
+            var launcher = new FakeSidecarLauncher();
+            var host = NewHost(launcher: launcher,
+                dependencyDelay: _ =>
+                    Task.CompletedTask);
+            StageWithBrain(_modulesDir, "1.0.0",
+                Brain(BrainSha()));
+            var result = host.LoadInitial("test.mod");
+            Assert.True(result.Ok, result.Error);
+            Assert.Contains(
+                "fixture dep brain at activate: running",
+                LogText);
+            var state = Assert.Single(host.States());
+            var dep = Assert.Single(state.Dependencies);
+            Assert.Equal("running", dep.State);
+            Assert.True(dep.Pid > 0);
+            Assert.Contains("deps[brain running",
+                state.Describe());
+            var process = Assert.Single(
+                launcher.Processes);
+            host.DrainAll();
+            Assert.True(process.StopRequested);
+            Assert.False(process.Killed);
+            Assert.True(process.HasExited);
+        }
+
+        [Fact]
+        public void DependencyCrashRestartsUntilCap()
+        {
+            var launcher = new FakeSidecarLauncher();
+            var host = NewHost(launcher: launcher,
+                dependencyDelay: _ =>
+                    Task.CompletedTask);
+            StageWithBrain(_modulesDir, "1.0.0",
+                Brain(BrainSha(), maxRestarts: 2));
+            Assert.True(host.LoadInitial("test.mod").Ok);
+            for (int crash = 0; crash < 3; crash++)
+            {
+                FakeSidecarProcess current;
+                lock (launcher.Processes)
+                    current = launcher.Processes[
+                        launcher.Processes.Count - 1];
+                current.Exit(1);
+                if (crash < 2)
+                    WaitFor(() =>
+                    {
+                        lock (launcher.Processes)
+                            return launcher.Processes
+                                .Count == crash + 2;
+                    }, "restart " + (crash + 1));
+            }
+            WaitFor(() =>
+                host.States()[0].Dependencies[0].State ==
+                    "failed", "crash-loop cap");
+            var dep = host.States()[0].Dependencies[0];
+            Assert.Equal(2, dep.Restarts);
+            Assert.Contains("crash-loop cap",
+                dep.LastError);
+            lock (launcher.Processes)
+                Assert.Equal(3, launcher.Processes.Count);
+            host.DrainAll();
+        }
+
+        [Fact]
+        public void RequiredDependencyFailureRollsBackSwap()
+        {
+            var launcher = new FakeSidecarLauncher();
+            var host = NewHost(launcher: launcher,
+                dependencyDelay: _ =>
+                    Task.CompletedTask);
+            Stage(_modulesDir, "1.0.0");
+            Assert.True(host.LoadInitial("test.mod").Ok);
+            // v2 declares brain with a lying hash:
+            // manifest + code agree, bytes do not
+            StageWithBrain(_modulesDir, "2.0.0",
+                Brain(new string('b', 64)));
+            var result = host.Reload("test.mod");
+            // required sidecar refused: swap rolls
+            // back to stashed v1, error names why
+            Assert.True(result.Ok, result.Error);
+            Assert.True(result.RolledBack);
+            Assert.Equal("1.0.0", result.Version);
+            Assert.Contains("sha256", result.Error);
+            Assert.Contains("required dependency",
+                result.Error);
+            // old generation back, pinging
+            Assert.Equal("pong v1.0.0 count 1",
+                Ping(host));
+            lock (launcher.Processes)
+                Assert.Empty(launcher.Processes);
+            host.DrainAll();
+        }
+
+        [Fact]
+        public void OptionalDependencyFailureDegrades()
+        {
+            var launcher = new FakeSidecarLauncher();
+            var host = NewHost(launcher: launcher,
+                dependencyDelay: _ =>
+                    Task.CompletedTask);
+            StageWithBrain(_modulesDir, "1.0.0",
+                Brain(BrainSha(), required: false),
+                writeSidecar: false);
+            var result = host.LoadInitial("test.mod");
+            Assert.True(result.Ok, result.Error);
+            var dep = Assert.Single(
+                host.States()[0].Dependencies);
+            Assert.Equal("failed", dep.State);
+            Assert.Contains("missing", dep.LastError);
+            Assert.Equal("pong v1.0.0 count 1",
+                Ping(host));
+            host.DrainAll();
+        }
+
+        [Fact]
+        public void ReloadKillsOldSidecarStartsNew()
+        {
+            var launcher = new FakeSidecarLauncher();
+            var host = NewHost(launcher: launcher,
+                dependencyDelay: _ =>
+                    Task.CompletedTask);
+            StageWithBrain(_modulesDir, "1.0.0",
+                Brain(BrainSha()));
+            Assert.True(host.LoadInitial("test.mod").Ok);
+            StageWithBrain(_modulesDir, "2.0.0",
+                Brain(BrainSha()));
+            Assert.True(host.Reload("test.mod").Ok);
+            lock (launcher.Processes)
+            {
+                Assert.Equal(2, launcher.Processes.Count);
+                Assert.True(launcher.Processes[0]
+                    .StopRequested);
+                Assert.True(launcher.Processes[0]
+                    .HasExited);
+                Assert.False(launcher.Processes[1]
+                    .HasExited);
+            }
+            host.DrainAll();
+            lock (launcher.Processes)
+                Assert.True(launcher.Processes[1]
+                    .StopRequested);
+        }
+
+        [Fact]
+        public void DependencyDeclarationDisagreementRefused()
+        {
+            var launcher = new FakeSidecarLauncher();
+            var host = NewHost(launcher: launcher);
+            // manifest declares brain, code does not
+            StageWithBrain(_modulesDir, "1.0.0",
+                Brain(BrainSha()), writeKnob: false);
+            var result = host.LoadInitial("test.mod");
+            Assert.False(result.Ok);
+            Assert.Contains("must agree", result.Error);
+            lock (launcher.Processes)
+                Assert.Empty(launcher.Processes);
+        }
+
+        [Fact]
+        public void DependencyManifestValidation()
+        {
+            var manifest = new ModuleManifest
+            {
+                Id = "la.logos", Version = "1.0.0",
+                ContractVersion = 16,
+                Assembly = "CasuDeck.LaLogos.dll",
+                Sha256 = new string('a', 64),
+                Dependencies =
+                    new List<ModuleDependencyDescriptor>
+                    {
+                        Brain(new string('c', 64)),
+                    },
+            };
+            Assert.True(ModuleManifest.TryParse(
+                manifest.ToJson(), _root,
+                "module.json", out var parsed,
+                out var error), error);
+            var dep = Assert.Single(
+                parsed!.Dependencies);
+            Assert.Equal("brain", dep.Id);
+            Assert.Equal(
+                new[] { "--port", "47841" }, dep.Args);
+            Assert.True(dep.Required);
+            // below contract 16: refused by name
+            manifest.ContractVersion = 15;
+            Assert.False(ModuleManifest.TryParse(
+                manifest.ToJson(), _root,
+                "module.json", out _, out error));
+            Assert.Contains("contract_version 15",
+                error);
+            // path escape in executable: refused
+            manifest.ContractVersion = 16;
+            manifest.Dependencies[0].Executable =
+                "../evil.exe";
+            Assert.False(ModuleManifest.TryParse(
+                manifest.ToJson(), _root,
+                "module.json", out _, out error));
+            Assert.Contains("plain file name", error);
+            // unhashed sidecar: refused
+            manifest.Dependencies[0].Executable =
+                "brain.exe";
+            manifest.Dependencies[0].Sha256 = "";
+            Assert.False(ModuleManifest.TryParse(
+                manifest.ToJson(), _root,
+                "module.json", out _, out error));
+            Assert.Contains("sha256", error);
+        }
+
+        [Fact]
+        public void DependencyStopKillsTreeWhenEofIgnored()
+        {
+            var launcher = new FakeSidecarLauncher
+            {
+                HonourEof = false,
+            };
+            var host = NewHost(launcher: launcher,
+                dependencyDelay: _ =>
+                    Task.CompletedTask);
+            StageWithBrain(_modulesDir, "1.0.0",
+                Brain(BrainSha()));
+            Assert.True(host.LoadInitial("test.mod").Ok);
+            host.DrainAll();
+            var process = Assert.Single(
+                launcher.Processes);
+            Assert.True(process.StopRequested);
+            Assert.True(process.Killed);
+        }
+
         [Fact]
         public void ManifestValidation()
         {
@@ -699,6 +1119,18 @@ namespace Laplaya.Core.Tests
                         Generation = 3, State = "active",
                         Source = "bundled",
                         ZombieGenerations = { 1 },
+                        Dependencies =
+                        {
+                            new ShellState.DependencyEntry
+                            {
+                                Id = "brain",
+                                State = "restarting",
+                                Pid = 4242,
+                                Restarts = 2,
+                                LastExitCode = 1,
+                                LastError = "exited 1",
+                            },
+                        },
                     },
                 },
             };
@@ -710,6 +1142,13 @@ namespace Laplaya.Core.Tests
             Assert.Equal("active", module.State);
             Assert.Equal(new[] { 1 },
                 module.ZombieGenerations);
+            var dep = Assert.Single(
+                module.Dependencies);
+            Assert.Equal("brain", dep.Id);
+            Assert.Equal("restarting", dep.State);
+            Assert.Equal(4242, dep.Pid);
+            Assert.Equal(2, dep.Restarts);
+            Assert.Equal(1, dep.LastExitCode);
         }
     }
 }

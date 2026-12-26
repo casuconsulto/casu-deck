@@ -1055,6 +1055,99 @@ machine.
   makes that safe across shell generations.
 
 
+### declared module dependencies, host-supervised (oz dec 25 2026, contract v16)
+
+ruling (oz dec 25 2026): modules declare dependencies
+with lifecycle -- the host starts a declared
+sidecar/daemon on module load, restarts it if it goes
+down while the module runs, kills it when the module
+unloads/goes down. dependency supervision is the host's
+job, not each module hand-rolling spawn/attach. first
+consumer: la.logos (go brain sidecar behind loopback
+endpoints; the deck module declares the brain, the
+host supervises it -- no attach-or-spawn in module
+code, no ssh grant to install own software).
+
+declaration, two carriers that must agree:
+
+- code: `ICasuModule.Dependencies`
+  (`ModuleDependencyDescriptor`: id, executable, sha256,
+  args, required, restart policy, crash-loop cap,
+  backoff, stop timeout).
+- manifest: `module.json` `"dependencies"` with the
+  same fields, so the host can hash-verify + name the
+  sidecar before any module code runs and diagnostics
+  can list it for a module that failed to load.
+
+the host refuses a generation whose carriers disagree,
+by name, before cutover. declaring dependencies
+requires `contract_version >= 16` in both carriers: a
+v16 module on a v15 shell is refused at the manifest
+gate, because an older host would load the module and
+silently never start its brain.
+
+sidecar contract:
+
+- executable is a plain file name beside the module
+  assembly in the artifact dir -- never a path, never a
+  system binary. the artifact ships the sidecar; the
+  declared sha256 is verified before every (re)start,
+  exactly like the assembly hash. unhashed code does
+  not start.
+- no shell: args verbatim. working directory is the
+  generation-private artifact copy (ephemeral -- state
+  lives in the sidecar's own data dir, e.g.
+  `~/.la-logos`, never beside the exe). environment
+  carries `CASU_DECK_MODULE_ID`,
+  `CASU_DECK_DEPENDENCY_ID`, `CASU_DECK_GENERATION`.
+- stdin is a pipe; EOF is the graceful stop request.
+  the host waits `stop_timeout_ms`, then kills the
+  process tree. stderr lines ride the deck log
+  prefixed `module <id> dependency <dep>:` -- a sidecar
+  must not log content to stderr. stdout is drained +
+  discarded so a chatty sidecar never blocks on a full
+  pipe.
+- packaging: the sidecar file joins the module
+  artifact zip like any payload file (the generation
+  copy + stash rotation already copy the whole artifact
+  dir); the module's manifest generation computes the
+  sidecar sha256 into `module.json` the same way it
+  computes the assembly hash. a module-channel publish
+  carries the sidecar with the module; snapshot
+  publishes carry it in the bundled tree.
+
+lifecycle, host-owned (`ModuleDependencySupervisor`,
+one per declared dependency per generation):
+
+- start: after the old generation drains (its sidecars
+  killed first, so two generations never fight over a
+  sidecar port) and before `Activate()`, so the module
+  attaches to a running brain in Activate. a required
+  dependency that fails to start (missing, hash
+  refusal, launch failure) fails the swap and rolls
+  back like an Activate failure. an optional one loads
+  the module degraded, state named.
+- crash while the generation runs: restart per policy
+  (`always` | `on-failure` | `never`), backoff doubling
+  from `backoff_ms` capped at 30s, crash-loop cap
+  `max_restarts` inside `restart_window_seconds`, then
+  state `failed` until the module reloads. a run that
+  survives the window resets the streak. a hash refusal
+  on restart is permanent for that artifact.
+- drain/unload/shutdown: module `Drain()` first (stop
+  using the sidecar), then stdin EOF, bounded wait,
+  kill tree. pending restarts cancel. sidecars never
+  outlive their generation, including activate-failure
+  and initialize-failure paths.
+- state is data, text never colour alone:
+  `starting | running | restarting | failed | stopped`
+  + pid + restart count + last exit code + last error,
+  in module diagnostics (`shell.modules[].dependencies`)
+  and readable by the module itself through
+  `IModuleHostContext.GetDependencyState(id)` -- the
+  module shows brain-down/restarting instead of probing
+  or spawning.
+
 ## tier 3 -- go daemon handoff (holder/brain)
 
 go has no windows plugin story worth having; the daemon swaps

@@ -148,6 +148,14 @@ namespace LaplayaWpf.Services
             string>? _toastSettled;
         private readonly Action<string, int>?
             _dropToastOrigin;
+        // declared-dependency state (contract v16):
+        // host-supervised sidecars, read-only here.
+        private readonly Func<string,
+            ModuleDependencyState>?
+            _dependencyState;
+        private readonly Func<IReadOnlyList<
+            ModuleDependencyState>>?
+            _dependencyStates;
         private IDisposable? _toastSubscription;
         private bool _drained;
 
@@ -243,7 +251,12 @@ namespace LaplayaWpf.Services
             Action<string, string, string>?
                 toastSettled = null,
             Action<string, int>?
-                dropToastOrigin = null)
+                dropToastOrigin = null,
+            Func<string, ModuleDependencyState>?
+                dependencyState = null,
+            Func<IReadOnlyList<
+                ModuleDependencyState>>?
+                dependencyStates = null)
         {
             _services = services;
             _windows = windows;
@@ -310,6 +323,8 @@ namespace LaplayaWpf.Services
             _reportToastState = reportToastState;
             _toastSettled = toastSettled;
             _dropToastOrigin = dropToastOrigin;
+            _dependencyState = dependencyState;
+            _dependencyStates = dependencyStates;
         }
 
         private bool Refuse(string what)
@@ -2983,6 +2998,26 @@ namespace LaplayaWpf.Services
                 RestoreState = cfg.RestoreState,
             };
         }
+
+        // declared-dependency state for this
+        // generation (contract v16). a drained
+        // generation's sidecars are stopped by
+        // definition; the host names that too.
+        public ModuleDependencyState
+            GetDependencyState(string dependencyId) =>
+            _dependencyState?.Invoke(dependencyId) ??
+            new ModuleDependencyState
+            {
+                Id = dependencyId,
+                State = "stopped",
+                LastError = "dependency state seam " +
+                    "not wired",
+            };
+
+        public IReadOnlyList<ModuleDependencyState>
+            GetDependencyStates() =>
+            _dependencyStates?.Invoke() ??
+            Array.Empty<ModuleDependencyState>();
 
         public void ShowError(string message)
         {

@@ -40,7 +40,7 @@ namespace Laplaya.Wpf.Tests
             var module = new ApprovalsModule();
             Assert.Equal("la.approvals", module.Id);
             Assert.Equal(5, module.ContractVersion);
-            Assert.Equal(15, ContractVersion.Current);
+            Assert.Equal(16, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.False(ContractVersion

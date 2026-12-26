@@ -92,6 +92,16 @@ namespace Laplaya.Core.Hub.Modules
             public Func<IReadOnlyCollection<string>>
                 LegacyCommandIds { get; set; } =
                 () => Array.Empty<string>();
+            // declared-dependency supervision
+            // (contract v16): process seam + restart
+            // delay seam, injectable so core tests
+            // pin the lifecycle with a fake process.
+            public ISidecarLauncher DependencyLauncher
+                { get; set; } =
+                new ProcessSidecarLauncher();
+            public Func<TimeSpan, Task>
+                DependencyDelay { get; set; } =
+                t => Task.Delay(t);
         }
 
         public sealed class GenerationInfo
@@ -123,6 +133,12 @@ namespace Laplaya.Core.Hub.Modules
             public string LastGoodVersion { get; set; } = "";
             public List<int> ZombieGenerations { get; set; } =
                 new List<int>();
+            // declared sidecar dependencies (contract
+            // v16) with live supervised state when the
+            // generation is active.
+            public List<ModuleDependencyState>
+                Dependencies { get; set; } =
+                new List<ModuleDependencyState>();
 
             public string Describe() =>
                 Id + " v" +
@@ -132,6 +148,11 @@ namespace Laplaya.Core.Hub.Modules
                 (ZombieGenerations.Count > 0
                     ? " zombie gen " + string.Join(",",
                         ZombieGenerations)
+                    : "") +
+                (Dependencies.Count > 0
+                    ? " deps[" + string.Join("; ",
+                        Dependencies.ConvertAll(
+                            d => d.Describe())) + "]"
                     : "") +
                 (LastError == "" ? "" : " -- " + LastError);
         }
@@ -170,6 +191,15 @@ namespace Laplaya.Core.Hub.Modules
             public List<ModuleSettingsRowDescriptor>
                 SettingsRows =
                     new List<ModuleSettingsRowDescriptor>();
+            // supervised sidecars for this generation
+            // (contract v16); created at cutover,
+            // started before Activate, stopped at
+            // drain/dispose. host-owned: a module
+            // never spawns or kills its own sidecar.
+            public List<ModuleDependencySupervisor>
+                Dependencies =
+                    new List<
+                        ModuleDependencySupervisor>();
             // private copy of the artifact this
             // generation loaded from
             // (.stash/generations/<id>-gen<n>-<sha8>/).
@@ -221,7 +251,78 @@ namespace Laplaya.Core.Hub.Modules
                 return _states.Values
                     .OrderBy(s => s.Id,
                         StringComparer.OrdinalIgnoreCase)
-                    .Select(CloneState).ToList();
+                    .Select(state =>
+                    {
+                        var clone = CloneState(state);
+                        // live supervised state wins
+                        // over the declared snapshot
+                        if (_active.TryGetValue(state.Id,
+                                out var gen) &&
+                            gen.Dependencies.Count > 0)
+                            clone.Dependencies =
+                                gen.Dependencies
+                                    .ConvertAll(d =>
+                                        d.Snapshot());
+                        return clone;
+                    }).ToList();
+        }
+
+        // declared-dependency state for one active
+        // generation (contract v16 context seam).
+        // a stale generation (drained, replaced)
+        // gets a stopped state naming the miss --
+        // its sidecars were killed at drain.
+        public ModuleDependencyState DependencyState(
+            string moduleId, int generation,
+            string dependencyId)
+        {
+            lock (_gate)
+            {
+                if (_active.TryGetValue(moduleId,
+                        out var gen) &&
+                    gen.Number == generation)
+                {
+                    foreach (var dep in
+                             gen.Dependencies)
+                        if (string.Equals(dep.Id,
+                                dependencyId,
+                                StringComparison
+                                    .OrdinalIgnoreCase))
+                            return dep.Snapshot();
+                    return new ModuleDependencyState
+                    {
+                        Id = dependencyId,
+                        State = "stopped",
+                        LastError = "module " +
+                            moduleId +
+                            " declares no dependency " +
+                            dependencyId,
+                    };
+                }
+            }
+            return new ModuleDependencyState
+            {
+                Id = dependencyId,
+                State = "stopped",
+                LastError = "generation " + generation +
+                    " of " + moduleId +
+                    " is not active",
+            };
+        }
+
+        public List<ModuleDependencyState>
+            DependencyStates(string moduleId,
+                int generation)
+        {
+            lock (_gate)
+            {
+                if (_active.TryGetValue(moduleId,
+                        out var gen) &&
+                    gen.Number == generation)
+                    return gen.Dependencies
+                        .ConvertAll(d => d.Snapshot());
+            }
+            return new List<ModuleDependencyState>();
         }
 
         public bool IsLoaded(string id)
@@ -784,6 +885,16 @@ namespace Laplaya.Core.Hub.Modules
                 if (old != null) DrainGeneration(old);
                 try
                 {
+                    // declared dependencies start
+                    // before Activate (contract v16),
+                    // after the old generation drained
+                    // + its sidecars were killed, so
+                    // two generations never fight over
+                    // a sidecar port. a required
+                    // dependency that fails to start
+                    // fails the swap: rollback below,
+                    // same as an Activate failure.
+                    StartDependencies(staged);
                     staged.Module!.Activate();
                 }
                 catch (Exception ex)
@@ -842,6 +953,51 @@ namespace Laplaya.Core.Hub.Modules
                     Source = staged.Source,
                 };
             }
+        }
+
+        private void StartDependencies(
+            Generation staged)
+        {
+            foreach (var declared in
+                     staged.Manifest.Dependencies)
+            {
+                var supervisor =
+                    new ModuleDependencySupervisor(
+                        staged.Id, staged.Number,
+                        declared, staged.LoadDir,
+                        _options.DependencyLauncher,
+                        _options.Log,
+                        () => Changed?.Invoke(),
+                        _options.DependencyDelay);
+                staged.Dependencies.Add(supervisor);
+                if (!supervisor.Start(out var error) &&
+                    declared.Required)
+                    throw new InvalidOperationException(
+                        error + " (required dependency; " +
+                        "swap rolled back)");
+                if (error != "")
+                    _options.Log("module " + staged.Id +
+                        " optional dependency " +
+                        declared.Id + " down: " + error +
+                        " (module loads degraded)");
+            }
+        }
+
+        private void StopDependencies(Generation gen)
+        {
+            foreach (var supervisor in
+                     gen.Dependencies)
+            {
+                try { supervisor.Stop(); }
+                catch (Exception ex)
+                {
+                    _options.Log("module " + gen.Id +
+                        " dependency " + supervisor.Id +
+                        " stop failed: " + Unwrap(ex));
+                }
+            }
+            gen.Dependencies =
+                new List<ModuleDependencySupervisor>();
         }
 
         private LoadResult RollbackToStashCurrent(
@@ -924,6 +1080,7 @@ namespace Laplaya.Core.Hub.Modules
                 Assembly = manifest.Assembly,
                 EntryType = manifest.EntryType,
                 Sha256 = manifest.Sha256,
+                Dependencies = manifest.Dependencies,
                 Dir = loadDir,
                 ManifestPath = Path.Combine(loadDir,
                     ModuleManifest.FileName),
@@ -974,6 +1131,36 @@ namespace Laplaya.Core.Hub.Modules
                         "module " + contractError);
                 var commands = ValidateCommands(module);
                 var rows = ValidateSettingsRows(module);
+                // declared dependencies (contract
+                // v16): code and manifest carriers
+                // must agree before cutover, and a
+                // module declaring any must be a v16
+                // module (manifest gate already
+                // refuses manifest-side declarations
+                // below 16; this catches code-only).
+                var declared = module.Dependencies ??
+                    Array.Empty<
+                        ModuleDependencyDescriptor>();
+                var depError =
+                    ModuleDependencyValidation
+                        .Validate(declared);
+                if (depError == "")
+                    depError =
+                        ModuleDependencyValidation
+                            .Compare(declared,
+                                manifest.Dependencies);
+                if (depError == "" &&
+                    declared.Count > 0 &&
+                    module.ContractVersion < 16)
+                    depError = "module declares " +
+                        "dependencies but contract " +
+                        "version " +
+                        module.ContractVersion +
+                        " < 16 (dependency " +
+                        "supervision is contract v16)";
+                if (depError != "")
+                    throw new InvalidOperationException(
+                        depError);
                 return new Generation
                 {
                     Id = manifest.Id,
@@ -1280,6 +1467,7 @@ namespace Laplaya.Core.Hub.Modules
                         " drain on shutdown failed: " +
                         Unwrap(ex));
                 }
+                StopDependencies(g);
                 try { g.Module?.Dispose(); } catch { }
                 try
                 {
@@ -1300,6 +1488,7 @@ namespace Laplaya.Core.Hub.Modules
                     gen.Number + " drain failed: " +
                     Unwrap(ex) + " (disposing anyway)");
             }
+            StopDependencies(gen);
             DisposeGeneration(gen);
         }
 
@@ -1309,6 +1498,10 @@ namespace Laplaya.Core.Hub.Modules
         // fields before verification starts.
         private void DisposeGeneration(Generation gen)
         {
+            // activate-failure / initialize-failure
+            // paths land here without DrainGeneration:
+            // sidecars never outlive their generation
+            StopDependencies(gen);
             var alc = gen.Alc;
             try { gen.Module?.Dispose(); }
             catch (Exception ex)
@@ -1563,6 +1756,13 @@ namespace Laplaya.Core.Hub.Modules
             state.Sha256 = gen.Manifest.Sha256;
             state.CommandCount = gen.Commands.Count;
             state.LastError = "";
+            state.Dependencies = gen.Manifest
+                .Dependencies.ConvertAll(d =>
+                    new ModuleDependencyState
+                    {
+                        Id = d.Id,
+                        State = "stopped",
+                    });
             // last-good version from the stash on disk
             var stash = CandidatesFor(gen.Id)
                 .FirstOrDefault(c => c.Candidate != null &&
@@ -1609,6 +1809,16 @@ namespace Laplaya.Core.Hub.Modules
             LastGoodVersion = s.LastGoodVersion,
             ZombieGenerations =
                 new List<int>(s.ZombieGenerations),
+            Dependencies = s.Dependencies.ConvertAll(
+                d => new ModuleDependencyState
+                {
+                    Id = d.Id,
+                    State = d.State,
+                    Pid = d.Pid,
+                    Restarts = d.Restarts,
+                    LastExitCode = d.LastExitCode,
+                    LastError = d.LastError,
+                }),
         };
 
         private static LoadResult Fail(string id,

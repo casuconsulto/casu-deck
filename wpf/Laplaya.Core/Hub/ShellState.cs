@@ -91,6 +91,23 @@ namespace Laplaya.Core
             public string LastError { get; set; } = "";
             public List<int> ZombieGenerations { get; set; } =
                 new List<int>();
+            // declared sidecar dependencies (contract
+            // v16) + supervised state, so diagnostics
+            // names a down/restarting brain without
+            // describing. no paths, no args.
+            public List<DependencyEntry> Dependencies
+                { get; set; } =
+                new List<DependencyEntry>();
+        }
+
+        public sealed class DependencyEntry
+        {
+            public string Id { get; set; } = "";
+            public string State { get; set; } = "";
+            public int Pid { get; set; }
+            public int Restarts { get; set; }
+            public int? LastExitCode { get; set; }
+            public string LastError { get; set; } = "";
         }
 
         // daemon timestamps are rfc3339 utc with millis; match
@@ -111,6 +128,21 @@ namespace Laplaya.Core
                 var zombies = new JsonArray();
                 foreach (var z in m.ZombieGenerations)
                     zombies.Add(z);
+                var deps = new JsonArray();
+                foreach (var d in m.Dependencies)
+                    deps.Add(new JsonObject
+                    {
+                        ["id"] = d.Id,
+                        ["state"] = d.State,
+                        ["pid"] = d.Pid,
+                        ["restarts"] = d.Restarts,
+                        ["last_exit_code"] =
+                            d.LastExitCode.HasValue
+                                ? JsonValue.Create(
+                                    d.LastExitCode.Value)
+                                : null,
+                        ["last_error"] = d.LastError,
+                    });
                 modules.Add(new JsonObject
                 {
                     ["id"] = m.Id,
@@ -122,6 +154,7 @@ namespace Laplaya.Core
                     ["source"] = m.Source,
                     ["last_error"] = m.LastError,
                     ["zombie_generations"] = zombies,
+                    ["dependencies"] = deps,
                 });
             }
             var obj = new JsonObject
@@ -250,6 +283,49 @@ namespace Laplaya.Core
                                         .Add(z!.GetValue<int>());
                                 }
                                 catch { }
+                            }
+                        if (mo["dependencies"]
+                                is JsonArray darr)
+                            foreach (var dnode in darr)
+                            {
+                                if (dnode is not
+                                        JsonObject dob)
+                                    continue;
+                                string DS(string key) =>
+                                    dob[key]
+                                        ?.GetValue<string>()
+                                        ?? "";
+                                int DI(string key)
+                                {
+                                    try
+                                    {
+                                        return dob[key]
+                                            ?.GetValue<int>()
+                                            ?? 0;
+                                    }
+                                    catch { return 0; }
+                                }
+                                var dep =
+                                    new DependencyEntry
+                                    {
+                                        Id = DS("id"),
+                                        State =
+                                            DS("state"),
+                                        Pid = DI("pid"),
+                                        Restarts =
+                                            DI("restarts"),
+                                        LastError =
+                                            DS("last_error"),
+                                    };
+                                try
+                                {
+                                    dep.LastExitCode =
+                                        dob["last_exit_code"]
+                                            ?.GetValue<int>();
+                                }
+                                catch { }
+                                entry.Dependencies
+                                    .Add(dep);
                             }
                         state.Modules.Add(entry);
                     }

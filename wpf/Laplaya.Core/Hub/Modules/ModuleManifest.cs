@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -22,8 +23,36 @@ namespace Laplaya.Core.Hub.Modules
     //     "contract_version": 1,
     //     "assembly": "CasuDeck.LaPet.dll",
     //     "entry_type": "CasuDeck.LaPet.PetModule",
-    //     "sha256": "<hex sha256 of the assembly file>"
+    //     "sha256": "<hex sha256 of the assembly file>",
+    //     "dependencies": [            // contract v16,
+    //       {                          // optional
+    //         "id": "brain",
+    //         "executable": "logos-brain.exe",
+    //         "sha256": "<hex sha256 of the sidecar>",
+    //         "args": ["--port", "47841"],
+    //         "required": true,
+    //         "restart": "on-failure",
+    //         "max_restarts": 5,
+    //         "restart_window_seconds": 60,
+    //         "backoff_ms": 500,
+    //         "stop_timeout_ms": 3000
+    //       }
+    //     ]
     //   }
+    //
+    // dependencies (oz dec 25 2026): sidecar/daemon
+    // processes the host supervises for the module
+    // (start before Activate, restart on crash,
+    // kill at drain). the manifest carrier exists
+    // so the host can hash-verify + name the
+    // sidecar before module code runs; the module
+    // mirrors the declaration in code
+    // (ICasuModule.Dependencies) and the host
+    // refuses a generation where they disagree.
+    // declaring dependencies requires
+    // contract_version >= 16: an older host would
+    // load the module and silently never start its
+    // brain.
     //
     // the hash is verified before the assembly is loaded
     // -- hot-swap changes how an approved build lands,
@@ -50,6 +79,9 @@ namespace Laplaya.Core.Hub.Modules
         public string Assembly { get; set; } = "";
         public string EntryType { get; set; } = "";
         public string Sha256 { get; set; } = "";
+        public List<ModuleDependencyDescriptor>
+            Dependencies { get; set; } =
+            new List<ModuleDependencyDescriptor>();
 
         // filled by discovery, not serialized
         public string Dir { get; set; } = "";
@@ -71,6 +103,34 @@ namespace Laplaya.Core.Hub.Modules
                 ["entry_type"] = EntryType,
                 ["sha256"] = Sha256,
             };
+            if (Dependencies.Count > 0)
+            {
+                var deps = new JsonArray();
+                foreach (var d in Dependencies)
+                {
+                    var args = new JsonArray();
+                    foreach (var a in d.Args ??
+                             Array.Empty<string>())
+                        args.Add(a);
+                    deps.Add(new JsonObject
+                    {
+                        ["id"] = d.Id,
+                        ["executable"] = d.Executable,
+                        ["sha256"] = d.Sha256,
+                        ["args"] = args,
+                        ["required"] = d.Required,
+                        ["restart"] = d.Restart,
+                        ["max_restarts"] =
+                            d.MaxRestarts,
+                        ["restart_window_seconds"] =
+                            d.RestartWindowSeconds,
+                        ["backoff_ms"] = d.BackoffMs,
+                        ["stop_timeout_ms"] =
+                            d.StopTimeoutMs,
+                    });
+                }
+                obj["dependencies"] = deps;
+            }
             return obj.ToJsonString(new JsonSerializerOptions
             {
                 WriteIndented = true,
@@ -174,6 +234,125 @@ namespace Laplaya.Core.Hub.Modules
             {
                 error = "manifest " + contractError;
                 return false;
+            }
+            if (obj["dependencies"] != null)
+            {
+                if (obj["dependencies"] is not JsonArray
+                        depArray)
+                {
+                    error = "manifest dependencies " +
+                        "is not an array";
+                    return false;
+                }
+                foreach (var node in depArray)
+                {
+                    if (node is not JsonObject dep)
+                    {
+                        error = "manifest dependency " +
+                            "is not a json object";
+                        return false;
+                    }
+                    string DS(string key) =>
+                        dep[key]?.GetValue<string>()
+                            ?.Trim() ?? "";
+                    int DI(string key, int fallback)
+                    {
+                        try
+                        {
+                            return dep[key]
+                                ?.GetValue<int>() ??
+                                fallback;
+                        }
+                        catch { return int.MinValue; }
+                    }
+                    var d =
+                        new ModuleDependencyDescriptor
+                        {
+                            Id = DS("id"),
+                            Executable =
+                                DS("executable"),
+                            Sha256 = DS("sha256")
+                                .ToLowerInvariant(),
+                            Restart =
+                                DS("restart") == ""
+                                    ? "on-failure"
+                                    : DS("restart"),
+                            MaxRestarts =
+                                DI("max_restarts", 5),
+                            RestartWindowSeconds = DI(
+                                "restart_window_seconds",
+                                60),
+                            BackoffMs =
+                                DI("backoff_ms", 500),
+                            StopTimeoutMs = DI(
+                                "stop_timeout_ms", 3000),
+                        };
+                    try
+                    {
+                        d.Required =
+                            dep["required"]
+                                ?.GetValue<bool>() ??
+                            true;
+                    }
+                    catch
+                    {
+                        error = "manifest dependency " +
+                            d.Id + " required is " +
+                            "not a boolean";
+                        return false;
+                    }
+                    if (dep["args"] != null)
+                    {
+                        if (dep["args"] is not JsonArray
+                                argArray)
+                        {
+                            error = "manifest " +
+                                "dependency " + d.Id +
+                                " args is not an array";
+                            return false;
+                        }
+                        var args =
+                            new List<string>();
+                        foreach (var a in argArray)
+                        {
+                            var value = a
+                                ?.GetValue<string>();
+                            if (value == null)
+                            {
+                                error = "manifest " +
+                                    "dependency " +
+                                    d.Id + " has a " +
+                                    "non-string arg";
+                                return false;
+                            }
+                            args.Add(value);
+                        }
+                        d.Args = args.ToArray();
+                    }
+                    m.Dependencies.Add(d);
+                }
+                var depError =
+                    ModuleDependencyValidation
+                        .Validate(m.Dependencies);
+                if (depError != "")
+                {
+                    error = "manifest " + depError;
+                    return false;
+                }
+                if (m.Dependencies.Count > 0 &&
+                    m.ContractVersion < 16)
+                {
+                    error = "manifest declares " +
+                        "dependencies but " +
+                        "contract_version " +
+                        m.ContractVersion +
+                        " < 16 (dependency " +
+                        "supervision is contract " +
+                        "v16); refusing to load a " +
+                        "module whose sidecar this " +
+                        "host would not supervise";
+                    return false;
+                }
             }
             manifest = m;
             return true;
