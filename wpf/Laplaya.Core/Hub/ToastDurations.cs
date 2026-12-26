@@ -63,7 +63,44 @@ namespace Laplaya.Core.Hub
                 ? specific
                 : (kind2 == Approval || kind2 == Proposal
                     ? 0 : cfg.ToastSecs);
-            return Math.Clamp(secs, 0, 3600);
+            return Cap(Math.Clamp(secs, 0, 3600),
+                cfg.ToastMaxSecs);
+        }
+
+        // max lifetime (oz dec 25 2026): [hub]
+        // toast_max_secs bounds any/all toasts,
+        // persistent (0) kinds included, so nothing
+        // hovers forever over a game. 0 = unlimited
+        // (explicit setting value, the default --
+        // persistent stays persistent until oz sets
+        // a cap). the cap bounds the resolved
+        // duration; hover pause is intentional and
+        // still freezes the countdown.
+        public static int Cap(int secs, int maxSecs)
+        {
+            if (maxSecs <= 0) return secs;
+            return secs <= 0 || secs > maxSecs
+                ? Math.Clamp(maxSecs, 1, 3600)
+                : secs;
+        }
+
+        // aggregate dwelling under a cap: an update
+        // may restart the resolved duration, but
+        // total time on screen never exceeds the
+        // cap. returns seconds to run from now, or
+        // -1 when the cap is already spent (expire
+        // instead of dwelling). no cap = resolved
+        // duration unchanged (0 keeps dwelling).
+        public static int AggregateRemaining(
+            int resolvedSecs, int maxSecs,
+            double elapsedSecs)
+        {
+            if (maxSecs <= 0) return resolvedSecs;
+            var left = maxSecs - elapsedSecs;
+            if (left <= 0) return -1;
+            var secs = Cap(resolvedSecs, maxSecs);
+            return Math.Min(secs,
+                Math.Max(1, (int)Math.Ceiling(left)));
         }
 
         public static bool IsPersistent(int secs) =>

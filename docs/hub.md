@@ -1769,7 +1769,15 @@ temp); update staging dirs 120-143 all kept.
   one, the rest moving up; per-kind -1 inherits
   `toast_secs`, >0 expires after that many seconds.
   legacy `balloon_clickable_secs`, when explicitly set
-  and `toast_secs` absent, seeds the generic. hover
+  and `toast_secs` absent, seeds the generic. max
+  lifetime (oz 2026-12-25 23:50 cst): `[hub]
+  toast_max_secs` bounds any/all toasts, persistent
+  kinds included, so nothing hovers forever over a
+  game; 0 = unlimited (the default, explicit value).
+  the cap bounds the resolved duration -- hover pause
+  is intentional and still freezes the countdown --
+  aggregate dwelling never extends past it, and
+  snapshot-restored remaining respects it. hover
   pauses a timed toast's countdown (remaining preserved).
   drag (oz dec 18 13:08 cst + correction): dragging a
   toast sideways dismisses that toast alone -- it follows

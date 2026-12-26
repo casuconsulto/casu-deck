@@ -100,5 +100,58 @@ namespace Laplaya.Core.Tests
                 "approval");
             Assert.Equal(2, r2.Count);
         }
+
+        [Fact]
+        public void MaxLifetimeCapsPersistentAndLong()
+        {
+            // oz dec 25 2026: one cap bounds
+            // any/all toasts; 0 = unlimited
+            var cfg = new AppConfig();
+            Assert.Equal(0, ToastDurations.Resolve(
+                cfg, "irc")); // unlimited default
+            cfg.ToastMaxSecs = 30;
+            // persistent kinds die at the cap
+            Assert.Equal(30, ToastDurations.Resolve(
+                cfg, "irc"));
+            Assert.Equal(30, ToastDurations.Resolve(
+                cfg, "approval"));
+            Assert.Equal(30, ToastDurations.Resolve(
+                cfg, "error"));
+            // longer resolved durations clamp,
+            // shorter ones stand
+            cfg.ToastSecs = 120;
+            Assert.Equal(30, ToastDurations.Resolve(
+                cfg, "irc"));
+            cfg.ToastIrcSecs = 5;
+            Assert.Equal(5, ToastDurations.Resolve(
+                cfg, "irc"));
+            cfg.ToastApprovalSecs = 90;
+            Assert.Equal(30, ToastDurations.Resolve(
+                cfg, "approval"));
+            // snapshot remaining respects the cap,
+            // restored persistent included
+            Assert.Equal(30,
+                ToastDurations.Cap(0, 30));
+            Assert.Equal(30,
+                ToastDurations.Cap(600, 30));
+            Assert.Equal(10,
+                ToastDurations.Cap(10, 30));
+            Assert.Equal(0,
+                ToastDurations.Cap(0, 0));
+            // aggregate dwelling never extends
+            // past the cap; spent cap expires
+            Assert.Equal(0, ToastDurations
+                .AggregateRemaining(0, 0, 999));
+            Assert.Equal(20, ToastDurations
+                .AggregateRemaining(0, 30, 10));
+            Assert.Equal(5, ToastDurations
+                .AggregateRemaining(5, 30, 10));
+            Assert.Equal(1, ToastDurations
+                .AggregateRemaining(0, 30, 29.5));
+            Assert.Equal(-1, ToastDurations
+                .AggregateRemaining(0, 30, 30));
+            Assert.Equal(-1, ToastDurations
+                .AggregateRemaining(5, 30, 45));
+        }
     }
 }

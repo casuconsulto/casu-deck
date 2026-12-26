@@ -642,6 +642,12 @@ namespace Laplaya.Core.Hub
             I("hub", "toast_error_secs",
                 "error toast (secs)", "hub", "-1", Live,
                 "-1 inherits, 0 persistent", -1, 3600),
+            I("hub", "toast_max_secs",
+                "toast max lifetime (secs)", "hub", "0",
+                Live,
+                "max lifetime for any/all toasts, " +
+                "persistent kinds included; " +
+                "0 = unlimited", 0, 3600),
             I("hub", "toast_stack_max",
                 "toast stack max", "hub", "8", Live,
                 "visible toast stack cap; approval/" +

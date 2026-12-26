@@ -276,6 +276,10 @@ namespace Laplaya.Core
         public int ToastScreenshotSecs { get; set; } = -1;
         public int ToastInfoSecs { get; set; } = -1;
         public int ToastErrorSecs { get; set; } = -1;
+        // [hub] toast_max_secs (oz dec 25 2026):
+        // max lifetime bounding any/all toasts,
+        // persistent kinds included. 0 = unlimited.
+        public int ToastMaxSecs { get; set; }
         public int ToastStackMax { get; set; } = 8;
         // [hub] toast_queue_fullscreen (oz dec 25
         // 2026): non-urgent toasts queue in
@@ -825,6 +829,8 @@ namespace Laplaya.Core
                 "toast_info_secs", -1, -1, 3600);
             cfg.ToastErrorSecs = IntKnob("", "hub",
                 "toast_error_secs", -1, -1, 3600);
+            cfg.ToastMaxSecs = IntKnob("", "hub",
+                "toast_max_secs", 0, 0, 3600);
             cfg.ToastStackMax = IntKnob("", "hub",
                 "toast_stack_max", 8, 1, 32);
             cfg.ToastQueueFullscreen = BoolKnob(

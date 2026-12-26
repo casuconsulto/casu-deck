@@ -80,6 +80,7 @@ namespace Laplaya.Wpf.Tests
                     "toast_approval_secs",
                     "toast_error_secs",
                     "toast_info_secs",
+                    "toast_max_secs",
                     "toast_queue_fullscreen",
                     "toast_irc_secs",
                     "toast_proposal_secs",

@@ -384,6 +384,9 @@
 ; toast_screenshot_secs=-1 ; clear when the card resolves;
 ; toast_info_secs=-1     ; toast expiry never touches the
 ; toast_error_secs=-1    ; approval countdown/veto timer
+; toast_max_secs=0       ; max lifetime any/all toasts,
+;                        ; persistent kinds included;
+;                        ; 0 = unlimited
 ; toast_stack_max=8      ; stack cap (approvals never evicted)
 ; toast_queue_fullscreen=true ; non-urgent toasts queue in
 ;                         ; fullscreen/dnd, flush after

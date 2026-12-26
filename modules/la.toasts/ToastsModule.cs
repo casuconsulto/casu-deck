@@ -118,6 +118,8 @@ namespace CasuDeck.LaToasts
             public ToastRaiseRequest Request =
                 new ToastRaiseRequest();
             public string Title = "";
+            public DateTime ShownAtUtc =
+                DateTime.UtcNow;
             public int Count = 1;
             public ToastWindow? Window;
             public IDisposable? Handle;
@@ -505,6 +507,7 @@ namespace CasuDeck.LaToasts
                     cfg.ToastScreenshotSecs,
                 ToastInfoSecs = cfg.ToastInfoSecs,
                 ToastErrorSecs = cfg.ToastErrorSecs,
+                ToastMaxSecs = cfg.ToastMaxSecs,
                 ToastStackMax = cfg.ToastStackMax,
             };
         }
@@ -520,9 +523,13 @@ namespace CasuDeck.LaToasts
                 request.Kind, request.Route);
             // remaining -1 = queued, never shown:
             // resolve fresh; >= 0 = snapshot
-            // remaining (0 persistent)
+            // remaining (0 persistent). the max
+            // lifetime cap bounds restored toasts
+            // too (oz dec 25 2026).
             var secs = remainingSecs is >= 0
-                ? remainingSecs.Value
+                ? ToastDurations.Cap(
+                    remainingSecs.Value,
+                    cfg.ToastMaxSecs)
                 : ToastDurations.Resolve(cfg, kind,
                     request.Route);
             long id;
@@ -539,6 +546,21 @@ namespace CasuDeck.LaToasts
                     _entries.TryGetValue(id,
                         out var existing))
                 {
+                    // aggregate dwelling never
+                    // extends past the max lifetime
+                    // cap (oz dec 25 2026)
+                    var aggSecs = ToastDurations
+                        .AggregateRemaining(secs,
+                            cfg.ToastMaxSecs,
+                            (DateTime.UtcNow -
+                             existing.ShownAtUtc)
+                                .TotalSeconds);
+                    if (aggSecs < 0)
+                    {
+                        SettleEntry(id, "expired");
+                        ReportState();
+                        return;
+                    }
                     existing.Request = request;
                     existing.Count++;
                     existing.Title = request.Title;
@@ -546,7 +568,7 @@ namespace CasuDeck.LaToasts
                         request.Title + " · " +
                         existing.Count +
                         " notifications",
-                        body, secs);
+                        body, aggSecs);
                     Restack();
                     host.Log("toast aggregated: id=" +
                         id + " count=" +

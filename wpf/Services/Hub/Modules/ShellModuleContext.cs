@@ -3000,6 +3000,7 @@ namespace LaplayaWpf.Services
                 ToastInfoSecs = cfg.ToastInfoSecs,
                 ToastErrorSecs =
                     cfg.ToastErrorSecs,
+                ToastMaxSecs = cfg.ToastMaxSecs,
                 ToastStackMax = cfg.ToastStackMax,
                 BalloonThrottleSecs =
                     cfg.BalloonThrottleSecs,

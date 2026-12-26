@@ -1392,6 +1392,12 @@ namespace CasuDeck.Contracts
         public int ToastScreenshotSecs { get; set; } = -1;
         public int ToastInfoSecs { get; set; } = -1;
         public int ToastErrorSecs { get; set; } = -1;
+        // max lifetime cap (oz dec 25 2026):
+        // bounds persistent kinds too; 0 =
+        // unlimited. additive field, old module
+        // generations ignore it (uncapped until
+        // they update).
+        public int ToastMaxSecs { get; set; }
         public int ToastStackMax { get; set; } = 8;
         public int BalloonThrottleSecs { get; set; } = 20;
         public bool RestoreState { get; set; } = true;
