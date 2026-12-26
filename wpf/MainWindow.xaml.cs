@@ -785,14 +785,45 @@ namespace LaplayaWpf
         }
 
         // insert now playing at cursor (oz dec 26
-        // 2026): title — artist + link into whatever
-        // app has focus. nothing playing / insert
-        // failure are named, never silent.
+        // 2026): the hardchats /np 1 line --
+        // "♪ NP: title - artist | listen link" --
+        // into whatever app has focus. fetched from
+        // the same /now endpoint /np reads (that is
+        // where short_url lives); local status +
+        // long listen link when the fetch fails or
+        // the endpoint reports nothing playing (a
+        // paused local track still inserts).
+        // nothing playing / insert failure are
+        // named, never silent.
+        private static readonly System.Net.Http.HttpClient
+            NowPlayingHttp = new System.Net.Http.HttpClient
+            { Timeout = TimeSpan.FromSeconds(4) };
+
         private async Task InsertNowPlayingAsync()
         {
-            var s = _status;
-            var text = Laplaya.Core.Player.NowPlayingInsert
-                .Format(s?.Title, s?.Artist, s?.TrackId);
+            var cfg = _services.Config;
+            var text = "";
+            try
+            {
+                var json = await NowPlayingHttp
+                    .GetStringAsync(cfg.Api + "/now");
+                text = Laplaya.Core.Player.NowPlayingInsert
+                    .FormatNowJson(json, cfg.Web);
+            }
+            catch (Exception ex)
+            {
+                _services.Log.Write("now-playing insert " +
+                    "/now fetch failed, local fallback: " +
+                    ex.Message);
+            }
+            if (text == "")
+            {
+                var s = _status;
+                text = Laplaya.Core.Player.NowPlayingInsert
+                    .Format(s?.Title, s?.Artist,
+                        Laplaya.Core.Player.NowPlayingInsert
+                            .ListenLink(s?.TrackId, cfg.Web));
+            }
             if (text == "")
             {
                 ShowError("now playing insert: nothing playing");
