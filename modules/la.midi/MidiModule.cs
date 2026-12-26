@@ -151,10 +151,9 @@ namespace CasuDeck.LaMidi
                           "\""
                         : "none"));
             });
-            host.Log("la.midi active: mode=" + cfg.Mode +
+            host.Log("la.midi active: ports=enumerating mode=" + cfg.Mode +
                 " root=" + MidiRoot.Name(cfg.Root) +
-                " octave=" + cfg.Octave +
-                " (ports enumerating)");
+                " octave=" + cfg.Octave);
             if (_restoreOpen)
             {
                 _restoreOpen = false;
