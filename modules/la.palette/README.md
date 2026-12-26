@@ -9,7 +9,7 @@ declares, in one searchable list.
 - one composed registry: module commands, hub commands, theme
   commands, generated commands (per-tenant overlay commands,
   per-act pet previews) — aggregated by the host, rendered
-  here. no duplicate registry to drift.
+  here.
 - fuzzy search with ranked tiers — title, then id, keywords,
   owner, description, subsequence last — grouped by owner by
   default (`[ui] palette_group_by_owner`), descriptions
@@ -22,8 +22,8 @@ declares, in one searchable list.
 - pet preview sub-mode: fuzzy-pick any pet behavior act and
   preview it; esc restores your query.
 
-the palette is a transient surface: it is deliberately not
-reopened on boot, and capture state never rides a generation
+the palette is a transient surface: it is not reopened on
+boot, and capture state never rides a generation
 swap — draining ends any capture, resumes hotkeys, and
 discards the half-captured chord unpersisted.
 

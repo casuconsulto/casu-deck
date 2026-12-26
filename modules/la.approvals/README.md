@@ -1,8 +1,7 @@
 # la.approvals
 
 the approvals queue for [casu-deck](../../README.md): proposed
-actions from agents and services wait here for a human yes/no
-instead of just happening.
+actions from agents and services wait here for a human yes/no.
 
 ## what it does
 
@@ -18,8 +17,7 @@ instead of just happening.
 - approve / veto / view keybinds (`ctrl+alt+win+y` / `n` / `u`)
   act only on the approval currently visible on screen — queue,
   card, or toast. no visible target, no action, just a toast
-  saying so. a keypress can never approve something you are not
-  looking at.
+  saying so.
 - passkey signing for proposals that need it: the exact canonical
   bytes are rendered before the passkey picker opens, and a hash
   mismatch refuses instead of signing. secrets never enter the
@@ -28,8 +26,7 @@ instead of just happening.
 the daemon owns the cards themselves — policy (`ask` / `veto` /
 `always` per class in ini `[approval]`), timers, and the audit
 log. this module owns the windows and how a decision gets made.
-a veto window lapsing is recorded as auto-approved by lapse,
-never as a yes you didn't give.
+a veto window lapsing is recorded as auto-approved by lapse.
 
 ## structure
 

@@ -11,8 +11,7 @@ desktop.
   (an artist match shows their tracks; otherwise track terms
   match), counts that reflect the filter, sorting, and
   multi-select with atomic actions — play, queue next, queue
-  last, delete from queue (labeled as queue-only, because it
-  is), and right-click cast to tv.
+  last, delete from queue, and right-click cast to tv.
 - playlists tab: system playlists and api playlists — load,
   shuffle, queue next — plus save the current queue as a
   playlist, build a shuffled queue from an artist, a search,

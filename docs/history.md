@@ -5,16 +5,18 @@ readme describes the current shape; this file keeps how it got there.
 
 ## form history
 
-casu-deck (originally laplaya-remote) has had several forms, all still
-in the tree:
+casu-deck (originally laplaya-remote) has had several forms. the
+retired ones were removed from the tree on dec 26, 2026; git history
+is the archive:
 
-- `laplaya-*.ps1` — the retired PowerShell form, kept for
-  reference/migration only. its named pipe (`pipe_name`), `layout=big`,
-  and first-run prompt are ps1-era; the go daemon + wpf shell do not
-  read them.
-- `rust/` — the retired egui bar.
-- `old/` — the ahk era, including the archived go win32 gui bar
+- `laplaya-*.ps1` — the PowerShell form. its named pipe
+  (`pipe_name`), `layout=big`, and first-run prompt were ps1-era;
+  the go daemon + wpf shell never read them.
+- `rust/` — the egui bar.
+- `old/` — the ahk era, including the go win32 gui bar
   (`old/go-gui/`), which froze repeatedly.
+- `ahk/laplaya-keys.ahk` — an AutoHotkey keybind router speaking
+  the local protocol; la.keys is the hotkey engine now.
 
 ## go daemon + wpf shell (dec 13, 2026)
 

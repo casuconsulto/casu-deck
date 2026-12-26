@@ -13,8 +13,7 @@ anything gets to sit on your screen.
 - per-kind lifetimes in options (`toast_secs` plus per-kind
   rows; 0 = persistent until dismissed), and a global max
   lifetime cap (`toast_max_secs`) that bounds even persistent
-  kinds — nothing hovers over a game forever unless you set
-  it that way. hover pauses a timed toast's clock.
+  kinds. hover pauses a timed toast's clock.
 - stack discipline: capped stack, approval/proposal toasts
   are never evicted, irc notifications aggregate into one
   dwelling toast with a count, drag horizontally to dismiss
@@ -22,7 +21,7 @@ anything gets to sit on your screen.
 - fullscreen / do-not-disturb gate: non-urgent toasts queue
   while a fullscreen app or windows focus assist owns the
   screen and flush after. approval, proposal, and error
-  toasts always show — approval visibility is load-bearing.
+  toasts always show.
 - reports the visible approval target, which is what makes
   the visible-only approve/veto keybinds honest.
 

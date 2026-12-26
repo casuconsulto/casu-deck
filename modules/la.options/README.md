@@ -1,16 +1,14 @@
 # la.options
 
-the settings window for [casu-deck](../../README.md). every
-knob the deck has, in one place, editable live — ini-only
-options are unfinished options.
+the settings window for [casu-deck](../../README.md): every
+knob the deck has, in one place, editable live.
 
 ## what it does
 
 - tabbed by owner: each module describes its own settings
   (rows, kinds, ranges, help, ui shape) and la.options
-  aggregates the declarations into a per-module/property tab,
-  so changing one module's setting means opening that module's
-  tab, not digging through everybody else's. external modules
+  aggregates the declarations into a per-module/property tab.
+  external modules
   are included — their declared rows merge into the same
   registry the window renders and `hub_config_set` validates
   against.

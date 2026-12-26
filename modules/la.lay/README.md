@@ -22,9 +22,8 @@ owns the pane; it owns no tenant content.
   pin state survives restart.
 - dim layer: summoning darkens the pane's monitor under the
   overlay (`[lay] dim_opacity`, 0 disables). clicks pass
-  through it; clicking outside the pane dismisses and the
-  click reaches the game — focus loss does the work, no mouse
-  hook.
+  through it; clicking outside the pane dismisses it and the
+  click reaches the game.
 - exclusive fullscreen: if a true fullscreen app owns the
   screen, the pane and pinned elements hide and restore
   afterwards without stealing focus.

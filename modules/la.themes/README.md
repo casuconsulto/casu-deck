@@ -9,9 +9,8 @@ width move together, live, across every deck window.
 - picker window with a themes tab and a pet-settings tab.
   each theme shows swatches, its scheme, and its palettes;
   the selected one is marked with a check, bold, and a border
-  — never color alone. themes whose chrome is transparent say
-  so in the picker; transparency is a theme move, never a
-  surprise.
+  — never color alone. themes whose chrome is transparent are
+  labeled in the picker.
 - `hub.theme` opens the picker; `hub.theme.set.<id>` commands
   apply a theme straight from the palette. a pick persists to
   ini, toasts, and plays the theme-enter material animation;
@@ -26,9 +25,8 @@ width move together, live, across every deck window.
 
 definitions are generated from one shared catalogue
 (`deploy/sync-themes.py` produces the embedded json; a drift
-gate fails ci if they disagree) — the deck consumes the same
-definitions as the web properties instead of hand-copying
-them. the shell lends the application brush dictionary every
+gate fails ci if they disagree), shared with the web
+properties. the shell lends the application brush dictionary every
 window consumes; this module owns catalogue interpretation,
 the picker, and the apply decisions.
 

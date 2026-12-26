@@ -1,7 +1,10 @@
-# casu-deck — desktop hub shell (la.playa module) (C# WPF)
+# casu-deck shell (c# wpf)
 
-sleek anchored bar for the la.playa daemon. the daemon
-(`laplaya.exe`, go) stays headless; this is a pure client:
+the anchored bar and module host. the daemon (`laplaya.exe`,
+go) stays headless; the shell is its client. most surfaces —
+palette, irc, options, toasts, pet — are modules in
+`../modules/`, each with its own readme; this file covers the
+shell itself. install and updates: [../README.md](../README.md).
 
 - **local protocol**: json-lines tcp `127.0.0.1:<control_port>`
   (default 47831, ini `[config] control_port` /
@@ -30,8 +33,7 @@ sleek anchored bar for the la.playa daemon. the daemon
   health/stop-daemon (best-effort; older daemons degrade).
 
 everything io-shaped is async off the ui thread — protocol,
-status file, ini, library, auth, process spawn. the previous go
-gui froze; this one is built so it can't.
+status file, ini, library, auth, process spawn.
 
 ## layout
 
@@ -47,15 +49,14 @@ App.xaml(.cs)         single-instance (mutex + named pipe);
 MainWindow.xaml(.cs)  the bar: transport, now-playing, seek,
                       shuffle/repeat, volume, find/eq/options,
                       alt-drag snap, fade, context menu
-Hub/                  casu-deck shell windows: command palette
-                      (ctrl+alt+win+/ or ctrl+alt+win+c),
-                      audit, cheat sheet,
-                      dialogue/view, logs, options
-Player/               la.playa module windows: search, eq,
-                      library, pond
+Hub/                  shell windows: audit, cheat sheet,
+                      dialogue/view, logs
+Player/               eq, pond, visualizer windows
 Services/             shared: protocol, daemon, auth, ini;
-                      Hub/ (appbar, hotkeys, tray, update),
+                      Hub/ (appbar, tray, update),
                       Player/ (library)
+CasuDeck.Contracts/   the module contract modules compile
+                      against
 Laplaya.Core/         pure logic, net8.0, no windows deps.
                       Hub/ command registry + hub commands,
                       Player/ player commands + eq/queue logic,
@@ -70,13 +71,13 @@ Themes/Theme.xaml     dark + halftone dots + neon #7cfc9a, mono
 ```powershell
 dotnet test tests\Laplaya.Core.Tests\Laplaya.Core.Tests.csproj
 dotnet publish LaplayaWpf.csproj -c Release
-# -> bin\Release\net8.0-windows\win-x64\publish\casu-deck.exe
+# -> bin\Release\net8.0-windows\win-x64\publish\casu-deck-shell.exe
 ```
 
-drop `casu-deck.exe` beside `laplaya.exe` +
-`laplaya-remote.ini` and run it. log: `casu-deck.log` beside
-the exe. ci: `dotnet test` works on a windows runner (core has
-no wpf deps, so linux runners work too).
+the shell is framework-dependent: launch through
+`casu-deck.exe` (the go bootstrapper in `../go/cmd/bootstrapper`),
+which finds or locally installs the .net 8 desktop runtime.
+log: `casu-deck.log` beside the exe.
 
 ## bar behavior
 
@@ -91,7 +92,7 @@ no wpf deps, so linux runners work too).
 - no token on launch → options opens on the auth section
   (non-blocking; the bar stays usable).
 
-## hotkeys (defaults = ahk/laplaya-keys.ahk + old ahk bar)
+## hotkeys (defaults)
 
 | keys | action |
 |---|---|
@@ -118,7 +119,7 @@ queues last, up/down picks, esc closes.
 overrides: ini `[keys] <slug>=<spec>` (slugs next, previous,
 toggle, stop, shuffle, repeat, mute, bar, daemon,
 keybinds, queue, options, sem-* incl. sem-search/sem-kill), human
-format (`ctrl+win+kp6`) or legacy ahk
+format (`ctrl+win+kp6`) or legacy
 format (`^#Numpad6`). double-tap binds are a general
 type: `double-<key>` or `ctrl+double-<key>`, observed
 by a passive keyboard hook (keys never suppressed),
@@ -134,8 +135,4 @@ known limits:
   there is no kpenter search bind; saved ctrl+win+kpenter/enter
   binds are stripped from the ini on load and rejected in
   options. search is ctrl+alt+win+f only.
-- don't run the ahk keybind script at the same time: transport
-  would fire twice / registration would fail (failures are
-  logged + shown in the bar).
-- anchoring uses the primary monitor work area, like the old
-  ahk bar.
+- anchoring uses the primary monitor work area.

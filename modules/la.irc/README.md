@@ -1,9 +1,8 @@
 # la.irc
 
 an irc client inside [casu-deck](../../README.md), attached to
-an always-on bouncer so channels, dms, and history are there
-when the window opens — the connection doesn't live or die
-with this app.
+an always-on bouncer (a service that holds the irc connection),
+so channels, dms, and history are there when the window opens.
 
 ## what it does
 

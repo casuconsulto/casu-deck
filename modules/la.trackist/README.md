@@ -1,8 +1,7 @@
 # la.trackist
 
 the trackist slide-out for [casu-deck](../../README.md): the
-trackist web app embedded in a deck window. embed, don't
-rebuild — the web app is the product, this is a door to it.
+trackist web app embedded in a deck window.
 
 ## what it does
 

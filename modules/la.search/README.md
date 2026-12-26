@@ -12,8 +12,7 @@ find a track, play it: the search window for la.playa inside
   last, up/down picks, esc closes. queue-all-results and
   catalog refresh are in the window too.
 - reads the same stale-while-revalidate catalog cache as
-  la.library and the bar — one cache, so search never finds
-  a track the library doesn't know, or the reverse. playlist
+  la.library and the bar. playlist
   lists come from the api through the host seam.
 
 restoring the window after a restart or swap re-filters the

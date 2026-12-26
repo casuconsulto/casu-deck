@@ -2,8 +2,7 @@
 
 screenshot indexing for [casu-deck](../../README.md): take a
 screenshot, get a url, find it again later by what's in it.
-headless watcher and search window in one module, because
-they share the queue.
+headless watcher and search window in one module.
 
 ## what it does
 

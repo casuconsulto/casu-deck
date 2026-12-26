@@ -1,8 +1,7 @@
 # laplaya local protocol
 
 public contract. the daemon is driven by anything that speaks
-this; ui/tui/ahk/python are interchangeable clients. bespoke
-first; an mpd-protocol shim is a future additive layer.
+this; ui/tui/python are interchangeable clients.
 
 ## transport
 
@@ -269,9 +268,7 @@ token. defenses: wpf polls the socket first; legacy foreign
 snapshots (no boot_id/status_seq) are ignored once a go boot
 is seen; empty-after-track/queue must be explicit state
 (empty/stopped) sustained 5 snapshots over 4s; the daemon
-writes laplaya-daemon.lock (pid/boot/exe) and
-laplaya-daemon.ps1 refuses to start beside laplaya.exe
-(-ForceOld overrides); run-laplaya.bat launches the wpf ui.
+writes laplaya-daemon.lock (pid/boot/exe).
 auth_state (none|unknown|ok|expired) rides status: on 401 the
 daemon backs command poll off to 5m for that token and stops
 heartbeating until set-token; wpf prompts re-login in options.
@@ -328,7 +325,6 @@ live tail with search/level filter/copy/open-folder.
 `eq '<json>'`, `crossfade '<json>'`. json stdout, exit 2 =
 unauthorized. no args = daemon headless; `ui` is retired (go gui
 froze dec 13 2026) -- interface is the c# wpf client `wpf/`.
-ahk (ahk/laplaya-keys.ahk) only routes keybinds to this.
 
 ## server api
 

@@ -3,12 +3,7 @@ data-cache.json
 *.zip
 profile/
 __pycache__/
-*.zip
-laplaya-remote.ini
-data-cache.json
 laplaya-status.json
 laplaya-daemon.log
-profile/
-rust/target/
 go/.gotmp/
 go/dist/

@@ -69,8 +69,7 @@ ambient ears, action weights, and the rest — see
 
 ## lifecycle
 
-the first extracted module and the hot-swap proof: own
-artifact, version, and `module-la.pet` channel; a pet-only
+own artifact, version, and `module-la.pet` channel; a pet-only
 change ships without touching shell or daemon. bundled
 artifact plus host last-good fallback. see
 [docs/hot-swap.md](../../docs/hot-swap.md) and

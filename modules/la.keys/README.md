@@ -22,8 +22,7 @@ three kinds of bind, one engine:
   or while the owning module arms it — esc and enter can be
   made conditional (`<action>-esc`, `<action>-enter`): bare
   esc/enter is captured only when armed, modified keys always
-  pass through, and an unarmed hold eats nothing. this is the
-  seam dictation-style modules build on.
+  pass through, and an unarmed hold eats nothing.
 
 the shell owns bind resolution — the command registry, ini
 `[keys]` overrides, and palette capture/rebind — and action

@@ -1,8 +1,7 @@
 # la.prompt
 
 the freeform prompt for [casu-deck](../../README.md):
-double-tap alt, type, an agent answers. keyboard-first
-dispatch without opening a chat window first.
+double-tap alt, type, an agent answers.
 
 ## what it does
 

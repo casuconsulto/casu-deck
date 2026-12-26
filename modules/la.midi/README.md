@@ -21,7 +21,7 @@ keyboard into any application that accepts midi input.
   driver must not freeze the shell — and the window names what
   it found.
 
-one honest limit: windows has no built-in virtual midi cable.
+windows has no built-in virtual midi cable.
 la.midi sends to a port something else created. to play into
 a daw, install a virtual-port driver (loopMIDI or
 teVirtualMIDI), create a port, select it here as the output,

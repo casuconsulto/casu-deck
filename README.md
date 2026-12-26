@@ -1,19 +1,13 @@
 # casu-deck
 
 a desktop hub for windows: a small always-there bar plus a background
-daemon, hosting modules for media playback, irc, approvals, a command
-palette, and more — living on your own machine, because reaching for a
-browser tab to skip a song is a tiny tragedy repeated forty times a
-day.
+daemon, hosting hot-swappable modules for media playback, irc,
+approvals, a command palette, and more. changing one module doesn't
+rebuild the rest.
 
-the pieces have names from the author's wider system. the ones that
-matter here: **la.playa** is the media player (its library and api live
-in the [player](https://github.com/casuconsulto/player) repo; this app
-is the desktop client that actually plays the audio locally),
-**la.irc** is an irc client module, **approvals** is a queue of
-proposed actions waiting for a human yes/no, and the **palette/prompt**
-are keyboard-first ways to run commands and talk to agents. modules
-are hot-swappable: changing one doesn't rebuild the rest.
+**la.playa** is the media player: its library and api live in the
+[player](https://github.com/casuconsulto/player) repo, and this app
+is the desktop client that plays the audio locally.
 
 ## the pieces
 
@@ -34,9 +28,7 @@ are hot-swappable: changing one doesn't rebuild the rest.
   reserves screen space), visualizers, system tray, module
   host, and self-update. it starts and supervises the daemon,
   and the daemon's watchdog relaunches it if its heartbeat goes
-  stale. most of what used to be compiled into the shell —
-  palette, prompt, approvals, irc, options, toasts, themes —
-  is modules now, below. (`laplaya-wpf.exe` ships as a
+  stale. (`laplaya-wpf.exe` ships as a
   transition alias stub; launched, it forwards to
   casu-deck.exe.)
 - `modules/` — the hot-swappable modules. each has its own
@@ -70,18 +62,16 @@ are hot-swappable: changing one doesn't rebuild the rest.
   dictation, is the first; `deploy/external-modules.json`) --
   the client merges external channels over the snapshot the
   same way as in-repo ones.
-- `ahk/laplaya-keys.ahk` — an AutoHotkey keybind router; keys only, it
-  speaks the same local protocol. `examples/client.py` is a minimal
-  protocol client.
-- `rust/`, `laplaya-*.ps1`, `old/` — retired earlier forms, kept as
-  history. see [docs/history.md](docs/history.md).
+- `examples/client.py` — a minimal local-protocol client.
 
 specs: [docs/hub.md](docs/hub.md) (the shell),
-[docs/daemon.md](docs/daemon.md) (the daemon).
+[docs/go-daemon.md](docs/go-daemon.md) (the daemon),
+[docs/history.md](docs/history.md) (earlier forms).
 
 ## install
 
-1. download the `edge` release zip from this repo's github releases
+1. download the `edge` release zip (the rolling build) from this
+   repo's github releases
    and unzip it anywhere. (or build: ci artifacts `laplaya-go` +
    `casu-deck`.)
 2. double-click `casu-deck.exe`. it is a small bootstrapper: the
@@ -92,8 +82,8 @@ specs: [docs/hub.md](docs/hub.md) (the shell),
    beside the exe — no admin, one time. then it starts the daemon
    and shows the bar; options > connection/auth takes your api
    base + passcode once.
-   plainly: **the passcode is never saved, the token is** (stored in
-   the ini `[auth]` section, ~30 days).
+   **the passcode is never saved; the token is** (ini `[auth]`,
+   ~30 days).
 3. it starts on windows login by default (`[hub]
    start_on_login`, hkcu run key, reconciled on shell start;
    toggle in options).
@@ -104,18 +94,16 @@ terminal client; `laplaya.exe reset-auth|config-path|status` handles
 auth/config/status; `laplaya.exe help` lists the driver verbs.
 
 updates after the first install are one click (options > updates,
-tray > check for updates, or `hub.update` in the palette), and
-they are per-component: the manifest lists daemon, shell, and
-every module with its own version and hash, and only components
-whose hash changed download and swap — a module update never
-drags a shell download behind it, and a shell-only change
-restarts the shell only, daemon and music untouched. module-only
+tray > check for updates, or `hub.update` in the palette).
+they are per-component: only components whose hash changed
+download and swap, so a module update pulls no shell download
+and a shell-only change restarts the shell only. module-only
 releases publish on per-module channels (`module-<id>`) without
-bumping the snapshot at all. downloads are github-first with a
-mirror fallback, resumable, sha256-verified before anything
-swaps, with per-component and overall progress bars in the bar
-while they run; ini/token are preserved and a failed swap rolls
-back to the last-good generation. the update feed is config —
+bumping the snapshot. downloads are github-first with a mirror
+fallback, resumable, and sha256-verified before anything swaps,
+with per-component and overall progress bars in the bar while
+they run. ini/token are preserved; a failed swap rolls back to
+the last-good generation. the update feed is config —
 `[hub] update_url` in the ini, or `LAPLAYA_UPDATE_URL` — and a
 present-but-empty `update_url=` disables updates entirely, which
 is what a replicated setup should do unless it publishes its own
@@ -154,8 +142,8 @@ playlists, saved playlists, or a local .m3u file.
 ## self-hosting / config
 
 nothing instance-specific is hardcoded outside the config layer's
-documented defaults (a grep test enforces this over the go + wpf +
-ps1 sources). defaults point at the author's instance so it works out
+documented defaults (a grep test enforces this over the go + wpf
+sources). defaults point at the author's instance so it works out
 of the box; every value is overridable in `laplaya-remote.ini`
 (copy `laplaya-remote.ini.example` to start — it is the full live key
 inventory), environment variables win over the ini, and invalid values
@@ -205,9 +193,7 @@ falls back to the browser and everything else works.
 ## tests
 
 ```
-python3 -m unittest discover -s tests   # static suite
 python3 -m unittest discover -s deploy -p 'test_*.py'
-pwsh -NoProfile -File tests/test_common.ps1
 cd go && go test ./...                  # daemon + bootstrapper
 dotnet test wpf/tests/Laplaya.Core.Tests/Laplaya.Core.Tests.csproj
 ```
@@ -215,9 +201,8 @@ dotnet test wpf/tests/Laplaya.Core.Tests/Laplaya.Core.Tests.csproj
 ci is selective per component (`deploy/select_components.py`):
 a module-only change rebuilds and republishes just that module,
 contracts/core changes rebuild shell + every module together,
-and unselected components carry over hash-verified. proof for a
-build is the ci log's test counts, not just a green check.
+and unselected components carry over hash-verified.
 
-powershell/wpf can't fully run off windows, so first launch on the
-real machine is part of the proof; the daemon log is the first place
+wpf can't fully run off windows, so first launch on the real
+machine is part of the proof; the daemon log is the first place
 to look if playback misbehaves.
