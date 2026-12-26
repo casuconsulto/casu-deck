@@ -47,9 +47,11 @@ namespace CasuDeck.LaIrc
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.1.0";
-        // pinned, not Current: irc speaks v4; a shell
-        // contract bump must not silently re-version it
-        public int ContractVersion => 4;
+        // pinned, not Current: irc speaks v17 (v4
+        // window seam + v17 overlay element
+        // registration for la.lay); a shell contract
+        // bump must not silently re-version it
+        public int ContractVersion => 17;
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = IrcCommands.All
@@ -85,6 +87,8 @@ namespace CasuDeck.LaIrc
         private IModuleHostContext? _host;
         private IrcSession? _session;
         private IrcWindow? _window;
+        private IrcSurface? _overlaySurface;
+        private IOverlayElementHandle? _overlayHandle;
         private IDisposable? _windowHandle;
         private bool _drained;
         private bool _snapshotRestored;
@@ -109,14 +113,65 @@ namespace CasuDeck.LaIrc
                     ClickThrough = false,
                 });
             host.AttachWindowPin(_window, "irc");
-            // la.lay element registration (irc.full)
-            // lands when the casu-deck lane's host
-            // contract does: id/title/surface factory/
-            // preferred size+anchor/pinnable/focus
-            // callback/lifecycle, surface as object.
-            // until then CreateSurface below is the
-            // factory the registration will hand over;
-            // no parallel registration invented here.
+            RegisterOverlayElement(host);
+        }
+
+        // la.lay:irc (contract v17): one element,
+        // irc.full. factory mints a fresh surface
+        // per overlay host bound to the shared
+        // session; lifecycle callbacks act on that
+        // tracked surface; focus lands in composer.
+        // esc/close inside the overlay surface
+        // routes to lay.toggle (the descriptor has
+        // no tenant->host dismiss callback; toggle
+        // from the open overlay is dismiss).
+        // passkey hwnd: surface falls back to its
+        // hosting window, which la.lay owns.
+        private void RegisterOverlayElement(
+            IModuleHostContext host)
+        {
+            _overlayHandle =
+                host.RegisterOverlayElement(
+                    new OverlayElementDescriptor
+                    {
+                        Id = "irc.full",
+                        Title = "la.irc",
+                        CreateSurface = () =>
+                        {
+                            _overlaySurface =
+                                CreateSurface(
+                                    new IrcSurfaceHost
+                                    {
+                                        CloseRequested =
+                                            () => host
+                                                .DispatchCommand(
+                                                    "lay.toggle"),
+                                        SummonRequested =
+                                            () => host
+                                                .DispatchCommand(
+                                                    "lay.irc"),
+                                    });
+                            return _overlaySurface;
+                        },
+                        PreferredWidth = 980,
+                        PreferredHeight = 720,
+                        Anchor = "center-right",
+                        Pinnable = true,
+                        Focus = () => _overlaySurface?
+                            .FocusComposer(),
+                        OnSummoned = () =>
+                            _overlaySurface?
+                                .OnSummoned(),
+                        OnDismissed = () =>
+                            _overlaySurface?
+                                .OnDismissed(),
+                        OnDrain = () =>
+                        {
+                            _overlaySurface?
+                                .DrainSurface();
+                            _overlaySurface = null;
+                        },
+                    });
         }
 
         // overlay surface factory: a fresh surface
@@ -293,6 +348,8 @@ namespace CasuDeck.LaIrc
         public void Drain()
         {
             _drained = true;
+            _overlayHandle?.Dispose();
+            _overlayHandle = null;
             _window?.DrainWindow();
             _windowHandle?.Dispose();
             _windowHandle = null;

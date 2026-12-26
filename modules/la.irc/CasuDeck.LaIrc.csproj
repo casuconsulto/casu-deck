@@ -47,7 +47,7 @@
     </GetFileHash>
     <WriteLinesToFile
         File="$(PublishDir)module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.irc&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:4,&quot;assembly&quot;:&quot;CasuDeck.LaIrc.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaIrc.IrcModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaIrcDllSha256)').ToLowerInvariant())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.irc&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:17,&quot;assembly&quot;:&quot;CasuDeck.LaIrc.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaIrc.IrcModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaIrcDllSha256)').ToLowerInvariant())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

@@ -9,7 +9,7 @@ namespace Laplaya.Wpf.Tests
 {
     // la.irc extraction (oz dec 20 17:55 cst continue
     // extractions): entry resolves from the manifest
-    // name, contracts v4, palette group owner irc with
+    // name, contracts v17, palette group owner irc with
     // historical hub.irc* ids, settings rows are the
     // core irc group, assembly references contracts +
     // core only (never the shell, or the collectible
@@ -32,11 +32,11 @@ namespace Laplaya.Wpf.Tests
         }
 
         [Fact]
-        public void EntryContractV4CommandsSettings()
+        public void EntryContractV17CommandsSettings()
         {
             var module = new IrcModule();
             Assert.Equal("la.irc", module.Id);
-            Assert.Equal(4, module.ContractVersion);
+            Assert.Equal(17, module.ContractVersion);
             Assert.StartsWith("0.1.", module.Version);
             Assert.DoesNotContain("snapshot",
                 module.Version);
