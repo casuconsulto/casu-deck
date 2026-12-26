@@ -203,9 +203,21 @@ namespace LaplayaWpf
                             hotkeyHwnd: () => _hwnd,
                             getKeybinds:
                                 HotkeyBindDescriptors,
+                            // hook-thread caller (la.keys
+                            // dedicated hook thread): queue
+                            // onto the ui thread and return
+                            // at once, so the ll hook proc
+                            // never blocks the system-wide
+                            // key chain on shell work.
+                            // BeginInvoke is fifo at one
+                            // priority: press/release order
+                            // is preserved.
                             dispatchHotkey: action =>
-                                _ = Guard(() =>
-                                    DispatchActionAsync(action)),
+                                Dispatcher.BeginInvoke(
+                                    new Action(() =>
+                                        _ = Guard(() =>
+                                            DispatchActionAsync(
+                                                action)))),
                             reportHotkeys: OnHotkeyReport,
                             ircPanelOpened:
                                 DismissIrcNotifications,

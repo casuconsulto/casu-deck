@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Interop;
 using CasuDeck.Contracts;
 using Laplaya.Core;
@@ -45,10 +46,54 @@ namespace CasuDeck.LaKeys
             int id, uint fsModifiers, uint vk);
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+        [DllImport("user32.dll")]
+        private static extern int GetMessage(out Msg msg,
+            IntPtr hwnd, uint min, uint max);
+        [DllImport("user32.dll")]
+        private static extern bool TranslateMessage(
+            ref Msg msg);
+        [DllImport("user32.dll")]
+        private static extern IntPtr DispatchMessage(
+            ref Msg msg);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool PostThreadMessage(
+            uint threadId, uint msg, IntPtr wParam,
+            IntPtr lParam);
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Msg
+        {
+            public IntPtr Hwnd;
+            public uint Message;
+            public IntPtr WParam;
+            public IntPtr LParam;
+            public uint Time;
+            public int X;
+            public int Y;
+        }
+
+        private const uint WmQuit = 0x0012;
 
         // rooted for the hook's life: the delegate the
         // os calls must not be collected mid-generation.
         private LowLevelKeyboardProc? _proc;
+        // the hook lives on its own thread with its own
+        // message pump, never the shell ui thread: a
+        // WH_KEYBOARD_LL proc runs in the installing
+        // thread's queue, so installing from the ui
+        // thread made every keystroke system-wide wait
+        // on pet/options rendering, stalled the hook
+        // chain past other apps' timing gestures
+        // (muse dictation hold/double-tap ctrl read as
+        // swallowed, oz dec 26 2026), and risked the
+        // os silently dropping the hook on
+        // LowLevelHooksTimeout -- hold/double-tap binds
+        // dead with no error anywhere.
+        private Thread? _hookThread;
+        private uint _hookThreadId;
+        private IntPtr _hookHandle = IntPtr.Zero;
 
         public bool Register(IntPtr hwnd, int id, uint modifiers,
             uint virtualKey, out int win32Error)
@@ -67,18 +112,71 @@ namespace CasuDeck.LaKeys
             Func<int, IntPtr, IntPtr, IntPtr> proc,
             out int win32Error)
         {
+            RemoveHook(_hookHandle);
             _proc = (code, w, l) => proc(code, w, l);
-            var hook = SetWindowsHookEx(13, _proc,
-                GetModuleHandle(null), 0);
-            win32Error = hook == IntPtr.Zero
-                ? Marshal.GetLastWin32Error() : 0;
-            if (hook == IntPtr.Zero) _proc = null;
-            return hook;
+            using var ready = new ManualResetEventSlim();
+            int error = 0;
+            _hookThread = new Thread(() =>
+            {
+                _hookThreadId = GetCurrentThreadId();
+                _hookHandle = SetWindowsHookEx(13, _proc,
+                    GetModuleHandle(null), 0);
+                error = _hookHandle == IntPtr.Zero
+                    ? Marshal.GetLastWin32Error() : 0;
+                ready.Set();
+                if (_hookHandle == IntPtr.Zero) return;
+                // pump: ll hook procs are delivered
+                // through this thread's queue. nothing
+                // else posts here; WM_QUIT ends it.
+                while (GetMessage(out var msg,
+                        IntPtr.Zero, 0, 0) > 0)
+                {
+                    TranslateMessage(ref msg);
+                    DispatchMessage(ref msg);
+                }
+                try { UnhookWindowsHookEx(_hookHandle); }
+                catch { }
+                _hookHandle = IntPtr.Zero;
+            })
+            {
+                IsBackground = true,
+                Name = "la.keys keyboard hook",
+            };
+            _hookThread.Start();
+            ready.Wait();
+            win32Error = error;
+            if (_hookHandle == IntPtr.Zero)
+            {
+                _hookThread.Join(1000);
+                _hookThread = null;
+                _proc = null;
+            }
+            return _hookHandle;
         }
 
         public void RemoveHook(IntPtr hook)
         {
-            try { UnhookWindowsHookEx(hook); } catch { }
+            if (_hookThread == null)
+            {
+                if (hook != IntPtr.Zero)
+                    try { UnhookWindowsHookEx(hook); }
+                    catch { }
+                _proc = null;
+                return;
+            }
+            // unhook happens on the hook thread after
+            // its pump exits; join so a re-register
+            // (capture resume, rebind) never runs two
+            // hooks at once.
+            try
+            {
+                PostThreadMessage(_hookThreadId, WmQuit,
+                    IntPtr.Zero, IntPtr.Zero);
+            }
+            catch { }
+            _hookThread.Join(2000);
+            _hookThread = null;
+            _hookHandle = IntPtr.Zero;
             _proc = null;
         }
 

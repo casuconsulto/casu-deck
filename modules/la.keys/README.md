@@ -18,7 +18,10 @@ report. the bind never just silently does nothing.
 a **double-tap** such as `double-alt` or `ctrl+double-<key>`
 is observed by a passive keyboard hook. the hook never
 suppresses the key, so the keys still reach whatever app has
-focus. double-alt summons the prompt.
+focus. double-alt summons the prompt. the hook runs on its
+own thread with its own message pump, never the shell's ui
+thread, so a busy shell cannot stall keystrokes on their way
+to other apps.
 
 a **hold bind** such as `hold-capslock` or `ctrl+hold-<key>`
 swallows the key while it is held. pressing dispatches
