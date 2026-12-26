@@ -385,9 +385,31 @@ namespace LaplayaWpf.Services
         public void Log(string message) =>
             _services.Log.Write(message);
 
+        private static readonly
+            Laplaya.Core.Hub.LogiaErrorToastDedupe
+            _logiaDedupe = new
+            Laplaya.Core.Hub.LogiaErrorToastDedupe();
+
         public void LogError(string message,
-            Exception? error) =>
-            _services.Log.Error(message, error);
+            Exception? error)
+        {
+            _services.Log.Error(
+                "logia error module=" + ModuleId +
+                " kind=legacy " + message, error);
+            // slice 2 routing: error toasts once
+            // per dedupe window, click route
+            // logia:<module> (viewer slice 3).
+            if (_logiaDedupe.ShouldToast(ModuleId,
+                    message, DateTime.UtcNow))
+                _raiseToast?.Invoke(ModuleId,
+                    message + (error != null
+                        ? ": " + error.Message : ""),
+                    Laplaya.Core.Hub
+                        .LogiaErrorToastDedupe
+                        .RouteFor(ModuleId),
+                    "error", null, ModuleId,
+                    Generation);
+        }
 
         // la.options reads ini through the same seam
         // as every module, with one guard: secret

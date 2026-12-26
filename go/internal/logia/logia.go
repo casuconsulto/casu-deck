@@ -56,6 +56,8 @@ type Store struct {
 	byHash   map[string]bool
 	progress map[string]int64 // collapse key -> seq
 	nextSeq  int64
+	OnRoute  func(Entry)
+	routed   map[string]time.Time
 }
 
 func Open(cacheDir, bootID string) (*Store, error) {
@@ -139,6 +141,7 @@ func (s *Store) Put(e Entry) Entry {
 		s.nextSeq++
 	}
 	s.entries = append(s.entries, e)
+	s.routeLocked(e)
 	if e.Hash != "" {
 		s.byHash[e.Hash] = true
 	}

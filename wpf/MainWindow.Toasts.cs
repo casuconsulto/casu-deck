@@ -442,6 +442,21 @@ namespace LaplayaWpf
                     }
                     return;
                 }
+                if (route.StartsWith("logia:",
+                        StringComparison.Ordinal))
+                {
+                    // slice 3 viewer lands filtered;
+                    // until then named, not silent.
+                    if (!ExecuteModuleActionFor(
+                            "la.logia",
+                            "logia-open:" +
+                            route.Substring(6)))
+                        _services.Log.Write(
+                            "toast click: logia viewer " +
+                            "not built yet, filter=" +
+                            route.Substring(6));
+                    return;
+                }
                 // info/error/irc-share noop routes:
                 // click dismisses, nothing else --
                 // compiled-in parity, named in log

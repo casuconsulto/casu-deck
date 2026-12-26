@@ -128,3 +128,41 @@ func TestDispatchHandledUnresolvedCursor(t *testing.T) {
 		t.Fatalf("cursor delta not empty %v", delta)
 	}
 }
+
+func TestSlice2LibraryRouting(t *testing.T) {
+	s, _ := Open(t.TempDir(), "b1")
+	routed := make(chan Entry, 10)
+	s.OnRoute = func(e Entry) { routed <- e }
+	lg := s.Logger(Source{Component: "daemon", Module: "la.x"})
+	lg.Test("hello")
+	lg.Error("x.fail", "boom", nil)
+	lg.Error("x.fail", "boom", nil) // dedupe window
+	lg.Info("toast", "shown", nil)
+	e := s.IngestSidecarLine("la.y", "stdout", "plain line")
+	if e.Kind != "stdout" || e.Source.Module != "la.y" {
+		t.Fatalf("sidecar tag %+v", e)
+	}
+	select {
+	case r := <-routed:
+		if r.Message != "boom" {
+			t.Fatalf("routed %+v", r)
+		}
+	default:
+		t.Fatal("no route")
+	}
+	select {
+	case r := <-routed:
+		t.Fatalf("dedupe failed %+v", r)
+	default:
+	}
+	entries, _, _, _ := s.Query(nil, false, 0)
+	foundTest := false
+	for _, en := range entries {
+		if en.Kind == "test" && en.Source.Module == "la.x" {
+			foundTest = true
+		}
+	}
+	if !foundTest {
+		t.Fatal("kind:test not tagged")
+	}
+}
