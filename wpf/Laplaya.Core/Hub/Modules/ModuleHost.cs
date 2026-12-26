@@ -416,6 +416,25 @@ namespace Laplaya.Core.Hub.Modules
             lock (_gate) return _active.ContainsKey(id);
         }
 
+        // settings rows declared by the active
+        // generations, sorted by module id so merge
+        // collisions resolve deterministically
+        // (ModuleSettings: first declaration wins).
+        // external modules have no compiled-in
+        // registry rows; this is their only route
+        // into options + hub_config_set.
+        public List<ModuleSettingsRowDescriptor>
+            SettingsRows()
+        {
+            lock (_gate)
+                return _active.Values
+                    .OrderBy(g => g.Id,
+                        StringComparer
+                            .OrdinalIgnoreCase)
+                    .SelectMany(g => g.SettingsRows)
+                    .ToList();
+        }
+
         // ---- discovery ----
 
         public string LastGoodDir => Path.Combine(

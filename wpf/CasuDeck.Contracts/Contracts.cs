@@ -1051,6 +1051,13 @@ namespace CasuDeck.Contracts
             new Dictionary<string, string>();
         public string[] SecretPresent { get; set; } =
             Array.Empty<string>();
+        // settings rows declared by active module
+        // generations (external modules included);
+        // la.options merges them over the static
+        // registry (ModuleSettings.ExtraDefs)
+        public ModuleSettingsRowDescriptor[]
+            ModuleSettingsRows { get; set; } =
+            Array.Empty<ModuleSettingsRowDescriptor>();
     }
 
     // one options action outcome (contract v8):

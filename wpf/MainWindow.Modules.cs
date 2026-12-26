@@ -793,6 +793,14 @@ namespace LaplayaWpf
             _moduleHost?.States() ??
             new List<ModuleHost.ModuleState>();
 
+        public IReadOnlyList<
+            CasuDeck.Contracts
+                .ModuleSettingsRowDescriptor>
+            ModuleSettingsRows() =>
+            _moduleHost?.SettingsRows() ??
+            new List<CasuDeck.Contracts
+                .ModuleSettingsRowDescriptor>();
+
         public bool ModulesEnabled =>
             _services.Config.ModulesEnabled;
 

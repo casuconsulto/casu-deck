@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using CasuDeck.Contracts;
 using Laplaya.Core.Hub;
 using Laplaya.Core.Hub.Modules;
 
@@ -32,6 +33,11 @@ namespace LaplayaWpf.Services
         Task<string> RebindHotkeysAsync();
         IReadOnlyList<ModuleHost.ModuleState>
             ModuleStates();
+        // settings rows from active module
+        // generations (external included), merged
+        // over the static registry shell-side
+        IReadOnlyList<ModuleSettingsRowDescriptor>
+            ModuleSettingsRows();
         void ReloadModule(string id);
         void RollbackModule(string id);
         void ShowLogs();

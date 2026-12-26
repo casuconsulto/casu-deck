@@ -448,7 +448,8 @@ namespace LaplayaWpf.Services
                      StringComparison
                          .OrdinalIgnoreCase)))
                 return true;
-            var def = OptionsRegistry.Find(section, key);
+            var def = ModuleSettings.Find(section, key,
+                _optionsActions?.ModuleSettingsRows());
             return def != null &&
                 def.Kind == OptionKind.Secret &&
                 !def.IsPattern;
@@ -1473,6 +1474,33 @@ namespace LaplayaWpf.Services
                         rawValue;
                 }
             }
+            // module-declared rows (external modules
+            // have no static defs): same raw/secret
+            // treatment, merged over the registry
+            var moduleRows = _optionsActions?
+                .ModuleSettingsRows() ??
+                Array.Empty<ModuleSettingsRowDescriptor>();
+            foreach (var def in
+                     ModuleSettings.ExtraDefs(moduleRows))
+            {
+                var values = Section(def.Section);
+                var present = values.TryGetValue(
+                    def.Key, out var value) &&
+                    value != "";
+                if (def.Kind == OptionKind.Secret)
+                {
+                    if (present)
+                        secretPresent.Add(
+                            def.Section + "\0" +
+                            def.Key);
+                }
+                else if (values.TryGetValue(def.Key,
+                             out var rawValue))
+                {
+                    raw[def.Section + "\0" + def.Key] =
+                        rawValue;
+                }
+            }
             return new OptionsSnapshot
             {
                 ApiBaseRaw = cfg.ApiBaseRaw,
@@ -1532,6 +1560,8 @@ namespace LaplayaWpf.Services
                 ModulesEnabled = cfg.ModulesEnabled,
                 RawValues = raw,
                 SecretPresent = secretPresent.ToArray(),
+                ModuleSettingsRows = moduleRows
+                    .ToArray(),
             };
         }
 
@@ -1545,7 +1575,8 @@ namespace LaplayaWpf.Services
                     Error = "options unavailable " +
                         "(generation drained)",
                 };
-            var def = OptionsRegistry.Find(section, key);
+            var def = ModuleSettings.Find(section, key,
+                _optionsActions!.ModuleSettingsRows());
             if (def == null)
                 return new OptionsResult
                 {

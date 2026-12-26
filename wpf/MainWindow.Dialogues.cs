@@ -564,7 +564,9 @@ namespace LaplayaWpf
 
         // remote config-set (oz dec 17 2026): approval-gated
         // ini writes, validated against the options
-        // registry; secrets/unknown refused. restart-tier
+        // registry merged with active modules' declared
+        // settings rows (external modules included, oz
+        // dec 26); secrets/unknown refused. restart-tier
         // keys restart the daemon once; daemon-reload keys
         // reload-config; live keys refresh shell config.
         private async Task ExecuteHubConfigSetAsync(
@@ -577,7 +579,8 @@ namespace LaplayaWpf
             foreach (var (section, key, value) in
                      action.Settings)
             {
-                var def = OptionsRegistry.Find(section, key);
+                var def = ModuleSettings.Find(section,
+                    key, ModuleSettingsRows());
                 if (def == null ||
                     def.Kind == OptionKind.Secret)
                 {

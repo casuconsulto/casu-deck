@@ -50,7 +50,16 @@ namespace CasuDeck.LaOptions
                     Margin = new Thickness(0, 4, 0, 4),
                     TextWrapping = TextWrapping.Wrap,
                 });
-            foreach (var group in OptionsRegistry.Groups)
+            // static registry + module-declared rows
+            // (external modules: la.logos group etc),
+            // merged shell-side into the snapshot
+            var allDefs = OptionsRegistry.All
+                .Concat(ModuleSettings.ExtraDefs(
+                    _snapshot.ModuleSettingsRows))
+                .ToList();
+            var groups = allDefs.Select(d => d.Group)
+                .Distinct().ToList();
+            foreach (var group in groups)
             {
                 if (group == "pet") continue;
                 var panel = new StackPanel();
@@ -64,7 +73,7 @@ namespace CasuDeck.LaOptions
                         "DarkExpander"),
                     Content = panel,
                 };
-                foreach (var def in OptionsRegistry.All)
+                foreach (var def in allDefs)
                 {
                     if (def.Group != group) continue;
                     if (def.Key.EndsWith(".*"))
