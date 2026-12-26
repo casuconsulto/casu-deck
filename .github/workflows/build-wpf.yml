@@ -514,7 +514,7 @@ jobs:
           if ($ircManifest.sha256 -ne $ircHash) { throw "la.irc manifest sha256 $($ircManifest.sha256) != dll $ircHash" }
           if ($ircManifest.id -ne 'la.irc') { throw "la.irc manifest id wrong: $($ircManifest.id)" }
           if ($ircManifest.entry_type -ne 'CasuDeck.LaIrc.IrcModule') { throw "la.irc manifest entry_type wrong: $($ircManifest.entry_type)" }
-          if ($ircManifest.contract_version -ne 4) { throw "la.irc contract_version wrong: $($ircManifest.contract_version)" }
+          if ($ircManifest.contract_version -ne 17) { throw "la.irc contract_version wrong: $($ircManifest.contract_version)" }
           $ircVer = $cv.components.'module:la.irc'
           if ($ircManifest.version -ne $ircVer.stamp) { throw "la.irc manifest version $($ircManifest.version) != computed $($ircVer.stamp)" }
           if ($ircManifest.build -ne $ircVer.build) { throw "la.irc manifest build $($ircManifest.build) != computed $($ircVer.build)" }
