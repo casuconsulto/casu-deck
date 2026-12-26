@@ -1812,7 +1812,7 @@ namespace CasuDeck.LaIrc
                             .GetFolderPath(Environment
                                 .SpecialFolder.MyPictures),
                     };
-                    if (dlg.ShowDialog(this) == true)
+                    if (dlg.ShowDialog(Window.GetWindow(this)) == true)
                     {
                         File.WriteAllBytes(
                             dlg.FileName, png);
@@ -2597,7 +2597,7 @@ namespace CasuDeck.LaIrc
                     "*.mp4;*.webm;*.mov;*.mkv;*.txt;*.json|" +
                     "all files|*.*",
             };
-            if (dlg.ShowDialog(this) == true)
+            if (dlg.ShowDialog(Window.GetWindow(this)) == true)
                 StageFiles(dlg.FileNames);
         }
 
