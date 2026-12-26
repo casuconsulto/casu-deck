@@ -34,7 +34,7 @@ namespace Laplaya.Core.Tests
                 "\"kind\":\"approval\",\"title\":\"pause\"," +
                 "\"resolution\":\"approved\"," +
                 "\"dedupe_key\":\"abc123\"," +
-                "\"ask_count\":3,\"source\":\"local\"}],\" +
+                "\"ask_count\":3,\"source\":\"local\"}]," +
                 "\"sync\":{\"cached\":1}}");
             var e = Assert.Single(page.Entries);
             Assert.Equal("abc123", e.DedupeKey);
