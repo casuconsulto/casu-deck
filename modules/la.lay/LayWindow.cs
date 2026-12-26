@@ -85,7 +85,12 @@ namespace CasuDeck.LaLay
             close.Click += (_, _) =>
                 CloseChosen?.Invoke();
 
-            var header = new Grid();
+            var header = new Grid
+            {
+                // transparent, not null: empty
+                // header area must hit-test for drag
+                Background = Brushes.Transparent,
+            };
             header.ColumnDefinitions.Add(
                 new ColumnDefinition
                 {
