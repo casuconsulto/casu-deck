@@ -1,12 +1,13 @@
 #!/bin/bash
 # mirror casu-deck edge release from github to this box.
-# oz's machine dies mid-download from github assets
-# (~10-21mb in, builds 114/115/117); box serves the zips
-# with range support via caddy file_server at
-# https://up.casuconsulto.click/deck/
-# github version.json zip_url + component artifact_urls
-# point here (build-specific filenames); this script
-# keeps the mirror current. canonical copy lives in the
+# github is the primary download source (oz dec 26 2026:
+# mirror egress is metered); box mirror is fallback only,
+# serving zips with range support via caddy file_server
+# at https://up.casuconsulto.click/deck/ under
+# build-specific filenames. this script keeps the
+# fallback current. url order in manifests is
+# github-first; mirror/github urls are picked by host,
+# never by position. canonical copy lives in the
 # laplaya-remote repo (deploy/deck-edge-sync.sh); the box
 # cron runs a deployed copy -- redeploy on change.
 # manifest v2 (docs/module-feed.md): component artifacts
@@ -53,11 +54,11 @@ except Exception:
 for ch in v.get("module_channels", []):
     if ch.get("id"):
         urls = ch.get("urls") or []
-        # last url is the github fallback; external
-        # modules (la.logos) publish their channel
-        # from their own repo, in-repo modules from
-        # casu-deck. mirror url (first) is ours.
-        fb = urls[-1] if urls else ""
+        # github url picked by host; external modules
+        # (la.logos) publish their channel from their
+        # own repo, in-repo modules from casu-deck.
+        fb = next((u for u in urls
+                   if "github" in u), "")
         print(ch["id"] + "\t" + fb)
 PY
   while IFS=$'\t' read -r mid fburl; do
@@ -83,7 +84,8 @@ except Exception:
 nb = new.get("component", {}).get("build")
 cb = cur.get("component", {}).get("build")
 urls = new.get("component", {}).get("artifact_urls") or []
-name = urls[0].rstrip("/").rsplit("/", 1)[-1] if urls else ""
+mu = next((u for u in urls if "//up." in u), "")
+name = mu.rstrip("/").rsplit("/", 1)[-1] if mu else ""
 sys.exit(0 if nb == cb and name and
          os.path.isfile(os.path.join(d, name)) else 1)
 PY
@@ -97,7 +99,8 @@ tmp, mid = sys.argv[1], sys.argv[2]
 c = json.load(open(f"{tmp}/module-{mid}.json"))["component"]
 urls = c.get("artifact_urls") or []
 print(c["artifact_name"],
-      urls[0].rstrip("/").rsplit("/", 1)[-1] if urls else "",
+      (next((u for u in urls if "//up." in u), "")
+       .rstrip("/").rsplit("/", 1)[-1]),
       c.get("artifact_sha256", ""), c.get("artifact_size", 0))
 PY
 )
@@ -138,12 +141,13 @@ except Exception:
 keep = {"casu-deck.zip", "version.json"}
 def base(url):
     return url.rstrip("/").rsplit("/", 1)[-1] if url else ""
-if base(v.get("zip_url", "")):
-    keep.add(base(v["zip_url"]))
+for u in [v.get("zip_url", "")] + (v.get("zip_urls") or []):
+    if "//up." in u and base(u):
+        keep.add(base(u))
 for c in v.get("components", []):
-    urls = c.get("artifact_urls") or []
-    if urls and base(urls[0]):
-        keep.add(base(urls[0]))
+    for u in c.get("artifact_urls") or []:
+        if "//up." in u and base(u):
+            keep.add(base(u))
 for ch in v.get("module_channels", []):
     mid = ch.get("id")
     if not mid:
@@ -152,9 +156,9 @@ for ch in v.get("module_channels", []):
     try:
         c = json.load(open(os.path.join(
             d, f"module-{mid}.json")))["component"]
-        urls = c.get("artifact_urls") or []
-        if urls and base(urls[0]):
-            keep.add(base(urls[0]))
+        for u in c.get("artifact_urls") or []:
+            if "//up." in u and base(u):
+                keep.add(base(u))
     except Exception:
         pass
 pruned = freed = 0
@@ -169,7 +173,9 @@ for pat in ("casu-deck*.zip", "module-*.json", "*.tmp"):
         print(f"sync: retention pruned {name}")
 # casu-deck.zip is an alias of the current whole zip:
 # hardlink it, never a second full copy.
-whole = os.path.join(d, base(v.get("zip_url", "")))
+mu = next((u for u in [v.get("zip_url", "")]
+           + (v.get("zip_urls") or []) if "//up." in u), "")
+whole = os.path.join(d, base(mu))
 alias = os.path.join(d, "casu-deck.zip")
 try:
     if os.path.isfile(whole) and (
@@ -210,8 +216,9 @@ for c in v.get("components", []):
     urls = c.get("artifact_urls") or []
     if not urls:
         continue
-    name = urls[0].rstrip("/").rsplit("/", 1)[-1]
-    if not os.path.isfile(os.path.join(d, name)):
+    mu = next((u for u in urls if "//up." in u), "")
+    name = mu.rstrip("/").rsplit("/", 1)[-1]
+    if name and not os.path.isfile(os.path.join(d, name)):
         sys.exit(1)
 PYEOF
   then sync_channels "$DIR/version.json"; prune_retention; exit 0; fi
@@ -219,8 +226,9 @@ PYEOF
 fi
 curl -fsSL --max-time 600 "$GH/casu-deck.zip" -o "$tmp/casu-deck-$build.zip" || { echo "sync: zip download failed build $build"; exit 1; }
 # component artifacts: name -> build-specific mirror name.
-# mirror name derives from the manifest's first artifact
-# url basename, so new module ids need no script change.
+# mirror name derives from the manifest's mirror-host
+# artifact url basename, so new module ids need no
+# script change.
 python3 - "$tmp" <<'PY' > "$tmp/components.txt"
 import json, os, sys
 tmp = sys.argv[1]
@@ -229,7 +237,8 @@ for c in v.get("components", []):
     urls = c.get("artifact_urls") or []
     if not urls or not c.get("artifact_name"):
         continue
-    mirror_name = urls[0].rstrip("/").rsplit("/", 1)[-1]
+    mu = next((u for u in urls if "//up." in u), "")
+    mirror_name = mu.rstrip("/").rsplit("/", 1)[-1]
     print(c["artifact_name"], mirror_name,
           c.get("artifact_sha256", ""), c.get("artifact_size", 0))
 PY
@@ -261,10 +270,11 @@ p = f"{tmp}/casu-deck-{build}.zip"
 data = open(p, "rb").read()
 assert len(data) == v["zip_size"], (len(data), v["zip_size"])
 assert hashlib.sha256(data).hexdigest() == v["zip_sha256"]
-v["zip_url"] = f"{base}/casu-deck-{build}.zip"
-v["zip_urls"] = [v["zip_url"], f"{gh}/casu-deck.zip"]
-# component entries pass through verbatim: ci already
-# writes mirror-first artifact_urls.
+v["zip_url"] = f"{gh}/casu-deck.zip"
+v["zip_urls"] = [v["zip_url"],
+                 f"{base}/casu-deck-{build}.zip"]
+# component entries pass through verbatim: ci writes
+# github-first artifact_urls, mirror fallback.
 json.dump(v, open(f"{tmp}/version.json", "w"), indent=2)
 print(f"sync: build {build} verified {len(data)} bytes")
 PY

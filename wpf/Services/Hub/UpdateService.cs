@@ -240,9 +240,8 @@ namespace LaplayaWpf.Services
                 return null;
             }
             // cache-bust: the edge asset is replaced in place.
-            // box mirror primary; if the default feed is
-            // unreachable fall back to github version.json
-            // (its zip_url points back at the box anyway).
+            // github feed primary; mirror version.json is
+            // the fallback (egress, oz dec 26 2026).
             string json;
             try
             {
@@ -253,8 +252,8 @@ namespace LaplayaWpf.Services
             catch (Exception ex) when (
                 VersionJsonUrl == ConfigResolver.DefaultUpdateUrl)
             {
-                _log.Write("update check: mirror feed failed (" +
-                    ex.Message + "); github fallback");
+                _log.Write("update check: github feed failed (" +
+                    ex.Message + "); mirror fallback");
                 json = await Http.GetStringAsync(
                     ConfigResolver.FallbackUpdateUrl + "?t=" +
                     DateTimeOffset.UtcNow.ToUnixTimeSeconds())
@@ -271,7 +270,7 @@ namespace LaplayaWpf.Services
 
         // per-module channels (docs/module-feed.md module
         // channels): fetch each module's own channel
-        // manifest (mirror first, github fallback, from
+        // manifest (github first, mirror fallback, from
         // the snapshot manifest's module_channels pointers)
         // and merge entries ahead of the snapshot over it.
         // a channel fetch/parse failure leaves the snapshot
@@ -1042,7 +1041,7 @@ namespace LaplayaWpf.Services
                 .ToLowerInvariant();
         }
 
-        // download one component artifact (mirror first,
+        // download one component artifact (github first,
         // github fallback, Range resume, fresh-url
         // re-resolve per attempt like the whole zip),
         // verify artifact size+sha256, extract, verify

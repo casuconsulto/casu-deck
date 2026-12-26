@@ -24,14 +24,23 @@ def write(d, name, data=b"x" * 100):
 def manifest(d, build=392):
     v = {
         "build": build,
-        "zip_url": f"{BASE}/casu-deck-{build}.zip",
+        "zip_url": "https://github.com/casuconsulto/"
+                   "casu-deck/releases/download/edge/"
+                   "casu-deck.zip",
+        "zip_urls": ["https://github.com/casuconsulto/"
+                     "casu-deck/releases/download/edge/"
+                     "casu-deck.zip",
+                     f"{BASE}/casu-deck-{build}.zip"],
         "components": [
             {"id": "daemon", "artifact_urls":
-             [f"{BASE}/casu-deck-daemon-{build}.zip"]},
+             ["https://github.com/x/casu-deck-daemon.zip",
+              f"{BASE}/casu-deck-daemon-{build}.zip"]},
             {"id": "shell", "artifact_urls":
-             [f"{BASE}/casu-deck-shell-{build}.zip"]},
+             ["https://github.com/x/casu-deck-shell.zip",
+              f"{BASE}/casu-deck-shell-{build}.zip"]},
             {"id": "module:la.pet", "artifact_urls":
-             [f"{BASE}/casu-deck-module-la.pet-{build}.zip"]},
+             ["https://github.com/x/m.zip",
+              f"{BASE}/casu-deck-module-la.pet-{build}.zip"]},
         ],
         "module_channels": [{"id": "la.pet"}, {"id": "la.irc"}],
     }
@@ -39,7 +48,8 @@ def manifest(d, build=392):
         json.dump(v, f)
     for mid, mb in (("la.pet", 78), ("la.irc", 48)):
         c = {"component": {"build": mb, "artifact_urls":
-             [f"{BASE}/casu-deck-module-{mid}-{mb}.zip"]}}
+             ["https://github.com/x/m.zip",
+              f"{BASE}/casu-deck-module-{mid}-{mb}.zip"]}}
         with open(os.path.join(d, f"module-{mid}.json"), "w") as f:
             json.dump(c, f)
 

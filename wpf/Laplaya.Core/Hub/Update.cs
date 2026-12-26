@@ -43,11 +43,13 @@ namespace Laplaya.Core
         public string Version { get; set; } = "";
         public string Sha { get; set; } = "";
         public string ZipUrl { get; set; } = "";
-        // mirror list, primary first (dec 16 2026: oz
-        // machine dies mid-download from github assets
-        // ~10-21mb in, builds 114/115/117; box mirror
-        // primary, github fallback). old updaters read
-        // zip_url only, so zip_url IS the primary.
+        // download list, github first, box mirror fallback
+        // only (oz dec 26 2026: mirror egress is metered,
+        // shell zip ~73mb x many snapshots/day; github
+        // resume walks past mid-body deaths, mirror serves
+        // only the remainder when github truly fails).
+        // parse reorders any manifest, so old mirror-first
+        // manifests still download github-first.
         public System.Collections.Generic.List<string> ZipUrls
             { get; set; } = new();
         public string ZipSha256 { get; set; } = "";
@@ -128,8 +130,10 @@ namespace Laplaya.Core
                     }
                 if (info.ZipUrl != "" &&
                     !info.ZipUrls.Contains(info.ZipUrl))
-                    info.ZipUrls.Insert(0, info.ZipUrl);
-                if (info.ZipUrl == "" && info.ZipUrls.Count > 0)
+                    info.ZipUrls.Add(info.ZipUrl);
+                info.ZipUrls = UpdateMath.OrderDownloadUrls(
+                    info.ZipUrls);
+                if (info.ZipUrls.Count > 0)
                     info.ZipUrl = info.ZipUrls[0];
                 var (manifestVersion, components, errors) =
                     ComponentManifest.Parse(node);
@@ -197,16 +201,53 @@ namespace Laplaya.Core
             attempt < DownloadAttempts &&
             !DownloadComplete(done, expected);
 
-        // mirror pick per attempt: primary (box) for the
-        // first half, fallback (github) after. partial
-        // bytes carry across mirrors (same zip).
+        // github-first ordering, whatever order the
+        // manifest wrote: github hosts, then other hosts,
+        // box mirror (up.*) last. stable within a tier.
+        public static System.Collections.Generic.List<string>
+            OrderDownloadUrls(
+                System.Collections.Generic.IEnumerable<string> urls)
+        {
+            var list = new System.Collections.Generic
+                .List<string>(urls);
+            int Tier(string u)
+            {
+                try
+                {
+                    var host = new System.Uri(u).Host;
+                    if (host.Contains("github")) return 0;
+                    if (host.StartsWith("up.")) return 2;
+                    return 1;
+                }
+                catch { return 1; }
+            }
+            // stable insertion by tier (lists are tiny).
+            for (int i = 1; i < list.Count; i++)
+            {
+                var v = list[i];
+                int j = i - 1;
+                while (j >= 0 && Tier(list[j]) > Tier(v))
+                {
+                    list[j + 1] = list[j];
+                    j--;
+                }
+                list[j + 1] = v;
+            }
+            return list;
+        }
+
+        // pick per attempt: primary (github) until the
+        // last two attempts, fallback (mirror) only then.
+        // partial bytes carry across sources (same zip),
+        // so mirror egress is at most the remainder.
         public static string PickZipUrl(
             System.Collections.Generic.IReadOnlyList<string> urls,
             int attempt)
         {
             if (urls.Count == 0) return "";
-            return urls[attempt <= DownloadAttempts / 2
-                ? 0 : urls.Count - 1];
+            var ordered = OrderDownloadUrls(urls);
+            return ordered[attempt <= DownloadAttempts - 2
+                ? 0 : ordered.Count - 1];
         }
 
         // re-resolve verdict (build 121, oz dec 16 23:00

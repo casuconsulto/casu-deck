@@ -327,16 +327,15 @@ namespace Laplaya.Core
         // env). grep test keeps it that way.
         public const string DefaultApi = "https://api.casuconsulto.click/player";
         public const string DefaultWeb = "https://tunes.casuconsulto.click";
-        // box mirror primary (dec 16 2026: github asset
-        // downloads die mid-body on oz's machine); github
-        // version.json is the check fallback and its
-        // zip_url also points at the box, so pre-mirror
-        // installs heal on their next check.
+        // github primary (oz dec 26 2026: mirror egress
+        // metered; downloads github-first, box mirror
+        // fallback only). mirror version.json is the
+        // check fallback.
         public const string DefaultUpdateUrl =
-            "https://up.casuconsulto.click/deck/version.json";
-        public const string FallbackUpdateUrl =
             "https://github.com/casuconsulto/casu-deck/releases/" +
             "download/edge/version.json";
+        public const string FallbackUpdateUrl =
+            "https://up.casuconsulto.click/deck/version.json";
         public const string DefaultViz343Origin =
             "https://343.casuconsulto.click";
         public const string DefaultTrackistUrl =

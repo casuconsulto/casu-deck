@@ -9,7 +9,7 @@ namespace Laplaya.Core
     // the v1 whole-zip fields old updaters read, one entry
     // per shippable component -- daemon, shell,
     // module:<id> -- each with its own artifact zip
-    // (mirror url first, github fallback), artifact sha256,
+    // (github url first, mirror fallback), artifact sha256,
     // and the sha256 of every installed file it owns. the
     // client hash-diffs installed files against the
     // manifest and applies only what changed: daemon
@@ -47,8 +47,8 @@ namespace Laplaya.Core
         public string HistoryUrl { get; set; } = "";
         public List<string> HistoryPaths { get; set; } = new();
         public string ArtifactName { get; set; } = "";
-        // mirror primary, github fallback (same contract
-        // as the whole-zip zip_urls).
+        // github primary, mirror fallback (same contract
+        // as the whole-zip zip_urls; parse reorders).
         public List<string> ArtifactUrls { get; set; } = new();
         public string ArtifactSha256 { get; set; } = "";
         public long ArtifactSize { get; set; }
@@ -138,7 +138,9 @@ namespace Laplaya.Core
                     }
                 var single = S("artifact_url");
                 if (single != "" && !c.ArtifactUrls.Contains(single))
-                    c.ArtifactUrls.Insert(0, single);
+                    c.ArtifactUrls.Add(single);
+                c.ArtifactUrls =
+                    UpdateMath.OrderDownloadUrls(c.ArtifactUrls);
                 if (o["files"] is JsonArray files)
                     foreach (var f in files)
                     {
@@ -336,7 +338,7 @@ namespace Laplaya.Core
     // shouldn't regenerate a whole snapshot"). the
     // snapshot manifest carries module_channels pointers;
     // each channel is its own small manifest
-    // (module-<id>.json, mirror first + github release
+    // (module-<id>.json, github first + mirror
     // fallback) holding ONE component entry in the same
     // shape as manifest v2. a module-only ci publish
     // rewrites only that channel -- edge snapshot, whole
@@ -423,7 +425,7 @@ namespace Laplaya.Core
                 channels.Add(new ModuleChannelRef
                 {
                     Id = id,
-                    Urls = urls,
+                    Urls = UpdateMath.OrderDownloadUrls(urls),
                 });
             }
             return (channels, errors);

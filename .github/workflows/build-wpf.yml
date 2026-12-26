@@ -705,8 +705,8 @@ jobs:
           # component -- daemon, shell, module:<id> -- with
           # its own artifact zip + per-file sha256, so the
           # client hash-diffs and swaps only what changed.
-          # artifact urls mirror-first (box, build-specific
-          # filename like the whole zip), github fallback;
+          # artifact urls github-first, mirror fallback
+          # (build-specific mirror filename);
           # until the box sync learns component assets the
           # mirror 404s and the client falls back honestly.
           $mirror = "https://up.casuconsulto.click/deck"
@@ -761,7 +761,7 @@ jobs:
                 history_url = $entry.history_url
                 history_paths = @($entry.history_paths)
                 artifact_name = $asset
-                artifact_urls = @("$mirror/$mirrorName", "$ghBase/$asset")
+                artifact_urls = @("$ghBase/$asset", "$mirror/$mirrorName")
                 artifact_sha256 = $entry.artifact_sha256
                 artifact_size = $entry.artifact_size
                 files = @($entry.files)
@@ -778,7 +778,7 @@ jobs:
               history_url = $compVer.history_url
               history_paths = @($compVer.inputs)
               artifact_name = $asset
-              artifact_urls = @("$mirror/$mirrorName", "$ghBase/$asset")
+              artifact_urls = @("$ghBase/$asset", "$mirror/$mirrorName")
               artifact_sha256 = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower()
               artifact_size = (Get-Item $asset).Length
               files = @($files.Entries)
@@ -826,8 +826,8 @@ jobs:
               [ordered]@{
                 id = $_.Name
                 urls = @(
-                  "$mirror/module-$($_.Name).json",
-                  "https://github.com/$env:GITHUB_REPOSITORY/releases/download/module-$($_.Name)/module-$($_.Name).json"
+                  "https://github.com/$env:GITHUB_REPOSITORY/releases/download/module-$($_.Name)/module-$($_.Name).json",
+                  "$mirror/module-$($_.Name).json"
                 )
               }
             }
@@ -850,17 +850,15 @@ jobs:
             snapshot = $build
             version = $ver
             sha = $sha7
-            # box mirror primary: oz's machine dies
-            # mid-download from github assets (builds
-            # 114/115/117); box syncs from this release
-            # every minute (build-specific filename, so a
+            # github primary, box mirror fallback only
+            # (oz dec 26 2026: mirror egress metered).
+            # mirror name is build-specific so a
             # not-yet-synced build 404s honestly instead
-            # of serving the wrong zip). old updaters read
-            # zip_url only -- it must be the box.
-            zip_url = "$mirror/casu-deck-$build.zip"
+            # of serving the wrong zip.
+            zip_url = "$ghBase/casu-deck.zip"
             zip_urls = @(
-              "$mirror/casu-deck-$build.zip",
-              "$ghBase/casu-deck.zip"
+              "$ghBase/casu-deck.zip",
+              "$mirror/casu-deck-$build.zip"
             )
             zip_sha256 = $hash
             zip_size = (Get-Item casu-deck.zip).Length
@@ -956,8 +954,8 @@ jobs:
               # mirror filename carries the MODULE's own
               # build, never a snapshot number.
               artifact_urls = @(
-                "$mirror/casu-deck-module-$id-$($mv.build).zip",
-                "https://github.com/$env:GITHUB_REPOSITORY/releases/download/module-$id/$asset"
+                "https://github.com/$env:GITHUB_REPOSITORY/releases/download/module-$id/$asset",
+                "$mirror/casu-deck-module-$id-$($mv.build).zip"
               )
               artifact_sha256 = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower()
               artifact_size = (Get-Item $asset).Length

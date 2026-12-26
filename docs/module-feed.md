@@ -321,7 +321,7 @@ contract rules:
   `<id>` is the module id (`la.pet`). kind is `daemon` |
   `shell` | `module`. future components add ids, never
   rename existing ones.
-- `artifact_urls` is mirror-first, github fallback --
+- `artifact_urls` is github-first, mirror fallback --
   the same contract as `zip_urls`. mirror filenames are
   build-specific (`casu-deck-<component>-<build>.zip`,
   `casu-deck-module-<id>-<build>.zip`) so a not-yet-
@@ -458,7 +458,7 @@ a whole snapshot." module channels remove that:
   `{channel_version: 1, module_id, base_snapshot, sha,
   published_at, component: {...}}` where `component` is
   the exact manifest-v2 component entry (own
-  version/build/history, artifact urls mirror-first --
+  version/build/history, artifact urls github-first, mirror fallback --
   mirror filename carries the module's own build,
   `casu-deck-module-<id>-<build>.zip` -- per-file
   hashes). `base_snapshot` is provenance, never a
@@ -472,7 +472,7 @@ a whole snapshot." module channels remove that:
   publishing an undiscoverable channel.
 - **client merge** (`ModuleChannelFeed` core +
   `UpdateService.MergeModuleChannelsAsync`): check
-  fetches each channel (mirror first, github fallback),
+  fetches each channel (github first, mirror fallback),
   validates the component through the same v2 rules
   (tier ownership, safe paths, hashes), and merges it
   over the snapshot entry only when the module's own
@@ -596,7 +596,7 @@ flow on apply (hub_update, tray, options -- same path):
    number is not newer; tray/options check stays
    build-gated.)
 3. download every changed component artifact before
-   applying any: mirror first, github fallback, Range
+   applying any: github first, mirror fallback, Range
    resume, fresh-url re-resolve per attempt (the
    whole-zip download discipline). artifact size +
    sha256 verify, extract, per-file staged hash verify.
@@ -707,7 +707,7 @@ downloads fall back to github urls from the manifest,
 same as a not-yet-synced whole zip. the sync script
 rewrites only `zip_url`/`zip_urls` in the mirrored
 `version.json`; component entries pass through
-verbatim because ci already writes mirror-first urls.
+verbatim because ci already writes github-first urls.
 dec 19 2026: module artifact mirror urls 404'd x4
 before github fallback verified -- the box's deployed
 sync copy predates components (repo script handles

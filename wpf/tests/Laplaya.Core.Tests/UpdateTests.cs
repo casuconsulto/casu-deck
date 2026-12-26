@@ -44,13 +44,18 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
-        public void ParsesZipMirrorUrlsBoxPrimary()
+        public void ParsesZipUrlsGithubFirstMirrorFallback()
         {
             var info = UpdateInfo.Parse(
                 "{\"build\":120,\"zip_url\":\"https://up.example/deck/casu-deck-120.zip\"," +
                 "\"zip_urls\":[\"https://up.example/deck/casu-deck-120.zip\"," +
                 "\"https://github.example/casu-deck.zip\"]}");
+            // mirror-first manifest reorders github-first
+            // (egress, oz dec 26 2026); zip_url follows.
             Assert.Equal(2, info!.ZipUrls.Count);
+            Assert.Equal(
+                "https://github.example/casu-deck.zip",
+                info.ZipUrls[0]);
             Assert.Equal(info.ZipUrl, info.ZipUrls[0]);
             // zip_urls only: first becomes zip_url
             var only = UpdateInfo.Parse(
@@ -81,13 +86,15 @@ namespace Laplaya.Core.Tests
                 UpdateMath.JudgeFresh(cur, newer));
             Assert.Equal(UpdateMath.FreshVerdict.Keep,
                 UpdateMath.JudgeFresh(cur, null));
-            var urls = new[] { "https://box/z.zip",
+            var urls = new[] { "https://up.example/z.zip",
                 "https://github/z.zip" };
-            Assert.Equal(urls[0],
+            // github primary regardless of manifest order,
+            // mirror only the last two attempts.
+            Assert.Equal(urls[1],
                 UpdateMath.PickZipUrl(urls, 1));
-            Assert.Equal(urls[0], UpdateMath.PickZipUrl(urls,
-                UpdateMath.DownloadAttempts / 2));
             Assert.Equal(urls[1], UpdateMath.PickZipUrl(urls,
+                UpdateMath.DownloadAttempts - 2));
+            Assert.Equal(urls[0], UpdateMath.PickZipUrl(urls,
                 UpdateMath.DownloadAttempts));
             Assert.Equal("", UpdateMath.PickZipUrl(
                 System.Array.Empty<string>(), 1));
