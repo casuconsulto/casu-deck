@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -312,6 +313,21 @@ namespace LaplayaWpf
                 {
                     await Task.Delay(
                         TimeSpan.FromSeconds(10));
+                    // progress-gated: log silence >60s
+                    // means load is wedged, not slow;
+                    // stop heartbeating so the watchdog
+                    // relaunches and quarantine skips
+                    // the wedged artifact.
+                    try
+                    {
+                        var logAge = DateTime.Now -
+                            File.GetLastWriteTime(
+                                _services.Log.FilePath);
+                        if (logAge >
+                            TimeSpan.FromSeconds(60))
+                            break;
+                    }
+                    catch { /* keep heartbeating */ }
                     if (_startupHeartbeat)
                         WriteShellState(force: true,
                             heartbeatOnly: true);

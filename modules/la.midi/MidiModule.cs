@@ -132,18 +132,29 @@ namespace CasuDeck.LaMidi
             if (!_snapshotRestored)
                 LoadRestartRestore();
             var cfg = _host.GetMidiConfig();
-            var ports = WinMmMidiOut.Enumerate();
-            var selection = MidiPorts.Select(
-                ports, cfg.Port);
-            _host.Log("la.midi active: ports=" +
-                ports.Count + " selected=" +
-                (selection.Port != null
-                    ? "\"" + selection.Port.Name +
-                      "\""
-                    : "none") +
-                " mode=" + cfg.Mode +
+            var host = _host;
+            // winmm enumeration off the ui thread (oz
+            // dec 26 2026): midiOutGetDevCaps wedged
+            // inside Activate during boot load, shell
+            // heartbeat stale, watchdog kill loop.
+            // native device enumeration never blocks
+            // module load.
+            _ = System.Threading.Tasks.Task.Run(() =>
+            {
+                var ports = WinMmMidiOut.Enumerate();
+                var selection = MidiPorts.Select(
+                    ports, cfg.Port);
+                host.Log("la.midi ports=" +
+                    ports.Count + " selected=" +
+                    (selection.Port != null
+                        ? "\"" + selection.Port.Name +
+                          "\""
+                        : "none"));
+            });
+            host.Log("la.midi active: mode=" + cfg.Mode +
                 " root=" + MidiRoot.Name(cfg.Root) +
-                " octave=" + cfg.Octave);
+                " octave=" + cfg.Octave +
+                " (ports enumerating)");
             if (_restoreOpen)
             {
                 _restoreOpen = false;
