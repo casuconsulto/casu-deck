@@ -21,7 +21,7 @@
 //      windowsdesktop runtime zip from microsoft,
 //      sha512-verifies it, extracts it locally beside
 //      this exe as dotnet\ (no admin, no system change).
-//      one time, ~37mb; every shell update after is
+//      one time, ~70mb; every shell update after is
 //      app-only.
 //   3. launches casu-deck-shell.exe beside it with the
 //      same args, DOTNET_ROOT set when the local install

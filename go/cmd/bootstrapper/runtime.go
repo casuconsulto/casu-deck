@@ -16,22 +16,48 @@ import (
 )
 
 // the shell targets net8.0-windows (wpf + winforms), so
-// it needs Microsoft.WindowsDesktop.App 8.x (which
-// carries Microsoft.NETCore.App with it). roll-forward
-// default is Minor: any 8.x >= 8.0.0 satisfies, 9.x
-// does not. bump the pin deliberately when microsoft
-// ships a servicing release worth taking; the hash is
-// the official one from
+// it needs Microsoft.WindowsDesktop.App 8.x AND
+// Microsoft.NETCore.App 8.x. roll-forward default is
+// Minor: any 8.x >= 8.0.0 satisfies, 9.x does not.
+// bump the pin deliberately when microsoft ships a
+// servicing release worth taking; the hashes are the
+// official ones from
 // dotnetcli.azureedge.net/dotnet/release-metadata/8.0/
 // releases.json (verified dec 26 2026).
+//
+// the windowsdesktop zip alone is NOT a runtime root:
+// it carries only shared/Microsoft.WindowsDesktop.App
+// (282 entries, verified against the pinned zip dec 26
+// 2026) -- no hostfxr, no NETCore.App. the first cut
+// installed just that zip and then verified for a
+// root-level hostfxr.dll that no zip lays down, so
+// verify could never pass, the half-root stayed beside
+// the exe, and every retry died renaming onto it
+// (access denied). a usable local root is both zips
+// extracted into one tree: base runtime (dotnet.exe,
+// host/fxr/<v>/hostfxr.dll, shared/NETCore.App) plus
+// windowsdesktop (shared/WindowsDesktop.App).
 const (
-	runtimeMajor   = 8
-	runtimePin     = "8.0.34"
-	runtimeZipURL  = "https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/" +
-		runtimePin + "/windowsdesktop-runtime-" +
-		runtimePin + "-win-x64.zip"
-	runtimeZipSHA512 = "e2d06ff86f9bac6a72e0c624364f400f53d0361220d926db59baeffddc8e9483c4f80cf8eaebd5dc836e07a1d72293c7a75ec2adbf90c33957efe7771f5c2558"
+	runtimeMajor = 8
+	runtimePin   = "8.0.34"
 )
+
+var runtimeZips = []struct{ Name, URL, SHA512 string }{
+	{
+		"dotnet-runtime",
+		"https://builds.dotnet.microsoft.com/dotnet/Runtime/" +
+			runtimePin + "/dotnet-runtime-" +
+			runtimePin + "-win-x64.zip",
+		"d86d165a29dcdb71df23dd150a3fc5db6386fa55da5cb18c0c22889a0dab5071a3a2d852572e6cebfecf12b489870ac76243ae35665a746ed5b1011e7c68979d",
+	},
+	{
+		"windowsdesktop-runtime",
+		"https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/" +
+			runtimePin + "/windowsdesktop-runtime-" +
+			runtimePin + "-win-x64.zip",
+		"e2d06ff86f9bac6a72e0c624364f400f53d0361220d926db59baeffddc8e9483c4f80cf8eaebd5dc836e07a1d72293c7a75ec2adbf90c33957efe7771f5c2558",
+	},
+}
 
 const (
 	sourceEnv    = "DOTNET_ROOT"
@@ -69,26 +95,37 @@ func candidateRoots(exeDir string, getenv func(string) string) []struct {
 }
 
 // runtimeVersionAt: highest usable windowsdesktop
-// version under root, "" if none. usable = 8.x dir with
-// the framework dll present (a bare version dir left by
-// an interrupted extract must not count) and hostfxr at
-// the root (the apphost needs it to resolve anything).
+// version under root, "" if none. usable = an 8.x
+// windowsdesktop dir with its framework dll present
+// AND an 8.x netcore dir with its core dll present
+// (bare version dirs left by an interrupted extract
+// must not count, and windowsdesktop without netcore
+// cannot run anything). no hostfxr check: it lives at
+// host/fxr/<v>/hostfxr.dll in a real root, never at
+// the root itself, and the single-file shell apphost
+// carries its own.
 func runtimeVersionAt(root string) string {
-	if _, err := os.Stat(filepath.Join(root, "hostfxr.dll")); err != nil {
+	if frameworkVersionAt(root, "Microsoft.NETCore.App",
+		"System.Private.CoreLib.dll") == "" {
 		return ""
 	}
+	return frameworkVersionAt(root,
+		"Microsoft.WindowsDesktop.App",
+		"Microsoft.WindowsDesktop.App.dll")
+}
+
+func frameworkVersionAt(root, framework, dll string) string {
 	entries, err := os.ReadDir(filepath.Join(
-		root, "shared", "Microsoft.WindowsDesktop.App"))
+		root, "shared", framework))
 	if err != nil {
 		return ""
 	}
 	var versions []string
 	for _, e := range entries {
 		if e.IsDir() && usableVersion(e.Name()) {
-			dll := filepath.Join(root, "shared",
-				"Microsoft.WindowsDesktop.App", e.Name(),
-				"Microsoft.WindowsDesktop.App.dll")
-			if _, err := os.Stat(dll); err == nil {
+			p := filepath.Join(root, "shared",
+				framework, e.Name(), dll)
+			if _, err := os.Stat(p); err == nil {
 				versions = append(versions, e.Name())
 			}
 		}
@@ -136,7 +173,7 @@ func ensureRuntime(exeDir string) (string, string, error) {
 	logLine(exeDir, "no .net "+strconv.Itoa(runtimeMajor)+
 		" desktop runtime found; installing "+
 		runtimePin+" locally to "+local+
-		" (one time, ~37mb, no admin)")
+		" (one time, ~70mb, no admin)")
 	if err := installLocalRuntime(exeDir, local); err != nil {
 		return "", "", err
 	}
@@ -148,23 +185,53 @@ func ensureRuntime(exeDir string) (string, string, error) {
 	return local, sourceLocal + " " + runtimePin, nil
 }
 
-// installLocalRuntime downloads the pinned zip,
-// sha512-verifies, extracts to a pid-unique sibling and
+// installLocalRuntime downloads the pinned zips,
+// sha512-verifies each, extracts both into a pid-unique
+// staging sibling, verifies the staged tree, then
 // renames into place. a concurrent bootstrapper doing
 // the same thing loses the rename and uses the winner's
 // install -- never a half-extracted tree.
 func installLocalRuntime(exeDir, local string) error {
-	tmpZip := filepath.Join(exeDir,
-		".dotnet-runtime-"+strconv.Itoa(os.Getpid())+".zip")
-	defer os.Remove(tmpZip)
-	if err := downloadVerified(runtimeZipURL,
-		runtimeZipSHA512, tmpZip); err != nil {
-		return err
-	}
 	staging := local + ".tmp-" + strconv.Itoa(os.Getpid())
 	defer os.RemoveAll(staging)
-	if err := extractZip(tmpZip, staging); err != nil {
-		return err
+	for _, z := range runtimeZips {
+		tmpZip := filepath.Join(exeDir,
+			"."+z.Name+"-"+strconv.Itoa(os.Getpid())+".zip")
+		err := downloadVerified(z.URL, z.SHA512, tmpZip)
+		if err == nil {
+			err = extractZip(tmpZip, staging)
+		}
+		os.Remove(tmpZip)
+		if err != nil {
+			return err
+		}
+	}
+	if v := runtimeVersionAt(staging); v == "" {
+		return fmt.Errorf(
+			"staged runtime at %s did not verify", staging)
+	}
+	return moveRuntimeIntoPlace(staging, local)
+}
+
+// moveRuntimeIntoPlace renames the verified staging
+// tree onto local. an existing local that verifies is
+// a concurrent winner's install: use it. an existing
+// local that does not verify is a partial tree from an
+// interrupted or broken earlier install (dec 26 2026:
+// the windowsdesktop-only half-root) -- it is ours,
+// beside our exe, and renaming onto a non-empty dir is
+// access-denied on windows, so clear it and retry
+// instead of failing every launch forever.
+func moveRuntimeIntoPlace(staging, local string) error {
+	if _, err := os.Stat(local); err == nil {
+		if runtimeVersionAt(local) != "" {
+			return nil // another launcher won; use theirs
+		}
+		if err := os.RemoveAll(local); err != nil {
+			return fmt.Errorf(
+				"clearing partial runtime at %s: %w",
+				local, err)
+		}
 	}
 	if err := os.Rename(staging, local); err != nil {
 		if runtimeVersionAt(local) != "" {

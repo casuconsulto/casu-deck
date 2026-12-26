@@ -400,9 +400,12 @@ mirror bytes) and slow wifi. now:
   it finds a runtime in order: `DOTNET_ROOT`, the local
   install beside the exe (`dotnet\`), then system /
   per-user roots; none found, it downloads the pinned
-  official windowsdesktop runtime zip from microsoft
-  (~37mb, sha512-verified against the release-metadata
-  hash pinned in source), extracts it locally beside
+  official base runtime + windowsdesktop runtime zips
+  from microsoft (~70mb total, sha512-verified against
+  the release-metadata hashes pinned in source; the
+  windowsdesktop zip alone is only
+  `shared/Microsoft.WindowsDesktop.App`, not a root),
+  extracts both into one tree locally beside
   the exe (no admin), and launches the shell with
   `DOTNET_ROOT` set. one time; every shell update after
   is app-only. it waits and exits with the shell's

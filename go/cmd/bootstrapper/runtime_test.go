@@ -8,25 +8,24 @@ import (
 	"testing"
 )
 
+// fakeRuntime lays down the real zip layout: both
+// frameworks under shared/, no root-level hostfxr.dll
+// (the pinned zips never produce one; dec 26 2026).
 func fakeRuntime(t *testing.T, root string, versions ...string) {
 	t.Helper()
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "hostfxr.dll"),
-		[]byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	for _, v := range versions {
-		dir := filepath.Join(root, "shared",
-			"Microsoft.WindowsDesktop.App", v)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir,
-			"Microsoft.WindowsDesktop.App.dll"),
-			[]byte("x"), 0o644); err != nil {
-			t.Fatal(err)
+		for framework, dll := range map[string]string{
+			"Microsoft.NETCore.App":        "System.Private.CoreLib.dll",
+			"Microsoft.WindowsDesktop.App": "Microsoft.WindowsDesktop.App.dll",
+		} {
+			dir := filepath.Join(root, "shared", framework, v)
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, dll),
+				[]byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 }
@@ -47,7 +46,7 @@ func TestRuntimeVersionAt(t *testing.T) {
 func TestRuntimeVersionAtRejectsHollowTree(t *testing.T) {
 	root := t.TempDir()
 	// version dir without the framework dll (interrupted
-	// extract) and no hostfxr: not a runtime.
+	// extract): not a runtime.
 	dir := filepath.Join(root, "shared",
 		"Microsoft.WindowsDesktop.App", "8.0.34")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -55,6 +54,47 @@ func TestRuntimeVersionAtRejectsHollowTree(t *testing.T) {
 	}
 	if got := runtimeVersionAt(root); got != "" {
 		t.Fatalf("hollow tree counted: %q", got)
+	}
+	// windowsdesktop alone (the dec 26 2026 half-root:
+	// that zip carries nothing else) is not a runtime
+	// either -- netcore must be present too.
+	if err := os.WriteFile(filepath.Join(dir,
+		"Microsoft.WindowsDesktop.App.dll"),
+		[]byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := runtimeVersionAt(root); got != "" {
+		t.Fatalf("windowsdesktop-only tree counted: %q", got)
+	}
+}
+
+func TestMoveRuntimeIntoPlaceClearsPartial(t *testing.T) {
+	base := t.TempDir()
+	local := filepath.Join(base, "dotnet")
+	staging := filepath.Join(base, "dotnet.tmp-1")
+	// partial half-root already sitting at local: rename
+	// onto it is access-denied on windows, so it must be
+	// cleared, not failed on forever.
+	partial := filepath.Join(local, "shared",
+		"Microsoft.WindowsDesktop.App", "8.0.34")
+	if err := os.MkdirAll(partial, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fakeRuntime(t, staging, "8.0.34")
+	if err := moveRuntimeIntoPlace(staging, local); err != nil {
+		t.Fatal(err)
+	}
+	if got := runtimeVersionAt(local); got != "8.0.34" {
+		t.Fatalf("local after move: %q", got)
+	}
+	// a verifying local is a concurrent winner's: kept.
+	staging2 := filepath.Join(base, "dotnet.tmp-2")
+	fakeRuntime(t, staging2, "8.0.9")
+	if err := moveRuntimeIntoPlace(staging2, local); err != nil {
+		t.Fatal(err)
+	}
+	if got := runtimeVersionAt(local); got != "8.0.34" {
+		t.Fatalf("winner's install replaced: %q", got)
 	}
 }
 
