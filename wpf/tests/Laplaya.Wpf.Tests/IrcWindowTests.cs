@@ -163,9 +163,8 @@ namespace Laplaya.Wpf.Tests
                 var window = new IrcWindow(new FakeHost());
                 var flags = BindingFlags.NonPublic |
                     BindingFlags.Instance;
-                typeof(IrcWindow).GetField("_ansiInline",
-                    flags)!.SetValue(window, true);
-                var messageRow = typeof(IrcWindow).GetMethod(
+                window.Session.AnsiInline = true;
+                var messageRow = typeof(IrcSurface).GetMethod(
                     "MessageRow", flags)!;
                 var msgPanel = (StackPanel)window
                     .FindName("MsgPanel");
@@ -184,7 +183,7 @@ namespace Laplaya.Wpf.Tests
                     };
                     msgPanel.Children.Add(
                         (UIElement)messageRow.Invoke(
-                            window, new object[] { m })!);
+                            window.Surface, new object[] { m })!);
                 }
                 var art = new IrcMessage
                 {
@@ -200,7 +199,7 @@ namespace Laplaya.Wpf.Tests
                     },
                 };
                 var artRow = (UIElement)messageRow.Invoke(
-                    window, new object[] { art })!;
+                    window.Surface, new object[] { art })!;
                 msgPanel.Children.Add(artRow);
                 artScroll = FindScrollViewer(artRow);
                 Assert.NotNull(artScroll);
@@ -561,13 +560,13 @@ namespace Laplaya.Wpf.Tests
                         .FindName("VimModeText");
                     var flags = BindingFlags.NonPublic |
                         BindingFlags.Instance;
-                    bool SlashOpen() => (bool)typeof(IrcWindow)
+                    bool SlashOpen() => (bool)typeof(IrcSurface)
                         .GetField("_slashOpen", flags)!
-                        .GetValue(window)!;
+                        .GetValue(window.Surface)!;
                     void RefreshPopup() =>
-                        typeof(IrcWindow).GetMethod(
+                        typeof(IrcSurface).GetMethod(
                             "UpdateSlashPopup", flags)!
-                            .Invoke(window,
+                            .Invoke(window.Surface,
                                 new object[] { false });
                     KeyEventArgs KeyDown(Key k)
                     {
@@ -692,9 +691,8 @@ namespace Laplaya.Wpf.Tests
                 var window = new IrcWindow(new FakeHost());
                 var flags = BindingFlags.NonPublic |
                     BindingFlags.Instance;
-                typeof(IrcWindow).GetField("_ansiInline",
-                    flags)!.SetValue(window, true);
-                var messageRow = typeof(IrcWindow).GetMethod(
+                window.Session.AnsiInline = true;
+                var messageRow = typeof(IrcSurface).GetMethod(
                     "MessageRow", flags)!;
                 var words = "notifications dwelling " +
                     "approvals aggregating tonight " +
@@ -702,7 +700,7 @@ namespace Laplaya.Wpf.Tests
                     "long/path-name_here?query=value" +
                     "&other=thing";
                 var row = (TextBlock)messageRow.Invoke(
-                    window, new object[]
+                    window.Surface, new object[]
                     {
                         new IrcMessage
                         {
@@ -760,7 +758,7 @@ namespace Laplaya.Wpf.Tests
                 }
                 // ansi art: NoWrap, exact lines
                 var artRow = (UIElement)messageRow.Invoke(
-                    window, new object[]
+                    window.Surface, new object[]
                     {
                         new IrcMessage
                         {
@@ -850,6 +848,86 @@ namespace Laplaya.Wpf.Tests
             System.Windows.Media.Visual ancestor) =>
             el.TransformToAncestor(ancestor)
                 .TransformBounds(new Rect(el.RenderSize));
+
+
+        // la.lay slice 1 extraction: two surface
+        // instances, one session -- one client, one
+        // conversation state, shared draft/caret,
+        // distinct namescopes, draining one surface
+        // leaves the session + sibling alive
+        [Fact]
+        public void TwoSurfacesShareOneSession()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var session = new IrcSession(
+                    new FakeHost());
+                var a = new IrcSurface(session,
+                    new IrcSurfaceHost
+                    {
+                        PopToggleRequested = () => { },
+                    });
+                var b = new IrcSurface(session);
+                Assert.Same(session, a.Session);
+                Assert.Same(session, b.Session);
+                Assert.Same(session.Client,
+                    a.Session.Client);
+                Assert.Equal(2, session.Surfaces.Count);
+                Assert.Same(a, session.Applier);
+
+                var host = new Window
+                {
+                    Width = 1200,
+                    Height = 800,
+                    Content = new Grid
+                    {
+                        ColumnDefinitions =
+                        {
+                            new ColumnDefinition(),
+                            new ColumnDefinition(),
+                        },
+                        Children = { a, b },
+                    },
+                };
+                Grid.SetColumn(b, 1);
+                host.Show();
+                host.UpdateLayout();
+
+                var composerA = (TextBox)a
+                    .FindName("Composer");
+                var composerB = (TextBox)b
+                    .FindName("Composer");
+                Assert.NotSame(composerA, composerB);
+
+                composerA.Text = "hello overlay";
+                composerA.CaretIndex = 5;
+                Assert.Equal("hello overlay",
+                    session.Draft);
+                Assert.Equal("hello overlay",
+                    composerB.Text);
+
+                composerB.Text = "from overlay";
+                composerB.CaretIndex = 4;
+                Assert.Equal("from overlay",
+                    composerA.Text);
+
+                // pop chrome only where host offers it
+                Assert.Equal(Visibility.Visible,
+                    ((Button)a.FindName("PopBtn"))
+                        .Visibility);
+                Assert.Equal(Visibility.Collapsed,
+                    ((Button)b.FindName("PopBtn"))
+                        .Visibility);
+
+                b.DrainSurface();
+                Assert.False(session.Drained);
+                Assert.Single(session.Surfaces);
+                Assert.Same(a, session.Applier);
+                host.Close();
+                session.Drain();
+                Assert.True(session.Drained);
+            });
+        }
 
         private static void CollectButtons(
             DependencyObject root, List<Button> into)

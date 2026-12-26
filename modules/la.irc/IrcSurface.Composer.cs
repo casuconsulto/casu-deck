@@ -19,7 +19,7 @@ namespace CasuDeck.LaIrc
     // slash popup, reverse search, readline, tab, enter.
     // panel alt-nav (alt+up/down/u/1-9/j/c/n/a/m) is
     // never claimed here; alt+b/f/d/y are free.
-    public partial class IrcWindow
+    public partial class IrcSurface
     {
         private readonly ReadlineEditor _readline =
             new ReadlineEditor();
@@ -150,6 +150,7 @@ namespace CasuDeck.LaIrc
         {
             _caretOn = true;
             UpdateCaret();
+            NotePlaceChanged();
         }
 
         private void UpdateCaret()
@@ -394,9 +395,9 @@ namespace CasuDeck.LaIrc
                 case VimAction.Send:
                     _ = SendComposerAsync(); break;
                 case VimAction.Close:
-                    HidePanel(); break;
+                    RequestClose(); break;
                 case VimAction.SendAndClose:
-                    _ = SendComposerAsync(); HidePanel(); break;
+                    _ = SendComposerAsync(); RequestClose(); break;
                 case VimAction.Shell:
                     _ = RunVimShellAsync(r.Message, insert:false); break;
                 case VimAction.ShellInsert:

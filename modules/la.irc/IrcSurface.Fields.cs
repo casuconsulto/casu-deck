@@ -20,7 +20,7 @@ namespace CasuDeck.LaIrc
     // IrcWindow.xaml; a missing name is a construct-
     // time throw the module host health-checks by
     // name, never a null field discovered on click.
-    public partial class IrcWindow
+    public partial class IrcSurface
     {
         private Border RootBorder = null!;
         private Grid Header = null!;
@@ -98,24 +98,11 @@ namespace CasuDeck.LaIrc
 
         private void LoadLooseXaml()
         {
-            // window chrome the compiled xaml root
-            // used to declare
-            Title = "la.irc";
-            Width = 980;
-            Height = 720;
-            MinWidth = 760;
-            MinHeight = 480;
-            WindowStyle = WindowStyle.None;
-            AllowsTransparency = true;
-            Background =
-                System.Windows.Media.Brushes.Transparent;
-            ResizeMode = ResizeMode.CanResizeWithGrip;
-            Topmost = true;
-            ShowInTaskbar = false;
-            WindowStartupLocation =
-                WindowStartupLocation.Manual;
-
-            var asm = typeof(IrcWindow).Assembly;
+            // surface only: window chrome (size,
+            // transparency, topmost, taskbar) belongs
+            // to whichever host window contains this
+            // control -- slide-out or la.lay overlay
+            var asm = typeof(IrcSurface).Assembly;
             using var stream = asm
                 .GetManifestResourceStream(
                     "CasuDeck.LaIrc.IrcWindow.xaml")
@@ -123,13 +110,12 @@ namespace CasuDeck.LaIrc
                     "la.irc embedded xaml missing");
             var root = (Border)XamlReader.Load(stream);
             Content = root;
-            // FindName on the window (tests, pin
+            // FindName on the surface (tests, pin
             // chrome) resolves through the parsed
             // namescope
             var scope = NameScope.GetNameScope(root);
             if (scope != null)
                 NameScope.SetNameScope(this, scope);
-            Loaded += (_, _) => _everShown = true;
 
             RootBorder = Named<Border>("RootBorder");
             Header = Named<Grid>("Header");

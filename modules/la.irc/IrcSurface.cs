@@ -19,22 +19,29 @@ using CasuDeck.Contracts;
 
 namespace CasuDeck.LaIrc
 {
-    // la.irc slide-out (oz dec 16 2026 ~14:04 cst;
-    // extracted to modules/la.irc dec 20 2026, contract
-    // v4): working bouncer client against [bouncer]
-    // base_url. defaults to a right-edge slide-out
-    // panel; pop-out floats it. hide (esc/close/toggle)
-    // keeps the ws connection + unread counts alive;
-    // the window is created once per generation and
-    // reused. state/reducer in core Irc.cs, transport
-    // in BouncerClient; this file only renders. the
-    // shell lends config/toast/pin/selection through
-    // IModuleHostContext; no shell types here.
-    public partial class IrcWindow : Window
+    // la.irc surface (oz dec 16 2026 ~14:04 cst;
+    // module extraction dec 20 2026, contract v4;
+    // surface extraction for la.lay dec 25 2026):
+    // the hostable control. one instance per host
+    // (slide-out window, la.lay overlay), all bound
+    // to one IrcSession -- one bouncer client, one
+    // conversation state, shared draft/caret/scroll/
+    // selection. never reparented, never two
+    // parents. state/reducer in core Irc.cs,
+    // transport in BouncerClient; this file renders.
+    // the shell lends config/toast/pin/selection
+    // through IModuleHostContext; no shell types
+    // here. window-shaped needs (handle, close,
+    // pop-out) come through IrcSurfaceHost.
+    public partial class IrcSurface : UserControl
     {
-        private readonly IModuleHostContext _host;
-        private readonly BouncerClient _client;
-        private readonly IrcState _state = new IrcState();
+        private readonly IrcSession _session;
+        private readonly IrcSurfaceHost _surfaceHost;
+        private IModuleHostContext _host =>
+            _session.Host;
+        private BouncerClient _client =>
+            _session.Client;
+        private IrcState _state => _session.State;
         private readonly ObservableCollection<ConvRow> _convRows =
             new ObservableCollection<ConvRow>();
         private readonly ObservableCollection<string> _userRows =
@@ -48,19 +55,42 @@ namespace CasuDeck.LaIrc
                 IrcState.BacklogPrefetchConcurrency);
         private readonly HashSet<string> _renderedIds =
             new HashSet<string>();
-        private bool _popOut;
-        private bool _stickToBottom = true;
+        private bool _stickToBottom
+        {
+            get => _session.StickToBottom;
+            set => _session.StickToBottom = value;
+        }
         private bool _suppressConvSelection;
         private bool _loginBusy;
-        private string _connectionText = "not connected";
+        private string _connectionText
+        {
+            get => _session.ConnectionText;
+            set => _session.ConnectionText = value;
+        }
         // parity state (dec 16): archive pager, ansi mode,
         // staged uploads, slash popup, search, local rows
         private readonly ArchivePager _pager =
             new ArchivePager();
-        private bool _ansiInline;
-        private bool _prefsLoaded;
-        private bool _describeImages;
-        private bool _preserveFilename;
+        private bool _ansiInline
+        {
+            get => _session.AnsiInline;
+            set => _session.AnsiInline = value;
+        }
+        private bool _prefsLoaded
+        {
+            get => _session.PrefsLoaded;
+            set => _session.PrefsLoaded = value;
+        }
+        private bool _describeImages
+        {
+            get => _session.DescribeImages;
+            set => _session.DescribeImages = value;
+        }
+        private bool _preserveFilename
+        {
+            get => _session.PreserveFilename;
+            set => _session.PreserveFilename = value;
+        }
         private readonly List<string> _staged =
             new List<string>();
         private bool _sendBusy;
@@ -87,7 +117,11 @@ namespace CasuDeck.LaIrc
         // another message exports the inclusive range
         private IrcMessage? _sliceAnchor;
         private string _sliceAnchorConv = "";
-        private string _searchQuery = "";
+        private string _searchQuery
+        {
+            get => _session.SearchQuery;
+            set => _session.SearchQuery = value;
+        }
         private double? _searchBeforeTs;
         private bool _searchLoading;
         // notifications (oz dec 16 15:32 cst): settings from
@@ -96,8 +130,11 @@ namespace CasuDeck.LaIrc
         // through the host seam (contract v4, click opens
         // conversation; opening the panel clears pending
         // notifications, oz dec 18 14:01 cst)
-        private IrcNotifySettings _notify =
-            new IrcNotifySettings();
+        private IrcNotifySettings _notify
+        {
+            get => _session.Notify;
+            set => _session.Notify = value;
+        }
         // pattern editor chip lists (oz dec 16 23:57 cst:
         // one at a time, enter adds, x removes); staged
         // here, committed on save like the old text boxes
@@ -105,15 +142,27 @@ namespace CasuDeck.LaIrc
             new List<string>();
         private readonly List<string> _notifyGlobalEdit =
             new List<string>();
-        private readonly IrcNotifyCoalescer _coalescer =
-            new IrcNotifyCoalescer();
-        private readonly Dictionary<string, int>
-            _mentionUnread = new Dictionary<string, int>();
-        private readonly Dictionary<string, string>
-            _lastToastText = new Dictionary<string, string>();
-        private long _helloWatermarkSeq;
-        private double _connectUnix;
-        private bool _usersHidden;
+        private IrcNotifyCoalescer _coalescer =>
+            _session.Coalescer;
+        private Dictionary<string, int>
+            _mentionUnread => _session.MentionUnread;
+        private Dictionary<string, string>
+            _lastToastText => _session.LastToastText;
+        private long _helloWatermarkSeq
+        {
+            get => _session.HelloWatermarkSeq;
+            set => _session.HelloWatermarkSeq = value;
+        }
+        private double _connectUnix
+        {
+            get => _session.ConnectUnix;
+            set => _session.ConnectUnix = value;
+        }
+        private bool _usersHidden
+        {
+            get => _session.UsersHidden;
+            set => _session.UsersHidden = value;
+        }
         private System.Windows.Threading.DispatcherTimer?
             _coalesceTimer;
 
@@ -229,30 +278,16 @@ namespace CasuDeck.LaIrc
             });
         }
 
-        public IrcWindow(IModuleHostContext host)
+        public IrcSurface(IrcSession session,
+            IrcSurfaceHost? surfaceHost = null)
         {
-            _host = host;
+            _session = session;
+            _surfaceHost = surfaceHost ??
+                new IrcSurfaceHost();
             LoadLooseXaml();
-            _client = new BouncerClient(host);
             ApplyConfigKnobs();
             ApplyTerminalComposer();
-            _client.Envelope += env =>
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (!_drained) OnEnvelope(env);
-                }));
-            _client.ConnectionChanged += text =>
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (_drained) return;
-                    _connectionText = text;
-                    RefreshStatus();
-                }));
-            _client.NeedsLogin += () =>
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (!_drained) ShowLogin();
-                }));
+            _session.Attach(this);
             ConvList.ItemsSource = _convRows;
             UsersList.ItemsSource = _userRows;
             SlashPopup.PlacementTarget = Composer;
@@ -279,18 +314,6 @@ namespace CasuDeck.LaIrc
                     _slashOpen = false;
                     _sigVisible = false;
                     RenderSlashPopup();
-                }
-            };
-            Header.MouseLeftButtonDown += (_, e) =>
-            {
-                if (!_popOut) return;
-                // drag on header text selects it; window
-                // drag-move owns the non-text header area
-                if (e.OriginalSource is TextBlock) return;
-                if (e.ButtonState == MouseButtonState.Pressed)
-                {
-                    try { DragMove(); }
-                    catch (InvalidOperationException) { }
                 }
             };
             PreviewKeyDown += OnPanelPreviewKeyDown;
@@ -327,23 +350,119 @@ namespace CasuDeck.LaIrc
                 };
             _coalesceTimer.Tick += (_, _) => FlushCoalesced();
             _coalesceTimer.Start();
-            Closing += (_, e) =>
-            {
-                // hide, never close: connection + unread
-                // live. generation drain forces the real
-                // close so the context can collect.
-                if (_forceClose) return;
-                e.Cancel = true;
-                HidePanel();
-            };
             ConvList.ContextMenu = BuildConvMenu();
             UsersList.MouseDoubleClick += (_, _) =>
             {
                 if (UsersList.SelectedItem is string u)
                     OpenDm(StripPrefix(u));
             };
+            if (_surfaceHost.PopToggleRequested == null)
+                PopBtn.Visibility = Visibility.Collapsed;
+            ApplySharedPlace();
             LoadPrefs();
             RefreshStatus();
+            RefreshConversations();
+            RebuildMessages(scrollToBottom: false);
+        }
+
+        internal IrcSession Session => _session;
+        internal System.Windows.Controls.Grid
+            HeaderElement => Header;
+
+        // session dispatch (IrcSession): applier surface
+        // runs the reducer/toasts once, others re-render
+        internal void OnSessionEnvelope(
+            IrcEnvelope env, bool applier)
+        {
+            if (_drained) return;
+            if (applier)
+            {
+                OnEnvelope(env);
+                return;
+            }
+            RefreshConversations();
+            RefreshStatus();
+            RebuildMessages(scrollToBottom: false);
+            RefreshUsers();
+        }
+
+        internal void RefreshFromSession()
+        {
+            if (_drained) return;
+            RefreshConversations();
+            RefreshStatus();
+            RefreshUsers();
+            RebuildMessages(scrollToBottom: false);
+            ApplySharedPlace();
+        }
+
+        internal void OnSessionConnection()
+        {
+            if (!_drained) RefreshStatus();
+        }
+
+        internal void OnSessionNeedsLogin()
+        {
+            if (!_drained) ShowLogin();
+        }
+
+        // shared draft/caret/selection/scroll mirror:
+        // apply session place to this surface unless
+        // the user is actively editing here
+        internal void ApplySharedPlace()
+        {
+            if (_drained) return;
+            if (!Composer.IsKeyboardFocused &&
+                Composer.Text != _session.Draft)
+            {
+                _applyingSharedPlace = true;
+                try
+                {
+                    Composer.Text = _session.Draft;
+                    _lastComposerText = _session.Draft;
+                    Composer.CaretIndex = Math.Max(0,
+                        Math.Min(_session.CaretIndex,
+                            Composer.Text.Length));
+                    if (_session.SelectionLength > 0)
+                        Composer.Select(
+                            Math.Max(0, Math.Min(
+                                _session.SelectionStart,
+                                Composer.Text.Length)),
+                            Math.Max(0, Math.Min(
+                                _session.SelectionLength,
+                                Composer.Text.Length)));
+                }
+                finally
+                {
+                    _applyingSharedPlace = false;
+                }
+            }
+            if (_session.StickToBottom)
+                ScrollToBottomSoon();
+            else if (_session.ScrollOffset > 0)
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!_drained)
+                        MsgScroll.ScrollToVerticalOffset(
+                            _session.ScrollOffset);
+                }), System.Windows.Threading
+                    .DispatcherPriority.Loaded);
+        }
+
+        private bool _applyingSharedPlace;
+
+        private void NotePlaceChanged()
+        {
+            if (_applyingSharedPlace) return;
+            _session.Draft = Composer.Text;
+            _session.CaretIndex = Composer.CaretIndex;
+            _session.SelectionStart =
+                Composer.SelectionStart;
+            _session.SelectionLength =
+                Composer.SelectionLength;
+            _session.ScrollOffset =
+                MsgScroll.VerticalOffset;
+            _session.NotePlaceChanged(this);
         }
 
         // click-drag selection everywhere text reads
@@ -427,6 +546,15 @@ namespace CasuDeck.LaIrc
 
         private void LoadPrefs()
         {
+            // prefs are session state: first surface
+            // loads them, later surfaces just reflect
+            if (_prefsLoaded)
+            {
+                AnsiInlineCheck.IsChecked = _ansiInline;
+                RefreshNotifyButton();
+                NoteFutureLayout();
+                return;
+            }
             try
             {
                 var v = _host.GetIniSection("bouncer");
@@ -496,28 +624,18 @@ namespace CasuDeck.LaIrc
             RefreshSessionAsync() =>
             _client.RefreshAsync();
 
-        public void TogglePanel()
-        {
-            if (IsVisible) HidePanel();
-            else ShowPanel();
-        }
-
-        public void ShowPanel()
+        // host summoned this surface (slide-out shown,
+        // overlay pane shown): sync + focus. the host
+        // owns showing its window; this owns session
+        // sync-on-open exactly as ShowPanel did.
+        public void OnSummoned()
         {
             _host.NotifyIrcPanelOpened();
             _ = _client.StartAsync();
             var marker = _state.SetPanelVisible(true);
             if (marker != "")
                 _client.MarkRead(_state.SelectedId, marker);
-            if (_popOut)
-            {
-                Show();
-                Activate();
-            }
-            else
-            {
-                SlideIn();
-            }
+            ApplySharedPlace();
             RefreshConversations();
             RefreshStatus();
             // sync on open (oz dec 16 21:15 cst): latest
@@ -561,12 +679,23 @@ namespace CasuDeck.LaIrc
                 _ = FetchLayoutAsync();
         }
 
-        private void HidePanel()
+        // host dismissed this surface: popup down,
+        // panel-invisible for unread/toast rules.
+        // connection + unread live in the session.
+        public void OnDismissed()
         {
             SlashPopup.IsOpen = false;
             _state.SetPanelVisible(false);
-            Hide();
             ScheduleRestorePersist();
+        }
+
+        // esc/close/vim-close inside the surface: the
+        // host decides what dismiss means (hide the
+        // slide-out, dismiss the overlay pane)
+        internal void RequestClose()
+        {
+            OnDismissed();
+            _surfaceHost.CloseRequested();
         }
 
         // ---- ui state restore (oz dec 16 2026 21:32
@@ -575,8 +704,7 @@ namespace CasuDeck.LaIrc
         // extraction (IrcWindow.Snapshot.cs) ----
         public string SelectedConversationId =>
             _state.SelectedId;
-        public string ComposerDraft => Composer.Text;
-        public bool PopOut => _popOut;
+        public string ComposerDraft => _session.Draft;
 
         // seed from the snapshot before ShowPanel: pop-out
         // flag + button label, selected conversation,
@@ -587,15 +715,9 @@ namespace CasuDeck.LaIrc
         // already known; before hello/conversations land
         // the id is latched into core state and the sync
         // resolves it (history fetch keys off SelectedId).
-        public void RestoreSnapshotState(bool popOut,
+        public void RestoreSnapshotState(
             string selected, string draft)
         {
-            _popOut = popOut;
-            PopBtn.Content = _popOut ? "slide out" : "pop out";
-            PopBtn.ToolTip = _popOut
-                ? "dock back to the right-edge slide-out"
-                : "float as a window instead of sliding out";
-            BeginAnimation(LeftProperty, null);
             if (selected != "" &&
                 selected != _state.SelectedId)
             {
@@ -611,6 +733,11 @@ namespace CasuDeck.LaIrc
                     RefreshConversations();
                 }
             }
+            _session.Draft = draft;
+            _session.CaretIndex = draft.Length;
+            _session.SelectionStart = draft.Length;
+            _session.SelectionLength = 0;
+            ApplySharedPlace();
             if (Composer.Text != draft)
             {
                 Composer.Text = draft;
@@ -619,71 +746,46 @@ namespace CasuDeck.LaIrc
             }
         }
 
-        private void SlideIn()
-        {
-            var work = SystemParameters.WorkArea;
-            Width = Math.Max(MinWidth,
-                Math.Min(980, work.Width * 0.72));
-            Height = work.Height;
-            Top = work.Top;
-            Left = work.Right; // start off-edge, slide in
-            Show();
-            Activate();
-            var anim = new DoubleAnimation(
-                work.Right, work.Right - Width,
-                TimeSpan.FromMilliseconds(180))
-            {
-                EasingFunction = new CubicEase
-                    { EasingMode = EasingMode.EaseOut },
-            };
-            BeginAnimation(LeftProperty, anim);
-        }
-
         private void PopBtn_Click(object sender,
-            RoutedEventArgs e)
+            RoutedEventArgs e) =>
+            _surfaceHost.PopToggleRequested?.Invoke();
+
+        internal void SetPopOutChrome(bool popOut)
         {
-            _popOut = !_popOut;
-            PopBtn.Content = _popOut ? "slide out" : "pop out";
-            PopBtn.ToolTip = _popOut
+            PopBtn.Content = popOut
+                ? "slide out" : "pop out";
+            PopBtn.ToolTip = popOut
                 ? "dock back to the right-edge slide-out"
                 : "float as a window instead of sliding out";
-            BeginAnimation(LeftProperty, null);
-            if (_popOut)
-            {
-                var work = SystemParameters.WorkArea;
-                Width = Math.Min(980, work.Width - 40);
-                Height = Math.Min(720, work.Height - 40);
-                Left = work.Left + (work.Width - Width) / 2;
-                Top = work.Top + (work.Height - Height) / 2;
-            }
-            else
-            {
-                SlideIn();
-            }
-            FocusInput();
         }
 
         private void CloseBtn_Click(object sender,
-            RoutedEventArgs e) => HidePanel();
+            RoutedEventArgs e) => RequestClose();
 
         private void FocusInput()
         {
-            // autofocus lesson from the prompt window: focus
-            // after show+activate, caret ready, ring honest
+            // autofocus lesson from the prompt window:
+            // focus after show+activate, caret ready,
+            // ring honest. caret lands at the shared
+            // place, not always end-of-draft.
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                Activate();
-                if (LoginPanel.Visibility == Visibility.Visible)
+                if (LoginPanel.Visibility ==
+                        Visibility.Visible)
                 {
                     PasscodeBox.Focus();
                 }
                 else
                 {
                     Composer.Focus();
-                    Composer.CaretIndex = Composer.Text.Length;
+                    Composer.CaretIndex = Math.Max(0,
+                        Math.Min(_session.CaretIndex > 0
+                                ? _session.CaretIndex
+                                : Composer.Text.Length,
+                            Composer.Text.Length));
                 }
-            }), System.Windows.Threading.DispatcherPriority
-                .Input);
+            }), System.Windows.Threading
+                .DispatcherPriority.Input);
         }
 
         // ---- login ----
@@ -767,7 +869,11 @@ namespace CasuDeck.LaIrc
             LoginError.Text = "passkey auth\u2026";
             try
             {
-                var hwnd = new WindowInteropHelper(this).Handle;
+                var hwnd = _surfaceHost.WindowHandle();
+                if (hwnd == IntPtr.Zero &&
+                    Window.GetWindow(this) is Window w)
+                    hwnd = new WindowInteropHelper(w)
+                        .Handle;
                 var error = await _client.LoginPasskeyAsync(hwnd);
                 if (error != "")
                 {
@@ -950,6 +1056,7 @@ namespace CasuDeck.LaIrc
             _ = LoadRecentAsync(id, force: true);
             _ = LoadUsersAsync(id);
             if (focusComposer) FocusInput();
+            _session.BroadcastRefresh(this);
             ScheduleRestorePersist();
         }
 
@@ -1021,6 +1128,7 @@ namespace CasuDeck.LaIrc
             }
             // unread badges derive from loaded backlog
             RefreshConversations();
+            _session.BroadcastRefresh(this);
         }
 
         private async Task LoadUsersAsync(string conversation)
@@ -1039,6 +1147,7 @@ namespace CasuDeck.LaIrc
             _state.SetUsers(conversation, users);
             if (conversation == _state.SelectedId)
                 RefreshUsers();
+            _session.BroadcastRefresh(this);
         }
 
         private void RefreshUsers()
@@ -1930,6 +2039,8 @@ namespace CasuDeck.LaIrc
                 MsgScroll.ScrollableHeight - 40;
             if (_stickToBottom)
                 NewMsgBtn.Visibility = Visibility.Collapsed;
+            _session.ScrollOffset =
+                MsgScroll.VerticalOffset;
             if (_pager.OnScroll(MsgScroll.VerticalOffset,
                     MsgScroll.ScrollableHeight) &&
                 _state.SelectedId != "")
@@ -1948,6 +2059,15 @@ namespace CasuDeck.LaIrc
         private void Composer_TextChanged(object sender,
             TextChangedEventArgs e)
         {
+            // shared-place mirror from a sibling
+            // surface: text/caret already synced, no
+            // slash popup or echo back into session
+            if (_applyingSharedPlace)
+            {
+                _lastComposerText = Composer.Text;
+                UpdateCaret();
+                return;
+            }
             if (!_applyingEdit)
                 _readline.NoteExternalEdit();
             UpdateCaret();
@@ -1956,6 +2076,7 @@ namespace CasuDeck.LaIrc
                     _mentionNick + ": "))
                 _mentionNick = null;
             UpdateSlashPopup();
+            NotePlaceChanged();
             ScheduleRestorePersist();
         }
 
@@ -3117,7 +3238,10 @@ namespace CasuDeck.LaIrc
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                ShowPanel();
+                if (_surfaceHost.SummonRequested != null)
+                    _surfaceHost.SummonRequested();
+                else
+                    OnSummoned();
                 // foreign (opted-in tacitus) toast:
                 // open the panel only -- the tacitus
                 // view is not switchable, and
@@ -3463,7 +3587,7 @@ namespace CasuDeck.LaIrc
                         Visibility.Collapsed;
                     FocusInput();
                 }
-                else HidePanel();
+                else RequestClose();
                 e.Handled = true;
                 return;
             }

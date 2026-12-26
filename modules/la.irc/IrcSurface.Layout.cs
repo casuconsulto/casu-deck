@@ -24,14 +24,18 @@ namespace CasuDeck.LaIrc
     // grip (⠿) drags the row, the text still drag-selects,
     // a click still switches / collapses. neither ruling
     // eats the other.
-    public partial class IrcWindow
+    public partial class IrcSurface
     {
         private const string LayoutDragFormat =
             "laplaya-irc-layout-row";
 
-        private IrcLayoutSync _layout = new IrcLayoutSync();
-        private readonly HashSet<string> _collapsed =
-            new HashSet<string>();
+        private IrcLayoutSync _layout
+        {
+            get => _session.Layout;
+            set => _session.Layout = value;
+        }
+        private HashSet<string> _collapsed =>
+            _session.Collapsed;
         private IrcLayoutRender _layoutRender =
             new IrcLayoutRender();
         private readonly IrcNavHistory _navHistory =

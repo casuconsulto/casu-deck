@@ -83,6 +83,7 @@ namespace CasuDeck.LaIrc
             }).ToList();
 
         private IModuleHostContext? _host;
+        private IrcSession? _session;
         private IrcWindow? _window;
         private IDisposable? _windowHandle;
         private bool _drained;
@@ -92,7 +93,8 @@ namespace CasuDeck.LaIrc
         public void Initialize(IModuleHostContext host)
         {
             _host = host;
-            _window = new IrcWindow(host);
+            _session = new IrcSession(host);
+            _window = new IrcWindow(_session);
             _windowHandle = host.RegisterWindow(
                 _window,
                 new ModuleWindowDescriptor
@@ -107,6 +109,31 @@ namespace CasuDeck.LaIrc
                     ClickThrough = false,
                 });
             host.AttachWindowPin(_window, "irc");
+            // la.lay element registration (irc.full)
+            // lands when the casu-deck lane's host
+            // contract does: id/title/surface factory/
+            // preferred size+anchor/pinnable/focus
+            // callback/lifecycle, surface as object.
+            // until then CreateSurface below is the
+            // factory the registration will hand over;
+            // no parallel registration invented here.
+        }
+
+        // overlay surface factory: a fresh surface
+        // instance per host, bound to the one shared
+        // session (never reparented, never two
+        // parents). focus lands in the composer via
+        // IrcSurface.FocusComposer; summon/dismiss
+        // via OnSummoned/OnDismissed; drain via
+        // DrainSurface (session outlives it).
+        internal IrcSurface CreateSurface(
+            IrcSurfaceHost surfaceHost)
+        {
+            if (_session == null || _drained)
+                throw new InvalidOperationException(
+                    "la.irc generation not active");
+            return new IrcSurface(_session,
+                surfaceHost);
         }
 
         public void Activate()
@@ -275,6 +302,7 @@ namespace CasuDeck.LaIrc
         {
             Drain();
             _window = null;
+            _session = null;
             _host = null;
         }
     }

@@ -374,11 +374,22 @@ namespace LaplayaWpf.Windows
             // overlay into the root grid (Border > Grid in
             // every deck window); span all rows/cols so it
             // floats in the chrome corner
+            // unwrap hosted surfaces (la.irc extraction:
+            // window > UserControl > Border > Grid);
+            // pin still lands in the surface root grid
+            // so reserve/header geometry is unchanged
+            object? content = window.Content;
+            while (content is
+                       System.Windows.Controls
+                           .ContentControl cc &&
+                   cc.Content != null &&
+                   !(cc.Content is Grid))
+                content = cc.Content;
             Grid? grid = null;
-            if (window.Content is Border border &&
+            if (content is Border border &&
                 border.Child is Grid g)
                 grid = g;
-            else if (window.Content is Grid gg)
+            else if (content is Grid gg)
                 grid = gg;
             if (grid == null) return;
             if (entry.ReserveSpace)

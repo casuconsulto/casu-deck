@@ -196,7 +196,8 @@ namespace CasuDeck.LaIrc
                     {
                         if (!w.IsActive) continue;
                         if (w is AnsiViewerWindow ||
-                            w is IrcWindow)
+                            w is IrcWindow ||
+                            w.Content is IrcSurface)
                             return;
                         break;
                     }
