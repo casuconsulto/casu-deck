@@ -96,7 +96,7 @@ namespace Laplaya.Wpf.Tests
             public IDisposable SubscribeAudio(
                 Action<AudioBandsFrame> onFrame) =>
                 new Noop();
-            public bool CeremonyActive => false;
+            public bool CeremonyActive { get; set; }
             public IDisposable SubscribeKeycaps(
                 Action<KeycapEvent> onKeycap,
                 Action<bool> onCeremonyChanged) =>
@@ -308,6 +308,108 @@ namespace Laplaya.Wpf.Tests
                     InvalidOperationException>(() =>
                     module.ExecuteCommand(
                         "lay-toggle"));
+            });
+        }
+
+        // oz dec 25 2026 device feedback:
+        // clicking outside exits overlay mode,
+        // click reaches the game (focus loss is
+        // the signal, nothing swallowed), focus
+        // is not yanked back. tenant child focus
+        // (owned dialog, same-process window) and
+        // passkey ceremony do not dismiss.
+        [Fact]
+        public void FocusLossDismisses()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                var irc = new FakeTenant();
+                host.Elements.Add(irc.Entry(
+                    "la.irc", "irc.full"));
+                var returned = new List<IntPtr>();
+                using var module = Start(host);
+                module.FocusReturn =
+                    hwnd => returned.Add(hwnd);
+                // foreground classification seams:
+                // default foreground is the game
+                // (other process, unowned)
+                module.ForegroundProbe = () =>
+                    new IntPtr(7777);
+                module.OwnerProbe = _ => IntPtr.Zero;
+                module.SameProcessProbe = _ => false;
+
+                module.ExecuteCommand("lay-toggle");
+                Assert.True(module.Summoned);
+
+                // tenant child window, same
+                // process (ansi viewer shape): stay
+                module.SameProcessProbe = _ => true;
+                module.CheckFocusLoss();
+                Assert.True(module.Summoned);
+                Assert.True(
+                    module.Window!.IsVisible);
+
+                // tenant dialog owned by the pane
+                // (file dialog shape): stay. owner
+                // chain foreground -> pane handle
+                module.SameProcessProbe = _ => false;
+                var pane = new System.Windows
+                    .Interop.WindowInteropHelper(
+                        module.Window).Handle;
+                module.OwnerProbe = hwnd =>
+                    hwnd == new IntPtr(7777)
+                        ? pane
+                        : IntPtr.Zero;
+                module.CheckFocusLoss();
+                Assert.True(module.Summoned);
+
+                // passkey ceremony foreground from
+                // another process: stay
+                module.OwnerProbe = _ => IntPtr.Zero;
+                host.CeremonyActive = true;
+                module.CheckFocusLoss();
+                Assert.True(module.Summoned);
+                host.CeremonyActive = false;
+
+                // no foreground (alt-tab transient):
+                // stay, next activation decides
+                module.ForegroundProbe = () =>
+                    IntPtr.Zero;
+                module.CheckFocusLoss();
+                Assert.True(module.Summoned);
+
+                // click outside: foreground is the
+                // game, dismiss, focus NOT returned
+                // (it is already where oz clicked)
+                module.ForegroundProbe = () =>
+                    new IntPtr(7777);
+                module.CheckFocusLoss();
+                Assert.False(module.Summoned);
+                Assert.False(
+                    module.Window.IsVisible);
+                Assert.Equal(1, irc.Dismissed);
+                Assert.Empty(returned);
+
+                // esc dismiss still returns focus
+                module.ForegroundProbe = () =>
+                    new IntPtr(1234);
+                module.ExecuteCommand("lay-toggle");
+                Assert.True(module.Summoned);
+                var source = PresentationSource
+                    .FromVisual(module.Window);
+                module.Window.RaiseEvent(
+                    new KeyEventArgs(
+                        Keyboard.PrimaryDevice,
+                        source, 0, Key.Escape)
+                    {
+                        RoutedEvent =
+                            Keyboard.KeyDownEvent,
+                    });
+                Assert.False(module.Summoned);
+                Assert.Contains(new IntPtr(1234),
+                    returned);
+                module.Drain();
             });
         }
 
@@ -577,6 +679,40 @@ namespace Laplaya.Wpf.Tests
                 LayState.HideForExclusive(3));
             Assert.False(
                 LayState.HideForExclusive(0));
+
+            // focus-loss verdict matrix
+            Assert.True(LayState
+                .FocusLossDismisses(true, false,
+                    false, true, false, false,
+                    false));
+            Assert.False(LayState
+                .FocusLossDismisses(false, false,
+                    false, true, false, false,
+                    false));
+            Assert.False(LayState
+                .FocusLossDismisses(true, true,
+                    false, true, false, false,
+                    false));
+            Assert.False(LayState
+                .FocusLossDismisses(true, false,
+                    true, true, false, false,
+                    false));
+            Assert.False(LayState
+                .FocusLossDismisses(true, false,
+                    false, false, false, false,
+                    false));
+            Assert.False(LayState
+                .FocusLossDismisses(true, false,
+                    false, true, true, false,
+                    false));
+            Assert.False(LayState
+                .FocusLossDismisses(true, false,
+                    false, true, false, true,
+                    false));
+            Assert.False(LayState
+                .FocusLossDismisses(true, false,
+                    false, true, false, false,
+                    true));
         }
     }
 }

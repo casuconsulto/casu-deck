@@ -71,10 +71,9 @@ ordering, geometry math, ini shape).
 - pane-sized window, deliberately not a transparent
   fullscreen canvas: clicks outside the pane never
   touch the window, so they reach the game by
-  construction and the pane stays visible
-  summoned-but-unfocused; clicking the pane
-  refocuses. canvas (slice 3) revisits geometry;
-  single-pane does not need hit-test transparency.
+  construction, nothing swallowed, no mouse hook.
+  canvas (slice 3) revisits geometry; single-pane
+  does not need hit-test transparency.
 - registered with the shell (`lay`, default-pinned,
   `topmost.lay=0` in `[windows]` opts out) so topmost
   policy and the passkey-ceremony drop come from the
@@ -109,9 +108,32 @@ ordering, geometry math, ini shape).
   layers first (surface tunnel handlers mark
   handled; the window's bubble handler dismisses
   only an unclaimed esc). no global esc swallow.
-  dismiss returns focus to the pre-summon foreground
-  window when it still exists. alt+f4 is a dismiss,
-  never a closed window in a live generation.
+  esc/hotkey dismiss returns focus to the
+  pre-summon foreground window when it still
+  exists. alt+f4 is a dismiss, never a closed
+  window in a live generation.
+- focus loss dismisses (oz dec 25 2026 device
+  feedback, reversing summoned-but-unfocused
+  persistence): clicking outside the pane exits
+  overlay mode and the click still reaches the
+  game; alt-tab away dismisses too. deactivation
+  is a hint, the verdict runs deferred against
+  the settled foreground (`LayState
+  .FocusLossDismisses`), and the 1s probe tick
+  re-checks panes restored without activation
+  (exclusive restore, ceremony end). foreground
+  that is the pane, a window owned by the pane
+  (tenant file dialogs), or any same-process
+  window (tenant child windows like the ansi
+  viewer, other deck surfaces) is tenant/deck
+  focus, not outside; a passkey ceremony is
+  covered by the host ceremony flag; no
+  foreground (alt-tab transient) fails open.
+  focus-loss dismiss never yanks focus back --
+  it is already where the user clicked. dismiss
+  ends overlay mode only: pinned elements
+  (slice 2) render in their own layer and stay
+  visible through it.
 - surfaces are cached per (tenant, generation,
   element), created lazily on first show, detached
   when the snapshot drops them; a removed
@@ -167,13 +189,17 @@ ordering, geometry math, ini shape).
   and draining under the pane with fallback,
   last-tenant + geometry persistence across module
   instances, empty state, exclusive-hide verdict,
-  geometry math.
+  geometry math, focus-loss dismiss (tenant child
+  / owned dialog / ceremony / transient stay,
+  outside foreground dismisses without focus
+  return, esc still returns focus).
 - device checks owed on the lenovo, named as owed
   until done: summon over a borderless game, focus
   lands in composer, type and send, esc dismiss
   returns focus to the game, hotkey toggle from
   in-game, click outside pane reaches the game and
-  pane stays, click pane refocuses, alt-tab does not
+  overlay hides, alt-tab away hides, tenant popup /
+  dialog does not dismiss, alt-tab does not
   list the overlay, exclusive fullscreen hides it,
   passkey ceremony is not covered by it, draft
   continuity slide-out<->overlay, last-tenant

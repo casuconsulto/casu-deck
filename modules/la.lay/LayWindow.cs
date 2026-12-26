@@ -16,7 +16,9 @@ namespace CasuDeck.LaLay
     // canvas: clicks outside the pane never touch
     // this window at all, so they reach the game
     // by construction -- no hit-test transparency
-    // to get wrong, no focus games. canvas
+    // to get wrong, nothing swallowed. the module
+    // dismisses overlay mode on the resulting
+    // focus loss (oz dec 25 2026). canvas
     // (slice 3) revisits this; single-pane does
     // not need it.
     //

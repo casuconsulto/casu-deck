@@ -114,6 +114,53 @@ namespace CasuDeck.LaLay
             int notificationState) =>
             notificationState ==
             QunsRunningD3dFullScreen;
+
+        // focus-loss dismiss verdict (oz dec 25
+        // 2026 device feedback, reversing the
+        // summoned-but-unfocused state): clicking
+        // outside the pane exits overlay mode and
+        // the click still reaches the game -- the
+        // pane-sized window never sees it, focus
+        // change is the signal, no mouse hook and
+        // nothing swallowed. dismiss only when
+        // foreground genuinely left the deck
+        // family:
+        // - foreground is the pane itself, a
+        //   window owned by the pane (tenant file
+        //   dialogs show modal with the pane as
+        //   owner), or any same-process window
+        //   (tenant child windows like the ansi
+        //   viewer and every other deck surface
+        //   live in the shell process) = tenant /
+        //   deck focus, not outside.
+        // - a passkey ceremony owns the foreground
+        //   from another process on the tenant's
+        //   behalf; the host ceremony flag keeps
+        //   the pane up through it.
+        // - no foreground at all (alt-tab switcher
+        //   transient, desktop) fails open: the
+        //   next real activation decides.
+        // - hidden-for-exclusive is not dismissed
+        //   by its own hide; exclusive restore
+        //   stays summoned.
+        // dismiss here ends overlay mode only.
+        // pinned elements (slice 2) render in
+        // their own layer and survive it.
+        public static bool FocusLossDismisses(
+            bool summoned,
+            bool hiddenForExclusive,
+            bool ceremonyActive,
+            bool foregroundExists,
+            bool foregroundIsPane,
+            bool foregroundOwnedByPane,
+            bool foregroundSameProcess) =>
+            summoned &&
+            !hiddenForExclusive &&
+            !ceremonyActive &&
+            foregroundExists &&
+            !foregroundIsPane &&
+            !foregroundOwnedByPane &&
+            !foregroundSameProcess;
     }
 
     // per-element geometry + opacity, persisted

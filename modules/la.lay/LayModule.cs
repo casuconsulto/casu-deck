@@ -28,14 +28,18 @@ namespace CasuDeck.LaLay
     //
     // states: closed (window hidden, nothing
     // takes focus or clicks), summoned (pane
-    // visible, focus in the tenant), summoned-
-    // but-unfocused (click outside the pane went
-    // to the game; pane stays, click it to
-    // refocus), hidden-for-exclusive (pane
-    // summoned but an exclusive-fullscreen app
-    // owns the screen; restores without stealing
-    // focus). pinning is slice 2, canvas slice 3;
-    // the element contract already carries both.
+    // visible, focus in the tenant),
+    // hidden-for-exclusive (pane summoned but
+    // an exclusive-fullscreen app owns the
+    // screen; restores without stealing
+    // focus). clicking outside the pane exits
+    // overlay mode (oz dec 25 2026 device
+    // feedback): the click reaches the game,
+    // focus loss dismisses, no mouse hook.
+    // pinning is slice 2, canvas slice 3; the
+    // element contract already carries both,
+    // and dismiss ends overlay mode only -- a
+    // pinned layer survives it.
     //
     // swap: snapshot carries last tenant +
     // summoned state; draining hides the pane and
@@ -105,6 +109,11 @@ namespace CasuDeck.LaLay
         private string _lastTenant = "";
         private string _currentTenant = "";
         private bool _summoned;
+        // pane has held activation since summon:
+        // arms the focus-loss poll for states
+        // where no Deactivated will fire again
+        // (exclusive restore, ceremony end)
+        private bool _focusArmed;
         private bool _hiddenForExclusive;
         private bool _restoreSummoned;
         private IntPtr _preSummonForeground =
@@ -129,6 +138,16 @@ namespace CasuDeck.LaLay
             { get; set; } = QueryNotificationState;
         internal Func<IntPtr, bool> IsWindowProbe
             { get; set; } = hwnd => IsWindow(hwnd);
+        // foreground classification for the
+        // focus-loss verdict: owner chain and
+        // process identity distinguish tenant /
+        // deck windows from the game
+        internal Func<IntPtr, IntPtr> OwnerProbe
+            { get; set; } = hwnd =>
+                GetWindow(hwnd, GwOwner);
+        internal Func<IntPtr, bool>
+            SameProcessProbe { get; set; } =
+                IsOwnProcessWindow;
         internal IReadOnlyList<OverlayElementSnapshot>
             Elements => _elements;
         internal string LastTenant => _lastTenant;
@@ -157,6 +176,10 @@ namespace CasuDeck.LaLay
                 Dismiss(returnFocus: true);
             window.CloseChosen += () =>
                 Dismiss(returnFocus: true);
+            window.Deactivated += (_, _) =>
+                OnWindowDeactivated();
+            window.Activated += (_, _) =>
+                _focusArmed = true;
             window.Closing += (_, e) =>
             {
                 // alt+f4 / system close is a
@@ -384,6 +407,7 @@ namespace CasuDeck.LaLay
                 if (fg != IntPtr.Zero && fg != own)
                     _preSummonForeground = fg;
                 _summoned = true;
+                _focusArmed = false;
                 _hiddenForExclusive = false;
             }
             string target = LayState.ResolveTenant(
@@ -478,6 +502,7 @@ namespace CasuDeck.LaLay
                     entry.Element.Id +
                     " OnDismissed");
             _summoned = false;
+            _focusArmed = false;
             _hiddenForExclusive = false;
             StopExclusiveProbe();
             _window.Hide();
@@ -489,6 +514,76 @@ namespace CasuDeck.LaLay
                 FocusReturn(
                     _preSummonForeground);
             _preSummonForeground = IntPtr.Zero;
+        }
+
+        // focus loss dismisses (oz dec 25 2026):
+        // deactivation is only a hint -- alt-tab
+        // switcher and summon handoff pass through
+        // transient foregrounds -- so the verdict
+        // runs deferred, against the foreground
+        // that actually settled. self-inflicted
+        // changes never reach it: summon/tab/
+        // drag/resize keep activation in this
+        // window, tenant popups are in-surface,
+        // tenant child windows and dialogs are
+        // owned-by-pane or same-process, passkey
+        // is covered by the host ceremony flag
+        // (LayState.FocusLossDismisses).
+        private void OnWindowDeactivated()
+        {
+            if (!_summoned || _drained ||
+                _window == null)
+                return;
+            _window.Dispatcher.BeginInvoke(
+                DispatcherPriority.Background,
+                new Action(CheckFocusLoss));
+        }
+
+        // deferred focus-loss verdict; internal
+        // so tests drive it without a desktop.
+        // dismiss ends overlay mode only -- a
+        // pinned layer (slice 2) is not touched
+        // here or in Dismiss. focus is already
+        // where the user clicked: never yanked
+        // back to the pre-summon window.
+        internal void CheckFocusLoss()
+        {
+            if (_window == null || _drained)
+                return;
+            var fg = ForegroundProbe();
+            var own = new System.Windows.Interop
+                .WindowInteropHelper(_window)
+                .Handle;
+            bool ownedByPane = false;
+            if (fg != IntPtr.Zero &&
+                own != IntPtr.Zero &&
+                fg != own)
+            {
+                var cursor = fg;
+                for (int i = 0; i < 16 &&
+                     cursor != IntPtr.Zero; i++)
+                {
+                    cursor = OwnerProbe(cursor);
+                    if (cursor == own)
+                    {
+                        ownedByPane = true;
+                        break;
+                    }
+                }
+            }
+            if (!LayState.FocusLossDismisses(
+                    _summoned,
+                    _hiddenForExclusive,
+                    _host?.CeremonyActive ?? false,
+                    fg != IntPtr.Zero,
+                    fg == own,
+                    ownedByPane,
+                    fg != IntPtr.Zero &&
+                        SameProcessProbe(fg)))
+                return;
+            _host?.Log("la.lay dismiss: " +
+                "focus left the overlay");
+            Dismiss(returnFocus: false);
         }
 
         private void RememberTenant(string tenant)
@@ -815,9 +910,10 @@ namespace CasuDeck.LaLay
 
         // exclusive app owns the screen: hide the
         // pane without dismissing (no lifecycle
-        // churn, no focus steal on restore --
-        // summoned-but-unfocused is a normal
-        // state). borderless never triggers this.
+        // churn, no focus steal on restore; the
+        // focus-loss verdict exempts this state
+        // so the hide cannot dismiss itself).
+        // borderless never triggers this.
         internal void TickExclusiveProbe()
         {
             if (!_summoned || _window == null)
@@ -838,6 +934,17 @@ namespace CasuDeck.LaLay
                 _host?.Log("la.lay restored " +
                     "after exclusive fullscreen");
             }
+            // restored/ceremony-ended panes are
+            // visible without activation, so no
+            // Deactivated fires when the user then
+            // clicks the game; the 1s tick polls
+            // the same verdict, armed only after
+            // the pane has held focus once
+            if (_summoned && _focusArmed &&
+                !_hiddenForExclusive &&
+                _window.IsVisible &&
+                !_window.IsActive)
+                CheckFocusLoss();
         }
 
         // ---- snapshot / drain ----
@@ -952,6 +1059,35 @@ namespace CasuDeck.LaLay
         [DllImport("user32.dll")]
         private static extern bool IsWindow(
             IntPtr hWnd);
+
+        private const uint GwOwner = 4;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindow(
+            IntPtr hWnd, uint uCmd);
+
+        [DllImport("user32.dll")]
+        private static extern uint
+            GetWindowThreadProcessId(
+                IntPtr hWnd, out uint processId);
+
+        private static bool IsOwnProcessWindow(
+            IntPtr hwnd)
+        {
+            try
+            {
+                GetWindowThreadProcessId(hwnd,
+                    out uint pid);
+                return pid != 0 &&
+                    pid == (uint)System.Diagnostics
+                        .Process.GetCurrentProcess()
+                        .Id;
+            }
+            catch
+            {
+                return false;
+            }
+        }
 
         [DllImport("user32.dll")]
         private static extern IntPtr
