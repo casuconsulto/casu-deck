@@ -156,7 +156,7 @@
 
 [keys]
 ; key overrides, human format, e.g. next=ctrl+win+kp6.
-; empty value unbinds. all 37 slugs (registry-derived;
+; empty value unbinds. all 39 slugs (registry-derived;
 ; command palette captures actual presses, every command bindable):
 ;   next previous toggle stop shuffle repeat mute
 ;   bar daemon keybinds queue options
@@ -165,7 +165,9 @@
 ;   sem-queue sem-library sem-options sem-pond sem-kill
 ;   sem-logs sem-irc sem-approvals sem-approve sem-veto
 ;   sem-other sem-audit sem-palette
-;   router-palette router-prompt sem-viz
+;   router-palette router-prompt sem-viz sem-lay
+;   sem-np-insert (ctrl+alt+win+k: insert now
+;   playing title — artist + link at cursor)
 ; search default ctrl+alt+win+f; kill ctrl+alt+win+x;
 ; palette ctrl+alt+win+/; prompt double-alt.
 ; ctrl+win+enter/kpenter is windows narrator: never

@@ -36,6 +36,10 @@ namespace Laplaya.Core.Player
             C("repeat", "repeat", "cycle repeat off/all/one",
                 "repeat", "loop"),
             C("mute", "mute", "toggle mute", "mute", "volume"),
+            C("now-playing-insert", "insert now playing",
+                "insert title — artist + link at the cursor",
+                "now-playing-insert",
+                "np now playing insert share link cursor paste"),
             C("cache-pin", "pin / download track",
                 "download current track, keep it offline " +
                 "(never evicted)", "cache-pin",

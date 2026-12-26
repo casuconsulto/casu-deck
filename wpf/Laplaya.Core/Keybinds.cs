@@ -146,6 +146,9 @@ namespace Laplaya.Core
             // visualizer panel (oz dec 15 2026); per-mode
             // windows live in the palette
             Def("sem-viz",     "semantic (ctrl+alt+win)", "viz",       "visualizer panel",                 "ctrl+alt+win+v"),
+            // insert now playing at cursor (oz dec 26
+            // 2026): k free in the chord family
+            Def("sem-np-insert","semantic (ctrl+alt+win)", "now-playing-insert", "insert now playing + link at cursor", "ctrl+alt+win+k"),
         };
 
         // context keys, listed on the cheat sheet only (not global)

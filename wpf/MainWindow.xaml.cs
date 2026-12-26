@@ -784,6 +784,29 @@ namespace LaplayaWpf
             if (error != "") ShowError(error);
         }
 
+        // insert now playing at cursor (oz dec 26
+        // 2026): title — artist + link into whatever
+        // app has focus. nothing playing / insert
+        // failure are named, never silent.
+        private async Task InsertNowPlayingAsync()
+        {
+            var s = _status;
+            var text = Laplaya.Core.Player.NowPlayingInsert
+                .Format(s?.Title, s?.Artist, s?.TrackId);
+            if (text == "")
+            {
+                ShowError("now playing insert: nothing playing");
+                return;
+            }
+            var result = await TextInserter.InsertAsync(text);
+            _services.Log.Write("now-playing insert " +
+                (result.Ok ? "ok via " : "failed: ") +
+                result.How + ": " + text);
+            if (!result.Ok)
+                ShowError("now playing insert failed: " +
+                    result.How);
+        }
+
         private async Task DispatchActionAsync(string action)
         {
             // la.themes parameterized action
@@ -832,6 +855,8 @@ namespace LaplayaWpf
                 case "shuffle": await SendVerbAsync("shuffle"); break;
                 case "repeat": await SendVerbAsync("repeat"); break;
                 case "mute": await SendVerbAsync("mute"); break;
+                case "now-playing-insert":
+                    await InsertNowPlayingAsync(); break;
                 case "cache-pin":
                     await SendVerbAsync("cache-pin"); break;
                 case "cache-unpin":
