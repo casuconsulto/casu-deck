@@ -1,4 +1,4 @@
-# contracts v15 (la.trackist + la.midi) snapshot retry: runs 422-423 failed waveform tests, 424 module-channel only, carry base 420 predates contracts change
+# contracts v17 (la.lay host contract) snapshot retry: runs 447-450 failed (la.irc extraction compile + contract-current assertions), 451 module-channel only, carry base 445 predates contracts change
 name: build-wpf
 
 on:
