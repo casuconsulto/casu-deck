@@ -378,18 +378,18 @@ namespace LaplayaWpf.Windows
             // window > UserControl > Border > Grid);
             // pin still lands in the surface root grid
             // so reserve/header geometry is unchanged
-            object? content = window.Content;
-            while (content is
+            object? pinContent = window.Content;
+            while (pinContent is
                        System.Windows.Controls
                            .ContentControl cc &&
                    cc.Content != null &&
                    !(cc.Content is Grid))
-                content = cc.Content;
+                pinContent = cc.Content;
             Grid? grid = null;
-            if (content is Border border &&
+            if (pinContent is Border border &&
                 border.Child is Grid g)
                 grid = g;
-            else if (content is Grid gg)
+            else if (pinContent is Grid gg)
                 grid = gg;
             if (grid == null) return;
             if (entry.ReserveSpace)
