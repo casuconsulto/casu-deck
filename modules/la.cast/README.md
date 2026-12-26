@@ -6,42 +6,43 @@ is there.
 
 ## what it does
 
-First the module associates with a tv. It looks for one with
+first the module associates with a tv. it looks for one with
 ssdp discovery, then scans the subnet for the Roku ecp
 control port, and finally accepts a manually entered ip
-address. It tests the tv it finds and remembers it. The
+address. it tests the tv it finds and remembers it. the
 window header always says which tv, if any, you are
 associated with.
 
-The YouTube omnibox takes a search, a url, or a video id.
-Results and channels come back with thumbnails to browse, and
+the YouTube omnibox takes a search, a url, or a video id.
+results and channels come back with thumbnails to browse, and
 clicking one casts it to the tv.
 
-You can also send the current song, the station stream, or
-the whole queue or playlist. In cast mode, playback lives on
+you can also send the current song, the station stream, or
+the whole queue or playlist. in cast mode, playback lives on
 the tv, and the transport controls on the bar drive it there
 instead of driving local playback.
 
-The remote covers the d-pad, ok, back, and home, along with
-transport, volume and mute, and power. There are pickers for
+the remote covers the d-pad, ok, back, and home, along with
+transport, volume and mute, and power. there are pickers for
 channel and hdmi input, and a keyboard for typing on the tv.
-While the popout is focused, the arrow keys and enter work
+while the popout is focused, the arrow keys and enter work
 as the remote.
 
-If no cast receiver channel is installed on the tv, there is
-a dlna fallback. The daemon (the deck's background service)
+if no cast receiver channel is installed on the tv, there is
+a dlna fallback. the daemon (the deck's background service)
 advertises a media server named `la.cast (casu-deck)`, and
-the tv's own media player can browse it. Nothing is ever
+the tv's own media player can browse it. nothing is ever
 installed on the tv itself, because the tv may be shared
 hardware.
 
-Discovery, the dlna server, playlist chaining, and cast-mode
-transport all live on the daemon side. This module is the
-window and the client surface. A cast started by an agent
+discovery, the dlna server, playlist chaining, and cast-mode
+transport all live on the daemon side. this module is the
+window and the client surface. a cast started by an agent
 goes through the approval gate (`policy.cast`), while a cast
-you click yourself is direct. Restoring the window after a
+you click yourself is direct. restoring the window after a
 restart or a module swap never searches, pairs, or casts on
-its own.
+its own. opening a window is not consent to rearrange the
+living room.
 
 ## structure
 
@@ -51,16 +52,16 @@ CastWindow.cs          popout: omnibox, results, remote, layout
 CastWindow.State.cs    window state + restore shape
 ```
 
-The commands are declared in core (`CastCommands`): `cast.open`,
+the commands are declared in core (`CastCommands`): `cast.open`,
 find tv, send song, stream, or playlist, YouTube, remote,
-input, volume, and power. They stay visible in the palette
+input, volume, and power. they stay visible in the palette
 (the deck's searchable command list) when the module is down,
 and dispatching one then fails by name instead of silently
 doing nothing.
 
 ## config
 
-The ini `[cast]` section holds the layout sections, whether
+the ini `[cast]` section holds the layout sections, whether
 casting is enabled, the device and ip, and restore behavior.
 `laplaya-remote.ini.example` documents each key, and
 [docs/la-cast.md](../../docs/la-cast.md) covers the module in
@@ -68,13 +69,18 @@ more depth.
 
 ## lifecycle
 
-la.cast is a hot-swappable generation, meaning the deck can
-replace the loaded build while running. The open state, the
-current query, the results, and the window geometry ride the
-snapshot across a swap. The tv association and cast mode
-persist on the daemon side, so they survive regardless. If a
-new generation fails, the bundled artifact and the host's
-last-good copy are the fallback. The module has its own
-artifact, version, and `module-la.cast` update channel, so a
-change here ships without rebuilding the shell. See
-[docs/hot-swap.md](../../docs/hot-swap.md).
+the module is hot-swappable, which means the host can replace its
+loaded generation — one loaded copy of the module's code — with a
+newer one while the deck keeps running. the outgoing generation
+hands its state over as a snapshot, a serialized bundle that the
+incoming generation restores from. the open state, the current
+query, the results, and the window geometry ride the snapshot
+across a swap. the tv association and cast mode persist on the
+daemon side, so they survive regardless.
+
+a bundled copy of the module ships with the deck, and the host
+falls back to the last generation that worked if a new one fails.
+the module has its own artifact, its own version, and its own
+update channel, `module-la.cast`, which is the
+per-module stream its releases publish on. see
+[docs/hot-swap.md](../../docs/hot-swap.md) for the swap contract.

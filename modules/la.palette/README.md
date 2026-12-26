@@ -13,7 +13,8 @@ holds generated commands, such as the per-tenant overlay
 commands and the per-act pet previews. the host aggregates all
 of these, and this module renders them.
 
-search is fuzzy, and matches are ranked in tiers. a title match
+search is fuzzy, because nobody types the exact name of
+anything, and matches are ranked in tiers. a title match
 ranks first, then id, keywords, owner, and description, with a
 plain subsequence match last. results are grouped by owner by
 default, which the `[ui] palette_group_by_owner` setting

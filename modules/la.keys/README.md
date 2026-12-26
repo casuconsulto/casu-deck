@@ -1,43 +1,44 @@
 # la.keys
 
 la.keys is the hotkey engine for [casu-deck](../../README.md).
-It is headless: it has no window and no settings rows of its
-own. Every keybind in the deck is registered, observed, and
-torn down here.
+it is headless: it has no window and no settings rows of its
+own. it is all plumbing, and plumbing should be invisible
+until it leaks. every keybind in the deck is registered,
+observed, and torn down here.
 
 ## what it does
 
-The engine handles three kinds of bind.
+the engine handles three kinds of bind.
 
-A **chord** such as `ctrl+alt+win+f` is registered with the
-Windows `RegisterHotKey` api. If another app already owns
+a **chord** such as `ctrl+alt+win+f` is registered with the
+Windows `RegisterHotKey` api. if another app already owns
 that chord, registration fails by name in the registration
-report. The bind never just silently does nothing.
+report. the bind never just silently does nothing.
 
-A **double-tap** such as `double-alt` or `ctrl+double-<key>`
-is observed by a passive keyboard hook. The hook never
+a **double-tap** such as `double-alt` or `ctrl+double-<key>`
+is observed by a passive keyboard hook. the hook never
 suppresses the key, so the keys still reach whatever app has
-focus. Double-alt summons the prompt.
+focus. double-alt summons the prompt.
 
-A **hold bind** such as `hold-capslock` or `ctrl+hold-<key>`
-swallows the key while it is held. Pressing dispatches
+a **hold bind** such as `hold-capslock` or `ctrl+hold-<key>`
+swallows the key while it is held. pressing dispatches
 `<action>`, and releasing dispatches `<action>-release`.
-Auto-repeat while held is swallowed silently. While a hold
+auto-repeat while held is swallowed silently. while a hold
 is active, or while the owning module arms it, esc and enter
 can be made conditional: they dispatch `<action>-esc` and
-`<action>-enter` instead. Bare esc and enter are captured
-only when armed. Modified keys always pass through, and an
+`<action>-enter` instead. bare esc and enter are captured
+only when armed. modified keys always pass through, and an
 unarmed hold eats nothing.
 
-The shell owns bind resolution and action dispatch. That
+the shell owns bind resolution and action dispatch. that
 covers the command registry, the ini `[keys]` overrides, and
 capture and rebinding in the palette (the deck's searchable
-command list). This module owns registration and the hook,
+command list). this module owns registration and the hook,
 and it reports what actually registered. `keys.status` in
 the palette shows that report, and `keys.reregister` tears
 everything down and registers fresh.
 
-During keybind capture, the engine suspends. The chords and
+during keybind capture, the engine suspends. the chords and
 the hook unregister, and synthetic releases fire first, so
 capture sees raw keys and no hold is left dangling.
 
@@ -48,29 +49,35 @@ KeysModule.cs     entry: commands, capture-suspend, lifecycle
 HotkeyEngine.cs   RegisterHotKey + hook, hold/double-tap state
 ```
 
-The bind semantics that are pure logic live in core and are
-unit-tested there. That includes press and release detection,
+the bind semantics that are pure logic live in core and are
+unit-tested there. that includes press and release detection,
 capture, and conflict checks.
 
 ## config
 
-The ini `[keys]` section holds `<slug>=<spec>` overrides in
+the ini `[keys]` section holds `<slug>=<spec>` overrides in
 human format, such as `ctrl+win+kp6`, `double-alt`, and
 `hold-capslock`, plus `double_tap_ms` for the double-tap
-timing window. A legacy `[keybinds]` section is migrated on
-load. Rebinding happens in the palette or in options, and it
-re-registers live. A duplicate bind blocks the change, and
+timing window. a legacy `[keybinds]` section is migrated on
+load. rebinding happens in the palette or in options, and it
+re-registers live. a duplicate bind blocks the change, and
 an overlapping bind warns.
 
 ## lifecycle
 
-la.keys is a hot-swappable generation, meaning the deck can
-replace the loaded build while running. When a generation
-drains, it unregisters every chord and the hook before the
-next generation activates, so two generations never collide
-with each other. If a new generation is refused, the running
-one keeps holding the chords. The bundled artifact and the
-host's last-good copy are the fallback. The module has its
-own artifact, version, and `module-la.keys` update channel,
-so a change here ships without rebuilding the shell. See
-[docs/hot-swap.md](../../docs/hot-swap.md).
+the module is hot-swappable, which means the host can replace its
+loaded generation — one loaded copy of the module's code — with a
+newer one while the deck keeps running. the outgoing generation
+hands its state over as a snapshot, a serialized bundle that the
+incoming generation restores from. when a generation drains, it
+unregisters every chord and the hook before the next generation
+activates, so two generations never collide with each other. if a
+new generation is refused, the running one keeps holding the
+chords.
+
+a bundled copy of the module ships with the deck, and the host
+falls back to the last generation that worked if a new one fails.
+the module has its own artifact, its own version, and its own
+update channel, `module-la.keys`, which is the
+per-module stream its releases publish on. see
+[docs/hot-swap.md](../../docs/hot-swap.md) for the swap contract.

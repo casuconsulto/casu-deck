@@ -86,7 +86,10 @@ ambient ears, and the action weights, among others. see
 
 ## lifecycle
 
-the module has its own artifact, its own version, and its own
+the module is hot-swappable, which means the host can replace
+its loaded generation — one loaded copy of the module's code —
+with a newer one while the deck keeps running. the module has
+its own artifact, its own version, and its own
 update channel, `module-la.pet`, which is the per-module stream
 its releases publish on. a pet-only change therefore ships
 without touching the shell or the daemon. a bundled copy ships

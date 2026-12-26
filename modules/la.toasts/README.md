@@ -17,7 +17,8 @@ each kind has its own lifetime, set in options through
 `toast_secs` and the per-kind rows. a lifetime of 0 means the
 toast is persistent until it is dismissed. a global maximum
 lifetime cap, `toast_max_secs`, bounds even the persistent
-kinds. hovering over a timed toast pauses its clock.
+kinds. hovering over a timed toast pauses its clock. reading
+something should not race it.
 
 the stack has its own discipline. the stack is capped, but
 approval and proposal toasts are never evicted to make room. irc

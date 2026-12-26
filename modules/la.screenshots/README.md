@@ -2,7 +2,8 @@
 
 la.screenshots is screenshot indexing for
 [casu-deck](../../README.md). take a screenshot, get a url, and
-find it again later by what is in it. the module is a headless
+find it again later by what is in it, instead of by what you
+named it. you did not name it. the module is a headless
 watcher and a search window in one.
 
 ## what it does

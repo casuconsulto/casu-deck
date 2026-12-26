@@ -35,8 +35,9 @@ first, the last-good version is kept if validation fails, and a
 banner reports the error. editing a manifest re-renders only
 that manifest's surface.
 
-secrets stay on the shell side. no prompt token, onboarding
-token, or bouncer session ever crosses into this module.
+secrets stay on the shell side, where they belong. no prompt
+token, onboarding token, or bouncer session ever crosses into
+this module.
 bootstrap, auth selection, http, and the history append all
 happen behind the host seam, which is the boundary the host
 exposes to the module.

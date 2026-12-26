@@ -2,17 +2,23 @@
 
 casu-deck is a desktop hub for Windows. one install runs a small bar that is always on screen, a background daemon, and a set of modules that can be swapped while the deck is running. the modules cover media playback, irc, dictation, approvals, a desktop pet, an overlay for games, midi, logs, and everything else in the table below.
 
-each module owns one thing. it ships on its own version and its own update channel, meaning its own feed of releases, so it can be updated on its own schedule. a module update swaps the new code in live, without restarting the deck.
+each module owns one thing. it ships on its own version and its own update channel, meaning its own feed of releases, so it can be updated on its own schedule. a module update swaps the new code in live, without restarting the deck. the music does not notice.
 
 the bar, tray, keybinds, command palette, settings, themes, toasts, approvals, logs, and self-update are shared infrastructure that every module plugs into. a module declares its commands, its settings rows, its windows, and any sidecar processes it needs. a sidecar is a helper program that runs alongside the module. the host registers everything the module declares, supervises its sidecars, and keeps it updated.
 
 ## how it fits together
 
-the deck is three processes in one install directory.
+the deck is three processes in one install directory. one launches, one draws, one remembers.
 
-- `casu-deck.exe` is the launcher, written in go (`go/cmd/bootstrapper`). the shell needs a .NET 8 desktop runtime, so the bootstrapper looks for one on the machine. if there is none, it installs one locally beside the exe, as described under install. it then starts the shell and exits with the shell's exit code. `laplaya-wpf.exe` also ships as a transition alias that forwards to the launcher.
-- `casu-deck-shell.exe` is the shell and the module host, written in c# wpf (`wpf/`). it draws the anchored bar, which sits flush against a screen edge or corner and moves when you alt-drag it. an optional appbar mode reserves screen space for the bar, the way the Windows taskbar does, so other windows do not slide underneath it. the shell also owns the system tray, hosts module windows, and handles self-update. it starts the daemon and supervises it. modules load into the shell, and each generation of a module gets its own collectible load context. a generation is one loaded version of the module's code. because generations are isolated, an update can swap new code in place, and a generation that fails can roll back to the last one that worked. the contract for this is [docs/hot-swap.md](docs/hot-swap.md).
-- `casu-daemon.exe` is the daemon, the driver cli, and the terminal ui, all in one go binary (`go/`). its job is system-wide. it runs the approval gate and its audit log, and it is the log sink that la.logia reads from. it also serves the local control protocol that other programs use to drive the deck, which is json lines over tcp on 127.0.0.1, port 47831 by default. that protocol is documented in [docs/local-protocol.md](docs/local-protocol.md). the daemon also holds la.playa's device session and audio engine. its watchdog relaunches the shell if the shell's heartbeat goes stale. when the daemon itself updates, the new generation takes over from the old one without dropping the session.
+`casu-deck.exe` is the launcher, written in go (`go/cmd/bootstrapper`). the shell needs a .NET 8 desktop runtime, so the bootstrapper looks for one on the machine. if there is none, it installs one locally beside the exe, as described under install. it then starts the shell and exits with the shell's exit code. `laplaya-wpf.exe` also ships as a transition alias that forwards to the launcher.
+
+`casu-deck-shell.exe` is the shell and the module host, written in c# wpf (`wpf/`). it draws the anchored bar, which sits flush against a screen edge or corner and moves when you alt-drag it. an optional appbar mode reserves screen space for the bar, the way the Windows taskbar does, so other windows do not slide underneath it. the shell also owns the system tray, hosts module windows, and handles self-update. it starts the daemon and supervises it.
+
+modules load into the shell, and each generation of a module gets its own collectible load context. a generation is one loaded version of the module's code. because generations are isolated, an update can swap new code in place, and a generation that fails can roll back to the last one that worked. the contract for this is [docs/hot-swap.md](docs/hot-swap.md).
+
+`casu-daemon.exe` is the daemon, the driver cli, and the terminal ui, all in one go binary (`go/`). its job is system-wide. it runs the approval gate and its audit log, and it is the log sink that la.logia reads from. it also serves the local control protocol that other programs use to drive the deck, which is json lines over tcp on 127.0.0.1, port 47831 by default. that protocol is documented in [docs/local-protocol.md](docs/local-protocol.md).
+
+the daemon also holds la.playa's device session and audio engine. its watchdog relaunches the shell if the shell's heartbeat goes stale. when the daemon itself updates, the new generation takes over from the old one without dropping the session.
 
 a module can declare sidecar processes in its manifest. the host verifies each sidecar by hash, starts it when the module loads, restarts it if it goes down while the module is running, and stops it when the module unloads.
 
@@ -24,7 +30,7 @@ a module can also live in its own repo and publish its own update channel. la.lo
 |---|---|
 | la.playa | the media player, with library, queue, and streaming playback, an eq, and visualizers. |
 | [la.approvals](modules/la.approvals/README.md) | the approval queue, shown as cards with a history, with keybinds that act only on the visible item and passkey signing. |
-| [la.cast](modules/la.cast/README.md) | sends YouTube, a song, a stream, or the queue to a Roku tv, acts as its remote, and falls back to DLNA. |
+| [la.cast](modules/la.cast/README.md) | sends YouTube, a song, a stream, or the queue to a Roku tv, acts as its remote, and falls back to dlna. |
 | [la.irc](modules/la.irc/README.md) | an irc client attached to an always-on bouncer, which is a server-side connection that stays in your channels while the client is closed, and it can appear as a tenant of the overlay. |
 | [la.keys](modules/la.keys/README.md) | the hotkey engine, handling chords, double-taps, and hold binds that suppress the key. |
 | [la.lay](modules/la.lay/README.md) | a summonable overlay pane that hosts tenant surfaces over games. |
@@ -49,7 +55,7 @@ every module readme covers what the module does, its commands and settings, and 
 ## install
 
 1. download the `edge` release zip from this repo's GitHub releases. `edge` is the rolling build. unzip it anywhere. you can also build from the ci artifacts named `laplaya-go` and `casu-deck`.
-2. double-click `casu-deck.exe`. if no .NET 8 desktop runtime is found, the bootstrapper downloads the official runtime zips from Microsoft, verifies them by sha512, and installs them in a `dotnet\` folder beside the exe. this needs no admin rights and happens one time. the shell then starts the daemon and shows the bar.
+2. double-click `casu-deck.exe`. if no .NET 8 desktop runtime is found, the bootstrapper downloads the official runtime zips from Microsoft, verifies them by sha512, and installs them in a `dotnet\` folder beside the exe. this needs no admin rights and happens one time. after that, the bootstrapper is just a launcher. the shell then starts the daemon and shows the bar.
 3. the deck starts on Windows login by default. this is the `[hub] start_on_login` setting, which the shell reconciles into the hkcu run key on start. you can toggle it in options.
 4. ctrl+alt+/ lists every keybind. ctrl+alt+win+/ opens the command palette.
 
@@ -65,7 +71,7 @@ updates are per-component. only the components whose hash changed are downloaded
 
 module-only releases publish on per-module channels named `module-<id>`, and they do not bump the snapshot number. the snapshot number moves when the shell, the daemon, or the contracts change.
 
-downloads come from GitHub first, with a mirror as fallback. they are resumable, and each one is verified by sha256 before anything swaps. while an update runs, the bar shows progress bars for each component and for the update overall. your ini file and token are preserved across updates, and a swap that fails rolls back.
+downloads come from GitHub first, with a mirror as fallback. they are resumable, and each one is verified by sha256 before anything swaps. while an update runs, the bar shows progress bars for each component and for the update overall. your ini file and token are preserved across updates, and a swap that fails rolls back. a deck that updates itself into a wall is just a wall.
 
 the update feed is configuration. set `[hub] update_url` in the ini, or the `LAPLAYA_UPDATE_URL` environment variable. a present-but-empty `update_url=` disables updates entirely. a replicated setup should do exactly that, unless it publishes its own feed. the feed contract is [docs/module-feed.md](docs/module-feed.md).
 
@@ -94,13 +100,13 @@ the whole deck is keyboard-driven. these are the defaults, and all of them can b
 | ctrl+win+kp* / kp+ | shuffle / repeat |
 | ctrl+win+kp/ / kp- / kp8 / kp9 | bar / daemon status / queue / options |
 
-saved ctrl+win+kpenter and ctrl+win+enter binds in the ini are stripped on load, because that combination belongs to Windows narrator.
+saved ctrl+win+kpenter and ctrl+win+enter binds in the ini are stripped on load, because that combination belongs to Windows narrator. Windows was here first, and it does not share.
 
 la.playa's queue behavior is worth knowing. playing a single track makes a one-track queue, so pressing next at the end says so in the bar instead of silently replaying the track. to build a longer queue, use search, the library browser, the queue popup, system playlists, saved playlists, or a local .m3u file.
 
 ## config / self-hosting
 
-nothing instance-specific is hardcoded outside the config layer's documented defaults, and a grep test over the go and wpf sources enforces this. the defaults point at the author's instance, so the deck works out of the box. every value can be overridden in `laplaya-remote.ini`. copy `laplaya-remote.ini.example` to start, because it is the full inventory of live keys. environment variables win over the ini. a value that is invalid falls back to the default and is logged.
+nothing instance-specific is hardcoded outside the config layer's documented defaults, and a grep test over the go and wpf sources enforces this. the defaults point at the author's instance, so the deck works out of the box. point them at yours and it is yours. that is the whole trick. every value can be overridden in `laplaya-remote.ini`. copy `laplaya-remote.ini.example` to start, because it is the full inventory of live keys. environment variables win over the ini. a value that is invalid falls back to the default and is logged.
 
 each external service belongs to one module, so a self-hosted setup only configures the modules it actually runs.
 
@@ -155,4 +161,4 @@ dotnet test wpf/tests/Laplaya.Core.Tests/Laplaya.Core.Tests.csproj
 
 ci is selective per component, driven by `deploy/select_components.py`. a module-only change rebuilds and republishes just that module. a change to the contracts or the core rebuilds the shell and every module together. components that are not selected carry over, verified by hash.
 
-wpf cannot fully run off Windows, so the first launch on the real machine is part of the proof. if something misbehaves, the daemon log, or la.logia, is the first place to look.
+wpf cannot fully run off Windows, so the first launch on the real machine is part of the proof. if something misbehaves, the daemon log, or la.logia, is the first place to look. it has usually already written down what happened.

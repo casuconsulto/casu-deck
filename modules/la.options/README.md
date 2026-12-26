@@ -14,7 +14,8 @@ live outside this repo are included on the same terms. their
 declared rows merge into the same registry that the window
 renders and that the `hub_config_set` command validates against.
 
-a global search runs across all settings at once. clicking a
+a global search runs across all settings at once, because
+nobody remembers which tab a knob lives in. clicking a
 search result jumps to that setting in its own tab, and a result
 can also be edited inline, without leaving the search.
 

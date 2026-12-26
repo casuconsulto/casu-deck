@@ -4,7 +4,8 @@ la.themes provides the themes for
 [casu-deck](../../README.md). a theme here is a reskin, not just
 a palette. a palette is a set of colors, while a reskin moves
 color, texture, font, corner radius, and border width together.
-applying one changes every deck window, live.
+applying one changes every deck window, live. no restart, no
+half-themed stragglers.
 
 ## what it does
 

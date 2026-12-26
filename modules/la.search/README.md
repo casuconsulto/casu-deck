@@ -6,7 +6,8 @@ find a track, and play it.
 
 ## what it does
 
-one query box searches tracks and playlists together, and the
+one query box searches tracks and playlists together, because
+you rarely know which one the thing you want is in, and the
 unified results come back ranked. the ranking lives in core, in
 `UnifiedSearch`, and it caps the results at 200. matching is
 term-based, the same way the library filter matches, so both

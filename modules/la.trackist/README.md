@@ -15,8 +15,9 @@ toggling the slide-out preserves the page state. the
 `trackist.browser` opens the same url in your browser instead.
 
 navigation inside the embed is allowlisted to the configured
-host. a link that would leave that host does not navigate the
-embed away.
+host. the slide-out is a window onto one app, not a browser
+that wandered in. a link that would leave that host does not
+navigate the embed away.
 
 the window header reports the navigation state and the page
 title. a load that is stuck therefore reads as stuck, rather
