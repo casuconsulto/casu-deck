@@ -903,8 +903,13 @@ namespace CasuDeck.LaOptions
                 if (!result.QuitShell)
                 {
                     // selective apply landed in this
-                    // shell
-                    ApplyUpdateBtn.IsEnabled = true;
+                    // shell; a shell snapshot step may
+                    // still be pending explicitly
+                    if (result.NextApplyLabel != "")
+                        ApplyUpdateBtn.Content =
+                            result.NextApplyLabel;
+                    ApplyUpdateBtn.IsEnabled =
+                        result.NextApplyLabel != "";
                     CheckUpdateBtn.IsEnabled = true;
                     return;
                 }

@@ -429,6 +429,14 @@ pr/dispatch validation.
 
 ## module channels (dec 20 2026)
 
+update scoping (oz dec 26 2026): a module update never
+drags a shell download. surfaces (tray/palette check,
+options) walk scoped steps -- module channel first
+(`moduleOnly` plan), shell snapshot as its own explicit
+prompt/step after; declining or failing one never runs
+the other. mcp `module.update` was already scoped;
+`hub_update` remains the explicit all-tiers action.
+
 selective builds still regenerated a whole snapshot per
 publish: edge release recreated, whole zip repacked,
 snapshot number bumped -- even for a 39kb pet change.

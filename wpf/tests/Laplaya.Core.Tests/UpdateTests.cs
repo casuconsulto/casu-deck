@@ -1,3 +1,4 @@
+using Laplaya.Core.Hub;
 using Laplaya.Core;
 using Xunit;
 
@@ -164,6 +165,32 @@ namespace Laplaya.Core.Tests
             Assert.True(UpdateMath.ShouldCopy(
                 "laplaya-remote.ini.example"));
             Assert.True(UpdateMath.ShouldCopy("docs/daemon.md"));
+        }
+
+        [Fact]
+        public void ModuleUpdateNeverDragsShell()
+        {
+            // oz dec 26 2026: scoped steps, module
+            // first, shell explicit separate
+            Assert.Empty(UpdateScope.Steps(
+                false, false));
+            Assert.Equal(
+                new[] { UpdateScopeStep.Module },
+                UpdateScope.Steps(false, true));
+            Assert.Equal(
+                new[] { UpdateScopeStep.Shell },
+                UpdateScope.Steps(true, false));
+            Assert.Equal(
+                new[]
+                {
+                    UpdateScopeStep.Module,
+                    UpdateScopeStep.Shell,
+                },
+                UpdateScope.Steps(true, true));
+            Assert.True(UpdateScope.ModuleOnly(
+                UpdateScopeStep.Module));
+            Assert.False(UpdateScope.ModuleOnly(
+                UpdateScopeStep.Shell));
         }
     }
 }

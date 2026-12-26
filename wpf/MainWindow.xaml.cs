@@ -2374,44 +2374,68 @@ namespace LaplayaWpf
             bool snapshotNewer =
                 Laplaya.Core.UpdateMath.IsNewer(
                     UpdateService.CurrentSnapshot, info);
-            if (!snapshotNewer &&
-                !info.ModuleChannelUpdateAvailable)
+            // scoped steps (oz dec 26 2026): module
+            // update never drags a shell download;
+            // shell snapshot is its own explicit
+            // prompt, after and separate.
+            var steps = Laplaya.Core.Hub.UpdateScope
+                .Steps(snapshotNewer,
+                    info.ModuleChannelUpdateAvailable);
+            if (steps.Count == 0)
             {
                 ShowInfo("up to date: " +
                     _services.Update.CurrentDescribe);
                 return;
             }
-            var answer = MessageBox.Show(
-                "update available: " + info.Describe() +
-                "\ncurrent: " + _services.Update.CurrentDescribe +
-                (snapshotNewer
-                    ? "\n\ndownload + restart into it now? daemon stops, " +
-                      "config/token preserved, rollback if it fails."
-                    : "\n\nmodule channel update only: no snapshot " +
-                      "bump, no restart. apply now?"),
-                "la.playa update", MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
-            if (answer != MessageBoxResult.Yes) return;
-            var result = await _services.Update.DownloadAndApplyAsync(
-                info, msg => ShowUpdateProgress(msg));
-            ClearUpdateProgress();
-            if (result.Error != "")
+            foreach (var step in steps)
             {
-                ShowError(result.Error);
+                var moduleStep = step ==
+                    Laplaya.Core.Hub.UpdateScopeStep
+                        .Module;
+                var answer = MessageBox.Show(
+                    (moduleStep
+                        ? "module channel update " +
+                          "available: " +
+                          info.ModuleChannelDescribe +
+                          "\n\napply modules only? " +
+                          "no shell download, no " +
+                          "restart."
+                        : "shell update available: " +
+                          info.Describe() +
+                          "\ncurrent: " +
+                          _services.Update
+                              .CurrentDescribe +
+                          "\n\ndownload shell + " +
+                          "restart into it now? " +
+                          "daemon stops, config/token " +
+                          "preserved, rollback if it " +
+                          "fails."),
+                    "la.playa update",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+                if (answer != MessageBoxResult.Yes)
+                    continue;
+                var result = await _services.Update
+                    .DownloadAndApplyAsync(
+                        info,
+                        msg => ShowUpdateProgress(msg),
+                        moduleOnly: moduleStep);
+                ClearUpdateProgress();
+                if (result.Error != "")
+                {
+                    ShowError(result.Error);
+                    return;
+                }
+                if (!result.QuitShell)
+                {
+                    ShowInfo(result.Detail);
+                    continue;
+                }
+                // ui state flush before the restart
+                FlushUiSnapshot();
+                Quit();
                 return;
             }
-            if (!result.QuitShell)
-            {
-                // selective apply (module/daemon-only or
-                // hash-current): shell stays up
-                ShowInfo(result.Detail);
-                return;
-            }
-            // ui state flush before the restart (Quit
-            // flushes too; explicit here so the update
-            // path owns its half of the contract)
-            FlushUiSnapshot();
-            Quit(); // staged updater waits for this pid, swaps, relaunches
         }
 
         public void Quit()

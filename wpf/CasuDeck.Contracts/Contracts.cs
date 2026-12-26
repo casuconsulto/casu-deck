@@ -1105,6 +1105,12 @@ namespace CasuDeck.Contracts
         public string Status { get; set; } = "";
         public string Error { get; set; } = "";
         public bool QuitShell { get; set; }
+        // scoped updates (oz dec 26 2026): after a
+        // module-only apply, a shell snapshot may
+        // still be pending as its own explicit
+        // step; label for the apply button then.
+        // empty = nothing pending.
+        public string NextApplyLabel { get; set; } = "";
     }
 
     // resolved la.library config, as data

@@ -1369,6 +1369,11 @@ namespace LaplayaWpf.Services
         // generation re-checks, and no module
         // callback is ever held for progress.
         private UpdateInfo? _pendingOptionsUpdate;
+        // scoped update steps (oz dec 26 2026):
+        // module first, shell its own explicit
+        // step; never bundled.
+        private Queue<UpdateScopeStep>
+            _pendingOptionsSteps = new();
         private string _optionsUpdateProgress = "";
 
         private bool OptionsRefuse(string what) =>
@@ -2116,6 +2121,7 @@ namespace LaplayaWpf.Services
             if (!_services.Update.Enabled)
             {
                 _pendingOptionsUpdate = null;
+                _pendingOptionsSteps.Clear();
                 return new OptionsUpdateCheck
                 {
                     Status =
@@ -2130,6 +2136,7 @@ namespace LaplayaWpf.Services
             if (info == null)
             {
                 _pendingOptionsUpdate = null;
+                _pendingOptionsSteps.Clear();
                 return new OptionsUpdateCheck
                 {
                     Status = "no release info " +
@@ -2140,30 +2147,35 @@ namespace LaplayaWpf.Services
                             .CurrentDescribe,
                 };
             }
-            if (UpdateMath.IsNewer(
+            var steps = UpdateScope.Steps(
+                UpdateMath.IsNewer(
                     UpdateService.CurrentSnapshot,
-                    info) ||
-                info.ModuleChannelUpdateAvailable)
+                    info),
+                info.ModuleChannelUpdateAvailable);
+            if (steps.Count > 0)
             {
                 _pendingOptionsUpdate = info;
+                _pendingOptionsSteps =
+                    new Queue<UpdateScopeStep>(steps);
                 return new OptionsUpdateCheck
                 {
                     CanApply = true,
-                    ApplyLabel = UpdateMath.IsNewer(
-                            UpdateService
-                                .CurrentSnapshot, info)
-                        ? "update to snapshot " +
-                          info.Build + " + restart"
-                        : "apply module channel " +
-                          "update (no restart)",
+                    ApplyLabel =
+                        OptionsStepLabel(steps[0], info),
                     Status = "update available: " +
                         info.Describe() +
                         " (current: " +
                         _services.Update
-                            .CurrentDescribe + ")",
+                            .CurrentDescribe + ")" +
+                        (steps.Count > 1
+                            ? "; module update first, " +
+                              "shell snapshot is a " +
+                              "separate explicit step"
+                            : ""),
                 };
             }
             _pendingOptionsUpdate = null;
+                _pendingOptionsSteps.Clear();
             return new OptionsUpdateCheck
             {
                 Status = "up to date: " +
@@ -2172,6 +2184,14 @@ namespace LaplayaWpf.Services
                     ")",
             };
         }
+
+        private static string OptionsStepLabel(
+            UpdateScopeStep step, UpdateInfo info) =>
+            step == UpdateScopeStep.Module
+                ? "apply module channel update " +
+                  "(no restart, no shell download)"
+                : "update shell to snapshot " +
+                  info.Build + " + restart";
 
         public async Task<OptionsUpdateApply>
             ApplyOptionsUpdateAsync()
@@ -2184,6 +2204,9 @@ namespace LaplayaWpf.Services
                         "(check first)",
                 };
             _optionsUpdateProgress = "";
+            var step = _pendingOptionsSteps.Count > 0
+                ? _pendingOptionsSteps.Dequeue()
+                : UpdateScopeStep.Shell;
             var result = await _services.Update
                 .DownloadAndApplyAsync(
                     _pendingOptionsUpdate,
@@ -2195,21 +2218,49 @@ namespace LaplayaWpf.Services
                         _optionsUpdateProgress = msg;
                         _optionsActions!
                             .ShowUpdateProgress(msg);
-                    }).ConfigureAwait(false);
+                    },
+                    moduleOnly:
+                        UpdateScope.ModuleOnly(step))
+                .ConfigureAwait(false);
             _optionsActions!.ClearUpdateProgress();
             if (result.Error != "")
+            {
+                // step stays pending for explicit
+                // retry; nothing else runs
+                _pendingOptionsSteps =
+                    new Queue<UpdateScopeStep>(
+                        new[] { step }.Concat(
+                            _pendingOptionsSteps));
                 return new OptionsUpdateApply
                 {
                     Error = result.Error,
                     Status = result.Error,
+                    NextApplyLabel = OptionsStepLabel(
+                        step, _pendingOptionsUpdate),
                 };
-            _pendingOptionsUpdate = null;
+            }
+            var next = _pendingOptionsSteps.Count > 0
+                ? _pendingOptionsSteps.Peek()
+                : (UpdateScopeStep?)null;
+            if (next == null)
+            {
+                _pendingOptionsUpdate = null;
+                _pendingOptionsSteps.Clear();
+            }
             return new OptionsUpdateApply
             {
                 QuitShell = result.QuitShell,
                 Status = result.QuitShell
                     ? "restarting into the new build…"
-                    : result.Detail,
+                    : result.Detail + (next != null
+                        ? "; shell snapshot still " +
+                          "available as its own " +
+                          "explicit step"
+                        : ""),
+                NextApplyLabel = next != null
+                    ? OptionsStepLabel(next.Value,
+                        _pendingOptionsUpdate!)
+                    : "",
             };
         }
 
@@ -3151,6 +3202,7 @@ namespace LaplayaWpf.Services
         {
             _drained = true;
             _pendingOptionsUpdate = null;
+                _pendingOptionsSteps.Clear();
             _optionsUpdateProgress = "";
             _audioSub?.Dispose();
             _audioSub = null;
