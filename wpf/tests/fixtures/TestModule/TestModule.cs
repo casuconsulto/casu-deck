@@ -231,6 +231,10 @@ namespace TestModule
                         " count " + _count;
                 case "test-extra":
                     return "extra v" + Version;
+                case "test-ping-release":
+                    return "released v" + Version;
+                case "test-ping-esc":
+                    return "escaped v" + Version;
                 default:
                     throw new InvalidOperationException(
                         "unknown fixture action " + action);

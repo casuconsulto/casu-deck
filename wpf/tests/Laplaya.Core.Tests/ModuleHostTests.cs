@@ -381,6 +381,30 @@ namespace Laplaya.Core.Tests
             host.DrainAll();
         }
 
+        // hold-bind edge variants route to press
+        // command owner with full variant action
+        // (la.logos logos-hold-release/-esc shape);
+        // unknown action routes nowhere
+        [Fact]
+        public void TryExecuteHoldEdgeVariants()
+        {
+            Stage(_bundledDir, "1.0.0");
+            var host = NewHost();
+            Assert.True(host.LoadAll()[0].Ok);
+            Assert.True(host.TryExecute(
+                "test-ping-release",
+                out var released, out var e1), e1);
+            Assert.Equal("released v1.0.0", released);
+            Assert.True(host.TryExecute(
+                "test-ping-esc",
+                out var escaped, out var e2), e2);
+            Assert.Equal("escaped v1.0.0", escaped);
+            Assert.False(host.TryExecute(
+                "nope-hold-release",
+                out _, out _));
+            host.DrainAll();
+        }
+
         [Fact]
         public void ReloadHandsSnapshotAcrossGenerations()
         {

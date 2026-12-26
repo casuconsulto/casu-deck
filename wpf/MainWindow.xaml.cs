@@ -1000,6 +1000,18 @@ namespace LaplayaWpf
                 case "hub-restart":
                     await RestartDeckAsync(); break;
                 case "kill": await KillPlayerAsync(); break;
+                // default: module-owned actions not
+                // named above (external modules e.g.
+                // la.logos logos-hold/-release/-esc,
+                // logos-toggle) route to owning
+                // generation via TryExecute; unknown
+                // action = named failure toast, never
+                // silent fall-through (oz dec 26:
+                // caps hold swallowed, overlay never
+                // appeared, no error anywhere)
+                default:
+                    ExecuteModuleAction(action);
+                    break;
             }
         }
 
