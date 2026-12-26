@@ -105,7 +105,7 @@ namespace LaplayaWpf.Services
             // restart, not just quit/kill.
             Add("restart casu-deck (finish update)",
                 cb.Restart);
-            Add("logs", cb.Logs);
+            Add("logs (la.logia)", cb.Logs);
             _approvalsItem = new ToolStripMenuItem("approvals queue")
             {
                 BackColor = Color.FromArgb(18, 18, 22),

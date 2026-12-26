@@ -887,3 +887,9 @@
 ; ingest-progress.y=80
 ; ingest-progress.w=420
 ; ingest-progress.h=300
+
+[logia]
+; retention_days=0        ; viewer hides entries older than this; 0 = all
+; progress_collapse=1     ; hide kind=progress rows in the viewer
+; error_toast_floor=error ; error|fatal|off: lowest level that toasts
+; error_toast_suppress_modules= ; comma-separated module ids, log-only errors

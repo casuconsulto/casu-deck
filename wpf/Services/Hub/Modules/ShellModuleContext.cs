@@ -399,7 +399,24 @@ namespace LaplayaWpf.Services
             // slice 2 routing: error toasts once
             // per dedupe window, click route
             // logia:<module> (viewer slice 3).
-            if (_logiaDedupe.ShouldToast(ModuleId,
+            // slice 3 settings: [logia]
+            // error_toast_floor (error|fatal|off)
+            // + error_toast_suppress_modules gate
+            // the toast only; the entry always logs.
+            var logiaIni = _services.Ini
+                .SectionValuesCached("logia");
+            var floor = logiaIni.TryGetValue(
+                    "error_toast_floor", out var fv)
+                ? fv.Trim().ToLowerInvariant() : "error";
+            var suppressed = logiaIni.TryGetValue(
+                    "error_toast_suppress_modules",
+                    out var sv) &&
+                sv.Split(',').Select(s => s.Trim())
+                    .Contains(ModuleId,
+                        StringComparer
+                            .OrdinalIgnoreCase);
+            if (floor == "error" && !suppressed &&
+                _logiaDedupe.ShouldToast(ModuleId,
                     message, DateTime.UtcNow))
                 _raiseToast?.Invoke(ModuleId,
                     message + (error != null

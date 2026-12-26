@@ -1,28 +1,47 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.Json.Nodes;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
 using CasuDeck.Contracts;
+using Laplaya.Core.Hub;
 
 namespace CasuDeck.LaLogia
 {
-    // viewer window: tail of the daemon sink store
-    // (cache/logia/entries.jsonl, slice-1 substrate
-    // behind the entry/cursor contract), newest
-    // last, substring filter across
-    // module/kind/level/message. read-only: the
-    // viewer never writes the store; remote query
-    // stays diagnostics cursor. level shown as
-    // text, never color alone. refresh on open +
-    // button; live tail subscription is slice 3+.
+    // viewer window (slice 3, oz dec 26 2026):
+    // source tab panes, level floor / module /
+    // kind / text-or-regex / errors-only filter,
+    // follow-tail (scroll up pauses, badge counts
+    // new errors), entry detail expand, copy +
+    // export, crash banner with per-entry dismiss
+    // persisted beside the store. read-only over
+    // the daemon sink store; remote query stays
+    // diagnostics cursor. level = shape + label.
     public sealed class LogiaWindow : Window
     {
         private readonly IModuleHostContext _host;
+        private readonly TabControl _tabs;
+        private readonly ComboBox _levelFloor;
         private readonly TextBox _filterBox;
+        private readonly TextBox _kindBox;
+        private readonly CheckBox _errorsOnly;
+        private readonly CheckBox _regex;
         private readonly ListBox _list;
+        private readonly TextBlock _detail;
         private readonly TextBlock _status;
+        private readonly StackPanel _banner;
+        private readonly DispatcherTimer _timer;
+        private readonly LogiaFollowTail _tail =
+            new LogiaFollowTail();
+        private List<LogiaEntry> _entries =
+            new List<LogiaEntry>();
+        private List<LogiaEntry> _shown =
+            new List<LogiaEntry>();
+        private long _maxSeqSeen;
+        private bool _rebuildingTabs;
 
         public string Filter => _filterBox.Text.Trim();
 
@@ -30,135 +49,481 @@ namespace CasuDeck.LaLogia
         {
             _host = host;
             Title = "la.logia";
-            Width = 860;
-            Height = 560;
+            Width = 920;
+            Height = 620;
             var root = new DockPanel();
-            var bar = new DockPanel
+
+            _banner = new StackPanel
+            {
+                Margin = new Thickness(6, 6, 6, 0),
+            };
+            DockPanel.SetDock(_banner, Dock.Top);
+            root.Children.Add(_banner);
+
+            _tabs = new TabControl
+            {
+                Margin = new Thickness(6, 6, 6, 0),
+            };
+            _tabs.SelectionChanged += (_, _) =>
+            {
+                if (!_rebuildingTabs) ApplyFilter();
+            };
+            DockPanel.SetDock(_tabs, Dock.Top);
+            root.Children.Add(_tabs);
+
+            var bar = new WrapPanel
             {
                 Margin = new Thickness(6),
             };
-            var refresh = new Button
+            _levelFloor = new ComboBox
             {
-                Content = "refresh",
-                Margin = new Thickness(6, 0, 0, 0),
-                Padding = new Thickness(10, 2, 10, 2),
+                ItemsSource = new[]
+                {
+                    "debug", "info", "warn",
+                    "error", "fatal",
+                },
+                SelectedIndex = 0,
+                ToolTip = "level floor",
+                Margin = new Thickness(0, 0, 6, 0),
             };
-            refresh.Click += (_, _) => Reload();
-            DockPanel.SetDock(refresh, Dock.Right);
-            bar.Children.Add(refresh);
+            _levelFloor.SelectionChanged +=
+                (_, _) => ApplyFilter();
+            bar.Children.Add(_levelFloor);
             _filterBox = new TextBox
             {
-                ToolTip =
-                    "filter: module, kind, level, text",
+                Width = 220,
+                ToolTip = "filter text (module, kind, " +
+                    "level, message)",
+                Margin = new Thickness(0, 0, 6, 0),
             };
-            _filterBox.TextChanged += (_, _) => Reload();
+            _filterBox.TextChanged +=
+                (_, _) => ApplyFilter();
             bar.Children.Add(_filterBox);
+            _kindBox = new TextBox
+            {
+                Width = 110,
+                ToolTip = "kind filter",
+                Margin = new Thickness(0, 0, 6, 0),
+            };
+            _kindBox.TextChanged +=
+                (_, _) => ApplyFilter();
+            bar.Children.Add(_kindBox);
+            _errorsOnly = new CheckBox
+            {
+                Content = "errors only",
+                Margin = new Thickness(0, 2, 6, 0),
+            };
+            _errorsOnly.Checked +=
+                (_, _) => ApplyFilter();
+            _errorsOnly.Unchecked +=
+                (_, _) => ApplyFilter();
+            bar.Children.Add(_errorsOnly);
+            _regex = new CheckBox
+            {
+                Content = "regex",
+                Margin = new Thickness(0, 2, 6, 0),
+            };
+            _regex.Checked += (_, _) => ApplyFilter();
+            _regex.Unchecked += (_, _) => ApplyFilter();
+            bar.Children.Add(_regex);
+            bar.Children.Add(MakeButton("refresh",
+                () => Reload(scrollToEnd: true)));
+            bar.Children.Add(MakeButton("copy entry",
+                CopySelected));
+            bar.Children.Add(MakeButton("copy filtered",
+                () => Copy(LogiaViewer.ExportText(_shown))));
+            bar.Children.Add(MakeButton("export jsonl",
+                () => Export(jsonl: true)));
+            bar.Children.Add(MakeButton("export text",
+                () => Export(jsonl: false)));
             DockPanel.SetDock(bar, Dock.Top);
             root.Children.Add(bar);
+
             _status = new TextBlock
             {
                 Margin = new Thickness(6, 0, 6, 6),
             };
             DockPanel.SetDock(_status, Dock.Bottom);
             root.Children.Add(_status);
+
+            _detail = new TextBlock
+            {
+                Margin = new Thickness(6),
+                TextWrapping = TextWrapping.Wrap,
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 12,
+                MaxHeight = 140,
+            };
+            var detailScroll = new ScrollViewer
+            {
+                Content = _detail,
+                VerticalScrollBarVisibility =
+                    ScrollBarVisibility.Auto,
+            };
+            DockPanel.SetDock(detailScroll, Dock.Bottom);
+            root.Children.Add(detailScroll);
+
             _list = new ListBox
             {
-                FontFamily =
-                    new System.Windows.Media.FontFamily(
-                        "Consolas"),
+                FontFamily = new FontFamily("Consolas"),
                 FontSize = 12,
+                SelectionMode = SelectionMode.Extended,
             };
+            _list.SelectionChanged += (_, _) =>
+            {
+                var e = SelectedEntry();
+                _detail.Text = e?.DetailText() ?? "";
+            };
+            _list.AddHandler(
+                ScrollViewer.ScrollChangedEvent,
+                new ScrollChangedEventHandler(
+                    (_, args) =>
+                    {
+                        if (args.OriginalSource is
+                                ScrollViewer sv)
+                            _tail.OnScroll(
+                                sv.VerticalOffset >=
+                                    sv.ScrollableHeight - 4);
+                    }));
             root.Children.Add(_list);
             Content = root;
+
+            // follow-tail poll: store is append-only
+            // jsonl; re-read tail, badge new errors
+            // while paused. closed/hidden = no poll.
+            _timer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(2),
+            };
+            _timer.Tick += (_, _) =>
+            {
+                if (IsVisible) Reload(
+                    scrollToEnd: _tail.Following);
+            };
+            _timer.Start();
+            Closed += (_, _) => _timer.Stop();
+        }
+
+        private Button MakeButton(string label,
+            Action onClick)
+        {
+            var b = new Button
+            {
+                Content = label,
+                Margin = new Thickness(0, 0, 6, 0),
+                Padding = new Thickness(10, 2, 10, 2),
+            };
+            b.Click += (_, _) =>
+            {
+                try { onClick(); }
+                catch (Exception ex)
+                {
+                    _status.Text = label + " failed: " +
+                        ex.Message;
+                    _host.LogError(
+                        "la.logia viewer " + label, ex);
+                }
+            };
+            return b;
         }
 
         public void ShowFiltered(string filter)
         {
-            if (!string.IsNullOrEmpty(filter))
-                _filterBox.Text = filter;
             Show();
-            Reload();
+            Reload(scrollToEnd: true);
+            if (!string.IsNullOrEmpty(filter))
+            {
+                // toast click lands filtered to the
+                // module: select its pane when known,
+                // else text filter
+                var pane = "module:" + filter;
+                var idx = _tabs.Items.Cast<TabItem>()
+                    .ToList().FindIndex(t =>
+                        (t.Tag as string) == pane);
+                if (idx >= 0)
+                    _tabs.SelectedIndex = idx;
+                else
+                    _filterBox.Text = filter;
+                ApplyFilter();
+            }
+            ScrollToEnd();
+        }
+
+        private string StorePath => Path.Combine(
+            _host.CacheDir, "logia", "entries.jsonl");
+        private string DismissedPath => Path.Combine(
+            _host.CacheDir, "logia",
+            "banner-dismissed.json");
+
+        private void Reload(bool scrollToEnd)
+        {
+            try
+            {
+                if (!File.Exists(StorePath))
+                {
+                    _status.Text =
+                        "sink store not found: " +
+                        StorePath;
+                    return;
+                }
+                string[] lines;
+                using (var fs = new FileStream(StorePath,
+                    FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite))
+                using (var sr = new StreamReader(fs))
+                    lines = sr.ReadToEnd().Split('\n');
+                var parsed = new List<LogiaEntry>();
+                foreach (var line in lines)
+                {
+                    var e = LogiaEntry.Parse(line);
+                    if (e != null) parsed.Add(e);
+                }
+                // progress collapse + retention
+                // window are viewer settings rows
+                // ([logia] in ini)
+                if (IniBool("progress_collapse", true))
+                    parsed = parsed
+                        .Where(e => e.Kind != "progress")
+                        .ToList();
+                var days = IniInt("retention_days", 0);
+                if (days > 0)
+                {
+                    var cutoff = DateTime.UtcNow
+                        .AddDays(-days);
+                    parsed = parsed.Where(e =>
+                        !DateTime.TryParse(e.Ts,
+                            out var ts) ||
+                        ts.ToUniversalTime() >= cutoff)
+                        .ToList();
+                }
+                if (parsed.Count > 2000)
+                    parsed.RemoveRange(0,
+                        parsed.Count - 2000);
+                var fresh = parsed
+                    .Where(e => e.Seq > _maxSeqSeen)
+                    .ToList();
+                if (_maxSeqSeen > 0)
+                    _tail.OnNewEntries(fresh);
+                if (parsed.Count > 0)
+                    _maxSeqSeen = Math.Max(_maxSeqSeen,
+                        parsed.Max(e => e.Seq));
+                _entries = parsed;
+                RebuildTabs();
+                RebuildBanner();
+                ApplyFilter();
+                if (scrollToEnd) ScrollToEnd();
+            }
+            catch (Exception ex)
+            {
+                _status.Text = "read failed: " +
+                    ex.Message;
+                _host.LogError("la.logia viewer read", ex);
+            }
+        }
+
+        private bool IniBool(string key, bool fallback)
+        {
+            var v = _host.GetIniValue("logia", key);
+            if (v == null) return fallback;
+            return v == "1" ||
+                v.Equals("true",
+                    StringComparison.OrdinalIgnoreCase);
+        }
+
+        private int IniInt(string key, int fallback)
+        {
+            var v = _host.GetIniValue("logia", key);
+            return int.TryParse(v, out var n)
+                ? n : fallback;
+        }
+
+        private void RebuildTabs()
+        {
+            var selected =
+                (_tabs.SelectedItem as TabItem)?.Tag
+                    as string ?? "all";
+            _rebuildingTabs = true;
+            try
+            {
+                _tabs.Items.Clear();
+                foreach (var pane in
+                    LogiaViewer.Panes(_entries))
+                {
+                    _tabs.Items.Add(new TabItem
+                    {
+                        Header = pane.StartsWith(
+                                "module:",
+                                StringComparison.Ordinal)
+                            ? pane.Substring(7) : pane,
+                        Tag = pane,
+                    });
+                }
+                var idx = _tabs.Items.Cast<TabItem>()
+                    .ToList().FindIndex(t =>
+                        (t.Tag as string) == selected);
+                _tabs.SelectedIndex = idx >= 0 ? idx : 0;
+            }
+            finally { _rebuildingTabs = false; }
+        }
+
+        private HashSet<long> LoadDismissed()
+        {
+            try
+            {
+                return File.Exists(DismissedPath)
+                    ? LogiaViewer.DismissedFromJson(
+                        File.ReadAllText(DismissedPath))
+                    : new HashSet<long>();
+            }
+            catch { return new HashSet<long>(); }
+        }
+
+        private void RebuildBanner()
+        {
+            _banner.Children.Clear();
+            var dismissed = LoadDismissed();
+            foreach (var item in LogiaViewer.CrashBanner(
+                _entries, dismissed))
+            {
+                var row = new DockPanel
+                {
+                    Margin = new Thickness(0, 0, 0, 4),
+                    Background = new SolidColorBrush(
+                        Color.FromRgb(70, 30, 30)),
+                };
+                var dismiss = new Button
+                {
+                    Content = "dismiss",
+                    Margin = new Thickness(6, 2, 6, 2),
+                    Padding = new Thickness(8, 1, 8, 1),
+                };
+                var seq = item.Entry.Seq;
+                dismiss.Click += (_, _) =>
+                {
+                    var set = LoadDismissed();
+                    set.Add(seq);
+                    try
+                    {
+                        Directory.CreateDirectory(
+                            Path.GetDirectoryName(
+                                DismissedPath)!);
+                        File.WriteAllText(DismissedPath,
+                            LogiaViewer.DismissedToJson(
+                                set));
+                    }
+                    catch (Exception ex)
+                    {
+                        _host.LogError(
+                            "la.logia banner dismiss",
+                            ex);
+                    }
+                    RebuildBanner();
+                };
+                DockPanel.SetDock(dismiss, Dock.Right);
+                row.Children.Add(dismiss);
+                row.Children.Add(new TextBlock
+                {
+                    Text = "✕ crash: " + item.Label,
+                    Foreground = Brushes.White,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(6, 3, 6, 3),
+                });
+                _banner.Children.Add(row);
+            }
+        }
+
+        private LogiaFilter CurrentFilter() =>
+            new LogiaFilter
+            {
+                Pane = (_tabs.SelectedItem as TabItem)
+                    ?.Tag as string ?? "all",
+                LevelFloor = _levelFloor.SelectedItem
+                    as string ?? "debug",
+                Kind = _kindBox.Text.Trim(),
+                Text = Filter,
+                Regex = _regex.IsChecked == true,
+                ErrorsOnly =
+                    _errorsOnly.IsChecked == true,
+            };
+
+        private void ApplyFilter()
+        {
+            var f = CurrentFilter();
+            _shown = _entries.Where(f.Matches).ToList();
+            if (_shown.Count > 500)
+                _shown.RemoveRange(0,
+                    _shown.Count - 500);
+            _list.ItemsSource =
+                _shown.Select(e => e.RowText()).ToList();
+            var regexNote = "";
+            if (f.Regex && f.Text.Length > 0)
+            {
+                try
+                {
+                    _ = new System.Text.RegularExpressions
+                        .Regex(f.Text);
+                }
+                catch (Exception ex)
+                {
+                    regexNote = " · bad regex: " +
+                        ex.Message;
+                }
+            }
+            _status.Text = _shown.Count + " shown / " +
+                _entries.Count + " entries · " +
+                _tail.BadgeText() + regexNote;
+        }
+
+        private LogiaEntry? SelectedEntry()
+        {
+            var i = _list.SelectedIndex;
+            return i >= 0 && i < _shown.Count
+                ? _shown[i] : null;
+        }
+
+        private void ScrollToEnd()
+        {
             if (_list.Items.Count > 0)
                 _list.ScrollIntoView(
                     _list.Items[_list.Items.Count - 1]);
         }
 
-        private void Reload()
+        private void Copy(string text)
         {
-            var path = Path.Combine(_host.CacheDir,
-                "logia", "entries.jsonl");
-            var rows = new List<string>();
-            try
-            {
-                if (!File.Exists(path))
-                {
-                    _status.Text =
-                        "sink store not found: " + path;
-                    _list.ItemsSource = rows;
-                    return;
-                }
-                var filter = Filter;
-                string[] lines;
-                using (var fs = new FileStream(path,
-                    FileMode.Open, FileAccess.Read,
-                    FileShare.ReadWrite))
-                using (var sr = new StreamReader(fs))
-                    lines = sr.ReadToEnd()
-                        .Split('\n');
-                foreach (var line in lines)
-                {
-                    if (string.IsNullOrWhiteSpace(line))
-                        continue;
-                    var row = Format(line);
-                    if (row == null) continue;
-                    if (filter.Length > 0 &&
-                        row.IndexOf(filter,
-                            StringComparison
-                                .OrdinalIgnoreCase) < 0)
-                        continue;
-                    rows.Add(row);
-                }
-                if (rows.Count > 500)
-                    rows.RemoveRange(0,
-                        rows.Count - 500);
-                _status.Text = rows.Count +
-                    " entries (tail 500) · " + path;
-            }
-            catch (Exception ex)
-            {
-                _status.Text =
-                    "read failed: " + ex.Message;
-                _host.LogError("la.logia viewer read", ex);
-            }
-            _list.ItemsSource = rows;
+            Clipboard.SetText(text);
+            _status.Text = "copied " + text.Length +
+                " chars";
         }
 
-        private static string? Format(string line)
+        private void CopySelected()
         {
-            try
+            var e = SelectedEntry();
+            if (e == null)
             {
-                var o = JsonNode.Parse(line) as JsonObject;
-                if (o == null) return null;
-                var src = o["source"] as JsonObject;
-                return "#" +
-                    (o["seq"]?.ToString() ?? "?") + " " +
-                    (o["ts"]?.GetValue<string>() ?? "") +
-                    " [" +
-                    (o["level"]?.GetValue<string>() ??
-                        "?") + "] " +
-                    (src?["module"]?.GetValue<string>() ??
-                        src?["component"]
-                            ?.GetValue<string>() ?? "?") +
-                    " " +
-                    (o["kind"]?.GetValue<string>() ??
-                        "") + " " +
-                    (o["message"]?.GetValue<string>() ??
-                        "");
+                _status.Text = "no entry selected";
+                return;
             }
-            catch
+            Copy(e.DetailText());
+        }
+
+        private void Export(bool jsonl)
+        {
+            var dlg = new Microsoft.Win32
+                .SaveFileDialog
             {
-                return null;
-            }
+                FileName = jsonl
+                    ? "logia-export.jsonl"
+                    : "logia-export.txt",
+                Filter = jsonl
+                    ? "jsonl|*.jsonl|all|*.*"
+                    : "text|*.txt|all|*.*",
+            };
+            if (dlg.ShowDialog(this) != true) return;
+            File.WriteAllText(dlg.FileName, jsonl
+                ? LogiaViewer.ExportJsonl(_shown)
+                : LogiaViewer.ExportText(_shown));
+            _status.Text = "exported " + _shown.Count +
+                " entries to " + dlg.FileName;
         }
     }
 }

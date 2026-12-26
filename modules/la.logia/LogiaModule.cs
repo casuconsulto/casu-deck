@@ -46,9 +46,63 @@ namespace CasuDeck.LaLogia
                 Keywords = c.Keywords,
             }).ToList();
 
+        // slice 3 settings rows ([logia] ini):
+        // retention/progress bind in the viewer,
+        // error-toast floor/suppress bind in the
+        // shell LogError routing seam.
         public IReadOnlyList<ModuleSettingsRowDescriptor>
-            SettingsRows { get; } =
-            Array.Empty<ModuleSettingsRowDescriptor>();
+            SettingsRows { get; } = new[]
+        {
+            new ModuleSettingsRowDescriptor
+            {
+                Section = "logia",
+                Key = "retention_days",
+                Label = "viewer retention (days)",
+                Group = "logia",
+                Kind = "int",
+                Default = "0",
+                Min = 0,
+                Max = 365,
+                Help = "viewer hides entries older " +
+                    "than this; 0 = all. sink store " +
+                    "retention is separate.",
+            },
+            new ModuleSettingsRowDescriptor
+            {
+                Section = "logia",
+                Key = "progress_collapse",
+                Label = "collapse progress entries",
+                Group = "logia",
+                Kind = "bool",
+                Default = "1",
+                Help = "hide kind=progress rows in " +
+                    "the viewer",
+            },
+            new ModuleSettingsRowDescriptor
+            {
+                Section = "logia",
+                Key = "error_toast_floor",
+                Label = "error toast floor",
+                Group = "logia",
+                Kind = "enum",
+                Default = "error",
+                Choices = new[] { "error", "fatal", "off" },
+                Help = "lowest level that raises a " +
+                    "toast; entries always land in " +
+                    "the log",
+            },
+            new ModuleSettingsRowDescriptor
+            {
+                Section = "logia",
+                Key = "error_toast_suppress_modules",
+                Label = "error toast suppress modules",
+                Group = "logia",
+                Kind = "text",
+                Default = "",
+                Help = "comma-separated module ids " +
+                    "whose errors log without a toast",
+            },
+        };
 
         private IModuleHostContext? _host;
         private LogiaWindow? _window;

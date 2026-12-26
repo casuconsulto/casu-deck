@@ -250,7 +250,16 @@ namespace LaplayaWpf
                     () => CheckForUpdatesAsync()),
                 Restart = () => _ = Guard(
                     () => RestartDeckAsync()),
-                Logs = ShowLogs,
+                // la.logia slice 3 tray contribution:
+                // logs opens the viewer module; old
+                // logs window is the named fallback
+                // when the generation is down
+                Logs = () =>
+                {
+                    if (!ExecuteModuleActionQuiet(
+                            "logia-open"))
+                        ShowLogs();
+                },
                 Audit = ToggleAudit,
                 Approvals = ToggleApprovalsQueue,
                 Irc = ToggleIrc,
