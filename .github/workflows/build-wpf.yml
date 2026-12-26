@@ -737,6 +737,19 @@ jobs:
           if ($layManifest.version -ne $layVer.stamp) { throw "la.lay manifest version $($layManifest.version) != computed $($layVer.stamp)" }
           if ($layManifest.build -ne $layVer.build) { throw "la.lay manifest build $($layManifest.build) != computed $($layVer.build)" }
           Write-Host "packaging ok: modules/la.lay v$($layManifest.version) sha256 verified"
+          foreach ($f in 'modules/la.logia/CasuDeck.LaLogia.dll','modules/la.logia/module.json') {
+            if (-not (Test-Path "dist-wpf/$f")) { throw "packaging missing $f" }
+          }
+          $logiaManifest = Get-Content dist-wpf/modules/la.logia/module.json -Raw | ConvertFrom-Json
+          $logiaHash = (Get-FileHash dist-wpf/modules/la.logia/CasuDeck.LaLogia.dll -Algorithm SHA256).Hash.ToLower()
+          if ($logiaManifest.sha256 -ne $logiaHash) { throw "la.logia manifest sha256 $($logiaManifest.sha256) != dll $logiaHash" }
+          if ($logiaManifest.id -ne 'la.logia') { throw "la.logia manifest id wrong: $($logiaManifest.id)" }
+          if ($logiaManifest.entry_type -ne 'CasuDeck.LaLogia.LogiaModule') { throw "la.logia manifest entry_type wrong: $($logiaManifest.entry_type)" }
+          if ($logiaManifest.contract_version -ne 18) { throw "la.logia contract_version wrong: $($logiaManifest.contract_version)" }
+          $logiaVer = $cv.components.'module:la.logia'
+          if ($logiaManifest.version -ne $logiaVer.stamp) { throw "la.logia manifest version $($logiaManifest.version) != computed $($logiaVer.stamp)" }
+          if ($logiaManifest.build -ne $logiaVer.build) { throw "la.logia manifest build $($logiaManifest.build) != computed $($logiaVer.build)" }
+          Write-Host "packaging ok: modules/la.logia v$($logiaManifest.version) sha256 verified"
           $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
           if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
           # framework-dependent guards (oz dec 26 2026):
