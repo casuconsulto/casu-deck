@@ -1409,6 +1409,32 @@ namespace Laplaya.Core.Hub
                 "25 2026); no drag/menu from the " +
                 "body while on. pet.click-through " +
                 "toggles this"),
+            // la.logia slice 3 (oz dec 26 2026):
+            // viewer + error-toast routing rows;
+            // module declares the same rows, static
+            // registry wins the merge
+            I("logia", "retention_days",
+                "viewer retention (days)", "logia",
+                "0", Live,
+                "viewer hides entries older than " +
+                "this; 0 = all",
+                min: 0, max: 365),
+            B("logia", "progress_collapse",
+                "collapse progress entries", "logia",
+                true, Live,
+                "hide kind=progress rows in the " +
+                "viewer"),
+            E("logia", "error_toast_floor",
+                "error toast floor", "logia",
+                "error", Live,
+                "lowest level that raises a toast; " +
+                "entries always land in the log",
+                "error", "fatal", "off"),
+            T("logia", "error_toast_suppress_modules",
+                "error toast suppress modules",
+                "logia", "", Live,
+                "comma-separated module ids whose " +
+                "errors log without a toast"),
         };
 
         // written/state/secret-managed keys that are NOT
