@@ -5,10 +5,10 @@ using Xunit;
 
 namespace Laplaya.Core.Tests
 {
-    // ansi popout matched to the art (oz dec 16 2026):
-    // window hugs the block, font scales to fit width,
-    // caps at 95% of the work area, scrolls only past
-    // the font floor / height cap.
+    // ansi popout matched to the art (oz dec 16 2026;
+    // dec 26 no scrollbars): window hugs the block,
+    // font scales to fit width AND height whole, caps
+    // at 95% of the work area, never scrolls.
     public class AnsiViewerSizeTests
     {
         // typical 1080p work area
@@ -53,41 +53,40 @@ namespace Laplaya.Core.Tests
             var r = AnsiViewerSize.Compute(200, 20, W, H);
             Assert.True(r.FontSize <
                 AnsiViewerSize.FontCap);
-            Assert.True(r.FontSize >=
-                AnsiViewerSize.FontFloor);
             Assert.True(r.Width <=
                 W * AnsiViewerSize.WorkFraction);
             Assert.False(r.ScrollsX);
         }
 
         [Fact]
-        public void HugeArtHitsFloorAndScrollsSideways()
+        public void HugeArtScalesBelowFloorNoScroll()
         {
             var r = AnsiViewerSize.Compute(600, 20, W, H);
-            Assert.Equal(AnsiViewerSize.FontFloor,
-                r.FontSize);
-            Assert.True(r.ScrollsX);
-            Assert.Equal(Math.Ceiling(
-                W * AnsiViewerSize.WorkFraction), r.Width);
+            Assert.True(r.FontSize <
+                AnsiViewerSize.FontFloor);
+            Assert.False(r.ScrollsX);
+            Assert.False(r.ScrollsY);
+            Assert.True(r.Width <=
+                W * AnsiViewerSize.WorkFraction);
+            // whole block fits the window art area
+            Assert.True(600 * AnsiViewerSize.CharRatio *
+                r.FontSize <= r.Width -
+                AnsiViewerSize.ChromeWidth + 1);
         }
 
         [Fact]
-        public void TallArtCapsHeightAndScrollsVertical()
+        public void TallArtScalesFontNoScroll()
         {
             var r = AnsiViewerSize.Compute(80, 100, W, H);
-            // width fits at cap font; height does not
-            // shrink the font, it scrolls
-            Assert.Equal(AnsiViewerSize.FontCap,
-                r.FontSize);
-            Assert.True(r.ScrollsY);
+            Assert.True(r.FontSize <
+                AnsiViewerSize.FontCap);
+            Assert.False(r.ScrollsY);
             Assert.False(r.ScrollsX);
-            Assert.Equal(Math.Ceiling(
-                H * AnsiViewerSize.WorkFraction),
-                r.Height);
-            // scrollbar allowance keeps width honest
-            Assert.True(r.Width >
-                80 * AnsiViewerSize.CharRatio * 20 +
-                AnsiViewerSize.ChromeWidth);
+            Assert.True(r.Height <=
+                H * AnsiViewerSize.WorkFraction);
+            Assert.True(100 * AnsiViewerSize.LineRatio *
+                r.FontSize <= r.Height -
+                AnsiViewerSize.ChromeHeight + 1);
         }
 
         [Fact]
@@ -122,8 +121,8 @@ namespace Laplaya.Core.Tests
                 800, 600);
             Assert.True(r.Width <= 800 * 0.95);
             Assert.True(r.Height <= 600 * 0.95);
-            Assert.True(r.FontSize >=
-                AnsiViewerSize.FontFloor);
+            Assert.False(r.ScrollsX);
+            Assert.False(r.ScrollsY);
         }
 
         [Fact]

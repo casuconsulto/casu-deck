@@ -11,16 +11,15 @@ using Laplaya.Core.Hub;
 namespace CasuDeck.LaIrc
 {
     // ansi art popout (oz dec 16 2026, web art viewer
-    // parity): just the block, black ground, exact lines,
-    // colored runs. window matched to the size of the
-    // art (oz dec 16 15:14 cst): dimensions + font from
-    // core AnsiViewerSize -- small art small window, wide
-    // art font scales down (floor 8, then sideways
-    // scroll), tall art caps at 95% work area and
-    // scrolls vertically. sized once at open; manual
-    // resize is oz's and is not fought within a viewing,
-    // next popout re-matches its own art. esc / ×
-    // closes. copy-raw copies the plain text.
+    // parity): just the block, exact lines, colored
+    // runs. window matched to the size of the art:
+    // dimensions + font from core AnsiViewerSize --
+    // small art small window, big art font scales down
+    // to fit whole (oz dec 26: no scrollbars, fully
+    // displayed; content scales with manual resize
+    // too). unspecified art ground is the window theme
+    // background, not black bars. esc / × closes.
+    // copy-raw copies the plain text.
     //
     // multiple viewers coexist (oz dec 16 15:15 cst):
     // opening another art never closes/replaces existing
@@ -38,7 +37,7 @@ namespace CasuDeck.LaIrc
         private static int _cascade;
 
         private readonly TextBlock _pre;
-        private readonly ScrollViewer _scroll;
+        private readonly Viewbox _view;
         private readonly List<string> _lines;
         private bool _closing;
 
@@ -85,8 +84,8 @@ namespace CasuDeck.LaIrc
                     AnsiViewerSize.LineRatio,
                 LineStackingStrategy =
                     LineStackingStrategy.BlockLineHeight,
-                Foreground = Brushes.White,
-                Background = Brushes.Black,
+                Foreground = (Brush)FindResource("Ink"),
+                Background = (Brush)FindResource("Bg"),
                 Padding = new Thickness(12),
                 TextWrapping = TextWrapping.NoWrap,
             };
@@ -95,17 +94,19 @@ namespace CasuDeck.LaIrc
                 if (i > 0) _pre.Inlines.Add(new LineBreak());
                 IrcTextRenderer.AppendFormatted(_pre,
                     _lines[i], linkify: false,
-                    defaultFg: Brushes.White,
-                    defaultBg: Brushes.Black);
+                    defaultFg: (Brush)FindResource("Ink"),
+                    defaultBg: (Brush)FindResource("Bg"));
             }
-            _scroll = new ScrollViewer
+            // scale-to-fit, never scroll (oz dec 26):
+            // uniform both ways so manual resize keeps
+            // the whole block visible; any letterbox is
+            // theme background, same as the window.
+            _view = new Viewbox
             {
-                Content = _pre,
-                Background = Brushes.Black,
-                VerticalScrollBarVisibility =
-                    ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility =
-                    ScrollBarVisibility.Auto,
+                Child = _pre,
+                Stretch = Stretch.Uniform,
+                StretchDirection =
+                    StretchDirection.Both,
             };
             var close = new Button
             {
@@ -147,9 +148,9 @@ namespace CasuDeck.LaIrc
             grid.RowDefinitions.Add(new RowDefinition
             { Height = new GridLength(1, GridUnitType.Star) });
             Grid.SetRow(header, 0);
-            Grid.SetRow(_scroll, 1);
+            Grid.SetRow(_view, 1);
             grid.Children.Add(header);
-            grid.Children.Add(_scroll);
+            grid.Children.Add(_view);
             Content = new Border
             {
                 Background = (Brush)FindResource("Bg"),
@@ -206,8 +207,8 @@ namespace CasuDeck.LaIrc
                 }), System.Windows.Threading
                     .DispatcherPriority.Background);
             };
-            // no SizeChanged refit: sizing happens once
-            // at open (above), manual resize stands
+            // manual resize stands; the viewbox refits
+            // content to whatever size oz leaves
         }
 
         // generation drain: viewers are module windows;

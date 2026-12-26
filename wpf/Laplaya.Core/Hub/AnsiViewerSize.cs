@@ -5,14 +5,17 @@ using System.Linq;
 namespace Laplaya.Core.Hub
 {
     // ansi popout sizing (oz dec 16 2026: "ansi art viewer
-    // matched to the size of the ansi art"). pure math so
-    // the window is a thin shell: font scales down to fit
-    // the widest visible line inside the work area (cap
-    // 20, floor 8 like web fitArtViewer), window hugs the
-    // block plus chrome, capped at 95% of the work area.
-    // scroll only when the floor is reached (sideways) or
-    // the block is taller than the cap (vertical). small
-    // art gets a small window, never a cavern.
+    // matched to the size of the ansi art"; dec 26: no
+    // scrollbars, art fully displayed). pure math so the
+    // window is a thin shell: font scales down to fit
+    // BOTH the widest line and the full height inside
+    // the work area -- below the old floor if that is
+    // what fitting takes (fontFloor kept for config
+    // compat, no longer a scroll trigger). window hugs
+    // the block plus chrome, capped at 95% of the work
+    // area; the viewer scales content to the window on
+    // manual resize, so nothing ever scrolls. small art
+    // gets a small window, never a cavern.
     public static class AnsiViewerSize
     {
         public const double FontCap = 20;
@@ -71,40 +74,30 @@ namespace Laplaya.Core.Hub
             double capH = Math.Max(160,
                 workHeight * WorkFraction);
 
-            // font: largest size whose widest line fits
-            // the capped width, clamped cap..floor
+            // font: largest size whose whole block fits
+            // the capped width AND height, at most cap.
+            // no floor clamp: fitting beats legibility
+            // floor, and the viewer's content scaling
+            // covers any residual rounding.
             double font = fontCap;
             if (columns > 0)
-            {
-                double fit = (capW - ChromeWidth) /
-                    (columns * CharRatio);
-                font = Math.Max(fontFloor,
-                    Math.Min(fontCap, fit));
-            }
+                font = Math.Min(font,
+                    (capW - ChromeWidth) /
+                    (columns * CharRatio));
+            if (rows > 0)
+                font = Math.Min(font,
+                    (capH - ChromeHeight) /
+                    (rows * LineRatio));
+            font = Math.Max(0.5, font);
 
             double artW = columns * CharRatio * font;
             double artH = rows * LineRatio * font;
-            double width = artW + ChromeWidth;
-            double height = artH + ChromeHeight;
-
-            bool scrollsY = height > capH;
-            if (scrollsY)
-            {
-                height = capH;
-                // vertical scrollbar eats art width;
-                // widen so it does not force sideways
-                // scroll on a block that otherwise fits
-                width += Scrollbar;
-            }
-            bool scrollsX = width > capW;
-            if (scrollsX)
-            {
-                width = capW;
-                // horizontal scrollbar eats art height
-                if (!scrollsY)
-                    height = Math.Min(capH,
-                        height + Scrollbar);
-            }
+            double width = Math.Min(capW,
+                artW + ChromeWidth);
+            double height = Math.Min(capH,
+                artH + ChromeHeight);
+            bool scrollsX = false;
+            bool scrollsY = false;
 
             width = Math.Min(capW,
                 Math.Max(MinWidth, width));

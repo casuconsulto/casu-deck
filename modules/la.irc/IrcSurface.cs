@@ -1525,8 +1525,10 @@ namespace CasuDeck.LaIrc
                 {
                     FontFamily = MonoFont(),
                     FontSize = 11,
-                    Background = Brushes.Black,
-                    Foreground = Brushes.White,
+                    // unspecified art ground matches the
+                    // window, no black bars (oz dec 26)
+                    Background = BgBrush(),
+                    Foreground = InkBrush(),
                     Padding = new Thickness(6, 4, 6, 4),
                     TextWrapping = TextWrapping.NoWrap,
                 };
@@ -1538,7 +1540,7 @@ namespace CasuDeck.LaIrc
                                 .LineBreak());
                     IrcTextRenderer.AppendFormatted(art,
                         artLines[i], linkify: false,
-                        Brushes.White, Brushes.Black);
+                        InkBrush(), BgBrush());
                 }
                 var artScroll = new ScrollViewer
                 {
@@ -1547,7 +1549,7 @@ namespace CasuDeck.LaIrc
                         ScrollBarVisibility.Auto,
                     VerticalScrollBarVisibility =
                         ScrollBarVisibility.Disabled,
-                    Background = Brushes.Black,
+                    Background = BgBrush(),
                 };
                 // plain wheel bubbles to the message list:
                 // a horizontal-only embedded viewer must
