@@ -70,6 +70,8 @@ namespace CasuDeck.LaOptions
         public TextBlock ErrorText { get; }
         // inline affordances, for tests/hosts; null for
         // kinds without them
+        public Button? StepUpButton { get; private set; }
+        public Button? StepDownButton { get; private set; }
         public Button? SetButton { get; private set; }
         public Button? ClearButton { get; private set; }
         public TextBox? InputBox { get; private set; }
@@ -263,6 +265,7 @@ namespace CasuDeck.LaOptions
 
             FrameworkElement control;
             Button? set = null, clear = null, reset = null;
+            Button? stepUp = null, stepDown = null;
             Slider? slider = null;
             TextBox? input = null;
             PasswordBox? secret = null;
@@ -347,19 +350,42 @@ namespace CasuDeck.LaOptions
                             CultureInfo.InvariantCulture)
                         : v.ToString("0.###",
                             CultureInfo.InvariantCulture);
+                    // slider travel is constrained
+                    // (oz dec 26): def SliderMin/Max
+                    // where declared, else capped at
+                    // 300 steps so a nudge is a nudge
+                    // even when validation range is
+                    // 0..3600 or 1..65535. the box +
+                    // spinner + arrow keys reach the
+                    // full lo..hi.
+                    var sLo = Math.Max(lo,
+                        def.SliderMin ?? lo);
+                    var sHi = Math.Min(hi,
+                        def.SliderMax ?? sLo + step * 300);
+                    if (sHi <= sLo) sHi = Math.Min(hi, sLo + step);
+                    var effective = current;
+                    double Peg(double v) =>
+                        Math.Max(sLo, Math.Min(sHi, v));
                     slider = new Slider
                     {
                         Style = S("DarkSlider"),
-                        Minimum = lo,
-                        Maximum = hi,
-                        Value = current,
+                        Minimum = sLo,
+                        Maximum = sHi,
+                        Value = Peg(current),
                         TickFrequency = step,
                         SmallChange = step,
                         LargeChange = step * 10,
                         IsSnapToTickEnabled = isInt,
                         VerticalAlignment =
                             VerticalAlignment.Center,
-                        ToolTip = "default " + Fmt(defVal),
+                        ToolTip = "default " + Fmt(defVal) +
+                            (sHi < hi || sLo > lo
+                                ? "; slider " + Fmt(sLo) +
+                                  ".." + Fmt(sHi) +
+                                  ", type/step in the box " +
+                                  "for " + Fmt(lo) + ".." +
+                                  Fmt(hi)
+                                : ""),
                     };
                     input = new TextBox
                     {
@@ -368,7 +394,24 @@ namespace CasuDeck.LaOptions
                         Width = 52,
                         Margin = new Thickness(6, 0, 0, 0),
                         ToolTip = "current value; " +
-                            "default " + Fmt(defVal),
+                            "default " + Fmt(defVal) +
+                            "; range " + Fmt(lo) + ".." +
+                            Fmt(hi) +
+                            "; up/down steps, shift x10",
+                    };
+                    stepUp = new Button
+                    {
+                        Content = "\u25b2",
+                        FontSize = 7,
+                        Padding = new Thickness(2, 0, 2, 0),
+                        ToolTip = "step up (shift x10)",
+                    };
+                    stepDown = new Button
+                    {
+                        Content = "\u25bc",
+                        FontSize = 7,
+                        Padding = new Thickness(2, 0, 2, 0),
+                        ToolTip = "step down (shift x10)",
                     };
                     reset = new Button
                     {
@@ -387,15 +430,50 @@ namespace CasuDeck.LaOptions
                     debounce.Tick += async (_, _) =>
                     {
                         debounce.Stop();
-                        await Save(Fmt(sl.Value));
+                        await Save(Fmt(effective));
                     };
+                    void SyncSlider()
+                    {
+                        suppress = true;
+                        sl.Value = Peg(effective);
+                        // value beyond slider travel:
+                        // pegged thumb, slider disabled
+                        // so a drag cannot jump it down
+                        // into range; box/spinner own it
+                        sl.IsEnabled = effective >= sLo &&
+                            effective <= sHi;
+                        suppress = false;
+                    }
+                    SyncSlider();
                     sl.ValueChanged += (_, _) =>
                     {
                         if (suppress) return;
-                        box.Text = Fmt(sl.Value);
+                        effective = sl.Value;
+                        box.Text = Fmt(effective);
                         debounce.Stop();
                         debounce.Start();
                     };
+                    void StepBy(double delta)
+                    {
+                        var from = double.TryParse(box.Text,
+                                NumberStyles.Float,
+                                CultureInfo
+                                    .InvariantCulture,
+                                out var typed)
+                            ? typed : effective;
+                        effective = Math.Max(lo,
+                            Math.Min(hi, from + delta));
+                        box.Text = Fmt(effective);
+                        SyncSlider();
+                        debounce.Stop();
+                        debounce.Start();
+                    }
+                    stepUp.Click += (_, _) => StepBy(step *
+                        (Keyboard.Modifiers.HasFlag(
+                            ModifierKeys.Shift) ? 10 : 1));
+                    stepDown.Click += (_, _) => StepBy(-step *
+                        (Keyboard.Modifiers.HasFlag(
+                            ModifierKeys.Shift) ? 10 : 1));
                     async Task SaveBox()
                     {
                         if (!double.TryParse(box.Text,
@@ -408,12 +486,11 @@ namespace CasuDeck.LaOptions
                                 "expected a number");
                             return;
                         }
-                        v = Math.Max(lo, Math.Min(hi, v));
-                        suppress = true;
-                        sl.Value = v;
-                        box.Text = Fmt(v);
-                        suppress = false;
-                        await Save(Fmt(v));
+                        effective = Math.Max(lo,
+                            Math.Min(hi, v));
+                        box.Text = Fmt(effective);
+                        SyncSlider();
+                        await Save(Fmt(effective));
                     }
                     box.KeyDown += async (_, e) =>
                     {
@@ -423,24 +500,36 @@ namespace CasuDeck.LaOptions
                             await SaveBox();
                         }
                         else if (e.Key == Key.Up ||
-                                 e.Key == Key.Down)
+                                 e.Key == Key.Down ||
+                                 e.Key == Key.PageUp ||
+                                 e.Key == Key.PageDown)
                         {
                             e.Handled = true;
-                            var d = e.Key == Key.Up
-                                ? step : -step;
-                            sl.Value = Math.Max(lo,
-                                Math.Min(hi,
-                                    sl.Value + d));
+                            var mult = e.Key == Key.PageUp ||
+                                e.Key == Key.PageDown ||
+                                Keyboard.Modifiers.HasFlag(
+                                    ModifierKeys.Shift)
+                                ? 10 : 1;
+                            var sign = e.Key == Key.Up ||
+                                e.Key == Key.PageUp ? 1 : -1;
+                            StepBy(sign * step * mult);
                         }
                     };
                     reset.Click += async (_, _) =>
                     {
-                        suppress = true;
-                        sl.Value = defVal;
+                        effective = defVal;
                         box.Text = Fmt(defVal);
-                        suppress = false;
+                        SyncSlider();
                         await Save(Fmt(defVal));
                     };
+                    var spinner = new StackPanel
+                    {
+                        VerticalAlignment =
+                            VerticalAlignment.Center,
+                        Margin = new Thickness(2, 0, 0, 0),
+                    };
+                    spinner.Children.Add(stepUp);
+                    spinner.Children.Add(stepDown);
                     var grid = new Grid();
                     grid.ColumnDefinitions.Add(
                         new ColumnDefinition
@@ -454,10 +543,15 @@ namespace CasuDeck.LaOptions
                     grid.ColumnDefinitions.Add(
                         new ColumnDefinition
                         { Width = GridLength.Auto });
+                    grid.ColumnDefinitions.Add(
+                        new ColumnDefinition
+                        { Width = GridLength.Auto });
                     grid.Children.Add(sl);
                     Grid.SetColumn(box, 1);
                     grid.Children.Add(box);
-                    Grid.SetColumn(reset, 2);
+                    Grid.SetColumn(spinner, 2);
+                    grid.Children.Add(spinner);
+                    Grid.SetColumn(reset, 3);
                     grid.Children.Add(reset);
                     control = grid;
                     break;
@@ -561,7 +655,8 @@ namespace CasuDeck.LaOptions
             // (built bare above so the shell could own
             // resource lookup)
             foreach (var button in
-                     new[] { set, clear, reset })
+                     new[] { set, clear, reset,
+                         stepUp, stepDown })
             {
                 if (button == null) continue;
                 button.Style = row.StyleOf("ChipButton");
@@ -570,6 +665,18 @@ namespace CasuDeck.LaOptions
                 button.VerticalAlignment =
                     VerticalAlignment.Center;
             }
+            // spinner halves stay tiny after the
+            // chip pass above
+            foreach (var button in
+                     new[] { stepUp, stepDown })
+            {
+                if (button == null) continue;
+                button.Padding = new Thickness(3, 0, 3, 0);
+                button.Margin = new Thickness(0);
+                button.MinHeight = 13;
+            }
+            row.StepUpButton = stepUp;
+            row.StepDownButton = stepDown;
             row.SetButton = set;
             row.ClearButton = clear;
             row.ResetButton = reset;

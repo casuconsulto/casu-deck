@@ -423,6 +423,52 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
+
+        // oz dec 26: toast lifetime slider spanned
+        // 0..3600 in ~110px, a nudge jumped to 75.
+        // slider travel caps at 120, box/spinner keep
+        // the full range; value beyond the slider pegs
+        // the thumb and disables drag-jump.
+        [Fact]
+        public void ToastSliderConstrainedSpinnerSteps()
+        {
+            WpfTestHost.Run(() =>
+            {
+                Task<string?> Save(string? v) =>
+                    Task.FromResult<string?>(null);
+                var def = OptionsRegistry.Find(
+                    "hub", "toast_max_secs")!;
+                Assert.Equal(3600, def.Max);
+                Assert.Equal(120, def.SliderMax);
+                var row = SettingRow.ForOption(
+                    def, "0", Save);
+                Assert.Equal(0, row.ValueSlider!.Minimum);
+                Assert.Equal(120, row.ValueSlider.Maximum);
+                Assert.True(row.ValueSlider.IsEnabled);
+                // spinner steps the true value by 1
+                row.StepUpButton!.RaiseEvent(
+                    new RoutedEventArgs(
+                        Button.ClickEvent));
+                Assert.Equal("1", row.InputBox!.Text);
+                row.StepDownButton!.RaiseEvent(
+                    new RoutedEventArgs(
+                        Button.ClickEvent));
+                Assert.Equal("0", row.InputBox.Text);
+                // typed value beyond slider: box keeps
+                // it, thumb pegs, slider disabled
+                var big = SettingRow.ForOption(
+                    def, "900", Save);
+                Assert.Equal("900", big.InputBox!.Text);
+                Assert.Equal(120, big.ValueSlider!.Value);
+                Assert.False(big.ValueSlider.IsEnabled);
+                // spinner still steps from 900, not 120
+                big.StepUpButton!.RaiseEvent(
+                    new RoutedEventArgs(
+                        Button.ClickEvent));
+                Assert.Equal("901", big.InputBox.Text);
+            });
+        }
+
         [Fact]
         public void NumericSliderValueDefaultReset()
         {

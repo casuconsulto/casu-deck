@@ -49,6 +49,13 @@ namespace Laplaya.Core.Hub
         // slider/stepper increment; null derives
         // (int 1, double range/100) in the row
         public double? Step { get; init; }
+        // slider travel, narrower than Min/Max where
+        // the validation range is huge (oz dec 26:
+        // toast secs 0..3600 in a ~110px slider meant
+        // a nudge jumped -1 -> 75). the box/spinner
+        // still reach the full Min/Max.
+        public double? SliderMin { get; init; }
+        public double? SliderMax { get; init; }
 
         public bool IsPattern => Key.Contains("*");
     }
@@ -65,12 +72,14 @@ namespace Laplaya.Core.Hub
             string def, OptionApply apply, string help,
             double? min = null, double? max = null,
             string[]? choices = null,
-            double? step = null) => new OptionDef
+            double? step = null,
+            double? sliderMax = null) => new OptionDef
             {
                 Section = section, Key = key, Label = label,
                 Group = group, Kind = kind, Default = def,
                 Apply = apply, Help = help, Min = min,
                 Max = max, Step = step,
+                SliderMax = sliderMax,
                 Choices = choices ?? Array.Empty<string>(),
             };
 
@@ -84,17 +93,21 @@ namespace Laplaya.Core.Hub
             string label, string g, string def,
             OptionApply a, string help,
             double? min = null, double? max = null,
-            double? step = null) =>
+            double? step = null,
+            double? sliderMax = null) =>
             D(s, k, label, g, OptionKind.Int, def, a, help,
-                min, max, step: step);
+                min, max, step: step,
+                sliderMax: sliderMax);
 
         private static OptionDef F(string s, string k,
             string label, string g, string def,
             OptionApply a, string help,
             double? min = null, double? max = null,
-            double? step = null) =>
+            double? step = null,
+            double? sliderMax = null) =>
             D(s, k, label, g, OptionKind.Double, def, a,
-                help, min, max, step: step);
+                help, min, max, step: step,
+                sliderMax: sliderMax);
 
         private static OptionDef T(string s, string k,
             string label, string g, string def,
@@ -614,40 +627,49 @@ namespace Laplaya.Core.Hub
                 "irc/screenshots)", 1, 120),
             I("hub", "balloon_throttle_secs",
                 "balloon throttle (secs)", "hub", "20", Live,
-                "min gap between plain balloons", 0, 3600),
+                "min gap between plain balloons", 0, 3600,
+                sliderMax: 120),
             I("hub", "toast_secs", "toast duration (secs)",
                 "hub", "0", Live,
                 "generic toast secs; 0 = persistent " +
-                "until dismissed/clicked", 0, 3600),
+                "until dismissed/clicked", 0, 3600,
+                sliderMax: 120),
             I("hub", "toast_approval_secs",
                 "approval toast (secs)", "hub", "-1", Live,
                 "-1 inherits toast_secs, 0 persistent; " +
                 "clears when the approval resolves " +
                 "(approval timer itself untouched)",
-                -1, 3600),
+                -1, 3600,
+                sliderMax: 120),
             I("hub", "toast_proposal_secs",
                 "proposal toast (secs)", "hub", "-1", Live,
                 "-1 inherits, 0 persistent; clears on " +
-                "resolution", -1, 3600),
+                "resolution", -1, 3600,
+                sliderMax: 120),
             I("hub", "toast_irc_secs",
                 "irc toast (secs)", "hub", "-1", Live,
-                "-1 inherits, 0 persistent", -1, 3600),
+                "-1 inherits, 0 persistent", -1, 3600,
+                sliderMax: 120),
             I("hub", "toast_screenshot_secs",
                 "screenshot toast (secs)", "hub", "-1",
                 Live, "-1 inherits, 0 persistent",
-                -1, 3600),
+                -1, 3600,
+                sliderMax: 120),
             I("hub", "toast_info_secs",
                 "info toast (secs)", "hub", "-1", Live,
-                "-1 inherits, 0 persistent", -1, 3600),
+                "-1 inherits, 0 persistent", -1, 3600,
+                sliderMax: 120),
             I("hub", "toast_error_secs",
                 "error toast (secs)", "hub", "-1", Live,
-                "-1 inherits, 0 persistent", -1, 3600),
+                "-1 inherits, 0 persistent", -1, 3600,
+                sliderMax: 120),
             I("hub", "toast_max_secs",
                 "toast max lifetime (secs)", "hub", "0",
                 Live,
                 "max lifetime for any/all toasts, " +
                 "persistent kinds included; " +
-                "0 = unlimited", 0, 3600),
+                "0 = unlimited", 0, 3600,
+                sliderMax: 120),
             I("hub", "toast_stack_max",
                 "toast stack max", "hub", "8", Live,
                 "visible toast stack cap; approval/" +
