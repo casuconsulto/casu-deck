@@ -412,8 +412,7 @@ namespace CasuDeck.LaIrc
         internal void ApplySharedPlace()
         {
             if (_drained) return;
-            if (!Composer.IsKeyboardFocused &&
-                Composer.Text != _session.Draft)
+            if (!Composer.IsKeyboardFocused)
             {
                 _applyingSharedPlace = true;
                 try

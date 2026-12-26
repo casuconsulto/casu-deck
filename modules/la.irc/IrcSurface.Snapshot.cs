@@ -41,6 +41,10 @@ namespace CasuDeck.LaIrc
 
         internal string CaptureSnapshotJson()
         {
+            // live composer place wins over the last
+            // mirrored value (caret set without a
+            // selection-change event, e.g. unfocused)
+            NotePlaceChanged();
             var obj = new JsonObject
             {
                 ["schema"] = 1,
