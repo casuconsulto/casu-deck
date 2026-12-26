@@ -12,7 +12,7 @@ the deck is three processes in one install directory.
 
 - `casu-deck.exe` is the launcher, written in go (`go/cmd/bootstrapper`). the shell needs a .NET 8 desktop runtime, so the bootstrapper looks for one on the machine. if there is none, it installs one locally beside the exe, as described under install. it then starts the shell and exits with the shell's exit code. `laplaya-wpf.exe` also ships as a transition alias that forwards to the launcher.
 - `casu-deck-shell.exe` is the shell and the module host, written in c# wpf (`wpf/`). it draws the anchored bar, which sits flush against a screen edge or corner and moves when you alt-drag it. an optional appbar mode reserves screen space for the bar, the way the Windows taskbar does, so other windows do not slide underneath it. the shell also owns the system tray, hosts module windows, and handles self-update. it starts the daemon and supervises it. modules load into the shell, and each generation of a module gets its own collectible load context. a generation is one loaded version of the module's code. because generations are isolated, an update can swap new code in place, and a generation that fails can roll back to the last one that worked. the contract for this is [docs/hot-swap.md](docs/hot-swap.md).
-- `laplaya.exe` is the daemon, the driver cli, and the terminal ui, all in one go binary (`go/`). the name is historical. its job is system-wide. it runs the approval gate and its audit log, and it is the log sink that la.logia reads from. it also serves the local control protocol that other programs use to drive the deck, which is json lines over tcp on 127.0.0.1, port 47831 by default. that protocol is documented in [docs/local-protocol.md](docs/local-protocol.md). the daemon also holds la.playa's device session and audio engine. its watchdog relaunches the shell if the shell's heartbeat goes stale. when the daemon itself updates, the new generation takes over from the old one without dropping the session.
+- `casu-daemon.exe` is the daemon, the driver cli, and the terminal ui, all in one go binary (`go/`). its job is system-wide. it runs the approval gate and its audit log, and it is the log sink that la.logia reads from. it also serves the local control protocol that other programs use to drive the deck, which is json lines over tcp on 127.0.0.1, port 47831 by default. that protocol is documented in [docs/local-protocol.md](docs/local-protocol.md). the daemon also holds la.playa's device session and audio engine. its watchdog relaunches the shell if the shell's heartbeat goes stale. when the daemon itself updates, the new generation takes over from the old one without dropping the session.
 
 a module can declare sidecar processes in its manifest. the host verifies each sidecar by hash, starts it when the module loads, restarts it if it goes down while the module is running, and stops it when the module unloads.
 
@@ -55,7 +55,7 @@ every module readme covers what the module does, its commands and settings, and 
 
 the services behind individual modules ask for their own credentials on first use. la.playa asks for its api passcode in options, under connection/auth. **the passcode is never saved; the token is**, in the ini under `[auth]`, and it lasts about 30 days. la.irc asks for its bouncer login in its own window. other modules follow the same pattern.
 
-`laplaya.exe` on its own is the headless daemon. `laplaya.exe tui` is the terminal client. `laplaya.exe reset-auth`, `config-path`, and `status` handle auth, config, and status, and `laplaya.exe help` lists all the driver verbs. `examples/client.py` is a minimal client for the local protocol.
+`casu-daemon.exe` on its own is the headless daemon. `casu-daemon.exe tui` is the terminal client. `casu-daemon.exe reset-auth`, `config-path`, and `status` handle auth, config, and status, and `casu-daemon.exe help` lists all the driver verbs. `examples/client.py` is a minimal client for the local protocol.
 
 ## updates
 
@@ -108,7 +108,7 @@ each external service belongs to one module, so a self-hosted setup only configu
 |---|---|---|---|
 | [hub] update_url | LAPLAYA_UPDATE_URL | author's edge version.json | the self-update feed, and **an empty value disables updates** |
 | [config] control_port | LAPLAYA_CONTROL_PORT | 47831 | the port for the local tcp control protocol |
-| [config] daemon_path | — | beside shell | where laplaya.exe lives |
+| [config] daemon_path | — | beside shell | where casu-daemon.exe lives |
 | [config] cache_dir | LAPLAYA_CACHE_DIR | beside exe | the directory for cache, status, and logs, and LAPLAYA_DIR relocates all of it |
 | [config] api_base_url | LAPLAYA_API_BASE | https://api.casuconsulto.click/player | the base url of the la.playa api |
 | [config] player_base_url | LAPLAYA_BASE | (derived) | the url of the la.playa web installation, with the api derived as `<web>/api/player` |

@@ -27,7 +27,7 @@
 ; session_class=desktop            ; env LAPLAYA_SESSION_CLASS
 ; control_port=47831               ; local tcp control protocol
 ;                                  ; (127.0.0.1), env LAPLAYA_CONTROL_PORT
-; daemon_path=                     ; laplaya.exe location;
+; daemon_path=                     ; casu-daemon.exe location;
 ;                                  ; default beside the shell
 ; cache_dir=                       ; default: beside the exe.
 ;                                  ; env LAPLAYA_CACHE_DIR

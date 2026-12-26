@@ -302,9 +302,7 @@ namespace Laplaya.Core
                     return "daemon file " + f.Path +
                         " is the shell exe";
                 else if (c.Kind == "shell" &&
-                         leaf.Equals("laplaya.exe",
-                             StringComparison
-                                 .OrdinalIgnoreCase))
+                         AppIdentity.IsDaemonExeName(leaf))
                     return "shell file " + f.Path +
                         " is the daemon exe";
             }

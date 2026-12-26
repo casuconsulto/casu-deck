@@ -7,7 +7,7 @@
        single-file (oz dec 26 2026: runtime is a
        dependency; casu-deck.exe is the go bootstrapper
        that finds/installs .net 8 desktop locally, then
-       execs this). drop beside laplaya.exe (the go
+       execs this). drop beside casu-daemon.exe (the go
        daemon) + laplaya-remote.ini.
        one nuget package: Microsoft.Web.WebView2, hosting the
        343 embed in the visualizer window (oz dec 15 2026:

@@ -36,8 +36,8 @@ jobs:
       - name: build windows + linux (cgo-free cross-compile)
         run: |
           mkdir -p dist
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o dist/laplaya.exe .
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/laplaya-linux .
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o dist/casu-daemon.exe .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/casu-daemon-linux .
           cp ../laplaya-remote.ini.example ../README.md dist/
           cp -r ../docs ../examples dist/
           ls -lh dist/

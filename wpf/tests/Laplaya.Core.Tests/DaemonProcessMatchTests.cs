@@ -59,6 +59,38 @@ namespace Laplaya.Core.Tests
                 Daemon, ""));
         }
 
+        // daemon exe rename (oz dec 26 2026): laplaya.exe ->
+        // casu-daemon.exe. whichever name the shell resolves,
+        // a holder serving from the other name (or its
+        // rename-aside) in the same directory is the daemon.
+        [Fact]
+        public void RenameEraNamesMatchEachOther()
+        {
+            const string dir =
+                @"C:\Users\oz\AppData\Local\Programs\laplaya\";
+            var renamed = dir + "casu-daemon.exe";
+            Assert.True(DaemonProcessMatch.IsDaemonExePath(
+                renamed, Daemon));
+            Assert.True(DaemonProcessMatch.IsDaemonExePath(
+                Daemon, renamed));
+            Assert.True(DaemonProcessMatch.IsDaemonExePath(
+                Daemon + ".old-493", renamed));
+            Assert.True(DaemonProcessMatch.IsDaemonExePath(
+                renamed + ".old-494", Daemon));
+            Assert.True(DaemonProcessMatch.IsDaemonExePath(
+                renamed + ".bak", Daemon));
+            // same names, different install: still no
+            Assert.False(DaemonProcessMatch.IsDaemonExePath(
+                @"D:\other\casu-daemon.exe", Daemon));
+            Assert.False(DaemonProcessMatch.IsDaemonExePath(
+                @"D:\other\laplaya.exe.old-493", renamed));
+            // shell exe is never the daemon, either era
+            Assert.False(DaemonProcessMatch.IsDaemonExePath(
+                dir + "casu-deck-shell.exe", renamed));
+            Assert.False(DaemonProcessMatch.IsDaemonExePath(
+                dir + "casu-deck-shell.exe.old-494", renamed));
+        }
+
         [Fact]
         public void UiExeIsNeverTheDaemon()
         {

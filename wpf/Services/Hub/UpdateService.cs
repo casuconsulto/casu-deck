@@ -660,8 +660,16 @@ namespace LaplayaWpf.Services
                         AppIdentity.LegacyExeName)));
                 var stagedExe = stagedName == null ? ""
                     : Path.Combine(extractDir, stagedName);
-                var stagedDaemon = Path.Combine(extractDir, "laplaya.exe");
-                if (stagedExe == "" || !File.Exists(stagedDaemon))
+                var stagedDaemonName =
+                    AppIdentity.PickDaemonExe(
+                        File.Exists(Path.Combine(extractDir,
+                            AppIdentity.DaemonExeName)),
+                        File.Exists(Path.Combine(extractDir,
+                            AppIdentity.LegacyDaemonExeName)));
+                var stagedDaemon = stagedDaemonName == null
+                    ? ""
+                    : Path.Combine(extractDir, stagedDaemonName);
+                if (stagedExe == "" || stagedDaemon == "")
                     return UpdateApplyResult.Fail(
                         "update package missing exe/daemon; " +
                         "nothing changed");
@@ -943,9 +951,14 @@ namespace LaplayaWpf.Services
                     }
                     if (plan.NeedsBrainReload)
                     {
+                        // re-resolve after the swap: the
+                        // daemon exe rename lands here, and
+                        // the pre-swap target may name the
+                        // retired legacy binary.
                         var (ok, generation, error) =
                             await BrainReloadAsync(
-                                daemonTarget, progress)
+                                _daemon.ResolveDaemonPath(),
+                                progress)
                                 .ConfigureAwait(false);
                         if (!ok)
                             return UpdateApplyResult.Fail(
@@ -1398,6 +1411,10 @@ namespace LaplayaWpf.Services
                             " was locked, renamed aside");
                     }
                 }
+                if (component.Kind == "daemon")
+                    foreach (var (_, dst) in copies)
+                        RetireLegacyDaemon(dst, build,
+                            msg => _log.Write(msg));
                 return "";
             }
             catch (Exception ex)
@@ -1698,8 +1715,12 @@ namespace LaplayaWpf.Services
                 return InPlaceResult.FellBack;
             }
 
+            // re-resolve after the swap (daemon exe rename:
+            // pre-swap target may name the retired legacy
+            // binary).
             var (brainOk, generation, brainError) =
-                await BrainReloadAsync(daemonTarget, progress)
+                await BrainReloadAsync(
+                    _daemon.ResolveDaemonPath(), progress)
                     .ConfigureAwait(false);
             if (!brainOk)
             {
@@ -1737,15 +1758,17 @@ namespace LaplayaWpf.Services
                 if (!UpdateMath.ShouldCopy(rel)) continue;
                 copies.Add((src, Path.Combine(_exeDir, rel)));
             }
-            var stagedDaemon =
-                Path.Combine(staging, "laplaya.exe");
-            if (daemonTarget != "" &&
-                File.Exists(stagedDaemon) &&
-                !string.Equals(daemonTarget,
-                    Path.Combine(_exeDir, "laplaya.exe"),
+            var stagedDaemon = StagedDaemonPath(staging);
+            var effectiveTarget =
+                DaemonTargetFor(stagedDaemon, daemonTarget);
+            if (effectiveTarget != "" &&
+                stagedDaemon != "" &&
+                !string.Equals(effectiveTarget,
+                    Path.Combine(_exeDir,
+                        Path.GetFileName(stagedDaemon)),
                     StringComparison.OrdinalIgnoreCase))
             {
-                copies.Add((stagedDaemon, daemonTarget));
+                copies.Add((stagedDaemon, effectiveTarget));
             }
             var backedUp = new List<string>();
             try
@@ -1791,6 +1814,16 @@ namespace LaplayaWpf.Services
                             " was locked, renamed aside");
                     }
                 }
+                if (stagedDaemon != "")
+                {
+                    RetireLegacyDaemon(
+                        Path.Combine(_exeDir,
+                            Path.GetFileName(stagedDaemon)),
+                        build, msg => _log.Write(msg));
+                    if (effectiveTarget != "")
+                        RetireLegacyDaemon(effectiveTarget,
+                            build, msg => _log.Write(msg));
+                }
                 return "";
             }
             catch (Exception ex)
@@ -1805,6 +1838,95 @@ namespace LaplayaWpf.Services
 
         private static string Quote(string s) =>
             "\"" + s.Replace("\"", "") + "\"";
+
+        // staged daemon exe in a package dir: casu-daemon.exe
+        // wins, legacy laplaya.exe accepted (pre-rename
+        // packages). "" when neither is staged.
+        private static string StagedDaemonPath(string dir)
+        {
+            var name = AppIdentity.PickDaemonExe(
+                File.Exists(Path.Combine(dir,
+                    AppIdentity.DaemonExeName)),
+                File.Exists(Path.Combine(dir,
+                    AppIdentity.LegacyDaemonExeName)));
+            return name == null ? "" : Path.Combine(dir, name);
+        }
+
+        // where a staged daemon lands given the configured
+        // daemon target: a legacy-named target migrates to
+        // casu-daemon.exe in the same directory when the
+        // staged daemon carries the new name, so the update
+        // completes the rename instead of perpetuating the
+        // old file. ResolveDaemonPath follows the same
+        // migration when daemon_path still names the legacy
+        // exe.
+        private static string DaemonTargetFor(
+            string stagedDaemon, string daemonTarget)
+        {
+            if (daemonTarget == "" || stagedDaemon == "")
+                return daemonTarget;
+            if (string.Equals(
+                    Path.GetFileName(stagedDaemon),
+                    AppIdentity.DaemonExeName,
+                    StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(
+                    Path.GetFileName(daemonTarget),
+                    AppIdentity.LegacyDaemonExeName,
+                    StringComparison.OrdinalIgnoreCase))
+                return Path.Combine(
+                    Path.GetDirectoryName(daemonTarget) ?? "",
+                    AppIdentity.DaemonExeName);
+            return daemonTarget;
+        }
+
+        // after casu-daemon.exe lands, retire a legacy
+        // laplaya.exe in the same directory so nothing
+        // spawns the stale binary: delete, or rename-aside
+        // when a holder still runs from it (windows allows
+        // renaming a running exe; DaemonProcessMatch covers
+        // the aside name for stop/kill). best-effort: a
+        // failure leaves the file, logged, and the new name
+        // still wins resolution.
+        private static void RetireLegacyDaemon(
+            string installedDaemon, int build,
+            Action<string> log)
+        {
+            if (!string.Equals(
+                    Path.GetFileName(installedDaemon),
+                    AppIdentity.DaemonExeName,
+                    StringComparison.OrdinalIgnoreCase))
+                return;
+            var dir = Path.GetDirectoryName(installedDaemon);
+            if (string.IsNullOrEmpty(dir)) return;
+            var legacy = Path.Combine(dir,
+                AppIdentity.LegacyDaemonExeName);
+            if (!File.Exists(legacy)) return;
+            try
+            {
+                File.Delete(legacy);
+                log("retired legacy daemon exe " + legacy);
+            }
+            catch (Exception)
+            {
+                try
+                {
+                    var aside = Path.Combine(dir,
+                        UpdateHandoff.RenameAsideName(
+                            AppIdentity.LegacyDaemonExeName,
+                            build));
+                    if (File.Exists(aside)) File.Delete(aside);
+                    File.Move(legacy, aside);
+                    log("legacy daemon exe was locked " +
+                        "(holder still serving); renamed " +
+                        "aside to " + aside);
+                }
+                catch (Exception ex)
+                {
+                    log("could not retire legacy daemon " +
+                        "exe " + legacy + ": " + ex.Message);
+                }
+            }
+        }
 
         // ---- staged side: runs in the NEW exe from temp ----
         // invoked from App.OnStartup before the single-instance
@@ -1867,7 +1989,11 @@ namespace LaplayaWpf.Services
                 }
                 // daemon should already be stopped gracefully;
                 // kill any straggler holding the target exe
-                KillProcessesAt(Path.Combine(target, "laplaya.exe"), LogLine);
+                // (either rename-era name)
+                KillProcessesAt(Path.Combine(target,
+                    AppIdentity.DaemonExeName), LogLine);
+                KillProcessesAt(Path.Combine(target,
+                    AppIdentity.LegacyDaemonExeName), LogLine);
                 if (daemonTarget != "")
                     KillProcessesAt(daemonTarget, LogLine);
                 Thread.Sleep(300);
@@ -1882,13 +2008,17 @@ namespace LaplayaWpf.Services
                     if (!UpdateMath.ShouldCopy(rel)) continue;
                     copies.Add((src, Path.Combine(target, rel)));
                 }
-                var stagedDaemon = Path.Combine(staging, "laplaya.exe");
-                if (daemonTarget != "" && File.Exists(stagedDaemon) &&
-                    !string.Equals(daemonTarget,
-                        Path.Combine(target, "laplaya.exe"),
+                var stagedDaemon = StagedDaemonPath(staging);
+                var effectiveTarget =
+                    DaemonTargetFor(stagedDaemon, daemonTarget);
+                if (effectiveTarget != "" &&
+                    stagedDaemon != "" &&
+                    !string.Equals(effectiveTarget,
+                        Path.Combine(target,
+                            Path.GetFileName(stagedDaemon)),
                         StringComparison.OrdinalIgnoreCase))
                 {
-                    copies.Add((stagedDaemon, daemonTarget));
+                    copies.Add((stagedDaemon, effectiveTarget));
                 }
 
                 // backup then copy; rollback restores .bak
@@ -1932,6 +2062,20 @@ namespace LaplayaWpf.Services
                         Relaunch(target, LogLine);
                         return 5;
                     }
+                }
+                // new build verified up: now retire the
+                // legacy daemon exe (before this point a
+                // rollback still needs it spawnable by the
+                // old shell).
+                if (stagedDaemon != "")
+                {
+                    RetireLegacyDaemon(
+                        Path.Combine(target,
+                            Path.GetFileName(stagedDaemon)),
+                        0, LogLine);
+                    if (effectiveTarget != "")
+                        RetireLegacyDaemon(effectiveTarget,
+                            0, LogLine);
                 }
                 LogLine("update applied; new build running pid=" +
                     (proc?.Id.ToString() ?? "?") +

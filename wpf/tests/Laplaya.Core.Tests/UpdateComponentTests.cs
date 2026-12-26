@@ -373,6 +373,11 @@ namespace Laplaya.Core.Tests
                 ("laplaya.exe", H('b')));
             Assert.Contains("daemon exe",
                 ComponentManifest.Validate(evilShell));
+            // renamed daemon exe is equally cross-tier
+            var evilShell2 = Comp("shell", "shell",
+                ("casu-daemon.exe", H('b')));
+            Assert.Contains("daemon exe",
+                ComponentManifest.Validate(evilShell2));
             foreach (var c in Feed())
                 Assert.Equal("",
                     ComponentManifest.Validate(c));

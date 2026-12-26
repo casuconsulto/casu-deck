@@ -168,7 +168,7 @@ namespace Laplaya.Core.Hub
                 "env LAPLAYA_CONTROL_PORT", 1, 65535),
             T("config", "daemon_path", "daemon path",
                 "daemon", "", RS,
-                "laplaya.exe location; empty = beside " +
+                "casu-daemon.exe location; empty = beside " +
                 "the shell"),
             T("config", "cache_dir", "cache dir", "daemon",
                 "", RS,

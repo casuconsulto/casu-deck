@@ -302,8 +302,8 @@ keep working untouched (they read `build`/`zip_url`/
       "artifact_sha256": "<artifact zip sha256>",
       "artifact_size": 123456,
       "files": [
-        {"path": "laplaya.exe",
-         "artifact_path": "laplaya.exe",
+        {"path": "casu-daemon.exe",
+         "artifact_path": "casu-daemon.exe",
          "sha256": "<installed file sha256>", "size": 123}
       ]
     },
@@ -375,7 +375,7 @@ contract rules:
   activation point for the extraction lane: land
   `modules/la.pet/*.csproj` and the next edge build
   carries `module:la.pet` with no ci change.**
-- daemon artifact = `laplaya.exe`; shell artifact =
+- daemon artifact = `casu-daemon.exe`; shell artifact =
   `casu-deck.exe` bootstrapper + `casu-deck-shell.exe`
   + `laplaya-wpf.exe` forwarder stub.
 

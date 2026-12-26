@@ -258,7 +258,7 @@ func (m model) View() string {
 	b.WriteString(dim.Render(strings.Repeat(".", 48)) + "\n")
 	st := m.status
 	if st == nil || st["daemon"] != true {
-		b.WriteString("daemon not running -- start: laplaya daemon\n")
+		b.WriteString("daemon not running -- start: casu-daemon daemon\n")
 		if e, ok := st["api_error"].(string); ok && e != "" {
 			b.WriteString(e + "\n")
 		}

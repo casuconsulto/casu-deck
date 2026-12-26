@@ -319,7 +319,7 @@ live tail with search/level filter/copy/open-folder.
 
 ## driver cli (helper script)
 
-`laplaya.exe command <verb> [json]`, `play <id>`, `queue <id>`,
+`casu-daemon.exe command <verb> [json]`, `play <id>`, `queue <id>`,
 `now`, `search <q>`, `auth`, `reset-auth`, `auth-status`,
 `config-path`, `status`, `stop-daemon`, `health`, `daemon-check`,
 `eq '<json>'`, `crossfade '<json>'`. json stdout, exit 2 =

@@ -1,4 +1,4 @@
-// laplaya -- go daemon only (oz dec 13 2026: go gui froze,
+// casu-daemon -- go daemon only (oz dec 13 2026: go gui froze,
 // interface is c# wpf in wpf/). no args / double-click = daemon
 // headless foreground, status file + log beside exe; tui verb
 // spawns daemon + terminal client; rest are driver verbs.
@@ -67,12 +67,12 @@ func main() {
 	code := 0
 	switch route(args) {
 	case "daemon":
-		fmt.Fprintf(os.Stderr, "laplaya daemon (headless). status: %s  log: %s  config: %s\n",
+		fmt.Fprintf(os.Stderr, "casu-daemon (headless). status: %s  log: %s  config: %s\n",
 			filepath.Join(cfg.CacheDir, "laplaya-status.json"),
 			filepath.Join(cfg.CacheDir, "laplaya-daemon.log"),
 			cfg.IniPath())
 		if cfg.Token == "" {
-			fmt.Fprintln(os.Stderr, "no auth token yet: run `laplaya auth`, or use the wpf client options dialogue")
+			fmt.Fprintln(os.Stderr, "no auth token yet: run `casu-daemon auth`, or use the wpf client options dialogue")
 		}
 		code = daemon.Run(cfg)
 	case "tui":

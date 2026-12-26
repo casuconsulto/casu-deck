@@ -148,7 +148,7 @@ func Run(cfg *config.Config, args []string) int {
 		}
 		return 1
 	case "ui":
-		fmt.Fprintln(os.Stderr, "go gui retired dec 13 2026 (froze); interface is the c# wpf client (laplaya-wpf.exe), go binary is daemon only")
+		fmt.Fprintln(os.Stderr, "go gui retired dec 13 2026 (froze); interface is the c# wpf client (casu-deck.exe), go binary is daemon only")
 		return 2
 	case "auth-status":
 		out(map[string]any{"ok": cfg.Token != "", "api_base": cfg.API})
@@ -226,7 +226,7 @@ func Run(cfg *config.Config, args []string) int {
 		}
 		return 1
 	case "playlist-load", "m3u-load":
-		// laplaya playlist-load <id> [--shuffle] | m3u-load <path>
+		// casu-daemon playlist-load <id> [--shuffle] | m3u-load <path>
 		arg := ""
 		if len(args) > 1 {
 			arg = args[1]
@@ -252,7 +252,7 @@ func Run(cfg *config.Config, args []string) int {
 		out(map[string]any{"ok": true, "results": results})
 		return 0
 	default:
-		fmt.Fprintln(os.Stderr, "laplaya daemon|tui|auth|reset-auth|auth-status|config-path|status|stop-daemon|health|now|command <cmd> [json]|play <id>|queue <id>|queue-list|system-playlists|playlist-load <id> [--shuffle]|m3u-load <path>|search <q>|daemon-check|eq '<json>'|crossfade '<json>'  (gui: laplaya-wpf.exe)")
+		fmt.Fprintln(os.Stderr, "casu-daemon daemon|tui|auth|reset-auth|auth-status|config-path|status|stop-daemon|health|now|command <cmd> [json]|play <id>|queue <id>|queue-list|system-playlists|playlist-load <id> [--shuffle]|m3u-load <path>|search <q>|daemon-check|eq '<json>'|crossfade '<json>'  (gui: casu-deck.exe)")
 		return 2
 	}
 }

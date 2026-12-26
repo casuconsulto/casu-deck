@@ -41,6 +41,26 @@ import (
 	"laplaya/internal/holder"
 )
 
+// migrateDaemonExePath follows the daemon exe rename
+// (laplaya.exe -> casu-daemon.exe, oz dec 26 2026) for
+// configured/staged brain paths: a legacy-named path
+// whose file is gone resolves to casu-daemon.exe beside
+// it when present. anything else passes through.
+func migrateDaemonExePath(exe string) string {
+	if !strings.EqualFold(filepath.Base(exe), "laplaya.exe") {
+		return exe
+	}
+	if _, err := os.Stat(exe); err == nil {
+		return exe
+	}
+	sibling := filepath.Join(filepath.Dir(exe),
+		"casu-daemon.exe")
+	if _, err := os.Stat(sibling); err == nil {
+		return sibling
+	}
+	return exe
+}
+
 // errHolderNoFallback marks holder exits Run must not
 // paper over with an inline daemon: duplicate spawn, or
 // any exit after serving began.
@@ -259,6 +279,7 @@ func (r *holderRunner) reload(req holder.Request) holder.Response {
 		}
 		exe = own
 	}
+	exe = migrateDaemonExePath(exe)
 	// refresh the expected config hash from disk
 	// (dec 25 2026 half-swap: hashed ini values
 	// changed since holder boot -- volume alone
@@ -338,6 +359,7 @@ func runHolderProcess(cfg *config.Config) (int, error) {
 	if brainExe == "" {
 		brainExe = exe
 	}
+	brainExe = migrateDaemonExePath(brainExe)
 	hash := holder.ConfigHash(cfg)
 	sup := &brainSupervisor{cfg: cfg, exe: brainExe}
 	ctx, cancel := context.WithTimeout(context.Background(),

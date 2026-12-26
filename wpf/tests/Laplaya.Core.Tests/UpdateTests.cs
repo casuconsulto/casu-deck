@@ -180,6 +180,21 @@ namespace Laplaya.Core.Tests
                 "Laplaya-Wpf.EXE"));
             Assert.False(AppIdentity.IsLegacyExeName(
                 "casu-deck.exe"));
+            // daemon rename, same shape: casu-daemon.exe
+            // wins, legacy laplaya.exe package still applies
+            Assert.Equal("casu-daemon.exe",
+                AppIdentity.PickDaemonExe(true, true));
+            Assert.Equal("casu-daemon.exe",
+                AppIdentity.PickDaemonExe(true, false));
+            Assert.Equal("laplaya.exe",
+                AppIdentity.PickDaemonExe(false, true));
+            Assert.Null(AppIdentity.PickDaemonExe(false, false));
+            Assert.True(AppIdentity.IsDaemonExeName(
+                "Casu-Daemon.EXE"));
+            Assert.True(AppIdentity.IsDaemonExeName(
+                "laplaya.exe"));
+            Assert.False(AppIdentity.IsDaemonExeName(
+                "casu-deck.exe"));
         }
 
         [Fact]

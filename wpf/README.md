@@ -1,6 +1,6 @@
 # casu-deck shell (c# wpf)
 
-this is the anchored bar and the module host. the daemon, `laplaya.exe`, is written in go and stays headless, and the shell is its client.
+this is the anchored bar and the module host. the daemon, `casu-daemon.exe`, is written in go and stays headless, and the shell is its client.
 
 most surfaces, including the palette, irc, options, toasts, and the pet, are modules in `../modules/`, and each one has its own readme. this file covers the shell itself. install and updates are covered in the [root readme](../README.md).
 
@@ -22,7 +22,7 @@ to authenticate, the shell posts the passcode to `POST {api}/auth` as `{"passcod
 
 ## daemon lifecycle
 
-on launch, the shell checks whether the local protocol answers. if it does not, the shell spawns `laplaya.exe daemon` hidden. it looks for the daemon beside its own exe, in the parent directory, or at `[config] daemon_path`.
+on launch, the shell checks whether the local protocol answers. if it does not, the shell spawns `casu-daemon.exe daemon` hidden. it looks for the daemon beside its own exe, in the parent directory, or at `[config] daemon_path`.
 
 stopping the daemon is a sequence of fallbacks. the shell first sends the shutdown verb, then tries the driver's stop-daemon verb, and then kills the process. the driver verbs the shell uses are status, reset-auth, config-path, auth-status, health, and stop-daemon. these are best-effort, so an older daemon degrades gracefully instead of breaking the shell.
 

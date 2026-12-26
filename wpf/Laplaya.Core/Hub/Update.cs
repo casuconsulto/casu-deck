@@ -34,6 +34,30 @@ namespace Laplaya.Core
             "casu-deck-shell.exe";
         public const string LegacyExeName = "laplaya-wpf.exe";
 
+        // the daemon exe (oz dec 26 2026): laplaya.exe
+        // renamed casu-daemon.exe -- la.playa is one
+        // module among many, the daemon is not the
+        // player. legacy name stays recognized
+        // everywhere a running or staged daemon is
+        // matched, spawned, or stopped, so pre-rename
+        // installs migrate on update instead of
+        // orphaning a holder the new shell can't see.
+        public const string DaemonExeName = "casu-daemon.exe";
+        public const string LegacyDaemonExeName = "laplaya.exe";
+
+        public static bool IsDaemonExeName(string? fileName) =>
+            string.Equals(fileName, DaemonExeName,
+                StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(fileName, LegacyDaemonExeName,
+                StringComparison.OrdinalIgnoreCase);
+
+        // staged daemon pick: new name wins, legacy
+        // accepted so pre-rename packages still apply.
+        public static string? PickDaemonExe(
+            bool hasNew, bool hasLegacy) =>
+            hasNew ? DaemonExeName
+                : hasLegacy ? LegacyDaemonExeName : null;
+
         // launcher path for self-relaunch surfaces (run
         // key, restart relauncher): the bootstrapper
         // beside the running shell when present, else

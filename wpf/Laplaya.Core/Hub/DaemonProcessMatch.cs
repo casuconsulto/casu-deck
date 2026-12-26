@@ -14,7 +14,11 @@ namespace Laplaya.Core
     // with the orphan holder on the control port.
     // a process is the daemon when it runs from the daemon
     // exe, its .bak, or a rename-aside of it, in the same
-    // directory. string-based on purpose: windows paths
+    // directory. either daemon name counts (casu-daemon.exe,
+    // legacy laplaya.exe -- oz dec 26 2026 rename): after the
+    // rename update the holder may still serve from the old
+    // name while the shell resolves the new one, and stop
+    // must still find it. string-based on purpose: windows paths
     // must match the same in linux-run core tests, where
     // Path treats backslash as a filename character.
     public static class DaemonProcessMatch
@@ -36,34 +40,52 @@ namespace Laplaya.Core
                 !string.Equals(candDir, daemonDir,
                     StringComparison.OrdinalIgnoreCase))
                 return false;
-            if (string.Equals(candFile, daemonFile,
-                    StringComparison.OrdinalIgnoreCase))
-                return true;
-            if (string.Equals(candFile, daemonFile + ".bak",
-                    StringComparison.OrdinalIgnoreCase))
-                return true;
-            // rename-aside: laplaya.exe.old-<build>
-            var prefix = daemonFile + ".old-";
-            if (candFile.StartsWith(prefix,
-                    StringComparison.OrdinalIgnoreCase))
+            // the resolved daemon name plus the other
+            // rename-era name, each with .bak/.old-<build>
+            // variants. a configured daemon_path with a
+            // custom name still matches itself.
+            foreach (var name in new[]
+                     {
+                         daemonFile,
+                         AppIdentity.DaemonExeName,
+                         AppIdentity.LegacyDaemonExeName,
+                     })
             {
-                var tail = candFile.Substring(prefix.Length);
-                if (tail.Length == 0) return false;
-                foreach (var c in tail)
-                    if (!char.IsDigit(c)) return false;
-                return true;
+                if (string.Equals(candFile, name,
+                        StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (string.Equals(candFile, name + ".bak",
+                        StringComparison.OrdinalIgnoreCase))
+                    return true;
+                // rename-aside: casu-daemon.exe.old-<build>
+                var prefix = name + ".old-";
+                if (candFile.StartsWith(prefix,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    var tail =
+                        candFile.Substring(prefix.Length);
+                    if (tail.Length == 0) continue;
+                    var digits = true;
+                    foreach (var c in tail)
+                        if (!char.IsDigit(c)) digits = false;
+                    if (digits) return true;
+                }
             }
             return false;
         }
 
         private static bool IsUiExe(string file) =>
-            string.Equals(file, "casu-deck.exe",
+            string.Equals(file, AppIdentity.ExeName,
                 StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(file, "laplaya-wpf.exe",
+            string.Equals(file, AppIdentity.ShellExeName,
                 StringComparison.OrdinalIgnoreCase) ||
-            file.StartsWith("casu-deck.exe.",
+            string.Equals(file, AppIdentity.LegacyExeName,
                 StringComparison.OrdinalIgnoreCase) ||
-            file.StartsWith("laplaya-wpf.exe.",
+            file.StartsWith(AppIdentity.ExeName + ".",
+                StringComparison.OrdinalIgnoreCase) ||
+            file.StartsWith(AppIdentity.ShellExeName + ".",
+                StringComparison.OrdinalIgnoreCase) ||
+            file.StartsWith(AppIdentity.LegacyExeName + ".",
                 StringComparison.OrdinalIgnoreCase);
 
         private static (string Dir, string File) Split(string path)

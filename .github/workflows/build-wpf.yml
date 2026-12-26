@@ -396,7 +396,7 @@ jobs:
           Push-Location go
           $env:CGO_ENABLED = "0"; $env:GOOS = "windows"; $env:GOARCH = "amd64"
           $ld = "-s -w -X laplaya/internal/daemon.Version=$($daemonVer.stamp) -X laplaya/internal/daemon.HistoryURL=$($daemonVer.history_url)"
-          go build -trimpath -ldflags $ld -o ../dist-wpf/laplaya.exe .
+          go build -trimpath -ldflags $ld -o ../dist-wpf/casu-daemon.exe .
           $goExit = $LASTEXITCODE
           Pop-Location
           if ($goExit -ne 0) { exit $goExit }
@@ -518,7 +518,7 @@ jobs:
           # alias is the tiny forwarder stub (never a second
           # full shell copy: zip size regression guard),
           # daemon + ini example present.
-          foreach ($f in 'casu-deck.exe','casu-deck-shell.exe','laplaya-wpf.exe','laplaya.exe','laplaya-remote.ini.example') {
+          foreach ($f in 'casu-deck.exe','casu-deck-shell.exe','laplaya-wpf.exe','casu-daemon.exe','laplaya-remote.ini.example') {
             if (-not (Test-Path "dist-wpf/$f")) { throw "package missing $f" }
           }
           # hot-swap tier 2 bundled module artifact: the
@@ -852,7 +852,7 @@ jobs:
           }
           $distRoot = (Resolve-Path dist-wpf).Path
           $shellFiles = @('casu-deck.exe','casu-deck-shell.exe','laplaya-wpf.exe') | ForEach-Object { Get-Item "dist-wpf/$_" }
-          $daemonFiles = @(Get-Item dist-wpf/laplaya.exe)
+          $daemonFiles = @(Get-Item dist-wpf/casu-daemon.exe)
           $components = @(
             (Component 'daemon' 'daemon' 'casu-deck-daemon.zip' "casu-deck-daemon-$build.zip" @{
               Src = $daemonFiles.FullName
@@ -945,7 +945,7 @@ jobs:
           gh release create edge @assets `
             --prerelease `
             --title "casu-deck edge snapshot $build ($sha7)" `
-            --notes "rolling build for the in-app one-click updater (options > updates, or tray > check for updates). manual install: unzip, run casu-deck.exe beside laplaya.exe (laplaya-wpf.exe alias included for the rename transition); keep your laplaya-remote.ini."
+            --notes "rolling build for the in-app one-click updater (options > updates, or tray > check for updates). manual install: unzip, run casu-deck.exe beside casu-daemon.exe (laplaya-wpf.exe alias included for the rename transition); keep your laplaya-remote.ini."
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # publish verification: every uploaded asset
           # size+digest must match local before anyone is

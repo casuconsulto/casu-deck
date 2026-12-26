@@ -8,6 +8,8 @@ package daemon
 // child's status block names role brain + generation.
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -105,5 +107,33 @@ func TestBrainChildEnvAndStatusBlock(t *testing.T) {
 		block["state_schema"] != holder.StateSchemaVersion ||
 		block["config_hash"] != holder.ConfigHash(cfg) {
 		t.Fatalf("brain status block: %v", block)
+	}
+}
+
+// daemon exe rename (oz dec 26 2026): a configured legacy
+// brain path follows to casu-daemon.exe once the legacy
+// file is retired; a present legacy file stays.
+func TestMigrateDaemonExePath(t *testing.T) {
+	dir := t.TempDir()
+	legacy := filepath.Join(dir, "laplaya.exe")
+	renamed := filepath.Join(dir, "casu-daemon.exe")
+	if got := migrateDaemonExePath(legacy); got != legacy {
+		t.Fatalf("no sibling: %q", got)
+	}
+	if err := os.WriteFile(renamed, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := migrateDaemonExePath(legacy); got != renamed {
+		t.Fatalf("retired legacy: %q", got)
+	}
+	if err := os.WriteFile(legacy, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := migrateDaemonExePath(legacy); got != legacy {
+		t.Fatalf("legacy present: %q", got)
+	}
+	other := filepath.Join(dir, "custom.exe")
+	if got := migrateDaemonExePath(other); got != other {
+		t.Fatalf("custom name: %q", got)
 	}
 }

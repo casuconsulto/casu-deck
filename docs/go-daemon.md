@@ -65,8 +65,8 @@ oto/v3 + hajimehoshi/go-mp3, over malgo (miniaudio bindings):
 ## build
 
 github actions `build-go.yml`: go test, windows+linux
-cgo-free builds, artifact `laplaya-go` (laplaya.exe,
-laplaya-linux, ini example, ahk, docs, examples).
+cgo-free builds, artifact `laplaya-go` (casu-daemon.exe,
+casu-daemon-linux, ini example, readme).
 
 
 ## startup/responsiveness contract (dec 13 2026 freeze fix)

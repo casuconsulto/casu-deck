@@ -137,14 +137,16 @@ state paths are unchanged (`laplaya-remote.ini` beside
 the exe, shell state, manifests) -- preserved, not
 migrated. internal single-instance mutex + intent pipe
 keep legacy names through the transition so old and
-new builds can never run side by side. NOT renamed in
-this slice, aliased by audit: daemon binary
-`laplaya.exe` + service/driver verbs, repo
-`laplaya-remote`, mcp endpoint/hub channel names,
-install dir. alias retirement (drop `laplaya-wpf.exe`
-from the zip, rename daemon/repo) is a later explicit
-step once an edge update through the alias is proven
-on oz's machine.
+new builds can never run side by side. daemon binary
+renamed `laplaya.exe` -> `casu-daemon.exe` dec 26 2026
+(oz: la.playa is one module among many, no special
+treatment): new name wins resolution, legacy name
+still matched/spawned/stopped so pre-rename installs
+migrate on update, update apply retires the legacy
+file. NOT renamed: repo, mcp endpoint/hub channel
+names, install dir, ini/cache state names. alias
+retirement (drop `laplaya-wpf.exe` from the zip) is a
+later explicit step.
 
 ## module boundaries
 

@@ -8,10 +8,15 @@ using Laplaya.Core;
 
 namespace LaplayaWpf.Services
 {
-    // owns the daemon lifecycle from the ui side: laplaya.exe
-    // beside casu-deck.exe (or [config] daemon_path), spawned
-    // hidden as `laplaya.exe daemon`, stopped via the protocol
-    // shutdown verb (driver stop-daemon, then kill, as fallbacks).
+    // owns the daemon lifecycle from the ui side:
+    // casu-daemon.exe beside casu-deck.exe (or [config]
+    // daemon_path), spawned hidden as `casu-daemon.exe
+    // daemon`, stopped via the protocol shutdown verb
+    // (driver stop-daemon, then kill, as fallbacks).
+    // legacy laplaya.exe (pre dec 26 2026 rename) still
+    // resolves when the new name is absent, so an install
+    // whose daemon component hasn't updated yet keeps
+    // working; the new name wins when both exist.
     public sealed class DaemonService
     {
         private readonly IniStore _ini;
@@ -36,19 +41,58 @@ namespace LaplayaWpf.Services
             var raw = _ini.Current.DaemonPathRaw;
             if (!string.IsNullOrWhiteSpace(raw))
             {
-                return Path.IsPathRooted(raw)
+                var configured = Path.IsPathRooted(raw)
                     ? raw
                     : Path.Combine(_ini.BaseDir, raw);
+                // rename migration: daemon_path naming the
+                // legacy exe -- follow it to casu-daemon.exe
+                // beside the configured path when present
+                // (new name wins, same as beside-shell), or
+                // beside the shell when the legacy file was
+                // retired and no sibling landed.
+                if (string.Equals(
+                        Path.GetFileName(configured),
+                        AppIdentity.LegacyDaemonExeName,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    var sibling = Path.Combine(
+                        Path.GetDirectoryName(configured) ?? "",
+                        AppIdentity.DaemonExeName);
+                    if (File.Exists(sibling)) return sibling;
+                    if (!File.Exists(configured))
+                    {
+                        var besideNew = Path.Combine(
+                            _ini.BaseDir,
+                            AppIdentity.DaemonExeName);
+                        if (File.Exists(besideNew))
+                            return besideNew;
+                    }
+                }
+                return configured;
             }
-            var beside = Path.Combine(_ini.BaseDir, "laplaya.exe");
-            if (File.Exists(beside)) return beside;
+            foreach (var name in new[]
+                     {
+                         AppIdentity.DaemonExeName,
+                         AppIdentity.LegacyDaemonExeName,
+                     })
+            {
+                var beside = Path.Combine(_ini.BaseDir, name);
+                if (File.Exists(beside)) return beside;
+            }
             var parent = Directory.GetParent(_ini.BaseDir)?.FullName;
             if (parent != null)
-            {
-                var above = Path.Combine(parent, "laplaya.exe");
-                if (File.Exists(above)) return above;
-            }
-            return beside; // for error messages
+                foreach (var name in new[]
+                         {
+                             AppIdentity.DaemonExeName,
+                             AppIdentity.LegacyDaemonExeName,
+                         })
+                {
+                    var above = Path.Combine(parent, name);
+                    if (File.Exists(above)) return above;
+                }
+            // for error messages
+            return Path.Combine(_ini.BaseDir,
+                AppIdentity.DaemonExeName);
         }
 
         public string DaemonLogPath =>
@@ -715,7 +759,8 @@ namespace LaplayaWpf.Services
                 catch (OperationCanceledException)
                 {
                     try { proc.Kill(entireProcessTree: true); } catch { }
-                    return (-1, "", "timed out: laplaya.exe " + verb);
+                    return (-1, "", "timed out: " +
+                        Path.GetFileName(exe) + " " + verb);
                 }
                 var stdout = await stdoutTask.ConfigureAwait(false);
                 var stderr = await stderrTask.ConfigureAwait(false);
@@ -723,7 +768,9 @@ namespace LaplayaWpf.Services
             }
             catch (Exception ex)
             {
-                _log.Error("running laplaya.exe " + verb, ex);
+                _log.Error("running " +
+                    Path.GetFileName(ResolveDaemonPath()) +
+                    " " + verb, ex);
                 return (-1, "", ex.Message);
             }
         }
