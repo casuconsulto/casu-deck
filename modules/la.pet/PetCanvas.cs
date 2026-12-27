@@ -631,6 +631,22 @@ namespace CasuDeck.LaPet
             // exploratory touch, pull back,
             // playful smacks; paw endpoint lands
             // on the cursor at contact frames
+            // bat-toy windup (slice 1): paw
+            // pull-back scales with strength, so
+            // the pose telegraphs the impulse
+            var knockInst = acts.LastOrDefault(a =>
+                a.Behavior.Kind == "cat-knock");
+            if (knockInst != null)
+            {
+                var wind = PetBatToy.Windup(
+                    knockInst.Param("strength", 50));
+                catPose.PawRDx *= wind;
+                catPose.PawRDy *= wind;
+                catPose.PawRScale *=
+                    0.8 + 0.45 * wind;
+                catPose.Arch = Math.Max(
+                    catPose.Arch, 0.5 * wind);
+            }
             var batInst = acts.LastOrDefault(a =>
                 a.Behavior.Kind == "cat-bat");
             if (batInst != null)

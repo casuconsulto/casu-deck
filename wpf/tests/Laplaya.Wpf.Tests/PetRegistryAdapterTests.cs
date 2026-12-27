@@ -23,8 +23,8 @@ namespace Laplaya.Wpf.Tests
         public void VendoredRegistryPinnedAndComplete()
         {
             Assert.Equal(
-                "25607050a2417eeda3055ef2c6013f6a922" +
-                "fa8f7a47bc3dc12c1ce873bb167ba",
+                "b4a655264e99a3ba4be1d395e7cb0e5dadd" +
+                "8313b68acb229dc206654e481b114",
                 PetRegistryAdapter.SourceSha256);
             var all = PetRegistryAdapter.All;
             Assert.Equal(60, all.Count);
@@ -59,7 +59,7 @@ namespace Laplaya.Wpf.Tests
                 ["cat-tail-flick"] = "cat-flick",
                 ["cat-zoomies"] = "cat-zoomies",
                 ["cat-stare"] = "cat-stare",
-                ["cat-knock-toy"] = "cat-knock",
+                ["bat-toy"] = "cat-knock",
                 ["cat-sleep-curl"] = "cat-curl",
                 ["cat-bat-cursor"] = "cat-bat",
                 ["cat-ear-twitch"] = "cat-ear",
@@ -142,7 +142,7 @@ namespace Laplaya.Wpf.Tests
                     .Movement);
             Assert.Equal(PetMovement.ApproachToy,
                 PetRegistryAdapter
-                    .ById("cat-knock-toy")!.Movement);
+                    .ById("bat-toy")!.Movement);
             Assert.Equal(PetMovement.ApproachCursor,
                 PetRegistryAdapter.ById("zoom-chase")!
                     .Movement);
@@ -277,6 +277,46 @@ namespace Laplaya.Wpf.Tests
                         .Replace("\"desktop\"",
                             "\"web\"")));
             Assert.Single(acts);
+        }
+
+        [Fact]
+        public void BatToyParamsFromRegistry()
+        {
+            var bat = PetRegistryAdapter
+                .ById("bat-toy")!;
+            Assert.Equal("cat-knock", bat.Kind);
+            Assert.Equal(2, bat.Params.Length);
+            Assert.Equal("strength",
+                bat.Params[0].Key);
+            Assert.Equal(100, bat.Params[0].Max);
+            Assert.Equal("angle",
+                bat.Params[1].Kind);
+            // legacy ids resolve via aliases
+            Assert.Equal("bat-toy",
+                PetRegistryAdapter.Resolve(
+                    "cat-knock-toy")!.Id);
+            Assert.Equal("bat-toy",
+                PetRegistryAdapter.Resolve(
+                    "knock-toy")!.Id);
+            // fatter bat-cursor tuning from data
+            var cursor = PetRegistryAdapter
+                .ById("cat-bat-cursor")!;
+            Assert.Equal(2.2, cursor.Weight);
+            Assert.Equal(45000,
+                cursor.CooldownMs);
+        }
+
+        [Fact]
+        public void BadParamRefusesLoad()
+        {
+            Assert.Throws<InvalidOperationException>(
+                () => PetRegistryAdapter.ParseActs(
+                    Registry(Act(
+                        ",\"params\":[{\"key\":" +
+                        "\"k\",\"kind\":" +
+                        "\"quaternion\"," +
+                        "\"min\":0,\"max\":1," +
+                        "\"default\":0}]"))));
         }
     }
 }

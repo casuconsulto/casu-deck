@@ -58,7 +58,14 @@ namespace Laplaya.Core.Pet
                         Behavior))) +
             " · " + PetTransitions.Policy(
                 Behavior) +
-            (Exclusive ? " · exclusive" : "");
+            (Exclusive ? " · exclusive" : "") +
+            (Behavior.Params.Length > 0
+                ? " · params " + string.Join(",",
+                    Behavior.Params.Select(ps =>
+                        ps.Key + " " + ps.Min +
+                        ".." + ps.Max + " d" +
+                        ps.Default))
+                : "");
         public string MultiplierLabel => Disabled
             ? "disabled (editor 0%)"
             : "editor " + Multiplier.ToString("0") + "%";
@@ -118,11 +125,31 @@ namespace Laplaya.Core.Pet
             bool stack) =>
             (stack ? StackPrefix : ActPrefix) + actId;
 
+        // dispatch with explicit params (slice 1):
+        // pet-preview-act:bat-toy?strength=90,
+        // angle=35 -- values validated against
+        // the act's declared params at resolve
+        public static string ActionFor(string actId,
+            bool stack,
+            IReadOnlyDictionary<string, double>?
+                parms) =>
+            ActionFor(actId, stack) +
+            (parms == null || parms.Count == 0
+                ? ""
+                : "?" + PetActParams.Encode(parms));
+
         public static bool TryParseAction(string action,
-            out string actId, out bool stack)
+            out string actId, out bool stack) =>
+            TryParseAction(action, out actId,
+                out stack, out _);
+
+        public static bool TryParseAction(string action,
+            out string actId, out bool stack,
+            out Dictionary<string, double> parms)
         {
             actId = "";
             stack = false;
+            parms = new Dictionary<string, double>();
             if (action.StartsWith(ActPrefix,
                     StringComparison.Ordinal))
                 actId = action.Substring(
@@ -135,6 +162,17 @@ namespace Laplaya.Core.Pet
                 stack = true;
             }
             else return false;
+            var q = actId.IndexOf('?');
+            if (q >= 0)
+            {
+                parms = PetActParams.ParseEncoded(
+                    actId.Substring(q + 1));
+                actId = actId.Substring(0, q);
+            }
+            // legacy act ids resolve to their
+            // successor (cat-knock-toy -> bat-toy)
+            if (actId == PetBatToy.LegacyActId)
+                actId = PetBatToy.ActId;
             return actId != "" &&
                    PetBehaviors.ById(actId) != null;
         }

@@ -155,5 +155,38 @@ namespace Laplaya.Wpf.Tests
                 PetBehaviorRegistry.DoubleClickAction(
                     setting, onControl: true));
         }
+
+        [Fact]
+        public void DeclaredParamsInEditor()
+        {
+            var act = PetBehaviorOverrides
+                .ById("bat-toy")!;
+            var settings = PetBehaviorRegistry
+                .SettingsFor(act, NoWeights(),
+                    new PetBehaviorOverrides());
+            var strength = settings.First(
+                x => x.Key == "strength");
+            Assert.Equal(0, strength.Min);
+            Assert.Equal(100, strength.Max);
+            Assert.Equal(50, strength.Default);
+            var angle = settings.First(
+                x => x.Key == "angle");
+            Assert.Equal("deg", angle.Unit);
+            // pinned param persists ini-shaped
+            var o = PetBehaviorOverrides.Parse(
+                new Dictionary<string, string>
+                {
+                    ["behavior_params"] =
+                        "bat-toy.strength=90," +
+                        "bat-toy.angle=35," +
+                        "bat-toy.strength2=1",
+                });
+            Assert.Equal(90,
+                o.Param("bat-toy", "strength", 50));
+            Assert.Equal(35,
+                o.Param("bat-toy", "angle", 25));
+            Assert.Contains("bat-toy.strength=90",
+                o.FormatParams());
+        }
     }
 }

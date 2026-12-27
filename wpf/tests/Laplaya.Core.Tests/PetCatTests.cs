@@ -22,7 +22,7 @@ namespace Laplaya.Core.Tests
             "cat-curious", "cat-knead", "cat-loaf",
             "cat-stretch", "cat-tail-flick",
             "cat-zoomies", "cat-stare",
-            "cat-knock-toy", "cat-sleep-curl",
+            "bat-toy", "cat-sleep-curl",
         };
 
         [Fact]

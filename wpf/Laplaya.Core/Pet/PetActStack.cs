@@ -28,6 +28,15 @@ namespace Laplaya.Core.Pet
         public PetBehavior Behavior = null!;
         public long StartMs;
         public int DurMs;
+        // instance parameter values (parametric
+        // slice 1): resolved at StartAct from
+        // sampled/pinned/explicit layers
+        public IReadOnlyDictionary<string, double>
+            Params = new Dictionary<string, double>();
+        public double Param(string key,
+            double fallback = 0) =>
+            Params.TryGetValue(key, out var v)
+                ? v : fallback;
         public double Progress(long nowMs) => DurMs <= 0
             ? 1
             : Math.Min(1,
@@ -72,7 +81,9 @@ namespace Laplaya.Core.Pet
         // owns the body). exclusive clears the stack.
         // same id refreshes. over cap evicts oldest.
         public PetActInstance? Add(PetBehavior act,
-            long nowMs, int? durMs = null)
+            long nowMs, int? durMs = null,
+            IReadOnlyDictionary<string, double>?
+                parms = null)
         {
             Prune(nowMs);
             if (IsExclusive(act)) _acts.Clear();
@@ -83,6 +94,8 @@ namespace Laplaya.Core.Pet
             {
                 existing.StartMs = nowMs;
                 existing.DurMs = durMs ?? act.DurMs;
+                if (parms != null)
+                    existing.Params = parms;
                 return existing;
             }
             var inst = new PetActInstance
@@ -90,6 +103,8 @@ namespace Laplaya.Core.Pet
                 Behavior = act,
                 StartMs = nowMs,
                 DurMs = durMs ?? act.DurMs,
+                Params = parms ??
+                    new Dictionary<string, double>(),
             };
             _acts.Add(inst);
             var cap = Math.Max(1, Cap);
@@ -290,11 +305,18 @@ namespace Laplaya.Core.Pet
                         scale *= 1 + 0.03 * env;
                         break;
                     case "cat-knock":
-                        // one big bat swing mid-act
+                        // bat-toy swing mid-act,
+                        // scaled by strength param
+                        // windup (slice 1): barely-
+                        // touch barely leans, full
+                        // send throws the shoulder
+                        var wind = PetBatToy.Windup(
+                            inst.Param("strength",
+                                50));
                         ox += Math.Sin(p * Math.PI) *
-                            size * 0.05 * env;
+                            size * 0.05 * env * wind;
                         rot += Math.Sin(p * Math.PI) *
-                            4 * env;
+                            4 * env * wind;
                         break;
                     case "cat-curl":
                         scale *= 1 - 0.12 * env;

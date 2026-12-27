@@ -155,6 +155,16 @@ namespace CasuDeck.LaPet
         {
             if (key == "cooldown") return (100, 500, 100);
             if (key == "duration") return (25, 300, 100);
+            // declared act params (parametric
+            // slice 1): editor value pins the
+            // param, sampling fills it otherwise
+            var declared = AllBehaviors
+                .FirstOrDefault(b => b.Id == id)?
+                .Params.FirstOrDefault(
+                    ps => ps.Key == key);
+            if (declared != null)
+                return (declared.Min, declared.Max,
+                    declared.Default);
             // viz sampled duration range, seconds
             // (oz dec 21 00:44 cst: stay longer;
             // defaults tacitus inference, PetViz.cs)
@@ -366,6 +376,32 @@ namespace CasuDeck.LaPet
                         act.Id, "duration"),
                 },
             };
+            // declared act params (parametric
+            // slice 1): slider pins the value;
+            // default = sampled per instance
+            foreach (var ps in act.Params)
+                settings.Add(new PetBehaviorSetting
+                {
+                    BehaviorId = act.Id,
+                    Key = ps.Key,
+                    Label = ps.Key,
+                    Help = "declared " + ps.Kind +
+                        " param " + ps.Min + ".." +
+                        ps.Max + "; pinned here, " +
+                        "sampled " +
+                        ps.EffSampleMin + ".." +
+                        ps.EffSampleMax +
+                        " per act when at default " +
+                        ps.Default,
+                    Min = ps.Min, Max = ps.Max,
+                    Default = ps.Default,
+                    Unit = ps.Kind == "angle"
+                        ? "deg" : "",
+                    Step = ps.Kind == "angle"
+                        ? 5 : 5,
+                    Value = overrides.Param(
+                        act.Id, ps.Key, ps.Default),
+                });
             // zoomies path parameters (oz dec 20
             // 18:18): how far, how many legs, how
             // fast -- desktop-scale by default

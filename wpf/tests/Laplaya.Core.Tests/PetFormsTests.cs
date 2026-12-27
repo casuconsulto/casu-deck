@@ -69,7 +69,7 @@ namespace Laplaya.Core.Tests
                 PetBehaviors.ById("cat-zoomies")!
                     .Movement);
             Assert.Equal(PetMovement.ApproachToy,
-                PetBehaviors.ById("cat-knock-toy")!
+                PetBehaviors.ById("bat-toy")!
                     .Movement);
             // universal acts stay universal; viz is
             // the transform form

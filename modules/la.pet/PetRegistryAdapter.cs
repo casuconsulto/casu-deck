@@ -264,6 +264,31 @@ namespace CasuDeck.LaPet
                     .EnumerateObject())
                     affinity[kv.Name] =
                         kv.Value.GetDouble();
+            // declared params (parametric slice
+            // 1): validated by core, unknown
+            // kind/key or bad range refuses load
+            var parms = new List<PetParamSpec>();
+            if (act.TryGetProperty("params",
+                    out var paramArr))
+                foreach (var pe in paramArr
+                    .EnumerateArray())
+                    parms.Add(new PetParamSpec
+                    {
+                        Key = Str(pe, "key"),
+                        Kind = Str(pe, "kind",
+                            "number"),
+                        Min = Dbl(pe, "min"),
+                        Max = Dbl(pe, "max"),
+                        Default = Dbl(pe, "default"),
+                        SampleMin = pe.TryGetProperty(
+                                "sampleMin", out var smin)
+                            ? smin.GetDouble()
+                            : double.NaN,
+                        SampleMax = pe.TryGetProperty(
+                                "sampleMax", out var smax)
+                            ? smax.GetDouble()
+                            : double.NaN,
+                    });
             var durMin = Int(act, "durMinMs");
             var durMax = Int(act, "durMaxMs");
             if ((durMin > 0) != (durMax > 0) ||
@@ -272,7 +297,7 @@ namespace CasuDeck.LaPet
                     "pet registry act " + id +
                     ": bad dur range " + durMin +
                     "-" + durMax);
-            return new PetBehavior
+            var behavior = new PetBehavior
             {
                 Id = id,
                 Kind = kind,
@@ -297,7 +322,10 @@ namespace CasuDeck.LaPet
                 Invented = invented != null,
                 Form = Str(act, "form", PetForms.Any),
                 Movement = movement,
+                Params = parms.ToArray(),
             };
+            PetActParams.ValidateSpecs(behavior);
+            return behavior;
         }
 
         private static string Str(JsonElement el,
@@ -306,6 +334,12 @@ namespace CasuDeck.LaPet
             v.ValueKind == JsonValueKind.String
                 ? v.GetString() ?? fallback
                 : fallback;
+
+        private static double Dbl(JsonElement el,
+            string name) =>
+            el.TryGetProperty(name, out var v)
+                ? v.GetDouble()
+                : 0;
 
         private static int Int(JsonElement el,
             string name) =>
@@ -363,6 +397,7 @@ namespace CasuDeck.LaPet
                 core.Invented = reg.Invented;
                 core.Form = reg.Form;
                 core.Movement = reg.Movement;
+                core.Params = reg.Params;
             }
             _applied = true;
             return "la.pet registry adapter: " +

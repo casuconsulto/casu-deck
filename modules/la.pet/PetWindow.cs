@@ -196,6 +196,8 @@ namespace CasuDeck.LaPet
             new();
         private double _pokeAmp;
         private bool _hiddenForFullscreen;
+        // cursor-reactive bat rate limit (slice 1)
+        private long _lastReactiveBatMs;
         // fullscreen app owns the screen (shell
         // probe), tracked even when hide_on_fullscreen
         // is off: keyboard transform auto-offs either
@@ -1352,7 +1354,9 @@ namespace CasuDeck.LaPet
         // visualizer forms get synthetic bands when
         // no music is playing. reduced-motion and
         // toy-disabled guards still refuse by name.
-        public string PreviewAct(string actId, bool stack)
+        public string PreviewAct(string actId, bool stack,
+            IReadOnlyDictionary<string, double>?
+                explicitParams = null)
         {
             // module-declared cat-perch previews
             // through the same registry window path;
@@ -1454,7 +1458,8 @@ namespace CasuDeck.LaPet
                             .DurationScale(act.Id) +
                         500);
             _lastInteract = DateTime.UtcNow;
-            StartAct(act, manual: true);
+            StartAct(act, manual: true,
+                explicitParams);
             DebugLog("preview " + actId +
                 (stack ? " stacked" : ""));
             return "previewing " + actId +
@@ -1525,17 +1530,17 @@ namespace CasuDeck.LaPet
                 _toy.Dragging || _stack.HasExclusive ||
                 Exploding)
                 disabled.Add("toy-carry");
-            // cat-knock-toy needs a toy he is not
+            // bat-toy needs a toy he is not
             // holding and the user is not holding
             if (!_settings.ToyEnabled ||
                 _settings.ReducedMotion ||
                 _carry.Carrying || _toy.Dragging)
-                disabled.Add("cat-knock-toy");
+                disabled.Add("bat-toy");
             if (_settings.ReducedMotion)
                 foreach (var id in new[]
                     { "cat-rub-cursor",
                       "cat-poke-cursor", "cat-curious",
-                      "cat-zoomies", "cat-knock-toy",
+                      "cat-zoomies", "bat-toy",
                       "cat-ear-twitch",
                       "cat-bat-cursor" })
                     disabled.Add(id);
@@ -1593,7 +1598,9 @@ namespace CasuDeck.LaPet
         }
 
         private void StartAct(PetBehavior? act,
-            bool manual = false)
+            bool manual = false,
+            IReadOnlyDictionary<string, double>?
+                explicitParams = null)
         {
             if (act == null) return;
             // editor zero disables everywhere except
@@ -1729,9 +1736,24 @@ namespace CasuDeck.LaPet
             if (act.Kind is "chase" or "comet")
                 dur = (int)(act.DurMs * 100 /
                     Math.Max(25, _settings.ChaseSpeed));
+            // instance params (slice 1): sampled,
+            // editor-pinned beats sampled,
+            // explicit preview/dispatch beats both
+            var pinned = new Dictionary<string,
+                double>();
+            foreach (var ps in act.Params)
+                if (_behaviorOverrides.Params
+                        .TryGetValue(
+                            act.Id + "." + ps.Key,
+                            out var pv))
+                    pinned[ps.Key] = pv;
+            var actParams = PetActParams.Resolve(
+                act, pinned, explicitParams,
+                _rng.NextDouble);
             var inst = _stack.Add(act,
                 DateTimeOffset.UtcNow
-                    .ToUnixTimeMilliseconds(), dur);
+                    .ToUnixTimeMilliseconds(), dur,
+                actParams);
             if (inst == null) return; // exclusive owns
             _lastActId = act.Id;
             _lastRun[act.Id] = DateTimeOffset.UtcNow
@@ -3618,10 +3640,72 @@ namespace CasuDeck.LaPet
             _lastInteract = DateTime.UtcNow;
         }
 
+        // cursor-reactive bat (oz dec 27 slice 1):
+        // cursor near + moving = bat chance
+        // outside the idle pool, so it fires in
+        // follow/wander too. gate logic pure in
+        // core PetCursorBat; shell supplies live
+        // state. window-hidden covers overlay-
+        // summon hide when that seam lands.
+        private void CursorReactiveBatTick()
+        {
+            var act = PetBehaviors.ById(
+                "cat-bat-cursor");
+            if (act == null) return;
+            var (mx, my) = CursorDips();
+            var dist = Math.Sqrt(
+                (mx - _cx) * (mx - _cx) +
+                (my - _cy) * (my - _cy));
+            var speed = Math.Sqrt(
+                _cursorVx * _cursorVx +
+                _cursorVy * _cursorVy);
+            var nowMs = DateTimeOffset.UtcNow
+                .ToUnixTimeMilliseconds();
+            var decide = PetCursorBat.Decide(
+                new PetCursorBatContext
+                {
+                    Enabled = _settings.Enabled &&
+                        _behaviorOverrides
+                            .IsEnabled(act.Id) &&
+                        EditorWeight(act.Id) > 0,
+                    ReducedMotion =
+                        _settings.ReducedMotion,
+                    MouseButtonDown =
+                        (GetAsyncKeyState(0x01) &
+                            0x8000) != 0 ||
+                        (GetAsyncKeyState(0x02) &
+                            0x8000) != 0 ||
+                        (GetAsyncKeyState(0x04) &
+                            0x8000) != 0,
+                    CeremonyActive =
+                        _host.CeremonyActive,
+                    FullscreenHidden =
+                        _hiddenForFullscreen ||
+                        _fullscreenNow,
+                    WindowHidden = !IsVisible,
+                    AlreadyBatting =
+                        _stack.HasKind("cat-bat"),
+                    ExclusiveRunning =
+                        _stack.HasExclusive ||
+                        Exploding,
+                    CursorDistDip = dist,
+                    PetSizeDip = Width,
+                    CursorSpeedDipSec = speed,
+                    NowMs = nowMs,
+                    LastReactiveMs =
+                        _lastReactiveBatMs,
+                    Roll = _rng.NextDouble(),
+                });
+            if (!decide) return;
+            _lastReactiveBatMs = nowMs;
+            StartAct(act);
+        }
+
         private void SlowTick()
         {
             var now = DateTime.UtcNow;
             if (_hiddenForFullscreen) return;
+            CursorReactiveBatTick();
             if (_settings.Battery &&
                 (now - _lastBatteryFetch).TotalMinutes >=
                     _settings.BatteryPollMins)
@@ -4676,7 +4760,7 @@ namespace CasuDeck.LaPet
             if (_catchArmed && !_toy.Dragging &&
                 !_carry.Carrying)
                 ResolveCatchStep();
-            // cat-knock-toy: bat it off whatever it
+            // bat-toy: bat it off whatever it
             // was sitting on, once, when he arrives
             if (!_catKnockBatted &&
                 _stack.HasKind("cat-knock") &&
@@ -4688,12 +4772,23 @@ namespace CasuDeck.LaPet
             {
                 _catKnockBatted = true;
                 _toyScale.Use();
-                _toy.Vx = (_toy.X >= _cx ? 1 : -1) *
-                    (260 + _rng.NextDouble() * 220);
-                _toy.Vy = -240 -
-                    _rng.NextDouble() * 160;
+                // bat-toy(strength, angle) impulse
+                // from the act instance params
+                var batInst = _stack.ByKind(
+                    "cat-knock");
+                var strength = batInst?.Param(
+                    "strength", 50) ?? 50;
+                var angle = batInst?.Param(
+                    "angle", 25) ?? 25;
+                var (bvx, bvy) = PetBatToy.Impulse(
+                    strength, angle,
+                    _toy.X >= _cx ? 1 : -1);
+                _toy.Vx = bvx;
+                _toy.Vy = bvy;
                 SpawnImpactSparkle(_toy.X, _toy.Y);
-                DebugLog("cat knock: toy batted");
+                DebugLog("bat-toy: strength=" +
+                    (int)strength + " angle=" +
+                    (int)angle);
             }
             var ramp = PetTheme.Ramp(_settings, _settings.ThemeId)
                 .Replace(" ", "");

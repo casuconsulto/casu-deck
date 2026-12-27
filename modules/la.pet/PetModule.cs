@@ -162,14 +162,18 @@ namespace CasuDeck.LaPet
                     return "la.pet toy recalled";
                 default:
                     if (PetPreview.TryParseAction(action,
-                            out var actId, out var stack))
+                            out var actId, out var stack,
+                            out var actParams))
                     {
                         if (!_pet.Settings.Enabled)
                             Toggle();
                         if (!_pet.IsVisible)
                             _pet.ShowPet();
                         return _pet.PreviewAct(
-                            actId, stack);
+                            actId, stack,
+                            actParams.Count > 0
+                                ? actParams
+                                : null);
                     }
                     if (action.StartsWith("pet-follow-"))
                         return SetFollowMode(action

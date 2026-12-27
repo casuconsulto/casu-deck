@@ -39,6 +39,12 @@ namespace Laplaya.Core.Pet
         // any|cat|viz, movement = PetMovement id.
         public string Form = PetForms.Any;
         public string Movement = PetMovement.Stay;
+        // declared parameters (oz dec 27 2026,
+        // parametric slice 1): empty for most
+        // acts; instance values ride
+        // PetActInstance.Params
+        public PetParamSpec[] Params =
+            Array.Empty<PetParamSpec>();
     }
 
     public sealed class PetSampleContext
@@ -82,7 +88,8 @@ namespace Laplaya.Core.Pet
             string[]? pages = null, bool outOfCage = false,
             bool invented = false,
             string form = PetForms.Any,
-            string movement = PetMovement.Stay) => new()
+            string movement = PetMovement.Stay,
+            PetParamSpec[]? parms = null) => new()
             {
                 Id = id,
                 Kind = kind,
@@ -99,6 +106,8 @@ namespace Laplaya.Core.Pet
                 Invented = invented,
                 Form = form,
                 Movement = movement,
+                Params = parms ??
+                    Array.Empty<PetParamSpec>(),
             };
 
         public static readonly IReadOnlyList<PetBehavior>
@@ -178,8 +187,32 @@ namespace Laplaya.Core.Pet
             B("cat-tail-flick", "cat-flick", new[] { "idle", "click" }, 3, 0.8, 60000, 1300, new Dictionary<string, double> { ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Stay),
             B("cat-zoomies", "cat-zoomies", new[] { "idle" }, 0, 0.7, 150000, 2800, new Dictionary<string, double> { ["energy"] = 3, ["pace"] = 2 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Dart),
             B("cat-stare", "cat-stare", new[] { "idle" }, 0, 0.7, 160000, 4200, new Dictionary<string, double> { ["calm"] = 1, ["glitch"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Stay),
-            B("cat-knock-toy", "cat-knock", new[] { "idle" }, 0, 0.8, 110000, 2200, new Dictionary<string, double> { ["energy"] = 2, ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.ApproachToy),
-            B("cat-bat-cursor", "cat-bat", new[] { "idle" }, 0, 0.9, 100000, 2400, new Dictionary<string, double> { ["energy"] = 2, ["sparkle"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.PounceCursor),
+            B("bat-toy", "cat-knock", new[] { "idle" }, 0, 0.8, 110000, 2200, new Dictionary<string, double> { ["energy"] = 2, ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.ApproachToy, parms: new[]
+                {
+                    // strength 0..100, sampled
+                    // gentle..full-send; angle is
+                    // launch degrees above
+                    // horizontal (slice 1)
+                    new PetParamSpec
+                    {
+                        Key = "strength",
+                        Kind = "number",
+                        Min = 0, Max = 100,
+                        Default = 50,
+                        SampleMin = 5,
+                        SampleMax = 100,
+                    },
+                    new PetParamSpec
+                    {
+                        Key = "angle",
+                        Kind = "angle",
+                        Min = -30, Max = 75,
+                        Default = 25,
+                        SampleMin = 5,
+                        SampleMax = 50,
+                    },
+                }),
+            B("cat-bat-cursor", "cat-bat", new[] { "idle" }, 0, 2.2, 45000, 2400, new Dictionary<string, double> { ["energy"] = 2, ["sparkle"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.PounceCursor),
             B("cat-ear-twitch", "cat-ear", new[] { "idle" }, 0, 1.2, 45000, 1600, new Dictionary<string, double> { ["calm"] = 1, ["sparkle"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Stay),
             B("cat-sleep-curl", "cat-curl", new[] { "idle" }, 0, 0.7, 240000, 7500, new Dictionary<string, double> { ["droop"] = 3, ["calm"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Stay),
             // audio visualizer forms (oz dec 19 16:17

@@ -511,18 +511,14 @@ namespace CasuDeck.LaPet
                         Math.Max(0, Math.Min(2,
                             (int)Math.Round(value)));
                     break;
-                case "cooldown":
-                case "duration":
-                case "duration_min":
-                case "duration_max":
-                case "distance":
-                case "legs":
-                case "speed":
-                case "loaf":
-                case "tail":
-                case "taps":
-                case "rub":
-                case "knock":
+                default:
+                    // every other setting key is a
+                    // behavior_params entry --
+                    // cooldown/duration, adapter
+                    // params, and declared act
+                    // params (strength/angle, slice
+                    // 1) alike; open set, no
+                    // per-key switch cases
                     _overrides.SetParam(
                         s.BehaviorId, s.Key, value,
                         s.Default);

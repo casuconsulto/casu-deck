@@ -794,10 +794,16 @@ surfaces converge on.
     (`PetZoomies.cs`), comet keeps the old short dart.
   - `cat-stare` (idle, 4.2s, cd 160s, calm/glitch): sits and stares
     at the cursor, stillness is the act.
-  - `cat-knock-toy` (idle, 2.2s, cd 110s, energy/agitation): runs to
-    the toy and bats it off whatever it was sitting on, once, on
-    arrival. sampled only when the toy exists and nobody is holding
-    it; user grab still wins.
+  - `bat-toy(strength, angle)` (idle, 2.2s, cd 110s,
+    energy/agitation; parametric slice 1, oz dec 27 2026, subsumes
+    cat-knock-toy, legacy ids alias): runs to the toy and bats it
+    off whatever it was sitting on, once, on arrival. strength
+    0..100 scales impulse and paw windup pose together (barely-
+    touch to full send), angle is launch degrees above horizontal.
+    sampled 5..100 / 5..50 per instance; editor sliders pin,
+    preview dispatch sets explicitly
+    (`pet-preview-act:bat-toy?strength=90,angle=35`). sampled only
+    when the toy exists and nobody is holding it; user grab wins.
   - `cat-ear-twitch` (idle, 1.6s, cd 45s, calm/sparkle): ears
     move idly, the way a cat's do. one ear swivels out, holds,
     flicks
@@ -843,7 +849,8 @@ surfaces converge on.
     via-path + policy. motivating case cat-bat-cursor: travel ->
     arrive -> sit -> cat-bat, locomotion interrupted so the bat pose
     actually performs.
-  - `cat-bat-cursor` (idle, 2.4s, cd 100s, energy/sparkle): runs up,
+  - `cat-bat-cursor` (idle, 2.4s, cd 45s, weight 2.2,
+    energy/sparkle; oz dec 27: cats bat a lot): runs up,
     raises one paw, double-bats at the cursor, ears alert, slight
     arch. visual only by default -- cursor never moved. optional
     cursor wobble: `[pet] cursor_wobble` OPT-IN default off,
@@ -1290,6 +1297,25 @@ checking on hardware: examine feel (approach, stare, and tap
 timing, paw-on-edge read, rub and knock share), block choice
 quality on real apps in window versus uia mode, and whether the
 weight and cooldown defaults are right.
+
+## parametric acts (slice 1, oz dec 27 2026)
+
+spec: specs/la-pet-parametric-modalities.md. registry acts may
+declare `params` ({key, kind, min, max, default, sampleMin?,
+sampleMax?}); kind is an open set dispatched in core
+PetActParams (number/integer/angle), unknown kind/key or
+out-of-range value refuses loudly at registry load / resolve.
+an act instance is (act, params): sampling fills from the
+sample range, behaviour-editor sliders pin (behavior_params,
+at-default = sampled), preview/dispatch explicit values beat
+both. first parametric act bat-toy above.
+
+cursor-reactive bat: cursor near (2.4 pet widths) + moving
+(>=140 dip/s) gives cat-bat-cursor a 30%/s chance outside the
+idle pool (follow/wander included), 20s rate limit, suppressed
+while a mouse button is down, passkey ceremony, fullscreen-
+hide, window hidden (overlay-summon hide), reduced motion, or
+editor-disabled. click pass-through unchanged.
 
 ## open questions
 

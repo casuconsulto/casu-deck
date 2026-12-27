@@ -16,8 +16,9 @@
   "glyph-tail-flick": "cat-tail-flick",
   "zoomies": "cat-zoomies",
   "sit-and-stare": "cat-stare",
-  "knock-toy": "cat-knock-toy",
-  "sleep-curl": "cat-sleep-curl"
+  "knock-toy": "bat-toy",
+  "sleep-curl": "cat-sleep-curl",
+  "cat-knock-toy": "bat-toy"
  },
  "conflicts": [
   {
@@ -933,7 +934,7 @@
    ]
   },
   {
-   "id": "cat-knock-toy",
+   "id": "bat-toy",
    "kind": "cat",
    "cat": "knock",
    "triggers": [
@@ -953,6 +954,26 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "strength",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": 50,
+     "sampleMin": 5,
+     "sampleMax": 100
+    },
+    {
+     "key": "angle",
+     "kind": "angle",
+     "min": -30,
+     "max": 75,
+     "default": 25,
+     "sampleMin": 5,
+     "sampleMax": 50
+    }
    ]
   },
   {
@@ -963,8 +984,8 @@
     "idle"
    ],
    "minClicks": 0,
-   "weight": 0.9,
-   "cooldownMs": 100000,
+   "weight": 2.2,
+   "cooldownMs": 45000,
    "durMs": 2400,
    "form": "cat",
    "movement": "pounce-cursor",
