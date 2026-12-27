@@ -2276,6 +2276,13 @@ namespace LaplayaWpf
                         Math.Max(0, _binds.Count - _hotkeyFailures.Count),
                     HotkeysTotal = _binds.Count,
                     HotkeyFailures = new List<string>(_hotkeyFailures),
+                    Binds = _binds.Select(b =>
+                        new ShellState.BindEntry
+                        {
+                            Slug = b.Slug,
+                            Action = b.Action,
+                            Display = b.Display,
+                        }).ToList(),
                     UpdatesEnabled = _services.Update.Enabled,
                     State = shellState,
                     ExePath = Environment.ProcessPath ?? "",

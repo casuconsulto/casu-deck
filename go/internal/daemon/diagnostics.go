@@ -163,7 +163,8 @@ type shellStateFile struct {
 	UpdatedAt         string   `json:"updated_at"`
 	HotkeysRegistered int      `json:"hotkeys_registered"`
 	HotkeysTotal      int      `json:"hotkeys_total"`
-	HotkeyFailures    []string `json:"hotkey_failures"`
+	HotkeyFailures    []string         `json:"hotkey_failures"`
+	Binds             []shellBindState `json:"binds"`
 	UpdatesEnabled    *bool    `json:"updates_enabled"`
 	// State: running|exiting (clean-exit marker; watchdog
 	// never resurrects exiting). ExePath is the watchdog
@@ -196,6 +197,30 @@ type shellModuleState struct {
 	Source            string `json:"source"`
 	LastError         string `json:"last_error"`
 	ZombieGenerations []int  `json:"zombie_generations"`
+	// OverlayElements + Dependencies: shell writes both
+	// (contract v17/v16) but diagnostics dropped them, so
+	// "is a tenant registered / is the brain up" was
+	// unanswerable remotely (oz dec 27 2026 la.lay).
+	OverlayElements []string               `json:"overlay_elements"`
+	Dependencies    []shellDependencyState `json:"dependencies"`
+}
+
+type shellDependencyState struct {
+	ID           string `json:"id"`
+	State        string `json:"state"`
+	Pid          int    `json:"pid"`
+	Restarts     int    `json:"restarts"`
+	LastExitCode *int   `json:"last_exit_code"`
+	LastError    string `json:"last_error"`
+}
+
+// shellBindState: one resolved keybind (slug/action/
+// display) as written by the shell. counts alone cannot
+// answer "what chord is sem-lay on after ini overrides".
+type shellBindState struct {
+	Slug    string `json:"slug"`
+	Action  string `json:"action"`
+	Display string `json:"display"`
 }
 
 // readShellStateFile: raw shell heartbeat for diagnostics
@@ -225,6 +250,7 @@ func (rt *runtime) readShellState(now time.Time) (
 		"updated_at":         "",
 		"hotkeys_registered": 0, "hotkeys_total": 0,
 		"hotkey_failures": []string{},
+		"binds":           []map[string]any{},
 		"updates_enabled": true,
 		"state":           "",
 		"watchdog":        rt.shellWatchdogStatus(),
@@ -267,6 +293,14 @@ func (rt *runtime) readShellState(now time.Time) (
 	shell["hotkeys_registered"] = sf.HotkeysRegistered
 	shell["hotkeys_total"] = sf.HotkeysTotal
 	shell["hotkey_failures"] = failures
+	binds := make([]map[string]any, 0, len(sf.Binds))
+	for _, b := range sf.Binds {
+		binds = append(binds, map[string]any{
+			"slug": b.Slug, "action": b.Action,
+			"display": b.Display,
+		})
+	}
+	shell["binds"] = binds
 	if sf.UpdatesEnabled != nil {
 		shell["updates_enabled"] = *sf.UpdatesEnabled
 	}
@@ -289,12 +323,27 @@ func (rt *runtime) readShellState(now time.Time) (
 		if modBuild == 0 {
 			modBuild = componentBuildOf(m.Version)
 		}
+		overlay := m.OverlayElements
+		if overlay == nil {
+			overlay = []string{}
+		}
+		deps := make([]map[string]any, 0, len(m.Dependencies))
+		for _, d := range m.Dependencies {
+			deps = append(deps, map[string]any{
+				"id": d.ID, "state": d.State,
+				"pid": d.Pid, "restarts": d.Restarts,
+				"last_exit_code": d.LastExitCode,
+				"last_error":     d.LastError,
+			})
+		}
 		modules = append(modules, map[string]any{
 			"id": m.ID, "version": m.Version,
 			"build": modBuild, "history_url": m.HistoryURL,
 			"generation": m.Generation, "state": m.State,
 			"source": m.Source, "last_error": m.LastError,
 			"zombie_generations": zombies,
+			"overlay_elements":   overlay,
+			"dependencies":       deps,
 		})
 	}
 	shell["modules"] = modules

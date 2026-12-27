@@ -33,6 +33,15 @@ namespace Laplaya.Core.Tests
                 "ctrl+alt+win+p (palette) could not register, " +
                 "win32 error 1409",
             },
+            Binds = new List<ShellState.BindEntry>
+            {
+                new ShellState.BindEntry
+                {
+                    Slug = "sem-lay",
+                    Action = "lay-toggle",
+                    Display = "ctrl+alt+win+t",
+                },
+            },
             WpfLogPath = @"C:\Users\oz\laplaya\laplaya-wpf.log",
             UpdateLogPath = @"C:\Users\oz\laplaya\laplaya-update.log",
             WindowsBuild = "26100",
@@ -96,6 +105,10 @@ namespace Laplaya.Core.Tests
             Assert.Equal(20, parsed.HotkeysRegistered);
             Assert.Equal(21, parsed.HotkeysTotal);
             Assert.Single(parsed.HotkeyFailures);
+            var bind = Assert.Single(parsed.Binds);
+            Assert.Equal("sem-lay", bind.Slug);
+            Assert.Equal("lay-toggle", bind.Action);
+            Assert.Equal("ctrl+alt+win+t", bind.Display);
             Assert.Equal(Sample().WpfLogPath, parsed.WpfLogPath);
             Assert.Equal(Sample().UpdateLogPath, parsed.UpdateLogPath);
             Assert.Equal("26100", parsed.WindowsBuild);

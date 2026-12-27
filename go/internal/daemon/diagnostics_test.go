@@ -228,6 +228,10 @@ func TestDiagnosticsShellStateParseAndStale(t *testing.T) {
 			"updated_at":         updated.UTC().Format(time.RFC3339),
 			"hotkeys_registered": 20, "hotkeys_total": 21,
 			"hotkey_failures": []string{"ctrl+alt+win+p could not register"},
+			"binds": []map[string]any{{
+				"slug": "sem-lay", "action": "lay-toggle",
+				"display": "ctrl+alt+win+t",
+			}},
 			"wpf_log_path":    wpfLog, "update_log_path": updateLog,
 			"windows_build": "26100", "windows_ubr": 6725,
 			"webauthn_api":    7,
@@ -239,6 +243,12 @@ func TestDiagnosticsShellStateParseAndStale(t *testing.T) {
 				"generation": 3, "state": "active",
 				"source": "bundled", "last_error": "",
 				"zombie_generations": []int{1},
+				"overlay_elements":   []string{"irc.full"},
+				"dependencies": []map[string]any{{
+					"id": "brain", "state": "running",
+					"pid": 777, "restarts": 2,
+					"last_exit_code": 0, "last_error": "",
+				}},
 			}},
 		})
 		writeDiagFile(t, h.cfg.CacheDir, shellStateFileName, string(b))
@@ -272,6 +282,23 @@ func TestDiagnosticsShellStateParseAndStale(t *testing.T) {
 		mods[0]["source"] != "bundled" ||
 		len(mods[0]["zombie_generations"].([]int)) != 1 {
 		t.Fatalf("module diagnostics wrong: %v", mods)
+	}
+	// binds + overlay_elements + dependencies passthrough
+	// (oz dec 27 2026 la.lay: shell wrote them, daemon
+	// dropped them, press-does-nothing undiagnosable)
+	binds := sh["binds"].([]map[string]any)
+	if len(binds) != 1 || binds[0]["slug"] != "sem-lay" ||
+		binds[0]["display"] != "ctrl+alt+win+t" {
+		t.Fatalf("binds passthrough wrong: %v", binds)
+	}
+	if ov := mods[0]["overlay_elements"].([]string); len(ov) != 1 ||
+		ov[0] != "irc.full" {
+		t.Fatalf("overlay_elements passthrough wrong: %v", ov)
+	}
+	deps := mods[0]["dependencies"].([]map[string]any)
+	if len(deps) != 1 || deps[0]["state"] != "running" ||
+		deps[0]["pid"] != 777 {
+		t.Fatalf("dependencies passthrough wrong: %v", deps)
 	}
 	if failures := sh["hotkey_failures"].([]string); len(failures) != 1 {
 		t.Fatalf("hotkey failures wrong: %v", failures)

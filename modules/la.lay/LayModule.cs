@@ -499,6 +499,12 @@ namespace CasuDeck.LaLay
             }
             string target = LayState.ResolveTenant(
                 _elements, tenant, _lastTenant);
+            // summon was silent: a press that showed
+            // nothing left no line naming tenant/elements
+            // (oz dec 27 2026).
+            _host?.Log("la.lay summon: tenant=" +
+                (target == "" ? "(none)" : target) +
+                " elements=" + _elements.Count);
             ShowTenant(target, focus: true,
                 forceNotify: true);
             if (!_hiddenForExclusive)
@@ -593,6 +599,10 @@ namespace CasuDeck.LaLay
                     " OnDismissed");
             _summoned = false;
             _focusArmed = false;
+            _host?.Log("la.lay dismiss: tenant=" +
+                (_currentTenant == ""
+                    ? "(none)" : _currentTenant) +
+                " returnFocus=" + returnFocus);
             // dismiss ends overlay mode only:
             // dim goes down, pinned elements come
             // back (unless an exclusive app owns

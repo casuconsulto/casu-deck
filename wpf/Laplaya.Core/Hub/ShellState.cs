@@ -41,6 +41,19 @@ namespace Laplaya.Core
         public int HotkeysTotal { get; set; }
         public List<string> HotkeyFailures { get; set; } =
             new List<string>();
+        // resolved binds (slug/action/display) after ini
+        // overrides: counts + failures alone cannot answer
+        // "what chord is sem-lay on" when a press does
+        // nothing (oz dec 27 2026 la.lay).
+        public List<BindEntry> Binds { get; set; } =
+            new List<BindEntry>();
+
+        public sealed class BindEntry
+        {
+            public string Slug { get; set; } = "";
+            public string Action { get; set; } = "";
+            public string Display { get; set; } = "";
+        }
         public bool UpdatesEnabled { get; set; } = true;
         // running | exiting. the daemon shell watchdog
         // (oz dec 16 23:40 cst: shell died, no tray, daemon
@@ -124,6 +137,14 @@ namespace Laplaya.Core
         {
             var failures = new JsonArray();
             foreach (var f in HotkeyFailures) failures.Add(f);
+            var binds = new JsonArray();
+            foreach (var b in Binds)
+                binds.Add(new JsonObject
+                {
+                    ["slug"] = b.Slug,
+                    ["action"] = b.Action,
+                    ["display"] = b.Display,
+                });
             var plugins = new JsonArray();
             foreach (var f in PasskeyPlugins) plugins.Add(f);
             var modules = new JsonArray();
@@ -177,6 +198,7 @@ namespace Laplaya.Core
                 ["hotkeys_registered"] = HotkeysRegistered,
                 ["hotkeys_total"] = HotkeysTotal,
                 ["hotkey_failures"] = failures,
+                ["binds"] = binds,
                 ["updates_enabled"] = UpdatesEnabled,
                 ["state"] = State,
                 ["exe_path"] = ExePath,
@@ -248,6 +270,21 @@ namespace Laplaya.Core
                     foreach (var item in arr)
                         if (item != null)
                             state.HotkeyFailures.Add(item.ToString());
+                if (node["binds"] is JsonArray barr)
+                    foreach (var item in barr)
+                    {
+                        if (item is not JsonObject bo)
+                            continue;
+                        string BS(string key) =>
+                            bo[key]?.GetValue<string>()
+                            ?? "";
+                        state.Binds.Add(new BindEntry
+                        {
+                            Slug = BS("slug"),
+                            Action = BS("action"),
+                            Display = BS("display"),
+                        });
+                    }
                 if (node["passkey_plugins"] is JsonArray parr)
                     foreach (var item in parr)
                         if (item != null)
