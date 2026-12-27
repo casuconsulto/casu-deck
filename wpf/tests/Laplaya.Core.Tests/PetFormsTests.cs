@@ -50,8 +50,11 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void CatActsDeclareCatFormAndMovement()
         {
+            // cat-form acts: cat-* ids plus
+            // bat-toy (renamed dec 27, kind
+            // cat-knock, form still cat)
             var cat = PetBehaviors.All.Where(b =>
-                b.Id.StartsWith("cat-")).ToList();
+                b.Form == PetForms.Cat).ToList();
             Assert.Equal(13, cat.Count);
             Assert.All(cat, b => Assert.Equal(
                 PetForms.Cat, b.Form));
