@@ -362,9 +362,29 @@ namespace CasuDeck.Contracts
     // gate -- an older host would load it and enter
     // would silently reach the app mid-take.
     // MinSupported stays 1.
+    // v19 (oz dec 27 2026, core-extraction spec):
+    // la.broker capability matching -- a module
+    // declares capabilities it provides, needs
+    // (required; degrade or refuse load per
+    // declaration), and wants (optional; lights up
+    // when a provider appears) through
+    // IModuleHostContext.Broker, with provider and
+    // receiver methods registered on both sides;
+    // the host-side broker matches by capability
+    // name + version, routes calls through the
+    // registered methods, and neither side holds a
+    // reference to the other. events, absence-as-
+    // value, the capability graph, and grant checks
+    // for acts-on-behalf calls ride the same seam
+    // (BrokerContracts.cs). a v19 module on a v18
+    // shell is refused by name at the manifest
+    // gate -- an older host would load it and its
+    // needs would silently never match, which is
+    // exactly the failure the gate exists to name.
+    // MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 18;
+        public const int Current = 19;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -1672,6 +1692,19 @@ namespace CasuDeck.Contracts
             Action<IReadOnlyList<
                 OverlayElementSnapshot>> onChanged) =>
             new ContractsDeadDisposable();
+
+        // la.broker capability seam (contract v19):
+        // this generation's broker session, identity
+        // shell-stamped. declare provides/needs/wants
+        // during Initialize; matching considers
+        // active generations only, flips at cutover,
+        // and the host withdraws every registration
+        // at drain. default is the dead session:
+        // inert on pre-v19 hosts, which the manifest
+        // gate keeps v19 modules off anyway.
+        IBrokerSession Broker =>
+            new ContractsDeadBrokerSession(
+                ModuleId, Generation);
 
         // ask the shell to open options focused on a
         // settings group (pet.settings). unknown groups

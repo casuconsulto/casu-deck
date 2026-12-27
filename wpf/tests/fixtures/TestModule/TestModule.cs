@@ -54,6 +54,15 @@ namespace TestModule
         // module-command trap leg
         private readonly bool _throw = File.Exists(
             Path.Combine(Dir, "throw.txt"));
+        // la.broker knobs (contract v19):
+        // broker.txt = provide test.echo + want
+        // test.absent; broker-refuse.txt = need
+        // test.absent declared refuse-load
+        private readonly bool _broker = File.Exists(
+            Path.Combine(Dir, "broker.txt"));
+        private readonly bool _brokerRefuse =
+            File.Exists(Path.Combine(Dir,
+                "broker-refuse.txt"));
         // declared-dependency knob (contract v16):
         // deps.txt lines id|executable|sha256|
         // required|restart|max_restarts|window_s|
@@ -195,6 +204,91 @@ namespace TestModule
                         OnDrain = () => host.Log(
                             "fixture overlay drained v" +
                             Version),
+                    });
+            if (_broker)
+            {
+                host.Broker.Provide(
+                    new BrokerProvideDescriptor
+                    {
+                        Capability = "test.echo",
+                        Version = 1,
+                        Methods = new[]
+                        {
+                            new BrokerProviderMethod
+                            {
+                                Descriptor =
+                                    new BrokerMethodDescriptor
+                                    {
+                                        Name = "echo",
+                                        Kind =
+                                            BrokerMethodKind
+                                                .Sync,
+                                        InputType =
+                                            typeof(string),
+                                        OutputType =
+                                            typeof(string),
+                                    },
+                                Sync = arg =>
+                                    "echo v" + Version +
+                                    ":" + arg,
+                            },
+                        },
+                    });
+                host.Broker.Consume(
+                    new BrokerConsumeDescriptor
+                    {
+                        Capability = "test.absent",
+                        Kind = BrokerNeedKind.Want,
+                        Receivers = new[]
+                        {
+                            new BrokerReceiverMethod
+                            {
+                                Name = "on-delivery",
+                                Kinds =
+                                    BrokerDeliveryKinds
+                                        .All,
+                                Handler = delivery =>
+                                    host.Log(
+                                        "fixture broker " +
+                                        "delivery " +
+                                        delivery.Kind +
+                                        " " +
+                                        delivery.State),
+                            },
+                        },
+                    });
+            }
+            if (_brokerRefuse)
+                host.Broker.Consume(
+                    new BrokerConsumeDescriptor
+                    {
+                        Capability = "test.absent",
+                        Kind = BrokerNeedKind.Need,
+                        Absence =
+                            BrokerAbsenceBehavior
+                                .RefuseLoad,
+                        ExpectedMethods = new[]
+                        {
+                            new BrokerMethodDescriptor
+                            {
+                                Name = "ping",
+                                Kind = BrokerMethodKind
+                                    .Sync,
+                                OutputType =
+                                    typeof(string),
+                            },
+                        },
+                        Receivers = new[]
+                        {
+                            new BrokerReceiverMethod
+                            {
+                                Name = "on-delivery",
+                                Kinds =
+                                    BrokerDeliveryKinds
+                                        .All,
+                                Handler = _ => { },
+                            },
+                        },
                     });
             host.Log("fixture initialized v" + Version +
                 " gen " + host.Generation);

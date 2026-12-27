@@ -29,6 +29,7 @@ a module can also live in its own repo and publish its own update channel. la.lo
 | module | is |
 |---|---|
 | la.playa | the media player, with library, queue, and streaming playback, an eq, and visualizers. |
+| [la.broker](modules/la.broker/README.md) | the capability broker between modules: modules declare what they provide, need, and want, and the broker matches them up without any module referencing another. this module is the window onto that matching. |
 | [la.approvals](modules/la.approvals/README.md) | the approval queue, shown as cards with a history, with keybinds that act only on the visible item and passkey signing. |
 | [la.cast](modules/la.cast/README.md) | sends YouTube, a song, a stream, or the queue to a Roku tv, acts as its remote, and falls back to dlna. |
 | [la.irc](modules/la.irc/README.md) | an irc client attached to an always-on bouncer, which is a server-side connection that stays in your channels while the client is closed, and it can appear as a tenant of the overlay. |

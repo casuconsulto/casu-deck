@@ -136,6 +136,9 @@ namespace Laplaya.Core.Tests
                     onChanged) =>
                 _owner._hostRef!
                     .SubscribeOverlayElements(onChanged);
+            public IBrokerSession Broker =>
+                _owner._hostRef!.BrokerSession(
+                    ModuleId, Generation);
             public void ShowInfo(string message) { }
             public void ShowError(string message) { }
             public void Dispose() { }
@@ -256,6 +259,8 @@ namespace Laplaya.Core.Tests
                          "extra.txt", "fail-activate.txt",
                          "legacy.txt", "deps.txt",
                          "overlay.txt", "throw.txt",
+                         "broker.txt",
+                         "broker-refuse.txt",
                      })
             {
                 var stale = Path.Combine(dir, knob);
@@ -357,6 +362,158 @@ namespace Laplaya.Core.Tests
             Assert.Contains(
                 "fixture overlay drained v1.0.0",
                 LogText);
+        }
+
+        // la.broker host contract (contract v19): a
+        // module provides/wants in Initialize, the
+        // shell consumes through its own session,
+        // matches flip at cutover, drain withdraws
+        // and the consumer is told.
+        [Fact]
+        public void BrokerCapabilitySwapAndDrain()
+        {
+            Stage(_bundledDir, "1.0.0", dir =>
+                File.WriteAllText(
+                    Path.Combine(dir, "broker.txt"),
+                    ""), contractVersion: 19);
+            var host = NewHost();
+            var deliveries =
+                new List<BrokerDelivery>();
+            host.ShellBrokerSession().Consume(
+                new BrokerConsumeDescriptor
+                {
+                    Capability = "test.echo",
+                    Kind = BrokerNeedKind.Want,
+                    ExpectedMethods = new[]
+                    {
+                        new BrokerMethodDescriptor
+                        {
+                            Name = "echo",
+                            Kind = BrokerMethodKind
+                                .Sync,
+                            InputType =
+                                typeof(string),
+                            OutputType =
+                                typeof(string),
+                        },
+                    },
+                    Receivers = new[]
+                    {
+                        new BrokerReceiverMethod
+                        {
+                            Name = "on-delivery",
+                            Kinds =
+                                BrokerDeliveryKinds
+                                    .All,
+                            Handler = deliveries.Add,
+                        },
+                    },
+                });
+            // dark want before the provider loads
+            Assert.Equal(BrokerMatchState.Absent,
+                deliveries.Last().State);
+            var results = host.LoadAll();
+            Assert.True(results[0].Ok,
+                results[0].Error);
+            Assert.Equal(BrokerDeliveryKind.Matched,
+                deliveries.Last().Kind);
+            Assert.Equal("test.mod",
+                deliveries.Last().ProviderModuleId);
+            Assert.Equal("echo v1.0.0:cat",
+                host.ShellBrokerSession().Invoke(
+                    "test.echo", "echo", "cat")
+                    .Value);
+            var state = Assert.Single(host.States());
+            Assert.Contains(state.Capabilities,
+                line => line.Contains(
+                    "provides test.echo"));
+            Assert.Contains(state.Capabilities,
+                line => line.Contains(
+                    "wants test.absent"));
+            Assert.Contains(
+                "fixture broker delivery Withdrawn",
+                LogText);
+
+            // swap: match flips to gen 2 whole
+            Stage(_modulesDir, "2.0.0", dir =>
+                File.WriteAllText(
+                    Path.Combine(dir, "broker.txt"),
+                    ""), contractVersion: 19);
+            var reload = host.Reload("test.mod");
+            Assert.True(reload.Ok, reload.Error);
+            Assert.Equal(BrokerDeliveryKind.Changed,
+                deliveries.Last().Kind);
+            Assert.Equal("echo v2.0.0:cat",
+                host.ShellBrokerSession().Invoke(
+                    "test.echo", "echo", "cat")
+                    .Value);
+
+            // shutdown drain withdraws the provider;
+            // the shell want goes dark, call absent
+            host.DrainAll();
+            Assert.Equal(
+                BrokerDeliveryKind.Withdrawn,
+                deliveries.Last().Kind);
+            Assert.Equal(BrokerCallOutcome.Absent,
+                host.ShellBrokerSession().Invoke(
+                    "test.echo", "echo", "cat")
+                    .Outcome);
+        }
+
+        // a need declared refuse-load refuses the
+        // generation at cutover by name, running
+        // generation kept; once a provider is
+        // active the same generation loads.
+        [Fact]
+        public void BrokerRefuseLoadKeepsRunning()
+        {
+            Stage(_bundledDir, "1.0.0",
+                contractVersion: 19);
+            var host = NewHost();
+            Assert.True(host.LoadAll()[0].Ok);
+            Stage(_modulesDir, "2.0.0", dir =>
+                File.WriteAllText(
+                    Path.Combine(dir,
+                        "broker-refuse.txt"), ""),
+                contractVersion: 19);
+            var refused = host.Reload("test.mod");
+            Assert.False(refused.Ok);
+            Assert.Contains("unmet need",
+                refused.Error);
+            Assert.Contains("test.absent",
+                refused.Error);
+            Assert.Contains("refuse-load",
+                refused.Error);
+            Assert.Equal("pong v1.0.0 count 1",
+                Ping(host));
+
+            host.ShellBrokerSession().Provide(
+                new BrokerProvideDescriptor
+                {
+                    Capability = "test.absent",
+                    Version = 1,
+                    Methods = new[]
+                    {
+                        new BrokerProviderMethod
+                        {
+                            Descriptor =
+                                new BrokerMethodDescriptor
+                                {
+                                    Name = "ping",
+                                    Kind =
+                                        BrokerMethodKind
+                                            .Sync,
+                                    OutputType =
+                                        typeof(string),
+                                },
+                            Sync = _ => "pong",
+                        },
+                    },
+                });
+            var reload = host.Reload("test.mod");
+            Assert.True(reload.Ok, reload.Error);
+            Assert.Equal("pong v2.0.0 count 2",
+                Ping(host));
         }
 
         [Fact]

@@ -177,6 +177,15 @@ namespace LaplayaWpf.Services
         private readonly Func<Action<IReadOnlyList<
             OverlayElementSnapshot>>, IDisposable>?
             _subscribeOverlayElements;
+        // la.broker capability seam (contract v19):
+        // this generation's session from the module
+        // host's engine, identity shell-stamped.
+        // resolved once; the engine withdraws the
+        // generation's registrations at drain and
+        // the session refuses later registration.
+        private readonly Func<IBrokerSession>?
+            _brokerSession;
+        private IBrokerSession? _broker;
         private IDisposable? _overlaySubscription;
         private IDisposable? _toastSubscription;
         private bool _drained;
@@ -293,7 +302,8 @@ namespace LaplayaWpf.Services
                 overlayElements = null,
             Func<Action<IReadOnlyList<
                 OverlayElementSnapshot>>, IDisposable>?
-                subscribeOverlayElements = null)
+                subscribeOverlayElements = null,
+            Func<IBrokerSession>? brokerSession = null)
         {
             _services = services;
             _windows = windows;
@@ -371,6 +381,7 @@ namespace LaplayaWpf.Services
             _overlayElements = overlayElements;
             _subscribeOverlayElements =
                 subscribeOverlayElements;
+            _brokerSession = brokerSession;
         }
 
         private bool Refuse(string what)
@@ -597,6 +608,31 @@ namespace LaplayaWpf.Services
             _overlaySubscription =
                 _subscribeOverlayElements(onChanged);
             return _overlaySubscription;
+        }
+
+        // la.broker session (contract v19). an
+        // unwired seam logs by name and hands back
+        // the dead session shape via a refused
+        // registration, never a silent no-op match.
+        public IBrokerSession Broker
+        {
+            get
+            {
+                if (_broker != null) return _broker;
+                if (_brokerSession == null)
+                {
+                    _services.Log.Write("module " +
+                        ModuleId + " gen " +
+                        Generation + " broker " +
+                        "session refused: seam " +
+                        "not wired");
+                    _broker = new DeadBrokerSession(
+                        ModuleId, Generation);
+                    return _broker;
+                }
+                _broker = _brokerSession();
+                return _broker;
+            }
         }
 
         public void RequestOptions(string focusGroup)
@@ -3371,6 +3407,85 @@ namespace LaplayaWpf.Services
             IDisposable
         {
             public void Dispose() { }
+        }
+
+        private sealed class DeadBrokerSession :
+            IBrokerSession
+        {
+            public DeadBrokerSession(string moduleId,
+                int generation)
+            {
+                ModuleId = moduleId;
+                Generation = generation;
+            }
+            public string ModuleId { get; }
+            public int Generation { get; }
+            private InvalidOperationException Dead(
+                string what) =>
+                new InvalidOperationException(
+                    "la.broker " + what +
+                    " refused: seam not wired " +
+                    "for " + ModuleId + " gen " +
+                    Generation);
+            public IDisposable Provide(
+                BrokerProvideDescriptor descriptor) =>
+                throw Dead("provide");
+            public IDisposable Consume(
+                BrokerConsumeDescriptor descriptor) =>
+                throw Dead("consume");
+            public BrokerDelivery MatchOf(
+                string capability) =>
+                new BrokerDelivery
+                {
+                    Capability = capability ?? "",
+                    Kind = BrokerDeliveryKind
+                        .Withdrawn,
+                    State = BrokerMatchState.Absent,
+                    Reason = "broker seam not wired",
+                };
+            public BrokerCallResult Invoke(
+                string capability, string method,
+                object? argument) =>
+                BrokerCallResult.AbsentResult(
+                    "capability " + capability +
+                    " absent: broker seam not " +
+                    "wired");
+            public Task<BrokerCallResult> InvokeAsync(
+                string capability, string method,
+                object? argument) =>
+                Task.FromResult(Invoke(capability,
+                    method, argument));
+            public Task<BrokerCallResult>
+                InvokeStreamAsync(string capability,
+                    string method, object? argument,
+                    Action<object?> sink) =>
+                Task.FromResult(Invoke(capability,
+                    method, argument));
+            public IDisposable DeclareEvent(
+                string topic, Type payloadType) =>
+                throw Dead("declare-event");
+            public IDisposable SubscribeEvent(
+                string topic, Type payloadType,
+                Action<object?> handler) =>
+                throw Dead("subscribe-event");
+            public BrokerPublishResult PublishEvent(
+                string topic, object? payload) =>
+                new BrokerPublishResult
+                {
+                    Accepted = false,
+                    Error = "broker seam not wired",
+                };
+            public BrokerGraphSnapshot Graph() =>
+                new BrokerGraphSnapshot();
+            public IDisposable SubscribeGraph(
+                Action<BrokerGraphSnapshot>
+                    onChanged) =>
+                new DeadDisposable();
+            public void SetMatchOverride(
+                string consumerModuleId,
+                string capability,
+                string? providerModuleId) =>
+                throw Dead("match-override");
         }
 
         private sealed class DeadOverlayHandle :

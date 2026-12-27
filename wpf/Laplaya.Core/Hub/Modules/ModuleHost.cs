@@ -116,6 +116,13 @@ namespace Laplaya.Core.Hub.Modules
             // the shell resolver refuses them)
             public Func<string, string, string?>?
                 DependencyIniValue { get; set; }
+            // la.broker grant check (contract v19):
+            // asked before dispatching an
+            // acts-on-behalf capability method. null
+            // = every such call refused by name;
+            // providers never re-implement the check.
+            public Func<BrokerGrantRequest, bool>?
+                BrokerGrantCheck { get; set; }
         }
 
         public sealed class GenerationInfo
@@ -159,6 +166,12 @@ namespace Laplaya.Core.Hub.Modules
             // the tenants la.lay can summon.
             public List<string> OverlayElements
                 { get; set; } = new List<string>();
+            // la.broker declarations + match state
+            // (contract v19), one line each --
+            // diagnostics names unmet needs beside
+            // the module that declared them.
+            public List<string> Capabilities
+                { get; set; } = new List<string>();
 
             public string Describe() =>
                 Id + " v" +
@@ -177,6 +190,10 @@ namespace Laplaya.Core.Hub.Modules
                 (OverlayElements.Count > 0
                     ? " overlay[" + string.Join(",",
                         OverlayElements) + "]"
+                    : "") +
+                (Capabilities.Count > 0
+                    ? " broker[" + string.Join("; ",
+                        Capabilities) + "]"
                     : "") +
                 (LastError == "" ? "" : " -- " + LastError);
         }
@@ -254,6 +271,12 @@ namespace Laplaya.Core.Hub.Modules
         // OverlayElementRegistry for the swap shape.
         private readonly OverlayElementRegistry
             _overlayElements;
+        // la.broker capability matching (contract
+        // v19): host-side engine, modules register
+        // through their context session, active
+        // generations only match, drain withdraws.
+        // see BrokerEngine for the swap shape.
+        private readonly BrokerEngine _broker;
 
         // immutable snapshot of every active module's
         // commands, swapped whole at cutover. readers
@@ -275,6 +298,8 @@ namespace Laplaya.Core.Hub.Modules
             _overlayElements =
                 new OverlayElementRegistry(
                     options.Log);
+            _broker = new BrokerEngine(options.Log,
+                options.BrokerGrantCheck);
         }
 
         // ---- overlay elements (contract v17) ----
@@ -322,6 +347,37 @@ namespace Laplaya.Core.Hub.Modules
             _overlayElements.PublishIfChanged(
                 ActiveGenerationsLocked());
 
+        // ---- la.broker (contract v19) ----
+
+        // one generation's broker session, identity
+        // shell-stamped by the caller (the shell
+        // context passes its own module/generation).
+        public IBrokerSession BrokerSession(
+            string moduleId, int generation) =>
+            _broker.SessionFor(moduleId, generation);
+
+        // the shell's own session: shell consumers
+        // declare needs/wants through the same seam
+        // modules do, never by referencing a module.
+        public IBrokerSession ShellBrokerSession() =>
+            _broker.ShellSession();
+
+        // the visible capability graph + findings
+        // (unmet needs are doctor findings).
+        public BrokerGraphSnapshot BrokerGraph() =>
+            _broker.Graph();
+
+        // push the active set into the broker at the
+        // same moments the overlay snapshot flips:
+        // cutover, activate-failure rollback,
+        // shutdown. receiver callbacks fire from
+        // here, under the host gate, exactly like
+        // overlay subscribers: receivers must not
+        // block and marshal to their ui thread.
+        private void PublishBrokerActiveLocked() =>
+            _broker.SetActiveGenerations(
+                ActiveGenerationsLocked());
+
         public IReadOnlyDictionary<string,
             IReadOnlyList<CommandDef>> CommandSets =>
             Volatile.Read(ref _commandSets);
@@ -356,6 +412,8 @@ namespace Laplaya.Core.Hub.Modules
                                 .Select(e =>
                                     e.Element.Id)
                                 .ToList();
+                        clone.Capabilities =
+                            _broker.SummaryFor(state.Id);
                         return clone;
                     }).ToList();
         }
@@ -1100,6 +1158,30 @@ namespace Laplaya.Core.Hub.Modules
                     return Fail(id, error);
                 }
 
+                // 3b. la.broker refuse-load gate
+                //     (contract v19): a need declared
+                //     refuse-load that no active
+                //     provider meets refuses the
+                //     generation by name, running
+                //     generation kept -- same honesty
+                //     shape as a required dependency
+                //     that fails to start.
+                var blockers = _broker
+                    .RefuseLoadBlockers(id,
+                        staged.Number);
+                if (blockers.Count > 0)
+                {
+                    var error = "unmet need: " +
+                        string.Join("; ", blockers);
+                    DisposeGeneration(staged);
+                    RecordFailureLocked(id, error,
+                        keepActive: true);
+                    _options.Log("module " + id +
+                        " refused: " + error +
+                        " (running generation kept)");
+                    return Fail(id, error);
+                }
+
                 // 4. atomic cutover: active pointer +
                 //    command sets swap whole, then the
                 //    shell recomposes its registry.
@@ -1107,6 +1189,7 @@ namespace Laplaya.Core.Hub.Modules
                 PublishCommandSetsLocked();
                 RecordActiveLocked(staged);
                 PublishOverlayElementsLocked();
+                PublishBrokerActiveLocked();
                 Changed?.Invoke();
 
                 // 5. drain old, activate new. old drains
@@ -1145,6 +1228,7 @@ namespace Laplaya.Core.Hub.Modules
                     _active.Remove(id);
                     PublishCommandSetsLocked();
                     PublishOverlayElementsLocked();
+                    PublishBrokerActiveLocked();
                     DisposeGeneration(staged);
                     RecordFailureLocked(id, error,
                         keepActive: false);
@@ -1866,12 +1950,15 @@ namespace Laplaya.Core.Hub.Modules
                 _active.Clear();
                 PublishCommandSetsLocked();
                 PublishOverlayElementsLocked();
+                PublishBrokerActiveLocked();
             }
             foreach (var g in gens)
             {
                 _overlayElements
                     .UnregisterGeneration(g.Id,
                         g.Number);
+                _broker.WithdrawGeneration(g.Id,
+                    g.Number);
                 try { g.Module?.Drain(); }
                 catch (Exception ex)
                 {
@@ -1903,6 +1990,14 @@ namespace Laplaya.Core.Hub.Modules
             // are untouched.
             _overlayElements.UnregisterGeneration(
                 gen.Id, gen.Number);
+            // broker registrations withdraw before
+            // Drain (contract v19): no call routes
+            // into a draining generation, consumers
+            // matched to it are told withdrawn and
+            // run their fallback, and the session
+            // refuses later registration by name.
+            _broker.WithdrawGeneration(gen.Id,
+                gen.Number);
             try { gen.Module?.Drain(); }
             catch (Exception ex)
             {
@@ -1927,6 +2022,11 @@ namespace Laplaya.Core.Hub.Modules
             // DrainGeneration (idempotent).
             _overlayElements.UnregisterGeneration(
                 gen.Id, gen.Number);
+            // staged generations that never activated
+            // drop their broker registrations here
+            // too (idempotent with DrainGeneration).
+            _broker.WithdrawGeneration(gen.Id,
+                gen.Number);
             // activate-failure / initialize-failure
             // paths land here without DrainGeneration:
             // sidecars never outlive their generation
@@ -2240,6 +2340,8 @@ namespace Laplaya.Core.Hub.Modules
                 new List<int>(s.ZombieGenerations),
             OverlayElements =
                 new List<string>(s.OverlayElements),
+            Capabilities =
+                new List<string>(s.Capabilities),
             Dependencies = s.Dependencies.ConvertAll(
                 d => new ModuleDependencyState
                 {

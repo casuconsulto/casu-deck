@@ -750,6 +750,19 @@ jobs:
           if ($logiaManifest.version -ne $logiaVer.stamp) { throw "la.logia manifest version $($logiaManifest.version) != computed $($logiaVer.stamp)" }
           if ($logiaManifest.build -ne $logiaVer.build) { throw "la.logia manifest build $($logiaManifest.build) != computed $($logiaVer.build)" }
           Write-Host "packaging ok: modules/la.logia v$($logiaManifest.version) sha256 verified"
+          foreach ($f in 'modules/la.broker/CasuDeck.LaBroker.dll','modules/la.broker/module.json') {
+            if (-not (Test-Path "dist-wpf/$f")) { throw "packaging missing $f" }
+          }
+          $brokerManifest = Get-Content dist-wpf/modules/la.broker/module.json -Raw | ConvertFrom-Json
+          $brokerHash = (Get-FileHash dist-wpf/modules/la.broker/CasuDeck.LaBroker.dll -Algorithm SHA256).Hash.ToLower()
+          if ($brokerManifest.sha256 -ne $brokerHash) { throw "la.broker manifest sha256 $($brokerManifest.sha256) != dll $brokerHash" }
+          if ($brokerManifest.id -ne 'la.broker') { throw "la.broker manifest id wrong: $($brokerManifest.id)" }
+          if ($brokerManifest.entry_type -ne 'CasuDeck.LaBroker.BrokerModule') { throw "la.broker manifest entry_type wrong: $($brokerManifest.entry_type)" }
+          if ($brokerManifest.contract_version -ne 19) { throw "la.broker contract_version wrong: $($brokerManifest.contract_version)" }
+          $brokerVer = $cv.components.'module:la.broker'
+          if ($brokerManifest.version -ne $brokerVer.stamp) { throw "la.broker manifest version $($brokerManifest.version) != computed $($brokerVer.stamp)" }
+          if ($brokerManifest.build -ne $brokerVer.build) { throw "la.broker manifest build $($brokerManifest.build) != computed $($brokerVer.build)" }
+          Write-Host "packaging ok: modules/la.broker v$($brokerManifest.version) sha256 verified"
           $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
           if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
           # framework-dependent guards (oz dec 26 2026):

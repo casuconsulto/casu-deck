@@ -105,7 +105,7 @@ namespace Laplaya.Wpf.Tests
             // contracts v6 since la.palette
             // extraction; v3 generations stay
             // loadable (last-good), v7 refused by name
-            Assert.Equal(18, ContractVersion.Current);
+            Assert.Equal(19, ContractVersion.Current);
             Assert.True(ContractVersion.IsCompatible(3,
                 out _));
             Assert.False(ContractVersion.IsCompatible(19,

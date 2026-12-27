@@ -934,6 +934,28 @@ command. module-owned hooks remain legal for other gestures;
 capture-suspend broadcast (`OnKeybindCaptureSuspendChanged` +
 `KeybindCaptureSuspended`) still covers them.
 
+### la.broker: capability matching between modules
+
+la.broker is the mediation layer between modules
+(contract v19): a module declares capabilities it
+provides, needs, and wants through
+`IModuleHostContext.Broker`, with provider and receiver
+methods registered on both sides, and the host-side
+engine (`BrokerEngine`, beside the module host) matches
+by capability name + version and routes calls through
+the registered methods. neither side references or names
+the other. `modules/la.broker` is the registry view over
+the engine — the capability graph, unmet-need findings,
+and match-override controls — so matching survives the
+view swapping. declarations stage at `Initialize`, match
+only for active generations at cutover, and withdraw at
+drain before the module drains; a need declared
+refuse-load refuses the generation at cutover by name
+while unmet. absence is a value: unmatched calls return
+absent naming why, and receivers are told on match,
+change, and withdrawal. full shape in
+[la-broker.md](la-broker.md).
+
 ### hub.update and hub.restart
 
 `hub.update` (exact title "hub update", so palette search finds
