@@ -108,9 +108,9 @@ namespace Laplaya.Wpf.Tests
             Assert.Equal(19, ContractVersion.Current);
             Assert.True(ContractVersion.IsCompatible(3,
                 out _));
-            Assert.False(ContractVersion.IsCompatible(19,
+            Assert.False(ContractVersion.IsCompatible(20,
                 out var error));
-            Assert.Contains("18", error);
+            Assert.Contains("19", error);
         }
 
         [Fact]

@@ -51,7 +51,7 @@ namespace Laplaya.Wpf.Tests
                 .IsCompatible(10, out _));
             Assert.False(ContractVersion
                 .IsCompatible(20, out var error));
-            Assert.Contains("18", error);
+            Assert.Contains("19", error);
             Assert.StartsWith("0.1.", module.Version);
             Assert.Equal(
                 new[]
