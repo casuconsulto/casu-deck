@@ -407,12 +407,15 @@ namespace LaplayaWpf
             _services.Log.Write(
                 "module host: modules_dir=" + modulesDir +
                 " bundled=" + bundledDir);
-            foreach (var result in _moduleHost.LoadAll())
-            {
-                if (!result.Ok)
-                    ShowError("module " + result.ModuleId +
-                        " failed to load: " + result.Error);
-            }
+            // failure toasts wait until pending swaps
+            // are consumed below: a module whose
+            // installed trees refuse (contract floor
+            // after an extraction) but whose pending
+            // staged build then loads is not a failure
+            // oz needs a sticky error toast for (dec 28
+            // 2026 la.prompt contract 7 vs floor 21,
+            // recovered same boot, toast sat for hours).
+            var loadResults = _moduleHost.LoadAll();
             // feed seam (docs/module-feed.md): a changed
             // module component stages beside the install
             // and calls this trigger; the host swap runs
@@ -426,6 +429,21 @@ namespace LaplayaWpf
                         SwapModuleFromStaged(moduleId,
                             stagedDir)).Task;
             ConsumePendingModuleSwaps();
+            foreach (var result in loadResults)
+            {
+                if (result.Ok) continue;
+                if (_moduleHost.IsLoaded(result.ModuleId))
+                    _services.Log.Write("module " +
+                        result.ModuleId +
+                        " initial load refused (" +
+                        result.Error + "); recovered " +
+                        "via pending swap, no toast");
+                else
+                    ShowError("module " +
+                        result.ModuleId +
+                        " failed to load: " +
+                        result.Error);
+            }
             WriteShellState(force: true);
         }
 
@@ -1111,6 +1129,29 @@ namespace LaplayaWpf
                             "swap staged dir missing (" +
                             marker.StagedDir + "); marker " +
                             "left for the feed to re-stage");
+                        continue;
+                    }
+                    // initial load may already have
+                    // fallen through to this staged
+                    // tree (installed trees refused):
+                    // promote + clear marker without a
+                    // second generation swap.
+                    var running = _moduleHost.States()
+                        .FirstOrDefault(st =>
+                            st.Id == marker.ModuleId);
+                    if (running != null &&
+                        running.State == "active" &&
+                        running.Source == "feed-staged" &&
+                        running.Build == marker.Build)
+                    {
+                        _services.Log.Write("module " +
+                            marker.ModuleId +
+                            " pending swap build " +
+                            marker.Build +
+                            " already loaded at initial " +
+                            "load; promoting");
+                        PromoteStagedModule(
+                            marker.ModuleId, stagedDir);
                         continue;
                     }
                     _services.Log.Write("module " +

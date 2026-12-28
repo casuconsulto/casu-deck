@@ -925,6 +925,63 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void InitialLoadFallsThroughToPendingStaged()
+        {
+            // dec 28 2026 la.prompt: installed tree +
+            // last-good both contract 7, below the v21
+            // extraction floor; fresh build staged
+            // beside them with a pending marker.
+            // initial load must fall through to the
+            // staged tree instead of declaring failed
+            // (and toasting) before the pending swap
+            // recovered it in the same boot.
+            var staged = Stage(_modulesDir, "3.0.0");
+            var stagedDir = Path.Combine(_modulesDir,
+                "test.mod.staged-3");
+            Directory.Move(staged, stagedDir);
+            Stage(_modulesDir, "2.0.0",
+                contractVersion: 99);
+            var marker = new PendingModuleSwap
+            {
+                ModuleId = "test.mod",
+                Build = 3,
+                Snapshot = 535,
+                Version = "3.0.0",
+                StagedDir = "test.mod.staged-3",
+            };
+            File.WriteAllText(Path.Combine(_modulesDir,
+                PendingModuleSwap.MarkerName("test.mod")),
+                marker.ToJson());
+            var host = NewHost();
+            var result = host.LoadInitial("test.mod");
+            Assert.True(result.Ok, result.Error);
+            Assert.Equal("feed-staged", result.Source);
+            Assert.Contains("contract version 99",
+                LogText);
+            Assert.Equal("pong v3.0.0 count 1",
+                Ping(host));
+            host.DrainAll();
+        }
+
+        [Fact]
+        public void InitialLoadContractRefusalFallsToBundled()
+        {
+            // floor refusal in modules_dir is a
+            // candidate refusal, not a module failure:
+            // bundled generation loads.
+            Stage(_modulesDir, "2.0.0",
+                contractVersion: 99);
+            Stage(_bundledDir, "1.0.0");
+            var host = NewHost();
+            var result = host.LoadInitial("test.mod");
+            Assert.True(result.Ok, result.Error);
+            Assert.Equal("bundled", result.Source);
+            Assert.Contains("contract version 99",
+                LogText);
+            host.DrainAll();
+        }
+
+        [Fact]
         public void ReloadFromStagedDirSwapsAndSourceIsFree()
         {
             // component feed seam: staged tree beside the

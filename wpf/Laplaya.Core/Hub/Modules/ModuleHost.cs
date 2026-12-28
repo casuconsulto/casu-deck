@@ -38,7 +38,17 @@ namespace Laplaya.Core.Hub.Modules
     //      fallback shipped in the deck zip -- the
     //      compiled-in path, minus duplicating the code
     //      into the shell where it would pin types)
-    //   3. <modules_dir>/.stash/last-good/<id>/
+    //   3. pending feed-staged tree named by
+    //      <modules_dir>/<id>.pending.json (a swap a
+    //      previous shell staged but could not take:
+    //      initial load must fall through to it when
+    //      modules_dir/bundled refuse -- dec 28 2026
+    //      la.prompt contract 7 tree + last-good both
+    //      below the v21 floor, fresh staged build
+    //      beside them, load declared failed and
+    //      toasted before the pending swap recovered
+    //      it minutes later in the same boot)
+    //   4. <modules_dir>/.stash/last-good/<id>/
     //      (previous generation artifact). the stash
     //      rotates at successful activate, copying the
     //      artifact as loaded: stashing at cutover from
@@ -703,25 +713,25 @@ namespace Laplaya.Core.Hub.Modules
         {
             var found = new List<(
                 ModuleCandidate?, string)>();
-            void Probe(string root, string source)
+            var seen = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+            void Probe(string root, string source,
+                string? dirName = null)
             {
                 if (root == "") return;
-                var dir = Path.Combine(root, id);
+                var dir = Path.Combine(root,
+                    dirName ?? id);
                 var path = Path.Combine(dir,
                     ModuleManifest.FileName);
                 if (!File.Exists(path)) return;
                 // modules_dir == bundled dir (ini beside
                 // exe, default layout): one candidate,
-                // not two loads of the same artifact.
+                // not two loads of the same artifact --
+                // and not two refusal slots for one
+                // stale tree either (the duplicate hid
+                // which sources actually refused).
                 var full = Path.GetFullPath(path);
-                foreach (var (c, _) in found)
-                    if (c != null && string.Equals(
-                            Path.GetFullPath(
-                                c.Manifest.ManifestPath),
-                            full,
-                            StringComparison
-                                .OrdinalIgnoreCase))
-                        return;
+                if (!seen.Add(full)) return;
                 try
                 {
                     var json = File.ReadAllText(path);
@@ -757,6 +767,36 @@ namespace Laplaya.Core.Hub.Modules
             }
             Probe(_options.ModulesDir, "modules_dir");
             Probe(_options.BundledDir, "bundled");
+            // pending feed swap: only the tree the
+            // marker names, only for this id, plain
+            // dir name under modules_dir (never a
+            // path out of it). DiscoverIds still
+            // never scans staged trees as modules;
+            // this is the fallthrough candidate for
+            // a known id whose installed trees refuse.
+            try
+            {
+                var markerPath = Path.Combine(
+                    _options.ModulesDir,
+                    PendingModuleSwap.MarkerName(id));
+                if (File.Exists(markerPath))
+                {
+                    var marker = PendingModuleSwap.Parse(
+                        File.ReadAllText(markerPath));
+                    if (marker != null &&
+                        string.Equals(marker.ModuleId, id,
+                            StringComparison
+                                .OrdinalIgnoreCase) &&
+                        marker.StagedDir ==
+                            Path.GetFileName(
+                                marker.StagedDir))
+                        Probe(_options.ModulesDir,
+                            "feed-staged",
+                            marker.StagedDir);
+                }
+            }
+            catch { /* marker unreadable: other
+                       candidates still walk */ }
             // the artifact that was actually running last
             // (rotate-stash current): initial load must
             // recover it when modules_dir/bundled hold a
