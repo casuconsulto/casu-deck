@@ -9,7 +9,9 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CasuDeck.Contracts;
+using CasuDeck.LaBroker;
 using CasuDeck.LaScreenshots;
+using Laplaya.Core.Hub.Modules;
 using Xunit;
 
 namespace Laplaya.Wpf.Tests
@@ -563,6 +565,26 @@ namespace Laplaya.Wpf.Tests
             private bool _pinned;
             private readonly object _gate =
                 new object();
+            // real broker + upload.rules provider
+            // (step 4): Initialize declares the
+            // want, pipeline content-type calls it
+            private readonly BrokerEngine _engine =
+                MakeEngine();
+            public IBrokerSession Broker =>
+                _engine.SessionFor(ModuleId, 1);
+            private static BrokerEngine MakeEngine()
+            {
+                var engine = new BrokerEngine();
+                engine.SetActiveGenerations(
+                    new Dictionary<string, int>
+                    {
+                        ["la.broker"] = 1,
+                        ["la.screenshots"] = 1,
+                    });
+                UploadBrokerProvider.Register(
+                    engine.SessionFor("la.broker", 1));
+                return engine;
+            }
 
             public void Log(string message)
             {

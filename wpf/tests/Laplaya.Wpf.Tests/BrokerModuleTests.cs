@@ -123,10 +123,13 @@ namespace Laplaya.Wpf.Tests
             module.Initialize(host);
             module.Activate();
             var graph = host.Engine.Graph();
-            var capability = Assert.Single(
-                graph.Capabilities);
-            Assert.Equal("broker.registry-view",
-                capability.Name);
+            // registry view + upload.rules (step 4)
+            Assert.Equal(2, graph.Capabilities.Count);
+            var capability = graph.Capabilities
+                .Single(c =>
+                    c.Name == "broker.registry-view");
+            Assert.Contains(graph.Capabilities,
+                c => c.Name == "upload.rules");
             var provider = Assert.Single(
                 capability.Providers);
             Assert.Equal("la.broker",
