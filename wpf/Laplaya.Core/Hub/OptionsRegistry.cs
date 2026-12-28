@@ -361,6 +361,26 @@ namespace Laplaya.Core.Hub
                 "zone, absent ids keep their slots. " +
                 "written by dragging on the bar; " +
                 "empty = declared order"),
+            T("tray", "item_order",
+                "tray item order", "tray", "", Live,
+                "user order of tray menu items as csv " +
+                "of tray-item surface ids (shell.search, " +
+                "irc.tray, ...); beats declared " +
+                "priority, absent ids keep their slots. " +
+                "empty = declared order"),
+            T("tray", "hidden_items",
+                "tray hidden items", "tray", "", Live,
+                "tray items withdrawn from the menu, " +
+                "csv of surface ids. quit, supervisor " +
+                "lifecycle, and the approvals badge " +
+                "item cannot be hidden. empty = " +
+                "nothing hidden"),
+            T("tray", "pinned_items",
+                "tray pinned items", "tray", "", Live,
+                "tray items pinned in a block at the " +
+                "top of the menu, csv of surface ids, " +
+                "separator below the block. empty = " +
+                "nothing pinned"),
             I("keys", "double_tap_ms",
                 "double-tap window (ms)", "keys", "350",
                 Live,

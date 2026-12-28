@@ -304,6 +304,18 @@ namespace Laplaya.Core
         // left it. empty = declared order.
         public List<string> BarSegmentOrder { get; set; } =
             new List<string>();
+        // [tray] item_order / hidden_items /
+        // pinned_items: csv of tray-item surface ids
+        // (oz dec 28 2026, tray customizable like the
+        // bar). user order beats declared priority,
+        // hidden withdraws, pinned block sits first.
+        // absent ids kept in all three, so prefs
+        // survive module absence. quit/lifecycle/
+        // badge items ignore hidden. empty = declared
+        // menu. one pref set feeds both tray
+        // renderers (shell + supervisor).
+        public Hub.TrayPrefs Tray { get; set; } =
+            new Hub.TrayPrefs();
         // [state] volume: initial volume before/without a
         // daemon snapshot (daemon reads the same key).
         public double Volume { get; set; } = 0.8;
@@ -576,6 +588,12 @@ namespace Laplaya.Core
             cfg.BarSegmentOrder =
                 Hub.BarAllocator.ParseOrder(
                     ini.Get("bar", "segment_order", ""));
+            // [tray] customization csvs, same rules:
+            // absent ids kept, no env override
+            cfg.Tray = Hub.TrayPrefs.Parse(
+                ini.Get("tray", "item_order", ""),
+                ini.Get("tray", "hidden_items", ""),
+                ini.Get("tray", "pinned_items", ""));
             return cfg;
         }
 

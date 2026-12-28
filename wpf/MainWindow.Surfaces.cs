@@ -1490,35 +1490,72 @@ namespace LaplayaWpf
         // the badge claim's item text carries the
         // count, as the hardcoded approvals item
         // did.
+        //
+        // arrangement is the user's (oz dec 28
+        // 2026): TrayMenuAllocator applies [tray]
+        // item_order / hidden_items / pinned_items
+        // over declared priority, exactly like the
+        // bar. prefs read live from ini at open, so
+        // an options edit lands on the next open.
+        // quit/kill and the badge claim ignore
+        // hidden.
         private IReadOnlyList<TrayService.MenuEntry>
             TrayMenuModel()
         {
-            var entries =
-                new List<TrayService.MenuEntry>();
+            List<SurfaceSnapshotEntry> declared;
+            SurfaceSnapshotEntry? badgeClaim = null;
+            int badgeCount = 0;
             if (_moduleHost == null)
             {
-                foreach (var s in
-                         ShellSurfaceDeclarations()
-                             .Where(s => s.Kind ==
-                                 SurfaceKinds.TrayItem)
-                             .OrderBy(s => s.Priority))
-                {
-                    var resolved = TrayEntry(
+                declared = ShellSurfaceDeclarations()
+                    .Where(s => s.Kind ==
+                        SurfaceKinds.TrayItem)
+                    .Select(s =>
                         new SurfaceSnapshotEntry
                         {
                             ModuleId = "shell",
                             Surface = s,
-                        }, null, 0);
-                    if (resolved != null)
-                        entries.Add(resolved);
-                }
-                return entries;
+                        }).ToList();
             }
-            var snap = _moduleHost.SurfacesSnapshot();
-            foreach (var entry in snap.TrayItems)
+            else
             {
-                var resolved = TrayEntry(entry,
-                    snap.BadgeClaim, snap.BadgeCount);
+                var snap =
+                    _moduleHost.SurfacesSnapshot();
+                declared = snap.TrayItems;
+                badgeClaim = snap.BadgeClaim;
+                badgeCount = snap.BadgeCount;
+            }
+            var byId = declared
+                .GroupBy(e => e.Surface.Id,
+                    StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key,
+                    g => g.First(),
+                    StringComparer.OrdinalIgnoreCase);
+            var arranged = TrayMenuAllocator.Arrange(
+                declared.Select(e => new TrayItemInput
+                {
+                    Id = e.Surface.Id,
+                    ModuleId = e.ModuleId,
+                    Priority = e.Surface.Priority,
+                    SeparatorBefore =
+                        e.Surface.SeparatorBefore,
+                    Unhideable =
+                        TrayMenuAllocator.IsUnhideable(
+                            e.Surface.Id) ||
+                        (badgeClaim != null &&
+                         badgeClaim.Surface.Id ==
+                             e.Surface.Id &&
+                         badgeClaim.ModuleId ==
+                             e.ModuleId),
+                }),
+                _services.Config.Tray);
+            var entries =
+                new List<TrayService.MenuEntry>();
+            foreach (var item in arranged)
+            {
+                var resolved = TrayEntry(
+                    byId[item.Id], badgeClaim,
+                    badgeCount, item.SeparatorBefore);
                 if (resolved != null)
                     entries.Add(resolved);
             }
@@ -1528,7 +1565,7 @@ namespace LaplayaWpf
         private TrayService.MenuEntry? TrayEntry(
             SurfaceSnapshotEntry entry,
             SurfaceSnapshotEntry? badgeClaim,
-            int badgeCount)
+            int badgeCount, bool separatorBefore)
         {
             var surface = entry.Surface;
             bool? isChecked = null;
@@ -1555,8 +1592,7 @@ namespace LaplayaWpf
             {
                 Text = text,
                 Checked = isChecked,
-                SeparatorBefore =
-                    surface.SeparatorBefore,
+                SeparatorBefore = separatorBefore,
                 Invoke = surface.OnInvoke ??
                     (() => ExecuteModuleAction(
                         surface.Action)),

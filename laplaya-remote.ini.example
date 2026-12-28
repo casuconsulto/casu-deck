@@ -149,6 +149,23 @@
 ;                       on the bar; empty = declared
 ;                       order.
 
+[tray]
+; item_order=shell.options,irc.tray
+;                       user order of tray menu items
+;                       as csv of tray-item surface
+;                       ids; beats declared priority,
+;                       absent ids keep their slots.
+;                       empty = declared order.
+; hidden_items=shell.pond,shell.eq
+;                       tray items withdrawn from the
+;                       menu. quit, supervisor
+;                       lifecycle, and the approvals
+;                       badge item cannot be hidden.
+; pinned_items=approvals.queue,shell.options
+;                       tray items pinned in a block
+;                       at the top of the menu,
+;                       separator below the block.
+
 [player]
 ; autolaunch=1        ; start the daemon with the bar
 ; sort_default=none:asc ; library/queue/playlist sort:
