@@ -5,17 +5,20 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using CasuDeck.Contracts;
 using Laplaya.Core.Hub;
-using Laplaya.Core.Pet;
 
 namespace CasuDeck.LaPet
 {
     // la.pet module entry (hot-swap tier 2, oz go dec 19
     // 2026): the desktop tacitus pet as a loadable
-    // generation. commands/settings descriptors derive
-    // from the same core registries the shell uses
-    // (PetCommands / OptionsRegistry pet group) so there
-    // is one source of truth; behaviour lives in
-    // PetWindow, unchanged from the compiled-in shape.
+    // generation. the pet domain lives in this module
+    // (oz dec 27 2026 core-extraction step 2: the old
+    // Laplaya.Core/Pet brain moved here whole);
+    // commands derive from PetCommands here, settings
+    // rows from the core OptionsRegistry pet group
+    // until row registration moves (spec step 8), and
+    // la.palette/la.themes reach pet data through
+    // la.broker capabilities (PetBrokerProvider).
+    // behaviour lives in PetWindow, unchanged.
     // selective ci (dec 19 2026): a commit touching only
     // modules/la.pet rebuilds + republishes just this
     // module artifact; shell/daemon carry hash-verified
@@ -42,7 +45,8 @@ namespace CasuDeck.LaPet
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.4.0";
         // pinned, not Current: pet speaks v20
-        // (declared surfaces: keyboard chip + tray
+        // (broker provider registration v19 +
+        // declared surfaces: keyboard chip + tray
         // item); a shell contract bump must not
         // silently re-version it
         public int ContractVersion => 20;
@@ -109,16 +113,25 @@ namespace CasuDeck.LaPet
         private PetWindow? _pet;
         private PetPreviewWindow? _previewWindow;
         private IDisposable? _previewHandle;
+        private IDisposable[] _brokerHandles =
+            Array.Empty<IDisposable>();
         private bool _drained;
 
         public void Initialize(IModuleHostContext host)
         {
             _host = host;
-            // shared behaviour registry -> core
+            // broker capabilities first: provider
+            // methods callable from Initialize onward,
+            // matches flip at cutover
+            // (PetBrokerProvider.cs)
+            _brokerHandles = PetBrokerProvider
+                .Register(host.Broker,
+                    () => host.GetIniSection("pet"));
+            // shared behaviour registry -> pet
             // entries before any window samples
             // (PetRegistryAdapter.cs header)
             host.Log(PetRegistryAdapter
-                .ApplyToCore());
+                .ApplyToRegistry());
             _pet = new PetWindow(host);
             // right-click menu routes through the same
             // command actions as palette/keybinds;
@@ -428,6 +441,10 @@ namespace CasuDeck.LaPet
         public void Drain()
         {
             _drained = true;
+            foreach (var handle in _brokerHandles)
+                handle.Dispose();
+            _brokerHandles =
+                Array.Empty<IDisposable>();
             _previewWindow?.Close();
             _pet?.ClosePet();
         }
@@ -441,4 +458,3 @@ namespace CasuDeck.LaPet
     }
 }
 
-// publish realign with shell snapshot (core PetTheme dependency).
