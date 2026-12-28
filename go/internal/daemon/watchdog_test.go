@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"laplaya/internal/config"
 )
 
 func shellFile(state string, updated time.Time) shellStateFile {
@@ -108,5 +110,29 @@ func TestCrashDumpNames(t *testing.T) {
 	names := crashDumpNames(filepath.Join(dir, "casu-deck.log"))
 	if len(names) != 2 {
 		t.Fatalf("want 2 our dumps, got %v", names)
+	}
+}
+
+// cutover adoption facts: status reports supervisor +
+// watchdog state so the supervisor can tell a daemon
+// it may adopt as-is from one still double-supervising.
+func TestStatusReportsSupervisorWatchdog(t *testing.T) {
+	cfg := &config.Config{CacheDir: t.TempDir(),
+		Dir: t.TempDir()}
+	rt := testRuntime(cfg)
+	status := statusSnapshot(rt.cfg, rt.st)
+	if status["supervisor_enabled"] != false ||
+		status["shell_watchdog_enabled"] != true {
+		t.Fatalf("default status supervisor/watchdog: %v %v",
+			status["supervisor_enabled"],
+			status["shell_watchdog_enabled"])
+	}
+	cfg.SupervisorEnabled = true
+	status = statusSnapshot(rt.cfg, rt.st)
+	if status["supervisor_enabled"] != true ||
+		status["shell_watchdog_enabled"] != false {
+		t.Fatalf("flip status supervisor/watchdog: %v %v",
+			status["supervisor_enabled"],
+			status["shell_watchdog_enabled"])
 	}
 }

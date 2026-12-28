@@ -156,6 +156,29 @@ func releaseSingleInstance(cacheDir string) {
 	}
 }
 
+// supervisorRunning: is a supervisor already holding
+// the single-instance mutex? probe by creating the
+// mutex without taking ownership intent: already-exists
+// means a supervisor holds it; created-new means none
+// does, and closing our handle releases the name again.
+// the race window is covered by the supervisor's own
+// acquire check on start.
+func supervisorRunning(cacheDir string) bool {
+	if singleInstanceHandle != 0 {
+		return true // we are the supervisor
+	}
+	name, _ := syscall.UTF16PtrFromString(
+		`Local\casu-supervisor-single-instance`)
+	h, _, _ := createMutexFn.Call(0, 0,
+		uintptr(unsafe.Pointer(name)))
+	if h == 0 {
+		return false
+	}
+	errCode, _, _ := getLastErrorFn.Call()
+	closeHandleFn.Call(h)
+	return errCode == errorAlreadyExists
+}
+
 // sendShellIntent writes one intent line to the shell's
 // single-instance named pipe (laplaya-wpf-<user>, legacy
 // internal name). "quit" is the supervisor stop path;

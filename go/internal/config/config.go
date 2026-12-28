@@ -159,16 +159,20 @@ type Config struct {
 	ShellWatchdogSet       bool
 	ShellWatchdogStaleSecs int
 	// Supervisor (spec casu-deck-supervisor, slice 1
-	// lifecycle+tray core, dec 27 2026): [hub]
+	// lifecycle+tray core dec 27 2026, cutover
+	// self-start dec 28 2026): [hub]
 	// supervisor_enabled, env LAPLAYA_SUPERVISOR_ENABLED
 	// wins. default OFF: casu-supervisor.exe refuses to
 	// run and nothing about shell/daemon lifecycle
-	// changes. on = the supervisor binary may own
-	// shell+daemon spawn/restart and the tray; it spawns
-	// the daemon with the daemon shell-watchdog disabled
-	// (supervision moves, never doubles) and the shell
-	// with CASU_SUPERVISOR=1 (shell tray suppressed, so
-	// cutover never shows two tray icons).
+	// changes. on = the supervisor owns shell+daemon
+	// spawn/restart and the tray, and flipping it on
+	// starts it (hub_config_set after the daemon
+	// restart, or the next casu-deck.exe launch
+	// delegating). the daemon shell-watchdog is off
+	// whenever this is on (ShellWatchdogEffective:
+	// supervision moves, never doubles) and the shell
+	// runs supervised (CASU_SUPERVISOR=1 or adopted
+	// in-process: shell tray suppressed, one tray).
 	SupervisorEnabled bool
 	// Cast (la.cast, docs/la-cast.md slice 1): [cast]
 	// enabled / device / ip / media_assistant_id, env
@@ -319,18 +323,29 @@ func (c *Config) HolderBrainPathEffective() string {
 	return strings.TrimSpace(c.HolderBrainPath)
 }
 
-// ShellWatchdogEffective: default on; only an explicit
-// [hub] shell_watchdog=false (ini/env) turns shell
-// supervision off. zero-value Config supervises like
-// production.
 // SupervisorEnabledEffective: default off; only an
 // explicit [hub] supervisor_enabled=true (ini/env)
-// allows casu-supervisor.exe to run.
+// allows casu-supervisor.exe to run. enabling it is
+// the cutover: the bootstrapper delegates launches to
+// the supervisor and hub_config_set starts it after
+// the daemon restart (docs/supervisor.md).
 func (c *Config) SupervisorEnabledEffective() bool {
 	return c.SupervisorEnabled
 }
 
+// ShellWatchdogEffective: default on; an explicit
+// [hub] shell_watchdog=false (ini/env) turns shell
+// supervision off. zero-value Config supervises like
+// production. supervisor_enabled dominates: with the
+// supervisor owning shell lifecycle the daemon
+// watchdog is off regardless of shell_watchdog, so
+// supervision moves and never doubles -- including a
+// daemon the shell restarted for the config-set flip
+// before the supervisor first ran.
 func (c *Config) ShellWatchdogEffective() bool {
+	if c.SupervisorEnabled {
+		return false
+	}
 	if c.ShellWatchdogSet {
 		return c.ShellWatchdog
 	}

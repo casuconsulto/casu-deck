@@ -257,7 +257,7 @@ func TestMenuModelDynamicTogglesAndDegraded(t *testing.T) {
 		Actual: "running"}
 	daemon := Component{Name: "daemon", Desired: "stopped",
 		Actual: "stopped"}
-	items := MenuModel(shell, daemon)
+	items := MenuModel(shell, daemon, false)
 	labels := map[string]string{}
 	for _, it := range items {
 		labels[it.ID] = it.Label
@@ -272,14 +272,14 @@ func TestMenuModelDynamicTogglesAndDegraded(t *testing.T) {
 	shell.Degraded = true
 	shell.Actual = "degraded"
 	shell.Note = "crash-loop cap (3 restarts/10m0s)"
-	items = MenuModel(shell, daemon)
+	items = MenuModel(shell, daemon, false)
 	if !strings.Contains(items[0].Label, "degraded") ||
 		!strings.Contains(items[0].Label, "crash-loop") {
 		t.Fatalf("degraded status = %q", items[0].Label)
 	}
-	if !strings.Contains(Tooltip(shell, daemon),
+	if !strings.Contains(Tooltip(shell, daemon, false),
 		"degraded") {
-		t.Fatalf("tooltip = %q", Tooltip(shell, daemon))
+		t.Fatalf("tooltip = %q", Tooltip(shell, daemon, false))
 	}
 }
 
@@ -306,5 +306,23 @@ func TestIsDaemonExePath(t *testing.T) {
 	if IsDaemonExePath(
 		filepath.Join("elsewhere", "casu-daemon.exe"), dir) {
 		t.Fatal("other dir must not match")
+	}
+}
+
+func TestMenuModelFlagOffNamesRollback(t *testing.T) {
+	shell := Component{Name: "shell",
+		Desired: "running", Actual: "running"}
+	daemon := Component{Name: "daemon",
+		Desired: "running", Actual: "running"}
+	items := MenuModel(shell, daemon, true)
+	if !strings.Contains(items[0].Label,
+		"supervisor_enabled=false") ||
+		!strings.Contains(items[0].Label, "quit") {
+		t.Fatalf("flag-off status = %q", items[0].Label)
+	}
+	if !strings.Contains(Tooltip(shell, daemon, true),
+		"supervisor_enabled=false") {
+		t.Fatalf("flag-off tooltip = %q",
+			Tooltip(shell, daemon, true))
 	}
 }

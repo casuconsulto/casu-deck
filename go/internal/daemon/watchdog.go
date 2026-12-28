@@ -58,7 +58,9 @@ func (rt *runtime) shellWatchdogStatus() map[string]any {
 	rt.watchdog.mu.Lock()
 	defer rt.watchdog.mu.Unlock()
 	return map[string]any{
-		"enabled":    rt.cfg.ShellWatchdogEffective(),
+		"enabled": rt.cfg.ShellWatchdogEffective(),
+		"supervisor_enabled": rt.cfg.
+			SupervisorEnabledEffective(),
 		"armed":      rt.watchdog.armed,
 		"restarts":   len(rt.watchdog.restarts),
 		"stale_secs": rt.cfg.ShellWatchdogStaleEffective(),
@@ -165,7 +167,13 @@ func isShellExeName(base string) bool {
 
 func (rt *runtime) shellWatchdogLoop() {
 	if !rt.cfg.ShellWatchdogEffective() {
-		Log(rt.cfg, "shell watchdog: disabled ([hub] shell_watchdog=false)")
+		if rt.cfg.SupervisorEnabledEffective() {
+			Log(rt.cfg, "shell watchdog: off "+
+				"(supervisor_enabled=true; "+
+				"casu-supervisor owns shell lifecycle)")
+		} else {
+			Log(rt.cfg, "shell watchdog: disabled ([hub] shell_watchdog=false)")
+		}
 		return
 	}
 	ticker := time.NewTicker(shellWatchdogCheckEvery)

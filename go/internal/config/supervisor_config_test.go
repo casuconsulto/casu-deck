@@ -33,3 +33,43 @@ func TestSupervisorConfigDefaultOffIniEnvInvalid(t *testing.T) {
 		t.Fatal("invalid value must warn")
 	}
 }
+
+// cutover: supervisor_enabled dominates the daemon
+// shell watchdog -- supervision moves, never doubles,
+// including the daemon the shell restarted for the
+// flip before the supervisor first ran.
+func TestSupervisorEnabledDisablesDaemonWatchdog(t *testing.T) {
+	if !(&Config{}).ShellWatchdogEffective() {
+		t.Fatal("zero-value config watchdog must default on")
+	}
+	on := &Config{SupervisorEnabled: true}
+	if on.ShellWatchdogEffective() {
+		t.Fatal("supervisor on: daemon watchdog must be off")
+	}
+	explicit := &Config{
+		SupervisorEnabled: true,
+		ShellWatchdog:     true,
+		ShellWatchdogSet:  true,
+	}
+	if explicit.ShellWatchdogEffective() {
+		t.Fatal("supervisor dominates explicit shell_watchdog=true")
+	}
+	dir := t.TempDir()
+	t.Setenv("LAPLAYA_DIR", dir)
+	if err := writeTestINI(dir,
+		"[hub]\nsupervisor_enabled=true\n"+
+			"shell_watchdog=true\n"); err != nil {
+		t.Fatal(err)
+	}
+	if Load().ShellWatchdogEffective() {
+		t.Fatal("ini flip: daemon watchdog must be off")
+	}
+	// rollback: flag off restores the watchdog.
+	if err := writeTestINI(dir,
+		"[hub]\nsupervisor_enabled=false\n"); err != nil {
+		t.Fatal(err)
+	}
+	if !Load().ShellWatchdogEffective() {
+		t.Fatal("flag off: daemon watchdog must return")
+	}
+}

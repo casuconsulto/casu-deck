@@ -1714,6 +1714,33 @@ namespace LaplayaWpf.Services
                 : def.Apply == OptionApply.Restart
                     ? "saved; restart to apply"
                     : "saved";
+            if (section == "hub" &&
+                key == "supervisor_enabled" &&
+                normalized == "true" &&
+                !Laplaya.Core.SupervisorMode
+                    .IsSupervised())
+            {
+                // cutover flip from options executes
+                // now, like start_on_login: supervisor
+                // starts, adopts this shell's tray and
+                // restarts the daemon watchdog-off.
+                note = SupervisorLauncher.Start(
+                        _services.ExeDir, _services.Log)
+                    ? "saved; casu-supervisor starting " +
+                      "(tray moves to it)"
+                    : "saved; casu-supervisor failed " +
+                      "to start, see log";
+            }
+            if (section == "hub" &&
+                key == "supervisor_enabled" &&
+                normalized == "false" &&
+                Laplaya.Core.SupervisorMode
+                    .IsSupervised())
+            {
+                note = "saved; quit casu-supervisor " +
+                    "and relaunch casu-deck.exe to " +
+                    "return to the shell tray";
+            }
             if (def.Apply == OptionApply.DaemonReload)
             {
                 var err = await _services.SendAsync(

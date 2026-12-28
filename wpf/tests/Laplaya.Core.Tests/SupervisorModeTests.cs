@@ -3,9 +3,10 @@ using Xunit;
 
 namespace Laplaya.Core.Tests
 {
-    // supervisor slice 1: CASU_SUPERVISOR=1 is the whole
-    // contract -- supervised shell suppresses its tray
-    // and daemon autolaunch; anything else is today.
+    // supervisor: CASU_SUPERVISOR=1 (spawned) or
+    // adoption in-process (cutover dec 28 2026) --
+    // supervised shell suppresses its tray and daemon
+    // autolaunch; anything else is today.
     public class SupervisorModeTests
     {
         [Fact]
@@ -39,6 +40,44 @@ namespace Laplaya.Core.Tests
             Assert.NotNull(parsed);
             Assert.Equal("exiting", parsed!.State);
             Assert.Equal("handoff", parsed.ExitReason);
+        }
+
+        [Fact]
+        public void AdoptionMarksSupervised()
+        {
+            SupervisorMode.MarkAdopted();
+            Assert.True(SupervisorMode.Adopted);
+            Assert.True(SupervisorMode.IsSupervised());
+            // env check stays pure either way
+            Assert.False(SupervisorMode.IsSupervised(
+                _ => null));
+        }
+
+        [Fact]
+        public void SupervisedRoundTrips()
+        {
+            var state = new ShellState
+            {
+                State = "running",
+                Pid = 4242,
+                Supervised = true,
+            };
+            var json = state.ToJson();
+            Assert.Contains(
+                "\"supervised\":true", json);
+            var parsed = ShellState.Parse(json);
+            Assert.NotNull(parsed);
+            Assert.True(parsed!.Supervised);
+        }
+
+        [Fact]
+        public void MissingSupervisedParsesFalse()
+        {
+            // pre-cutover heartbeat: field absent.
+            var parsed = ShellState.Parse(
+                "{\"state\":\"running\",\"pid\":7}");
+            Assert.NotNull(parsed);
+            Assert.False(parsed!.Supervised);
         }
 
         [Fact]

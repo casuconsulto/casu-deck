@@ -38,9 +38,17 @@ type MenuItem struct {
 	Checked bool
 }
 
-func MenuModel(shell, daemon Component) []MenuItem {
+func MenuModel(shell, daemon Component,
+	flagOff bool) []MenuItem {
 	status := fmt.Sprintf("shell %s · daemon %s",
 		shell.Actual, daemon.Actual)
+	if flagOff {
+		// rollback is disable + quit: until the quit,
+		// the supervisor still owns lifecycle and the
+		// tray, and the status line says so.
+		status = "supervisor_enabled=false · " +
+			"quit to return to shell tray · " + status
+	}
 	if shell.Degraded {
 		status = "shell degraded: " + shell.Note +
 			" · daemon " + daemon.Actual
@@ -70,7 +78,12 @@ func MenuModel(shell, daemon Component) []MenuItem {
 	}
 }
 
-func Tooltip(shell, daemon Component) string {
+func Tooltip(shell, daemon Component,
+	flagOff bool) string {
+	if flagOff {
+		return "casu-deck · supervisor_enabled=false, " +
+			"quit supervisor to return"
+	}
 	if shell.Degraded || daemon.Degraded {
 		return "casu-deck · degraded (shell " +
 			shell.Actual + ", daemon " + daemon.Actual + ")"
@@ -100,6 +113,7 @@ type Supervisor struct {
 	daemon  Component
 	desired Desired
 	quit    bool
+	flagOff bool // supervisor_enabled turned off under us
 
 	// loop-owned (reconcile goroutine only)
 	shellChild            *child
@@ -114,6 +128,13 @@ type Supervisor struct {
 	lastCheck             time.Time
 	graceTill             time.Time
 	stopInFlight          map[string]time.Time
+	// adoption state (cutover.go): which unsupervised
+	// shell pid we asked to hand its tray over, since
+	// when, and the adoption restart budgets.
+	adoptAskPid         int
+	adoptAskSince       time.Time
+	adoptShellRestarts  []time.Time
+	adoptDaemonRestarts []time.Time
 }
 
 func New(cfg *config.Config) *Supervisor {
@@ -129,10 +150,11 @@ func New(cfg *config.Config) *Supervisor {
 
 func (s *Supervisor) Actions() chan<- Action { return s.actions }
 
-func (s *Supervisor) Snapshot() (Component, Component) {
+func (s *Supervisor) Snapshot() (Component, Component,
+	bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.shell, s.daemon
+	return s.shell, s.daemon, s.flagOff
 }
 
 func (s *Supervisor) Log(format string, args ...any) {
@@ -249,6 +271,8 @@ func (s *Supervisor) handleAction(a Action, now time.Time) bool {
 		s.shell.Restarts = nil
 		s.shell.Degraded = false
 		s.mu.Unlock()
+		s.adoptShellRestarts = nil
+		s.adoptAskSince = time.Time{}
 		s.shellStopExpectedTill = now.Add(ShellStopGrace + 30*time.Second)
 		s.stopShell(now, "tray-restart")
 		// reconcile respawns once actually down; force
@@ -266,6 +290,7 @@ func (s *Supervisor) handleAction(a Action, now time.Time) bool {
 		s.daemon.Degraded = false
 		s.mu.Unlock()
 		s.daemonWedgedSince = time.Time{}
+		s.adoptDaemonRestarts = nil
 		s.stopDaemon(now, "tray-restart", true)
 	case ActionToggleBar:
 		sendShellIntent("toggle")
@@ -303,6 +328,30 @@ func (s *Supervisor) reconcile(now time.Time) bool {
 	s.lastCheck = now
 	s.reapChildren(now)
 
+	// flag re-read every tick: disabling
+	// supervisor_enabled under a running supervisor
+	// does not strand lifecycle mid-flight -- the
+	// supervisor keeps owning shell+daemon+tray until
+	// quit (rollback = disable + quit + relaunch), and
+	// the tray status names that state. re-enabling
+	// clears it.
+	flagOff := !config.Load().SupervisorEnabledEffective()
+	s.mu.Lock()
+	if flagOff != s.flagOff {
+		s.flagOff = flagOff
+		s.mu.Unlock()
+		if flagOff {
+			s.Log("supervisor: supervisor_enabled=" +
+				"false; still owning lifecycle " +
+				"until quit (rollback: quit " +
+				"supervisor, launch casu-deck.exe)")
+		} else {
+			s.Log("supervisor: supervisor_enabled=true")
+		}
+	} else {
+		s.mu.Unlock()
+	}
+
 	d, _ := ReadDesired(s.cfg.CacheDir)
 	s.desired = d
 	if d.Supervisor == "quit" {
@@ -319,8 +368,64 @@ func (s *Supervisor) reconcile(now time.Time) bool {
 	}
 	s.reconcileShell(now, d)
 	s.reconcileDaemon(now, d)
+	s.consumeIntent(now, d)
 	s.publish(d)
 	return false
+}
+
+// consumeIntent delivers one queued intent (launch
+// verb shell intents, intent verb restarts). dispatch
+// table by kind; JudgeIntent already refused stopped
+// components and expired/unknown intents, so nothing
+// here can resurrect a quit.
+func (s *Supervisor) consumeIntent(now time.Time,
+	d Desired) {
+	for _, kind := range IntentKinds() {
+		s.consumeIntentKind(now, d, kind)
+	}
+}
+
+func (s *Supervisor) consumeIntentKind(now time.Time,
+	d Desired, kind string) {
+	in, ok := ReadIntent(s.cfg.CacheDir, kind)
+	if !ok {
+		return
+	}
+	s.mu.Lock()
+	shellActual := s.shell.Actual
+	s.mu.Unlock()
+	switch JudgeIntent(in, d, shellActual, now) {
+	case IntentWait:
+		return
+	case IntentDrop:
+		s.Log("supervisor: intent %s %q dropped "+
+			"(writer=%s desired shell=%s daemon=%s; "+
+			"stopped stays stopped)",
+			in.Kind, in.Intent, in.Writer,
+			d.Shell, d.Daemon)
+		ClearIntent(s.cfg.CacheDir, in.Kind)
+	case IntentForward:
+		ClearIntent(s.cfg.CacheDir, in.Kind)
+		handlers := map[string]func(){
+			"shell-intent": func() {
+				s.Log("supervisor: forwarding "+
+					"launch intent %q", in.Intent)
+				sendShellIntent(in.Intent)
+			},
+			"restart-shell": func() {
+				s.handleAction(ActionRestartShell, now)
+			},
+			"restart-daemon": func() {
+				s.handleAction(ActionRestartDaemon, now)
+			},
+		}
+		if handler, ok := handlers[in.Kind]; ok {
+			handler()
+		} else {
+			s.Log("supervisor: intent kind %q has "+
+				"no handler; dropped", in.Kind)
+		}
+	}
 }
 
 func (s *Supervisor) publish(d Desired) {
@@ -429,6 +534,59 @@ func (s *Supervisor) reconcileShell(now time.Time, d Desired) {
 		s.shell.Degraded = false
 		s.shell.Note = ""
 		s.shell.pruneRestarts(now)
+		// adoption (cutover.go): an unsupervised shell
+		// keeps its own tray until it hands it over.
+		// ask in-process first (no restart, state
+		// kept); a shell that never answers is
+		// restarted supervised, budgeted.
+		if s.adoptAskPid != hb.Pid {
+			s.adoptAskPid = hb.Pid
+			s.adoptAskSince = time.Time{}
+		}
+		switch JudgeAdoptShell(AdoptShellFacts{
+			Desired: d.Shell, Fresh: true,
+			Supervised:  hb.Supervised,
+			SpawnedByUs: s.shellChild != nil,
+			AskSince:    s.adoptAskSince,
+			Restarts:    s.adoptShellRestarts,
+			Now:         now,
+		}) {
+		case AdoptShellAsIs:
+			s.adoptAskSince = time.Time{}
+		case AdoptShellAsk:
+			if s.adoptAskSince.IsZero() {
+				s.adoptAskSince = now
+				s.Log("supervisor: adopted shell "+
+					"pid %d is unsupervised (own "+
+					"tray); asking it to hand the "+
+					"tray over", hb.Pid)
+			}
+			s.mu.Unlock()
+			sendShellIntent("adopt-supervised")
+			s.mu.Lock()
+		case AdoptShellRestart:
+			s.Log("supervisor: adopted shell pid %d "+
+				"did not hand its tray over in %s; "+
+				"restarting it supervised",
+				hb.Pid, AdoptGrace)
+			s.adoptShellRestarts = append(
+				s.adoptShellRestarts, now)
+			s.adoptAskSince = time.Time{}
+			s.shellStopExpectedTill = now.Add(
+				ShellStopGrace + 30*time.Second)
+			s.mu.Unlock()
+			s.stopShell(now, "adoption-restart")
+			s.spawnShell(now)
+			s.mu.Lock()
+			s.shellArmed = false
+		case AdoptShellDegraded:
+			s.shell.Degraded = true
+			s.shell.Note = "adopted shell keeps " +
+				"its tray (adoption restart cap)"
+			s.Log("supervisor: shell adoption " +
+				"restart cap; degraded, tray " +
+				"restart shell retries")
+		}
 	case ExpectSuccessor:
 		if s.handoffSince.IsZero() {
 			s.handoffSince = now
@@ -599,7 +757,7 @@ func isShellExeName(base string) bool {
 }
 
 func (s *Supervisor) reconcileDaemon(now time.Time, d Desired) {
-	probeUp := s.daemonProbe()
+	probeUp, watchdogEnabled := s.daemonStatus()
 	procs := daemonProcesses(s.cfg.Dir)
 	s.mu.Lock()
 	restarts := append([]time.Time(nil), s.daemon.Restarts...)
@@ -633,6 +791,40 @@ func (s *Supervisor) reconcileDaemon(now time.Time, d Desired) {
 			}
 			s.daemon.Adopted = s.daemonChild == nil
 			s.daemonWedgedSince = time.Time{}
+			// adoption (cutover.go): a daemon that
+			// predates the supervisor may still run
+			// its shell watchdog -- double
+			// supervision. replace it once with a
+			// supervisor-spawned daemon (watchdog
+			// off), budgeted.
+			switch JudgeAdoptDaemon(AdoptDaemonFacts{
+				Desired: d.Daemon, ProbeUp: true,
+				SpawnedByUs:     s.daemonChild != nil,
+				WatchdogEnabled: watchdogEnabled,
+				Restarts:        s.adoptDaemonRestarts,
+				Now:             now,
+			}) {
+			case AdoptDaemonRestart:
+				s.Log("supervisor: adopted daemon " +
+					"shell-watchdog on or unreported; " +
+					"restarting it supervisor-spawned " +
+					"(watchdog off)")
+				s.adoptDaemonRestarts = append(
+					s.adoptDaemonRestarts, now)
+				s.mu.Unlock()
+				s.stopDaemon(now, "adoption-restart",
+					false)
+				s.spawnDaemon(now)
+				s.mu.Lock()
+			case AdoptDaemonDegraded:
+				s.daemon.Degraded = true
+				s.daemon.Note = "adopted daemon " +
+					"shell-watchdog still on " +
+					"(adoption restart cap)"
+				s.Log("supervisor: daemon adoption " +
+					"restart cap; degraded, tray " +
+					"restart daemon retries")
+			}
 		} else {
 			s.daemon.Actual = "starting"
 		}
@@ -820,29 +1012,54 @@ func (s *Supervisor) waitStopped(deadline time.Time) {
 // daemonProbe / daemonSend: the local control protocol,
 // one json line each way. Dumb: status + shutdown only.
 func (s *Supervisor) daemonProbe() bool {
-	return s.daemonSend("status", map[string]any{})
+	up, _ := s.daemonStatus()
+	return up
+}
+
+// daemonStatus: probe plus the daemon's own shell
+// watchdog state from its status payload. nil watchdog
+// = pre-cutover daemon that does not report it.
+func (s *Supervisor) daemonStatus() (bool, *bool) {
+	ok, resp := s.daemonSendResp("status",
+		map[string]any{})
+	if !ok {
+		return false, nil
+	}
+	var payload struct {
+		ShellWatchdogEnabled *bool `json:"shell_watchdog_enabled"`
+	}
+	if json.Unmarshal([]byte(resp), &payload) != nil {
+		return true, nil
+	}
+	return true, payload.ShellWatchdogEnabled
 }
 
 func (s *Supervisor) daemonSend(cmd string,
 	args map[string]any) bool {
+	ok, _ := s.daemonSendResp(cmd, args)
+	return ok
+}
+
+func (s *Supervisor) daemonSendResp(cmd string,
+	args map[string]any) (bool, string) {
 	conn, err := net.DialTimeout("tcp",
 		fmt.Sprintf("127.0.0.1:%d", s.cfg.ControlPort),
 		DaemonProbeTimeout)
 	if err != nil {
-		return false
+		return false, ""
 	}
 	defer conn.Close()
 	line, _ := json.Marshal(map[string]any{
 		"cmd": cmd, "args": args})
 	_ = conn.SetDeadline(time.Now().Add(DaemonProbeTimeout))
 	if _, err := conn.Write(append(line, '\n')); err != nil {
-		return false
+		return false, ""
 	}
 	resp, err := bufio.NewReader(conn).ReadString('\n')
 	if err != nil && resp == "" {
-		return false
+		return false, ""
 	}
-	return strings.Contains(resp, `"ok":true`)
+	return strings.Contains(resp, `"ok":true`), resp
 }
 
 func watchChild(cmd *exec.Cmd, name string,

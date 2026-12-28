@@ -31,6 +31,15 @@
 //      "new shell died instantly" -- exiting early would
 //      read as a dead shell and roll back a good update.
 //
+// supervisor cutover (dec 28 2026): with [hub]
+// supervisor_enabled=true an ordinary launch delegates
+// to casu-supervisor.exe first (supervisor.go): the
+// supervisor starts if needed, owns shell+daemon+tray,
+// and desired=stopped is never overridden by launching.
+// handoff successors and the staged updater still
+// launch the shell here, supervised when the
+// supervisor owns lifecycle.
+//
 // failure is named, never silent: casu-deck-bootstrapper
 // .log beside the exe + a message box (this is a gui
 // subsystem binary; there is no console to print to).
@@ -64,6 +73,11 @@ func run(args []string) int {
 			" (incomplete install/update; nothing launched)")
 	}
 
+	action := delegateToSupervisor(dir, args)
+	if action == actionDelegated {
+		return 0
+	}
+
 	root, source, err := ensureRuntime(dir)
 	if err != nil {
 		return fail(dir, "could not find or install the "+
@@ -77,6 +91,9 @@ func run(args []string) int {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr =
 		os.Stdin, os.Stdout, os.Stderr
 	cmd.Env = childEnv(os.Environ(), root, source)
+	if action == actionLaunchShellSupervised {
+		cmd.Env = supervisedEnv(cmd.Env)
+	}
 	if err := cmd.Run(); err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
 			return ee.ExitCode()

@@ -63,6 +63,13 @@ namespace LaplayaWpf
                     case "--kill": case "kill": return "kill";
                     case "--quit": case "quit": return "quit";
                     case "--show": case "show": return "show";
+                    // supervisor adoption pipe intent
+                    // (cutover dec 28 2026): not a launch
+                    // arg, but the pipe server parses
+                    // through here, so it must survive.
+                    case "--adopt-supervised":
+                    case "adopt-supervised":
+                        return "adopt-supervised";
                 }
             }
             return "show";
@@ -147,14 +154,26 @@ namespace LaplayaWpf
                 {
                     var self = Environment.ProcessPath
                         ?? "";
-                    if (self != "")
+                    // relaunch through the bootstrapper
+                    // when present (cutover dec 28
+                    // 2026): with supervisor_enabled it
+                    // delegates to casu-supervisor or
+                    // launches the successor supervised;
+                    // flag off it is today's plain shell
+                    // launch. env inherits either way.
+                    var dir = Path.GetDirectoryName(
+                        self) ?? "";
+                    var launcher = Laplaya.Core
+                        .AppIdentity.LauncherPath(dir,
+                            self, File.Exists);
+                    var target = launcher != ""
+                        ? launcher : self;
+                    if (target != "")
                         Process.Start(
                             new ProcessStartInfo
                             {
-                                FileName = self,
-                                WorkingDirectory =
-                                    Path.GetDirectoryName(
-                                        self) ?? "",
+                                FileName = target,
+                                WorkingDirectory = dir,
                                 UseShellExecute = false,
                             });
                 }

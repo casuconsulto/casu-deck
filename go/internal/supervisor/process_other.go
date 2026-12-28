@@ -65,6 +65,12 @@ func lockPath(cacheDir string) string {
 
 func acquireSingleInstance(cacheDir string) bool {
 	_ = os.MkdirAll(cacheDir, 0o755)
+	if !supervisorRunning(cacheDir) {
+		// stale lock from a dead supervisor: clear it,
+		// a crashed supervisor must not block its own
+		// replacement forever.
+		_ = os.Remove(lockPath(cacheDir))
+	}
 	f, err := os.OpenFile(lockPath(cacheDir),
 		os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -77,6 +83,26 @@ func acquireSingleInstance(cacheDir string) bool {
 
 func releaseSingleInstance(cacheDir string) {
 	_ = os.Remove(lockPath(cacheDir))
+}
+
+// supervisorRunning: lock file present with a live pid
+// inside. a stale lock (dead pid) is not running; the
+// next supervisor start still has to win the create,
+// so a stale lock names itself in the log there.
+func supervisorRunning(cacheDir string) bool {
+	b, err := os.ReadFile(lockPath(cacheDir))
+	if err != nil {
+		return false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil || pid <= 0 {
+		return false
+	}
+	if pid == os.Getpid() {
+		return true
+	}
+	_, alive := processExe(pid)
+	return alive
 }
 
 func sendShellIntent(intent string) bool { return false }

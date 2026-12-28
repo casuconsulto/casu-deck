@@ -581,6 +581,14 @@ namespace LaplayaWpf
         // dec 26); secrets/unknown refused. restart-tier
         // keys restart the daemon once; daemon-reload keys
         // reload-config; live keys refresh shell config.
+        // supervisor cutover (dec 28 2026):
+        // supervisor_enabled=true also starts
+        // casu-supervisor after that daemon restart (the
+        // new daemon's shell watchdog is already off by
+        // config; the supervisor adopts this shell's tray
+        // in-process). supervised shell: restart-tier
+        // daemon restarts go through the supervisor
+        // intent verb, never a shell spawn racing it.
         private async Task ExecuteHubConfigSetAsync(
             HubAction action)
         {
@@ -619,6 +627,52 @@ namespace LaplayaWpf
             var detail = "config set: " + string.Join(", ",
                 changes.Select(c => "[" + c.Item1 + "] " +
                     c.Item2 + "=" + c.Item3));
+            var supervisorFlip = changes.Any(c =>
+                c.Item1 == "hub" &&
+                c.Item2 == "supervisor_enabled" &&
+                c.Item3 == "true");
+            var supervised = Laplaya.Core.SupervisorMode
+                .IsSupervised();
+            if (supervised && changes.Any(c =>
+                    c.Item1 == "hub" &&
+                    c.Item2 == "supervisor_enabled" &&
+                    c.Item3 == "false"))
+                detail += "; quit casu-supervisor and " +
+                    "relaunch casu-deck.exe to return " +
+                    "to the shell tray";
+            if (restart && supervised)
+            {
+                // the supervisor owns daemon spawn: queue
+                // the restart with it instead of spawning
+                // a daemon that races its reconcile.
+                await ReportHubDoneAsync(action, true,
+                    detail + "; daemon restart queued " +
+                    "with casu-supervisor",
+                    phase: "applying");
+                var queued = await Services
+                    .SupervisorLauncher.IntentAsync(
+                        _services.ExeDir,
+                        "restart-daemon",
+                        _services.Log);
+                if (!queued)
+                {
+                    // named fallback: supervisor verb
+                    // unreachable, shell restart stands
+                    // (supervisor adopts the result).
+                    _services.Log.Write(
+                        "config-set: supervisor intent " +
+                        "verb failed; restarting daemon " +
+                        "from shell");
+                    var upFallback = await _services
+                        .Daemon.RestartAsync();
+                    _services.Log.Write(
+                        "config-set daemon restart up=" +
+                        upFallback);
+                }
+                ShowInfo(detail +
+                    "; daemon restart queued");
+                return;
+            }
             if (restart)
             {
                 // report before restart: daemon stops, result
@@ -630,6 +684,23 @@ namespace LaplayaWpf
                 var up = await _services.Daemon.RestartAsync();
                 _services.Log.Write("config-set daemon " +
                     "restart up=" + up);
+                if (supervisorFlip)
+                {
+                    var started = Services
+                        .SupervisorLauncher.Start(
+                            _services.ExeDir,
+                            _services.Log);
+                    _services.Log.Write(
+                        "config-set supervisor flip: " +
+                        "casu-supervisor start " +
+                        (started ? "spawned" : "FAILED"));
+                    ShowInfo(detail + "; daemon " +
+                        "restarted; casu-supervisor " +
+                        (started
+                            ? "starting (tray moves to it)"
+                            : "failed to start, see log"));
+                    return;
+                }
                 ShowInfo(detail + "; daemon restarted");
                 return;
             }

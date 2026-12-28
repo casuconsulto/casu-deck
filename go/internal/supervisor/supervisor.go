@@ -1,6 +1,7 @@
-// Package supervisor is casu-deck supervisor slice 1:
-// lifecycle + tray core only (spec casu-deck-supervisor,
-// evaluation amendments dec 27 2026). The supervisor owns
+// Package supervisor is the casu-deck supervisor:
+// lifecycle + tray core (spec casu-deck-supervisor,
+// dec 27 2026) plus cutover self-start + adoption
+// (dec 28 2026, cutover.go). The supervisor owns
 // shell + daemon spawn/restart, the wedged-holder kill,
 // and the tray core section (status, restart shell/daemon,
 // dynamic start/stop toggles, quit). Capture is death
@@ -22,13 +23,16 @@
 // persisted, desired-state writer = supervisor (tray/CLI)
 // plus supervisor translation of shell exit reasons.
 //
-// Default off: [hub] supervisor_enabled gates the binary.
-// When it runs it spawns the daemon with
+// Default off: [hub] supervisor_enabled gates the binary,
+// and enabling it starts it (hub_config_set / options /
+// bootstrapper launch delegation, cutover.go). When it
+// runs it spawns the daemon with
 // LAPLAYA_SHELL_WATCHDOG=false (the daemon watchdog logic
 // moved here verbatim in shape: stale heartbeat + armed +
-// pid identity + crash-loop cap 3/10min) and the shell
-// with CASU_SUPERVISOR=1 (shell suppresses its own tray,
-// so cutover never shows two tray icons).
+// pid identity + crash-loop cap 3/10min; daemon config
+// also turns its watchdog off whenever the flag is on)
+// and the shell supervised (CASU_SUPERVISOR=1 or adopted
+// in-process: shell tray suppressed, one tray icon).
 package supervisor
 
 import (
@@ -165,6 +169,12 @@ type ShellHeartbeat struct {
 	Build      int    `json:"build"`
 	ExePath    string `json:"exe_path"`
 	UpdatedAt  string `json:"updated_at"`
+	// Supervised: shell tray suppressed, lifecycle
+	// owned by the supervisor (spawned with
+	// CASU_SUPERVISOR=1, or adopted in-process via the
+	// adopt-supervised intent). nil = heartbeat from a
+	// pre-cutover shell that never heard of adoption.
+	Supervised *bool `json:"supervised,omitempty"`
 }
 
 func ReadShellHeartbeat(cacheDir string) (ShellHeartbeat, bool) {

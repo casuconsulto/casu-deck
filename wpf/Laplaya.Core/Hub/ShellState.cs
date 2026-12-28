@@ -73,6 +73,13 @@ namespace Laplaya.Core
         // (desired stays running; successor death
         // relaunches) on this field alone.
         public string ExitReason { get; set; } = "";
+        // supervised (cutover dec 28 2026): tray
+        // suppressed, casu-supervisor owns lifecycle --
+        // spawned with CASU_SUPERVISOR=1 or adopted
+        // in-process. the supervisor reads this to tell
+        // an adopted shell from one still holding its
+        // own tray; absent on pre-cutover builds.
+        public bool Supervised { get; set; }
         // installed exe path, for the watchdog relaunch.
         // daemon never echoes it in diagnostics (user name).
         public string ExePath { get; set; } = "";
@@ -220,6 +227,7 @@ namespace Laplaya.Core
                 ["updates_enabled"] = UpdatesEnabled,
                 ["state"] = State,
                 ["exit_reason"] = ExitReason,
+                ["supervised"] = Supervised,
                 ["exe_path"] = ExePath,
                 ["wpf_log_path"] = WpfLogPath,
                 ["update_log_path"] = UpdateLogPath,
@@ -279,6 +287,9 @@ namespace Laplaya.Core
                         ?? true,
                     State = S("state") == "" ? "running" : S("state"),
                     ExitReason = S("exit_reason"),
+                    Supervised =
+                        node["supervised"]?.GetValue<bool>()
+                        ?? false,
                     ExePath = S("exe_path"),
                     WpfLogPath = S("wpf_log_path"),
                     UpdateLogPath = S("update_log_path"),

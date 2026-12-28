@@ -225,8 +225,8 @@ func (t *tray) notifyData(tip string) notifyIconData {
 }
 
 func (t *tray) addIcon() {
-	shell, daemon := t.sup.Snapshot()
-	tip := Tooltip(shell, daemon)
+	shell, daemon, flagOff := t.sup.Snapshot()
+	tip := Tooltip(shell, daemon, flagOff)
 	t.lastTip = tip
 	nid := t.notifyData(tip)
 	shellNotifyIcon.Call(nimAdd,
@@ -234,8 +234,8 @@ func (t *tray) addIcon() {
 }
 
 func (t *tray) refreshTip() {
-	shell, daemon := t.sup.Snapshot()
-	tip := Tooltip(shell, daemon)
+	shell, daemon, flagOff := t.sup.Snapshot()
+	tip := Tooltip(shell, daemon, flagOff)
 	if tip == t.lastTip {
 		return // change-only: NIM_MODIFY churns explorer
 	}
@@ -278,8 +278,8 @@ func (t *tray) wndProc(hwnd uintptr, msg uint32,
 }
 
 func (t *tray) showMenu() {
-	shell, daemon := t.sup.Snapshot()
-	items := MenuModel(shell, daemon)
+	shell, daemon, flagOff := t.sup.Snapshot()
+	items := MenuModel(shell, daemon, flagOff)
 	menu, _, _ := createPopupMenu.Call()
 	if menu == 0 {
 		return

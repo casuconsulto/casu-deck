@@ -254,11 +254,13 @@ namespace LaplayaWpf
             // under shell., module items arrive by
             // declaration and withdraw on drain;
             // model resolves live at menu open.
-            // supervisor slice 1: a supervised shell
+            // supervisor: a supervised shell
             // (CASU_SUPERVISOR=1) creates no tray --
-            // the supervisor tray is the one tray,
-            // cutover never shows two icons. Module
-            // tray surfaces return with tray
+            // the supervisor tray is the one tray. an
+            // unsupervised shell adopted later hands
+            // its tray over in-process
+            // (adopt-supervised). module tray
+            // surfaces return with tray
             // contributions (slice 4).
             if (Laplaya.Core.SupervisorMode.IsSupervised())
             {
@@ -372,7 +374,9 @@ namespace LaplayaWpf
                         "running?): " + string.Join("; ", _hotkeyFailures));
                 }
                 bool up = await _services.Daemon.EnsureRunningAsync();
-                if (!up && _services.Config.AutolaunchDaemon)
+                if (!up && _services.Config.AutolaunchDaemon &&
+                    !Laplaya.Core.SupervisorMode
+                        .IsSupervised())
                 {
                     ShowError("daemon unreachable; expected " +
                         _services.Daemon.ResolveDaemonPath());
@@ -460,6 +464,11 @@ namespace LaplayaWpf
                 // supervisor tray stop/restart/quit:
                 // graceful shell-only quit via pipe
                 case "quit": Quit(); break;
+                // supervisor adoption (cutover dec 28
+                // 2026): hand the tray over in-process,
+                // no restart. one tray from here.
+                case "adopt-supervised":
+                    AdoptSupervised(); break;
                 case "toggle": ToggleBar(); break;
                 default:
                     if (!IsVisible) ShowBar();
@@ -2168,6 +2177,8 @@ namespace LaplayaWpf
                     State = shellState,
                     ExitReason = shellState == "exiting"
                         ? _exitReason : "",
+                    Supervised = Laplaya.Core
+                        .SupervisorMode.IsSupervised(),
                     ExePath = Environment.ProcessPath ?? "",
                     WpfLogPath = _services.Log.FilePath,
                     UpdateLogPath = _services.Update.UpdateLogPath,
@@ -2647,6 +2658,27 @@ namespace LaplayaWpf
                 Quit("handoff");
                 return;
             }
+        }
+
+        // supervisor adoption (cutover dec 28 2026):
+        // casu-supervisor started under this running
+        // shell and asked for the tray. dispose ours,
+        // mark supervised (daemon autolaunch stops
+        // here too), heartbeat it immediately so the
+        // supervisor sees the handoff landed. module
+        // tray surfaces return with tray contributions.
+        public void AdoptSupervised()
+        {
+            if (Laplaya.Core.SupervisorMode.Adopted)
+                return;
+            Laplaya.Core.SupervisorMode.MarkAdopted();
+            try { _tray?.Dispose(); } catch { }
+            _tray = null;
+            _services.Log.Write(
+                "adopted by casu-supervisor: shell " +
+                "tray handed over, supervisor owns " +
+                "lifecycle");
+            WriteShellState(force: true);
         }
 
         // reason: quit (tray/menu, ui only) | kill

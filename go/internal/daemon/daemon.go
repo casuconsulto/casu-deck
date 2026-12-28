@@ -586,9 +586,16 @@ func statusSnapshot(cfg *config.Config, st *state) map[string]any {
 		"queue_name": st.queueName, "queue_version": st.queueVersion,
 		"status_seq": st.statusSeq, "boot_id": st.bootID,
 		"pid": os.Getpid(), "boot_reason": st.bootReason,
-		"started_at":  st.bootStartedAt.UTC().Format("2006-01-02T15:04:05.000Z"),
-		"uptime_secs": int64(time.Since(st.bootStartedAt).Seconds()),
-		"message":     st.message, "message_at": st.messageAt,
+		// supervisor cutover: the supervisor reads its
+		// own adoption facts from here -- a daemon
+		// reporting shell_watchdog_enabled=true (or not
+		// reporting it, pre-cutover build) is replaced
+		// once by a supervisor-spawned daemon.
+		"supervisor_enabled":     cfg.SupervisorEnabledEffective(),
+		"shell_watchdog_enabled": cfg.ShellWatchdogEffective(),
+		"started_at":             st.bootStartedAt.UTC().Format("2006-01-02T15:04:05.000Z"),
+		"uptime_secs":            int64(time.Since(st.bootStartedAt).Seconds()),
+		"message":                st.message, "message_at": st.messageAt,
 		"api_base": cfg.API, "api_error": st.apiError,
 		"auth_state": authStateOf(cfg, st),
 		"phase":      st.phase, "health": st.health,
