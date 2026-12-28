@@ -192,10 +192,10 @@ namespace Laplaya.Wpf.Tests
                     },
                     placed.Take(5));
                 // actions zone present (hub.approvals
-                // needs the declared-commands table,
-                // absent in the test dir; player.search
+                // and player.search are module-declared,
+                // absent in the test dir; player.queue
                 // is a shell command)
-                Assert.Contains("player.search",
+                Assert.Contains("player.queue",
                     placed.Concat(
                         CellIds("_barOverflow")));
                 Assert.DoesNotContain(
