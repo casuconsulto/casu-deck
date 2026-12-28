@@ -179,7 +179,7 @@ namespace Laplaya.Wpf.Tests
                 CommandRegistry.DeclaredModuleCommands,
                 c => c.Module == "pet");
             var module = new PetModule();
-            Assert.Equal(19, module.ContractVersion);
+            Assert.Equal(20, module.ContractVersion);
             Assert.Contains(module.Commands,
                 c => c.Id == "pet.toggle");
             Assert.Contains(module.Commands,

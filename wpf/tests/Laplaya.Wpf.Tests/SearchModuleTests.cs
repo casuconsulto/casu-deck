@@ -41,14 +41,14 @@ namespace Laplaya.Wpf.Tests
             var module = new SearchModule();
             Assert.Equal("la.search", module.Id);
             Assert.Equal(12, module.ContractVersion);
-            Assert.Equal(19, ContractVersion.Current);
+            Assert.Equal(20, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.True(ContractVersion
                 .IsCompatible(11, out _));
             Assert.False(ContractVersion
-                .IsCompatible(20, out var error));
-            Assert.Contains("19", error);
+                .IsCompatible(21, out var error));
+            Assert.Contains("20", error);
             Assert.StartsWith("0.1.", module.Version);
             Assert.DoesNotContain("snapshot",
                 module.Version);

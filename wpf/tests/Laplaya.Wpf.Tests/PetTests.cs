@@ -321,26 +321,25 @@ namespace Laplaya.Wpf.Tests
         [Fact]
         public void CommandsRegisteredAndBindable()
         {
-            // tier 2: pet commands arrive with the la.pet
-            // module generation, not compiled into the
-            // shell registry. composed with the declared
-            // module set they register; bindable even
-            // with no module loaded (bind survives a
-            // module failure, dispatch names it).
+            // core-extraction step 2: pet commands
+            // live in la.pet, not core. the declared
+            // core set no longer carries pet rows --
+            // they exist only while la.pet loads
+            // (declared-descriptor persistence is
+            // spec step 3); the module's own
+            // declaration carries them.
             var bare = CommandRegistry.Default();
             Assert.DoesNotContain(bare.Commands,
                 c => c.Id == "pet.toggle");
-            Assert.Contains(bare.BindableDefs(),
-                r => r.Slug == "pet.toggle");
             var registry = CommandRegistry
                 .DefaultWithModules(
                     CommandRegistry
                         .DeclaredModuleCommands);
-            Assert.Contains(registry.Commands,
-                c => c.Id == "pet.toggle" &&
-                     c.Module == "pet");
-            Assert.Contains(registry.BindableDefs(),
-                r => r.Slug == "pet.toggle");
+            Assert.DoesNotContain(registry.Commands,
+                c => c.Id == "pet.toggle");
+            Assert.Contains(
+                new PetModule().Commands,
+                c => c.Id == "pet.toggle");
             Assert.True(
                 WindowTopmost.DefaultPinned("pet"));
         }

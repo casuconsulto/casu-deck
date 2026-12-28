@@ -1578,11 +1578,10 @@ namespace Laplaya.Core.Hub.Modules
                 var surfError =
                     SurfaceValidation.Validate(
                         manifest.Id, declaredSurfaces);
-                if (surfError == "")
-                    surfError =
-                        SurfaceValidation.Compare(
-                            declaredSurfaces,
-                            manifest.Surfaces);
+                // contract gate before mirror
+                // compare: a pre-v20 code-only
+                // declaration refuses naming the
+                // contract, not the missing mirror
                 if (surfError == "" &&
                     declaredSurfaces.Count > 0 &&
                     module.ContractVersion < 20)
@@ -1592,6 +1591,11 @@ namespace Laplaya.Core.Hub.Modules
                         module.ContractVersion +
                         " < 20 (declared surfaces " +
                         "are contract v20)";
+                if (surfError == "")
+                    surfError =
+                        SurfaceValidation.Compare(
+                            declaredSurfaces,
+                            manifest.Surfaces);
                 if (surfError == "")
                     foreach (var s in declaredSurfaces)
                         if (s.OnInvoke != null)
