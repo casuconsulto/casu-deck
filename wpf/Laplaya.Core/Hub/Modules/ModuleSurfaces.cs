@@ -6,11 +6,12 @@ using CasuDeck.Contracts;
 namespace Laplaya.Core.Hub.Modules
 {
     // declared module surfaces (contract v20,
-    // surfaces spec slice 1): validation of the
-    // declaration + its module.json mirror, and
-    // the host registry that aggregates active
-    // generations' surfaces for the shell to
-    // render (chip row, tray menu, tray badge).
+    // surfaces spec slices 1-2): validation of
+    // the declaration + its module.json mirror,
+    // and the host registry that aggregates
+    // active generations' surfaces for the shell
+    // to render (bar segments + chips through
+    // the allocator, tray menu, tray badge).
     //
     // pure logic, no wpf: the shell renders chips
     // and tray items from the snapshot; content
@@ -44,14 +45,25 @@ namespace Laplaya.Core.Hub.Modules
         // hidden (declared, not currently shown)
         public string? ChipLabel { get; set; }
         public string ChipTooltip { get; set; } = "";
+        // appbar-segment live state: held active
+        // by the provider (SetSurfaceActive).
+        // visibility always renders regardless;
+        // when-active / on-demand render only
+        // while this is true.
+        public bool Active { get; set; }
     }
 
-    // the rendered surface set: visible chips in
-    // chip-row order, tray items in menu order,
-    // and the resolved tray badge claim (null =
-    // no active claim, count cleared).
+    // the rendered surface set: bar segments and
+    // visible chips (the shell allocates them
+    // with its own segments and the action
+    // buttons), tray items in menu order, and
+    // the resolved tray badge claim (null = no
+    // active claim, count cleared).
     public sealed class SurfaceSnapshot
     {
+        public List<SurfaceSnapshotEntry> Segments
+            { get; set; } =
+            new List<SurfaceSnapshotEntry>();
         public List<SurfaceSnapshotEntry> Chips
             { get; set; } =
             new List<SurfaceSnapshotEntry>();
@@ -63,20 +75,64 @@ namespace Laplaya.Core.Hub.Modules
         public int BadgeCount { get; set; }
     }
 
+    // hide policy evaluation (surfaces spec:
+    // fullscreen, overlay, ceremony). on-fullscreen
+    // is honored for bar surfaces; on-overlay is
+    // inert until slice 4 lands the la.lay summon
+    // broadcast -- declared, named in the shell
+    // log, and evaluated here so the seam has one
+    // home when the broadcast arrives. the
+    // passkey ceremony drop overrides everything
+    // shell-side and is not a declaration.
+    public static class SurfaceHidePolicy
+    {
+        public static bool ShouldHide(string? policy,
+            bool fullscreen, bool overlaySummoned)
+        {
+            switch ((policy ?? "").Trim()
+                        .ToLowerInvariant())
+            {
+                case "on-fullscreen":
+                    return fullscreen;
+                case "on-overlay":
+                    // inert until slice 4: no summon
+                    // broadcast exists to honor yet
+                    return false;
+                case "on-fullscreen-or-overlay":
+                    return fullscreen;
+                default:
+                    return false;
+            }
+        }
+
+        // the policy names the overlay half that
+        // slice 4 will honor; the shell logs it
+        // once per surface so inert is named,
+        // never silent.
+        public static bool NamesOverlay(string? policy)
+        {
+            var p = (policy ?? "").Trim()
+                .ToLowerInvariant();
+            return p == "on-overlay" ||
+                   p == "on-fullscreen-or-overlay";
+        }
+    }
+
     public static class SurfaceValidation
     {
         // kinds this host can render. slice 1:
-        // status-chip + tray-item. later slices
-        // widen this set; declaring a kind outside
-        // it refuses the generation by name (the
-        // module never loads and silently never
-        // surfaces).
+        // status-chip + tray-item; slice 2 adds
+        // appbar-segment. later slices widen this
+        // set; declaring a kind outside it refuses
+        // the generation by name (the module never
+        // loads and silently never surfaces).
         public static readonly HashSet<string>
             HostedKinds = new HashSet<string>(
                 StringComparer.OrdinalIgnoreCase)
             {
                 SurfaceKinds.StatusChip,
                 SurfaceKinds.TrayItem,
+                SurfaceKinds.AppbarSegment,
             };
 
         private static readonly HashSet<string>
@@ -125,9 +181,14 @@ namespace Laplaya.Core.Hub.Modules
         // validate one provider's declaration.
         // returns "" when valid, else the named
         // refusal. normalizes kind/zone/visibility/
-        // hide-policy casing on the descriptors.
+        // hide-policy/collapse-step casing on the
+        // descriptors. staticMirror validates the
+        // module.json mirror (id/kind/title/zone
+        // only): factory and click-target fields
+        // exist only in code, so those checks skip.
         public static string Validate(string moduleId,
-            IReadOnlyList<SurfaceDescriptor> surfaces)
+            IReadOnlyList<SurfaceDescriptor> surfaces,
+            bool staticMirror = false)
         {
             var prefix = ShortName(moduleId) + ".";
             var seen = new HashSet<string>(
@@ -161,10 +222,11 @@ namespace Laplaya.Core.Hub.Modules
                     return "surface " + id + " kind '" +
                         kind + "' is not hosted by " +
                         "this shell yet (contract v20 " +
-                        "slice 1 hosts status-chip + " +
-                        "tray-item); refusing to load " +
-                        "a module whose surface would " +
-                        "silently never appear";
+                        "slices 1-2 host status-chip, " +
+                        "tray-item, appbar-segment); " +
+                        "refusing to load a module " +
+                        "whose surface would silently " +
+                        "never appear";
                 s.Kind = kind;
                 if (string.IsNullOrWhiteSpace(s.Title))
                     return "surface " + id +
@@ -182,13 +244,36 @@ namespace Laplaya.Core.Hub.Modules
                 }
                 else
                 {
-                    if (zone == "") zone = "trailing";
+                    if (zone == "")
+                        zone = kind ==
+                               SurfaceKinds.StatusChip
+                            ? "trailing" : "primary";
                     if (!Zones.Contains(zone))
                         return "surface " + id +
                             " zone '" + s.Zone +
                             "' unknown (leading | " +
                             "primary | trailing | " +
                             "actions)";
+                    // actions is the command-button
+                    // zone ([bar] buttons); a declared
+                    // surface there would mix two
+                    // ordering authorities
+                    if (zone == "actions")
+                        return "surface " + id +
+                            " zone 'actions' refused " +
+                            "(actions is the " +
+                            "command-button zone; " +
+                            "declare leading, primary, " +
+                            "or trailing)";
+                    // chips are trailing cells; the
+                    // allocator places them with the
+                    // volume segment, before actions
+                    if (kind == SurfaceKinds.StatusChip &&
+                        zone != "trailing")
+                        return "status-chip surface " +
+                            id + " zone '" + zone +
+                            "' refused (chips are " +
+                            "trailing cells)";
                 }
                 s.Zone = zone;
                 var visibility = (s.Visibility ?? "")
@@ -214,14 +299,65 @@ namespace Laplaya.Core.Hub.Modules
                         "on-overlay | " +
                         "on-fullscreen-or-overlay)";
                 s.HidePolicy = hide;
-                foreach (var step in s.CollapseSteps ??
-                         Array.Empty<string>())
-                    if (!CollapseSteps.Contains(
-                            (step ?? "").Trim()))
+                // collapse steps: a subsequence of
+                // full -> compact -> icon -> hidden,
+                // starting at full, no repeats. the
+                // allocator walks them in order.
+                var steps = (s.CollapseSteps ??
+                             Array.Empty<string>())
+                    .Select(st => (st ?? "").Trim()
+                        .ToLowerInvariant()).ToList();
+                string[] stepOrder =
+                {
+                    "full", "compact", "icon",
+                    "hidden",
+                };
+                int lastStep = -1;
+                foreach (var step in steps)
+                {
+                    if (!CollapseSteps.Contains(step))
                         return "surface " + id +
                             " collapse step '" + step +
                             "' unknown (full | " +
                             "compact | icon | hidden)";
+                    int at = Array.IndexOf(stepOrder,
+                        step);
+                    if (at <= lastStep)
+                        return "surface " + id +
+                            " collapse steps out of " +
+                            "order (full -> compact " +
+                            "-> icon -> hidden, no " +
+                            "repeats)";
+                    lastStep = at;
+                }
+                if (steps.Count > 0 &&
+                    steps[0] != "full")
+                    return "surface " + id +
+                        " collapse steps must start " +
+                        "at full";
+                s.CollapseSteps = steps.ToArray();
+                var orientation = (s.Orientation ?? "")
+                    .Trim().ToLowerInvariant();
+                if (orientation != "" &&
+                    orientation != "horizontal" &&
+                    orientation != "vertical")
+                    return "surface " + id +
+                        " orientation '" +
+                        s.Orientation + "' unknown " +
+                        "(horizontal | vertical)";
+                if (orientation != "" &&
+                    kind != SurfaceKinds.AppbarSegment)
+                    return "surface " + id + " kind '" +
+                        kind + "' cannot declare an " +
+                        "orientation (appbar-segment " +
+                        "field)";
+                s.Orientation = orientation;
+                if ((s.Flexible || s.Truncatable) &&
+                    kind != SurfaceKinds.AppbarSegment)
+                    return "surface " + id + " kind '" +
+                        kind + "' cannot declare " +
+                        "flexible/truncatable " +
+                        "(appbar-segment fields)";
                 if (s.MinWidth < 0 || s.MinHeight < 0 ||
                     s.PreferredWidth < 0 ||
                     s.PreferredHeight < 0 ||
@@ -231,13 +367,53 @@ namespace Laplaya.Core.Hub.Modules
                     double.IsNaN(s.PreferredHeight))
                     return "surface " + id +
                         " sizes must be >= 0";
-                // host-rendered kinds carry no
-                // content factory: the host renders
-                // the chip label / tray item itself
-                if (s.CreateSurface != null)
-                    return "surface " + id + " kind '" +
-                        kind + "' is host-rendered; " +
-                        "CreateSurface must be null";
+                if ((s.PreferredWidth > 0 &&
+                     s.PreferredWidth < s.MinWidth) ||
+                    (s.PreferredHeight > 0 &&
+                     s.PreferredHeight < s.MinHeight))
+                    return "surface " + id +
+                        " preferred size below " +
+                        "minimum size";
+                if (staticMirror) continue;
+                if (kind == SurfaceKinds.AppbarSegment)
+                {
+                    // the module owns the content;
+                    // the host allocates the cell
+                    if (s.CreateSurface == null)
+                        return "appbar-segment " +
+                            "surface " + id + " needs " +
+                            "a CreateSurface content " +
+                            "factory";
+                    if (!string.IsNullOrWhiteSpace(
+                            s.Action) ||
+                        !string.IsNullOrWhiteSpace(
+                            s.OptionsGroup))
+                        return "appbar-segment " +
+                            "surface " + id +
+                            " declares a click " +
+                            "target; segment content " +
+                            "owns its own clicks";
+                    if (s.ClaimsBadge ||
+                        s.SeparatorBefore)
+                        return "appbar-segment " +
+                            "surface " + id +
+                            " declares tray-item " +
+                            "fields (badge claim / " +
+                            "separator)";
+                }
+                else
+                {
+                    // host-rendered kinds carry no
+                    // content factory: the host
+                    // renders the chip label / tray
+                    // item itself
+                    if (s.CreateSurface != null)
+                        return "surface " + id +
+                            " kind '" + kind + "' is " +
+                            "host-rendered; " +
+                            "CreateSurface must be " +
+                            "null";
+                }
                 if (kind == SurfaceKinds.StatusChip)
                 {
                     bool hasAction =
@@ -258,7 +434,7 @@ namespace Laplaya.Core.Hub.Modules
                             "tray badge (tray-item " +
                             "field)";
                 }
-                else // tray-item
+                else if (kind == SurfaceKinds.TrayItem)
                 {
                     if (string.IsNullOrWhiteSpace(
                             s.Action) &&
@@ -337,6 +513,11 @@ namespace Laplaya.Core.Hub.Modules
                 new Dictionary<string, int>(
                     StringComparer
                         .OrdinalIgnoreCase);
+            // segments held active by the provider
+            // (when-active / on-demand visibility)
+            public HashSet<string> Active =
+                new HashSet<string>(
+                    StringComparer.OrdinalIgnoreCase);
         }
 
         private readonly object _gate = new object();
@@ -599,6 +780,46 @@ namespace Laplaya.Core.Hub.Modules
             return true;
         }
 
+        // runtime segment activity. refused by
+        // name when the id is not an appbar-segment
+        // this active generation declared -- a
+        // when-active segment the host never heard
+        // of must not silently never appear.
+        // change-only publish, like chips.
+        public bool SetActive(string moduleId,
+            int generation, string surfaceId,
+            bool active, out string error)
+        {
+            error = "";
+            lock (_gate)
+            {
+                var decl = ActiveDeclLocked(moduleId,
+                    generation);
+                var surface = decl?.Surfaces
+                    .FirstOrDefault(s => string.Equals(
+                        s.Id, surfaceId,
+                        StringComparison
+                            .OrdinalIgnoreCase));
+                if (surface == null ||
+                    surface.Kind !=
+                        SurfaceKinds.AppbarSegment)
+                {
+                    error = "surface active '" +
+                        surfaceId + "' refused: " +
+                        moduleId + " gen " +
+                        generation + " declares no " +
+                        "such appbar-segment surface";
+                    return false;
+                }
+                bool changed = active
+                    ? decl!.Active.Add(surface.Id)
+                    : decl!.Active.Remove(surface.Id);
+                if (!changed) return true;
+            }
+            Publish();
+            return true;
+        }
+
         // shell-counted badge value, applied to
         // whichever surface currently holds the
         // claim (approvals count source stays the
@@ -650,6 +871,8 @@ namespace Laplaya.Core.Hub.Modules
                             entry.ChipTooltip =
                                 chip.Tooltip;
                         }
+                        entry.Active =
+                            decl.Active.Contains(s.Id);
                         entries.Add(entry);
                     }
                 }
@@ -705,8 +928,14 @@ namespace Laplaya.Core.Hub.Modules
                         ? pushed
                         : _shellBadgeCount;
                 }
+                var segments = entries
+                    .Where(e => e.Surface.Kind ==
+                        SurfaceKinds.AppbarSegment)
+                    .ToList();
+                segments.Sort(Compare);
                 return new SurfaceSnapshot
                 {
+                    Segments = segments,
                     Chips = chips,
                     TrayItems = tray,
                     BadgeClaim = claim,

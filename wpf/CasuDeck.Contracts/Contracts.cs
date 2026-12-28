@@ -436,6 +436,21 @@ namespace CasuDeck.Contracts
     // la.midi validates. floors la.midi/la.cast
     // rise to 23. la.trackist had no core domain
     // left (commands moved step 3), untouched.
+    // surfaces slice 2 (oz dec 27 2026, still
+    // v20 vocabulary): the host now also hosts
+    // appbar-segment -- zones, priority, user
+    // order, collapse steps, overflow, both
+    // orientations; shell segments (grip,
+    // station, transport, now-playing, downloads,
+    // status, volume) declare through the same
+    // allocator as module segments, chips, and
+    // action buttons. descriptor fields grew
+    // additively (Flexible, Truncatable,
+    // Orientation, OnCollapseChanged) and the
+    // host context gained SetSurfaceActive; no
+    // version bump -- a segment-declaring module
+    // on a slice-1 shell is refused by name as
+    // an unhosted kind, which is the gate working.
     public static class ContractVersion
     {
         public const int Current = 23;
@@ -697,8 +712,9 @@ namespace CasuDeck.Contracts
     // the full vocabulary lands in one contract
     // bump; the host refuses by name a kind it
     // cannot host yet (slice 1 hosts status-chip +
-    // tray-item), so declaring ahead of the host
-    // is a named refusal, never a silent absence.
+    // tray-item, slice 2 adds appbar-segment), so
+    // declaring ahead of the host is a named
+    // refusal, never a silent absence.
     public static class SurfaceKinds
     {
         public const string AppbarSegment =
@@ -766,9 +782,33 @@ namespace CasuDeck.Contracts
     //     (count on the icon + tooltip) is a claim
     //     field: exactly one surface holds it at a
     //     time, by priority.
+    // slice 2 hosts a third:
+    //   appbar-segment: a cell in the bar. the
+    //     host places it in its zone (leading |
+    //     primary | trailing; actions is the
+    //     command-button zone), in priority order
+    //     modified by user order (ctrl+drag,
+    //     persisted by surface id), horizontal or
+    //     vertical with the strip. when the bar
+    //     cannot fit every visible segment, cells
+    //     collapse through their declared steps,
+    //     lowest priority first, into an overflow
+    //     affordance that names what is hidden;
+    //     nothing is clipped. CreateSurface
+    //     supplies the content; the host owns
+    //     allocation, ordering, and collapse.
+    //     visibility when-active / on-demand
+    //     segments render only while the module
+    //     holds them active (SetSurfaceActive).
+    //     hide policy on-fullscreen is honored;
+    //     on-overlay is declared and named but
+    //     inert until slice 4 lands the la.lay
+    //     summon broadcast.
     // absence is a rendering state: a drained or
-    // never-loaded module's chips hide and its
-    // tray items withdraw, badge claim included.
+    // never-loaded module's chips hide, its tray
+    // items withdraw (badge claim included), and
+    // its segments collapse with the bar reflowing
+    // -- no gap, no dead cell.
     public sealed class SurfaceDescriptor
     {
         public string Id { get; set; } = "";
@@ -778,11 +818,16 @@ namespace CasuDeck.Contracts
         // is set at runtime)
         public string Title { get; set; } = "";
         // appbar only: leading | primary |
-        // trailing | actions; "" for tray-item
+        // trailing (status-chip is trailing;
+        // actions is the command-button zone, no
+        // surface declares it); "" for tray-item
         public string Zone { get; set; } = "";
         // ordering weight within the zone / tray
-        // menu; ties break by module id, then
-        // surface id -- never by load order
+        // menu, and collapse importance in the
+        // bar: lower orders earlier and collapses
+        // later. ties break by module id, then
+        // surface id -- never by load order. user
+        // order (ctrl+drag) beats priority.
         public int Priority { get; set; }
         public double MinWidth { get; set; }
         public double MinHeight { get; set; }
@@ -790,15 +835,39 @@ namespace CasuDeck.Contracts
         public double PreferredHeight { get; set; }
         // steps it can shrink through, in order:
         // full -> compact -> icon -> hidden
+        // (appbar-segment; a subsequence starting
+        // at full). a segment with no steps left
+        // hides into overflow.
         public string[] CollapseSteps { get; set; } =
             Array.Empty<string>();
         // always | when-active | on-demand
         public string Visibility { get; set; } =
             "always";
         // never | on-fullscreen | on-overlay |
-        // on-fullscreen-or-overlay
+        // on-fullscreen-or-overlay. on-fullscreen
+        // is host-enforced for segments and chips;
+        // on-overlay is inert (named in the log)
+        // until slice 4's la.lay summon broadcast.
         public string HidePolicy { get; set; } =
             "never";
+        // appbar-segment: flexible segments share
+        // the bar's slack and shrink to Min size
+        // before anything collapses. Preferred
+        // size caps the growth; 0 = uncapped (the
+        // star column). exactly the segments that
+        // declare themselves flexible share slack.
+        public bool Flexible { get; set; }
+        // appbar-segment: text may ellipsize at
+        // allocated sizes below preferred instead
+        // of the segment collapsing sooner.
+        // controls never half-render either way.
+        public bool Truncatable { get; set; }
+        // appbar-segment: "" (both orientations) |
+        // horizontal | vertical. a segment that
+        // cannot render in the strip's orientation
+        // collapses there rather than rendering
+        // wrong.
+        public string Orientation { get; set; } = "";
         // command action a click dispatches
         // (tray-item always; status-chip when it
         // does not open a settings page)
@@ -835,10 +904,16 @@ namespace CasuDeck.Contracts
             { get; set; }
         // lifecycle callbacks, ui thread, must not
         // block; the host drops them at drain so
-        // they cannot pin a dead generation
+        // they cannot pin a dead generation.
+        // OnOrientationChanged receives vertical;
+        // OnCollapseChanged receives the step name
+        // the allocator placed the segment at
+        // (full | compact | icon | hidden).
         public Action? OnShown { get; set; }
         public Action? OnHidden { get; set; }
         public Action<bool>? OnOrientationChanged
+            { get; set; }
+        public Action<string>? OnCollapseChanged
             { get; set; }
         public Action? OnDrain { get; set; }
     }
@@ -2034,6 +2109,19 @@ namespace CasuDeck.Contracts
         // no-op so older hosts stay compatible.
         void SetSurfaceBadge(string surfaceId,
             int count) { }
+
+        // hold an appbar-segment surface active or
+        // release it (contract v20, surfaces slice
+        // 2): a segment declaring visibility
+        // when-active / on-demand renders only
+        // while active; an always segment ignores
+        // this. id must name an appbar-segment
+        // this generation declared -- anything
+        // else is refused by name in the log.
+        // default no-op so older hosts stay
+        // compatible.
+        void SetSurfaceActive(string surfaceId,
+            bool active) { }
 
         // subscribe to host audio bands (~20fps cap,
         // ui thread). dispose unsubscribes; the host

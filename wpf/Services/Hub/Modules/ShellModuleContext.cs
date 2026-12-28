@@ -39,6 +39,8 @@ namespace LaplayaWpf.Services
             string?, string>? _setStatusChip;
         private readonly Action<string, int, string,
             int>? _setSurfaceBadge;
+        private readonly Action<string, int, string,
+            bool>? _setSurfaceActive;
         private readonly Func<IntPtr>? _hotkeyHwnd;
         private readonly Func<(IReadOnlyList<
             HotkeyBindDescriptor>, int)>? _getKeybinds;
@@ -213,6 +215,8 @@ namespace LaplayaWpf.Services
                 string>? setStatusChip = null,
             Action<string, int, string, int>?
                 setSurfaceBadge = null,
+            Action<string, int, string, bool>?
+                setSurfaceActive = null,
             Func<IntPtr>? hotkeyHwnd = null,
             Func<(IReadOnlyList<HotkeyBindDescriptor>,
                 int)>? getKeybinds = null,
@@ -319,6 +323,7 @@ namespace LaplayaWpf.Services
             _requestPalette = requestPalette;
             _setStatusChip = setStatusChip;
             _setSurfaceBadge = setSurfaceBadge;
+            _setSurfaceActive = setSurfaceActive;
             _hotkeyHwnd = hotkeyHwnd;
             _getKeybinds = getKeybinds;
             _dispatchHotkey = dispatchHotkey;
@@ -668,6 +673,14 @@ namespace LaplayaWpf.Services
             if (Refuse("surface badge")) return;
             _setSurfaceBadge?.Invoke(ModuleId,
                 Generation, surfaceId, count);
+        }
+
+        public void SetSurfaceActive(string surfaceId,
+            bool active)
+        {
+            if (Refuse("surface active")) return;
+            _setSurfaceActive?.Invoke(ModuleId,
+                Generation, surfaceId, active);
         }
 
         private IDisposable? _audioSub;

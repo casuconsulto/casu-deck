@@ -442,9 +442,10 @@ namespace Laplaya.Core.Hub.Modules
                     });
                 }
                 // mirror entries carry only the
-                // static part; validate shape with
-                // the click-target fields stubbed
-                // (code declaration is validated
+                // static part; validate shape in
+                // static-mirror mode (factories and
+                // click targets exist only in code;
+                // the code declaration is validated
                 // whole at stage, mirror equality
                 // there too)
                 var probe = m.Surfaces.Select(s =>
@@ -454,12 +455,10 @@ namespace Laplaya.Core.Hub.Modules
                         Kind = s.Kind,
                         Title = s.Title,
                         Zone = s.Zone,
-                        Action = "mirror-probe",
-                        ClaimsBadge = false,
                     }).ToList();
                 var surfError =
                     SurfaceValidation.Validate(m.Id,
-                        probe);
+                        probe, staticMirror: true);
                 if (surfError != "")
                 {
                     error = "manifest " + surfError;

@@ -8,11 +8,13 @@ using Xunit;
 namespace Laplaya.Core.Tests
 {
     // declared surfaces (contract v20, surfaces
-    // spec slice 1): descriptor validation/refusal,
-    // manifest mirror agreement, chip routing for
-    // any declared id (not just pet), tray items
-    // built from declarations in declared order,
-    // badge claim resolution, drain withdrawal.
+    // spec slices 1-2): descriptor validation/
+    // refusal, manifest mirror agreement, chip
+    // routing for any declared id (not just pet),
+    // tray items built from declarations in
+    // declared order, badge claim resolution,
+    // appbar segments in the snapshot with active
+    // state, hide policy, drain withdrawal.
     public sealed class ModuleSurfacesTests
     {
         private static SurfaceDescriptor Chip(
@@ -42,6 +44,19 @@ namespace Laplaya.Core.Tests
                     ? "approval" : "",
                 BadgeNounPlural = badge
                     ? "approvals" : "",
+            };
+
+        private static SurfaceDescriptor Segment(
+            string id, int priority = 0,
+            string zone = "primary") =>
+            new SurfaceDescriptor
+            {
+                Id = id,
+                Kind = SurfaceKinds.AppbarSegment,
+                Title = id + " segment",
+                Zone = zone,
+                Priority = priority,
+                CreateSurface = () => new object(),
             };
 
         private static Dictionary<string, int> Active(
@@ -384,6 +399,247 @@ namespace Laplaya.Core.Tests
                 2, "cast.tv", "tv: new", "", out _));
             Assert.Equal("tv: new", registry
                 .Snapshot().Chips.Single().ChipLabel);
+        }
+
+        [Fact]
+        public void SegmentValidation()
+        {
+            // valid segment, defaults normalize:
+            // zone primary, visibility always
+            var ok = Segment("cast.panel");
+            ok.Zone = "";
+            ok.Visibility = "";
+            ok.CollapseSteps = new[]
+                { "FULL", "Compact", "hidden" };
+            Assert.Equal("", SurfaceValidation
+                .Validate("la.cast", new[] { ok }));
+            Assert.Equal("primary", ok.Zone);
+            Assert.Equal("always", ok.Visibility);
+            Assert.Equal(
+                new[] { "full", "compact", "hidden" },
+                ok.CollapseSteps);
+            // no content factory refuses by name
+            var noFactory = Segment("cast.panel");
+            noFactory.CreateSurface = null;
+            var error = SurfaceValidation.Validate(
+                "la.cast", new[] { noFactory });
+            Assert.Contains("cast.panel", error);
+            Assert.Contains("CreateSurface", error);
+            // actions zone is command buttons only
+            error = SurfaceValidation.Validate(
+                "la.cast", new[]
+                {
+                    Segment("cast.panel",
+                        zone: "actions"),
+                });
+            Assert.Contains("actions", error);
+            // segment content owns its clicks
+            var click = Segment("cast.panel");
+            click.Action = "cast-open";
+            error = SurfaceValidation.Validate(
+                "la.cast", new[] { click });
+            Assert.Contains("click", error);
+            // collapse steps must walk in order
+            var steps = Segment("cast.panel");
+            steps.CollapseSteps = new[]
+                { "compact", "full" };
+            error = SurfaceValidation.Validate(
+                "la.cast", new[] { steps });
+            Assert.Contains("collapse", error);
+            steps.CollapseSteps = new[]
+                { "full", "icon", "compact" };
+            error = SurfaceValidation.Validate(
+                "la.cast", new[] { steps });
+            Assert.Contains("collapse", error);
+            // orientation vocabulary + segment-only
+            var orient = Segment("cast.panel");
+            orient.Orientation = "diagonal";
+            error = SurfaceValidation.Validate(
+                "la.cast", new[] { orient });
+            Assert.Contains("orientation", error);
+            var chipOrient = Chip("cast.tv");
+            chipOrient.Orientation = "vertical";
+            error = SurfaceValidation.Validate(
+                "la.cast", new[] { chipOrient });
+            Assert.Contains("orientation", error);
+            // flexible is segment-only
+            var flexChip = Chip("cast.tv");
+            flexChip.Flexible = true;
+            error = SurfaceValidation.Validate(
+                "la.cast", new[] { flexChip });
+            Assert.Contains("flexible", error);
+            // chips are trailing cells
+            var chipZone = Chip("cast.tv");
+            chipZone.Zone = "leading";
+            error = SurfaceValidation.Validate(
+                "la.cast", new[] { chipZone });
+            Assert.Contains("trailing", error);
+            // preferred below minimum refuses
+            var sizes = Segment("cast.panel");
+            sizes.MinWidth = 200;
+            sizes.PreferredWidth = 100;
+            error = SurfaceValidation.Validate(
+                "la.cast", new[] { sizes });
+            Assert.Contains("preferred", error);
+            // manifest mirror of a segment validates
+            // without a factory (static part only)
+            var mirror = new SurfaceDescriptor
+            {
+                Id = "cast.panel",
+                Kind = "appbar-segment",
+                Title = "cast.panel segment",
+                Zone = "primary",
+            };
+            Assert.Equal("", SurfaceValidation
+                .Validate("la.cast", new[] { mirror },
+                    staticMirror: true));
+            Assert.Equal("", SurfaceValidation
+                .Compare(
+                    new[] { Segment("cast.panel") },
+                    new[] { mirror }));
+        }
+
+        [Fact]
+        public void SegmentsInSnapshotWithActiveState()
+        {
+            var registry = new SurfaceRegistry();
+            var whenActive = Segment("cast.panel", 30);
+            whenActive.Visibility = "when-active";
+            registry.DeclareShell(new[]
+            {
+                Segment("shell.grip", 0, "leading"),
+            });
+            registry.DeclareGeneration("la.cast", 1,
+                new[]
+                {
+                    Segment("cast.strip", 20),
+                    whenActive,
+                });
+            // staged, not active: shell only, and
+            // SetActive refuses by name
+            Assert.Equal(
+                new[] { "shell.grip" },
+                registry.Snapshot().Segments
+                    .Select(s => s.Surface.Id));
+            Assert.False(registry.SetActive(
+                "la.cast", 1, "cast.panel", true,
+                out var error));
+            Assert.Contains("cast.panel", error);
+            registry.SetActiveGenerations(Active(
+                ("la.cast", 1)));
+            var snap = registry.Snapshot();
+            Assert.Equal(
+                new[]
+                {
+                    "shell.grip", "cast.strip",
+                    "cast.panel",
+                },
+                snap.Segments.Select(s => s.Surface.Id));
+            Assert.False(snap.Segments
+                .Single(s =>
+                    s.Surface.Id == "cast.panel")
+                .Active);
+            // provider holds it active, then releases
+            Assert.True(registry.SetActive(
+                "la.cast", 1, "cast.panel", true,
+                out _));
+            Assert.True(registry.Snapshot().Segments
+                .Single(s =>
+                    s.Surface.Id == "cast.panel")
+                .Active);
+            // undeclared / wrong-kind ids refuse
+            Assert.False(registry.SetActive(
+                "la.cast", 1, "cast.nope", true,
+                out error));
+            Assert.Contains("cast.nope", error);
+            // swap: new generation starts inactive;
+            // drain withdraws segments, shell stays
+            registry.DeclareGeneration("la.cast", 2,
+                new[] { Segment("cast.panel", 30) });
+            registry.SetActiveGenerations(Active(
+                ("la.cast", 2)));
+            snap = registry.Snapshot();
+            Assert.Equal(
+                new[] { "shell.grip", "cast.panel" },
+                snap.Segments.Select(s => s.Surface.Id));
+            Assert.Equal(2, snap.Segments[1].Generation);
+            registry.WithdrawGeneration("la.cast", 2);
+            registry.SetActiveGenerations(
+                Active());
+            Assert.Equal(
+                new[] { "shell.grip" },
+                registry.Snapshot().Segments
+                    .Select(s => s.Surface.Id));
+        }
+
+        [Fact]
+        public void HidePolicyFullscreenHonoredOverlayInert()
+        {
+            // on-fullscreen honored
+            Assert.True(SurfaceHidePolicy.ShouldHide(
+                "on-fullscreen", fullscreen: true,
+                overlaySummoned: false));
+            Assert.False(SurfaceHidePolicy.ShouldHide(
+                "on-fullscreen", fullscreen: false,
+                overlaySummoned: true));
+            // on-overlay inert until slice 4, named
+            Assert.False(SurfaceHidePolicy.ShouldHide(
+                "on-overlay", fullscreen: false,
+                overlaySummoned: true));
+            Assert.True(SurfaceHidePolicy
+                .NamesOverlay("on-overlay"));
+            // combined: fullscreen half honored,
+            // overlay half named inert
+            Assert.True(SurfaceHidePolicy.ShouldHide(
+                "on-fullscreen-or-overlay",
+                fullscreen: true,
+                overlaySummoned: false));
+            Assert.False(SurfaceHidePolicy.ShouldHide(
+                "on-fullscreen-or-overlay",
+                fullscreen: false,
+                overlaySummoned: true));
+            Assert.True(SurfaceHidePolicy
+                .NamesOverlay(
+                    "on-fullscreen-or-overlay"));
+            Assert.False(SurfaceHidePolicy.ShouldHide(
+                "never", fullscreen: true,
+                overlaySummoned: true));
+            Assert.False(SurfaceHidePolicy
+                .NamesOverlay("never"));
+        }
+
+        [Fact]
+        public void ManifestGateSegmentMirror()
+        {
+            string Manifest(string surfaces) =>
+                "{\"schema\":\"casu-deck-module/v1\""
+                + ",\"id\":\"la.cast\""
+                + ",\"version\":\"0.1.0\""
+                + ",\"contract_version\":21"
+                + ",\"assembly\":\"CasuDeck.LaCast.dll\""
+                + ",\"sha256\":\"" +
+                new string('a', 64) + "\""
+                + ",\"surfaces\":" + surfaces + "}";
+            var segment = "[{\"id\":\"cast.panel\","
+                + "\"kind\":\"appbar-segment\","
+                + "\"title\":\"cast panel\","
+                + "\"zone\":\"primary\"}]";
+            Assert.True(ModuleManifest.TryParse(
+                Manifest(segment), "/tmp/x",
+                "/tmp/x/module.json", out var m,
+                out var error), error);
+            Assert.Equal("appbar-segment",
+                m!.Surfaces[0].Kind);
+            // actions-zone segment refuses at gate
+            var actions = "[{\"id\":\"cast.panel\","
+                + "\"kind\":\"appbar-segment\","
+                + "\"title\":\"cast panel\","
+                + "\"zone\":\"actions\"}]";
+            Assert.False(ModuleManifest.TryParse(
+                Manifest(actions), "/tmp/x",
+                "/tmp/x/module.json", out _,
+                out error));
+            Assert.Contains("actions", error);
         }
     }
 }

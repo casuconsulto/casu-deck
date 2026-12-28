@@ -296,6 +296,14 @@ namespace Laplaya.Core
         // resolved ids only; unknown ids warned + dropped.
         public List<string> BarButtonIds { get; set; } =
             new List<string>(Hub.BarButtons.Defaults);
+        // [bar] segment_order: csv of surface ids in
+        // user ctrl+drag order (surfaces slice 2).
+        // user order beats declared priority inside a
+        // zone; unknown/absent ids are kept so a
+        // returning segment re-enters where the user
+        // left it. empty = declared order.
+        public List<string> BarSegmentOrder { get; set; } =
+            new List<string>();
         // [state] volume: initial volume before/without a
         // daemon snapshot (daemon reads the same key).
         public double Volume { get; set; } = 0.8;
@@ -561,6 +569,13 @@ namespace Laplaya.Core
             var bar = Hub.BarButtons.Parse(barRaw, knownIds);
             cfg.BarButtonIds = bar.Ids;
             cfg.Warnings.AddRange(bar.Warnings);
+            // [bar] segment_order (surfaces slice 2):
+            // user ctrl+drag order by surface id;
+            // absent ids kept (order survives module
+            // absence), no env override
+            cfg.BarSegmentOrder =
+                Hub.BarAllocator.ParseOrder(
+                    ini.Get("bar", "segment_order", ""));
             return cfg;
         }
 

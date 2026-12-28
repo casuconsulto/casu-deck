@@ -485,6 +485,20 @@ namespace Laplaya.Core.Hub.Modules
                 _options.Log(error);
         }
 
+        // runtime segment activity from a
+        // generation's context (when-active /
+        // on-demand appbar segments); undeclared
+        // ids refused by name in the log.
+        public void SetSurfaceActive(string moduleId,
+            int generation, string surfaceId,
+            bool active)
+        {
+            if (!_surfaces.SetActive(moduleId,
+                    generation, surfaceId, active,
+                    out var error))
+                _options.Log(error);
+        }
+
         // shell-counted badge value (approvals
         // daemon poll) applied to the current
         // claim; see SurfaceRegistry.

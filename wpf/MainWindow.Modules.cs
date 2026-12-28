@@ -193,6 +193,14 @@ namespace LaplayaWpf
                                         moduleId,
                                         generation, id,
                                         count),
+                            setSurfaceActive: (moduleId,
+                                generation, id,
+                                active) =>
+                                _moduleHost?
+                                    .SetSurfaceActive(
+                                        moduleId,
+                                        generation, id,
+                                        active),
                             hotkeyHwnd: () => _hwnd,
                             getKeybinds:
                                 HotkeyBindDescriptors,
