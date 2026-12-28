@@ -877,7 +877,14 @@ declared dependency per generation):
   at 30s, crash-loop cap `max_restarts` inside
   `restart_window_seconds`, then state `failed` until the module
   reloads. a run that survives the window resets the streak. a hash
-  refusal on restart is permanent for that artifact.
+  refusal on restart is permanent for that artifact. a clean exit 0
+  while the generation is active restarts the same way under
+  `always`/`on-failure` (warn-level `sidecar.exit` entry naming the
+  clean exit; cap exhaustion is `failed` + fatal): drain is the only
+  requested stop, and the overlap-handoff brain bind-conflict exits
+  0 -- reading that as silent `stopped` orphaned the module when the
+  old shell drained and killed the old brain. under `never`, any
+  exit is the named `failed` state with an error entry.
 - drain/unload/shutdown: module `Drain()` first (stop using the
   sidecar), then stdin EOF, bounded wait, kill tree. pending
   restarts cancel. sidecars never outlive their generation,

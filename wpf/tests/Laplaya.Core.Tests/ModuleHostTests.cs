@@ -1670,5 +1670,119 @@ namespace Laplaya.Core.Tests
                 Ping(host));
             host.DrainAll();
         }
+
+        // clean exit 0 while the generation is active
+        // is not a requested stop (drain sets stopping
+        // first): the overlap-handoff orphan -- new
+        // shell's brain bind-conflicts with the old
+        // shell's brain, exits 0, on-failure read it
+        // as silent "stopped", old shell then drained
+        // and killed the old brain. on-failure now
+        // restarts a clean exit like a crash, bounded
+        // by the same cap; cap exhaustion is the named
+        // failed state + fatal entry, never silent
+        // stopped.
+        [Fact]
+        public void CleanExitWhileActiveRestartsUntilCap()
+        {
+            var launcher = new FakeSidecarLauncher();
+            var host = NewHost(launcher: launcher,
+                dependencyDelay: _ =>
+                    Task.CompletedTask,
+                captureStructured: true);
+            StageWithBrain(_modulesDir, "1.0.0",
+                Brain(BrainSha(), maxRestarts: 1));
+            Assert.True(host.LoadInitial("test.mod").Ok);
+            FakeSidecarProcess first;
+            lock (launcher.Processes)
+                first = launcher.Processes[0];
+            first.Exit(0);
+            WaitFor(() =>
+            {
+                lock (launcher.Processes)
+                    return launcher.Processes.Count == 2;
+            }, "clean-exit restart");
+            var dep = Assert.Single(
+                host.States()[0].Dependencies);
+            Assert.Equal(0, dep.LastExitCode);
+            Assert.Equal(1, dep.Restarts);
+            Assert.NotEqual("stopped", dep.State);
+            lock (_logGate)
+            {
+                var entry = Assert.Single(_structured,
+                    e => e.Kind == "sidecar.exit");
+                Assert.Equal(true,
+                    entry.Fields["restarting"]);
+                Assert.Equal(true,
+                    entry.Fields["clean_exit"]);
+                Assert.Contains("clean exit",
+                    entry.Message);
+            }
+            // second clean exit inside the window hits
+            // the cap: named failed + fatal, no loop
+            FakeSidecarProcess second;
+            lock (launcher.Processes)
+                second = launcher.Processes[1];
+            second.Exit(0);
+            WaitFor(() =>
+                host.States()[0].Dependencies[0].State ==
+                    "failed", "clean-exit cap");
+            dep = host.States()[0].Dependencies[0];
+            Assert.Contains("clean exit", dep.LastError);
+            Assert.Contains("crash-loop cap",
+                dep.LastError);
+            lock (_logGate)
+            {
+                var entry = Assert.Single(_structured,
+                    e => e.Kind == "sidecar.crash-loop");
+                Assert.Equal("fatal", entry.Level);
+            }
+            lock (launcher.Processes)
+                Assert.Equal(2, launcher.Processes.Count);
+            Assert.Equal("pong v1.0.0 count 1",
+                Ping(host));
+            host.DrainAll();
+        }
+
+        // restart policy never + clean exit: still not
+        // silent stopped -- named failed state and an
+        // error entry, module itself stays up.
+        [Fact]
+        public void CleanExitNeverPolicyNamedFailed()
+        {
+            var launcher = new FakeSidecarLauncher();
+            var host = NewHost(launcher: launcher,
+                dependencyDelay: _ =>
+                    Task.CompletedTask,
+                captureStructured: true);
+            StageWithBrain(_modulesDir, "1.0.0",
+                Brain(BrainSha(), restart: "never"));
+            Assert.True(host.LoadInitial("test.mod").Ok);
+            FakeSidecarProcess first;
+            lock (launcher.Processes)
+                first = launcher.Processes[0];
+            first.Exit(0);
+            var dep = Assert.Single(
+                host.States()[0].Dependencies);
+            Assert.Equal("failed", dep.State);
+            Assert.Equal(0, dep.LastExitCode);
+            Assert.Contains("clean exit", dep.LastError);
+            Assert.Contains("never", dep.LastError);
+            lock (_logGate)
+            {
+                var entry = Assert.Single(_structured,
+                    e => e.Kind == "sidecar.exit");
+                Assert.Equal("error", entry.Level);
+                Assert.Equal(false,
+                    entry.Fields["restarting"]);
+                Assert.Equal(true,
+                    entry.Fields["clean_exit"]);
+            }
+            lock (launcher.Processes)
+                Assert.Single(launcher.Processes);
+            Assert.Equal("pong v1.0.0 count 1",
+                Ping(host));
+            host.DrainAll();
+        }
     }
 }

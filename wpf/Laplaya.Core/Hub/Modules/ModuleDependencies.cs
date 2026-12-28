@@ -12,8 +12,10 @@ namespace Laplaya.Core.Hub.Modules
     // lifecycle (contract v16, oz dec 25 2026):
     // modules declare sidecar/daemon processes;
     // the host starts them before Activate,
-    // restarts them on crash while the generation
-    // runs, kills them at drain/unload.
+    // restarts them on any exit while the
+    // generation runs (clean exit 0 included --
+    // drain is the only requested stop), kills
+    // them at drain/unload.
     // supervision is the host's job, never each
     // module hand-rolling spawn/attach -- first
     // consumer la.logos (go brain sidecar behind
@@ -565,30 +567,49 @@ namespace Laplaya.Core.Hub.Modules
             var clean = exitCode == 0;
             var policy = (_dependency.Restart ?? "")
                 .Trim().ToLowerInvariant();
+            // an exit while the generation is active
+            // is never a requested stop: drain sets
+            // _stopping first (handled above). a clean
+            // exit 0 is the overlap-handoff orphan --
+            // the new shell's brain bind-conflicts
+            // with the old shell's brain and exits 0,
+            // on-failure read that as silent "stopped"
+            // at info level, then the old shell
+            // drained and killed the old brain:
+            // active module, no brain, nothing named.
+            // so on-failure restarts a clean exit like
+            // a crash (same backoff + cap; cap
+            // exhaustion is the named failed state +
+            // fatal entry), and never lands in named
+            // failed instead of silent stopped. the
+            // clean-exit restart entry is warn, not
+            // error: supervision absorbing an expected
+            // handoff transient is not a crash, and
+            // the cap path still toasts via fatal.
             var wantRestart = policy == "always" ||
-                (policy == "on-failure" && !clean);
+                policy == "on-failure";
+            var exitText = clean
+                ? "clean exit 0 while module active"
+                : "exited " +
+                  (exitCode?.ToString() ?? "?");
             if (!wantRestart)
             {
                 lock (_gate)
                 {
-                    _state = clean ? "stopped"
-                        : "failed";
-                    _lastError = clean ? ""
-                        : "exited " +
-                          (exitCode?.ToString() ?? "?") +
-                          "; restart policy " + policy;
+                    _state = "failed";
+                    _lastError = exitText +
+                        "; restart policy " + policy;
                 }
-                LogEntry("sidecar.exit",
-                    clean ? "info" : "error",
+                LogEntry("sidecar.exit", "error",
                     "module " + _moduleId +
                     " dependency " + _dependency.Id +
-                    " exited " +
-                    (exitCode?.ToString() ?? "?") +
+                    " " + exitText +
                     " (restart policy " + policy +
                     ", not restarting)",
                     new Dictionary<string, object?>
                     {
                         ["exit_code"] = exitCode,
+                        ["clean_exit"] = clean,
                         ["pid"] = pid,
                         ["restart_policy"] = policy,
                         ["restarting"] = false,
@@ -603,23 +624,22 @@ namespace Laplaya.Core.Hub.Modules
             // and tagged even though supervision
             // recovers it a backoff later
             LogEntry("sidecar.exit",
-                clean ? "info" : "error",
+                clean ? "warn" : "error",
                 "module " + _moduleId +
                 " dependency " + _dependency.Id +
-                " exited " +
-                (exitCode?.ToString() ?? "?") +
+                " " + exitText +
                 " (restart policy " + policy +
                 ", restarting)",
                 new Dictionary<string, object?>
                 {
                     ["exit_code"] = exitCode,
+                    ["clean_exit"] = clean,
                     ["pid"] = pid,
                     ["restart_policy"] = policy,
                     ["restarting"] = true,
                     ["last_stderr"] = StderrTailText(),
                 });
-            ScheduleRestart("exited " +
-                (exitCode?.ToString() ?? "?"));
+            ScheduleRestart(exitText);
         }
 
         private void ScheduleRestart(string reason)
