@@ -4,7 +4,7 @@ casu-deck is a desktop hub for Windows. one install runs a small bar that is alw
 
 each module owns one thing. it ships on its own version and its own update channel, meaning its own feed of releases, so it can be updated on its own schedule. a module update swaps the new code in live, without restarting the deck. the music does not notice.
 
-the bar, tray, keybinds, command palette, settings, themes, toasts, approvals, logs, and self-update are shared infrastructure that every module plugs into. a module declares its commands, its settings rows, its windows, and any sidecar processes it needs. a sidecar is a helper program that runs alongside the module. the host registers everything the module declares, supervises its sidecars, and keeps it updated.
+the bar, tray, keybinds, command palette, settings, themes, toasts, approvals, logs, and self-update are shared infrastructure that every module plugs into. a module declares its commands, its settings rows, its windows, its surfaces (bar segments, status chips, tray items), and any sidecar processes it needs. the bar is a host that allocates declared segments into zones, so a module's presence in it is data, not shell code. a sidecar is a helper program that runs alongside the module. the host registers everything the module declares, supervises its sidecars, and keeps it updated.
 
 ## how it fits together
 

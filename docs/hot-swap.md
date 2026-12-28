@@ -963,10 +963,10 @@ absent naming why, and receivers are told on match,
 change, and withdrawal. full shape in
 [la-broker.md](la-broker.md).
 
-### declared surfaces: chips and tray items
+### declared surfaces: chips, tray items, bar segments
 
 a module presents itself only through declared
-surfaces (contract v20, surfaces spec slice 1):
+surfaces (contract v20, surfaces spec slices 1-2):
 `ICasuModule.Surfaces` lists `SurfaceDescriptor`s
 (id `<module-short>.<surface>`, kind, title, zone,
 priority, sizes, collapse steps, visibility, hide
@@ -982,10 +982,12 @@ tray-item, palette-commands, settings-page,
 status-chip, toast-route); the host refuses by
 name a kind it cannot host yet, so a module never
 loads and silently never surfaces. slice 1 hosts
-status-chip and tray-item.
+status-chip and tray-item; slice 2 adds
+appbar-segment.
 
 the chip seam is general: `SetStatusChip` renders
-any declared chip id in the bar's chip row, click
+any declared chip id as a trailing cell in the
+bar, click
 dispatches the declared action or opens the
 declared settings group, and an undeclared id is
 refused by name in the log (the `pet-keyboard`
@@ -1006,6 +1008,47 @@ drained or never-loaded module's chips hide, its
 tray items withdraw, and its badge claim releases
 -- no dead chrome, no shell edit to remove a
 module's presence.
+
+the bar is an allocator host (slice 2). shell
+segments declare under `shell.` through the same
+registry -- grip, station, and transport in the
+leading zone; now-playing (flexible, truncatable),
+downloads (when-active), and status (on-demand) in
+primary; volume in trailing -- and module
+appbar-segments, status chips (trailing cells), and
+action buttons (the actions zone) allocate beside
+them. zones are rigid; within a zone, user order
+(ctrl+drag on the bar, persisted by surface id in
+`[bar] segment_order`, buttons in `[bar] buttons`)
+beats declared priority, and a segment the user has
+never moved keeps its declared place relative to
+moved neighbors. when the bar cannot fit every
+visible cell, flexible segments shrink to their
+floor first, then lowest-priority cells collapse
+through their declared steps (full, compact, icon,
+hidden) into an overflow affordance that names
+what is hidden and can invoke it; approvals is
+pinned and collapses last, the grip never
+overflows, and nothing is clipped at any width, in
+either orientation. download bars are the
+`shell.downloads` segment, not player layout; the
+info/error flash and update progress line are the
+`shell.status` segment, not the player subtitle.
+a module segment's content is created once per
+generation on the ui thread (a factory that throws
+is named in the log and the segment collapses),
+when-active/on-demand segments render only while
+the module holds them active (`SetSurfaceActive`,
+undeclared ids refused by name), and
+shown/hidden/orientation/collapse callbacks fire on
+transitions. hide policy `on-fullscreen` is
+host-enforced for segments and chips;
+`on-overlay` is declared and logged by name but
+inert until slice 4 lands the la.lay summon
+broadcast. absence reflows the bar: a drained
+module's segments withdraw with no gap and no dead
+cell, and its persisted user order keeps its slot
+for its return.
 
 ### hub.update and hub.restart
 

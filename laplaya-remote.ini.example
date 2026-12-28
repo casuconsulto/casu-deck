@@ -140,6 +140,14 @@
 ;                       + logged. empty/none = no buttons.
 ;                       options > bar buttons edits this.
 ;                       env LAPLAYA_BAR_BUTTONS
+; segment_order=shell.transport,shell.station
+;                       user ctrl+drag order of bar
+;                       segments/chips as csv of surface
+;                       ids; beats declared priority
+;                       inside a zone, absent ids keep
+;                       their slots. written by dragging
+;                       on the bar; empty = declared
+;                       order.
 
 [player]
 ; autolaunch=1        ; start the daemon with the bar

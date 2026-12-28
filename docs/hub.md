@@ -1320,12 +1320,18 @@ interface customizable eventually is the direction.
 - approvals button is always visible when in the set; pending count
   overlays its label (`⚠ N`), replacing the badge-only-when-pending
   shape.
-- direction, planned: full interface customization via
-  manifest-described surfaces -- layout, panels, and controls as
-  data over the command registry, hot-reloaded validate-then-swap
-  like the prompt surface. bar buttons are the first surface whose
-  contents became data; transport/info/volume clusters and window
-  chrome follow the same pattern, never a second registry.
+- the buttons are allocator cells in the actions zone
+  (surfaces slice 2): ctrl+drag reorders buttons, segments,
+  and chips in one gesture; segment/chip order persists in
+  `[bar] segment_order` (csv of surface ids, absent ids keep
+  their slots), buttons keep `[bar] buttons`. a bar too
+  narrow for every cell collapses lowest-priority cells
+  through their steps into an overflow affordance that names
+  what is hidden; approvals is pinned and collapses last.
+  shell segments (grip/station/transport, now-playing,
+  downloads, status, volume) and module appbar-segments
+  declare through the same registry -- see
+  [hot-swap.md](hot-swap.md) declared surfaces.
 
 ## shell watchdog and staging cleanup
 
