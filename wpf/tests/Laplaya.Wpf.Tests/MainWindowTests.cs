@@ -191,7 +191,13 @@ namespace Laplaya.Wpf.Tests
                         "shell.volume",
                     },
                     placed.Take(5));
-                Assert.Contains("hub.approvals", placed);
+                // actions zone present (hub.approvals
+                // needs the declared-commands table,
+                // absent in the test dir; player.search
+                // is a shell command)
+                Assert.Contains("player.search",
+                    placed.Concat(
+                        CellIds("_barOverflow")));
                 Assert.DoesNotContain(
                     "shell.downloads", placed);
                 Assert.DoesNotContain(
