@@ -400,10 +400,13 @@ namespace Laplaya.Wpf.Tests
                 ["hop-burst"] = 250,
             };
             var entries = PetPreview.Entries(weights);
-            Assert.Equal(PetBehaviors.All.Count,
+            Assert.Equal(PetBehaviors.All.Count +
+                PetRegistryAdapter.Chains.Count,
                 entries.Count);
             Assert.Equal(
                 PetBehaviors.All.Select(b => b.Id)
+                    .Concat(PetRegistryAdapter.Chains
+                        .Select(c => c.Id))
                     .OrderBy(x => x),
                 entries.Select(e => e.Behavior.Id)
                     .OrderBy(x => x));

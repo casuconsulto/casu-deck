@@ -1341,12 +1341,52 @@ sample range, behaviour-editor sliders pin (behavior_params,
 at-default = sampled), preview/dispatch explicit values beat
 both. first parametric act bat-toy above.
 
-cursor-reactive bat: cursor near (2.4 pet widths) + moving
-(>=140 dip/s) gives cat-bat-cursor a 30%/s chance outside the
-idle pool (follow/wander included), 20s rate limit, suppressed
-while a mouse button is down, passkey ceremony, fullscreen-
-hide, window hidden (overlay-summon hide), reduced motion, or
-editor-disabled. click pass-through unchanged.
+cursor-reactive bat: cursor near (3.2 pet widths) + moving
+(>=90 dip/s) gives cat-bat-cursor a chance outside the idle
+pool (follow/wander included), checked on the frame loop at
+100ms cadence, 12s rate limit, suppressed while a mouse
+button is down, passkey ceremony, fullscreen-hide, window
+hidden (overlay-summon hide), reduced motion, or editor-
+disabled. click pass-through unchanged.
+
+## chains + contact batting + visibility (slice 2, oz dec 28)
+
+registry `chains` section: a chain is steps (act, params as
+sampled ranges, wait-condition: act-complete / timer /
+toy-at-intercept / cursor-near / landed), sampled in the
+idle pool like an act (weight, cooldown, battery affinity,
+editor enable/weight, preview dispatch
+`pet-preview-act:self-rally?exchanges=4`). shipped chains:
+self-rally (bat-toy hard, travel to predicted intercept,
+stalk, bat back; exchanges sampled 2-4), wind-down
+(knead, loaf, sleep-curl, ear-twitch; battery droop picks
+entry), zoomie-lap. cooldowns gate sampling entry only:
+chain steps never check or consume individual act
+cooldowns, the chain cooldown stamps on completion.
+user wins: toy grab cancels immediately, poke/drag at the
+next step boundary, fullscreen/ceremony/reduced-motion
+cancel cleanly. travel=intercept is the named seam wrap
+(slice 3) substitutes; trajectory prediction simulates the
+exact PetToy.Step physics on a clone.
+
+contact batting: bat-toy impulse lands when the paw
+collides with the toy during the swing arc, never on a
+timer. contact quality scales and deflects the impulse
+(centre full, glancing partial); no contact by swing end
+is a whiff, toy untouched, rally re-approaches. the swing
+clock pauses while travelling to paw range (capped), so
+acts no longer expire mid-approach. cursor wobble likewise
+only on paw-cursor contact.
+
+visibility budget: rarity by relative weight, cooldowns
+anti-repeat only (pool capped 45s, long settled/viz 60s),
+bat-toy weight 2.0 and cat-bat-cursor 3.0. idle pool now
+rolls in follow/wander too (6s cadence, 0.55 chance) --
+excluding it made batting invisible in roaming modes.
+expected sightings/hour at defaults are computable from
+the registry (idle check 4s, IdleChance ~0.315 neutral
+battery, ~284 rolls/hour in sometimes mode; roaming
+~104/hour, previously 0).
 
 ## open questions
 

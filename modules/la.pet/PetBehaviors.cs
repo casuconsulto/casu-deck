@@ -187,7 +187,7 @@ namespace CasuDeck.LaPet
             B("cat-tail-flick", "cat-flick", new[] { "idle", "click" }, 3, 0.8, 60000, 1300, new Dictionary<string, double> { ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Stay),
             B("cat-zoomies", "cat-zoomies", new[] { "idle" }, 0, 0.7, 150000, 2800, new Dictionary<string, double> { ["energy"] = 3, ["pace"] = 2 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Dart),
             B("cat-stare", "cat-stare", new[] { "idle" }, 0, 0.7, 160000, 4200, new Dictionary<string, double> { ["calm"] = 1, ["glitch"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Stay),
-            B("bat-toy", "cat-knock", new[] { "idle" }, 0, 0.8, 110000, 2200, new Dictionary<string, double> { ["energy"] = 2, ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.ApproachToy, parms: new[]
+            B("bat-toy", "cat-knock", new[] { "idle" }, 0, 2.0, 45000, 2200, new Dictionary<string, double> { ["energy"] = 2, ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.ApproachToy, parms: new[]
                 {
                     // strength 0..100, sampled
                     // gentle..full-send; angle is
@@ -212,7 +212,7 @@ namespace CasuDeck.LaPet
                         SampleMax = 50,
                     },
                 }),
-            B("cat-bat-cursor", "cat-bat", new[] { "idle" }, 0, 2.2, 45000, 2400, new Dictionary<string, double> { ["energy"] = 2, ["sparkle"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.PounceCursor),
+            B("cat-bat-cursor", "cat-bat", new[] { "idle" }, 0, 3.0, 45000, 2400, new Dictionary<string, double> { ["energy"] = 2, ["sparkle"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.PounceCursor),
             B("cat-ear-twitch", "cat-ear", new[] { "idle" }, 0, 1.2, 45000, 1600, new Dictionary<string, double> { ["calm"] = 1, ["sparkle"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Stay),
             B("cat-sleep-curl", "cat-curl", new[] { "idle" }, 0, 0.7, 240000, 7500, new Dictionary<string, double> { ["droop"] = 3, ["calm"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Stay),
             // audio visualizer forms (oz dec 19 16:17
@@ -338,10 +338,17 @@ namespace CasuDeck.LaPet
         }
 
         public static PetBehavior? Sample(
-            PetSampleContext ctx, Func<double> rng)
+            PetSampleContext ctx, Func<double> rng,
+            IReadOnlyList<PetBehavior>? extra = null)
         {
             var pool = new List<PetBehavior>();
-            foreach (var b in All)
+            // extra = chain pseudo-behaviours (slice
+            // 2) sampling in the same pool/roll as
+            // acts, kind "chain"
+            var candidates = extra == null
+                ? All
+                : All.Concat(extra).ToList();
+            foreach (var b in candidates)
             {
                 var forced =
                     ctx.AlsoInclude.Contains(b.Id);
@@ -349,7 +356,16 @@ namespace CasuDeck.LaPet
                 {
                     if (!b.Triggers.Contains(ctx.Trigger))
                         continue;
-                    if (b.OutOfCage != ctx.OutOfCage)
+                    // idle pool runs docked or floating
+                    // (oz dec 28 visibility: requiring
+                    // OutOfCage == floating emptied the
+                    // idle pool whenever he was out,
+                    // incl. all of follow/wander);
+                    // out-of-cage-only acts still never
+                    // idle-sample
+                    if (ctx.Trigger == "idle"
+                            ? b.OutOfCage
+                            : b.OutOfCage != ctx.OutOfCage)
                         continue;
                 }
                 if (!ctx.IgnoreMinClicks &&

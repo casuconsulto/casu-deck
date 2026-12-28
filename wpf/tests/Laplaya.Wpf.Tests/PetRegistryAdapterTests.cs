@@ -23,8 +23,8 @@ namespace Laplaya.Wpf.Tests
         public void VendoredRegistryPinnedAndComplete()
         {
             Assert.Equal(
-                "b4a655264e99a3ba4be1d395e7cb0e5dadd" +
-                "8313b68acb229dc206654e481b114",
+                "44de2a2aecf842a1c6e5324a50dea7a6" +
+                "b4ff5e67ac9e671a75f96ea6fb6131e7",
                 PetRegistryAdapter.SourceSha256);
             var all = PetRegistryAdapter.All;
             Assert.Equal(60, all.Count);
@@ -301,7 +301,7 @@ namespace Laplaya.Wpf.Tests
             // fatter bat-cursor tuning from data
             var cursor = PetRegistryAdapter
                 .ById("cat-bat-cursor")!;
-            Assert.Equal(2.2, cursor.Weight);
+            Assert.Equal(3.0, cursor.Weight);
             Assert.Equal(45000,
                 cursor.CooldownMs);
         }

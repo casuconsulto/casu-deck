@@ -137,7 +137,9 @@ namespace CasuDeck.LaPet
         public static bool IsModuleDeclared(
             string id) =>
             id == PetPerch.BehaviorId ||
-            id == PetExamine.BehaviorId;
+            id == PetExamine.BehaviorId ||
+            // chains: probability in behavior_params
+            PetRegistryAdapter.ChainById(id) != null;
 
         public static PetBehavior? ById(string id) =>
             AllBehaviors.FirstOrDefault(
@@ -160,7 +162,10 @@ namespace CasuDeck.LaPet
             var declared = AllBehaviors
                 .FirstOrDefault(b => b.Id == id)?
                 .Params.FirstOrDefault(
-                    ps => ps.Key == key);
+                    ps => ps.Key == key) ??
+                PetRegistryAdapter.ChainById(id)?
+                    .Params.FirstOrDefault(
+                        ps => ps.Key == key);
             if (declared != null)
                 return (declared.Min, declared.Max,
                     declared.Default);
@@ -227,7 +232,9 @@ namespace CasuDeck.LaPet
             var o = new PetBehaviorOverrides();
             if (section == null) return o;
             var known = new HashSet<string>(
-                AllBehaviors.Select(b => b.Id));
+                AllBehaviors.Select(b => b.Id)
+                    .Concat(PetRegistryAdapter.Chains
+                        .Select(c => c.Id)));
             if (section.TryGetValue(
                     "behavior_disabled", out var dis))
                 foreach (var id in dis.Split(','))
@@ -265,9 +272,10 @@ namespace CasuDeck.LaPet
         }
 
         public string FormatDisabled() => string.Join(
-            ",", AllBehaviors
-                .Where(b => Disabled.Contains(b.Id))
-                .Select(b => b.Id));
+            ",", AllBehaviors.Select(b => b.Id)
+                .Concat(PetRegistryAdapter.Chains
+                    .Select(c => c.Id))
+                .Where(id => Disabled.Contains(id)));
 
         public string FormatParams() => string.Join(
             ",", Params
@@ -706,6 +714,49 @@ namespace CasuDeck.LaPet
                         {
                             Behavior = act,
                             Setting = s,
+                        }, ss));
+                }
+            }
+            // chain rows (slice 2): enable/weight
+            // via the same settings shape; double-
+            // click previews the chain
+            foreach (var def in
+                PetRegistryAdapter.Chains)
+            {
+                var pseudo = def.AsBehavior();
+                if (q == "")
+                {
+                    rows.Add((new PetRegistryRow
+                        { Behavior = pseudo }, 0));
+                    continue;
+                }
+                var score = Math.Max(
+                    CommandRegistry.FuzzyScore(
+                        def.Id, q) * 2,
+                    CommandRegistry.FuzzyScore(
+                        def.Id + " chain " +
+                        string.Join(" ", def.Steps
+                            .Select(st => st.ActId)),
+                        q));
+                if (score > 0)
+                    rows.Add((new PetRegistryRow
+                        { Behavior = pseudo },
+                        score));
+                foreach (var st in SettingsFor(
+                    pseudo, weights, overrides,
+                    perchMode))
+                {
+                    var ss = Math.Max(
+                        CommandRegistry.FuzzyScore(
+                            st.Id, q) * 2,
+                        CommandRegistry.FuzzyScore(
+                            st.SearchText, q));
+                    if (ss > 0 && (q.Contains(".") ||
+                        q.Contains(st.Key)))
+                        rows.Add((new PetRegistryRow
+                        {
+                            Behavior = pseudo,
+                            Setting = st,
                         }, ss));
                 }
             }

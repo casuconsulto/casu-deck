@@ -168,7 +168,19 @@ namespace CasuDeck.LaPet
         public double ZoomiesRotationDeg =>
             _zoomiesRun?.RotationDeg ?? 0;
         private double _frameDtSec = 1.0 / 60;
-        private bool _catKnockBatted;
+        // behaviour chain runner (parametric slice
+        // 2): one chain at a time; step act instance
+        // tracked for act-complete waits
+        private PetChainRunner? _chain;
+        private PetActInstance? _chainStepInst;
+        private (double X, double Y)? _chainIntercept;
+        private long _lastReactiveCheckMs;
+        // contact bat state: instance start the paw
+        // swing belongs to; whiff recorded at swing
+        // end with no collision (oz dec 28)
+        private long _batContactStart = -1;
+        private bool _batContactDone;
+        private double _batApproachPauseMs;
         private int _catPokeTap = -1;
         private readonly List<EmissionParticle> _trail =
             new();
@@ -1254,6 +1266,9 @@ namespace CasuDeck.LaPet
             var dy = p.Y - _dragStart.Y;
             if (Math.Abs(dx) + Math.Abs(dy) > 6)
                 _dragMoved = true;
+            if (_dragMoved)
+                _chain?.Cancel("drag",
+                    immediate: false);
             if (!_dragMoved) return;
             var dpi = VisualTreeHelper.GetDpi(this);
             _cx = _dragHomeX + dx / dpi.DpiScaleX;
@@ -1305,6 +1320,9 @@ namespace CasuDeck.LaPet
         public void Poke(bool manual = false)
         {
             if (Exploding) return; // he is glyphs now
+            // user wins: poke cancels a chain at the
+            // next step boundary (slice 2)
+            _chain?.Cancel("poke", immediate: false);
             EndPerch("poke");
             EndExamine("poke");
             WakeFromLoaf();
@@ -1436,6 +1454,36 @@ namespace CasuDeck.LaPet
                         ? " (window edges; " +
                           "surface_perching=off)"
                         : "");
+            }
+            // chain dispatch (slice 2): explicit
+            // preview bypasses cooldown/editor-zero
+            // like acts; params are chain params
+            // (e.g. exchanges=4)
+            var chainDef =
+                PetRegistryAdapter.ChainById(actId);
+            if (chainDef != null)
+            {
+                if (Exploding)
+                    return "pet is glyphs right now; " +
+                        "preview after reassembly";
+                if (_settings.ReducedMotion)
+                    return actId + " unavailable " +
+                        "under reduced motion";
+                if (chainDef.Steps.Any(st =>
+                        st.ActId == "bat-toy") &&
+                    !_settings.ToyEnabled)
+                    return actId + " needs the toy " +
+                        "(toy_enabled is off)";
+                if (!stack) _stack.Clear();
+                if (chainDef.Steps.Any(st =>
+                        st.ActId == "bat-toy") &&
+                    !_toy.Visible)
+                    RecallToy();
+                _lastInteract = DateTime.UtcNow;
+                StartChain(chainDef, explicitParams,
+                    manual: true);
+                DebugLog("preview chain " + actId);
+                return "previewing chain " + actId;
             }
             var act = PetBehaviors.ById(actId);
             if (act == null)
@@ -1575,12 +1623,45 @@ namespace CasuDeck.LaPet
                         disabled.Add(b.Id);
             if (extraDisabled != null)
                 disabled.AddRange(extraDisabled);
+            // chains (slice 2): one at a time; rally
+            // needs the toy free; reduced motion
+            // already returns before idle sampling
+            var chainPool = new List<PetBehavior>();
+            if (trigger == "idle" &&
+                (_chain == null || !_chain.Running))
+                foreach (var def in
+                    PetRegistryAdapter.Chains)
+                {
+                    if (def.Steps.Any(st =>
+                            st.ActId == "bat-toy") &&
+                        (!_settings.ToyEnabled ||
+                         _carry.Carrying ||
+                         _toy.Dragging ||
+                         !_toy.Visible))
+                        continue;
+                    // a step act editor-disabled
+                    // disables the chain entry
+                    if (def.Steps.Any(st =>
+                            !_behaviorOverrides
+                                .IsEnabled(st.ActId)))
+                        continue;
+                    chainPool.Add(def.AsBehavior());
+                }
             // oz dec 19 ruling: idle/wander/autonomous
             // pools ignore minClicks entirely; the
             // click ladder gates click-triggered acts.
             var autonomous = trigger == "idle" ||
                 trigger == "audio" ||
                 alsoInclude != null;
+            var weights = new Dictionary<string,
+                double>(_settings.ActionWeights);
+            // chain probability lives in
+            // behavior_params (module-declared ids)
+            foreach (var def in
+                PetRegistryAdapter.Chains)
+                weights[def.Id] =
+                    _behaviorOverrides.Param(
+                        def.Id, "probability");
             return PetBehaviors.Sample(
                 new PetSampleContext
                 {
@@ -1599,24 +1680,38 @@ namespace CasuDeck.LaPet
                         .ToUnixTimeMilliseconds(),
                     Exclude = _lastActId,
                     Disabled = disabled,
-                    Weights = new Dictionary<string,
-                        double>(_settings.ActionWeights),
+                    Weights = weights,
                     AlsoInclude = alsoInclude ??
                         Array.Empty<string>(),
                     IgnoreMinClicks = autonomous,
                     Form = CurrentForm,
-                }, _rng.NextDouble);
+                }, _rng.NextDouble, chainPool);
         }
 
         private void StartAct(PetBehavior? act,
             bool manual = false,
             IReadOnlyDictionary<string, double>?
-                explicitParams = null)
+                explicitParams = null,
+            bool fromChain = false)
         {
             if (act == null) return;
+            // chain sampled/dispatch entry (slice 2)
+            if (act.Kind == "chain")
+            {
+                var def = PetRegistryAdapter
+                    .ChainById(act.Id);
+                if (def != null)
+                    StartChain(def, explicitParams,
+                        manual);
+                return;
+            }
             // editor zero disables everywhere except
             // explicit manual trigger (web startAct)
-            if (!manual && (!_behaviorOverrides
+            // chain steps: cooldowns/editor-zero
+            // gate sampling entry only (oz dec 28);
+            // a running chain's steps never re-check
+            if (!manual && !fromChain &&
+                (!_behaviorOverrides
                     .IsEnabled(act.Id) ||
                 (_settings.ActionWeights.TryGetValue(
                     act.Id, out var w) && w == 0)))
@@ -1767,8 +1862,14 @@ namespace CasuDeck.LaPet
                 actParams);
             if (inst == null) return; // exclusive owns
             _lastActId = act.Id;
-            _lastRun[act.Id] = DateTimeOffset.UtcNow
-                .ToUnixTimeMilliseconds();
+            // chain steps do not consume individual
+            // act cooldowns (oz dec 28)
+            if (!fromChain)
+                _lastRun[act.Id] = DateTimeOffset
+                    .UtcNow
+                    .ToUnixTimeMilliseconds();
+            if (fromChain)
+                _chainStepInst = inst;
             if (act.Kind == "scatter")
             {
                 _settings.Scars = Math.Min(12,
@@ -1796,13 +1897,177 @@ namespace CasuDeck.LaPet
                 ApplySize();
                 _chaseUntil = DateTime.UtcNow +
                     TimeSpan.FromMilliseconds(dur + 1200);
-                _catKnockBatted = false;
                 _catPokeTap = -1;
                 _zoomUntil = DateTime.MinValue;
             }
             DebugLog("act " + act.Id + " stack=" +
                 _stack.Count);
             _canvas.InvalidateVisual();
+        }
+
+
+        // ---- behaviour chains (parametric slice 2)
+        // chain = steps (act, params, wait) sampled
+        // like an act; steps bypass individual act
+        // cooldowns, chain cooldown stamps on
+        // completion/cancel. travel=intercept steps
+        // move him to the predicted toy intercept --
+        // the seam wrap (slice 3) substitutes.
+        private void StartChain(PetChainDef def,
+            IReadOnlyDictionary<string, double>?
+                explicitParams, bool manual)
+        {
+            if (_settings.ReducedMotion || Exploding)
+                return;
+            _chain?.Cancel("replaced",
+                immediate: true);
+            var pinned = new Dictionary<string,
+                double>();
+            foreach (var ps in def.Params)
+                if (_behaviorOverrides.Params
+                        .TryGetValue(
+                            def.Id + "." + ps.Key,
+                            out var pv))
+                    pinned[ps.Key] = pv;
+            Dictionary<string, double> chainParams;
+            try
+            {
+                chainParams = PetActParams.Resolve(
+                    def.AsBehavior(), pinned,
+                    explicitParams, _rng.NextDouble);
+            }
+            catch (InvalidOperationException ex)
+            {
+                DebugLog("chain " + def.Id +
+                    " refused: " + ex.Message);
+                return;
+            }
+            _chain = new PetChainRunner(def,
+                chainParams);
+            var entry = def.Id == "wind-down"
+                ? PetChains.WindDownEntry(_batt)
+                : 0;
+            _chain.Start(DateTimeOffset.UtcNow
+                .ToUnixTimeMilliseconds(), entry);
+            _floating = true;
+            ApplySize();
+            DebugLog("chain " + def.Id + " start" +
+                (manual ? " (manual)" : ""));
+            StartChainStep();
+        }
+
+        private void StartChainStep()
+        {
+            if (_chain?.Current is not { } step)
+                return;
+            var act = PetBehaviors.ById(step.ActId);
+            if (act == null)
+            {
+                EndChain("unknown act " + step.ActId);
+                return;
+            }
+            _chainStepInst = null;
+            _chainIntercept = null;
+            StartAct(act,
+                explicitParams: _chain.StepParams(
+                    step, _rng.NextDouble),
+                fromChain: true);
+            DebugLog("chain " + _chain.Def.Id +
+                " step " + _chain.StepIndex + " " +
+                step.ActId + " wait " + step.Wait);
+        }
+
+        private void EndChain(string why)
+        {
+            if (_chain == null) return;
+            // chain cooldown applies after completion
+            _lastRun[_chain.Def.Id] = DateTimeOffset
+                .UtcNow.ToUnixTimeMilliseconds();
+            DebugLog("chain " + _chain.Def.Id +
+                " end: " + why);
+            _chain = null;
+            _chainStepInst = null;
+            _chainIntercept = null;
+        }
+
+        private void ChainTick(DateTime now)
+        {
+            if (_chain == null) return;
+            if (!_chain.Running)
+            {
+                EndChain(_chain.CancelReason == ""
+                    ? "cancelled"
+                    : _chain.CancelReason);
+                return;
+            }
+            if (_host.CeremonyActive ||
+                _fullscreenNow ||
+                _settings.ReducedMotion)
+            {
+                _chain.Cancel("gate",
+                    immediate: true);
+                EndChain("gate");
+                return;
+            }
+            var step = _chain.Current;
+            if (step == null)
+            {
+                EndChain("done");
+                return;
+            }
+            // intercept prediction refreshes while
+            // travelling: toy physics is deterministic
+            if (step.Travel == "intercept" &&
+                _toy.Visible)
+            {
+                var wa = WorkArea();
+                var bounds = new PetRect(wa.Left,
+                    wa.Top, wa.Width, wa.Height);
+                var points = PetToyTrajectory
+                    .Predict(_toy.X, _toy.Y,
+                        _toy.Vx, _toy.Vy,
+                        _toy.Radius, bounds);
+                var (ix, iy, _) = PetToyTrajectory
+                    .Intercept(_cx, _cy,
+                        PetLocomotion
+                            .ChaseCapDipSec,
+                        points);
+                _chainIntercept = (ix, iy);
+            }
+            var (mx, my) = CursorDips();
+            var ctx = new PetChainContext
+            {
+                NowMs = DateTimeOffset.UtcNow
+                    .ToUnixTimeMilliseconds(),
+                StepActRunning = _chainStepInst !=
+                    null && _stack.Acts.Contains(
+                        _chainStepInst),
+                ToyX = _toy.X, ToyY = _toy.Y,
+                ToyVx = _toy.Vx, ToyVy = _toy.Vy,
+                ToyVisible = _toy.Visible,
+                ToySettled = _toy.Visible &&
+                    !_toy.Moving &&
+                    !_toy.Dragging,
+                PetX = _cx, PetY = _cy,
+                HasIntercept =
+                    _chainIntercept != null,
+                InterceptX =
+                    _chainIntercept?.X ?? _cx,
+                InterceptY =
+                    _chainIntercept?.Y ?? _cy,
+                CursorDistDip = Math.Sqrt(
+                    Math.Pow(mx - _cx, 2) +
+                    Math.Pow(my - _cy, 2)),
+                PetSizeDip = Width,
+            };
+            var tick = _chain.Tick(ctx);
+            if (tick == PetChainTick.StartStep)
+                StartChainStep();
+            else if (tick == PetChainTick.Done)
+                EndChain("done");
+            else if (tick ==
+                    PetChainTick.Cancelled)
+                EndChain(_chain.CancelReason);
         }
 
         // ---- surface perching (oz dec 20 21:47) ----
@@ -2870,9 +3135,33 @@ namespace CasuDeck.LaPet
                 var bat = _stack.Acts.FirstOrDefault(
                     a => a.Behavior.Id ==
                         "cat-bat-cursor");
+                // contact rule (oz dec 28): wobble
+                // only if the paw actually reaches
+                // the cursor at the contact frame;
+                // a swing at empty air whiffs
+                var batProg = bat?.Progress(nowMs) ?? 0;
+                var pawContact = false;
+                if (bat != null && batProg >= 0.36)
+                {
+                    var (pmx, pmy) = CursorDips();
+                    var bodyDip = Width /
+                        PetForms.FieldSpan;
+                    var facing = pmx >= _cx ? 1 : -1;
+                    var (ex, ey) = PetContact
+                        .EndpointAt("cat-bat", _cx,
+                            _cy, bodyDip, facing);
+                    pawContact = Math.Sqrt(
+                        Math.Pow(ex - pmx, 2) +
+                        Math.Pow(ey - pmy, 2)) <
+                        Math.Max(36, bodyDip * 0.38);
+                }
                 if (bat != null &&
                     bat.StartMs != _wobbleBatStart &&
-                    bat.Progress(nowMs) >= 0.4)
+                    batProg > 0.62 && !pawContact)
+                    _wobbleBatStart = bat.StartMs;
+                if (bat != null &&
+                    bat.StartMs != _wobbleBatStart &&
+                    batProg >= 0.4 && pawContact)
                 {
                     _wobbleBatStart = bat.StartMs;
                     var (mx, my) = CursorDips();
@@ -2978,6 +3267,50 @@ namespace CasuDeck.LaPet
                     a.Behavior.Kind == "cat-zoomies");
             _stack.Prune(DateTimeOffset.UtcNow
                 .ToUnixTimeMilliseconds());
+            // contact acts (bat-toy/bat-cursor): the
+            // swing clock pauses while he is still
+            // travelling to paw range, capped -- an
+            // act expiring mid-approach read as
+            // batting never happening (oz dec 28).
+            // past the cap the swing plays out and
+            // can whiff honestly.
+            {
+                var contactInst = _stack.Acts
+                    .LastOrDefault(a =>
+                        a.Behavior.Kind is
+                            "cat-knock" or "cat-bat");
+                if (contactInst != null &&
+                    contactInst.Progress(
+                        DateTimeOffset.UtcNow
+                            .ToUnixTimeMilliseconds()) <
+                        PetBatContact.SwingStart)
+                {
+                    var (cmx, cmy) = CursorDips();
+                    var (tx, ty) = ContactTarget(
+                        contactInst.Behavior.Kind,
+                        cmx, cmy);
+                    var bodyDip = Width /
+                        PetForms.FieldSpan;
+                    var facing = tx >= _cx ? 1 : -1;
+                    var (cdx, cdy) = PetContact
+                        .CentreFor(
+                            contactInst.Behavior
+                                .Kind,
+                            tx, ty, bodyDip, facing);
+                    var cdist = Math.Sqrt(
+                        Math.Pow(cdx - _cx, 2) +
+                        Math.Pow(cdy - _cy, 2));
+                    if (cdist > Math.Max(28,
+                            bodyDip * 0.22) &&
+                        _batApproachPauseMs < 6000)
+                    {
+                        contactInst.StartMs +=
+                            (long)Math.Round(dtMs);
+                        _batApproachPauseMs += dtMs;
+                    }
+                }
+                else _batApproachPauseMs = 0;
+            }
             StepFloatScale(now, dtFrames);
             if (zoomiesWasActive &&
                 (_zoomiesRun!.Done || !_stack.Acts
@@ -3197,6 +3530,8 @@ namespace CasuDeck.LaPet
                             Width * 0.7);
                 }
             }
+            ChainTick(now);
+            CursorReactiveBatTick();
             StepToy(dtSec);
             StepTrail(dtSec, dtMs);
             if (!Exploding) _canvas.InvalidateVisual();
@@ -3401,6 +3736,24 @@ namespace CasuDeck.LaPet
                     wa.Top + size / 2 + 2,
                     wa.Bottom - size / 2 - 2);
                 speed = Math.Max(speed, 130);
+            }
+            else if (_chain?.Current?.Travel ==
+                         "intercept" &&
+                     _chainIntercept != null)
+            {
+                // chain travel seam (slice 2; wrap
+                // substitutes in slice 3): head for
+                // the predicted intercept, stalk
+                // there until the toy arrives
+                desiredX = PetMath.Clamp(
+                    _chainIntercept.Value.X,
+                    wa.Left + size / 2 + 2,
+                    wa.Right - size / 2 - 2);
+                desiredY = PetMath.Clamp(
+                    _chainIntercept.Value.Y,
+                    wa.Top + size / 2 + 2,
+                    wa.Bottom - size / 2 - 2);
+                speed = Math.Max(speed, 190);
             }
             else if (MovementTarget(now, mx, my, wa,
                          size, out desiredX,
@@ -3695,6 +4048,8 @@ namespace CasuDeck.LaPet
             }
             if (fullscreen && !_hiddenForFullscreen)
             {
+                _chain?.Cancel("fullscreen",
+                    immediate: true);
                 _hiddenForFullscreen = true;
                 SyncKeyboardSubscription();
                 Hide();
@@ -3736,6 +4091,16 @@ namespace CasuDeck.LaPet
         // summon hide when that seam lands.
         private void CursorReactiveBatTick()
         {
+            // checked on the frame loop at 100ms
+            // cadence (was 1s SlowTick: near+moving
+            // had to coincide with that one instant,
+            // a big reason batting read invisible)
+            var nowCheckMs = DateTimeOffset.UtcNow
+                .ToUnixTimeMilliseconds();
+            if (nowCheckMs - _lastReactiveCheckMs <
+                    100)
+                return;
+            _lastReactiveCheckMs = nowCheckMs;
             var act = PetBehaviors.ById(
                 "cat-bat-cursor");
             if (act == null) return;
@@ -3798,7 +4163,6 @@ namespace CasuDeck.LaPet
             // second restarts the vsync loop
             if (_renderingHooked)
                 _canvas.InvalidateVisual();
-            CursorReactiveBatTick();
             if (_settings.Battery &&
                 (now - _lastBatteryFetch).TotalMinutes >=
                     _settings.BatteryPollMins)
@@ -3861,21 +4225,27 @@ namespace CasuDeck.LaPet
             if (!_settings.IdleActs ||
                 _settings.ReducedMotion || Exploding)
                 return;
-            // follow/wander have their own autonomy
-            // (web idle interval excludes them too)
-            if (_settings.ChaseMode is "follow" or
-                "wander") return;
+            // follow/wander: idle pool still rolls
+            // at reduced cadence/chance (oz dec 28:
+            // batting invisible -- follow/wander
+            // excluded idle sampling entirely, so
+            // bat-toy/chains could never fire in the
+            // modes he actually watches)
+            var roaming = _settings.ChaseMode is
+                "follow" or "wander";
             // stacked acts: idle may add under the cap
             // instead of waiting for an empty stage
             if (_stack.Count >= _settings.ActStackCap)
                 return;
-            if ((now - _lastIdleCheck).TotalSeconds < 4)
+            if ((now - _lastIdleCheck).TotalSeconds <
+                    (roaming ? 6 : 4))
                 return;
             _lastIdleCheck = now;
             if ((now - _lastInteract).TotalSeconds < 20)
                 return;
             var chance = PetMotion.IdleChance(_batt,
-                _settings.IdleIntensity);
+                _settings.IdleIntensity) *
+                (roaming ? 0.55 : 1.0);
             if (_rng.NextDouble() > chance) return;
             var act = Sample("idle");
             if (act != null) StartAct(act);
@@ -4402,6 +4772,10 @@ namespace CasuDeck.LaPet
                     _carry.Release();
                     DisarmCatch();
                     _toyScale.Use();
+                    // user wins: toy grab cancels a
+                    // chain immediately (slice 2)
+                    _chain?.Cancel("toy-grab",
+                        immediate: true);
                     _toy.Dragging = true;
                     _toy.Vx = _toy.Vy = 0;
                     _lastInteract = DateTime.UtcNow;
@@ -4874,35 +5248,96 @@ namespace CasuDeck.LaPet
             if (_catchArmed && !_toy.Dragging &&
                 !_carry.Carrying)
                 ResolveCatchStep();
-            // bat-toy: bat it off whatever it
-            // was sitting on, once, when he arrives
-            if (!_catKnockBatted &&
-                _stack.HasKind("cat-knock") &&
-                !_toy.Dragging && !_carry.Carrying &&
-                !_settings.ReducedMotion &&
-                Math.Sqrt(Math.Pow(_cx - _toy.X, 2) +
-                    Math.Pow(_cy - _toy.Y, 2)) <
-                    Width * 0.85)
+            // bat-toy contact batting (oz dec 28):
+            // impulse lands when the paw actually
+            // collides with the toy during the swing,
+            // never on a timer/distance gate. glancing
+            // contact = partial, deflected impulse;
+            // no contact by swing end = whiff, toy
+            // untouched, chain re-approaches.
             {
-                _catKnockBatted = true;
-                _toyScale.Use();
-                // bat-toy(strength, angle) impulse
-                // from the act instance params
                 var batInst = _stack.ByKind(
                     "cat-knock");
-                var strength = batInst?.Param(
-                    "strength", 50) ?? 50;
-                var angle = batInst?.Param(
-                    "angle", 25) ?? 25;
-                var (bvx, bvy) = PetBatToy.Impulse(
-                    strength, angle,
-                    _toy.X >= _cx ? 1 : -1);
-                _toy.Vx = bvx;
-                _toy.Vy = bvy;
-                SpawnImpactSparkle(_toy.X, _toy.Y);
-                DebugLog("bat-toy: strength=" +
-                    (int)strength + " angle=" +
-                    (int)angle);
+                if (batInst == null)
+                {
+                    _batContactStart = -1;
+                }
+                else
+                {
+                    if (_batContactStart !=
+                        batInst.StartMs)
+                    {
+                        _batContactStart =
+                            batInst.StartMs;
+                        _batContactDone = false;
+                    }
+                    var nowMs2 = DateTimeOffset.UtcNow
+                        .ToUnixTimeMilliseconds();
+                    var prog = batInst.Progress(nowMs2);
+                    if (!_batContactDone &&
+                        !_toy.Dragging &&
+                        !_carry.Carrying &&
+                        !_settings.ReducedMotion &&
+                        _toy.Visible &&
+                        prog >= PetBatContact
+                            .SwingStart &&
+                        prog <= PetBatContact.SwingEnd)
+                    {
+                        var strength = batInst.Param(
+                            "strength", 50);
+                        var bodyDip = Width /
+                            PetForms.FieldSpan;
+                        var facing =
+                            _toy.X >= _cx ? 1 : -1;
+                        var (pawX, pawY) =
+                            PetBatContact.PawAt(
+                                prog, strength,
+                                _cx, _cy, bodyDip,
+                                facing);
+                        var quality = PetBatContact
+                            .ContactQuality(pawX,
+                                pawY, _toy.X, _toy.Y,
+                                _toy.Radius, bodyDip);
+                        if (quality != null)
+                        {
+                            _batContactDone = true;
+                            if (_chain != null)
+                                _chain.LastBatContact =
+                                    true;
+                            _toyScale.Use();
+                            var angle = batInst
+                                .Param("angle", 25);
+                            var offsetSign =
+                                pawY <= _toy.Y
+                                    ? 1 : -1;
+                            var (bvx, bvy) =
+                                PetBatContact.Impulse(
+                                    strength, angle,
+                                    facing,
+                                    quality.Value,
+                                    offsetSign);
+                            _toy.Vx = bvx;
+                            _toy.Vy = bvy;
+                            SpawnImpactSparkle(
+                                _toy.X, _toy.Y);
+                            DebugLog("bat-toy " +
+                                "contact q=" +
+                                quality.Value
+                                    .ToString("0.00") +
+                                " strength=" +
+                                (int)strength);
+                        }
+                    }
+                    if (!_batContactDone &&
+                        prog > PetBatContact.SwingEnd)
+                    {
+                        _batContactDone = true;
+                        if (_chain != null)
+                            _chain.LastBatContact =
+                                false;
+                        DebugLog("bat-toy whiff");
+                    }
+                }
             }
             var ramp = PetTheme.Ramp(_settings, _settings.ThemeId)
                 .Replace(" ", "");

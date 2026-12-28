@@ -172,7 +172,7 @@
    ],
    "minClicks": 8,
    "weight": 1.4,
-   "cooldownMs": 60000,
+   "cooldownMs": 45000,
    "durMs": 2600,
    "form": "any",
    "movement": "stay",
@@ -195,7 +195,7 @@
    ],
    "minClicks": 8,
    "weight": 1.4,
-   "cooldownMs": 60000,
+   "cooldownMs": 45000,
    "durMs": 2600,
    "form": "any",
    "movement": "stay",
@@ -218,7 +218,7 @@
    ],
    "minClicks": 13,
    "weight": 1.2,
-   "cooldownMs": 60000,
+   "cooldownMs": 45000,
    "durMs": 2600,
    "form": "any",
    "movement": "stay",
@@ -241,7 +241,7 @@
    ],
    "minClicks": 13,
    "weight": 1.2,
-   "cooldownMs": 90000,
+   "cooldownMs": 45000,
    "durMs": 3400,
    "form": "any",
    "movement": "stay",
@@ -263,7 +263,7 @@
    ],
    "minClicks": 13,
    "weight": 1.2,
-   "cooldownMs": 90000,
+   "cooldownMs": 45000,
    "durMs": 3400,
    "form": "any",
    "movement": "stay",
@@ -285,7 +285,7 @@
    ],
    "minClicks": 0,
    "weight": 1,
-   "cooldownMs": 120000,
+   "cooldownMs": 45000,
    "durMs": 3800,
    "form": "any",
    "movement": "stay",
@@ -308,7 +308,7 @@
    ],
    "minClicks": 21,
    "weight": 1,
-   "cooldownMs": 90000,
+   "cooldownMs": 45000,
    "durMs": 3400,
    "form": "any",
    "movement": "stay",
@@ -330,7 +330,7 @@
    ],
    "minClicks": 21,
    "weight": 1,
-   "cooldownMs": 60000,
+   "cooldownMs": 45000,
    "durMs": 1800,
    "form": "any",
    "movement": "stay",
@@ -352,7 +352,7 @@
    ],
    "minClicks": 34,
    "weight": 1.1,
-   "cooldownMs": 75000,
+   "cooldownMs": 45000,
    "durMs": 2200,
    "form": "any",
    "movement": "approach-toy",
@@ -373,7 +373,7 @@
    ],
    "minClicks": 0,
    "weight": 1,
-   "cooldownMs": 180000,
+   "cooldownMs": 60000,
    "durMs": 5200,
    "durMinMs": 15000,
    "durMaxMs": 40000,
@@ -462,7 +462,7 @@
    ],
    "minClicks": 0,
    "weight": 1,
-   "cooldownMs": 90000,
+   "cooldownMs": 45000,
    "durMs": 9000,
    "form": "any",
    "movement": "dart",
@@ -502,7 +502,7 @@
    ],
    "minClicks": 13,
    "weight": 0.9,
-   "cooldownMs": 90000,
+   "cooldownMs": 45000,
    "durMs": 3000,
    "form": "any",
    "movement": "stay",
@@ -525,7 +525,7 @@
    ],
    "minClicks": 21,
    "weight": 0.9,
-   "cooldownMs": 120000,
+   "cooldownMs": 45000,
    "durMs": 3600,
    "form": "any",
    "movement": "stay",
@@ -547,7 +547,7 @@
    ],
    "minClicks": 0,
    "weight": 0.9,
-   "cooldownMs": 150000,
+   "cooldownMs": 45000,
    "durMs": 4200,
    "form": "any",
    "movement": "stay",
@@ -570,7 +570,7 @@
    ],
    "minClicks": 21,
    "weight": 0.7,
-   "cooldownMs": 120000,
+   "cooldownMs": 45000,
    "durMs": 2400,
    "form": "any",
    "movement": "dart",
@@ -593,7 +593,7 @@
    ],
    "minClicks": 5,
    "weight": 1,
-   "cooldownMs": 90000,
+   "cooldownMs": 45000,
    "durMs": 2200,
    "form": "any",
    "movement": "stay",
@@ -615,7 +615,7 @@
    ],
    "minClicks": 8,
    "weight": 0.9,
-   "cooldownMs": 60000,
+   "cooldownMs": 45000,
    "durMs": 900,
    "form": "any",
    "movement": "stay",
@@ -641,7 +641,7 @@
    ],
    "minClicks": 0,
    "weight": 1.2,
-   "cooldownMs": 90000,
+   "cooldownMs": 45000,
    "durMs": 1400,
    "form": "any",
    "movement": "stay",
@@ -664,7 +664,7 @@
    ],
    "minClicks": 0,
    "weight": 1.1,
-   "cooldownMs": 90000,
+   "cooldownMs": 45000,
    "durMs": 2200,
    "form": "any",
    "movement": "approach-toy",
@@ -685,7 +685,7 @@
    ],
    "minClicks": 13,
    "weight": 1.1,
-   "cooldownMs": 90000,
+   "cooldownMs": 45000,
    "durMs": 14000,
    "form": "any",
    "movement": "approach-toy",
@@ -731,7 +731,7 @@
    ],
    "minClicks": 0,
    "weight": 1,
-   "cooldownMs": 120000,
+   "cooldownMs": 45000,
    "durMs": 3400,
    "form": "cat",
    "movement": "arc-cursor",
@@ -754,7 +754,7 @@
    ],
    "minClicks": 0,
    "weight": 0.9,
-   "cooldownMs": 90000,
+   "cooldownMs": 45000,
    "durMs": 2000,
    "form": "cat",
    "movement": "pounce-cursor",
@@ -777,7 +777,7 @@
    ],
    "minClicks": 0,
    "weight": 0.9,
-   "cooldownMs": 100000,
+   "cooldownMs": 45000,
    "durMs": 3800,
    "form": "cat",
    "movement": "approach-retreat-cursor",
@@ -801,7 +801,7 @@
    ],
    "minClicks": 3,
    "weight": 0.9,
-   "cooldownMs": 140000,
+   "cooldownMs": 45000,
    "durMs": 3200,
    "form": "cat",
    "movement": "stay",
@@ -824,7 +824,7 @@
    ],
    "minClicks": 0,
    "weight": 0.8,
-   "cooldownMs": 180000,
+   "cooldownMs": 60000,
    "durMs": 6500,
    "durMinMs": 12000,
    "durMaxMs": 45000,
@@ -850,7 +850,7 @@
    ],
    "minClicks": 5,
    "weight": 0.9,
-   "cooldownMs": 120000,
+   "cooldownMs": 45000,
    "durMs": 2600,
    "form": "cat",
    "movement": "stay",
@@ -874,7 +874,7 @@
    ],
    "minClicks": 3,
    "weight": 0.8,
-   "cooldownMs": 60000,
+   "cooldownMs": 45000,
    "durMs": 1300,
    "form": "cat",
    "movement": "stay",
@@ -896,7 +896,7 @@
    ],
    "minClicks": 0,
    "weight": 0.7,
-   "cooldownMs": 150000,
+   "cooldownMs": 45000,
    "durMs": 2800,
    "form": "cat",
    "movement": "dart",
@@ -919,7 +919,7 @@
    ],
    "minClicks": 0,
    "weight": 0.7,
-   "cooldownMs": 160000,
+   "cooldownMs": 45000,
    "durMs": 4200,
    "form": "cat",
    "movement": "stay",
@@ -941,8 +941,8 @@
     "idle"
    ],
    "minClicks": 0,
-   "weight": 0.8,
-   "cooldownMs": 110000,
+   "weight": 2.0,
+   "cooldownMs": 45000,
    "durMs": 2200,
    "form": "cat",
    "movement": "approach-toy",
@@ -984,7 +984,7 @@
     "idle"
    ],
    "minClicks": 0,
-   "weight": 2.2,
+   "weight": 3.0,
    "cooldownMs": 45000,
    "durMs": 2400,
    "form": "cat",
@@ -1031,7 +1031,7 @@
    ],
    "minClicks": 0,
    "weight": 0.7,
-   "cooldownMs": 240000,
+   "cooldownMs": 60000,
    "durMs": 7500,
    "durMinMs": 20000,
    "durMaxMs": 60000,
@@ -1055,7 +1055,7 @@
    ],
    "minClicks": 0,
    "weight": 1,
-   "cooldownMs": 90000,
+   "cooldownMs": 60000,
    "durMs": 8000,
    "form": "viz",
    "movement": "stay",
@@ -1077,7 +1077,7 @@
    ],
    "minClicks": 0,
    "weight": 0.9,
-   "cooldownMs": 90000,
+   "cooldownMs": 60000,
    "durMs": 8000,
    "form": "viz",
    "movement": "stay",
@@ -1099,7 +1099,7 @@
    ],
    "minClicks": 0,
    "weight": 0.8,
-   "cooldownMs": 120000,
+   "cooldownMs": 60000,
    "durMs": 9000,
    "form": "viz",
    "movement": "stay",
@@ -1121,7 +1121,7 @@
    ],
    "minClicks": 0,
    "weight": 0.9,
-   "cooldownMs": 90000,
+   "cooldownMs": 60000,
    "durMs": 8000,
    "form": "viz",
    "movement": "stay",
@@ -1143,7 +1143,7 @@
    ],
    "minClicks": 0,
    "weight": 1,
-   "cooldownMs": 75000,
+   "cooldownMs": 45000,
    "durMs": 10000,
    "form": "keyboard",
    "movement": "stay",
@@ -1195,7 +1195,7 @@
    ],
    "minClicks": 0,
    "weight": 1.4,
-   "cooldownMs": 60000,
+   "cooldownMs": 45000,
    "durMs": 1500,
    "form": "any",
    "movement": "stay",
@@ -1220,7 +1220,7 @@
    ],
    "minClicks": 0,
    "weight": 1.4,
-   "cooldownMs": 75000,
+   "cooldownMs": 45000,
    "durMs": 3400,
    "form": "any",
    "movement": "stay",
@@ -1244,7 +1244,7 @@
    ],
    "minClicks": 0,
    "weight": 1.2,
-   "cooldownMs": 60000,
+   "cooldownMs": 45000,
    "durMs": 3000,
    "form": "any",
    "movement": "stay",
@@ -1437,7 +1437,7 @@
    ],
    "minClicks": 0,
    "weight": 1.1,
-   "cooldownMs": 120000,
+   "cooldownMs": 60000,
    "durMs": 30000,
    "durMinMs": 18000,
    "durMaxMs": 60000,
@@ -1461,7 +1461,7 @@
    ],
    "minClicks": 0,
    "weight": 0.9,
-   "cooldownMs": 150000,
+   "cooldownMs": 60000,
    "durMs": 14000,
    "durMinMs": 10000,
    "durMaxMs": 20000,
@@ -1476,6 +1476,137 @@
     "desktop"
    ],
    "platformNote": "desktop-only: travels to and performs at desktop content blocks (uia); no web equivalent."
+  }
+ ],
+ "chains": [
+  {
+   "id": "self-rally",
+   "weight": 1.2,
+   "cooldownMs": 60000,
+   "triggers": [
+    "idle"
+   ],
+   "form": "cat",
+   "affinity": {
+    "energy": 2,
+    "pace": 1
+   },
+   "platforms": [
+    "desktop"
+   ],
+   "params": [
+    {
+     "key": "exchanges",
+     "kind": "integer",
+     "min": 1,
+     "max": 6,
+     "default": 3,
+     "sampleMin": 2,
+     "sampleMax": 4
+    }
+   ],
+   "loopFrom": 1,
+   "loopCountParam": "exchanges",
+   "steps": [
+    {
+     "act": "bat-toy",
+     "wait": "act-complete",
+     "params": {
+      "strength": [
+       65,
+       100
+      ],
+      "angle": [
+       12,
+       38
+      ]
+     }
+    },
+    {
+     "act": "cat-stare",
+     "wait": "toy-at-intercept",
+     "travel": "intercept"
+    },
+    {
+     "act": "bat-toy",
+     "wait": "act-complete",
+     "params": {
+      "strength": [
+       55,
+       100
+      ],
+      "angle": [
+       10,
+       42
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "wind-down",
+   "weight": 0.9,
+   "cooldownMs": 60000,
+   "triggers": [
+    "idle"
+   ],
+   "form": "cat",
+   "affinity": {
+    "droop": 2,
+    "calm": 1
+   },
+   "platforms": [
+    "desktop"
+   ],
+   "steps": [
+    {
+     "act": "cat-knead",
+     "wait": "act-complete"
+    },
+    {
+     "act": "cat-loaf",
+     "wait": "act-complete"
+    },
+    {
+     "act": "cat-sleep-curl",
+     "wait": "act-complete"
+    },
+    {
+     "act": "cat-ear-twitch",
+     "wait": "act-complete"
+    }
+   ]
+  },
+  {
+   "id": "zoomie-lap",
+   "weight": 0.8,
+   "cooldownMs": 45000,
+   "triggers": [
+    "idle"
+   ],
+   "form": "cat",
+   "affinity": {
+    "energy": 2,
+    "pace": 2
+   },
+   "platforms": [
+    "desktop"
+   ],
+   "steps": [
+    {
+     "act": "cat-zoomies",
+     "wait": "act-complete"
+    },
+    {
+     "act": "cat-stare",
+     "wait": "timer",
+     "waitMs": 350
+    },
+    {
+     "act": "cat-zoomies",
+     "wait": "act-complete"
+    }
+   ]
   }
  ]
 }

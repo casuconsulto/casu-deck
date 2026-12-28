@@ -23,7 +23,8 @@ namespace CasuDeck.LaPet
         public bool Exclusive =>
             PetActStack.IsExclusive(Behavior);
         public string Category =>
-            Behavior.Kind.StartsWith("cat-") ? "cat"
+            Behavior.Kind == "chain" ? "chain"
+            : Behavior.Kind.StartsWith("cat-") ? "cat"
             : Behavior.Kind.StartsWith("viz-")
                 ? "visualizer"
             : Behavior.Kind.StartsWith("toy")
@@ -89,7 +90,10 @@ namespace CasuDeck.LaPet
 
         public static List<PetPreviewEntry> Entries(
             IReadOnlyDictionary<string, double>? weights)
-            => PetBehaviors.All.Select(b =>
+            => PetBehaviors.All
+                .Concat(PetRegistryAdapter.Chains
+                    .Select(c => c.AsBehavior()))
+                .Select(b =>
                 new PetPreviewEntry
                 {
                     Behavior = b,
@@ -174,7 +178,9 @@ namespace CasuDeck.LaPet
             if (actId == PetBatToy.LegacyActId)
                 actId = PetBatToy.ActId;
             return actId != "" &&
-                   PetBehaviors.ById(actId) != null;
+                   (PetBehaviors.ById(actId) != null ||
+                    PetRegistryAdapter.ChainById(
+                        actId) != null);
         }
     }
 }

@@ -35,11 +35,12 @@ namespace Laplaya.Wpf.Tests
                 Assert.True(entry!.Invented);
                 Assert.StartsWith("cat-", entry.Kind);
                 Assert.Contains("idle", entry.Triggers);
-                // sane liveliness: modest weight, long
-                // cooldown, real duration
-                Assert.InRange(entry.Weight, 0.5, 1.1);
-                Assert.True(entry.CooldownMs >= 60000,
-                    id + " cooldown too short");
+                // visibility budget (oz dec 28):
+                // rarity by weight, cooldowns are
+                // anti-repeat only, never huge
+                Assert.InRange(entry.Weight, 0.5, 2.5);
+                Assert.True(entry.CooldownMs <= 60000,
+                    id + " cooldown too long");
                 Assert.InRange(entry.DurMs, 1000, 8000);
                 Assert.NotEmpty(entry.Affinity);
             }

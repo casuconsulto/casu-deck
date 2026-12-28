@@ -114,6 +114,7 @@ namespace CasuDeck.LaPet
         private sealed class Parsed
         {
             public List<PetBehavior> Acts = new();
+            public List<PetChainDef> Chains = new();
             public Dictionary<string, string> Aliases =
                 new();
             public string Sha256 = "";
@@ -125,6 +126,17 @@ namespace CasuDeck.LaPet
 
         public static IReadOnlyDictionary<string,
             string> Aliases => _parsed.Value.Aliases;
+
+        // behaviour chains (parametric slice 2):
+        // registry "chains" section; desktop-only
+        // for now, web ignores the section (named
+        // gap in themes PET-REGISTRY.md)
+        public static IReadOnlyList<PetChainDef>
+            Chains => _parsed.Value.Chains;
+
+        public static PetChainDef? ChainById(
+            string id) =>
+            Chains.FirstOrDefault(c => c.Id == id);
 
         // vendored-copy identity for diagnostics/log:
         // compare against themes pet-registry.json
@@ -214,6 +226,37 @@ namespace CasuDeck.LaPet
             if (parsed.Acts.Count == 0)
                 throw new InvalidOperationException(
                     "pet registry has no desktop acts");
+            if (root.TryGetProperty("chains",
+                    out var chainArr))
+            {
+                var chainSeen = new HashSet<string>();
+                foreach (var ce in chainArr
+                    .EnumerateArray())
+                {
+                    var platforms = Strings(ce,
+                        "platforms");
+                    if (platforms.Count > 0 &&
+                        !platforms.Contains("desktop"))
+                        continue;
+                    var def = TranslateChain(ce);
+                    if (!chainSeen.Add(def.Id))
+                        throw new
+                            InvalidOperationException(
+                            "pet registry duplicate " +
+                            "chain " + def.Id);
+                    if (parsed.Acts.Any(a =>
+                            a.Id == def.Id))
+                        throw new
+                            InvalidOperationException(
+                            "pet registry chain " +
+                            def.Id + " collides " +
+                            "with an act id");
+                    PetChains.Validate(def, id =>
+                        parsed.Acts.FirstOrDefault(
+                            a => a.Id == id));
+                    parsed.Chains.Add(def);
+                }
+            }
             return parsed;
         }
 
@@ -325,6 +368,125 @@ namespace CasuDeck.LaPet
             };
             PetActParams.ValidateSpecs(behavior);
             return behavior;
+        }
+
+        private static PetParamSpec[] ParseParams(
+            JsonElement el)
+        {
+            var parms = new List<PetParamSpec>();
+            if (el.TryGetProperty("params",
+                    out var paramArr))
+                foreach (var pe in paramArr
+                    .EnumerateArray())
+                    parms.Add(new PetParamSpec
+                    {
+                        Key = Str(pe, "key"),
+                        Kind = Str(pe, "kind",
+                            "number"),
+                        Min = Dbl(pe, "min"),
+                        Max = Dbl(pe, "max"),
+                        Default = Dbl(pe, "default"),
+                        SampleMin = pe.TryGetProperty(
+                                "sampleMin", out var smin)
+                            ? smin.GetDouble()
+                            : double.NaN,
+                        SampleMax = pe.TryGetProperty(
+                                "sampleMax", out var smax)
+                            ? smax.GetDouble()
+                            : double.NaN,
+                    });
+            return parms.ToArray();
+        }
+
+        private static PetChainDef TranslateChain(
+            JsonElement ce)
+        {
+            var affinity = new Dictionary<string,
+                double>();
+            if (ce.TryGetProperty("affinity",
+                    out var aff))
+                foreach (var kv in aff
+                    .EnumerateObject())
+                    affinity[kv.Name] =
+                        kv.Value.GetDouble();
+            var def = new PetChainDef
+            {
+                Id = Str(ce, "id"),
+                Weight = ce.TryGetProperty("weight",
+                        out var w)
+                    ? w.GetDouble() : 0,
+                CooldownMs = Int(ce, "cooldownMs"),
+                Triggers = Strings(ce, "triggers")
+                    .ToArray(),
+                Affinity = affinity,
+                Form = Str(ce, "form", PetForms.Cat),
+                Params = ParseParams(ce),
+                LoopFrom = ce.TryGetProperty(
+                        "loopFrom", out var lf)
+                    ? lf.GetInt32() : -1,
+                LoopCountParam = Str(ce,
+                    "loopCountParam"),
+            };
+            if (def.Triggers.Length == 0)
+                def.Triggers = new[] { "idle" };
+            if (ce.TryGetProperty("steps",
+                    out var steps))
+                foreach (var se in steps
+                    .EnumerateArray())
+                {
+                    var step = new PetChainStep
+                    {
+                        ActId = Str(se, "act"),
+                        Wait = Str(se, "wait",
+                            "act-complete"),
+                        WaitMs = Int(se, "waitMs"),
+                        Travel = Str(se, "travel"),
+                    };
+                    if (se.TryGetProperty("params",
+                            out var sp))
+                        foreach (var kv in sp
+                            .EnumerateObject())
+                        {
+                            // range [min,max] or a
+                            // fixed number
+                            if (kv.Value.ValueKind ==
+                                JsonValueKind.Array)
+                            {
+                                var arr = kv.Value
+                                    .EnumerateArray()
+                                    .Select(v =>
+                                        v.GetDouble())
+                                    .ToArray();
+                                if (arr.Length != 2)
+                                    throw new
+                                        InvalidOperationException(
+                                        "pet chain " +
+                                        def.Id +
+                                        " step param " +
+                                        kv.Name +
+                                        " range must " +
+                                        "be [min,max]");
+                                step.Params[kv.Name] =
+                                    new
+                                    PetChainParamRange
+                                    {
+                                        Min = arr[0],
+                                        Max = arr[1],
+                                    };
+                            }
+                            else
+                            {
+                                var v = kv.Value
+                                    .GetDouble();
+                                step.Params[kv.Name] =
+                                    new
+                                    PetChainParamRange
+                                    { Min = v, Max = v };
+                            }
+                        }
+                    def.Steps.Add(step);
+                }
+            return def;
         }
 
         private static string Str(JsonElement el,

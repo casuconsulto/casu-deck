@@ -320,11 +320,15 @@ namespace CasuDeck.LaPet
 
     public static class PetCursorBat
     {
-        public const long RateLimitMs = 20000;
-        public const double Chance = 0.30;
+        public const long RateLimitMs = 12000;
+        // per 100ms frame-loop check (dec 28:
+        // was 0.30 per 1s SlowTick check, which
+        // needed near+moving to coincide with
+        // that instant -- batting read invisible)
+        public const double Chance = 0.08;
         // near = within this many pet widths
-        public const double NearWidths = 2.4;
-        public const double MinSpeedDipSec = 140;
+        public const double NearWidths = 3.2;
+        public const double MinSpeedDipSec = 90;
 
         public static bool Decide(
             PetCursorBatContext c)
