@@ -88,6 +88,7 @@ namespace CasuDeck.LaPet
                 ["bat"] = "cat-bat",
                 ["ear"] = "cat-ear",
                 ["perch"] = "cat-perch",
+                ["wrap"] = "cat-wrap",
             };
 
         // movement values desktop geometry implements;
@@ -106,6 +107,7 @@ namespace CasuDeck.LaPet
                 PetMovement.ApproachHome,
                 PetMovement.Dart,
                 PetMovement.ArcRelative,
+                PetMovement.Wrap,
             };
 
         private static readonly Lazy<Parsed> _parsed =
@@ -298,6 +300,17 @@ namespace CasuDeck.LaPet
             if (kind is "toy" or "toy-catch" or
                     "scroll")
                 movement = PetMovement.Stay;
+            // edge preference (slice 3): declared
+            // bias for the edge-resolution roll;
+            // absent = balanced, unknown refuses
+            var edgePref = Str(act,
+                "edgePreference");
+            if (edgePref != "" &&
+                !PetEdgeRoll.Known(edgePref))
+                throw new InvalidOperationException(
+                    "pet registry act " + id +
+                    ": unknown edgePreference '" +
+                    edgePref + "'");
             var affinity = new Dictionary<string,
                 double>();
             if (act.TryGetProperty("affinity",
@@ -365,6 +378,7 @@ namespace CasuDeck.LaPet
                 Form = Str(act, "form", PetForms.Any),
                 Movement = movement,
                 Params = parms.ToArray(),
+                EdgePreference = edgePref,
             };
             PetActParams.ValidateSpecs(behavior);
             return behavior;
@@ -561,6 +575,8 @@ namespace CasuDeck.LaPet
                 core.Form = reg.Form;
                 core.Movement = reg.Movement;
                 core.Params = reg.Params;
+                core.EdgePreference =
+                    reg.EdgePreference;
             }
             _applied = true;
             return "la.pet registry adapter: " +

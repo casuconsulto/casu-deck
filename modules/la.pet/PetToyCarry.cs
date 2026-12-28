@@ -211,12 +211,19 @@ namespace CasuDeck.LaPet
         public void StepCarried(PetToy toy, double petX,
             double petY, double petSize,
             double petVxDipPerSec, double dtSec,
-            PetRect bounds)
+            PetRect bounds, bool wrap = false)
         {
             if (!Carrying || dtSec <= 0) return;
             if (petVxDipPerSec > 25) Facing = 1;
             else if (petVxDipPerSec < -25) Facing = -1;
             var (ax, ay) = Anchor(petX, petY, petSize);
+            // carried through the wall (slice 3):
+            // anchor unwrapped nearest the toy, so
+            // the spring crosses the edge instead
+            // of dragging the toy across the screen
+            if (wrap && bounds.W > 0)
+                ax = PetWrapMath.UnwrapNear(ax,
+                    toy.X, bounds.W);
             const double stiff = 55, damp = 9;
             CarryVx += ((ax - toy.X) * stiff -
                 CarryVx * damp) * dtSec;
@@ -225,7 +232,10 @@ namespace CasuDeck.LaPet
             toy.X += CarryVx * dtSec;
             toy.Y += CarryVy * dtSec;
             var r = toy.Radius;
-            if (toy.X < bounds.X + r)
+            if (wrap && bounds.W > 0)
+                toy.X = PetWrapMath.Canonical(toy.X,
+                    bounds.X, bounds.W);
+            else if (toy.X < bounds.X + r)
             { toy.X = bounds.X + r; CarryVx = Math.Max(0, CarryVx); }
             else if (toy.X > bounds.Right - r)
             { toy.X = bounds.Right - r; CarryVx = Math.Min(0, CarryVx); }

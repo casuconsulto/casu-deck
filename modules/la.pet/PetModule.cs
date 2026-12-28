@@ -91,6 +91,10 @@ namespace CasuDeck.LaPet
                 Keywords = c.Keywords,
             }).ToList();
 
+        // core pet rows + module-declared wrap
+        // rows (slice 3; la.logia precedent --
+        // module owns its domain, no core rent
+        // for two toggles)
         public IReadOnlyList<ModuleSettingsRowDescriptor>
             SettingsRows { get; } = OptionsRegistry.All
             .Where(o => o.Section == "pet")
@@ -107,6 +111,35 @@ namespace CasuDeck.LaPet
                 Max = o.Max,
                 Step = o.Step,
                 Choices = o.Choices,
+            }).Concat(new[]
+            {
+                new ModuleSettingsRowDescriptor
+                {
+                    Section = "pet",
+                    Key = "wrap_enabled",
+                    Label = "wrap through walls",
+                    Group = "pet",
+                    Kind = "bool",
+                    Default = "1",
+                    Help = "toroidal travel: cross " +
+                        "a screen edge, re-enter " +
+                        "opposite (split-body); " +
+                        "edges also roll parkour/" +
+                        "wall-run/cling. reduced " +
+                        "motion disables wrap.",
+                },
+                new ModuleSettingsRowDescriptor
+                {
+                    Section = "pet",
+                    Key = "toy_wrap",
+                    Label = "toy wraps too",
+                    Group = "pet",
+                    Kind = "bool",
+                    Default = "1",
+                    Help = "toy crosses edges with " +
+                        "velocity kept; rally " +
+                        "through the wall.",
+                },
             }).ToList();
 
         private IModuleHostContext? _host;
@@ -183,6 +216,8 @@ namespace CasuDeck.LaPet
                     return null;
                 case "pet-click-through":
                     return ToggleClickThrough();
+                case "pet-wrap":
+                    return ToggleWrap();
                 case "pet-poke":
                     if (!_pet.Settings.Enabled)
                         return Toggle();
@@ -352,6 +387,26 @@ namespace CasuDeck.LaPet
                   "(clicks land below + count " +
                   "as pokes)"
                 : "la.pet click-through off";
+        }
+
+        private string ToggleWrap()
+        {
+            var on = !_pet!.Settings.WrapEnabled;
+            _ = _host!.SetIniValuesAsync(new[]
+            {
+                new ModuleIniWrite
+                {
+                    Section = "pet",
+                    Key = "wrap_enabled",
+                    Value = on ? "true" : "false",
+                },
+            });
+            var settings = _pet.Settings.Clone();
+            settings.WrapEnabled = on;
+            _pet.ApplySettings(settings);
+            return on
+                ? "la.pet wrap on (pac-man)"
+                : "la.pet wrap off (walls are walls)";
         }
 
         private string Toggle()

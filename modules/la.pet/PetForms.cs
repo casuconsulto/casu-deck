@@ -192,6 +192,14 @@ namespace CasuDeck.LaPet
                     pose.SpeedLines = env;
                     pose.TailFlick = -0.06 * env;
                     break;
+                case "cat-wrap":
+                    // stretched sprint through the
+                    // wall, ears back, speed lines
+                    pose.BodyScaleX = 1 + 0.26 * env;
+                    pose.EarScale = 1 - 0.5 * env;
+                    pose.SpeedLines = env;
+                    pose.TailFlick = -0.06 * env;
+                    break;
                 case "cat-stare":
                     pose.EarScale = 1 + 0.25 * env;
                     pose.HeadY = -0.015 * env;
@@ -1177,6 +1185,10 @@ namespace CasuDeck.LaPet
         public const string ApproachHome =
             "approach-home";
         public const string Dart = "dart";
+        // wrap-step: explicit cat-wrap travel;
+        // geometry owned by the window (nearest
+        // edge, beyond it), anchor here
+        public const string Wrap = "wrap";
         public const string ArcRelative =
             "arc-relative";
 

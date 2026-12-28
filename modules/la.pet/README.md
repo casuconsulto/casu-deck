@@ -7,12 +7,16 @@ mostly a cat, with a dog's enthusiasm for a thrown toy.
 ## what it does
 
 the pet's forms and acts come from a shared behavior registry
-of 60 acts. the registry is vendored byte-identical with the web
+of 61 acts. the registry is vendored byte-identical with the web
 pet, so the desktop and web pets stay in parity. by default the
 pet is a sitting cat.
 
 its movement acts include quadruped locomotion with directional
-gaits, and zoomies with wall flips. its idle acts include
+gaits, and zoomies with wall flips. screen edges are negotiable:
+travel wraps through them pac-man style (split-body across both
+edges) or resolves as parkour, a wall-run, or a cling, rolled
+per contact with the act's preference biasing and whim always
+in the roll. the toy wraps too. its idle acts include
 loafing, kneading, and tail flicks. it also bats at the cursor,
 perches on window edges, and examines content blocks. given a
 toy, it chases the toy, catches it mid-flight, carries it, and

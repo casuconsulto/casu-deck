@@ -65,6 +65,13 @@ namespace CasuDeck.LaPet
                 "the body while on",
                 "pet-click-through",
                 "pet click through clicks pass mouse"),
+            C("wrap", "pet: wrap through walls",
+                "toggle wrap/wall modality: toroidal " +
+                "travel through screen edges, " +
+                "split-body mirror, parkour/run/cling " +
+                "edge rolls",
+                "pet-wrap",
+                "pet wrap pac-man wall parkour edge"),
             C("poke", "pet: poke",
                 "poke the pet (click ladder act)",
                 "pet-poke", "pet poke click flinch"),

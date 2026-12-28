@@ -66,6 +66,8 @@ namespace CasuDeck.LaPet
         private IModuleWindowHandle? _windowHandle;
         private IModuleWindowHandle? _toyHandle;
         private IModuleWindowHandle? _particleHandle;
+        private IModuleWindowHandle? _mirrorHandle;
+        private IModuleWindowHandle? _toyMirrorHandle;
         private bool _closed;
         private readonly PetCanvas _canvas = new();
         // vsync frame loop (PetFrameClock): subscribed
@@ -175,6 +177,24 @@ namespace CasuDeck.LaPet
         private PetActInstance? _chainStepInst;
         private (double X, double Y)? _chainIntercept;
         private long _lastReactiveCheckMs;
+        // wrap/wall modality (oz dec 28 slice 3,
+        // PetWrap.cs): mirror windows alive only
+        // while straddling; edge-contact episode +
+        // override travel for parkour/run/cling;
+        // explicit cat-wrap direction/forced flag
+        private PetMirrorWindow? _mirror;
+        private PetToyWindow? _toyMirror;
+        private int _edgeEpisodeSide;
+        private DateTime _edgeOverrideUntil =
+            DateTime.MinValue;
+        private double _edgeOverrideX, _edgeOverrideY;
+        private int _edgeRunDir;
+        private int _edgeSide;
+        private PetEdgeOutcome _edgeOutcome =
+            PetEdgeOutcome.Wrap;
+        private int _wrapActDir = 1;
+        private bool _wrapActForced;
+        private bool _wrapActCrossed;
         // contact bat state: instance start the paw
         // swing belongs to; whiff recorded at swing
         // end with no collision (oz dec 28)
@@ -566,6 +586,8 @@ namespace CasuDeck.LaPet
             SyncAudioSubscription();
             SyncKeyboardSubscription();
             SyncToyWindow();
+            SyncMirror();
+            SyncToyMirror();
             _canvas.InvalidateVisual();
         }
 
@@ -658,7 +680,36 @@ namespace CasuDeck.LaPet
                     {
                         var p = PointFromScreen(
                             new Point(info.X, info.Y));
-                        if (InBody(p))
+                        // hit ellipse on both copies
+                        // while split (slice 3)
+                        var inMirror = false;
+                        if (_mirror != null &&
+                            _mirror.IsVisible)
+                        {
+                            var mp = _mirror
+                                .PointFromScreen(
+                                    new Point(info.X,
+                                        info.Y));
+                            inMirror =
+                                _mirror.Canvas
+                                    .HitRadiusX > 0
+                                ? PetHitArea.Contains(
+                                    mp.X, mp.Y,
+                                    _mirror.Canvas
+                                        .HitCentreX,
+                                    _mirror.Canvas
+                                        .HitCentreY,
+                                    _mirror.Canvas
+                                        .HitRadiusX,
+                                    _mirror.Canvas
+                                        .HitRadiusY)
+                                : PetHitArea
+                                    .ContainsWindowPoint(
+                                        mp.X, mp.Y,
+                                        _mirror.Width,
+                                        _mirror.Height);
+                        }
+                        if (InBody(p) || inMirror)
                             Dispatcher.BeginInvoke(
                                 new Action(() =>
                                 {
@@ -1010,6 +1061,8 @@ namespace CasuDeck.LaPet
             SyncPassClickHook();
             _toyWindow?.Hide();
             _particles?.Hide();
+            _mirror?.Hide();
+            _toyMirror?.Hide();
         }
 
         // generation drain (tier 2): stop timers, close
@@ -1030,12 +1083,18 @@ namespace CasuDeck.LaPet
             _keyboard.Reset();
             try { _toyWindow?.Close(); } catch { }
             try { _particles?.Close(); } catch { }
+            try { _mirror?.Close(); } catch { }
+            try { _toyMirror?.Close(); } catch { }
             try { Close(); } catch { }
             _toyHandle?.Dispose();
             _particleHandle?.Dispose();
+            _mirrorHandle?.Dispose();
+            _toyMirrorHandle?.Dispose();
             _windowHandle?.Dispose();
             _toyHandle = null;
             _particleHandle = null;
+            _mirrorHandle = null;
+            _toyMirrorHandle = null;
             _windowHandle = null;
             _http.Dispose();
         }
@@ -1137,6 +1196,159 @@ namespace CasuDeck.LaPet
             return SystemParameters.WorkArea;
         }
 
+        // wrap modality gates (slice 3): setting
+        // on + not reduced motion. reduced motion
+        // = clamp/bounce exactly as before.
+        private bool WrapOn =>
+            (_settings.WrapEnabled ||
+             // explicit preview/dispatch of cat-wrap
+             // performs forced even with the toggle
+             // off (spec: forced only there)
+             (_wrapActForced && _stack.Acts.Any(a =>
+                 a.Behavior.Kind == "cat-wrap"))) &&
+            !_settings.ReducedMotion;
+        private bool ToyWrapOn => WrapOn &&
+            _settings.ToyWrap;
+        // toroidal domain width, 0 when wrap off
+        private double WrapWidth => WrapOn
+            ? DesktopWorkBounds().Width : 0;
+
+        private double ToroidalDist(double ax,
+            double ay, double bx, double by) =>
+            PetWrapMath.Distance(ax, ay, bx, by,
+                WrapWidth);
+
+        // split-body mirror sync: alive only while
+        // the body straddles a domain edge; fixed
+        // size = primary, offset exactly one
+        // domain width, same y. hidden on
+        // fullscreen/explode/reduced/wrap-off --
+        // ceremony/overlay hide covers it via host
+        // registration like the particle window.
+        private void SyncMirror()
+        {
+            var show = WrapOn && IsVisible &&
+                !_hiddenForFullscreen && !Exploding &&
+                !_closed;
+            double? mirrorX = null;
+            var domain = show
+                ? DesktopWorkBounds() : Rect.Empty;
+            if (show)
+                mirrorX = PetWrapMath.MirrorCentreX(
+                    _cx, Width / 2, domain.Left,
+                    domain.Width);
+            if (mirrorX == null)
+            {
+                _mirror?.Hide();
+                return;
+            }
+            if (_mirror == null)
+            {
+                _mirror = new PetMirrorWindow();
+                _mirror.Canvas.Pet = this;
+                _mirrorHandle = _host.RegisterWindow(
+                    _mirror,
+                    new ModuleWindowDescriptor
+                    {
+                        Key = "pet-mirror",
+                        Title = "la.pet mirror",
+                        DefaultPinned = true,
+                        HideOnFullscreen = true,
+                        ClickThrough = true,
+                    });
+                _mirror.Closed += (_, _) =>
+                {
+                    _mirror = null;
+                    _mirrorHandle?.Dispose();
+                    _mirrorHandle = null;
+                };
+                // poke/menu on the mirror copy too;
+                // click-through passes the click and
+                // the pass-click hook tests both
+                _mirror.Poked += () =>
+                {
+                    if (!_settings.ClickThrough)
+                        Poke();
+                };
+                _mirror.RightClicked += () =>
+                {
+                    if (!_settings.ClickThrough &&
+                        _mirror != null)
+                        ShowContextMenu(_mirror);
+                };
+            }
+            _mirror.Place(mirrorX.Value, _cy,
+                Width, Height);
+            if (!_mirror.IsVisible) _mirror.Show();
+            _mirror.Canvas.InvalidateVisual();
+        }
+
+        // toy split rendering (slice 3): mirror
+        // copy offset one domain width while the
+        // toy straddles; click-through always
+        // (grab the primary; the mirror is the
+        // entering sliver). primary may sit
+        // partially offscreen -- same scoped
+        // exception as the body.
+        private void SyncToyMirror()
+        {
+            var show = ToyWrapOn && _toy.Visible &&
+                IsVisible && !_hiddenForFullscreen &&
+                !_toy.Dragging && !_closed;
+            double? mirrorX = null;
+            if (show)
+            {
+                var domain = DesktopWorkBounds();
+                mirrorX = PetWrapMath.MirrorCentreX(
+                    _toy.X, EffectiveToySizePx / 2,
+                    domain.Left, domain.Width);
+            }
+            if (mirrorX == null)
+            {
+                _toyMirror?.Hide();
+                return;
+            }
+            if (_toyMirror == null)
+            {
+                _toyMirror = new PetToyWindow();
+                _toyMirror.IsHitTestVisible = false;
+                _toyMirrorHandle = _host
+                    .RegisterWindow(_toyMirror,
+                    new ModuleWindowDescriptor
+                    {
+                        Key = "pet-toy-mirror",
+                        Title = "la.pet toy mirror",
+                        DefaultPinned = true,
+                        HideOnFullscreen = true,
+                        ClickThrough = true,
+                    });
+                _toyMirror.Closed += (_, _) =>
+                {
+                    _toyMirror = null;
+                    _toyMirrorHandle?.Dispose();
+                    _toyMirrorHandle = null;
+                };
+            }
+            _toyMirror.Place(mirrorX.Value, _toy.Y,
+                EffectiveToySizePx);
+            if (_toyWindow != null)
+            {
+                _toyMirror.Canvas.Glyph =
+                    _toyWindow.Canvas.Glyph;
+                _toyMirror.Canvas.Hue =
+                    _toyWindow.Canvas.Hue;
+                _toyMirror.Canvas.Time =
+                    _toyWindow.Canvas.Time;
+                _toyMirror.Canvas.Carried =
+                    _toyWindow.Canvas.Carried;
+                _toyMirror.Canvas.Settled =
+                    _toyWindow.Canvas.Settled;
+            }
+            if (!_toyMirror.IsVisible)
+                _toyMirror.Show();
+            _toyMirror.Canvas.InvalidateVisual();
+        }
+
         private void PlaceHome()
         {
             var wa = SystemParameters.WorkArea;
@@ -1210,7 +1422,8 @@ namespace CasuDeck.LaPet
             };
             foreach (var item in PetContextMenu.Build(
                          _settings.ChaseMode,
-                         _settings.ClickThrough))
+                         _settings.ClickThrough,
+                         _settings.WrapEnabled))
                 menu.Items.Add(MenuItemFor(item));
             _menu = menu;
             menu.IsOpen = true;
@@ -1285,6 +1498,13 @@ namespace CasuDeck.LaPet
             ReleaseMouseCapture();
             if (_dragMoved)
             {
+                if (WrapOn)
+                {
+                    var dom = DesktopWorkBounds();
+                    _cx = PetWrapMath.Canonical(
+                        _cx, dom.Left, dom.Width);
+                    SyncWindowPos();
+                }
                 _homeX = _cx;
                 _homeY = _cy;
                 PersistHome();
@@ -1595,6 +1815,10 @@ namespace CasuDeck.LaPet
                 _settings.ReducedMotion ||
                 _carry.Carrying || _toy.Dragging)
                 disabled.Add("bat-toy");
+            // wrap bit needs the modality: no wrap
+            // setting / reduced motion = not sampled
+            if (!WrapOn)
+                disabled.Add("cat-wrap");
             if (_settings.ReducedMotion)
                 foreach (var id in new[]
                     { "cat-rub-cursor",
@@ -1731,6 +1955,28 @@ namespace CasuDeck.LaPet
             {
                 EndPerch(act.Kind);
                 EndExamine(act.Kind);
+            }
+            if (act.Kind == "cat-wrap")
+            {
+                // reduced motion never wraps; wrap
+                // setting off gates sampling, but an
+                // explicit preview/dispatch still
+                // performs it forced (spec: forced
+                // outcomes only there)
+                if (_settings.ReducedMotion ||
+                    Exploding ||
+                    (!_settings.WrapEnabled &&
+                     !manual))
+                    return;
+                EndPerch(act.Kind);
+                EndExamine(act.Kind);
+                var dom = DesktopWorkBounds();
+                _wrapActDir =
+                    _cx - dom.Left < dom.Right - _cx
+                        ? -1 : 1;
+                _wrapActForced = manual;
+                _wrapActCrossed = false;
+                _edgeEpisodeSide = 0;
             }
             if (act.Kind == "explode")
             {
@@ -2020,18 +2266,27 @@ namespace CasuDeck.LaPet
             if (step.Travel == "intercept" &&
                 _toy.Visible)
             {
+                // intercept travel routes through
+                // the wall when shorter (slice 3):
+                // prediction wraps the toy, scoring
+                // distance is toroidal, chain
+                // definition unchanged
                 var wa = WorkArea();
-                var bounds = new PetRect(wa.Left,
-                    wa.Top, wa.Width, wa.Height);
+                var dom = ToyWrapOn
+                    ? DesktopWorkBounds() : wa;
+                var bounds = new PetRect(dom.Left,
+                    wa.Top, dom.Width, wa.Height);
                 var points = PetToyTrajectory
                     .Predict(_toy.X, _toy.Y,
                         _toy.Vx, _toy.Vy,
-                        _toy.Radius, bounds);
+                        _toy.Radius, bounds,
+                        wrap: ToyWrapOn);
                 var (ix, iy, _) = PetToyTrajectory
                     .Intercept(_cx, _cy,
                         PetLocomotion
                             .ChaseCapDipSec,
-                        points);
+                        points,
+                        ToyWrapOn ? dom.Width : 0);
                 _chainIntercept = (ix, iy);
             }
             var (mx, my) = CursorDips();
@@ -2055,10 +2310,10 @@ namespace CasuDeck.LaPet
                     _chainIntercept?.X ?? _cx,
                 InterceptY =
                     _chainIntercept?.Y ?? _cy,
-                CursorDistDip = Math.Sqrt(
-                    Math.Pow(mx - _cx, 2) +
-                    Math.Pow(my - _cy, 2)),
+                CursorDistDip = ToroidalDist(
+                    _cx, _cy, mx, my),
                 PetSizeDip = Width,
+                WrapWidth = WrapWidth,
             };
             var tick = _chain.Tick(ctx);
             if (tick == PetChainTick.StartStep)
@@ -3020,6 +3275,7 @@ namespace CasuDeck.LaPet
             // exact frame glyphs at their drawn spots
             // first, body hides in the same tick
             SyncParticleWindow();
+            _mirror?.Hide();
             _canvas.Visibility = Visibility.Hidden;
             IsHitTestVisible = false;
             DebugLog("explode " + act.Id + " glyphs=" +
@@ -3289,6 +3545,11 @@ namespace CasuDeck.LaPet
                     var (tx, ty) = ContactTarget(
                         contactInst.Behavior.Kind,
                         cmx, cmy);
+                    if (WrapOn)
+                        tx = PetWrapMath.UnwrapNear(
+                            tx, _cx,
+                            DesktopWorkBounds()
+                                .Width);
                     var bodyDip = Width /
                         PetForms.FieldSpan;
                     var facing = tx >= _cx ? 1 : -1;
@@ -3359,7 +3620,11 @@ namespace CasuDeck.LaPet
                 gazeTargetX = _toy.X;
                 gazeTargetY = _toy.Y;
             }
-            var gdx = gazeTargetX - _cx;
+            var gdx = WrapOn
+                ? PetWrapMath.Delta(_cx,
+                    gazeTargetX,
+                    DesktopWorkBounds().Width)
+                : gazeTargetX - _cx;
             var gdy = gazeTargetY - _cy;
             var glen = Math.Max(1,
                 Math.Sqrt(gdx * gdx + gdy * gdy));
@@ -3417,7 +3682,13 @@ namespace CasuDeck.LaPet
             // count; performing/dragging/exploding
             // and reduced motion hold the pose.
             var performing = PerformHold(mx, my);
-            var dxMove = _cx - startX;
+            // toroidal translation: a crossing is
+            // one continuous step, not a screen-
+            // width jump (gait/loco/heading)
+            var dxMove = WrapOn
+                ? PetWrapMath.Delta(startX, _cx,
+                    DesktopWorkBounds().Width)
+                : _cx - startX;
             var dyMove = _cy - startY;
             var standTarget = _loco.Update(
                 dxMove, dyMove, dtSec,
@@ -3453,7 +3724,10 @@ namespace CasuDeck.LaPet
                     PetContact.IsContact(
                         a.Behavior.Kind)) &&
                 Math.Abs(mx - _cx) > 4)
-                _facing = mx >= _cx ? 1 : -1;
+                _facing = (WrapOn
+                    ? PetWrapMath.Delta(_cx, mx,
+                        DesktopWorkBounds().Width)
+                    : mx - _cx) >= 0 ? 1 : -1;
             if (_zoomiesRun?.HeadingOverride is
                     double flipHeading)
                 // wall climb/flip pose owns heading:
@@ -3534,6 +3808,8 @@ namespace CasuDeck.LaPet
             CursorReactiveBatTick();
             StepToy(dtSec);
             StepTrail(dtSec, dtMs);
+            SyncMirror();
+            SyncToyMirror();
             if (!Exploding) _canvas.InvalidateVisual();
         }
 
@@ -3571,6 +3847,10 @@ namespace CasuDeck.LaPet
                         a.Behavior.Kind)) continue;
                 var (tx, ty) = ContactTarget(
                     a.Behavior.Kind, mx, my);
+                if (WrapOn)
+                    tx = PetWrapMath.UnwrapNear(tx,
+                        _cx,
+                        DesktopWorkBounds().Width);
                 var facing = tx >= _cx ? 1 : -1;
                 var (dx, dy) = PetContact.CentreFor(
                     a.Behavior.Kind, tx, ty, body,
@@ -3620,19 +3900,39 @@ namespace CasuDeck.LaPet
             if (!wantFloat && _floating)
             {
                 // spring home, settle = dock
+                // home unwrapped nearest (slice 3):
+                // return through the wall when home
+                // is the shorter toroidal way
+                var homeX = WrapOn
+                    ? PetWrapMath.UnwrapNear(_homeX,
+                        _cx,
+                        DesktopWorkBounds().Width)
+                    : _homeX;
                 var (hx, hy, hvx, hvy) =
                     PetLocomotion.Step(_cx, _cy,
-                        _vx, _vy, _homeX, _homeY,
+                        _vx, _vy, homeX, _homeY,
                         PetLocomotion.CapFor(false,
                             false, true,
                             _settings.ChaseSpeed),
                         dtFrames);
                 _cx = hx; _cy = hy; _vx = hvx; _vy = hvy;
-                if (Math.Abs(_cx - _homeX) < 7 &&
+                if (WrapOn)
+                {
+                    var dom = DesktopWorkBounds();
+                    _cx = PetWrapMath.Canonical(_cx,
+                        dom.Left, dom.Width);
+                }
+                if (Math.Abs(PetWrapMath.Delta(_cx,
+                        _homeX, WrapWidth)) < 7 &&
                     Math.Abs(_cy - _homeY) < 7)
                 {
                     _floating = false;
-                    _cx = _homeX; _cy = _homeY;
+                    _cx = WrapOn
+                        ? PetWrapMath.Canonical(_homeX,
+                            DesktopWorkBounds().Left,
+                            DesktopWorkBounds().Width)
+                        : _homeX;
+                    _cy = _homeY;
                     _vx = _vy = 0;
                     ApplySize();
                 }
@@ -3643,14 +3943,21 @@ namespace CasuDeck.LaPet
 
             double desiredX, desiredY;
             var speed = _settings.ChaseSpeed;
+            // wrap domain (slice 3): targets clamp
+            // to the union, not the pet's monitor,
+            // so follow/toy/intercept can cross the
+            // seam and the outer edge alike
+            var domain = WrapOn
+                ? DesktopWorkBounds() : wa;
+            var domL = domain.Left + size / 2 + 2;
+            var domR = domain.Right - size / 2 - 2;
             if (_catchArmed && _catchVerdict ==
                     PetToyCatchVerdict.Catch)
             {
                 // catch lunge: meet the ball where it
                 // is headed, not where it was thrown
                 desiredX = PetMath.Clamp(_toy.X,
-                    wa.Left + size / 2 + 2,
-                    wa.Right - size / 2 - 2);
+                    domL, domR);
                 desiredY = PetMath.Clamp(_toy.Y,
                     wa.Top + size / 2 + 2,
                     wa.Bottom - size / 2 - 2);
@@ -3661,8 +3968,7 @@ namespace CasuDeck.LaPet
                 // fetch: head for the toy itself, a
                 // little above it so he lands on it
                 desiredX = PetMath.Clamp(_toy.X,
-                    wa.Left + size / 2 + 2,
-                    wa.Right - size / 2 - 2);
+                    domL, domR);
                 desiredY = PetMath.Clamp(
                     _toy.Y - size * 0.25,
                     wa.Top + size / 2 + 2,
@@ -3673,8 +3979,7 @@ namespace CasuDeck.LaPet
             {
                 // fetch the toy itself, land above it
                 desiredX = PetMath.Clamp(_toy.X,
-                    wa.Left + size / 2 + 2,
-                    wa.Right - size / 2 - 2);
+                    domL, domR);
                 desiredY = PetMath.Clamp(
                     _toy.Y - size * 0.25,
                     wa.Top + size / 2 + 2,
@@ -3747,8 +4052,7 @@ namespace CasuDeck.LaPet
                 // there until the toy arrives
                 desiredX = PetMath.Clamp(
                     _chainIntercept.Value.X,
-                    wa.Left + size / 2 + 2,
-                    wa.Right - size / 2 - 2);
+                    domL, domR);
                 desiredY = PetMath.Clamp(
                     _chainIntercept.Value.Y,
                     wa.Top + size / 2 + 2,
@@ -3800,7 +4104,8 @@ namespace CasuDeck.LaPet
             // fast, ordinary travel ambles
             var zooming = _stack.Acts.Any(a =>
                 a.Behavior.Movement ==
-                    PetMovement.Dart);
+                    PetMovement.Dart ||
+                a.Behavior.Kind == "cat-wrap");
             var lunging = _catchArmed &&
                 _catchVerdict ==
                     PetToyCatchVerdict.Catch;
@@ -3822,6 +4127,165 @@ namespace CasuDeck.LaPet
                 cap = _zoomiesRun.Params.SpeedDipSec;
             if (_wanderState == "rest" &&
                 mode == "wander") cap *= 0.45;
+            // ---- wrap/wall modality (slice 3) ----
+            // desired unwrapped to the copy nearest
+            // the pet: shortest toroidal path for
+            // follow/chase/toy/home/perch/examine/
+            // intercept alike. zoomies plan path is
+            // not unwrapped (legs own travel; only
+            // edge contact negotiates), and the
+            // explicit wrap bit already aims beyond
+            // the edge.
+            var wrapAct = _stack.Acts.Any(a =>
+                a.Behavior.Kind == "cat-wrap");
+            var zoomiesActive = _zoomiesRun != null &&
+                _stack.Acts.Any(a => a.Behavior.Kind ==
+                    "cat-zoomies");
+            if (WrapOn && !zoomiesActive && !wrapAct)
+                desiredX = PetWrapMath.UnwrapNear(
+                    desiredX, _cx, domain.Width);
+            if (WrapOn)
+            {
+                if (now < _edgeOverrideUntil)
+                {
+                    // parkour/run/cling override
+                    // travel owns desired briefly
+                    desiredX = _edgeOverrideX;
+                    desiredY = _edgeOutcome ==
+                            PetEdgeOutcome.WallRun
+                        ? _cy + _edgeRunDir *
+                            size * 1.6
+                        : _edgeOutcome ==
+                            PetEdgeOutcome.WallCling
+                            ? _cy : _edgeOverrideY;
+                    if (_edgeOutcome ==
+                            PetEdgeOutcome.WallCling)
+                    {
+                        _vx = 0; _vy = 0;
+                        desiredX = _cx;
+                    }
+                }
+                else
+                {
+                    if (_edgeOutcome ==
+                            PetEdgeOutcome.WallCling &&
+                        _edgeSide != 0)
+                    {
+                        // cling beat over: launch
+                        // inward + drop
+                        _vx = -_edgeSide * 6.5;
+                        _vy = 2.5;
+                        _edgeSide = 0;
+                    }
+                    var side = PetWrapMath.EdgeSide(
+                        _cx, size / 2, domain.Left,
+                        domain.Width);
+                    if (side == 0)
+                        _edgeEpisodeSide = 0;
+                    else if (_edgeEpisodeSide != side)
+                    {
+                        var toward =
+                            _vx * side > 0.4 ||
+                            (desiredX - _cx) * side >
+                                size * 0.4;
+                        if (toward)
+                        {
+                            _edgeEpisodeSide = side;
+                            var pref = wrapAct
+                                ? PetEdgeRoll.WrapAct
+                                : zoomiesActive
+                                ? PetEdgeRoll
+                                    .ParkourLean
+                                : _toyChasing ||
+                                  _carry.Active ||
+                                  _catchArmed ||
+                                  _chain?.Current
+                                      ?.Travel ==
+                                      "intercept" ||
+                                  mode == "follow" ||
+                                  now < _chaseUntil
+                                ? PetEdgeRoll.WrapLean
+                                : _stack.Acts
+                                    .Select(a => a
+                                        .Behavior
+                                        .EdgePreference)
+                                    .FirstOrDefault(p =>
+                                        p != "") ??
+                                  PetEdgeRoll.Balanced;
+                            var outcome = PetEdgeRoll
+                                .Roll(pref,
+                                    _rng.NextDouble(),
+                                    forcedWrap: wrapAct &&
+                                        _wrapActForced);
+                            _edgeOutcome = outcome;
+                            _edgeSide = side;
+                            DebugLog("edge " +
+                                (side < 0
+                                    ? "left" : "right") +
+                                " pref=" + pref +
+                                " outcome=" + outcome);
+                            if (outcome ==
+                                    PetEdgeOutcome
+                                        .Wrap)
+                            {
+                                if (zoomiesActive)
+                                {
+                                    // continue through:
+                                    // override beyond
+                                    // the edge until
+                                    // canonical crossing
+                                    _edgeOverrideX =
+                                        _cx + side *
+                                            size * 2;
+                                    _edgeOverrideY =
+                                        _cy + _vy * 10;
+                                    _edgeOverrideUntil =
+                                        now +
+                                        TimeSpan
+                                            .FromSeconds(
+                                                0.8);
+                                    desiredX =
+                                        _edgeOverrideX;
+                                    desiredY =
+                                        _edgeOverrideY;
+                                }
+                            }
+                            else
+                            {
+                                var edgeX = side < 0
+                                    ? domain.Left
+                                    : domain.Right;
+                                var (rvx, rvy, rdx,
+                                    rdy, hold, runDir) =
+                                    PetEdgeRoll.Resolve(
+                                        outcome, side,
+                                        _cx, _cy, _vx,
+                                        _vy, edgeX, size,
+                                        domain.Top,
+                                        domain.Bottom,
+                                        _rng
+                                            .NextDouble());
+                                _vx = rvx; _vy = rvy;
+                                _edgeOverrideX = rdx;
+                                _edgeOverrideY = rdy;
+                                _edgeRunDir = runDir;
+                                _edgeOverrideUntil =
+                                    now + TimeSpan
+                                        .FromSeconds(
+                                            hold);
+                                desiredX = rdx;
+                                desiredY = rdy;
+                                // wall leg resolved as
+                                // wall, not climb/flip:
+                                // plan advances
+                                if (zoomiesActive)
+                                    _zoomiesRun!
+                                        .Wrapped();
+                            }
+                        }
+                    }
+                }
+            }
             var (nx, ny, nvx, nvy) =
                 PetLocomotion.Step(
                 _cx - wa.Left, _cy - wa.Top, _vx, _vy,
@@ -3829,22 +4293,50 @@ namespace CasuDeck.LaPet
                 cap, dtFrames);
             // zoomies clamp to the desktop union
             // (legs cross monitors), everything
-            // else to the current work area
+            // else to the current work area.
+            // wrap on: x canonicalizes toroidally
+            // instead of clamping (momentum kept,
+            // primary window may sit partially
+            // offscreen while straddling -- the
+            // scoped exception); y clamps as before
+            // (horizontal axis only). corners:
+            // horizontal resolution owns x, y clamp
+            // still applies.
             var clampL = wa.Left + size / 2 + 2;
             var clampR = wa.Right - size / 2 - 2;
             var clampT = wa.Top + size / 2 + 2;
             var clampB = wa.Bottom - size / 2 - 2;
-            if (_zoomiesRun != null && _stack.Acts
-                    .Any(a => a.Behavior.Kind ==
-                        "cat-zoomies"))
+            if (zoomiesActive)
             {
-                clampL = _zoomiesRun.Plan.Left;
+                clampL = _zoomiesRun!.Plan.Left;
                 clampR = _zoomiesRun.Plan.Right;
                 clampT = _zoomiesRun.Plan.Top;
                 clampB = _zoomiesRun.Plan.Bottom;
             }
-            _cx = PetMath.Clamp(nx + wa.Left,
-                clampL, clampR);
+            var rawX = nx + wa.Left;
+            if (WrapOn)
+            {
+                _cx = PetWrapMath.Canonical(rawX,
+                    domain.Left, domain.Width);
+                if (Math.Abs(_cx - rawX) >
+                        domain.Width / 2)
+                {
+                    // crossing completed: heading/
+                    // velocity/gait ride through
+                    if (wrapAct)
+                        _wrapActCrossed = true;
+                    if (zoomiesActive)
+                        _zoomiesRun!.Wrapped();
+                    _edgeOverrideUntil =
+                        DateTime.MinValue;
+                    _edgeSide = 0;
+                    DebugLog("wrap crossing -> x=" +
+                        (int)_cx);
+                }
+            }
+            else
+                _cx = PetMath.Clamp(rawX,
+                    clampL, clampR);
             _cy = PetMath.Clamp(ny + wa.Top,
                 clampT, clampB);
             _vx = nvx; _vy = nvy;
@@ -3893,12 +4385,43 @@ namespace CasuDeck.LaPet
             if (inst == null) return false;
             var p = inst.Progress(DateTimeOffset
                 .UtcNow.ToUnixTimeMilliseconds());
+            // wrap on: movement targets clamp to
+            // the domain union (cursor/toy may be
+            // on another monitor or across the wall)
+            var dom = WrapOn
+                ? DesktopWorkBounds() : wa;
             double ClampX(double x) => PetMath.Clamp(x,
-                wa.Left + size / 2 + 2,
-                wa.Right - size / 2 - 2);
+                dom.Left + size / 2 + 2,
+                dom.Right - size / 2 - 2);
             double ClampY(double y) => PetMath.Clamp(y,
                 wa.Top + size / 2 + 2,
                 wa.Bottom - size / 2 - 2);
+            if (inst.Behavior.Kind == "cat-wrap")
+            {
+                // performed bit: deliberate step off
+                // through the nearest edge and back
+                // in the other side, invocable away
+                // from edges. desired sits beyond
+                // the edge (not unwrapped -- the
+                // crossing is the act); after the
+                // canonical crossing he continues
+                // inward until the act clock ends.
+                if (_wrapActCrossed)
+                {
+                    desiredX = _cx +
+                        _wrapActDir * size * 1.4;
+                    desiredY = _cy;
+                }
+                else
+                {
+                    desiredX = _wrapActDir > 0
+                        ? dom.Right + size * 0.75
+                        : dom.Left - size * 0.75;
+                    desiredY = _cy;
+                }
+                speed = Math.Max(speed, 200);
+                return true;
+            }
             if (inst.Behavior.Kind == "cat-zoomies" &&
                 _zoomiesRun != null)
             {
@@ -3946,6 +4469,9 @@ namespace CasuDeck.LaPet
             {
                 var (tx, ty) = ContactTarget(
                     inst.Behavior.Kind, mx, my);
+                if (WrapOn)
+                    tx = PetWrapMath.UnwrapNear(tx,
+                        _cx, dom.Width);
                 var body = size /
                     PetForms.FieldSpan;
                 var facing = tx >= _cx ? 1 : -1;
@@ -3953,7 +4479,10 @@ namespace CasuDeck.LaPet
                     PetContact.CentreFor(
                         inst.Behavior.Kind, tx, ty,
                         body, facing);
-                desiredX = ClampX(cdx);
+                // contact centre may sit beyond the
+                // edge (bat through the wall): do
+                // not clamp it back inside
+                desiredX = WrapOn ? cdx : ClampX(cdx);
                 desiredY = ClampY(cdy);
                 speed = Math.Max(speed, 170);
             }
@@ -3972,10 +4501,16 @@ namespace CasuDeck.LaPet
         private (double X, double Y) ChaseTarget(
             double mx, double my, Rect wa, double size)
         {
+            // wrap on: chase geometry in domain
+            // coords, so a cursor across the wall
+            // (or on another monitor) is a real
+            // target; MoveStep unwraps it nearest
+            var view = WrapOn
+                ? DesktopWorkBounds() : wa;
             var (x, y) = PetMotion.ChaseDesired(
-                mx - wa.Left, my - wa.Top, wa.Width,
-                wa.Height, size);
-            return (x + wa.Left, y + wa.Top);
+                mx - view.Left, my - view.Top,
+                view.Width, view.Height, size);
+            return (x + view.Left, y + view.Top);
         }
 
         private void WanderDecide(DateTime now, Rect wa,
@@ -4055,6 +4590,8 @@ namespace CasuDeck.LaPet
                 Hide();
                 _toyWindow?.Hide();
                 _particles?.Hide();
+                _mirror?.Hide();
+                _toyMirror?.Hide();
             }
             else if (!fullscreen && _hiddenForFullscreen)
             {
@@ -4423,8 +4960,19 @@ namespace CasuDeck.LaPet
                     var puffs = PetStepTrail
                         .PuffsPerStep(
                             _settings.GlyphEmission);
+                    // prev centre unwrapped nearest:
+                    // footfall interpolation crosses
+                    // the edge continuously, spawn
+                    // canonicalizes to the copy that
+                    // is on screen (slice 3)
                     var prevCx = _trailPrevValid
-                        ? _trailPrevCx : _cx;
+                        ? (WrapOn
+                            ? PetWrapMath.UnwrapNear(
+                                _trailPrevCx, _cx,
+                                DesktopWorkBounds()
+                                    .Width)
+                            : _trailPrevCx)
+                        : _cx;
                     var prevCy = _trailPrevValid
                         ? _trailPrevCy : _cy;
                     var prevHeading = _trailPrevValid
@@ -4449,6 +4997,15 @@ namespace CasuDeck.LaPet
                                 _cx, _cy, _heading,
                                 leg, fraction, amp,
                                 Width);
+                        if (WrapOn)
+                        {
+                            var dom =
+                                DesktopWorkBounds();
+                            px = PetWrapMath
+                                .Canonical(px,
+                                    dom.Left,
+                                    dom.Width);
+                        }
                         for (var i = 0; i < puffs &&
                              _trail.Count <
                                  _settings.ParticleCap;
@@ -4524,6 +5081,12 @@ namespace CasuDeck.LaPet
                     var sx = _cx - ux * Width * 0.30 +
                         (_rng.NextDouble() - 0.5) *
                         Width * 0.22;
+                    if (WrapOn)
+                    {
+                        var dom = DesktopWorkBounds();
+                        sx = PetWrapMath.Canonical(
+                            sx, dom.Left, dom.Width);
+                    }
                     var sy = _cy - uy * Width * 0.30 +
                         (_rng.NextDouble() - 0.5) *
                         Width * 0.22;
@@ -4724,6 +5287,7 @@ namespace CasuDeck.LaPet
             if (!want)
             {
                 _toyWindow?.Hide();
+                _toyMirror?.Hide();
                 _toyChasing = false;
                 DisarmCatch();
                 // disabled ends a carry; fullscreen hide
@@ -4827,7 +5391,11 @@ namespace CasuDeck.LaPet
         private void RecoverToyIfLost()
         {
             if (!_toy.Visible || _toy.Dragging) return;
-            var wa = WorkArea();
+            // lost = outside the wrap domain (toy
+            // resting across the wall / on another
+            // monitor is not lost, slice 3)
+            var wa = ToyWrapOn
+                ? DesktopWorkBounds() : WorkArea();
             if (_toy.X < wa.Left - 40 ||
                 _toy.X > wa.Right + 40 ||
                 _toy.Y < wa.Top - 40 ||
@@ -4987,9 +5555,14 @@ namespace CasuDeck.LaPet
                 return;
             }
             var wa = WorkArea();
-            _toy.X = PetMath.Clamp(_toy.X,
-                wa.Left + _toy.Radius,
-                wa.Right - _toy.Radius);
+            var dom = ToyWrapOn
+                ? DesktopWorkBounds() : wa;
+            _toy.X = ToyWrapOn
+                ? PetWrapMath.Canonical(_toy.X,
+                    dom.Left, dom.Width)
+                : PetMath.Clamp(_toy.X,
+                    wa.Left + _toy.Radius,
+                    wa.Right - _toy.Radius);
             _toy.Y = PetMath.Clamp(_toy.Y,
                 wa.Top + _toy.Radius,
                 wa.Bottom - _toy.Radius);
@@ -5063,9 +5636,8 @@ namespace CasuDeck.LaPet
             }
             var radius = Width *
                 _settings.ToyCatchRadiusPct / 100;
-            var dist = Math.Sqrt(
-                Math.Pow(_cx - _toy.X, 2) +
-                Math.Pow(_cy - _toy.Y, 2));
+            var dist = ToroidalDist(
+                _cx, _cy, _toy.X, _toy.Y);
             if (_catchVerdict ==
                     PetToyCatchVerdict.None &&
                 _toy.Speed >=
@@ -5155,8 +5727,12 @@ namespace CasuDeck.LaPet
             if (!_toy.Visible || _toyWindow == null)
                 return;
             var wa = WorkArea();
-            var bounds = new PetRect(wa.Left, wa.Top,
-                wa.Width, wa.Height);
+            // toy wrap domain = union x, monitor
+            // y (floor stays the pet's monitor)
+            var dom = ToyWrapOn
+                ? DesktopWorkBounds() : wa;
+            var bounds = new PetRect(dom.Left,
+                wa.Top, dom.Width, wa.Height);
             // shrink/expand: use = held, chased, sought,
             // carried, or still in play motion. timers
             // pause while hidden/fullscreen (frame does
@@ -5186,27 +5762,23 @@ namespace CasuDeck.LaPet
                 // spring lag/swing; pet movement (wander/
                 // chase/home/mouse delivery) is MoveStep
                 _carry.StepCarried(_toy, _cx, _cy, Width,
-                    _vx * 60, dtSec, bounds);
+                    _vx * 60, dtSec, bounds,
+                    wrap: ToyWrapOn);
                 var expired = _carry.StepTimers(dtSec);
                 var (mx, my) = CursorDips();
                 var arrived = _carry.ArrivalArmed &&
                     _carry.Outcome switch
                     {
                         PetToyDropOutcome.Mouse =>
-                            Math.Sqrt(
-                                Math.Pow(_cx - mx, 2) +
-                                Math.Pow(_cy - my, 2)) <
-                            Width * 0.95,
+                            ToroidalDist(_cx, _cy,
+                                mx, my) < Width * 0.95,
                         PetToyDropOutcome.Home =>
-                            Math.Sqrt(
-                                Math.Pow(_cx - _homeX, 2) +
-                                Math.Pow(_cy - _homeY, 2)) <
+                            ToroidalDist(_cx, _cy,
+                                _homeX, _homeY) <
                             Width * 0.85,
-                        _ => Math.Sqrt(
-                                Math.Pow(_cx -
-                                    _carry.DestX, 2) +
-                                Math.Pow(_cy -
-                                    _carry.DestY, 2)) <
+                        _ => ToroidalDist(_cx, _cy,
+                                _carry.DestX,
+                                _carry.DestY) <
                             Width * 0.7,
                     };
                 if (expired || arrived)
@@ -5217,16 +5789,16 @@ namespace CasuDeck.LaPet
             }
             else if (!_settings.ReducedMotion)
             {
-                _toy.Step(dtSec, bounds);
+                _toy.Step(dtSec, bounds,
+                    wrap: ToyWrapOn);
                 _toyWindow.Place(_toy.X, _toy.Y,
                     EffectiveToySizePx);
                 if (_carry.Seeking)
                 {
                     var expired =
                         _carry.StepTimers(dtSec);
-                    var dist = Math.Sqrt(
-                        Math.Pow(_cx - _toy.X, 2) +
-                        Math.Pow(_cy - _toy.Y, 2));
+                    var dist = ToroidalDist(
+                        _cx, _cy, _toy.X, _toy.Y);
                     if (dist < Width * 0.75 &&
                         _toy.Speed < 320 &&
                         !_toy.Dragging)
@@ -5287,8 +5859,19 @@ namespace CasuDeck.LaPet
                             "strength", 50);
                         var bodyDip = Width /
                             PetForms.FieldSpan;
+                        // bat contact during a
+                        // crossing (slice 3): toy
+                        // copy nearest the pet, so
+                        // paw collision reads the
+                        // same on either edge copy
+                        var toyX = WrapOn
+                            ? PetWrapMath.UnwrapNear(
+                                _toy.X, _cx,
+                                DesktopWorkBounds()
+                                    .Width)
+                            : _toy.X;
                         var facing =
-                            _toy.X >= _cx ? 1 : -1;
+                            toyX >= _cx ? 1 : -1;
                         var (pawX, pawY) =
                             PetBatContact.PawAt(
                                 prog, strength,
@@ -5296,7 +5879,7 @@ namespace CasuDeck.LaPet
                                 facing);
                         var quality = PetBatContact
                             .ContactQuality(pawX,
-                                pawY, _toy.X, _toy.Y,
+                                pawY, toyX, _toy.Y,
                                 _toy.Radius, bodyDip);
                         if (quality != null)
                         {
@@ -5367,9 +5950,8 @@ namespace CasuDeck.LaPet
             // carrying keeps him out (wantFloat).
             if (_toyChasing)
             {
-                var dist = Math.Sqrt(
-                    Math.Pow(_cx - _toy.X, 2) +
-                    Math.Pow(_cy - _toy.Y, 2));
+                var dist = ToroidalDist(
+                    _cx, _cy, _toy.X, _toy.Y);
                 var caught = dist < Width * 0.75 &&
                     _toy.Speed < 320;
                 if (caught ||

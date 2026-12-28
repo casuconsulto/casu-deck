@@ -112,10 +112,10 @@ namespace Laplaya.Wpf.Tests
         public void RegistryIs56WithLadder()
         {
             // 38 web-ported + toy-carry + toy-catch
-            // + 13 cat acts + 4 viz forms +
-            // keyboard-transform (oz dec 19)
-            Assert.Equal(58, PetBehaviors.All.Count);
-            Assert.Equal(58, PetBehaviors.All
+            // + 14 cat acts (cat-wrap slice 3) +
+            // 4 viz forms + keyboard-transform
+            Assert.Equal(59, PetBehaviors.All.Count);
+            Assert.Equal(59, PetBehaviors.All
                 .Select(b => b.Id).Distinct().Count());
             Assert.Equal(0, PetBehaviors.ClickTier(0));
             Assert.Equal(1, PetBehaviors.ClickTier(4));

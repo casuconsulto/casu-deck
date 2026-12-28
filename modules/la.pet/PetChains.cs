@@ -103,6 +103,9 @@ namespace CasuDeck.LaPet
         public bool HasIntercept;
         public double CursorDistDip;
         public double PetSizeDip = 160;
+        // toroidal domain width (slice 3); 0 = no
+        // wrap, plain euclidean distances
+        public double WrapWidth;
     }
 
     public enum PetChainTick
@@ -269,9 +272,9 @@ namespace CasuDeck.LaPet
                     ? ctx.InterceptX : ctx.PetX;
                 var ty = ctx.HasIntercept
                     ? ctx.InterceptY : ctx.PetY;
-                var d = Math.Sqrt(
-                    Math.Pow(ctx.ToyX - tx, 2) +
-                    Math.Pow(ctx.ToyY - ty, 2));
+                var d = PetWrapMath.Distance(
+                    tx, ty, ctx.ToyX, ctx.ToyY,
+                    ctx.WrapWidth);
                 return d < ctx.PetSizeDip * 0.55 &&
                     ctx.NowMs > run.StepStartedMs;
             },
@@ -440,7 +443,8 @@ namespace CasuDeck.LaPet
         public static List<Point> Predict(
             double x, double y, double vx, double vy,
             double radius, PetRect bounds,
-            double horizonSec = 3.0)
+            double horizonSec = 3.0,
+            bool wrap = false)
         {
             var toy = new PetToy
             {
@@ -463,7 +467,7 @@ namespace CasuDeck.LaPet
                 if (toy.Vx == 0 && toy.Vy == 0 &&
                     i > 0)
                     break;
-                toy.Step(dt, bounds);
+                toy.Step(dt, bounds, wrap);
             }
             return points;
         }
@@ -474,10 +478,18 @@ namespace CasuDeck.LaPet
         // preferring points where the toy is slow or
         // descending into paw range. falls back to
         // the settle point (go get it where it lands).
+        // wrapWidth > 0: travel distance is
+        // toroidal, so the intercept routes
+        // through the wall when that is shorter
+        // (slice 3; chain definition unchanged).
+        // the returned point stays canonical; the
+        // movement layer unwraps it nearest the
+        // pet.
         public static (double X, double Y, double T)
             Intercept(double petX, double petY,
                 double petSpeedDipSec,
-                IReadOnlyList<Point> points)
+                IReadOnlyList<Point> points,
+                double wrapWidth = 0)
         {
             if (points.Count == 0)
                 return (petX, petY, 0);
@@ -487,9 +499,8 @@ namespace CasuDeck.LaPet
             foreach (var p in points)
             {
                 if (p.T < 0.15) continue;
-                var dist = Math.Sqrt(
-                    Math.Pow(p.X - petX, 2) +
-                    Math.Pow(p.Y - petY, 2));
+                var dist = PetWrapMath.Distance(
+                    petX, petY, p.X, p.Y, wrapWidth);
                 var travel = dist / speed;
                 if (travel > p.T + 0.35) continue;
                 // score: arrival slack mismatch +

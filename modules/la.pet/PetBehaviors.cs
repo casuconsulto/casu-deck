@@ -45,6 +45,12 @@ namespace CasuDeck.LaPet
         // PetActInstance.Params
         public PetParamSpec[] Params =
             Array.Empty<PetParamSpec>();
+        // edge preference (oz dec 28 slice 3):
+        // "" = balanced; "wrap" / "parkour" bias
+        // the edge-resolution roll, never zero an
+        // outcome (whim floor, PetEdgeRoll).
+        // registry edgePreference, adapter-filled.
+        public string EdgePreference = "";
     }
 
     public sealed class PetSampleContext
@@ -89,7 +95,8 @@ namespace CasuDeck.LaPet
             bool invented = false,
             string form = PetForms.Any,
             string movement = PetMovement.Stay,
-            PetParamSpec[]? parms = null) => new()
+            PetParamSpec[]? parms = null,
+            string edge = "") => new()
             {
                 Id = id,
                 Kind = kind,
@@ -108,6 +115,7 @@ namespace CasuDeck.LaPet
                 Movement = movement,
                 Params = parms ??
                     Array.Empty<PetParamSpec>(),
+                EdgePreference = edge,
             };
 
         public static readonly IReadOnlyList<PetBehavior>
@@ -185,8 +193,16 @@ namespace CasuDeck.LaPet
             B("cat-loaf", "cat-loaf", new[] { "idle" }, 0, 0.8, 180000, 6500, new Dictionary<string, double> { ["calm"] = 2, ["droop"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Stay),
             B("cat-stretch", "cat-stretch", new[] { "idle", "click" }, 5, 0.9, 120000, 2600, new Dictionary<string, double> { ["droop"] = 1, ["energy"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Stay),
             B("cat-tail-flick", "cat-flick", new[] { "idle", "click" }, 3, 0.8, 60000, 1300, new Dictionary<string, double> { ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Stay),
-            B("cat-zoomies", "cat-zoomies", new[] { "idle" }, 0, 0.7, 150000, 2800, new Dictionary<string, double> { ["energy"] = 3, ["pace"] = 2 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Dart),
+            B("cat-zoomies", "cat-zoomies", new[] { "idle" }, 0, 0.7, 150000, 2800, new Dictionary<string, double> { ["energy"] = 3, ["pace"] = 2 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Dart, edge: "parkour"),
             B("cat-stare", "cat-stare", new[] { "idle" }, 0, 0.7, 160000, 4200, new Dictionary<string, double> { ["calm"] = 1, ["glitch"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Stay),
+            // explicit wrap bit (oz dec 28 slice 3):
+            // deliberate step-off-and-back-in through
+            // the nearest edge, invocable away from
+            // edges. visibility budget: weight 1.0
+            // (idle-pool comparable), cooldown 45s
+            // class -- seeable, not special. gated
+            // off under reduced motion / wrap off.
+            B("cat-wrap", "cat-wrap", new[] { "idle" }, 0, 1.0, 45000, 3000, new Dictionary<string, double> { ["energy"] = 2, ["pace"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Wrap, edge: "wrap"),
             B("bat-toy", "cat-knock", new[] { "idle" }, 0, 2.0, 45000, 2200, new Dictionary<string, double> { ["energy"] = 2, ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.ApproachToy, parms: new[]
                 {
                     // strength 0..100, sampled

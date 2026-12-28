@@ -356,6 +356,7 @@
    "durMs": 2200,
    "form": "any",
    "movement": "approach-toy",
+   "edgePreference": "wrap",
    "affinity": {
     "energy": 2,
     "pace": 1
@@ -445,6 +446,7 @@
    "durMs": 4600,
    "form": "any",
    "movement": "approach-cursor",
+   "edgePreference": "wrap",
    "affinity": {
     "energy": 2,
     "pace": 2
@@ -574,6 +576,7 @@
    "durMs": 2400,
    "form": "any",
    "movement": "dart",
+   "edgePreference": "parkour",
    "affinity": {
     "energy": 2,
     "sparkle": 1
@@ -900,6 +903,7 @@
    "durMs": 2800,
    "form": "cat",
    "movement": "dart",
+   "edgePreference": "parkour",
    "affinity": {
     "energy": 3,
     "pace": 2
@@ -909,6 +913,30 @@
     "web",
     "desktop"
    ]
+  },
+  {
+   "id": "cat-wrap",
+   "kind": "cat",
+   "cat": "wrap",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1.0,
+   "cooldownMs": 45000,
+   "durMs": 3000,
+   "form": "cat",
+   "movement": "wrap",
+   "edgePreference": "wrap",
+   "affinity": {
+    "energy": 2,
+    "pace": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "desktop-only: explicit wrap bit over the desktop wrap/wall modality (toroidal work-area union, split-body mirror); web pet has no wrap modality yet -- named gap, not faked."
   },
   {
    "id": "cat-stare",
@@ -946,6 +974,7 @@
    "durMs": 2200,
    "form": "cat",
    "movement": "approach-toy",
+   "edgePreference": "wrap",
    "affinity": {
     "energy": 2,
     "agitation": 1
@@ -989,6 +1018,7 @@
    "durMs": 2400,
    "form": "cat",
    "movement": "pounce-cursor",
+   "edgePreference": "wrap",
    "affinity": {
     "energy": 2,
     "sparkle": 1

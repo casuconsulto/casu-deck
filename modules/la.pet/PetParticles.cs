@@ -378,13 +378,27 @@ namespace CasuDeck.LaPet
         // 200 dip/s at desktop scale; drag always)
         public bool Moving => Dragging || Speed > 60;
 
-        public void Step(double dt, PetRect bounds)
+        // wrap (oz dec 28 slice 3, toy_wrap
+        // default on): crossing a side edge
+        // re-enters opposite with velocity kept
+        // exactly -- rally through the wall.
+        // centre canonicalizes by one bounds
+        // width; split rendering is the window's
+        // mirror copy. wrap off / reduced motion:
+        // side bounce as before.
+        public void Step(double dt, PetRect bounds,
+            bool wrap = false)
         {
             if (Dragging || !Visible) return;
             Vy += Gravity * dt;
             X += Vx * dt; Y += Vy * dt;
             var r = Radius;
-            if (X < bounds.X + r)
+            if (wrap && bounds.W > 0)
+            {
+                X = PetWrapMath.Canonical(X,
+                    bounds.X, bounds.W);
+            }
+            else if (X < bounds.X + r)
             { X = bounds.X + r; Vx = Math.Abs(Vx) * 0.72; }
             else if (X > bounds.Right - r)
             { X = bounds.Right - r; Vx = -Math.Abs(Vx) * 0.72; }

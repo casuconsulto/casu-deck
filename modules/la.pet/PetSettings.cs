@@ -31,6 +31,15 @@ namespace CasuDeck.LaPet
         // palette pet.click-through / theme-window
         // pet section. default off.
         public bool ClickThrough;
+        // wrap/wall modality (oz dec 28 slice 3):
+        // toroidal x over the desktop work-area
+        // union, split-body mirror at the edge.
+        // defaults on (tacitus inference, oz can
+        // flip); reduced motion = no wrap either
+        // way. toy_wrap: toy crosses too, rally
+        // through the wall.
+        public bool WrapEnabled = true;
+        public bool ToyWrap = true;
         public int Clicks;
         public int Scars;
         public double? PosX;
@@ -192,6 +201,8 @@ namespace CasuDeck.LaPet
             ReducedMotion = ReducedMotion,
             HideOnFullscreen = HideOnFullscreen,
             ClickThrough = ClickThrough,
+            WrapEnabled = WrapEnabled,
+            ToyWrap = ToyWrap,
             Clicks = Clicks,
             Scars = Scars,
             PosX = PosX,
@@ -553,6 +564,9 @@ namespace CasuDeck.LaPet
                 "hide_on_fullscreen", s.HideOnFullscreen);
             s.ClickThrough = Bool(
                 "click_through", s.ClickThrough);
+            s.WrapEnabled = Bool(
+                "wrap_enabled", s.WrapEnabled);
+            s.ToyWrap = Bool("toy_wrap", s.ToyWrap);
             s.Clicks = Math.Max(0,
                 (int)Num("clicks", 0));
             s.Scars = Math.Max(0, (int)Num("scars", 0));

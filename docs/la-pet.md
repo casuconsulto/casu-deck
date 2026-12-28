@@ -1388,6 +1388,72 @@ the registry (idle check 4s, IdleChance ~0.315 neutral
 battery, ~284 rolls/hour in sometimes mode; roaming
 ~104/hour, previously 0).
 
+## wrap / wall modality (slice 3, oz dec 28)
+
+wrap is a movement modality, not an act: x coordinates are
+toroidal, so any travel (locomotion, zoomies/dart,
+follow/chase, chain intercept) crosses the edge and re-enters
+opposite with momentum/velocity/heading preserved. targets
+(home, perch, examine, toy, cursor, intercept) are unwrapped
+to the copy nearest the pet, so travel takes the shortest
+toroidal path -- cursor near one edge, cat near the other, he
+cuts through the wall. self-rally intercept prediction wraps
+the toy and scores travel toroidally; the chain definition is
+unchanged.
+
+split-body rendering: while the body straddles an edge, the
+primary window sits partially offscreen and a mirror window
+(particle-window pattern: transparent, toolwindow, topmost pet
+exception, host-registered so ceremony/fullscreen/overlay hide
+covers it) draws the same glyphs offset by exactly one domain
+width on the opposite edge, alive only for the crossing, fixed
+size/position (no per-frame resize). this is the scoped
+exception to the no-clipping rule; everywhere else the full
+body stays inside its field. poke/menu work on both copies;
+click-through pass-click tests both ellipses; drag starts
+from the primary only. trail puffs spawn canonicalized to the
+on-screen copy; bat contact reads the toy copy nearest the
+pet; explode destination logic is unaffected (mirror hides
+while exploding).
+
+edge resolution: each contact rolls wrap / wall-bounce-parkour
+(rebound at an angle; roll omitted, it was optional) /
+wall-run (turn 90deg, travel along the edge) / wall-cling
+(stick a beat, launch inward). the act declares a preference
+(registry `edgePreference`: cat-zoomies/comet parkour,
+zoom-chase/bat-toy/toy-fling/cat-bat-cursor wrap; follow/
+chase/intercept travel leans wrap, default balanced);
+preference biases the dispatch table and never zeroes an
+outcome -- whim floor 0.5 on every weight. forced wrap only
+for explicit preview/dispatch of cat-wrap. corners:
+horizontal resolution owns x, y clamp still applies; a
+wall-run at a corner runs away from the corner.
+
+explicit cat-wrap act: deliberate step off through the
+nearest edge and back in, invocable away from edges.
+visibility budget: weight 1.0, cooldown 45s, ~2% of the idle
+pool (~5.8 sightings/hour sometimes-mode at defaults).
+
+toy wraps too: crossing re-enters opposite with velocity
+kept exactly, rally through the wall works, toy mirror copy
+renders the entering sliver (click-through; grab the
+primary). carried toy crosses with the pet.
+
+defaults (tacitus inference, oz can flip): horizontal axis
+only; wrap domain = union of every monitor's work area (the
+field zoomies already cross monitors in -- per-monitor wrap
+would put a wall at the seam; single monitor identical to
+the work area); `[pet] wrap_enabled` default on (settings
+row + right-click menu + `pet.wrap` command), `[pet]
+toy_wrap` default on; reduced motion = no wrap, clamp/bounce
+as before, cat-wrap not sampled. web pet has no wrap
+modality yet: cat-wrap is desktop-only in the registry and
+web ignores `edgePreference` -- named gap in themes
+PET-REGISTRY.md, not faked.
+
+device check owed: split-body read, parkour feel, follow
+through the wall, rally through the wall, toy wrap.
+
 ## open questions
 
 - settings sync endpoint: build it, or per-surface settings are

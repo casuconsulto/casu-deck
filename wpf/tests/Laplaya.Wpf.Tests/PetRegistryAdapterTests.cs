@@ -23,14 +23,14 @@ namespace Laplaya.Wpf.Tests
         public void VendoredRegistryPinnedAndComplete()
         {
             Assert.Equal(
-                "513388b5f6e5aeca86622d1aa1276297" +
-                "935a8755b0ff1d6f37cb17047a204cb0",
+                "f04e3044191d0189c63896920211a436" +
+                "b933490ca0745ca98202f8c6dbf715f5",
                 PetRegistryAdapter.SourceSha256);
             var all = PetRegistryAdapter.All;
-            Assert.Equal(60, all.Count);
-            Assert.Equal(60, all.Select(b => b.Id)
+            Assert.Equal(61, all.Count);
+            Assert.Equal(61, all.Select(b => b.Id)
                 .Distinct().Count());
-            // desktop-only eight, named upstream,
+            // desktop-only nine, named upstream,
             // never faked on web
             foreach (var id in new[]
                 {
@@ -38,7 +38,7 @@ namespace Laplaya.Wpf.Tests
                     "viz-scope", "viz-spectrogram",
                     "viz-waveform",
                     "keyboard-transform", "cat-perch",
-                    "examine-content",
+                    "examine-content", "cat-wrap",
                 })
                 Assert.NotNull(
                     PetRegistryAdapter.ById(id));
@@ -64,6 +64,7 @@ namespace Laplaya.Wpf.Tests
                 ["cat-bat-cursor"] = "cat-bat",
                 ["cat-ear-twitch"] = "cat-ear",
                 ["cat-perch"] = "cat-perch",
+                ["cat-wrap"] = "cat-wrap",
             };
             foreach (var (id, kind) in expect)
                 Assert.Equal(kind,
@@ -156,10 +157,10 @@ namespace Laplaya.Wpf.Tests
         {
             var line = PetRegistryAdapter
                 .ApplyToRegistry();
-            Assert.Contains("60 desktop acts", line);
+            Assert.Contains("61 desktop acts", line);
             Assert.Contains("core fully covered",
                 line);
-            // adapter = core 58 + perch/examine
+            // adapter = core 59 + perch/examine
             var extra = PetRegistryAdapter.All
                 .Select(b => b.Id)
                 .Except(PetBehaviors.All
@@ -200,7 +201,7 @@ namespace Laplaya.Wpf.Tests
                 Assert.Equal(reg.Pages, core.Pages);
             }
             // registry window list is the adapter
-            Assert.Equal(60, PetBehaviorOverrides
+            Assert.Equal(61, PetBehaviorOverrides
                 .AllBehaviors.Count);
             // perch/examine objects are adapter acts
             Assert.Same(PetRegistryAdapter

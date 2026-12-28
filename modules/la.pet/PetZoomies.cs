@@ -563,6 +563,27 @@ namespace CasuDeck.LaPet
                     Math.Sin(leg.Heading) * over));
         }
 
+        // wrap crossing completed mid-run (slice
+        // 3): a wall leg that resolved as wrap
+        // instead of climb/flip is done -- he came
+        // in the other side, next leg owns travel.
+        // non-wall legs are untouched (plan path
+        // is not unwrapped; only edge contact
+        // negotiates).
+        public void Wrapped()
+        {
+            if (Done) return;
+            if (Plan.Legs[LegIndex].Wall !=
+                    PetWallSide.None)
+            {
+                _flipT = -1;
+                RotationDeg = 0;
+                Climb = 0;
+                HeadingOverride = null;
+                Advance();
+            }
+        }
+
         private void Advance()
         {
             LegIndex++;
