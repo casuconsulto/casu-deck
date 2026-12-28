@@ -59,7 +59,8 @@ namespace Laplaya.Wpf.Tests
             Assert.True(call.Delivered, call.Error);
             var entries =
                 (List<PetPreviewEntryDto>)call.Value!;
-            Assert.Equal(PetBehaviors.All.Count,
+            Assert.Equal(PetBehaviors.All.Count +
+                    PetRegistryAdapter.Chains.Count,
                 entries.Count);
             var loaf = entries.Single(
                 e => e.Id == "cat-loaf");

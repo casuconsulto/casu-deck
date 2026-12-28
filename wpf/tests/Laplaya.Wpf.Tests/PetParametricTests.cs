@@ -171,7 +171,7 @@ namespace Laplaya.Wpf.Tests
                 CursorSpeedDipSec = 400,
                 NowMs = 100000,
                 LastReactiveMs = 0,
-                Roll = 0.1,
+                Roll = 0.01,
             };
 
         [Fact]

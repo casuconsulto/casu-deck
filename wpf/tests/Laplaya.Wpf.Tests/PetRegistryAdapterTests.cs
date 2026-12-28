@@ -23,8 +23,8 @@ namespace Laplaya.Wpf.Tests
         public void VendoredRegistryPinnedAndComplete()
         {
             Assert.Equal(
-                "44de2a2aecf842a1c6e5324a50dea7a6" +
-                "b4ff5e67ac9e671a75f96ea6fb6131e7",
+                "513388b5f6e5aeca86622d1aa1276297" +
+                "935a8755b0ff1d6f37cb17047a204cb0",
                 PetRegistryAdapter.SourceSha256);
             var all = PetRegistryAdapter.All;
             Assert.Equal(60, all.Count);

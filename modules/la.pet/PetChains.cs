@@ -63,6 +63,10 @@ namespace CasuDeck.LaPet
         // rally: exchanges = total bats).
         public int LoopFrom = -1;
         public string LoopCountParam = "";
+        // added to the param before counting loop
+        // segment passes (rally: exchanges counts
+        // total bats, segment runs exchanges-1)
+        public int LoopCountOffset;
 
         // editor/preview row shape: a chain reads as
         // a behaviour with kind "chain" so the
@@ -160,10 +164,11 @@ namespace CasuDeck.LaPet
                 Def.LoopCountParam, out var v)
                 ? (int)Math.Round(v)
                 : 1;
-            // param counts total loop-segment passes
-            // including the first; runner loops the
-            // remainder
-            return Math.Max(0, n - 1);
+            // param + offset counts total loop-
+            // segment passes including the first;
+            // runner loops the remainder
+            return Math.Max(0,
+                n + Def.LoopCountOffset - 1);
         }
 
         // user wins: toy grab cancels immediately,

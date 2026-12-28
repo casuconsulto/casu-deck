@@ -236,7 +236,8 @@ namespace Laplaya.Wpf.Tests
                     var results = (ListBox)palette
                         .FindName("Results");
                     Assert.Equal(
-                        PetBehaviors.All.Count,
+                        PetBehaviors.All.Count +
+                            PetRegistryAdapter.Chains.Count,
                         results.Items.Count);
                     var query = (TextBox)palette
                         .FindName("QueryBox");

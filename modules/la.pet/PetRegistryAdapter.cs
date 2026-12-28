@@ -426,6 +426,8 @@ namespace CasuDeck.LaPet
                     ? lf.GetInt32() : -1,
                 LoopCountParam = Str(ce,
                     "loopCountParam"),
+                LoopCountOffset = Int(ce,
+                    "loopCountOffset"),
             };
             if (def.Triggers.Length == 0)
                 def.Triggers = new[] { "idle" };

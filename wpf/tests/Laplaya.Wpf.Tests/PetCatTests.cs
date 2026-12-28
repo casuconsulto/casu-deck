@@ -28,6 +28,8 @@ namespace Laplaya.Wpf.Tests
         [Fact]
         public void CatRegistryEntries()
         {
+            // registry values, not compiled fallback
+            _ = PetBehaviorOverrides.AllBehaviors;
             foreach (var id in CatIds)
             {
                 var entry = PetBehaviors.ById(id);
