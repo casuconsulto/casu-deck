@@ -199,10 +199,10 @@ namespace Laplaya.Wpf.Tests
         [Fact]
         public void RegistryEntryEditorOnlyNeverSampled()
         {
-            // 56 entries: 38 web + toy-carry +
-            // toy-catch + 13 cat + 4 viz +
-            // keyboard-transform (oz dec 19)
-            Assert.Equal(58, PetBehaviors.All.Count);
+            // 59 entries: 38 web + toy-carry +
+            // toy-catch + 14 cat (cat-wrap slice 3)
+            // + 4 viz + keyboard-transform
+            Assert.Equal(59, PetBehaviors.All.Count);
             var entry = PetBehaviors.ById("toy-catch");
             Assert.NotNull(entry);
             Assert.True(entry!.Invented);
