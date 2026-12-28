@@ -64,7 +64,7 @@ namespace CasuDeck.LaPet
             var t = ClampZ(z) *
                 PetMath.Clamp(intensityPct, 0, 200) /
                 100;
-            return -t * Math.Max(0, domainHeight) *
+            return t * Math.Max(0, domainHeight) *
                 0.06;
         }
 

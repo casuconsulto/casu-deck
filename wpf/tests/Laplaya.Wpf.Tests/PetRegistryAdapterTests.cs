@@ -286,7 +286,7 @@ namespace Laplaya.Wpf.Tests
             var bat = PetRegistryAdapter
                 .ById("bat-toy")!;
             Assert.Equal("cat-knock", bat.Kind);
-            Assert.Equal(2, bat.Params.Length);
+            Assert.Equal(3, bat.Params.Length);
             Assert.Equal("strength",
                 bat.Params[0].Key);
             Assert.Equal(100, bat.Params[0].Max);

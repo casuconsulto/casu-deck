@@ -17,7 +17,7 @@ namespace Laplaya.Wpf.Tests
         [Fact]
         public void BatToyDeclaresStrengthAngle()
         {
-            Assert.Equal(2, BatToy.Params.Length);
+            Assert.Equal(3, BatToy.Params.Length);
             Assert.Equal("strength",
                 BatToy.Params[0].Key);
             Assert.Equal("angle",
