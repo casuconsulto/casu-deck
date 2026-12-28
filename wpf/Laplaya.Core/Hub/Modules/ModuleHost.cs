@@ -172,6 +172,11 @@ namespace Laplaya.Core.Hub.Modules
             // the module that declared them.
             public List<string> Capabilities
                 { get; set; } = new List<string>();
+            // declared surfaces (contract v20),
+            // surface ids only -- diagnostics names
+            // where the module presents itself.
+            public List<string> Surfaces
+                { get; set; } = new List<string>();
 
             public string Describe() =>
                 Id + " v" +
@@ -194,6 +199,10 @@ namespace Laplaya.Core.Hub.Modules
                 (Capabilities.Count > 0
                     ? " broker[" + string.Join("; ",
                         Capabilities) + "]"
+                    : "") +
+                (Surfaces.Count > 0
+                    ? " surfaces[" + string.Join(",",
+                        Surfaces) + "]"
                     : "") +
                 (LastError == "" ? "" : " -- " + LastError);
         }
@@ -232,6 +241,12 @@ namespace Laplaya.Core.Hub.Modules
             public List<ModuleSettingsRowDescriptor>
                 SettingsRows =
                     new List<ModuleSettingsRowDescriptor>();
+            // declared surfaces (contract v20),
+            // validated + mirror-checked at stage,
+            // registered in the surface registry
+            // beside the running generation.
+            public List<SurfaceDescriptor> Surfaces =
+                new List<SurfaceDescriptor>();
             // supervised sidecars for this generation
             // (contract v16); created at cutover,
             // started before Activate, stopped at
@@ -277,6 +292,12 @@ namespace Laplaya.Core.Hub.Modules
         // generations only match, drain withdraws.
         // see BrokerEngine for the swap shape.
         private readonly BrokerEngine _broker;
+        // declared surfaces aggregation (contract
+        // v20): generations declare at stage,
+        // snapshot carries shell + active
+        // generations, drain withdraws. see
+        // ModuleSurfaces for the swap shape.
+        private readonly SurfaceRegistry _surfaces;
 
         // immutable snapshot of every active module's
         // commands, swapped whole at cutover. readers
@@ -300,6 +321,8 @@ namespace Laplaya.Core.Hub.Modules
                     options.Log);
             _broker = new BrokerEngine(options.Log,
                 options.BrokerGrantCheck);
+            _surfaces = new SurfaceRegistry(
+                options.Log);
         }
 
         // ---- overlay elements (contract v17) ----
@@ -376,6 +399,62 @@ namespace Laplaya.Core.Hub.Modules
         // block and marshal to their ui thread.
         private void PublishBrokerActiveLocked() =>
             _broker.SetActiveGenerations(
+                ActiveGenerationsLocked());
+
+        // ---- declared surfaces (contract v20) ----
+
+        // shell provider declarations (shell.
+        // prefix): shell tray items declare
+        // through the same registry as module
+        // surfaces, so ordering and rendering have
+        // one mechanism, not two.
+        public void DeclareShellSurfaces(
+            IReadOnlyList<SurfaceDescriptor> surfaces)
+            => _surfaces.DeclareShell(surfaces);
+
+        // the snapshot the shell renders: visible
+        // chips, tray items, resolved badge claim.
+        public SurfaceSnapshot SurfacesSnapshot() =>
+            _surfaces.Snapshot();
+
+        public IDisposable SubscribeSurfaces(
+            Action onChanged) =>
+            _surfaces.Subscribe(onChanged);
+
+        // runtime chip state from a generation's
+        // context, identity shell-stamped by the
+        // caller. an undeclared chip id is refused
+        // by name in the log, never silently
+        // dropped (the pet-keyboard special case
+        // this replaces dropped everything else).
+        public void SetStatusChip(string moduleId,
+            int generation, string surfaceId,
+            string? label, string tooltip)
+        {
+            if (!_surfaces.SetChip(moduleId,
+                    generation, surfaceId, label,
+                    tooltip, out var error))
+                _options.Log(error);
+        }
+
+        public void SetSurfaceBadge(string moduleId,
+            int generation, string surfaceId,
+            int count)
+        {
+            if (!_surfaces.SetBadge(moduleId,
+                    generation, surfaceId, count,
+                    out var error))
+                _options.Log(error);
+        }
+
+        // shell-counted badge value (approvals
+        // daemon poll) applied to the current
+        // claim; see SurfaceRegistry.
+        public void SetShellBadgeCount(int count) =>
+            _surfaces.SetShellBadgeCount(count);
+
+        private void PublishSurfacesLocked() =>
+            _surfaces.SetActiveGenerations(
                 ActiveGenerationsLocked());
 
         public IReadOnlyDictionary<string,
@@ -1190,6 +1269,7 @@ namespace Laplaya.Core.Hub.Modules
                 RecordActiveLocked(staged);
                 PublishOverlayElementsLocked();
                 PublishBrokerActiveLocked();
+                PublishSurfacesLocked();
                 Changed?.Invoke();
 
                 // 5. drain old, activate new. old drains
@@ -1401,6 +1481,7 @@ namespace Laplaya.Core.Hub.Modules
                 EntryType = manifest.EntryType,
                 Sha256 = manifest.Sha256,
                 Dependencies = manifest.Dependencies,
+                Surfaces = manifest.Surfaces,
                 Dir = loadDir,
                 ManifestPath = Path.Combine(loadDir,
                     ModuleManifest.FileName),
@@ -1481,6 +1562,57 @@ namespace Laplaya.Core.Hub.Modules
                 if (depError != "")
                     throw new InvalidOperationException(
                         depError);
+                // declared surfaces (contract v20):
+                // code and manifest mirror must
+                // agree before cutover, a module
+                // declaring any must be a v20 module
+                // (manifest gate already refuses
+                // manifest-side declarations below
+                // 20; this catches code-only), and
+                // module surfaces dispatch Action --
+                // OnInvoke is the shell provider's.
+                var declaredSurfaces =
+                    (module.Surfaces ??
+                     Array.Empty<SurfaceDescriptor>())
+                    .ToList();
+                var surfError =
+                    SurfaceValidation.Validate(
+                        manifest.Id, declaredSurfaces);
+                if (surfError == "")
+                    surfError =
+                        SurfaceValidation.Compare(
+                            declaredSurfaces,
+                            manifest.Surfaces);
+                if (surfError == "" &&
+                    declaredSurfaces.Count > 0 &&
+                    module.ContractVersion < 20)
+                    surfError = "module declares " +
+                        "surfaces but contract " +
+                        "version " +
+                        module.ContractVersion +
+                        " < 20 (declared surfaces " +
+                        "are contract v20)";
+                if (surfError == "")
+                    foreach (var s in declaredSurfaces)
+                        if (s.OnInvoke != null)
+                        {
+                            surfError = "surface " +
+                                s.Id + " declares " +
+                                "OnInvoke; module " +
+                                "surfaces dispatch " +
+                                "Action through the " +
+                                "command registry";
+                            break;
+                        }
+                if (surfError != "")
+                    throw new InvalidOperationException(
+                        surfError);
+                // register beside the running
+                // generation; the snapshot flips at
+                // cutover, drain/dispose withdraws
+                _surfaces.DeclareGeneration(
+                    manifest.Id, number,
+                    declaredSurfaces);
                 return new Generation
                 {
                     Id = manifest.Id,
@@ -1491,6 +1623,7 @@ namespace Laplaya.Core.Hub.Modules
                     Alc = alc,
                     Commands = commands,
                     SettingsRows = rows,
+                    Surfaces = declaredSurfaces,
                     LoadDir = loadDir,
                 };
             }
@@ -1951,6 +2084,8 @@ namespace Laplaya.Core.Hub.Modules
                 PublishCommandSetsLocked();
                 PublishOverlayElementsLocked();
                 PublishBrokerActiveLocked();
+                PublishSurfacesLocked();
+                PublishSurfacesLocked();
             }
             foreach (var g in gens)
             {
@@ -1958,6 +2093,8 @@ namespace Laplaya.Core.Hub.Modules
                     .UnregisterGeneration(g.Id,
                         g.Number);
                 _broker.WithdrawGeneration(g.Id,
+                    g.Number);
+                _surfaces.WithdrawGeneration(g.Id,
                     g.Number);
                 try { g.Module?.Drain(); }
                 catch (Exception ex)
@@ -1998,6 +2135,13 @@ namespace Laplaya.Core.Hub.Modules
             // refuses later registration by name.
             _broker.WithdrawGeneration(gen.Id,
                 gen.Number);
+            // declared surfaces withdraw before
+            // Drain (contract v20): chips clear,
+            // tray items and the badge claim
+            // release, OnDrain fires -- a draining
+            // generation leaves no dead chrome.
+            _surfaces.WithdrawGeneration(gen.Id,
+                gen.Number);
             try { gen.Module?.Drain(); }
             catch (Exception ex)
             {
@@ -2027,6 +2171,11 @@ namespace Laplaya.Core.Hub.Modules
             // too (idempotent with DrainGeneration).
             _broker.WithdrawGeneration(gen.Id,
                 gen.Number);
+            // same for declared surfaces: a staged
+            // candidate that failed initialize/
+            // activate never surfaces.
+            _surfaces.WithdrawGeneration(gen.Id,
+                gen.Number);
             // activate-failure / initialize-failure
             // paths land here without DrainGeneration:
             // sidecars never outlive their generation
@@ -2047,6 +2196,11 @@ namespace Laplaya.Core.Hub.Modules
             gen.Commands = new List<CommandDef>();
             gen.SettingsRows =
                 new List<ModuleSettingsRowDescriptor>();
+            // surface descriptors hold module
+            // callbacks (probes/lifecycle): drop
+            // them or they pin the generation
+            gen.Surfaces =
+                new List<SurfaceDescriptor>();
             if (alc != null)
                 UnloadAndVerify(alc, gen.Id, gen.Number,
                     gen.LoadDir);
@@ -2292,6 +2446,8 @@ namespace Laplaya.Core.Hub.Modules
                         Id = d.Id,
                         State = "stopped",
                     });
+            state.Surfaces = gen.Surfaces
+                .Select(s => s.Id).ToList();
             // last-good version from the stash on disk
             var stash = CandidatesFor(gen.Id)
                 .FirstOrDefault(c => c.Candidate != null &&
@@ -2342,6 +2498,8 @@ namespace Laplaya.Core.Hub.Modules
                 new List<string>(s.OverlayElements),
             Capabilities =
                 new List<string>(s.Capabilities),
+            Surfaces =
+                new List<string>(s.Surfaces),
             Dependencies = s.Dependencies.ConvertAll(
                 d => new ModuleDependencyState
                 {

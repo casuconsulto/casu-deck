@@ -47,11 +47,28 @@ namespace CasuDeck.LaIrc
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.1.0";
-        // pinned, not Current: irc speaks v17 (v4
+        // pinned, not Current: irc speaks v20 (v4
         // window seam + v17 overlay element
-        // registration for la.lay); a shell contract
-        // bump must not silently re-version it
-        public int ContractVersion => 17;
+        // registration for la.lay + v20 declared
+        // tray item); a shell contract bump must
+        // not silently re-version it
+        public int ContractVersion => 20;
+
+        // declared surfaces (contract v20): the
+        // tray item; the overlay element folds
+        // into this declaration in slice 4
+        public IReadOnlyList<SurfaceDescriptor>
+            Surfaces { get; } = new[]
+        {
+            new SurfaceDescriptor
+            {
+                Id = "irc.tray",
+                Kind = SurfaceKinds.TrayItem,
+                Title = "irc (la.irc)",
+                Priority = 140,
+                Action = "irc",
+            },
+        };
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = IrcCommands.All

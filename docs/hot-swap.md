@@ -956,6 +956,50 @@ absent naming why, and receivers are told on match,
 change, and withdrawal. full shape in
 [la-broker.md](la-broker.md).
 
+### declared surfaces: chips and tray items
+
+a module presents itself only through declared
+surfaces (contract v20, surfaces spec slice 1):
+`ICasuModule.Surfaces` lists `SurfaceDescriptor`s
+(id `<module-short>.<surface>`, kind, title, zone,
+priority, sizes, collapse steps, visibility, hide
+policy, content factory, lifecycle callbacks),
+read at stage beside commands and settings rows.
+the static part (id/kind/title/zone) mirrors in
+`module.json` `"surfaces"`; code/manifest
+disagreement refuses the generation by name before
+cutover, the v16 dependencies precedent. one
+contract bump covers the whole kind vocabulary
+(appbar-segment, window, overlay-element,
+tray-item, palette-commands, settings-page,
+status-chip, toast-route); the host refuses by
+name a kind it cannot host yet, so a module never
+loads and silently never surfaces. slice 1 hosts
+status-chip and tray-item.
+
+the chip seam is general: `SetStatusChip` renders
+any declared chip id in the bar's chip row, click
+dispatches the declared action or opens the
+declared settings group, and an undeclared id is
+refused by name in the log (the `pet-keyboard`
+special case is deleted; la.pet declares
+`pet.keyboard`, la.cast declares `cast.tv`). the
+tray menu builds from declarations at every open
+-- shell items declare under `shell.` through the
+same registry, module items (la.logia logs,
+la.approvals queue, la.irc, la.pet, la.screenshots
+search/pause) arrive by declaration with live
+checked-state probes. the tray badge is a
+tray-item claim field (`ClaimsBadge` + count
+nouns), exactly one holder by priority; the
+approvals count source stays the shell daemon
+poll, so approval visibility never depends on the
+module pushing. absence is a rendering state: a
+drained or never-loaded module's chips hide, its
+tray items withdraw, and its badge claim releases
+-- no dead chrome, no shell edit to remove a
+module's presence.
+
 ### hub.update and hub.restart
 
 `hub.update` (exact title "hub update", so palette search finds

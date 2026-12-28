@@ -107,6 +107,40 @@ namespace TestModule
         public IReadOnlyList<ModuleDependencyDescriptor>
             Dependencies => _dependencies;
 
+        // declared-surfaces knob (contract v20):
+        // surfaces.txt lines
+        // id|kind|title|zone|priority|action
+        private readonly List<SurfaceDescriptor>
+            _surfaces = ParseSurfaces();
+
+        private static List<SurfaceDescriptor>
+            ParseSurfaces()
+        {
+            var surfaces = new List<SurfaceDescriptor>();
+            var path = Path.Combine(Dir, "surfaces.txt");
+            if (!File.Exists(path)) return surfaces;
+            foreach (var line in
+                     File.ReadAllLines(path))
+            {
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+                var f = line.Split('|');
+                surfaces.Add(new SurfaceDescriptor
+                {
+                    Id = f[0],
+                    Kind = f[1],
+                    Title = f[2],
+                    Zone = f[3],
+                    Priority = int.Parse(f[4]),
+                    Action = f[5],
+                });
+            }
+            return surfaces;
+        }
+
+        public IReadOnlyList<SurfaceDescriptor>
+            Surfaces => _surfaces;
+
         public string Id => "test.mod";
         public string Version => _version;
         public int ContractVersion => _contract;
@@ -314,6 +348,19 @@ namespace TestModule
                 throw new InvalidOperationException(
                     "fixture activate failure (knob)");
             _host?.Log("fixture activated v" + Version);
+            // surfaces knob: set the declared chip
+            // (and one undeclared id, refused by
+            // name) so host tests see routing
+            if (_host != null)
+                foreach (var s in _surfaces)
+                    if (s.Kind ==
+                        SurfaceKinds.StatusChip)
+                        _host.SetStatusChip(s.Id,
+                            "fixture chip",
+                            "fixture tooltip", "");
+            if (_host != null && _surfaces.Count > 0)
+                _host.SetStatusChip("mod.undeclared",
+                    "nope", "nope", "");
             // dependency state at Activate: the host
             // starts declared sidecars first (v16)
             if (_host != null)

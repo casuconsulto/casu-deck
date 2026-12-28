@@ -41,9 +41,39 @@ namespace CasuDeck.LaPet
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.4.0";
-        // pinned, not Current: pet speaks v2; a shell
-        // contract bump must not silently re-version it
-        public int ContractVersion => 2;
+        // pinned, not Current: pet speaks v20
+        // (declared surfaces: keyboard chip + tray
+        // item); a shell contract bump must not
+        // silently re-version it
+        public int ContractVersion => 20;
+
+        // declared surfaces (contract v20): the
+        // keyboard chip (set from PetWindow gates)
+        // and the tray item, checked while the pet
+        // is out. static part mirrors module.json.
+        public IReadOnlyList<SurfaceDescriptor>
+            Surfaces => new[]
+        {
+            new SurfaceDescriptor
+            {
+                Id = "pet.keyboard",
+                Kind = SurfaceKinds.StatusChip,
+                Title = "pet keyboard",
+                Zone = "trailing",
+                Priority = 10,
+                OptionsGroup = "pet",
+            },
+            new SurfaceDescriptor
+            {
+                Id = "pet.tray",
+                Kind = SurfaceKinds.TrayItem,
+                Title = "pet (la.pet)",
+                Priority = 150,
+                Action = "pet-toggle",
+                IsChecked = () =>
+                    _pet?.Settings.Enabled ?? false,
+            },
+        };
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = PetCommands.All

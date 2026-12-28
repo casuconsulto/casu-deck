@@ -95,7 +95,7 @@
     </GetFileHash>
     <WriteLinesToFile
         File="$(PublishDir)module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:2,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaPetDllSha256)').ToLowerInvariant())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:20,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaPetDllSha256)').ToLowerInvariant())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;pet.keyboard&quot;,&quot;kind&quot;:&quot;status-chip&quot;,&quot;title&quot;:&quot;pet keyboard&quot;,&quot;zone&quot;:&quot;trailing&quot;},{&quot;id&quot;:&quot;pet.tray&quot;,&quot;kind&quot;:&quot;tray-item&quot;,&quot;title&quot;:&quot;pet (la.pet)&quot;,&quot;zone&quot;:&quot;&quot;}]}"
         Overwrite="true" />
   </Target>
 </Project>

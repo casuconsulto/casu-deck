@@ -40,7 +40,7 @@
     </GetFileHash>
     <WriteLinesToFile
         File="$(PublishDir)module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.logia&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:18,&quot;assembly&quot;:&quot;CasuDeck.LaLogia.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaLogia.LogiaModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaLogiaDllSha256)').ToLowerInvariant())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.logia&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:20,&quot;assembly&quot;:&quot;CasuDeck.LaLogia.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaLogia.LogiaModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaLogiaDllSha256)').ToLowerInvariant())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;logia.logs&quot;,&quot;kind&quot;:&quot;tray-item&quot;,&quot;title&quot;:&quot;logs (la.logia)&quot;,&quot;zone&quot;:&quot;&quot;}]}"
         Overwrite="true" />
   </Target>
 </Project>

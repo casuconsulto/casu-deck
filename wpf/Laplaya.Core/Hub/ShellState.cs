@@ -115,6 +115,10 @@ namespace Laplaya.Core
             // (contract v17), element ids only.
             public List<string> OverlayElements
                 { get; set; } = new List<string>();
+            // declared surfaces (contract v20),
+            // surface ids only.
+            public List<string> Surfaces
+                { get; set; } = new List<string>();
         }
 
         public sealed class DependencyEntry
@@ -156,6 +160,9 @@ namespace Laplaya.Core
                 var overlay = new JsonArray();
                 foreach (var e in m.OverlayElements)
                     overlay.Add(e);
+                var surfaces = new JsonArray();
+                foreach (var e in m.Surfaces)
+                    surfaces.Add(e);
                 var deps = new JsonArray();
                 foreach (var d in m.Dependencies)
                     deps.Add(new JsonObject
@@ -184,6 +191,7 @@ namespace Laplaya.Core
                     ["zombie_generations"] = zombies,
                     ["dependencies"] = deps,
                     ["overlay_elements"] = overlay,
+                    ["surfaces"] = surfaces,
                 });
             }
             var obj = new JsonObject
@@ -377,6 +385,12 @@ namespace Laplaya.Core
                             foreach (var o in oarr)
                                 if (o != null)
                                     entry.OverlayElements
+                                        .Add(o.ToString());
+                        if (mo["surfaces"]
+                                is JsonArray sarr)
+                            foreach (var o in sarr)
+                                if (o != null)
+                                    entry.Surfaces
                                         .Add(o.ToString());
                         state.Modules.Add(entry);
                     }

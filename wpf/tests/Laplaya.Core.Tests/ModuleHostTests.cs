@@ -139,6 +139,17 @@ namespace Laplaya.Core.Tests
             public IBrokerSession Broker =>
                 _owner._hostRef!.BrokerSession(
                     ModuleId, Generation);
+            public void SetStatusChip(string id,
+                string? label, string tooltip,
+                string optionsGroup) =>
+                _owner._hostRef?.SetStatusChip(
+                    ModuleId, Generation, id, label,
+                    tooltip);
+            public void SetSurfaceBadge(
+                string surfaceId, int count) =>
+                _owner._hostRef?.SetSurfaceBadge(
+                    ModuleId, Generation, surfaceId,
+                    count);
             public void ShowInfo(string message) { }
             public void ShowError(string message) { }
             public void Dispose() { }
@@ -249,6 +260,8 @@ namespace Laplaya.Core.Tests
             string entryType =
                 "TestModule.FixtureModule",
             List<ModuleDependencyDescriptor>? deps =
+                null,
+            List<SurfaceDescriptor>? surfaces =
                 null)
         {
             var dir = Path.Combine(root, "test.mod");
@@ -261,6 +274,7 @@ namespace Laplaya.Core.Tests
                          "overlay.txt", "throw.txt",
                          "broker.txt",
                          "broker-refuse.txt",
+                         "surfaces.txt",
                      })
             {
                 var stale = Path.Combine(dir, knob);
@@ -283,6 +297,8 @@ namespace Laplaya.Core.Tests
                 Dependencies = deps ??
                     new List<
                         ModuleDependencyDescriptor>(),
+                Surfaces = surfaces ??
+                    new List<SurfaceDescriptor>(),
             };
             File.WriteAllText(Path.Combine(dir,
                 ModuleManifest.FileName), manifest.ToJson());
@@ -362,6 +378,112 @@ namespace Laplaya.Core.Tests
             Assert.Contains(
                 "fixture overlay drained v1.0.0",
                 LogText);
+        }
+
+        // declared surfaces (contract v20, surfaces
+        // slice 1): chip + tray item declared in
+        // code, mirrored in module.json, chip set
+        // at Activate renders in the snapshot, an
+        // undeclared chip id is refused by name,
+        // mirror disagreement and code-only
+        // declaration below v20 refuse the
+        // generation with the running one kept,
+        // drain withdraws everything.
+        [Fact]
+        public void SurfacesDeclareMirrorWithdraw()
+        {
+            var mirror = new List<SurfaceDescriptor>
+            {
+                new SurfaceDescriptor
+                {
+                    Id = "mod.chip",
+                    Kind = "status-chip",
+                    Title = "fixture chip",
+                    Zone = "trailing",
+                },
+                new SurfaceDescriptor
+                {
+                    Id = "mod.tray",
+                    Kind = "tray-item",
+                    Title = "fixture tray",
+                    Zone = "",
+                },
+            };
+            void Knobs(string dir) =>
+                File.WriteAllText(
+                    Path.Combine(dir, "surfaces.txt"),
+                    "mod.chip|status-chip|fixture " +
+                    "chip|trailing|10|test-ping\n" +
+                    "mod.tray|tray-item|fixture " +
+                    "tray||120|test-ping\n");
+            Stage(_bundledDir, "1.0.0", Knobs,
+                contractVersion: 20, surfaces: mirror);
+            var host = NewHost();
+            var results = host.LoadAll();
+            Assert.True(results[0].Ok,
+                results[0].Error);
+            var snap = host.SurfacesSnapshot();
+            var chip = Assert.Single(snap.Chips);
+            Assert.Equal("mod.chip",
+                chip.Surface.Id);
+            Assert.Equal("fixture chip",
+                chip.ChipLabel);
+            Assert.Equal("mod.tray",
+                Assert.Single(snap.TrayItems)
+                    .Surface.Id);
+            Assert.Equal(
+                new[] { "mod.chip", "mod.tray" },
+                Assert.Single(host.States()).Surfaces);
+            // undeclared chip id refused by name
+            Assert.Contains("mod.undeclared",
+                LogText);
+            Assert.Contains("refused", LogText);
+
+            // mirror disagreement: gen 2 renames the
+            // tray title in code only; refused,
+            // gen 1 keeps serving
+            Stage(_modulesDir, "2.0.0", dir =>
+                File.WriteAllText(
+                    Path.Combine(dir, "surfaces.txt"),
+                    "mod.chip|status-chip|fixture " +
+                    "chip|trailing|10|test-ping\n" +
+                    "mod.tray|tray-item|renamed " +
+                    "tray||120|test-ping\n"),
+                contractVersion: 20, surfaces: mirror);
+            var reload = host.Reload("test.mod");
+            Assert.False(reload.Ok);
+            Assert.Contains("disagrees",
+                reload.Error);
+            snap = host.SurfacesSnapshot();
+            Assert.Equal(1,
+                Assert.Single(snap.Chips)
+                    .Generation);
+
+            // code-only declaration on a pre-v20
+            // contract refuses by name
+            Stage(_modulesDir, "3.0.0", Knobs,
+                contractVersion: 19);
+            reload = host.Reload("test.mod");
+            Assert.False(reload.Ok);
+            Assert.Contains("contract",
+                reload.Error);
+            Assert.Equal(1, Assert.Single(
+                host.SurfacesSnapshot().Chips)
+                .Generation);
+
+            // clean gen 4 swap flips surfaces;
+            // drain-all withdraws chip + tray
+            Stage(_modulesDir, "4.0.0", Knobs,
+                contractVersion: 20, surfaces: mirror);
+            reload = host.Reload("test.mod");
+            Assert.True(reload.Ok, reload.Error);
+            Assert.NotEqual(1, Assert.Single(
+                host.SurfacesSnapshot().Chips)
+                .Generation);
+            host.DrainAll();
+            snap = host.SurfacesSnapshot();
+            Assert.Empty(snap.Chips);
+            Assert.Empty(snap.TrayItems);
         }
 
         // la.broker host contract (contract v19): a

@@ -93,9 +93,38 @@ namespace CasuDeck.LaScreenshots
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.1.0";
         // pinned, not Current: screenshots speaks
-        // v11; a shell contract bump must not
-        // silently re-version it
-        public int ContractVersion => 11;
+        // v20 (declared surfaces: tray items); a
+        // shell contract bump must not silently
+        // re-version it
+        public int ContractVersion => 20;
+
+        // declared surfaces (contract v20): the
+        // tray search + pause items, pause checked
+        // from the live pipeline state; absence
+        // withdraws both (watcher paused by
+        // absence, pause ini state stands)
+        public IReadOnlyList<SurfaceDescriptor>
+            Surfaces => new[]
+        {
+            new SurfaceDescriptor
+            {
+                Id = "screenshots.search",
+                Kind = SurfaceKinds.TrayItem,
+                Title = "screenshots search",
+                Priority = 160,
+                Action = "screenshots",
+            },
+            new SurfaceDescriptor
+            {
+                Id = "screenshots.pause",
+                Kind = SurfaceKinds.TrayItem,
+                Title = "pause screenshots",
+                Priority = 170,
+                Action = "screenshots-pause",
+                IsChecked = () =>
+                    _pipeline?.Paused ?? false,
+            },
+        };
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } =
