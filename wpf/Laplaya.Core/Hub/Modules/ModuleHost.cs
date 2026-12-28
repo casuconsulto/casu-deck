@@ -1584,11 +1584,14 @@ namespace Laplaya.Core.Hub.Modules
                 // contract, not the missing mirror
                 if (surfError == "" &&
                     declaredSurfaces.Count > 0 &&
-                    module.ContractVersion < 20)
+                    Math.Min(module.ContractVersion,
+                        manifest.ContractVersion) < 20)
                     surfError = "module declares " +
                         "surfaces but contract " +
                         "version " +
-                        module.ContractVersion +
+                        Math.Min(
+                            module.ContractVersion,
+                            manifest.ContractVersion) +
                         " < 20 (declared surfaces " +
                         "are contract v20)";
                 if (surfError == "")
