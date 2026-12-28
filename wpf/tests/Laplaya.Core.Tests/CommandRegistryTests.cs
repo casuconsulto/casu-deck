@@ -663,6 +663,46 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void PromptClaimableColdStartNoDeclaredTable()
+        {
+            // snapshot 534 on device (dec 28 2026):
+            // first run of the declared-table build,
+            // no declared-commands.json yet, and
+            // la.prompt failed to load -- hub.prompt
+            // collided with the manifest entry it is
+            // supposed to win, so it could never
+            // declare itself. the claimable exception
+            // must hold with an empty declared table.
+            DeclaredCommands.Clear();
+            var parsed = ManifestParser.Parse(
+                BundledManifests.PromptJson(),
+                "embedded:" +
+                BundledManifests.PromptFile,
+                CommandRegistry.ManifestActions,
+                CommandRegistry.ReservedCommandIds);
+            Assert.True(parsed.Ok,
+                string.Join("; ", parsed.Errors));
+            var manifestCommands =
+                parsed.Manifest!.Commands();
+            Assert.Contains(manifestCommands,
+                c => c.Id == "hub.prompt");
+            Assert.DoesNotContain("hub.prompt",
+                CommandRegistry
+                    .ReservedIdsForModuleLoad(
+                        manifestCommands));
+            Assert.DoesNotContain("prompt",
+                CommandRegistry
+                    .ReservedActionsForModuleLoad(
+                        manifestCommands));
+            // shell code ids stay reserved regardless
+            Assert.Contains(
+                CommandRegistry.CodeCommands[0].Id,
+                CommandRegistry
+                    .ReservedIdsForModuleLoad(
+                        manifestCommands));
+        }
+
+        [Fact]
         public void RouterOverridesPreservedAcrossDefaultChange()
         {
             // saved ini overrides keep exact meaning when

@@ -361,34 +361,29 @@ namespace LaplayaWpf
                                     .BrokerSession(
                                         info.ModuleId,
                                         info.Generation)),
+                    // reserved-vs-module-load rule lives
+                    // in CommandRegistry (declared +
+                    // hub.prompt claimable exception,
+                    // cold-start safe -- snapshot 534
+                    // la.prompt never loaded without it)
                     ReservedCommandIds = () =>
-                        CommandRegistry.ModuleReservedIds
-                            .Concat(_manifests?.Slot
-                                .Current.Commands()
-                                .Select(c => c.Id)
-                                .Except(CommandRegistry
-                                    .DeclaredModuleCommands
-                                    .Select(c => c.Id),
-                                    StringComparer
-                                        .OrdinalIgnoreCase) ??
-                                Enumerable.Empty<string>())
-                            .ToList(),
+                        CommandRegistry
+                            .ReservedIdsForModuleLoad(
+                                _manifests?.Slot.Current
+                                    .Commands() ??
+                                Enumerable
+                                    .Empty<CommandDef>()),
                     LegacyCommandIds = () =>
                         CommandRegistry
                             .DeclaredModuleCommands
                             .Select(c => c.Id).ToList(),
                     ReservedActions = () =>
-                        CommandRegistry.ModuleReservedActions
-                            .Concat(_manifests?.Slot
-                                .Current.Commands()
-                                .Select(c => c.Action)
-                                .Except(CommandRegistry
-                                    .DeclaredModuleCommands
-                                    .Select(c => c.Action),
-                                    StringComparer
-                                        .OrdinalIgnoreCase) ??
-                                Enumerable.Empty<string>())
-                            .ToList(),
+                        CommandRegistry
+                            .ReservedActionsForModuleLoad(
+                                _manifests?.Slot.Current
+                                    .Commands() ??
+                                Enumerable
+                                    .Empty<CommandDef>()),
                 });
             InitSurfaces();
             _moduleHost.Changed += () =>

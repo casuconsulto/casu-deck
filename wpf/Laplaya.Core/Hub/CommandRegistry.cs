@@ -130,23 +130,39 @@ namespace Laplaya.Core.Hub
                     .Select(c => c.Action))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
+        // the one manifest function a loaded module
+        // also owns (la.prompt extraction): the
+        // interface manifest declares hub.prompt as
+        // a surface function and la.prompt declares
+        // the same command; Compose resolves the
+        // registry slot (loaded module wins,
+        // manifest entry serves while the module is
+        // down). claimable from BOTH sides, and --
+        // the cold-start trap (snapshot 534 on
+        // device, dec 28 2026) -- claimable before
+        // the declared table exists: the exemption
+        // must not depend on la.prompt having
+        // loaded once already, or its first load
+        // collides with the manifest entry and it
+        // can never declare itself.
+        public static IReadOnlyCollection<string>
+            ModuleClaimableManifestIds { get; } =
+            new[] { "hub.prompt" };
+        public static IReadOnlyCollection<string>
+            ModuleClaimableManifestActions { get; } =
+            new[] { "prompt" };
+
         // command ids a manifest may not claim.
-        // hub.prompt is the one exception (la.prompt
-        // extraction): the interface manifest
-        // legitimately declares it as a surface
-        // function, so it stays claimable there;
-        // Compose resolves the registry slot (loaded
-        // module wins, manifest entry serves while
-        // the module is down).
+        // hub.prompt is the one exception above.
         public static IReadOnlyCollection<string>
             ReservedCommandIds =>
             CodeCommands.Select(c => c.Id)
                 .Concat(DeclaredModuleCommands
-                    .Where(c => !string.Equals(c.Id,
-                        "hub.prompt",
-                        StringComparison
+                    .Select(c => c.Id)
+                    .Except(
+                        ModuleClaimableManifestIds,
+                        StringComparer
                             .OrdinalIgnoreCase))
-                    .Select(c => c.Id))
                 .ToList();
 
         // ids/actions a loaded module may never claim:
@@ -158,6 +174,44 @@ namespace Laplaya.Core.Hub
         public static IReadOnlyCollection<string>
             ModuleReservedActions { get; } =
             CodeCommands.Select(c => c.Action)
+                .ToList();
+
+        // ids/actions reserved against a module load
+        // given the live manifest's generated
+        // commands: shell code + manifest entries,
+        // except declared module commands (the
+        // module's own) and the claimable exception
+        // above (cold-start safe: no declared table
+        // required). the shell wires these into
+        // ModuleHost.Options; keeping the rule here
+        // keeps the exception in one place.
+        public static IReadOnlyCollection<string>
+            ReservedIdsForModuleLoad(
+                IEnumerable<CommandDef>
+                    manifestCommands) =>
+            ModuleReservedIds
+                .Concat(manifestCommands
+                    .Select(c => c.Id)
+                    .Except(DeclaredModuleCommands
+                        .Select(c => c.Id)
+                        .Concat(
+                            ModuleClaimableManifestIds),
+                        StringComparer
+                            .OrdinalIgnoreCase))
+                .ToList();
+        public static IReadOnlyCollection<string>
+            ReservedActionsForModuleLoad(
+                IEnumerable<CommandDef>
+                    manifestCommands) =>
+            ModuleReservedActions
+                .Concat(manifestCommands
+                    .Select(c => c.Action)
+                    .Except(DeclaredModuleCommands
+                        .Select(c => c.Action)
+                        .Concat(
+                            ModuleClaimableManifestActions),
+                        StringComparer
+                            .OrdinalIgnoreCase))
                 .ToList();
 
         // registry = code commands + one manifest's generated
