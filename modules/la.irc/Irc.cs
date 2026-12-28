@@ -189,9 +189,12 @@ namespace CasuDeck.LaIrc
 
     public static class IrcWire
     {
-        // config layer owns the documented default
+        // documented default; the config layer
+        // owns the same value for ini resolution
+        // (guard-pinned in IrcTests, step 4: the
+        // module no longer references core config)
         public const string DefaultBaseUrl =
-            ConfigResolver.DefaultBouncerBaseUrl;
+            "https://api.casuconsulto.click/bownser";
 
         // ---- parsing (tolerant: unknown fields ignored,
         // missing fields default; malformed json -> null) ----

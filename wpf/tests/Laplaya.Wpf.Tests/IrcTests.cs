@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CasuDeck.LaIrc;
+using Laplaya.Core;
 using Xunit;
 
 namespace Laplaya.Wpf.Tests
@@ -119,6 +120,11 @@ namespace Laplaya.Wpf.Tests
                 IrcWire.ControlEnvelope("c1", Conv, "part", ""));
             Assert.Contains("\"event_id\":\"e9\"",
                 IrcWire.MarkReadEnvelope(Conv, "e9"));
+            // module default guard-pinned against
+            // the config layer's documented value
+            Assert.Equal(
+                ConfigResolver.DefaultBouncerBaseUrl,
+                IrcWire.DefaultBaseUrl);
             Assert.Equal(
                 "wss://api.casuconsulto.click/bownser/ws",
                 IrcWire.WsUrl(IrcWire.DefaultBaseUrl, 0));
