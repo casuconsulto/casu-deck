@@ -1,7 +1,12 @@
 // la.logia (oz dec 26 2026): daemon-side log sink.
 // sqlite store under cache/logia (entries.db, WAL,
-// single writer: this process, one connection behind
-// the store mutex), typed columns + indexes on
+// one connection behind the store mutex; seq is
+// allocated inside sqlite under an immediate
+// transaction, so holder + brain may both open the
+// store when the process split is on -- in-memory
+// counters seeded from the same max(seq) collided
+// on the primary key and spilled to the emergency
+// file), typed columns + indexes on
 // time/source/module/level/kind, FTS5 on message, raw
 // entry json alongside so unknown extension keys
 // survive round-trip, blob dir by hash. structured
@@ -21,6 +26,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -80,11 +86,14 @@ type Cursor struct {
 }
 
 type Store struct {
-	mu       sync.Mutex
-	dir      string
-	bootID   string
-	db       *sql.DB
-	progress map[string]int64 // collapse key -> seq
+	mu     sync.Mutex
+	dir    string
+	bootID string
+	db     *sql.DB
+	// nextSeq is only the emergency-file fallback
+	// counter for when sqlite itself refuses; the
+	// stored seq always comes from sqlite (storeTx),
+	// so a second opener cannot collide with it.
 	nextSeq  int64
 	spoolOff map[string]int64 // spool path -> bytes consumed
 	OnRoute  func(Entry)
@@ -157,16 +166,22 @@ func Open(cacheDir, bootID string) (*Store, error) {
 			filepath.Join(dir, "entries.db"))}).String() +
 		"?_pragma=journal_mode(WAL)" +
 		"&_pragma=synchronous(NORMAL)" +
-		"&_pragma=busy_timeout(5000)"
+		"&_pragma=busy_timeout(5000)" +
+		// every Begin takes the write lock up front:
+		// seq allocation (max(seq)+1) and the insert
+		// are atomic against a second opener
+		// (holder + brain), which a deferred tx
+		// would only discover at commit.
+		"&_txlock=immediate"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
-	// single writer: one connection, every access
-	// already serialized by the store mutex.
+	// one connection, every access already
+	// serialized by the store mutex; cross-process
+	// writers serialize on the sqlite write lock.
 	db.SetMaxOpenConns(1)
 	s := &Store{dir: dir, bootID: bootID, db: db,
-		progress: map[string]int64{},
 		spoolOff: map[string]int64{}, nextSeq: 1}
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
@@ -187,19 +202,6 @@ func Open(cacheDir, bootID string) (*Store, error) {
 		`SELECT max(seq) FROM entries`).Scan(&maxSeq); err == nil &&
 		maxSeq.Valid {
 		s.nextSeq = maxSeq.Int64 + 1
-	}
-	rows, err := db.Query(`SELECT component, module,
-		max(seq) FROM entries WHERE kind='progress'
-		GROUP BY component, module`)
-	if err == nil {
-		for rows.Next() {
-			var comp, mod string
-			var seq int64
-			if rows.Scan(&comp, &mod, &seq) == nil {
-				s.progress[comp+"|"+mod] = seq
-			}
-		}
-		rows.Close()
 	}
 	return s, nil
 }
@@ -392,16 +394,6 @@ func insertTx(tx *sql.Tx, e Entry) error {
 	return err
 }
 
-func (s *Store) hasHashLocked(hash string) bool {
-	if hash == "" {
-		return false
-	}
-	var n int
-	err := s.db.QueryRow(`SELECT count(*) FROM entries
-		WHERE hash=?`, hash).Scan(&n)
-	return err == nil && n > 0
-}
-
 // emergencyLocked is the fallback when sqlite itself
 // fails: append the raw entry to the emergency file,
 // imported on next open. the trap never throws and
@@ -416,11 +408,96 @@ func (s *Store) emergencyLocked(e Entry) {
 	}
 }
 
+var errDeduped = errors.New("logia: deduped by hash")
+
+// storeTx stores e in one immediate transaction:
+// hash dedupe, progress-collapse lookup, seq
+// allocation (max(seq)+1) and the insert/update
+// are atomic against a second opener (holder +
+// brain both run daemon Log when the process split
+// is on). seq comes from sqlite, never from an
+// in-memory counter two openers would both seed
+// from the same max and collide on. sets e.Seq and
+// e.rawJSON; *collapsed reports a progress update
+// in place. caller holds s.mu.
+func (s *Store) storeTx(e *Entry,
+	collapsed *bool) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if e.Hash != "" {
+		var n int
+		err := tx.QueryRow(`SELECT count(*) FROM
+			entries WHERE hash=?`, e.Hash).Scan(&n)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			return errDeduped
+		}
+	}
+	if e.Kind == "progress" {
+		var seq sql.NullInt64
+		err := tx.QueryRow(`SELECT max(seq) FROM
+			entries WHERE kind='progress'
+			AND component=? AND module=?`,
+			e.Source.Component,
+			e.Source.Module).Scan(&seq)
+		if err != nil {
+			return err
+		}
+		if seq.Valid {
+			e.Seq = seq.Int64
+			e.rawJSON = overlayRaw(*e)
+			res, err := tx.Exec(`UPDATE entries SET
+				v=?, ts=?, ts_ingest=?, component=?,
+				module=?, generation=?, boot_id=?,
+				pid=?, level=?, kind=?, message=?,
+				correlation_id=?, hash=?, raw=?
+				WHERE seq=?`,
+				e.V, e.TS, e.TSIngest,
+				e.Source.Component, e.Source.Module,
+				e.Source.Generation, e.Source.BootID,
+				e.Source.PID, e.Level, e.Kind,
+				e.Message, e.CorrelationID, e.Hash,
+				e.rawJSON, e.Seq)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n > 0 {
+				*collapsed = true
+				return tx.Commit()
+			}
+			// collapse target vanished (retention):
+			// fall through and insert fresh rather
+			// than reporting a store that stored
+			// nothing.
+			e.Seq = 0
+		}
+	}
+	var maxSeq sql.NullInt64
+	if err := tx.QueryRow(
+		`SELECT max(seq) FROM entries`).
+		Scan(&maxSeq); err != nil {
+		return err
+	}
+	e.Seq = maxSeq.Int64 + 1
+	e.rawJSON = overlayRaw(*e)
+	if err := insertTx(tx, *e); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // put assigns seq/ts_ingest and stores. progress-kind
 // entries collapse onto one seq per collapse key.
-// dedupe by hash is decided here, under the lock, so
-// concurrent identical producers store once. second
-// return: false when deduped away.
+// dedupe by hash is decided in the store
+// transaction, so concurrent identical producers --
+// including a second opener ingesting the same
+// spool -- store once. second return: false when
+// deduped away.
 func (s *Store) put(e Entry) (Entry, bool) {
 	s.mu.Lock()
 	now := time.Now().UTC().
@@ -433,54 +510,25 @@ func (s *Store) put(e Entry) (Entry, bool) {
 	if e.Source.BootID == "" {
 		e.Source.BootID = s.bootID
 	}
-	if s.hasHashLocked(e.Hash) {
+	collapsed := false
+	err := s.storeTx(&e, &collapsed)
+	if errors.Is(err, errDeduped) {
 		s.mu.Unlock()
 		return e, false
 	}
-	collapsed := false
-	if e.Kind == "progress" {
-		key := e.Source.Component + "|" + e.Source.Module
-		if seq, ok := s.progress[key]; ok {
-			e.Seq = seq
-			collapsed = true
-		} else {
+	if err != nil {
+		// sqlite itself refused: emergency file,
+		// imported on next open (collision there
+		// reassigns seq). seq may be unassigned if
+		// the refusal came before allocation.
+		if e.Seq == 0 {
 			e.Seq = s.nextSeq
 			s.nextSeq++
-			s.progress[key] = e.Seq
 		}
-	} else {
-		e.Seq = s.nextSeq
-		s.nextSeq++
-	}
-	e.rawJSON = overlayRaw(e)
-	var err error
-	if collapsed {
-		_, err = s.db.Exec(`UPDATE entries SET
-			v=?, ts=?, ts_ingest=?, component=?,
-			module=?, generation=?, boot_id=?, pid=?,
-			level=?, kind=?, message=?,
-			correlation_id=?, hash=?, raw=?
-			WHERE seq=?`,
-			e.V, e.TS, e.TSIngest, e.Source.Component,
-			e.Source.Module, e.Source.Generation,
-			e.Source.BootID, e.Source.PID, e.Level,
-			e.Kind, e.Message, e.CorrelationID,
-			e.Hash, e.rawJSON, e.Seq)
-	} else {
-		tx, terr := s.db.Begin()
-		if terr != nil {
-			err = terr
-		} else {
-			err = insertTx(tx, e)
-			if err == nil {
-				err = tx.Commit()
-			} else {
-				tx.Rollback()
-			}
-		}
-	}
-	if err != nil {
+		e.rawJSON = overlayRaw(e)
 		s.emergencyLocked(e)
+	} else if e.Seq >= s.nextSeq {
+		s.nextSeq = e.Seq + 1
 	}
 	route := !collapsed && s.routeWantedLocked(e)
 	s.mu.Unlock()
@@ -692,14 +740,20 @@ func (s *Store) Query(cur *Cursor, errorsOnly bool,
 	limit int) (entries []Entry, next Cursor, resync, truncated bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next = Cursor{BootID: s.bootID, Seq: s.nextSeq - 1}
+	// high-water mark from sqlite, not this opener's
+	// counter: a second opener's entries are newer
+	// than anything this process allocated.
+	var maxSeq sql.NullInt64
+	_ = s.db.QueryRow(
+		`SELECT max(seq) FROM entries`).Scan(&maxSeq)
+	next = Cursor{BootID: s.bootID, Seq: maxSeq.Int64}
 	var after int64
 	if cur != nil {
 		after = cur.Seq
 		if cur.BootID != "" && cur.BootID != s.bootID {
 			resync = true
 		}
-		if after > s.nextSeq-1 {
+		if after > maxSeq.Int64 {
 			resync = true
 			after = 0
 		}
