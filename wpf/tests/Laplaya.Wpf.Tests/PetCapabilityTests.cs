@@ -17,6 +17,7 @@ namespace Laplaya.Wpf.Tests
     // against la.pet's palettes/layouts (row data
     // until spec step 8), and the declared-commands
     // gap step 3 owns.
+    [Collection("declared-commands")]
     public sealed class PetCapabilityTests
     {
         private static BrokerEngine EngineWithPet(
@@ -167,11 +168,13 @@ namespace Laplaya.Wpf.Tests
                 layout.Choices);
         }
 
-        // pet commands are module-declared only since
-        // the move; core declared set carries no pet
-        // rows until step 3 declared-descriptor
-        // persistence. pin both halves so the gap is
-        // explicit, not rediscovered.
+        // pet commands are module-declared only;
+        // with no generation registered and no
+        // persisted table seeded, the declared set
+        // carries no pet rows. step 3 persistence
+        // (DeclaredModuleCommandsTests) is what
+        // carries them module-down on a real
+        // install.
         [Fact]
         public void PetCommandsModuleDeclaredOnly()
         {

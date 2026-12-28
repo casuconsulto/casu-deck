@@ -166,11 +166,18 @@ namespace Laplaya.Core.Hub
             };
 
         // hub built-in verbs a function may bind beside
-        // module-registered dispatch actions.
+        // module-registered dispatch actions. "prompt"
+        // is the bundled hub.prompt surface function
+        // itself (core-extraction step 3: la.prompt
+        // declares the command in-module and owns
+        // dispatch; the manifest entry must stay
+        // bindable before any module has declared,
+        // serving module-down with a named failure).
         public static readonly HashSet<string> BuiltinActions =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
                 "close-surface", "prompt-dispatch",
+                "prompt",
             };
     }
 

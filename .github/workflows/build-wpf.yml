@@ -559,7 +559,7 @@ jobs:
           if ($ircManifest.sha256 -ne $ircHash) { throw "la.irc manifest sha256 $($ircManifest.sha256) != dll $ircHash" }
           if ($ircManifest.id -ne 'la.irc') { throw "la.irc manifest id wrong: $($ircManifest.id)" }
           if ($ircManifest.entry_type -ne 'CasuDeck.LaIrc.IrcModule') { throw "la.irc manifest entry_type wrong: $($ircManifest.entry_type)" }
-          if ($ircManifest.contract_version -ne 20) { throw "la.irc contract_version wrong: $($ircManifest.contract_version)" }
+          if ($ircManifest.contract_version -ne 21) { throw "la.irc contract_version wrong: $($ircManifest.contract_version)" }
           $ircVer = $cv.components.'module:la.irc'
           if ($ircManifest.version -ne $ircVer.stamp) { throw "la.irc manifest version $($ircManifest.version) != computed $($ircVer.stamp)" }
           if ($ircManifest.build -ne $ircVer.build) { throw "la.irc manifest build $($ircManifest.build) != computed $($ircVer.build)" }
@@ -572,7 +572,7 @@ jobs:
           if ($apprManifest.sha256 -ne $apprHash) { throw "la.approvals manifest sha256 $($apprManifest.sha256) != dll $apprHash" }
           if ($apprManifest.id -ne 'la.approvals') { throw "la.approvals manifest id wrong: $($apprManifest.id)" }
           if ($apprManifest.entry_type -ne 'CasuDeck.LaApprovals.ApprovalsModule') { throw "la.approvals manifest entry_type wrong: $($apprManifest.entry_type)" }
-          if ($apprManifest.contract_version -ne 20) { throw "la.approvals contract_version wrong: $($apprManifest.contract_version)" }
+          if ($apprManifest.contract_version -ne 21) { throw "la.approvals contract_version wrong: $($apprManifest.contract_version)" }
           $apprVer = $cv.components.'module:la.approvals'
           if ($apprManifest.version -ne $apprVer.stamp) { throw "la.approvals manifest version $($apprManifest.version) != computed $($apprVer.stamp)" }
           if ($apprManifest.build -ne $apprVer.build) { throw "la.approvals manifest build $($apprManifest.build) != computed $($apprVer.build)" }
@@ -585,7 +585,7 @@ jobs:
           if ($palManifest.sha256 -ne $palHash) { throw "la.palette manifest sha256 $($palManifest.sha256) != dll $palHash" }
           if ($palManifest.id -ne 'la.palette') { throw "la.palette manifest id wrong: $($palManifest.id)" }
           if ($palManifest.entry_type -ne 'CasuDeck.LaPalette.PaletteModule') { throw "la.palette manifest entry_type wrong: $($palManifest.entry_type)" }
-          if ($palManifest.contract_version -ne 19) { throw "la.palette contract_version wrong: $($palManifest.contract_version)" }
+          if ($palManifest.contract_version -ne 21) { throw "la.palette contract_version wrong: $($palManifest.contract_version)" }
           $palVer = $cv.components.'module:la.palette'
           if ($palManifest.version -ne $palVer.stamp) { throw "la.palette manifest version $($palManifest.version) != computed $($palVer.stamp)" }
           if ($palManifest.build -ne $palVer.build) { throw "la.palette manifest build $($palManifest.build) != computed $($palVer.build)" }
@@ -598,7 +598,7 @@ jobs:
           if ($promptManifest.sha256 -ne $promptHash) { throw "la.prompt manifest sha256 $($promptManifest.sha256) != dll $promptHash" }
           if ($promptManifest.id -ne 'la.prompt') { throw "la.prompt manifest id wrong: $($promptManifest.id)" }
           if ($promptManifest.entry_type -ne 'CasuDeck.LaPrompt.PromptModule') { throw "la.prompt manifest entry_type wrong: $($promptManifest.entry_type)" }
-          if ($promptManifest.contract_version -ne 7) { throw "la.prompt contract_version wrong: $($promptManifest.contract_version)" }
+          if ($promptManifest.contract_version -ne 21) { throw "la.prompt contract_version wrong: $($promptManifest.contract_version)" }
           $promptVer = $cv.components.'module:la.prompt'
           if ($promptManifest.version -ne $promptVer.stamp) { throw "la.prompt manifest version $($promptManifest.version) != computed $($promptVer.stamp)" }
           if ($promptManifest.build -ne $promptVer.build) { throw "la.prompt manifest build $($promptManifest.build) != computed $($promptVer.build)" }
@@ -611,7 +611,7 @@ jobs:
           if ($optionsManifest.sha256 -ne $optionsHash) { throw "la.options manifest sha256 $($optionsManifest.sha256) != dll $optionsHash" }
           if ($optionsManifest.id -ne 'la.options') { throw "la.options manifest id wrong: $($optionsManifest.id)" }
           if ($optionsManifest.entry_type -ne 'CasuDeck.LaOptions.OptionsModule') { throw "la.options manifest entry_type wrong: $($optionsManifest.entry_type)" }
-          if ($optionsManifest.contract_version -ne 19) { throw "la.options contract_version wrong: $($optionsManifest.contract_version)" }
+          if ($optionsManifest.contract_version -ne 21) { throw "la.options contract_version wrong: $($optionsManifest.contract_version)" }
           $optionsVer = $cv.components.'module:la.options'
           if ($optionsManifest.version -ne $optionsVer.stamp) { throw "la.options manifest version $($optionsManifest.version) != computed $($optionsVer.stamp)" }
           if ($optionsManifest.build -ne $optionsVer.build) { throw "la.options manifest build $($optionsManifest.build) != computed $($optionsVer.build)" }
@@ -624,7 +624,7 @@ jobs:
           if ($libraryManifest.sha256 -ne $libraryHash) { throw "la.library manifest sha256 $($libraryManifest.sha256) != dll $libraryHash" }
           if ($libraryManifest.id -ne 'la.library') { throw "la.library manifest id wrong: $($libraryManifest.id)" }
           if ($libraryManifest.entry_type -ne 'CasuDeck.LaLibrary.LibraryModule') { throw "la.library manifest entry_type wrong: $($libraryManifest.entry_type)" }
-          if ($libraryManifest.contract_version -ne 9) { throw "la.library contract_version wrong: $($libraryManifest.contract_version)" }
+          if ($libraryManifest.contract_version -ne 21) { throw "la.library contract_version wrong: $($libraryManifest.contract_version)" }
           $libraryVer = $cv.components.'module:la.library'
           if ($libraryManifest.version -ne $libraryVer.stamp) { throw "la.library manifest version $($libraryManifest.version) != computed $($libraryVer.stamp)" }
           if ($libraryManifest.build -ne $libraryVer.build) { throw "la.library manifest build $($libraryManifest.build) != computed $($libraryVer.build)" }
@@ -637,7 +637,7 @@ jobs:
           if ($castManifest.sha256 -ne $castHash) { throw "la.cast manifest sha256 $($castManifest.sha256) != dll $castHash" }
           if ($castManifest.id -ne 'la.cast') { throw "la.cast manifest id wrong: $($castManifest.id)" }
           if ($castManifest.entry_type -ne 'CasuDeck.LaCast.CastModule') { throw "la.cast manifest entry_type wrong: $($castManifest.entry_type)" }
-          if ($castManifest.contract_version -ne 20) { throw "la.cast contract_version wrong: $($castManifest.contract_version)" }
+          if ($castManifest.contract_version -ne 21) { throw "la.cast contract_version wrong: $($castManifest.contract_version)" }
           $castVer = $cv.components.'module:la.cast'
           if ($castManifest.version -ne $castVer.stamp) { throw "la.cast manifest version $($castManifest.version) != computed $($castVer.stamp)" }
           if ($castManifest.build -ne $castVer.build) { throw "la.cast manifest build $($castManifest.build) != computed $($castVer.build)" }
@@ -650,7 +650,7 @@ jobs:
           if ($screenshotsManifest.sha256 -ne $screenshotsHash) { throw "la.screenshots manifest sha256 $($screenshotsManifest.sha256) != dll $screenshotsHash" }
           if ($screenshotsManifest.id -ne 'la.screenshots') { throw "la.screenshots manifest id wrong: $($screenshotsManifest.id)" }
           if ($screenshotsManifest.entry_type -ne 'CasuDeck.LaScreenshots.ScreenshotsModule') { throw "la.screenshots manifest entry_type wrong: $($screenshotsManifest.entry_type)" }
-          if ($screenshotsManifest.contract_version -ne 20) { throw "la.screenshots contract_version wrong: $($screenshotsManifest.contract_version)" }
+          if ($screenshotsManifest.contract_version -ne 21) { throw "la.screenshots contract_version wrong: $($screenshotsManifest.contract_version)" }
           $screenshotsVer = $cv.components.'module:la.screenshots'
           if ($screenshotsManifest.version -ne $screenshotsVer.stamp) { throw "la.screenshots manifest version $($screenshotsManifest.version) != computed $($screenshotsVer.stamp)" }
           if ($screenshotsManifest.build -ne $screenshotsVer.build) { throw "la.screenshots manifest build $($screenshotsManifest.build) != computed $($screenshotsVer.build)" }
@@ -663,7 +663,7 @@ jobs:
           if ($searchManifest.sha256 -ne $searchHash) { throw "la.search manifest sha256 $($searchManifest.sha256) != dll $searchHash" }
           if ($searchManifest.id -ne 'la.search') { throw "la.search manifest id wrong: $($searchManifest.id)" }
           if ($searchManifest.entry_type -ne 'CasuDeck.LaSearch.SearchModule') { throw "la.search manifest entry_type wrong: $($searchManifest.entry_type)" }
-          if ($searchManifest.contract_version -ne 12) { throw "la.search contract_version wrong: $($searchManifest.contract_version)" }
+          if ($searchManifest.contract_version -ne 21) { throw "la.search contract_version wrong: $($searchManifest.contract_version)" }
           $searchVer = $cv.components.'module:la.search'
           $themesVer = $cv.components.'module:la.themes'
           if ($searchManifest.version -ne $searchVer.stamp) { throw "la.search manifest version $($searchManifest.version) != computed $($searchVer.stamp)" }
@@ -677,7 +677,7 @@ jobs:
           if ($themesManifest.sha256 -ne $themesHash) { throw "la.themes manifest sha256 $($themesManifest.sha256) != dll $themesHash" }
           if ($themesManifest.id -ne 'la.themes') { throw "la.themes manifest id wrong: $($themesManifest.id)" }
           if ($themesManifest.entry_type -ne 'CasuDeck.LaThemes.ThemesModule') { throw "la.themes manifest entry_type wrong: $($themesManifest.entry_type)" }
-          if ($themesManifest.contract_version -ne 19) { throw "la.themes contract_version wrong: $($themesManifest.contract_version)" }
+          if ($themesManifest.contract_version -ne 21) { throw "la.themes contract_version wrong: $($themesManifest.contract_version)" }
           $themesVer = $cv.components.'module:la.themes'
           if ($themesManifest.version -ne $themesVer.stamp) { throw "la.themes manifest version $($themesManifest.version) != computed $($themesVer.stamp)" }
           if ($themesManifest.build -ne $themesVer.build) { throw "la.themes manifest build $($themesManifest.build) != computed $($themesVer.build)" }
@@ -690,7 +690,7 @@ jobs:
           if ($toastsManifest.sha256 -ne $toastsHash) { throw "la.toasts manifest sha256 $($toastsManifest.sha256) != dll $toastsHash" }
           if ($toastsManifest.id -ne 'la.toasts') { throw "la.toasts manifest id wrong: $($toastsManifest.id)" }
           if ($toastsManifest.entry_type -ne 'CasuDeck.LaToasts.ToastsModule') { throw "la.toasts manifest entry_type wrong: $($toastsManifest.entry_type)" }
-          if ($toastsManifest.contract_version -ne 14) { throw "la.toasts contract_version wrong: $($toastsManifest.contract_version)" }
+          if ($toastsManifest.contract_version -ne 21) { throw "la.toasts contract_version wrong: $($toastsManifest.contract_version)" }
           $toastsVer = $cv.components.'module:la.toasts'
           if ($toastsManifest.version -ne $toastsVer.stamp) { throw "la.toasts manifest version $($toastsManifest.version) != computed $($toastsVer.stamp)" }
           if ($toastsManifest.build -ne $toastsVer.build) { throw "la.toasts manifest build $($toastsManifest.build) != computed $($toastsVer.build)" }
@@ -703,7 +703,7 @@ jobs:
           if ($trackistManifest.sha256 -ne $trackistHash) { throw "la.trackist manifest sha256 $($trackistManifest.sha256) != dll $trackistHash" }
           if ($trackistManifest.id -ne 'la.trackist') { throw "la.trackist manifest id wrong: $($trackistManifest.id)" }
           if ($trackistManifest.entry_type -ne 'CasuDeck.LaTrackist.TrackistModule') { throw "la.trackist manifest entry_type wrong: $($trackistManifest.entry_type)" }
-          if ($trackistManifest.contract_version -ne 15) { throw "la.trackist contract_version wrong: $($trackistManifest.contract_version)" }
+          if ($trackistManifest.contract_version -ne 21) { throw "la.trackist contract_version wrong: $($trackistManifest.contract_version)" }
           $trackistVer = $cv.components.'module:la.trackist'
           if ($trackistManifest.version -ne $trackistVer.stamp) { throw "la.trackist manifest version $($trackistManifest.version) != computed $($trackistVer.stamp)" }
           if ($trackistManifest.build -ne $trackistVer.build) { throw "la.trackist manifest build $($trackistManifest.build) != computed $($trackistVer.build)" }
@@ -719,7 +719,7 @@ jobs:
           if ($midiManifest.sha256 -ne $midiHash) { throw "la.midi manifest sha256 $($midiManifest.sha256) != dll $midiHash" }
           if ($midiManifest.id -ne 'la.midi') { throw "la.midi manifest id wrong: $($midiManifest.id)" }
           if ($midiManifest.entry_type -ne 'CasuDeck.LaMidi.MidiModule') { throw "la.midi manifest entry_type wrong: $($midiManifest.entry_type)" }
-          if ($midiManifest.contract_version -ne 15) { throw "la.midi contract_version wrong: $($midiManifest.contract_version)" }
+          if ($midiManifest.contract_version -ne 21) { throw "la.midi contract_version wrong: $($midiManifest.contract_version)" }
           $midiVer = $cv.components.'module:la.midi'
           if ($midiManifest.version -ne $midiVer.stamp) { throw "la.midi manifest version $($midiManifest.version) != computed $($midiVer.stamp)" }
           if ($midiManifest.build -ne $midiVer.build) { throw "la.midi manifest build $($midiManifest.build) != computed $($midiVer.build)" }
@@ -732,7 +732,7 @@ jobs:
           if ($layManifest.sha256 -ne $layHash) { throw "la.lay manifest sha256 $($layManifest.sha256) != dll $layHash" }
           if ($layManifest.id -ne 'la.lay') { throw "la.lay manifest id wrong: $($layManifest.id)" }
           if ($layManifest.entry_type -ne 'CasuDeck.LaLay.LayModule') { throw "la.lay manifest entry_type wrong: $($layManifest.entry_type)" }
-          if ($layManifest.contract_version -ne 17) { throw "la.lay contract_version wrong: $($layManifest.contract_version)" }
+          if ($layManifest.contract_version -ne 21) { throw "la.lay contract_version wrong: $($layManifest.contract_version)" }
           $layVer = $cv.components.'module:la.lay'
           if ($layManifest.version -ne $layVer.stamp) { throw "la.lay manifest version $($layManifest.version) != computed $($layVer.stamp)" }
           if ($layManifest.build -ne $layVer.build) { throw "la.lay manifest build $($layManifest.build) != computed $($layVer.build)" }
@@ -745,7 +745,7 @@ jobs:
           if ($logiaManifest.sha256 -ne $logiaHash) { throw "la.logia manifest sha256 $($logiaManifest.sha256) != dll $logiaHash" }
           if ($logiaManifest.id -ne 'la.logia') { throw "la.logia manifest id wrong: $($logiaManifest.id)" }
           if ($logiaManifest.entry_type -ne 'CasuDeck.LaLogia.LogiaModule') { throw "la.logia manifest entry_type wrong: $($logiaManifest.entry_type)" }
-          if ($logiaManifest.contract_version -ne 20) { throw "la.logia contract_version wrong: $($logiaManifest.contract_version)" }
+          if ($logiaManifest.contract_version -ne 21) { throw "la.logia contract_version wrong: $($logiaManifest.contract_version)" }
           $logiaVer = $cv.components.'module:la.logia'
           if ($logiaManifest.version -ne $logiaVer.stamp) { throw "la.logia manifest version $($logiaManifest.version) != computed $($logiaVer.stamp)" }
           if ($logiaManifest.build -ne $logiaVer.build) { throw "la.logia manifest build $($logiaManifest.build) != computed $($logiaVer.build)" }
@@ -758,7 +758,7 @@ jobs:
           if ($brokerManifest.sha256 -ne $brokerHash) { throw "la.broker manifest sha256 $($brokerManifest.sha256) != dll $brokerHash" }
           if ($brokerManifest.id -ne 'la.broker') { throw "la.broker manifest id wrong: $($brokerManifest.id)" }
           if ($brokerManifest.entry_type -ne 'CasuDeck.LaBroker.BrokerModule') { throw "la.broker manifest entry_type wrong: $($brokerManifest.entry_type)" }
-          if ($brokerManifest.contract_version -ne 19) { throw "la.broker contract_version wrong: $($brokerManifest.contract_version)" }
+          if ($brokerManifest.contract_version -ne 21) { throw "la.broker contract_version wrong: $($brokerManifest.contract_version)" }
           $brokerVer = $cv.components.'module:la.broker'
           if ($brokerManifest.version -ne $brokerVer.stamp) { throw "la.broker manifest version $($brokerManifest.version) != computed $($brokerVer.stamp)" }
           if ($brokerManifest.build -ne $brokerVer.build) { throw "la.broker manifest build $($brokerManifest.build) != computed $($brokerVer.build)" }

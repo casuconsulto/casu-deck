@@ -62,7 +62,10 @@ namespace CasuDeck.LaLay
         // pinned, not Current: la.lay speaks v17;
         // a shell contract bump must not silently
         // re-version it
-        public int ContractVersion => 17;
+        // v21: commands declared in-module
+        // (core-extraction step 3); floor 21
+        // refuses pre-move generations by name
+        public int ContractVersion => 21;
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = LayCommands.All

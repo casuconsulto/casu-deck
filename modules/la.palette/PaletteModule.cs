@@ -69,7 +69,10 @@ namespace CasuDeck.LaPalette
         // pinned, not Current: palette speaks v19
         // (pet.preview broker want); a shell contract
         // bump must not silently re-version it
-        public int ContractVersion => 19;
+        // v21: commands declared in-module
+        // (core-extraction step 3); floor 21
+        // refuses pre-move generations by name
+        public int ContractVersion => 21;
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = PaletteCommands.All

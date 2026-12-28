@@ -13,6 +13,7 @@ namespace Laplaya.Core.Tests
     // debounce stability, dedupe, queue transitions/
     // resume/park+retry, mirror search, backfill plan,
     // contract wire parse.
+    [Collection("declared-commands")]
     public sealed class ScreenshotTests
     {
         private static ScreenshotConfig Cfg(string ini,
@@ -148,26 +149,39 @@ namespace Laplaya.Core.Tests
             // preserved (bar-button ini points at
             // hub.screenshots), owner screenshots,
             // declared so dispatch names the dead
-            // module when the generation is down
-            Assert.Equal(
-                new[]
-                {
-                    "hub.screenshots",
-                    "hub.screenshots-pause",
-                    "hub.screenshots-status",
-                    "hub.screenshots-retry",
-                },
-                ScreenshotsCommands.All.Select(
-                    c => c.Id));
-            Assert.All(ScreenshotsCommands.All, c =>
-                Assert.Equal("screenshots", c.Module));
-            Assert.All(ScreenshotsCommands.All, c =>
-                Assert.Contains(c,
-                    CommandRegistry
-                        .DeclaredModuleCommands));
-            Assert.DoesNotContain(
-                CommandRegistry.CodeCommands,
-                c => c.Module == "screenshots");
+            // module when the generation is down.
+            // synthetic set stands in for the module
+            // (step 3; real descriptors pinned in
+            // Laplaya.Wpf.Tests)
+            var declared = new[]
+            {
+                "hub.screenshots",
+                "hub.screenshots-pause",
+                "hub.screenshots-status",
+                "hub.screenshots-retry",
+            }.Select(id => new CommandDef
+            {
+                Id = id,
+                Module = "screenshots",
+                Title = id,
+                Action = id.Substring(4),
+            }).ToList();
+            DeclaredCommands.Register(
+                "la.screenshots", declared);
+            try
+            {
+                Assert.All(declared, c =>
+                    Assert.Contains(c,
+                        CommandRegistry
+                            .DeclaredModuleCommands));
+                Assert.DoesNotContain(
+                    CommandRegistry.CodeCommands,
+                    c => c.Module == "screenshots");
+            }
+            finally
+            {
+                DeclaredCommands.Clear();
+            }
         }
 
         [Fact]

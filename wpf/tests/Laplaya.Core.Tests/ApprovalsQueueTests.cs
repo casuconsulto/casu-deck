@@ -11,6 +11,7 @@ namespace Laplaya.Core.Tests
     // 2026): y/n/u act only on an approval visible on screen,
     // never a hidden queue head, snoozed card, or off-viewport
     // entry; no visible target is a no-op, never fall-through.
+    [Collection("declared-commands")]
     public class ApprovalsQueueTests
     {
         private static PendingDialogue Approval(string id,
@@ -534,6 +535,18 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void ApprovalsCommandAndBindRegistered()
         {
+            DeclaredCommands.Register("la.approvals",
+                new[]
+                {
+                    new CommandDef { Id = "hub.approvals",
+                        Module = "approvals", Title = "approvals queue",
+                        Action = "approvals" },
+                    new CommandDef { Id = "hub.approve-top",
+                        Module = "approvals", Title = "approve visible item",
+                        Action = "approve-top" },
+                });
+            try
+            {
             // la.approvals declared module command
             // (dec 20 2026 extraction): ids reserved +
             // bindable when the generation is down,
@@ -553,6 +566,12 @@ namespace Laplaya.Core.Tests
             Assert.Contains(binds, b =>
                 b.Action == "approvals" &&
                 b.Display == "ctrl+alt+win+s");
+            }
+            finally
+            {
+                DeclaredCommands.Clear();
+            }
         }
     }
 }
+

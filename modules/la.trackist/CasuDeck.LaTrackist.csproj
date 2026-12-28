@@ -73,7 +73,7 @@
     </GetFileHash>
     <WriteLinesToFile
         File="$(PublishDir)module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.trackist&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:15,&quot;assembly&quot;:&quot;CasuDeck.LaTrackist.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaTrackist.TrackistModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaTrackistDllSha256)').ToLowerInvariant())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.trackist&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:21,&quot;assembly&quot;:&quot;CasuDeck.LaTrackist.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaTrackist.TrackistModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaTrackistDllSha256)').ToLowerInvariant())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

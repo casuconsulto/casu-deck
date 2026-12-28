@@ -11,6 +11,7 @@ namespace Laplaya.Wpf.Tests
     // themes/pet.js (battery, registry, sampling,
     // palettes, settings, motion). mirrors the web
     // test_pet.mjs behavioural pins where they exist.
+    [Collection("declared-commands")]
     public class PetTests
     {
         private static Dictionary<string, double?> Vector(
@@ -321,13 +322,11 @@ namespace Laplaya.Wpf.Tests
         [Fact]
         public void CommandsRegisteredAndBindable()
         {
-            // core-extraction step 2: pet commands
-            // live in la.pet, not core. the declared
-            // core set no longer carries pet rows --
-            // they exist only while la.pet loads
-            // (declared-descriptor persistence is
-            // spec step 3); the module's own
-            // declaration carries them.
+            // pet commands live in la.pet, not core:
+            // bare registry + unseeded declared
+            // table carry no pet rows; the module's
+            // own declaration (persisted host-side
+            // since step 3) carries them.
             var bare = CommandRegistry.Default();
             Assert.DoesNotContain(bare.Commands,
                 c => c.Id == "pet.toggle");

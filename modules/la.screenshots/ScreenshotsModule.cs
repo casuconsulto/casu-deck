@@ -96,7 +96,10 @@ namespace CasuDeck.LaScreenshots
         // v20 (declared surfaces: tray items); a
         // shell contract bump must not silently
         // re-version it
-        public int ContractVersion => 20;
+        // v21: commands declared in-module
+        // (core-extraction step 3); floor 21
+        // refuses pre-move generations by name
+        public int ContractVersion => 21;
 
         // declared surfaces (contract v20): the
         // tray search + pause items, pause checked

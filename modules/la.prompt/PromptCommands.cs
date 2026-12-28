@@ -1,10 +1,11 @@
 using System.Collections.Generic;
+using Laplaya.Core.Hub;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaPrompt
 {
     // la.prompt commands (oz dec 20 2026 continue
     // extractions, sequence after la.palette):
-    // declared here as data so the id stays
+    // declared by the module (core-extraction step 3: descriptors persist host-side) so the id stays
     // reserved + bindable when the module
     // generation is down (dispatch then names the
     // dead module, never a silent dead double-alt);

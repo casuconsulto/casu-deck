@@ -86,4 +86,13 @@ check("pet+shell snapshot",
 check("docs only snapshot", ["docs/module-feed.md"],
       [], ["daemon", "shell", "module:la.pet"],
       mode="snapshot")
+# core-extraction step 3 publish proof: per-module
+# *Commands definitions are module-owned now, so a
+# commands-only tweak in one module selects
+# module-channel, no snapshot
+got = select(["modules/la.trackist/TrackistCommands.cs"],
+             ["la.pet", "la.trackist"])
+assert got["build"] == ["module:la.trackist"], got
+assert got["publish_mode"] == "module-channel", got
+print("ok commands tweak module channel")
 print("select_components: all ok")

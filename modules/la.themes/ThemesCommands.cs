@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 using System.Linq;
+using Laplaya.Core.Hub;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaThemes
 {
     // la.themes commands (oz dec 20 2026 23:55 cst
     // process themes, sequence after la.search):
-    // declared here as data so the ids stay
+    // declared by the module (core-extraction step 3: descriptors persist host-side) so the ids stay
     // reserved + bindable when the module
     // generation is down (dispatch then names the
     // dead module, never a silent dead palette

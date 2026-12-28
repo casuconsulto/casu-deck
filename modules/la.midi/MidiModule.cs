@@ -67,7 +67,10 @@ namespace CasuDeck.LaMidi
         // pinned, not Current: midi speaks
         // v15; a shell contract bump must not
         // silently re-version it
-        public int ContractVersion => 15;
+        // v21: commands declared in-module
+        // (core-extraction step 3); floor 21
+        // refuses pre-move generations by name
+        public int ContractVersion => 21;
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = MidiCommands.All

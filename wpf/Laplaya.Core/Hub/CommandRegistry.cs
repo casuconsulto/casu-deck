@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CasuDeck.Contracts;
 
 namespace Laplaya.Core.Hub
 {
@@ -95,41 +96,23 @@ namespace Laplaya.Core.Hub
             HubCommands.All.Concat(Player.PlayerCommands.All)
                 .Concat(ModuleCommands.All).ToList();
 
-        // commands declared by first-party modules,
-        // known to the shell as data even when the module
-        // generation is not loaded: manifest functions
-        // may not claim their ids/actions, bar buttons
-        // and keybind rows keep their meaning across a
-        // module failure (dispatch then names the dead
-        // module instead of silently doing nothing).
-        // la.pet is absent here since core-extraction
-        // step 2 (oz dec 27 2026): its commands are
-        // declared by the module generation only, so
-        // pet.* palette/bar/keybind rows exist while
-        // la.pet loads and vanish module-down until
-        // step 3 lands declared-descriptor
-        // persistence for every module. every other
-        // module still declares from core *Commands
-        // until its own move.
+        // commands declared by modules, known to
+        // the shell as data even when the module
+        // generation is not loaded: the host
+        // registers each active generation's
+        // descriptors into DeclaredCommands and
+        // persists the table, so manifest functions
+        // may not claim their ids/actions, bar
+        // buttons and keybind rows keep their
+        // meaning across a module failure (dispatch
+        // then names the dead module instead of
+        // silently doing nothing). no hardcoded
+        // concat: an undeclared module contributes
+        // nothing, a colliding declaration throws
+        // at registration (DeclaredCommands).
         public static IReadOnlyList<CommandDef>
-            DeclaredModuleCommands { get; } =
-            IrcCommands.All
-                .Concat(ApprovalsCommands.All)
-                .Concat(PaletteCommands.All)
-                .Concat(PromptCommands.All)
-                .Concat(OptionsCommands.All)
-                .Concat(Player.LibraryCommands.All)
-                .Concat(Cast.CastCommands.All)
-                .Concat(ScreenshotsCommands.All)
-                .Concat(Player.SearchCommands.All)
-                .Concat(ThemesCommands.All)
-                .Concat(ToastsCommands.All)
-                .Concat(TrackistCommands.All)
-                .Concat(Midi.MidiCommands.All)
-                .Concat(LayCommands.All)
-                .Concat(LogiaCommands.All)
-                .Concat(BrokerCommands.All)
-                .ToList();
+            DeclaredModuleCommands =>
+            DeclaredCommands.All;
 
         // actions a manifest function may bind: every
         // code-registered dispatch action plus every
@@ -139,7 +122,8 @@ namespace Laplaya.Core.Hub
         // action). hub built-ins join in the parser.
         // anything else is an unbound function and
         // rejects the manifest load.
-        public static IReadOnlyCollection<string> ManifestActions { get; } =
+        public static IReadOnlyCollection<string>
+            ManifestActions =>
             CodeCommands.Select(c => c.Action)
                 .Concat(DeclaredModuleCommands
                     .Select(c => c.Action))
@@ -153,11 +137,14 @@ namespace Laplaya.Core.Hub
         // Compose resolves the registry slot (loaded
         // module wins, manifest entry serves while
         // the module is down).
-        public static IReadOnlyCollection<string> ReservedCommandIds { get; } =
+        public static IReadOnlyCollection<string>
+            ReservedCommandIds =>
             CodeCommands.Select(c => c.Id)
                 .Concat(DeclaredModuleCommands
-                    .Where(c => !PromptCommands.All
-                        .Any(p => p.Id == c.Id))
+                    .Where(c => !string.Equals(c.Id,
+                        "hub.prompt",
+                        StringComparison
+                            .OrdinalIgnoreCase))
                     .Select(c => c.Id))
                 .ToList();
 
@@ -513,6 +500,92 @@ namespace Laplaya.Core.Hub
                 ti = found + 1;
             }
             return Math.Max(score, 1);
+        }
+    }
+
+    // generated overlay-tenant commands (contract
+    // v17, moved core-side as registry mechanism at
+    // core-extraction step 3: la.lay owns its base
+    // commands in-module, but the per-tenant set is
+    // generated from the host overlay snapshot, so
+    // composition lives with the registry). one
+    // lay.<tenant> command per registered tenant,
+    // never declared by la.lay code: a new tenant
+    // gets its command with zero la.lay changes,
+    // and the command leaves the registry when the
+    // tenant drains. generated actions are
+    // lay-tenant:<module-id>, routed by the shell
+    // to the la.lay generation (summon landed on
+    // that tenant); la.lay parses the same prefix
+    // in-module, pinned equal by test.
+    public static class OverlayTenantCommands
+    {
+        public const string TenantActionPrefix =
+            "lay-tenant:";
+
+        // tenant short name: la.irc -> irc. element
+        // ids and generated command ids key off it.
+        public static string TenantShort(
+            string moduleId)
+        {
+            var dot = moduleId.LastIndexOf('.');
+            return dot >= 0
+                ? moduleId.Substring(dot + 1)
+                : moduleId;
+        }
+
+        public static bool TryParseTenantAction(
+            string action, out string moduleId)
+        {
+            moduleId = "";
+            if (!action.StartsWith(
+                    TenantActionPrefix,
+                    StringComparison.OrdinalIgnoreCase))
+                return false;
+            moduleId = action.Substring(
+                TenantActionPrefix.Length);
+            return moduleId != "";
+        }
+
+        // deterministic tenant order so palette rows
+        // and bindable defs never shuffle between
+        // compositions of the same snapshot.
+        public static List<CommandDef> Generated(
+            IReadOnlyList<OverlayElementSnapshot>
+                snapshot)
+        {
+            var commands = new List<CommandDef>();
+            var seen = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in snapshot
+                         .OrderBy(e =>
+                             e.TenantModuleId,
+                             StringComparer
+                                 .OrdinalIgnoreCase))
+            {
+                if (!seen.Add(entry.TenantModuleId))
+                    continue;
+                var shortName = TenantShort(
+                    entry.TenantModuleId);
+                commands.Add(new CommandDef
+                {
+                    Id = "lay." + shortName,
+                    Module = "lay",
+                    Title = "lay: " +
+                        entry.Element.Title,
+                    Description =
+                        "summon the la.lay overlay " +
+                        "on " + entry.TenantModuleId +
+                        " (" + entry.Element.Id + ")",
+                    Action = TenantActionPrefix +
+                        entry.TenantModuleId,
+                    Keywords =
+                        "lay overlay summon " +
+                        shortName + " " +
+                        entry.Element.Id,
+                });
+            }
+            return commands;
         }
     }
 }

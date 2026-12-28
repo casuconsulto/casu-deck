@@ -2,11 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CasuDeck.Contracts;
+using Laplaya.Core.Hub;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaLay
 {
     // la.lay commands (oz dec 25 2026 la.lay spec):
-    // declared here as data so the ids stay reserved
+    // declared by the module (core-extraction step 3: descriptors persist host-side) so the ids stay reserved
     // + bindable when the module generation is down
     // (dispatch then names the dead module); the
     // loaded la.lay generation registers these same

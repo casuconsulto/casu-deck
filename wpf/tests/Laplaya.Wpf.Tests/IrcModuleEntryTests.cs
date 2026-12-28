@@ -36,7 +36,7 @@ namespace Laplaya.Wpf.Tests
         {
             var module = new IrcModule();
             Assert.Equal("la.irc", module.Id);
-            Assert.Equal(20, module.ContractVersion);
+            Assert.Equal(21, module.ContractVersion);
             Assert.StartsWith("0.1.", module.Version);
             Assert.DoesNotContain("snapshot",
                 module.Version);

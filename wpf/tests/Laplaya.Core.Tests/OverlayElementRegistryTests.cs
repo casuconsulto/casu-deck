@@ -15,6 +15,7 @@ namespace Laplaya.Core.Tests
     // the fake-second-tenant extension test -- a
     // tenant registers, appears, and drains with
     // zero la.lay changes.
+    [Collection("declared-commands")]
     public sealed class OverlayElementRegistryTests
     {
         private static OverlayElementDescriptor Element(
@@ -196,7 +197,7 @@ namespace Laplaya.Core.Tests
             var snapshot = registry.Snapshot(Active(
                 ("la.irc", 1), ("la.fake", 1)));
             Assert.Equal(3, snapshot.Count);
-            var generated = LayCommands.Generated(
+            var generated = OverlayTenantCommands.Generated(
                 snapshot);
             // one command per tenant, not per element
             Assert.Equal(2, generated.Count);
@@ -205,14 +206,14 @@ namespace Laplaya.Core.Tests
             Assert.Equal("lay-tenant:la.fake",
                 fake.Action);
             Assert.Equal("lay", fake.Module);
-            Assert.True(LayCommands
+            Assert.True(OverlayTenantCommands
                 .TryParseTenantAction(fake.Action,
                     out var tenant));
             Assert.Equal("la.fake", tenant);
             // drain: command leaves with the tenant
             registry.UnregisterGeneration(
                 "la.fake", 1);
-            generated = LayCommands.Generated(
+            generated = OverlayTenantCommands.Generated(
                 registry.Snapshot(Active(
                     ("la.irc", 1), ("la.fake", 1))));
             Assert.Single(generated);
@@ -222,6 +223,31 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void DeclaredLayCommandsReservedAndBound()
         {
+            // step 3: la.lay declares its commands
+            // in-module; the host registers the set
+            // into the declared table (synthetic set
+            // here, real descriptors pinned in
+            // Laplaya.Wpf.Tests LayModuleTests)
+            DeclaredCommands.Register("la.lay", new[]
+            {
+                new CommandDef { Id = "lay.toggle",
+                    Module = "lay", Title = "lay overlay",
+                    Action = "lay-toggle" },
+                new CommandDef { Id = "lay.next-tenant",
+                    Module = "lay", Title = "lay next",
+                    Action = "lay-next-tenant" },
+                new CommandDef { Id = "lay.prev-tenant",
+                    Module = "lay", Title = "lay prev",
+                    Action = "lay-prev-tenant" },
+                new CommandDef { Id = "lay.pin-toggle",
+                    Module = "lay", Title = "lay pin",
+                    Action = "lay-pin-toggle" },
+                new CommandDef { Id = "lay.unpin-all",
+                    Module = "lay", Title = "lay unpin",
+                    Action = "lay-unpin-all" },
+            });
+            try
+            {
             Assert.Contains(
                 CommandRegistry.DeclaredModuleCommands,
                 c => c.Id == "lay.toggle" &&
@@ -252,6 +278,11 @@ namespace Laplaya.Core.Tests
                 .Select(d => d.Display).ToList();
             Assert.Equal(chords.Count,
                 chords.Distinct().Count());
+            }
+            finally
+            {
+                DeclaredCommands.Clear();
+            }
         }
     }
 }

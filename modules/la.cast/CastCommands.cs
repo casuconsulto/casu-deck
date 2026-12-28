@@ -1,13 +1,13 @@
 using System.Collections.Generic;
 using Laplaya.Core.Hub;
 
-namespace Laplaya.Core.Cast
+namespace CasuDeck.LaCast
 {
     // la.cast commands (docs/la-cast.md slice 1): roku tv
     // control from the palette. youtube/launch/remote/
     // input open the cast window (they need text or a
     // key grid); volume/mute/power fire straight at the
-    // daemon lane. declared module commands since the
+    // daemon lane. module-declared commands since the
     // la.cast extraction (dec 20 2026): the module
     // registers these ids/actions verbatim, dispatch
     // routes to its generation, absent generation is a

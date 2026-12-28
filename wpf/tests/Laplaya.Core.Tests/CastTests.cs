@@ -8,6 +8,7 @@ namespace Laplaya.Core.Tests
 {
     // la.cast slice 1 surfaces: palette entries, protocol
     // args, status.cast parse, options rows.
+    [Collection("declared-commands")]
     public class CastTests
     {
         [Fact]
@@ -17,9 +18,35 @@ namespace Laplaya.Core.Tests
             // la.cast extraction: live registry =
             // default + the generation's set;
             // Default() alone is module-down
+            // synthetic declared set stands in for
+            // la.cast (step 3; real descriptors
+            // pinned in Laplaya.Wpf.Tests)
+            var cast = new[]
+            {
+                new CommandDef { Id = "cast.open",
+                    Module = "cast",
+                    Title = "cast (la.cast tv)",
+                    Action = "cast-open",
+                    Keywords = "cast tv roku" },
+                new CommandDef { Id = "cast.youtube",
+                    Module = "cast",
+                    Title = "cast: youtube on tv",
+                    Action = "cast-youtube",
+                    Keywords = "tv roku video cast youtube" },
+                new CommandDef { Id = "cast.remote",
+                    Module = "cast",
+                    Title = "cast: tv remote",
+                    Action = "cast-remote" },
+                new CommandDef { Id = "cast.volume-up",
+                    Module = "cast",
+                    Title = "cast: tv volume up",
+                    Action = "cast-volume-up" },
+            };
+            DeclaredCommands.Register("la.cast", cast);
+            try
+            {
             var registry = CommandRegistry
-                .DefaultWithModules(
-                    CastCommands.All);
+                .DefaultWithModules(cast);
             Assert.DoesNotContain(
                 CommandRegistry.Default().Commands,
                 c => c.Id == "cast.open");
@@ -42,6 +69,11 @@ namespace Laplaya.Core.Tests
             var rows = registry.BindableDefs();
             Assert.Contains(rows,
                 r => r.Slug == "cast.youtube");
+            }
+            finally
+            {
+                DeclaredCommands.Clear();
+            }
         }
 
         [Fact]

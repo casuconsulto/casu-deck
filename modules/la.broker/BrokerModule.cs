@@ -44,7 +44,10 @@ namespace CasuDeck.LaBroker
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.1.0";
         // pinned, not Current
-        public int ContractVersion => 19;
+        // v21: commands declared in-module
+        // (core-extraction step 3); floor 21
+        // refuses pre-move generations by name
+        public int ContractVersion => 21;
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = BrokerCommands.All

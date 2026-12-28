@@ -1,4 +1,5 @@
-namespace Laplaya.Core.Hub
+using Laplaya.Core.Hub;
+namespace CasuDeck.LaLogia
 {
     // la.logia viewer commands: declared as data so
     // ids stay reserved + bindable when the viewer

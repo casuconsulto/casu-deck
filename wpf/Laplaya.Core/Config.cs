@@ -520,6 +520,25 @@ namespace Laplaya.Core
                 var v = ini.Get("bar", "buttons", "\0absent");
                 barRaw = v == "\0absent" ? null : v;
             }
+            // declared module commands (step 3):
+            // seed the persisted descriptor table
+            // before bar-button parse so custom
+            // buttons keep module ids module-down.
+            // first run has no table yet; defaults
+            // bypass the known-id check and the
+            // table exists from the first cutover.
+            try
+            {
+                Hub.DeclaredCommands.SeedFromFile(
+                    Hub.DeclaredCommands.PathFor(
+                        baseDir));
+            }
+            catch (Exception ex)
+            {
+                cfg.Warnings.Add(
+                    "declared commands: " +
+                    ex.Message);
+            }
             var knownIds = new List<string>();
             foreach (var c in Hub.HubCommands.All)
                 knownIds.Add(c.Id);
@@ -535,9 +554,10 @@ namespace Laplaya.Core
                 knownIds.Add(c.Id);
             foreach (var c in Hub.ModuleCommands.All)
                 knownIds.Add(c.Id);
-            // hub.prompt arrives via DeclaredModuleCommands
-            // (la.prompt) above; bar button survives
-            // module-down, dispatch names the failure
+            // hub.prompt arrives via the declared
+            // table (la.prompt) above; bar button
+            // survives module-down, dispatch names
+            // the failure
             var bar = Hub.BarButtons.Parse(barRaw, knownIds);
             cfg.BarButtonIds = bar.Ids;
             cfg.Warnings.AddRange(bar.Warnings);

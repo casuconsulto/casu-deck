@@ -10,6 +10,7 @@ namespace Laplaya.Core.Tests
     // contract tests across the hub/player seam (casu-deck
     // phase 1): the registry is the shared surface, so these
     // pin what parallel hub/player work must keep true.
+    [Collection("declared-commands")]
     public class CommandRegistryTests
     {
         // every action the shell dispatches
@@ -52,35 +53,86 @@ namespace Laplaya.Core.Tests
             };
 
         // live registry shape when la.palette +
-        // la.search are loaded (dec 20 2026
-        // extractions): hub.palette + player.search
-        // are declared module data, registered by
-        // the generations; Default() alone is the
-        // module-down shape
+        // la.search + la.themes are loaded: their
+        // commands are declared in-module (step 3)
+        // and registered by the generations;
+        // Default() alone is the module-down shape.
+        // synthetic descriptors stand in for the
+        // module sets here (real ones pinned in
+        // Laplaya.Wpf.Tests); titles/keywords mirror
+        // the modules so search ranking pins hold.
+        private static CommandDef Declared(string id,
+            string module, string title,
+            string action, string keywords = "",
+            string description = "") =>
+            new CommandDef
+            {
+                Id = id, Module = module,
+                Title = title, Action = action,
+                Keywords = keywords,
+                Description = description,
+            };
+
         private static CommandRegistry LiveRegistry() =>
-            CommandRegistry.DefaultWithModules(
-                PaletteCommands.All.Concat(
-                    Laplaya.Core.Player
-                        .SearchCommands.All).Concat(
-                    ThemesCommands.All));
+            CommandRegistry.DefaultWithModules(new[]
+            {
+                Declared("hub.palette", "palette",
+                    "command palette", "palette",
+                    "commands fuzzy launcher",
+                    "type to find and run any command"),
+                Declared("player.search", "search",
+                    "search tracks", "search", "find",
+                    "find tracks and playlists"),
+                Declared("hub.theme", "themes",
+                    "theme picker", "theme-picker",
+                    "theme appearance reskin colors",
+                    "all 24 site themes, live apply"),
+                Declared("hub.theme.set.hub", "themes",
+                    "theme: hub", "theme-set:hub",
+                    "theme appearance hub"),
+            });
 
 
         [Fact]
         public void EveryKeybindActionIsRegistered()
         {
-            // registered, or declared by a first-party
-            // module (la.irc ctrl+alt+win+i): the chord
+            // registered, or declared by a module
+            // (la.irc ctrl+alt+win+i): the chord
             // resolves either way, and dispatch names
             // the dead module when its generation is
-            // down instead of silently doing nothing
-            var actions = CommandRegistry.Default().Commands
-                .Select(c => c.Action)
-                .Concat(CommandRegistry
-                    .DeclaredModuleCommands
-                    .Select(c => c.Action))
+            // down instead of silently doing nothing.
+            // core pins the mechanism with synthetic
+            // declarations for the non-code actions;
+            // Laplaya.Wpf.Tests proves every real
+            // module declares its share.
+            var code = CommandRegistry.Default()
+                .Commands.Select(c => c.Action)
                 .ToHashSet();
-            foreach (var bind in Keybinds.Defaults)
-                Assert.Contains(bind.Action, actions);
+            var moduleActions = Keybinds.Defaults
+                .Select(b => b.Action)
+                .Where(a => !code.Contains(a))
+                .Distinct().ToList();
+            Assert.NotEmpty(moduleActions);
+            try
+            {
+                DeclaredCommands.Register(
+                    "la.synthetic-keybinds",
+                    moduleActions.Select(a =>
+                        Declared("synthetic." + a,
+                            "synthetic", a, a)));
+                var actions = code.Concat(
+                    CommandRegistry
+                        .DeclaredModuleCommands
+                        .Select(c => c.Action))
+                    .ToHashSet();
+                foreach (var bind in Keybinds.Defaults)
+                    Assert.Contains(bind.Action,
+                        actions);
+            }
+            finally
+            {
+                DeclaredCommands.Clear();
+            }
         }
 
         [Fact]
@@ -419,7 +471,24 @@ namespace Laplaya.Core.Tests
             // la.palette declared (dec 20 2026
             // extraction): hub.palette id + chords
             // stay bindable/reserved when the
-            // generation is down, owner palette
+            // generation is down, owner palette.
+            // synthetic declared sets stand in for
+            // la.palette/la.themes (step 3)
+            DeclaredCommands.Register("la.palette",
+                new[]
+                {
+                    Declared("hub.palette", "palette",
+                        "command palette", "palette"),
+                });
+            DeclaredCommands.Register("la.themes",
+                new[]
+                {
+                    Declared("hub.theme", "themes",
+                        "theme picker",
+                        "theme-picker"),
+                });
+            try
+            {
             Assert.Contains(
                 CommandRegistry.DeclaredModuleCommands,
                 c => c.Id == "hub.palette" &&
@@ -454,6 +523,11 @@ namespace Laplaya.Core.Tests
             Assert.Contains(LiveRegistry().Commands,
                 c => c.Id == "hub.theme" &&
                      c.Module == "themes");
+            }
+            finally
+            {
+                DeclaredCommands.Clear();
+            }
         }
 
         [Fact]
@@ -544,7 +618,17 @@ namespace Laplaya.Core.Tests
             // registry (owner hub, dispatch names the
             // dead module), and the loaded module
             // registration wins the same id exactly
-            // once (owner prompt) -- never a duplicate
+            // once (owner prompt) -- never a duplicate.
+            // synthetic declared set stands in for
+            // la.prompt (step 3)
+            DeclaredCommands.Register("la.prompt",
+                new[]
+                {
+                    Declared("hub.prompt", "prompt",
+                        "prompt", "prompt"),
+                });
+            try
+            {
             var down = CommandRegistry.Default()
                 .Commands.Single(
                     c => c.Id == "hub.prompt");
@@ -571,6 +655,11 @@ namespace Laplaya.Core.Tests
                 CommandRegistry.ReservedCommandIds);
             Assert.DoesNotContain("prompt",
                 CommandRegistry.ModuleReservedActions);
+            }
+            finally
+            {
+                DeclaredCommands.Clear();
+            }
         }
 
         [Fact]

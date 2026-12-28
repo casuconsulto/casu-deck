@@ -128,7 +128,7 @@ namespace Laplaya.Core.Hub.Modules
                     "a tenant: it cannot register " +
                     "overlay elements");
             var id = (descriptor.Id ?? "").Trim();
-            var prefix = LayCommands.TenantShort(
+            var prefix = OverlayTenantCommands.TenantShort(
                 tenantModuleId) + ".";
             if (!id.StartsWith(prefix,
                     StringComparison.OrdinalIgnoreCase) ||

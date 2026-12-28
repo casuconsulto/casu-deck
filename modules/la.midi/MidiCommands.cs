@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Laplaya.Core.Hub;
 
-namespace Laplaya.Core.Midi
+namespace CasuDeck.LaMidi
 {
     // la.midi commands (oz dec 21 2026
     // 02:16-02:17 cst, submodule correction:

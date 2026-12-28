@@ -44,21 +44,6 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
-        public void PaletteCommandsExistPerTheme()
-        {
-            // la.themes declared commands (dec 20
-            // 2026 extraction): hub.* ids, themes
-            // owner, generated per catalogue theme
-            var ids = ThemesCommands.All
-                .Select(c => c.Id)
-                .ToHashSet();
-            Assert.Contains("hub.theme", ids);
-            foreach (var t in ThemeCatalogue.All)
-                Assert.Contains("hub.theme.set." + t.Id,
-                    ids);
-        }
-
-        [Fact]
         public void UnknownThemeFallsBackHub()
         {
             Assert.Null(ThemeCatalogue.Find("nope"));

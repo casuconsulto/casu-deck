@@ -1,6 +1,7 @@
 using System.Collections.Generic;
+using Laplaya.Core.Hub;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaToasts
 {
     // la.toasts commands (oz dec 20 2026 23:55 cst
     // process toasts, final in sequence): declared

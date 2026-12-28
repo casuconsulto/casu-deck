@@ -798,7 +798,7 @@ namespace LaplayaWpf
             // (contract v17): summon landed on that
             // tenant, routed to the la.lay generation;
             // absent = named failure
-            if (LayCommands.TryParseTenantAction(
+            if (OverlayTenantCommands.TryParseTenantAction(
                     action, out _))
             {
                 ExecuteLayAction(action);

@@ -355,7 +355,7 @@ namespace Laplaya.Core.Tests
             Assert.Equal(new[] { "mod.full" },
                 Assert.Single(host.States())
                     .OverlayElements);
-            var generated = LayCommands.Generated(
+            var generated = OverlayTenantCommands.Generated(
                 snapshot);
             Assert.Equal("lay.mod",
                 Assert.Single(generated).Id);

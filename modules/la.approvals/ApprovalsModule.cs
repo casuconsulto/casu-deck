@@ -72,7 +72,10 @@ namespace CasuDeck.LaApprovals
         // v20 (declared surfaces: tray item +
         // badge claim); a shell contract bump must
         // not silently re-version it
-        public int ContractVersion => 20;
+        // v21: commands declared in-module
+        // (core-extraction step 3); floor 21
+        // refuses pre-move generations by name
+        public int ContractVersion => 21;
 
         // declared surfaces (contract v20): the
         // tray item, claiming the tray badge. the

@@ -87,7 +87,10 @@ namespace CasuDeck.LaOptions
         // from the post-move one for the host floor
         // (ContractVersion.ModuleFloors) to refuse
         // it by name instead of TypeLoadException.
-        public int ContractVersion => 19;
+        // v21: commands declared in-module
+        // (core-extraction step 3); floor 21
+        // refuses pre-move generations by name
+        public int ContractVersion => 21;
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = OptionsCommands.All

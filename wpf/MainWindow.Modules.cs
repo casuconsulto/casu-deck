@@ -56,7 +56,7 @@ namespace LaplayaWpf
                     moduleCommands.Select(c => c.Id),
                     StringComparer.OrdinalIgnoreCase);
                 moduleCommands.AddRange(
-                    LayCommands.Generated(
+                    OverlayTenantCommands.Generated(
                         _moduleHost.OverlayElements())
                         .Where(c =>
                             !owned.Contains(c.Id)));
@@ -106,6 +106,9 @@ namespace LaplayaWpf
                 {
                     ModulesDir = modulesDir,
                     BundledDir = bundledDir,
+                    DeclaredCommandsPath =
+                        DeclaredCommands.PathFor(
+                            cfg.BaseDir),
                     UnloadTimeout = TimeSpan.FromSeconds(
                         cfg.ModuleUnloadTimeoutSecs),
                     Log = m => _services.Log.Write(m),

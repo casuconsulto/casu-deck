@@ -13,19 +13,26 @@ namespace Laplaya.Core.Tests
     public class ContractFloorTests
     {
         [Theory]
-        [InlineData("la.pet", 2)]
-        [InlineData("la.pet", 18)]
-        [InlineData("la.palette", 6)]
-        [InlineData("la.themes", 13)]
-        [InlineData("la.options", 8)]
+        [InlineData("la.pet", 2, 19)]
+        [InlineData("la.pet", 18, 19)]
+        // step 3 commands extraction: floor 21
+        // for every command-owning module
+        [InlineData("la.palette", 19, 21)]
+        [InlineData("la.themes", 19, 21)]
+        [InlineData("la.options", 19, 21)]
+        [InlineData("la.library", 9, 21)]
+        [InlineData("la.prompt", 7, 21)]
+        [InlineData("la.irc", 20, 21)]
+        [InlineData("la.cast", 20, 21)]
+        [InlineData("la.trackist", 15, 21)]
         public void PreExtractionGenerationsRefused(
-            string id, int version)
+            string id, int version, int floor)
         {
             Assert.False(ContractVersion
                 .IsCompatibleFor(id, version,
                     out var error));
             Assert.Contains(id, error);
-            Assert.Contains("19.." +
+            Assert.Contains(floor + ".." +
                 ContractVersion.Current, error);
             Assert.Contains("extraction", error);
         }
@@ -33,11 +40,12 @@ namespace Laplaya.Core.Tests
         [Theory]
         [InlineData("la.pet", 19)]
         [InlineData("la.pet", 20)]
-        [InlineData("la.palette", 19)]
-        [InlineData("la.themes", 19)]
-        [InlineData("la.options", 19)]
-        [InlineData("la.library", 9)]
-        [InlineData("la.prompt", 7)]
+        [InlineData("la.keys", 16)]
+        [InlineData("la.palette", 21)]
+        [InlineData("la.themes", 21)]
+        [InlineData("la.options", 21)]
+        [InlineData("la.library", 21)]
+        [InlineData("la.prompt", 21)]
         [InlineData("la.logos", 18)]
         public void CurrentGenerationsAccepted(
             string id, int version)

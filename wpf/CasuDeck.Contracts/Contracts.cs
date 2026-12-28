@@ -408,9 +408,20 @@ namespace CasuDeck.Contracts
     // the manifest gate -- an older host would
     // load it and its chips/tray items would
     // silently never appear. MinSupported stays 1.
+    // v21 (oz dec 27 2026, core-extraction step
+    // 3): per-module *Commands definitions leave
+    // Laplaya.Core; each module declares its
+    // commands in-module and the host persists
+    // the declared descriptors. older generations
+    // of the sixteen command-owning modules
+    // reference the removed core types, so their
+    // floors rise to 21 and they refuse by name
+    // instead of dying on load. la.pet (commands
+    // already in-module, step 2) and la.keys
+    // (inline descriptors) are untouched.
     public static class ContractVersion
     {
-        public const int Current = 20;
+        public const int Current = 21;
         public const int MinSupported = 1;
 
         // per-module floors (dec 27 2026, la.pet
@@ -440,9 +451,25 @@ namespace CasuDeck.Contracts
                 // editor all referenced core pet
                 // types before the move.
                 ["la.pet"] = 19,
-                ["la.palette"] = 19,
-                ["la.themes"] = 19,
-                ["la.options"] = 19,
+                // commands out of core (v21): every
+                // module that declared from a core
+                // *Commands list.
+                ["la.approvals"] = 21,
+                ["la.broker"] = 21,
+                ["la.cast"] = 21,
+                ["la.irc"] = 21,
+                ["la.lay"] = 21,
+                ["la.library"] = 21,
+                ["la.logia"] = 21,
+                ["la.midi"] = 21,
+                ["la.options"] = 21,
+                ["la.palette"] = 21,
+                ["la.prompt"] = 21,
+                ["la.screenshots"] = 21,
+                ["la.search"] = 21,
+                ["la.themes"] = 21,
+                ["la.toasts"] = 21,
+                ["la.trackist"] = 21,
             };
 
         public static int FloorFor(string? moduleId) =>

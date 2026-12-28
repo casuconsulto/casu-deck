@@ -83,7 +83,10 @@ namespace CasuDeck.LaThemes
         // (pet.action-weights broker want); a shell
         // contract bump must not silently
         // re-version it
-        public int ContractVersion => 19;
+        // v21: commands declared in-module
+        // (core-extraction step 3); floor 21
+        // refuses pre-move generations by name
+        public int ContractVersion => 21;
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = ThemesCommands.All

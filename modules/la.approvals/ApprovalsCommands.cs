@@ -1,6 +1,7 @@
 using System.Collections.Generic;
+using Laplaya.Core.Hub;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaApprovals
 {
     // la.approvals commands (oz dec 20 2026 continue
     // extractions, sequence after la.irc): declared

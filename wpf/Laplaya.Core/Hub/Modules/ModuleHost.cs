@@ -123,6 +123,17 @@ namespace Laplaya.Core.Hub.Modules
             // providers never re-implement the check.
             public Func<BrokerGrantRequest, bool>?
                 BrokerGrantCheck { get; set; }
+            // declared-commands persistence
+            // (core-extraction step 3): when set, the
+            // host seeds DeclaredCommands from this
+            // file at construction and re-persists
+            // the table at every cutover, so module
+            // command ids/actions stay reserved +
+            // bindable while a generation is down.
+            // null = no persistence and no declared
+            // registration (tests, headless hosts).
+            public string? DeclaredCommandsPath
+                { get; set; }
         }
 
         public sealed class GenerationInfo
@@ -323,6 +334,33 @@ namespace Laplaya.Core.Hub.Modules
                 options.BrokerGrantCheck);
             _surfaces = new SurfaceRegistry(
                 options.Log);
+            if (!string.IsNullOrEmpty(
+                    options.DeclaredCommandsPath))
+            {
+                try
+                {
+                    var seeded = DeclaredCommands
+                        .SeedFromFile(options
+                            .DeclaredCommandsPath);
+                    if (seeded > 0)
+                        options.Log(
+                            "declared commands: " +
+                            seeded + " persisted " +
+                            "descriptor(s) seeded " +
+                            "from " + options
+                                .DeclaredCommandsPath);
+                }
+                catch (Exception ex)
+                {
+                    // corrupt table: name it, start
+                    // empty, modules re-declare at
+                    // cutover and overwrite it.
+                    DeclaredCommands.Clear();
+                    options.Log(
+                        "declared commands seed " +
+                        "failed: " + ex.Message);
+                }
+            }
         }
 
         // ---- overlay elements (contract v17) ----
@@ -1741,7 +1779,22 @@ namespace Laplaya.Core.Hub.Modules
                         "command descriptor needs id, " +
                         "module, title, action: '" + d.Id +
                         "'");
+                // id namespace rule (step 3): own
+                // module prefix, or a legacy hub./
+                // player. id the descriptor itself
+                // declares under its owner module
+                // (bar-button ini rows + keybind
+                // slugs point at those spellings).
+                // core no longer holds the legacy id
+                // list; collision with shell/manifest/
+                // other-module ids is refused below
+                // regardless, and any other prefix
+                // fails loud by name.
                 if (!d.Id.StartsWith(d.Module + ".",
+                        StringComparison.OrdinalIgnoreCase) &&
+                    !d.Id.StartsWith("hub.",
+                        StringComparison.OrdinalIgnoreCase) &&
+                    !d.Id.StartsWith("player.",
                         StringComparison.OrdinalIgnoreCase) &&
                     !_options.LegacyCommandIds().Contains(
                         d.Id,
@@ -1749,7 +1802,8 @@ namespace Laplaya.Core.Hub.Modules
                     throw new InvalidOperationException(
                         "command id '" + d.Id +
                         "' must start with its module '" +
-                        d.Module + ".'");
+                        d.Module + ".' (or legacy " +
+                        "hub./player.)");
                 if (!seenIds.Add(d.Id))
                     throw new InvalidOperationException(
                         "duplicate command id in module: " +
@@ -2429,6 +2483,37 @@ namespace Laplaya.Core.Hub.Modules
             foreach (var g in _active.Values)
                 sets[g.Id] = g.Commands.ToList();
             Volatile.Write(ref _commandSets, sets);
+            // declared-descriptor persistence (step
+            // 3): active sets register into the
+            // declared table and the table persists,
+            // so a later module-down still reserves
+            // + binds these ids. drained modules
+            // keep their last declared set (that is
+            // the point); only a new cutover of the
+            // same module replaces it. registration
+            // collisions were already refused at
+            // ValidateCommands, so a throw here is
+            // a host bug -- log it by name, never
+            // take the cutover down with it.
+            if (!string.IsNullOrEmpty(
+                    _options.DeclaredCommandsPath))
+            {
+                try
+                {
+                    foreach (var kv in sets)
+                        DeclaredCommands.Register(
+                            kv.Key, kv.Value);
+                    DeclaredCommands.SaveToFile(
+                        _options
+                            .DeclaredCommandsPath);
+                }
+                catch (Exception ex)
+                {
+                    _options.Log(
+                        "declared commands persist " +
+                        "failed: " + ex.Message);
+                }
+            }
         }
 
         private void RecordActiveLocked(Generation gen)

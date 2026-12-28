@@ -149,13 +149,13 @@ namespace Laplaya.Wpf.Tests
             Assert.NotNull(entry);
             var module = new TrackistModule();
             Assert.Equal("la.trackist", module.Id);
-            Assert.Equal(15,
+            Assert.Equal(21,
                 module.ContractVersion);
-            Assert.Equal(20,
+            Assert.Equal(21,
                 ContractVersion.Current);
             Assert.False(ContractVersion
-                .IsCompatible(21, out var error));
-            Assert.Contains("20", error);
+                .IsCompatible(22, out var error));
+            Assert.Contains("21", error);
             Assert.StartsWith("0.1.",
                 module.Version);
             Assert.Equal(
@@ -298,7 +298,7 @@ namespace Laplaya.Wpf.Tests
         // ---- la.midi ----
 
         [Fact]
-        public void MidiEntryContractV15()
+        public void MidiEntryContractV21()
         {
             var entry = typeof(MidiModule)
                 .Assembly.GetType(
@@ -307,7 +307,7 @@ namespace Laplaya.Wpf.Tests
             Assert.NotNull(entry);
             var module = new MidiModule();
             Assert.Equal("la.midi", module.Id);
-            Assert.Equal(15,
+            Assert.Equal(21,
                 module.ContractVersion);
             Assert.StartsWith("0.1.",
                 module.Version);

@@ -24,6 +24,7 @@ namespace Laplaya.Wpf.Tests
     // settles), pre-activate queue, drag
     // threshold, host staged-artifact first
     // install (la.themes lesson).
+    [Collection("declared-commands")]
     public sealed class ToastsModuleTests
     {
         private static ToastRaiseRequest Raise(
@@ -56,13 +57,13 @@ namespace Laplaya.Wpf.Tests
         {
             var module = new ToastsModule();
             Assert.Equal("la.toasts", module.Id);
-            Assert.Equal(14, module.ContractVersion);
-            Assert.Equal(20, ContractVersion.Current);
+            Assert.Equal(21, module.ContractVersion);
+            Assert.Equal(21, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(13, out _));
             Assert.False(ContractVersion
-                .IsCompatible(21, out var error));
-            Assert.Contains("20", error);
+                .IsCompatible(22, out var error));
+            Assert.Contains("21", error);
             Assert.StartsWith("0.1.", module.Version);
             Assert.DoesNotContain("snapshot",
                 module.Version);
@@ -465,7 +466,7 @@ namespace Laplaya.Wpf.Tests
                         Version =
                             new ToastsModule().Version,
                         Build = 1,
-                        ContractVersion = 14,
+                        ContractVersion = 21,
                         Assembly =
                             "CasuDeck.LaToasts.dll",
                         EntryType =

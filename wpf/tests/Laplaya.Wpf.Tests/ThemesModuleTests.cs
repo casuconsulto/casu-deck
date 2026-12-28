@@ -27,6 +27,7 @@ namespace Laplaya.Wpf.Tests
     // manual-font clear, picker + palette apply,
     // snapshot handoff picker state, config-
     // changed fonts-only parity.
+    [Collection("declared-commands")]
     public sealed class ThemesModuleTests
     {
         [Fact]
@@ -46,15 +47,15 @@ namespace Laplaya.Wpf.Tests
         {
             var module = new ThemesModule();
             Assert.Equal("la.themes", module.Id);
-            Assert.Equal(19, module.ContractVersion);
-            Assert.Equal(20, ContractVersion.Current);
+            Assert.Equal(21, module.ContractVersion);
+            Assert.Equal(21, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.True(ContractVersion
                 .IsCompatible(12, out _));
             Assert.False(ContractVersion
-                .IsCompatible(21, out var error));
-            Assert.Contains("20", error);
+                .IsCompatible(22, out var error));
+            Assert.Contains("21", error);
             Assert.StartsWith("0.1.", module.Version);
             Assert.DoesNotContain("snapshot",
                 module.Version);
@@ -597,7 +598,7 @@ namespace Laplaya.Wpf.Tests
                         Version =
                             new ThemesModule().Version,
                         Build = 1,
-                        ContractVersion = 19,
+                        ContractVersion = 21,
                         Assembly =
                             "CasuDeck.LaThemes.dll",
                         EntryType =

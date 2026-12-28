@@ -15,13 +15,65 @@ namespace Laplaya.Core.Tests
     // pet-preview/themes), declared rows
     // survive module-down, [trackist]/[midi]
     // config resolves with named fallbacks.
+    [Collection("declared-commands")]
     public class TrackistMidiTests
     {
+        // synthetic declared sets stand in for
+        // la.trackist/la.midi (step 3; real
+        // descriptors pinned in Laplaya.Wpf.Tests);
+        // titles mirror the modules so the exact-
+        // title search pin holds
+        private static CommandDef[] Synthetic() =>
+            new[]
+            {
+                new CommandDef
+                {
+                    Id = "trackist.open",
+                    Module = "trackist",
+                    Title = "trackist",
+                    Action = "trackist-open",
+                    Keywords = "trackist tracker",
+                },
+                new CommandDef
+                {
+                    Id = "trackist.reload",
+                    Module = "trackist",
+                    Title = "trackist reload",
+                    Action = "trackist-reload",
+                },
+                new CommandDef
+                {
+                    Id = "trackist.browser",
+                    Module = "trackist",
+                    Title = "trackist in browser",
+                    Action = "trackist-browser",
+                },
+                new CommandDef
+                {
+                    Id = "midi.open", Module = "midi",
+                    Title = "midi keyboard",
+                    Action = "midi-open",
+                    Keywords = "midi keyboard",
+                },
+                new CommandDef
+                {
+                    Id = "midi.toggle",
+                    Module = "midi",
+                    Title = "midi keyboard toggle",
+                    Action = "midi-toggle",
+                },
+                new CommandDef
+                {
+                    Id = "midi.panic", Module = "midi",
+                    Title = "midi panic (all notes off)",
+                    Action = "midi-panic",
+                },
+            };
+
         private static CommandRegistry
             LiveRegistry() =>
             CommandRegistry.DefaultWithModules(
-                CommandRegistry
-                    .DeclaredModuleCommands);
+                Synthetic());
 
         [Fact]
         public void TrackistSearchTopResult()
@@ -57,6 +109,14 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void DeclaredSurviveModuleDown()
         {
+            DeclaredCommands.Register("la.trackist",
+                Synthetic().Where(c =>
+                    c.Module == "trackist"));
+            DeclaredCommands.Register("la.midi",
+                Synthetic().Where(c =>
+                    c.Module == "midi"));
+            try
+            {
             foreach (var id in new[]
                      {
                          "trackist.open",
@@ -87,6 +147,11 @@ namespace Laplaya.Core.Tests
             Assert.Contains(rows, r =>
                 r.Slug == "midi.open" &&
                 r.Action == "midi-open");
+            }
+            finally
+            {
+                DeclaredCommands.Clear();
+            }
         }
 
         private static AppConfig Resolve(

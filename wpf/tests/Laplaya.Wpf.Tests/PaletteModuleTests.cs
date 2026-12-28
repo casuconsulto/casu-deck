@@ -25,6 +25,7 @@ namespace Laplaya.Wpf.Tests
     // rebind duplicate-block + overlap-warn, pet
     // preview dispatch, and drain-during-capture
     // resume (half-captured chord discarded).
+    [Collection("declared-commands")]
     public sealed class PaletteModuleTests
     {
         [Fact]
@@ -48,13 +49,13 @@ namespace Laplaya.Wpf.Tests
         {
             var module = new PaletteModule();
             Assert.Equal("la.palette", module.Id);
-            Assert.Equal(19, module.ContractVersion);
-            Assert.Equal(20, ContractVersion.Current);
+            Assert.Equal(21, module.ContractVersion);
+            Assert.Equal(21, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.False(ContractVersion
-                .IsCompatible(21, out var error));
-            Assert.Contains("20", error);
+                .IsCompatible(22, out var error));
+            Assert.Contains("21", error);
             Assert.StartsWith("0.1.", module.Version);
             Assert.DoesNotContain("snapshot",
                 module.Version);

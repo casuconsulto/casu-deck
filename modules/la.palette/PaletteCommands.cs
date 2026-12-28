@@ -1,10 +1,11 @@
 using System.Collections.Generic;
+using Laplaya.Core.Hub;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaPalette
 {
     // la.palette commands (oz dec 20 2026 continue
     // extractions, sequence after la.approvals):
-    // declared here as data so the id stays reserved
+    // declared by the module (core-extraction step 3: descriptors persist host-side) so the id stays reserved
     // + bindable when the module generation is down
     // (dispatch then names the dead module, never a
     // silent dead ctrl+alt+win+/ or ctrl+alt+win+c);

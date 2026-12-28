@@ -11,6 +11,7 @@ namespace Laplaya.Core.Tests
     // state by object id, generated commands, safety caps.
     // renderer + watcher are wpf-side; these pin the model
     // both sides of the seam agree on.
+    [Collection("declared-commands")]
     public class ManifestTests
     {
         private static ManifestLoadResult Parse(string json) =>
@@ -247,6 +248,22 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void ReloadedFunctionsRegenerateRegistryAtomically()
         {
+            DeclaredCommands.Register("la.options",
+                new[]
+                {
+                    new CommandDef { Id = "hub.options",
+                        Module = "options", Title = "options",
+                        Action = "options" },
+                });
+            DeclaredCommands.Register("la.palette",
+                new[]
+                {
+                    new CommandDef { Id = "hub.palette",
+                        Module = "palette", Title = "command palette",
+                        Action = "palette" },
+                });
+            try
+            {
             var slot = new ManifestSlot(
                 Parse(BundledManifests.PromptJson()).Manifest!);
             var edited = Mutate("\"title\": \"prompt\"",
@@ -275,6 +292,12 @@ namespace Laplaya.Core.Tests
                 c => c.Id == "hub.palette");
             Assert.Contains(registry.Commands,
                 c => c.Module == "player");
+            }
+            finally
+            {
+                DeclaredCommands.Clear();
+            }
         }
     }
 }
+

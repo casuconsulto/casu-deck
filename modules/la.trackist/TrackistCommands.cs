@@ -1,6 +1,7 @@
 using System.Collections.Generic;
+using Laplaya.Core.Hub;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaTrackist
 {
     // la.trackist commands (oz dec 21 2026
     // 01:04 cst embed ask, 02:57 cst palette

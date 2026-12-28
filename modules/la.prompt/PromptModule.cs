@@ -92,7 +92,10 @@ namespace CasuDeck.LaPrompt
         // pinned, not Current: prompt speaks v7;
         // a shell contract bump must not silently
         // re-version it
-        public int ContractVersion => 7;
+        // v21: commands declared in-module
+        // (core-extraction step 3); floor 21
+        // refuses pre-move generations by name
+        public int ContractVersion => 21;
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = PromptCommands.All
