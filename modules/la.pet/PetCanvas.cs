@@ -25,8 +25,18 @@ namespace CasuDeck.LaPet
             FontStretches.Normal);
         private readonly Dictionary<int, Brush> _brushes =
             new();
-        private readonly Dictionary<string, FormattedText>
-            _glyphs = new();
+        private readonly Dictionary<(string, int),
+            FormattedText> _glyphs = new();
+        // ramp char -> string, cached: ToString() per
+        // drawn cell was hundreds of allocs per frame
+        private static readonly Dictionary<char, string>
+            CharStrings = new();
+        private static string CharString(char c)
+        {
+            if (!CharStrings.TryGetValue(c, out var s))
+                CharStrings[c] = s = c.ToString();
+            return s;
+        }
         private double _glyphFontPx = -1;
         // keyboard density grid cache (oz dec 20
         // 14:43 residual stall): unpressed board
@@ -143,9 +153,7 @@ namespace CasuDeck.LaPet
                 _glyphs.Clear();
                 _glyphFontPx = px;
             }
-            var key = ch + "|" +
-                brush.GetHashCode().ToString(
-                    CultureInfo.InvariantCulture);
+            var key = (ch, brush.GetHashCode());
             if (_glyphs.TryGetValue(key, out var hit))
                 return hit;
             var text = new FormattedText(ch,
@@ -217,7 +225,7 @@ namespace CasuDeck.LaPet
                 size, scale);
             _snapOx = offsetX; _snapOy = offsetY;
             _snapScale = scale; _snapRotDeg = rotate;
-            _frameGlyphs = new List<PetFrameGlyph>();
+            _frameGlyphs.Clear();
             // near-invisible body ellipse = hit area
             // (spec: glyphs alone too sparse; missing
             // until dec 21 2026, clicks between glyphs
@@ -421,7 +429,7 @@ namespace CasuDeck.LaPet
                             (0.75 + hash * 0.45)) *
                         (ramp.Length - 1));
                     if (idx <= 0) continue;
-                    var ch = ramp[idx].ToString();
+                    var ch = CharString(ramp[idx]);
                     if (ch == " ") continue;
                     var hue = bx /
                         PetKeyboardLayouts.BoardUnits *
@@ -771,7 +779,10 @@ namespace CasuDeck.LaPet
                         // sitting faces heading (oz dec
                         // 20 21:03): nearest-pair mirror
                         // blend, south/north symmetric
-                        var sitting = sitMirror > 0.98
+                        var standB = Pet.StandBlend;
+                        var sitting = standB >= 0.999
+                            ? 0
+                            : sitMirror > 0.98
                             ? PetForms.CatDensity(
                                 nx, ny, catPose)
                             : sitMirror < 0.02
@@ -786,19 +797,21 @@ namespace CasuDeck.LaPet
                         // quadruped while travelling
                         // (oz dec 19 20:19): stand
                         // blend sitting<->walking
-                        var quad = Pet.StandBlend > 0
-                            ? PetDirectional
+                        var quad = standB <= 0.001
+                            ? sitting
+                            : PetDirectional
                                 .QuadDensity(
                                 nx, ny,
                                 catPose, Pet.GaitPhase,
                                 Pet.GaitAmplitude,
-                                Pet.Heading)
-                            : sitting;
+                                Pet.Heading);
                         // longer tail extension
                         // (oz dec 20 14:43): module
                         // density continues core tip
                         // sitting + quad cardinals
-                        var sitTail = sitMirror > 0.98
+                        var sitTail = standB >= 0.999
+                            ? 0
+                            : sitMirror > 0.98
                             ? PetTail.SittingDensity(
                                 nx, ny, catPose)
                             : sitMirror < 0.02
@@ -811,17 +824,16 @@ namespace CasuDeck.LaPet
                                 PetTail.SittingDensity(
                                     -nx, ny, catPose);
                         var tailExt = Math.Max(
-                            sitTail *
-                                (1 - Pet.StandBlend),
-                            PetTail.QuadDensity(
+                            sitTail * (1 - standB),
+                            standB <= 0.001 ? 0
+                            : PetTail.QuadDensity(
                                 nx, ny, catPose,
                                 Pet.GaitPhase,
                                 Pet.GaitAmplitude,
-                                Pet.Heading) *
-                                Pet.StandBlend);
+                                Pet.Heading) * standB);
                         var cat = Math.Max(sitting *
-                            (1 - Pet.StandBlend) +
-                            quad * Pet.StandBlend,
+                            (1 - standB) +
+                            quad * standB,
                             tailExt);
                         // tail drape over the perch
                         // edge (oz dec 20 21:47 cst):
@@ -945,7 +957,7 @@ namespace CasuDeck.LaPet
                         var g = PetVizField
                             .IntensityGlyph(vizField);
                         if (g == ' ') continue;
-                        DrawCell(dc, g.ToString(),
+                        DrawCell(dc, CharString(g),
                             col, row, cell, fontPx,
                             nx, ny, size, time, batt,
                             alpha, blocks: false,
@@ -964,7 +976,7 @@ namespace CasuDeck.LaPet
                         var g = PetVizField
                             .IntensityGlyph(vizField);
                         if (g == ' ') continue;
-                        DrawCell(dc, g.ToString(),
+                        DrawCell(dc, CharString(g),
                             col, row, cell, fontPx,
                             nx, ny, size, time, batt,
                             alpha, blocks: false,
@@ -991,7 +1003,7 @@ namespace CasuDeck.LaPet
                             time,
                             settings.GlyphRotation);
                     if (idx <= 0) continue;
-                    var ch = ramp[idx].ToString();
+                    var ch = CharString(ramp[idx]);
                     if (ch == " ") continue;
                     DrawCell(dc, ch, col, row, cell,
                         fontPx, nx, ny, size, time, batt,

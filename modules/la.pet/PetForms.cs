@@ -732,9 +732,25 @@ namespace CasuDeck.LaPet
             double phase, double speedDipSec,
             double sizeDip, double dtSec)
         {
-            if (sizeDip <= 0 || dtSec <= 0)
+            if (dtSec <= 0) return phase;
+            return AdvancePhaseByDistance(phase,
+                speedDipSec * dtSec, sizeDip);
+        }
+
+        // phase from actual ground distance (oz
+        // dec 28 2026 footfall desync): advancing by
+        // smoothed speed lets phase drift from
+        // translation whenever speed changes --
+        // paws cycle faster/slower than the ground
+        // passing under them and puffs land off-step.
+        // distance is exact by construction.
+        public static double AdvancePhaseByDistance(
+            double phase, double distanceDip,
+            double sizeDip)
+        {
+            if (sizeDip <= 0 || distanceDip <= 0)
                 return phase;
-            var cycles = speedDipSec * dtSec /
+            var cycles = distanceDip /
                 (StrideSizes * sizeDip);
             var p = phase + cycles;
             return p - Math.Floor(p);

@@ -504,6 +504,53 @@ namespace CasuDeck.LaPet
                 right - left, bottom - top);
         }
 
+        // hysteresis bounds for trail/sparkles (oz
+        // dec 28 2026: footfall puffs desynced from
+        // the steps): live bounds translate/resize
+        // most frames while walking, and the layered
+        // window following them per frame presents
+        // glyphs at a shifting origin -- same family
+        // as the explode converge shake. hold the
+        // previous bounds while live particles stay
+        // inside them; grow by union when they leave;
+        // snap back to live only when the held rect
+        // is mostly empty (live inset by >2 quanta
+        // on every side, or under half the held
+        // area) so a long walk cannot accumulate a
+        // monitor-covering window (dec 21 dnd rule).
+        public static PetRect Hold(PetRect? previous,
+            PetRect live)
+        {
+            if (previous == null) return live;
+            var p = previous.Value;
+            var inside = live.X >= p.X && live.Y >= p.Y &&
+                live.Right <= p.Right &&
+                live.Bottom <= p.Bottom;
+            if (inside)
+            {
+                var inset = Quantum * 2;
+                var mostlyEmpty =
+                    live.X - p.X > inset &&
+                    live.Y - p.Y > inset &&
+                    p.Right - live.Right > inset &&
+                    p.Bottom - live.Bottom > inset;
+                var areaRatio = p.W * p.H <= 0 ? 1
+                    : live.W * live.H / (p.W * p.H);
+                return mostlyEmpty || areaRatio < 0.25
+                    ? live : p;
+            }
+            // live left the held rect: re-centre on
+            // live with a margin, so the next stretch
+            // of walking stays inside and resize-free.
+            // union-forever would accumulate a window
+            // as wide as the whole walk.
+            var margin = Quantum * 2;
+            return new PetRect(live.X - margin,
+                live.Y - margin,
+                live.W + margin * 2,
+                live.H + margin * 2);
+        }
+
         // chase/moving trail bounds stay local:
         // a footfall puff cloud around the pet
         // is nowhere near monitor-covering

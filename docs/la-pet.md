@@ -350,8 +350,15 @@ declares `data-pet-page`): foreground process -> scope + modifiers.
 
 ## perf budget
 
-- render: 30fps dispatcher timer (web is uncapped raf; desktop
-  overlay does not need it), 28x28 glyph grid cap regardless of
+- render: vsync loop (`CompositionTarget.Rendering` +
+  `PetFrameClock`; dec 28 2026 skippy walking -- the 33ms
+  dispatcher timer was a 30fps ceiling with jitter, and 16ms
+  beats against vsync). active (moving/acting/exploding/
+  dragging) = every vsync, idle sitting = half rate (~30fps,
+  no new idle cost), hidden = unsubscribed. dt capped 50ms,
+  no floor; locomotion spring substeps <=1 frame and
+  gaze/cursor smoothing is dt-scaled, so trajectory is
+  frame-rate-independent. 28x28 glyph grid cap regardless of
   size, void cells skipped, brush cache quantized by
   hue/sat/light/alpha, formatted-text cache per glyph+brush, blocks
   palette drawn as alpha rects (web perf lesson: block glyph text is
@@ -362,14 +369,20 @@ declares `data-pet-page`): foreground process -> scope + modifiers.
   >40ms quarter) in core `EmissionRate`; one batched OnRender in the
   shared particle window, no per-particle layout, blocks palette
   alpha rects. explode glyphs (~frame size) draw in the same window;
-  particle window hidden when nothing lives. explode runs the frame
-  timer at 16ms for the act only, spring substepped <=1/240s
+  particle window hidden when nothing lives. explode counts as
+  active (every vsync), spring substepped <=1/240s
   frame-rate-independently, and particle-window bounds are grow-only
   during the act (converge never resizes/origin-shifts the layered
-  window per frame; dec 28 2026 rebuild shake/lag).
-- idle cost: hidden pet = timers stopped. shown but still (reduced
-  motion) = no frame timer work beyond redraw on
-  poke/settings/battery. battery poll is one small get per 5 min.
+  window per frame; dec 28 2026 rebuild shake/lag). trail/sparkle
+  bounds use hysteresis (`PetParticleBounds.Hold`) for the same
+  reason. footfall puffs backdate to where the paw landed inside
+  the frame interval (centre/heading interpolated by footfall
+  fraction, catch-up capped at the last 80ms after a hitch), and
+  gait phase advances by actual ground distance, not smoothed
+  speed (dec 28 2026 puffs desynced from footsteps).
+- idle cost: hidden pet = rendering unsubscribed, timers stopped.
+  shown but still = half-rate vsync frames (breathing/blink/gaze
+  still animate). battery poll is one small get per 5 min.
 - reduced motion: `[pet] reduced_motion` = still frame, no
   float/wander/idle acts, redraw on poke/settings/battery; battery
   still modulates the still frame. (web reads

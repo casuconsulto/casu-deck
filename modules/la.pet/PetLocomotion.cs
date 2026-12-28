@@ -42,23 +42,42 @@ namespace CasuDeck.LaPet
             double desiredX, double desiredY,
             double capDipSec, double dtFrames)
         {
-            var dt = PetMath.Clamp(dtFrames, 0.25, 3);
+            // substepped at <=1 frame (oz dec 28
+            // 2026 skippy walking): one explicit
+            // 2-frame step is not two 1-frame steps,
+            // so trajectory -- and presented speed --
+            // depended on frame rate and hitched
+            // with timer jitter. substeps make
+            // 30/60/hitchy land on the same path;
+            // dt<=1 is bit-identical to before.
+            // no dt floor: it was a speed pulse
+            // whenever real dt ran under it.
+            var total = PetMath.Clamp(dtFrames, 0, 3);
+            if (total <= 0) return (x, y, vx, vy);
+            var steps = Math.Max(1,
+                (int)Math.Ceiling(total));
+            var dt = total / steps;
             // stiffness rises with cap so zoomies
             // still corners; ordinary stays soft
             var k = 0.028 + capDipSec / 1750 * 0.05;
             var damp = Math.Pow(0.80, dt);
-            vx = (vx + (desiredX - x) * k * dt) *
-                damp;
-            vy = (vy + (desiredY - y) * k * dt) *
-                damp;
             var maxV = capDipSec / 60;
-            var sp = Math.Sqrt(vx * vx + vy * vy);
-            if (sp > maxV)
+            for (var i = 0; i < steps; i++)
             {
-                vx *= maxV / sp;
-                vy *= maxV / sp;
+                vx = (vx + (desiredX - x) * k * dt) *
+                    damp;
+                vy = (vy + (desiredY - y) * k * dt) *
+                    damp;
+                var sp = Math.Sqrt(vx * vx + vy * vy);
+                if (sp > maxV)
+                {
+                    vx *= maxV / sp;
+                    vy *= maxV / sp;
+                }
+                x += vx * dt;
+                y += vy * dt;
             }
-            return (x + vx * dt, y + vy * dt, vx, vy);
+            return (x, y, vx, vy);
         }
     }
 

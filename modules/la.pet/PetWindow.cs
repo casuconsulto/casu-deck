@@ -68,7 +68,11 @@ namespace CasuDeck.LaPet
         private IModuleWindowHandle? _particleHandle;
         private bool _closed;
         private readonly PetCanvas _canvas = new();
-        private readonly DispatcherTimer _frame;
+        // vsync frame loop (PetFrameClock): subscribed
+        // only while shown, so hidden/fullscreen costs
+        // nothing and unload holds no root
+        private readonly PetFrameClock _clock = new();
+        private bool _renderingHooked;
         private readonly DispatcherTimer _slow;
         private readonly Random _rng = new();
         private PetSettings _settings;
@@ -174,6 +178,16 @@ namespace CasuDeck.LaPet
         // gait phase at last trail step: footfall
         // crossing detection for paw puffs
         private double _trailPrevPhase;
+        // centre/heading/amplitude at last trail step:
+        // footfall puffs backdate to where the paw
+        // landed inside the frame interval
+        private double _trailPrevCx, _trailPrevCy;
+        private double _trailPrevHeading;
+        private double _trailPrevAmplitude;
+        private bool _trailPrevValid;
+        // hysteresis particle-window bounds outside
+        // explode (trail/sparkles); null when empty
+        private PetRect? _particleBounds;
         private List<PhysicsRect> _panes = new();
         private DateTime _panesAt = DateTime.MinValue;
         // explode state: elapsed accumulates in Frame
@@ -213,7 +227,6 @@ namespace CasuDeck.LaPet
         private bool _dragMoved;
         private double _gazeX, _gazeY;
         private double _time;
-        private DateTime _lastFrame = DateTime.UtcNow;
         // audio reactivity (oz dec 19 16:16 cst):
         // host publishes la.playa bands via contracts;
         // subscription lives only while shown +
@@ -384,12 +397,6 @@ namespace CasuDeck.LaPet
             AddHandler(Mouse.LostMouseCaptureEvent,
                 new MouseEventHandler(
                     (_, _) => _dragging = false));
-            _frame = new DispatcherTimer
-            {
-                Interval =
-                    TimeSpan.FromMilliseconds(33),
-            };
-            _frame.Tick += (_, _) => Frame();
             _slow = new DispatcherTimer
             {
                 Interval = TimeSpan.FromSeconds(1),
@@ -967,7 +974,7 @@ namespace CasuDeck.LaPet
             ApplyToolWindowStyle();
             SyncPassClickHook();
             SyncToyWindow();
-            _frame.Start();
+            HookRendering();
             _slow.Start();
             SyncAudioSubscription();
             SyncKeyboardSubscription();
@@ -980,7 +987,7 @@ namespace CasuDeck.LaPet
             EndPerch("hidden");
             EndExamine("hidden");
             if (_menu != null) _menu.IsOpen = false;
-            _frame.Stop();
+            UnhookRendering();
             _slow.Stop();
             _audioSub?.Dispose();
             _audioSub = null;
@@ -1002,7 +1009,7 @@ namespace CasuDeck.LaPet
             if (_closed) return;
             _closed = true;
             SyncPassClickHook();
-            _frame.Stop();
+            UnhookRendering();
             _slow.Stop();
             _audioSub?.Dispose();
             _audioSub = null;
@@ -2670,9 +2677,19 @@ namespace CasuDeck.LaPet
                     .GrowOnly(_explodeBounds,
                         bounds.Value);
                 bounds = _explodeBounds;
+                _particleBounds = bounds;
+            }
+            else if (bounds != null)
+            {
+                // trail/sparkles: hysteresis, not
+                // per-frame follow (dec 28 desync)
+                _particleBounds = PetParticleBounds
+                    .Hold(_particleBounds, bounds.Value);
+                bounds = _particleBounds;
             }
             if (bounds == null)
             {
+                _particleBounds = null;
                 _particles?.Hide();
                 return null;
             }
@@ -2713,11 +2730,8 @@ namespace CasuDeck.LaPet
                 _rng.NextDouble);
             _explodeElapsed = 0;
             _explodeBounds = null;
-            // 60fps while he is glyphs: 33ms ticks
-            // made converge read steppy (dec 28
-            // 2026); cost bounded to the act
-            _frame.Interval =
-                TimeSpan.FromMilliseconds(16);
+            // exploding counts as active in the frame
+            // clock: every vsync while he is glyphs
             _explodeDurSec = act.DurMs / 1000.0 *
                 _behaviorOverrides.DurationScale(
                     act.Id);
@@ -2790,8 +2804,6 @@ namespace CasuDeck.LaPet
             SyncWindowPos();
             _explode = null;
             _explodeBounds = null;
-            _frame.Interval =
-                TimeSpan.FromMilliseconds(33);
             if (_particles != null)
                 _particles.Canvas.Explode =
                     new List<ExplodeParticle>();
@@ -2903,16 +2915,58 @@ namespace CasuDeck.LaPet
                 p.Y / dpi.DpiScaleY);
         }
 
-        private void Frame()
+        private void HookRendering()
+        {
+            if (_renderingHooked) return;
+            _renderingHooked = true;
+            _clock.Reset();
+            _trailPrevValid = false;
+            CompositionTarget.Rendering += OnRendering;
+        }
+
+        private void UnhookRendering()
+        {
+            if (!_renderingHooked) return;
+            _renderingHooked = false;
+            CompositionTarget.Rendering -= OnRendering;
+        }
+
+        // active = every vsync; idle sitting = half
+        // rate (old 33ms cadence, no new idle cost).
+        // movement start is caught by floating+act /
+        // chase state, then _loco.Moving holds it.
+        private bool FrameActive =>
+            Exploding || _dragging || _pokeAmp > 0 ||
+            _stack.Count > 0 || _loco.Moving ||
+            _gaitAmplitude > 0.02 ||
+            _standBlend is > 0.001 and < 0.999 ||
+            (_toy.Visible && _toy.Moving) ||
+            AudioActive || _keyboard.Envelope > 0.001 ||
+            (_floating &&
+                _settings.ChaseMode is "follow"
+                    or "wander") ||
+            DateTime.UtcNow < _chaseUntil;
+
+        private void OnRendering(object? sender,
+            EventArgs e)
+        {
+            if (_closed || _hiddenForFullscreen) return;
+            var t = e is RenderingEventArgs r
+                ? r.RenderingTime.TotalSeconds
+                : DateTime.UtcNow.TimeOfDay.TotalSeconds;
+            if (!_clock.Tick(t, FrameActive,
+                    out var dtSec, out var dtFrames))
+                return;
+            Frame(dtSec, dtFrames);
+        }
+
+        private void Frame(double dtSec,
+            double dtFrames)
         {
             var now = DateTime.UtcNow;
-            var dtMs = (now - _lastFrame).TotalMilliseconds;
-            _lastFrame = now;
+            var dtMs = dtSec * 1000;
             if (_hiddenForFullscreen) return;
             DrainKeycaps();
-            var dtFrames = PetMath.Clamp(dtMs / 16.7,
-                0.25, 3);
-            var dtSec = Math.Min(0.05, dtMs / 1000);
             if (!Exploding)
                 _time += dtFrames * _batt.Speed;
             if (_pokeAmp > 0)
@@ -2978,8 +3032,10 @@ namespace CasuDeck.LaPet
                 Math.Sqrt(gdx * gdx + gdy * gdy));
             var gx = PetMath.Clamp(gdx / glen, -1, 1);
             var gy = PetMath.Clamp(gdy / glen, -1, 1);
-            _gazeX += (gx - _gazeX) * 0.12;
-            _gazeY += (gy - _gazeY) * 0.12;
+            var gazeAlpha = PetFrameClock.SmoothAlpha(
+                0.12, dtFrames);
+            _gazeX += (gx - _gazeX) * gazeAlpha;
+            _gazeY += (gy - _gazeY) * gazeAlpha;
             if (Math.Abs(mx - _cx) > 2 &&
                 _lastCursorX != mx)
                 _lastCursorX = mx;
@@ -2992,10 +3048,14 @@ namespace CasuDeck.LaPet
                     dtSec;
                 var cvy = (my - _prevCursorY) /
                     dtSec;
+                var cursorAlpha = PetFrameClock
+                    .SmoothAlpha(0.3, dtFrames);
                 _cursorVx += (PetMath.Clamp(cvx,
-                    -1500, 1500) - _cursorVx) * 0.3;
+                    -1500, 1500) - _cursorVx) *
+                    cursorAlpha;
                 _cursorVy += (PetMath.Clamp(cvy,
-                    -1500, 1500) - _cursorVy) * 0.3;
+                    -1500, 1500) - _cursorVy) *
+                    cursorAlpha;
             }
             _prevCursorX = mx;
             _prevCursorY = my;
@@ -3032,9 +3092,18 @@ namespace CasuDeck.LaPet
                 Exploding ||
                 _settings.ReducedMotion);
             var speedDipSec = _loco.SpeedDipSec;
-            _gaitPhase = PetGait.AdvancePhase(
-                _gaitPhase, speedDipSec, Width,
-                dtSec);
+            // phase by actual translation, not
+            // smoothed speed (footfall/ground sync);
+            // held pose = no ground passing = no phase
+            var gaitDist = performing || _dragging ||
+                    Exploding ||
+                    _settings.ReducedMotion
+                ? 0
+                : Math.Sqrt(dxMove * dxMove +
+                    dyMove * dyMove);
+            _gaitPhase = PetGait
+                .AdvancePhaseByDistance(
+                    _gaitPhase, gaitDist, Width);
             var ampTarget = performing ? 0 :
                 Math.Max(PetGait.AmplitudeFor(
                     speedDipSec,
@@ -3198,7 +3267,8 @@ namespace CasuDeck.LaPet
                 _keyboard.Envelope > 0.001 ||
                 PerformHold(mx, my))
             {
-                _vx *= 0.8; _vy *= 0.8;
+                var bleed = Math.Pow(0.8, dtFrames);
+                _vx *= bleed; _vy *= bleed;
                 if (!_dragging) SyncWindowPos();
                 return;
             }
@@ -3722,6 +3792,12 @@ namespace CasuDeck.LaPet
         {
             var now = DateTime.UtcNow;
             if (_hiddenForFullscreen) return;
+            // render-loop safeguard: if the compositor
+            // ever stops raising Rendering while shown
+            // (occlusion heuristics), one invalidate a
+            // second restarts the vsync loop
+            if (_renderingHooked)
+                _canvas.InvalidateVisual();
             CursorReactiveBatTick();
             if (_settings.Battery &&
                 (now - _lastBatteryFetch).TotalMinutes >=
@@ -3967,26 +4043,42 @@ namespace CasuDeck.LaPet
                             15))
                 {
                     // one puff per footfall crossed since
-                    // last frame, issued at that paw's
-                    // contact point for the heading
+                    // last frame, backdated to where the
+                    // paw landed inside the interval
+                    // (centre+heading interpolated by
+                    // footfall fraction; dec 28 desync:
+                    // spawning at the current centre put
+                    // puffs a frame of travel ahead of
+                    // the step, hitch stacks on one spot)
                     var puffs = PetStepTrail
                         .PuffsPerStep(
                             _settings.GlyphEmission);
-                    foreach (var leg in PetDirectional
-                        .Footfalls(_trailPrevPhase,
-                            _gaitPhase))
+                    var prevCx = _trailPrevValid
+                        ? _trailPrevCx : _cx;
+                    var prevCy = _trailPrevValid
+                        ? _trailPrevCy : _cy;
+                    var prevHeading = _trailPrevValid
+                        ? _trailPrevHeading : _heading;
+                    var prevAmp = _trailPrevValid
+                        ? _trailPrevAmplitude
+                        : _gaitAmplitude;
+                    foreach (var (leg, fraction) in
+                        PetDirectional.FootfallEvents(
+                            _trailPrevPhase, _gaitPhase))
                     {
-                        var contact = PetDirectional
-                            .PawContact(_heading, leg,
-                                PetDirectional
-                                    .FootfallPhase(leg),
-                                _gaitAmplitude);
-                        // field units -> dip: window
-                        // spans FieldSpan field units
-                        var px = _cx + contact.X /
-                            PetForms.FieldSpan * Width;
-                        var py = _cy + contact.Y /
-                            PetForms.FieldSpan * Width;
+                        if (!PetStepTrail.Spawnable(
+                                fraction, dtSec))
+                            continue;
+                        var amp = prevAmp +
+                            (_gaitAmplitude - prevAmp) *
+                            fraction;
+                        var (px, py, spawnHeading) =
+                            PetStepTrail.SpawnPoint(
+                                prevCx, prevCy,
+                                prevHeading,
+                                _cx, _cy, _heading,
+                                leg, fraction, amp,
+                                Width);
                         for (var i = 0; i < puffs &&
                              _trail.Count <
                                  _settings.ParticleCap;
@@ -4015,7 +4107,7 @@ namespace CasuDeck.LaPet
                                 // slight backward drift
                                 // + lateral spread, up a
                                 // touch, gravity settles
-                                Vx = -Math.Cos(_heading) *
+                                Vx = -Math.Cos(spawnHeading) *
                                         Math.Min(60,
                                             _loco
                                                 .SpeedDipSec *
@@ -4096,6 +4188,11 @@ namespace CasuDeck.LaPet
                 if (_emissionAcc > 2) _emissionAcc = 2;
             }
             _trailPrevPhase = _gaitPhase;
+            _trailPrevCx = _cx;
+            _trailPrevCy = _cy;
+            _trailPrevHeading = _heading;
+            _trailPrevAmplitude = _gaitAmplitude;
+            _trailPrevValid = true;
             if (_trail.Count == 0 && _sparkles.Count == 0)
             {
                 // empty = hidden this frame (explode

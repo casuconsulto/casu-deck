@@ -665,19 +665,41 @@ namespace CasuDeck.LaPet
             double prev, double cur)
         {
             var legs = new List<int>();
+            foreach (var e in FootfallEvents(prev, cur))
+                legs.Add(e.Leg);
+            return legs;
+        }
+
+        // footfalls with where in the interval each
+        // landed: fraction 0 = at prev phase, 1 = at
+        // cur. spawn position backdates by fraction
+        // (oz dec 28 2026: puffs "desynced from
+        // location... come from random places not
+        // connected to the foot steps" -- spawning at
+        // the current centre puts every puff a frame
+        // of travel ahead of the paw that made it,
+        // and a hitch stacks several footfalls on one
+        // spot the pet has already left).
+        public static List<(int Leg, double Fraction)>
+            FootfallEvents(double prev, double cur)
+        {
+            var events =
+                new List<(int Leg, double Fraction)>();
             var delta = cur - prev;
             delta %= 1;
             if (delta < 0) delta += 1;
-            if (delta <= 0) return legs;
+            if (delta <= 0) return events;
             for (var leg = 0; leg < 4; leg++)
             {
                 var at = FootfallPhase(leg) - prev;
                 at %= 1;
                 if (at < 0) at += 1;
                 if (at > 0 && at <= delta)
-                    legs.Add(leg);
+                    events.Add((leg, at / delta));
             }
-            return legs;
+            events.Sort((a, b) =>
+                a.Fraction.CompareTo(b.Fraction));
+            return events;
         }
 
         // south: walking toward viewer. head big
@@ -949,6 +971,53 @@ namespace CasuDeck.LaPet
             return Math.Clamp(
                 1 + (int)Math.Round(glyphEmission / 50),
                 1, 6);
+        }
+
+        // catch-up cap: after a hitch the interval
+        // holds footfalls from long ago; only the
+        // last ~80ms worth spawn, older ones are
+        // dropped instead of bursting along a path
+        // the pet may not have taken (turn/teleport
+        // during the gap makes interpolation a lie)
+        public const double CatchUpWindowSec = 0.08;
+
+        public static bool Spawnable(double fraction,
+            double dtSec)
+        {
+            if (dtSec <= CatchUpWindowSec) return true;
+            return fraction >=
+                1 - CatchUpWindowSec / dtSec;
+        }
+
+        // puff spawn point for one footfall: centre
+        // and heading interpolated to the fraction of
+        // the frame interval when the paw landed,
+        // contact offset from that heading. heading
+        // interpolates the short way around.
+        public static (double X, double Y,
+            double Heading) SpawnPoint(
+            double prevCx, double prevCy,
+            double prevHeading,
+            double cx, double cy, double heading,
+            int leg, double fraction,
+            double amplitude, double widthDip)
+        {
+            var f = PetMath.Clamp01(fraction);
+            var dh = heading - prevHeading;
+            while (dh > Math.PI) dh -= Math.PI * 2;
+            while (dh < -Math.PI) dh += Math.PI * 2;
+            var h = prevHeading + dh * f;
+            var contact = PetDirectional.PawContact(
+                h, leg,
+                PetDirectional.FootfallPhase(leg),
+                amplitude);
+            var scale = widthDip / PetForms.FieldSpan;
+            return (
+                prevCx + (cx - prevCx) * f +
+                    contact.X * scale,
+                prevCy + (cy - prevCy) * f +
+                    contact.Y * scale,
+                h);
         }
     }
 }
