@@ -601,6 +601,13 @@ namespace Laplaya.Core.Hub
                 "named zombie in log/diagnostics. env " +
                 "LAPLAYA_MODULE_UNLOAD_TIMEOUT_SECS",
                 1, 300),
+            B("hub", "supervisor_enabled",
+                "supervisor enabled", "hub", false, RS,
+                "casu-supervisor.exe may run: owns " +
+                "shell+daemon lifecycle and the tray " +
+                "(docs/supervisor.md). off = today's " +
+                "lifecycle. env " +
+                "LAPLAYA_SUPERVISOR_ENABLED"),
             B("hub", "holder_enabled", "holder enabled",
                 "hub", false, RS,
                 "holder/brain seam (docs/hot-swap.md): " +

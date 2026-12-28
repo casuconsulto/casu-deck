@@ -2701,7 +2701,9 @@ namespace LaplayaWpf
         // Written into the shell state file on exit so
         // the supervisor never resurrects a quit and
         // always covers a handoff (slice 1).
-        public void Quit(string reason = "quit")
+        public void Quit() => Quit("quit");
+
+        public void Quit(string reason)
         {
             _exitReason = reason;
             // ui state flush BEFORE closing anything:
