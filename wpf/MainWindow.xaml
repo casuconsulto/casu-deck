@@ -7,9 +7,10 @@
         WindowStartupLocation="Manual">
     <Border x:Name="RootBorder" Background="{DynamicResource Bg}"
             BorderBrush="{DynamicResource Line}" BorderThickness="1"
-            CornerRadius="12" MouseLeftButtonDown="RootBorder_MouseLeftButtonDown">
+            CornerRadius="12" MouseLeftButtonDown="RootBorder_MouseLeftButtonDown"
+        ContextMenuOpening="BarContextMenu_Opening">
         <Border.ContextMenu>
-            <ContextMenu Opening="BarContextMenu_Opening">
+            <ContextMenu>
                 <MenuItem Header="search tracks" Click="MenuSearch_Click" />
                 <MenuItem Header="queue slideout" Click="MenuQueue_Click" />
                 <MenuItem Header="playlists (in library)" Click="MenuPlaylists_Click" />
