@@ -324,7 +324,10 @@ namespace LaplayaWpf
         // instances persist across renders.
         private void RenderBar()
         {
-            if (_renderingBar) return;
+            // xaml not loaded yet (size change during
+            // InitializeComponent): segment panels do
+            // not exist; the first layout renders
+            if (_renderingBar || Grip == null) return;
             if (!Dispatcher.CheckAccess())
             {
                 Dispatcher.BeginInvoke(
@@ -1116,8 +1119,24 @@ namespace LaplayaWpf
             if (!ReferenceEquals(wrapper.Child,
                     cell.Content))
             {
-                if (cell.Content.Parent is Border old)
-                    old.Child = null;
+                // detach from wherever the content
+                // lives now: shell panels start as
+                // BarGrid children in xaml, module
+                // content starts parentless, reused
+                // content sits in its old wrapper
+                switch (cell.Content.Parent)
+                {
+                    case Border old:
+                        old.Child = null;
+                        break;
+                    case Panel panel:
+                        panel.Children.Remove(
+                            cell.Content);
+                        break;
+                    case ContentControl host:
+                        host.Content = null;
+                        break;
+                }
                 wrapper.Child = cell.Content;
             }
             cell.Wrapper = wrapper;

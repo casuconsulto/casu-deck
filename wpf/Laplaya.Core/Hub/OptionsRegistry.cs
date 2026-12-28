@@ -353,6 +353,14 @@ namespace Laplaya.Core.Hub
                 "eligible, unknown ids ignored + logged. " +
                 "empty/none = no buttons. " +
                 "env LAPLAYA_BAR_BUTTONS"),
+            T("bar", "segment_order",
+                "bar segment order", "bar", "", Live,
+                "user ctrl+drag order of bar segments " +
+                "and chips as csv of surface ids; " +
+                "beats declared priority inside a " +
+                "zone, absent ids keep their slots. " +
+                "written by dragging on the bar; " +
+                "empty = declared order"),
             I("keys", "double_tap_ms",
                 "double-tap window (ms)", "keys", "350",
                 Live,

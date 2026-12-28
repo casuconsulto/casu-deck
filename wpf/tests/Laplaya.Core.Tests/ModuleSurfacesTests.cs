@@ -615,7 +615,7 @@ namespace Laplaya.Core.Tests
                 "{\"schema\":\"casu-deck-module/v1\""
                 + ",\"id\":\"la.cast\""
                 + ",\"version\":\"0.1.0\""
-                + ",\"contract_version\":21"
+                + ",\"contract_version\":23"
                 + ",\"assembly\":\"CasuDeck.LaCast.dll\""
                 + ",\"sha256\":\"" +
                 new string('a', 64) + "\""
