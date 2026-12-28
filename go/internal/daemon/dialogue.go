@@ -189,6 +189,25 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 		return false, rt.requestHub(c)
 	case "hub-update", "hub-reload", "hub-config-set",
 		"hub-module-update":
+		if c.Origin == "remote" {
+			return false, rt.refuseMCP(c,
+				"hub lifecycle is mcp/local only")
+		}
+		// per-module scope (oz dec 28 2026): modules is
+		// valid only on module-update and must name
+		// 1-32 module ids; a malformed scope refuses
+		// named, never widens to all modules.
+		var hubArgs map[string]any
+		_ = json.Unmarshal(c.Args, &hubArgs)
+		if problem := validateHubModules(
+			strings.TrimPrefix(c.Cmd, "hub-"),
+			hubArgs); problem != "" {
+			if c.Origin == "mcp" {
+				return false, rt.refuseMCP(c, problem)
+			}
+			return false, map[string]any{"ok": false,
+				"error": problem}
+		}
 		switch c.Origin {
 		case "mcp":
 			// lifecycle is policy-governed like everything
@@ -196,9 +215,6 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 			// policy.* / auto_approve can move it, mode=auto
 			// alone never ungates it.
 			return rt.gateApproval(c)
-		case "remote":
-			return false, rt.refuseMCP(c,
-				"hub lifecycle is mcp/local only")
 		default: // local / local-approved: never gates
 			return false, rt.queueHubAction(c, c.Origin, "yes", "", "", "local")
 		}
@@ -561,6 +577,17 @@ func (rt *runtime) describeCmd(c Cmd, a map[string]any) string {
 		desc := "apply module component updates from " +
 			"the casu-deck edge feed (hash-diff; module " +
 			"tiers only, daemon/shell untouched)"
+		// scope shown = scope consented: a per-module
+		// pull names its modules on the card; no scope
+		// says all modules, never implied.
+		if modules, problem := parseHubModules(a); problem != "" {
+			desc += "\nmodules: invalid scope (" + problem + ")"
+		} else if len(modules) > 0 {
+			desc += "\nmodules: " +
+				strings.Join(modules, ", ") + " only"
+		} else {
+			desc += "\nmodules: all modules"
+		}
 		if r := str("reason"); r != "" {
 			desc += "\nreason: " + r
 		}
@@ -1139,8 +1166,13 @@ func isLifecycleVetoCmd(cmd string) bool {
 // being executed by) the wpf shell. status carries these
 // verbatim (hub_actions) for wpf to claim by id.
 type hubAction struct {
-	ID          string          `json:"id"`
-	Action      string          `json:"action"` // update | reload | config-set
+	ID     string `json:"id"`
+	Action string `json:"action"` // update | reload | config-set | module-update
+	// Modules: per-module scope for module-update
+	// (oz dec 28 2026); empty = all modules. rides
+	// status hub_actions + pending-card persistence
+	// so the scope oz approved is the scope applied.
+	Modules     []string        `json:"modules,omitempty"`
 	Settings    json.RawMessage `json:"settings,omitempty"`
 	Reason      string          `json:"reason,omitempty"`
 	Origin      string          `json:"origin"`
@@ -1158,6 +1190,93 @@ type hubAction struct {
 }
 
 const hubActionTTLSecs = 600
+
+// per-module component-scoped pull (oz dec 28 2026:
+// a module update never drags the shell, and now one
+// module's update never drags the other modules
+// either). module-update accepts an optional modules
+// list naming exactly the modules to apply; absent =
+// all modules, as before. a present-but-malformed
+// scope refuses named -- it must never silently widen
+// to all modules.
+var moduleIDRe = regexp.MustCompile(
+	`^[a-z0-9][a-z0-9._-]*$`)
+
+const maxHubModules = 32
+
+// validModuleID: id shape ^[a-z0-9][a-z0-9._-]*$,
+// max 64 chars (la.pet, la.irc, la.logos).
+func validModuleID(id string) bool {
+	return len(id) <= 64 && moduleIDRe.MatchString(id)
+}
+
+// validateModuleIDs checks a decoded id list and
+// returns it deduped (first occurrence wins, order
+// kept) or the refusal reason.
+func validateModuleIDs(ids []string) ([]string, string) {
+	if len(ids) == 0 || len(ids) > maxHubModules {
+		return nil, "module-update modules must name " +
+			"1-32 module ids"
+	}
+	seen := map[string]bool{}
+	out := []string{}
+	for _, id := range ids {
+		if !validModuleID(id) {
+			return nil, fmt.Sprintf(
+				"module-update modules has bad "+
+					"module id %.80q (want "+
+					"^[a-z0-9][a-z0-9._-]*$, "+
+					"max 64 chars)", id)
+		}
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out, ""
+}
+
+// parseHubModules reads the optional modules scope
+// from hub args. absent = nil, "" (all modules);
+// present must be an array of 1-32 module id strings.
+func parseHubModules(a map[string]any) ([]string, string) {
+	raw, present := a["modules"]
+	if !present {
+		return nil, ""
+	}
+	arr, ok := raw.([]any)
+	if !ok {
+		return nil, "module-update modules must be " +
+			"an array of module ids"
+	}
+	ids := make([]string, 0, len(arr))
+	for _, item := range arr {
+		id, ok := item.(string)
+		if !ok {
+			return nil, "module-update modules " +
+				"entries must be module id strings"
+		}
+		ids = append(ids, id)
+	}
+	return validateModuleIDs(ids)
+}
+
+// validateHubModules: modules scope belongs to
+// module-update alone; on any other hub action its
+// presence refuses named instead of being ignored
+// (an ignored scope would apply wider than asked).
+func validateHubModules(action string,
+	a map[string]any) string {
+	if action != "module-update" {
+		if _, present := a["modules"]; present {
+			return "modules scope is only valid " +
+				"on module-update, not " + action
+		}
+		return ""
+	}
+	_, problem := parseHubModules(a)
+	return problem
+}
 
 // config-set settings validation (daemon side; wpf
 // re-validates against the options registry and refuses
@@ -1235,6 +1354,9 @@ func (rt *runtime) requestHub(c Cmd) map[string]any {
 			return rt.refuseMCP(c, problem)
 		}
 	}
+	if problem := validateHubModules(action, a); problem != "" {
+		return rt.refuseMCP(c, problem)
+	}
 	held := Cmd{Cmd: "hub-" + action, Args: c.Args,
 		Origin: c.Origin, ID: c.ID}
 	// one queued action of a kind at a time: a second
@@ -1266,6 +1388,17 @@ func (rt *runtime) queueHubAction(c Cmd, origin, decision,
 	if len([]rune(reason)) > 500 {
 		reason = string([]rune(reason)[:500])
 	}
+	// scope re-validated at queue: entry points refuse
+	// malformed modules before gating, so a problem
+	// here means held/persisted args slipped past --
+	// queue nothing rather than widen to all modules.
+	action := strings.TrimPrefix(c.Cmd, "hub-")
+	if problem := validateHubModules(action, a); problem != "" {
+		Log(rt.cfg, "hub action not queued: "+problem)
+		return map[string]any{"ok": false,
+			"error": problem}
+	}
+	modules, _ := parseHubModules(a)
 	now := time.Now()
 	var settings json.RawMessage
 	if c.Cmd == "hub-config-set" {
@@ -1274,8 +1407,9 @@ func (rt *runtime) queueHubAction(c Cmd, origin, decision,
 		}
 	}
 	h := &hubAction{
-		ID: rt.dialogueID(c), Action: strings.TrimPrefix(c.Cmd, "hub-"),
-		Reason: reason, Origin: origin, Settings: settings,
+		ID: rt.dialogueID(c), Action: action,
+		Modules: modules,
+		Reason:  reason, Origin: origin, Settings: settings,
 		RequestedAt: now.UTC().Format("2006-01-02T15:04:05.000Z"),
 		ExpiresAt: now.Add(hubActionTTLSecs * time.Second).
 			UTC().Format("2006-01-02T15:04:05.000Z"),
@@ -1285,13 +1419,25 @@ func (rt *runtime) queueHubAction(c Cmd, origin, decision,
 	// local commands carry no api id; the generated id is
 	// what wpf claims/reports against either way.
 	rt.st.hubActions = append(rt.st.hubActions, h)
+	extra := map[string]any{"decision": decision,
+		"via": via}
+	scope := ""
+	if len(h.Modules) > 0 {
+		extra["modules"] = h.Modules
+		scope = " modules: " +
+			strings.Join(h.Modules, ", ") + " only"
+	}
 	rt.audit("hub-queued", h.ID, origin, "approval", c.Cmd,
-		"mcp request: "+c.Cmd,
-		map[string]any{"decision": decision, "via": via})
-	Log(rt.cfg, "hub action queued for wpf: "+c.Cmd+" ("+h.ID+")")
+		"mcp request: "+c.Cmd, extra)
+	Log(rt.cfg, "hub action queued for wpf: "+c.Cmd+
+		" ("+h.ID+")"+scope)
 	writeStatus(rt.cfg, rt.st)
-	return map[string]any{"ok": true, "queued": true,
+	resp := map[string]any{"ok": true, "queued": true,
 		"id": h.ID, "action": h.Action}
+	if len(h.Modules) > 0 {
+		resp["modules"] = h.Modules
+	}
+	return resp
 }
 
 // hubActionDone: wpf reports the outcome (local only).
@@ -1387,11 +1533,17 @@ func (rt *runtime) expireHubActions(now time.Time) {
 func hubActionsSnapshot(st *state) []map[string]any {
 	out := []map[string]any{}
 	for _, h := range st.hubActions {
-		out = append(out, map[string]any{
+		entry := map[string]any{
 			"id": h.ID, "action": h.Action, "reason": h.Reason,
 			"origin": h.Origin, "requested_at": h.RequestedAt,
 			"expires_at": h.ExpiresAt, "settings": h.Settings,
-		})
+		}
+		// scope rides only when scoped: absent modules
+		// is the all-modules wire form wpf already reads.
+		if len(h.Modules) > 0 {
+			entry["modules"] = h.Modules
+		}
+		out = append(out, entry)
 	}
 	return out
 }

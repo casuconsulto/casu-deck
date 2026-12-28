@@ -315,7 +315,12 @@ surfaces (tray/palette check, options) walk scoped steps -- module
 channel first (`moduleOnly` plan), shell snapshot as its own
 explicit prompt/step after; declining or failing one never runs the
 other. mcp `module.update` was already scoped; `hub_update` remains
-the explicit all-tiers action.
+the explicit all-tiers action. inside `module.update`, a pull can
+scope further to named modules only (per-module component-scoped
+pull, dec 28 2026): `modules: ["la.pet"]` applies exactly those
+module components -- other changed modules, daemon, and shell stay
+put and are named in the result detail as not applied. no `modules`
+list means all modules, as before.
 
 selective builds alone still regenerated a whole snapshot per
 publish: edge release recreated, whole zip repacked, snapshot
@@ -438,7 +443,8 @@ tree), feed url stays `[hub] update_url` -- no feed url is hardcoded
 in the client beyond the existing config defaults, and component
 urls come from the manifest.
 
-flow on apply (hub_update, tray, options -- same path):
+flow on apply (hub_update, tray, options, scoped module pull --
+same path; a scoped pull's plan holds only its named modules):
 
 1. hash installed files for every manifest entry (daemon resolves
    against the configured daemon target; modules under
@@ -526,9 +532,27 @@ plan restricted to module components -- `module.update` never
 authorizes a daemon/shell swap; if those tiers also changed, the
 result detail says so and `hub_update` owns them. audit: card +
 executed/failed events carry class, policy, and the shell's plan
-detail. casu-mcp tool surface for `module_update` is the mcp lane's
-to add; the daemon contract here is
-`__hub {"action":"module-update","reason":...}`.
+detail.
+
+per-module scope rides the same contract:
+`__hub {"action":"module-update","modules":["la.pet","la.irc"],"reason":...}`
+applies exactly the named modules. the daemon validates the list
+before any card parks -- an array of 1-32 ids, each
+`^[a-z0-9][a-z0-9._-]*$` and at most 64 chars, deduped -- and
+refuses a malformed scope by name; `modules` on any other hub
+action refuses too, never ignored. the card names the scope
+(`modules: la.pet, la.irc only`, or `modules: all modules` when
+unscoped), card identity keeps the scope (a different module set
+is a different card; the same set reordered coalesces), and the
+scope rides `hub_actions` in status plus pending-card persistence,
+so a brain swap cannot widen it. shell-side, the plan holds only
+the named module components; a requested module the feed does not
+carry fails the pull by name with nothing downloaded or changed,
+and the result detail names the scope plus any other changed
+modules/tiers left unapplied. the casu-mcp `module_update` tool
+surface is landing in the casu-mcp lane; its contract is to post
+this same `__hub` module-update action, with `modules` when the
+caller names a scope.
 
 local tray/options update remains user-initiated and ungated, as
 today.
@@ -561,6 +585,9 @@ of declaring itself done.
   exactly as before (in-place handoff when eligible, staged-updater
   restart otherwise). the whole zip never goes away.
 - hash mismatch anywhere -> refuse all, apply nothing.
+- scoped pull naming a module the feed does not carry -> refuse
+  by name, download nothing, change nothing; the rest of the
+  scope does not apply piecemeal.
 - partial swap failure mid-apply -> `.bak` rollback set kept, result
   names the tier and the restart-to-finish move; no silent
   half-state.
@@ -574,12 +601,17 @@ snapshot-is-not-shell-build, legacy freshness;
 version/build/history fields, non-http history refusal,
 malformed/traversal/protected refusal, hash-diff plan all tier
 combinations (none/daemon/shell/module/daemon+module/all),
-module-only restriction, manifest-incomplete rules, artifact +
+module-only restriction, per-module scoped plan (only the named
+modules, missing module named, all-missing plans nothing),
+manifest-incomplete rules, artifact +
 staged hash mismatch refusal, modules-dir remap, pending marker
-round-trip, hub-action parse. daemon `policy_test`: module.update
+round-trip, hub-action parse incl. modules scope +
+malformed-scope refusal. daemon `policy_test`: module.update
 default ask, hub.lifecycle cannot ungate it, explicit veto config,
 bus standing-answer absence + translation, presentation floor, hub
-action queueing.
+action queueing, scoped pull card/queue/identity, scope
+validation refusals; `cards_persist_test`: scope survives brain
+swap, invalid persisted scope drops.
 
 checking on hardware: options and diagnostics show shell, daemon,
 and la.pet at their own versions, not the snapshot; a docs-only

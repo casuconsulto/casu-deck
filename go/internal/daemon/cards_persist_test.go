@@ -220,3 +220,66 @@ func TestCandidateDormantUntilActivate(t *testing.T) {
 		t.Fatal("activated candidate did not expire card")
 	}
 }
+
+// per-module scope (oz dec 28 2026) survives the brain
+// swap exactly; a persisted scope that no longer
+// validates, or rides a non-module-update action,
+// drops the action instead of reviving it unscoped.
+func TestHubActionModulesSurviveBrainSwap(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	old := cardsTestRuntime(t, dir, 1)
+	old.st.hubActions = append(old.st.hubActions,
+		&hubAction{ID: "scoped-1",
+			Action:  "module-update",
+			Modules: []string{"la.pet", "la.irc"},
+			Origin:  "mcp", decision: "yes",
+			via: "wpf",
+			ExpiresAt: now.Add(time.Minute).UTC().
+				Format("2006-01-02T15:04:05.000Z"),
+			expires: now.Add(time.Minute)})
+	old.persistCards()
+
+	cand := cardsTestRuntime(t, dir, 2)
+	kept, dropped := cand.restoreCards(now)
+	if kept != 1 || dropped != 0 ||
+		len(cand.st.hubActions) != 1 {
+		t.Fatalf("kept=%d dropped=%d actions=%v",
+			kept, dropped, cand.st.hubActions)
+	}
+	revived := cand.st.hubActions[0]
+	if len(revived.Modules) != 2 ||
+		revived.Modules[0] != "la.pet" ||
+		revived.Modules[1] != "la.irc" {
+		t.Fatalf("scope did not survive swap: %+v",
+			revived)
+	}
+
+	// invalid persisted scope: dropped, never widened
+	dir2 := t.TempDir()
+	old2 := cardsTestRuntime(t, dir2, 1)
+	old2.st.hubActions = append(old2.st.hubActions,
+		&hubAction{ID: "bad-scope",
+			Action:  "module-update",
+			Modules: []string{"Bad Id"},
+			Origin:  "mcp", decision: "yes",
+			ExpiresAt: now.Add(time.Minute).UTC().
+				Format("2006-01-02T15:04:05.000Z"),
+			expires: now.Add(time.Minute)},
+		&hubAction{ID: "wrong-action",
+			Action:  "reload",
+			Modules: []string{"la.pet"},
+			Origin:  "mcp", decision: "yes",
+			ExpiresAt: now.Add(time.Minute).UTC().
+				Format("2006-01-02T15:04:05.000Z"),
+			expires: now.Add(time.Minute)})
+	old2.persistCards()
+	cand2 := cardsTestRuntime(t, dir2, 2)
+	kept, dropped = cand2.restoreCards(now)
+	if kept != 0 || dropped != 2 ||
+		len(cand2.st.hubActions) != 0 {
+		t.Fatalf("invalid scope must drop: kept=%d "+
+			"dropped=%d actions=%v",
+			kept, dropped, cand2.st.hubActions)
+	}
+}

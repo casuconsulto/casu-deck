@@ -19,6 +19,11 @@ namespace Laplaya.Core
         public string Action { get; set; } = "";
         public string Reason { get; set; } = "";
         public string Origin { get; set; } = "";
+        // per-module scope for module-update (oz dec 28
+        // 2026): empty = all modules; non-empty = apply
+        // exactly these modules, nothing else rides.
+        public List<string> Modules { get; set; } =
+            new List<string>();
         public List<(string Section, string Key, string Value)>
             Settings { get; set; } =
             new List<(string, string, string)>();
@@ -69,6 +74,50 @@ namespace Laplaya.Core
                             StatusSnapshot.GetString(e, "value")));
                     }
                 }
+                // modules scope: absent/null = all modules.
+                // present-but-malformed refuses the whole
+                // action -- dropping bad entries could
+                // empty the list and silently widen the
+                // apply to every module.
+                var modulesProblem = "";
+                if (item.TryGetProperty("modules", out var mods) &&
+                    mods.ValueKind != JsonValueKind.Null)
+                {
+                    if (!action.IsModuleUpdate)
+                        modulesProblem =
+                            "modules scope on non-module-update action";
+                    else if (mods.ValueKind !=
+                             JsonValueKind.Array)
+                        modulesProblem =
+                            "modules is not an array";
+                    else if (mods.GetArrayLength() == 0 ||
+                             mods.GetArrayLength() > 32)
+                        modulesProblem =
+                            "modules must name 1-32 module ids";
+                    else
+                        foreach (var e in mods.EnumerateArray())
+                        {
+                            var id = e.ValueKind ==
+                                     JsonValueKind.String
+                                ? e.GetString() ?? "" : "";
+                            if (!IsValidModuleId(id))
+                            {
+                                modulesProblem =
+                                    "bad module id in modules: \"" +
+                                    id + "\"";
+                                break;
+                            }
+                            if (!action.Modules.Contains(id))
+                                action.Modules.Add(id);
+                        }
+                }
+                if (modulesProblem != "")
+                {
+                    errors.Add("hub action refused: " +
+                        modulesProblem + " (" + action.Id +
+                        "/" + action.Action + ")");
+                    continue;
+                }
                 if (action.Id == "" ||
                     (!action.IsUpdate &&
                      !action.IsModuleUpdate &&
@@ -84,6 +133,26 @@ namespace Laplaya.Core
                 list.Add(action);
             }
             return list;
+        }
+
+        // module id shape, daemon-side contract
+        // (dialogue.go validModuleID):
+        // ^[a-z0-9][a-z0-9._-]*$, max 64 chars.
+        public static bool IsValidModuleId(string? id)
+        {
+            if (string.IsNullOrEmpty(id) || id.Length > 64)
+                return false;
+            for (int i = 0; i < id.Length; i++)
+            {
+                var ch = id[i];
+                bool ok = (ch >= 'a' && ch <= 'z') ||
+                          (ch >= '0' && ch <= '9') ||
+                          (i > 0 && (ch == '.' ||
+                                     ch == '_' ||
+                                     ch == '-'));
+                if (!ok) return false;
+            }
+            return true;
         }
 
         // hub-action-done args. phase "applying" is the update

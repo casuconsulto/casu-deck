@@ -410,29 +410,42 @@ namespace LaplayaWpf.Services
         // instead. moduleOnly (module.update approval
         // class) restricts the plan to module components
         // and never falls back to the whole zip.
+        // moduleIds (per-module scoped pull, oz dec 28
+        // 2026) restricts further to exactly those
+        // modules and implies moduleOnly; a requested
+        // module absent from the feed fails named with
+        // nothing downloaded or changed.
         public async Task<UpdateApplyResult> DownloadAndApplyAsync(
             UpdateInfo info,
             Action<string> progress,
             Func<Task>? beforeRestart = null,
-            bool moduleOnly = false)
+            bool moduleOnly = false,
+            IReadOnlyList<string>? moduleIds = null)
         {
             if (!Enabled)
                 return UpdateApplyResult.Fail(DisabledReason);
             if (_busy)
                 return UpdateApplyResult.Fail(
                     "update already in progress");
+            bool scoped = moduleIds != null &&
+                moduleIds.Count > 0;
+            moduleOnly = moduleOnly || scoped;
             _busy = true;
             try
             {
                 var selective = await TryComponentApplyAsync(
-                    info, progress, beforeRestart, moduleOnly)
+                    info, progress, beforeRestart, moduleOnly,
+                    moduleIds)
                     .ConfigureAwait(false);
                 if (selective != null) return selective;
                 if (moduleOnly)
                     return UpdateApplyResult.Fail(
-                        "module update: feed carries no " +
+                        "module update" +
+                        ScopeSuffix(moduleOnly, moduleIds) +
+                        ": feed carries no " +
                         "component manifest (manifest v2 " +
-                        "required); nothing changed -- " +
+                        "required); nothing downloaded or " +
+                        "changed -- " +
                         "hub_update whole-zip path not " +
                         "authorized by module.update");
                 return await DownloadAndApplyWholeZipAsync(
@@ -777,11 +790,32 @@ namespace LaplayaWpf.Services
             ShellFailed, // brain swapped, shell launch died
         }
 
+        // scope naming for detail/log lines: a scoped
+        // pull names its modules, an unscoped module
+        // update says all modules, a full update has no
+        // module scope to name.
+        private static string ScopeLabel(bool moduleOnly,
+            IReadOnlyList<string>? moduleIds) =>
+            moduleIds != null && moduleIds.Count > 0
+                ? "modules: " +
+                  string.Join(", ", moduleIds) + " only"
+                : moduleOnly ? "all modules" : "";
+
+        private static string ScopeSuffix(bool moduleOnly,
+            IReadOnlyList<string>? moduleIds)
+        {
+            var label = ScopeLabel(moduleOnly, moduleIds);
+            return label == "" ? "" : " (" + label + ")";
+        }
+
         // ---- component feed selective apply ----
         // docs/module-feed.md. returns null = not applicable
         // (v1 feed, component feed disabled, manifest
         // incomplete, or daemon/shell change without a live
         // holder split): caller takes the whole-zip path.
+        // moduleOnly/scoped applies never return null for
+        // those: they refuse named instead, since the
+        // whole zip is not authorized under module.update.
         // a non-null result is final: applied selectively,
         // hash-current nothing-to-do, or refused with
         // nothing changed. every changed artifact is
@@ -790,12 +824,29 @@ namespace LaplayaWpf.Services
         private async Task<UpdateApplyResult?>
             TryComponentApplyAsync(UpdateInfo info,
             Action<string> progress,
-            Func<Task>? beforeRestart, bool moduleOnly)
+            Func<Task>? beforeRestart, bool moduleOnly,
+            IReadOnlyList<string>? moduleIds = null)
         {
+            bool scoped = moduleIds != null &&
+                moduleIds.Count > 0;
+            moduleOnly = moduleOnly || scoped;
+            var scopeSuffix = ScopeSuffix(moduleOnly,
+                moduleIds);
             if (!_config().UpdateComponentFeed)
             {
                 _log.Write("component feed: disabled " +
                     "([hub] update_component_feed=false)");
+                // module.update never falls back to the
+                // whole zip: refuse named, scope included.
+                if (moduleOnly)
+                    return UpdateApplyResult.Fail(
+                        "module update" + scopeSuffix +
+                        ": component feed disabled " +
+                        "([hub] update_component_feed=" +
+                        "false); nothing downloaded or " +
+                        "changed -- hub_update whole-zip " +
+                        "path not authorized by " +
+                        "module.update");
                 return null;
             }
             if (!info.HasComponents)
@@ -803,6 +854,20 @@ namespace LaplayaWpf.Services
                 _log.Write("component feed: v" +
                     info.ManifestVersion +
                     " manifest, no components; whole-zip");
+                if (moduleOnly)
+                    return UpdateApplyResult.Fail(
+                        "module update" + scopeSuffix +
+                        ": feed carries no component " +
+                        "manifest (manifest v2 required)" +
+                        (scoped
+                            ? "; requested module(s) " +
+                              "cannot be verified in " +
+                              "the feed"
+                            : "") +
+                        "; nothing downloaded or " +
+                        "changed -- hub_update whole-zip " +
+                        "path not authorized by " +
+                        "module.update");
                 return null;
             }
             foreach (var e in info.ComponentErrors)
@@ -812,20 +877,45 @@ namespace LaplayaWpf.Services
                 .ConfigureAwait(false);
             var plan = UpdatePlanner.Plan(info.Components,
                 installed, _config().ModulesDir, moduleOnly,
-                info.ComponentErrors);
+                info.ComponentErrors, moduleIds);
             _log.Write("component feed: " + info.Describe() +
-                " " + plan.Describe());
+                scopeSuffix + " " + plan.Describe());
+            // a requested module the feed does not carry
+            // fails the whole scoped pull before any
+            // download: applying the rest would shrink
+            // the approved scope silently.
+            if (plan.MissingModules.Count > 0)
+            {
+                var detail = "module update" + scopeSuffix +
+                    ": requested module(s) not in feed: " +
+                    string.Join(", ",
+                        plan.MissingModules.Select(
+                            id => "\"" + id + "\"")) +
+                    "; nothing downloaded or changed";
+                _log.Write("component feed: " + detail);
+                progress(detail);
+                return UpdateApplyResult.Fail(detail);
+            }
             if (plan.ManifestIncomplete)
             {
                 _log.Write("component feed: manifest " +
                     "incomplete (daemon/shell missing or " +
                     "refused); whole-zip fallback");
+                if (moduleOnly)
+                    return UpdateApplyResult.Fail(
+                        "module update" + scopeSuffix +
+                        ": component manifest incomplete " +
+                        "(daemon/shell entry refused); " +
+                        "nothing downloaded or changed " +
+                        "-- hub_update whole-zip path " +
+                        "not authorized by module.update");
                 return null;
             }
             if (plan.NothingToDo)
             {
                 var detail = "already current by component " +
-                    "hash: " + info.Describe() + " " +
+                    "hash" + scopeSuffix + ": " +
+                    info.Describe() + " " +
                     plan.Describe() + " (running " +
                     CurrentDescribe + ")";
                 progress(detail);
@@ -999,6 +1089,31 @@ namespace LaplayaWpf.Services
                             "; not applied under " +
                             "module.update -- hub_update " +
                             "owns those tiers");
+                    if (scoped)
+                    {
+                        // scoped analogue: other changed
+                        // modules stayed put, named.
+                        var others = full.Verdicts
+                            .Where(v => v.Changed &&
+                                v.Component.IsModule &&
+                                !plan.RequestedModules
+                                    .Contains(
+                                        v.Component.ModuleId,
+                                        StringComparer
+                                            .OrdinalIgnoreCase))
+                            .Select(v =>
+                                v.Component.ModuleId)
+                            .ToList();
+                        if (others.Count > 0)
+                            details.Add(
+                                "other module(s) also " +
+                                "changed in " +
+                                info.Describe() + ": " +
+                                string.Join(", ", others) +
+                                "; not applied -- scope " +
+                                "was " + ScopeLabel(
+                                    moduleOnly, moduleIds));
+                    }
                 }
 
                 if (plan.NeedsShellHandoff)
@@ -1022,7 +1137,7 @@ namespace LaplayaWpf.Services
                     details.Add("shell handed off " +
                         "(overlap)");
                     var quitDetail = "component update " +
-                        info.Describe() + " " +
+                        info.Describe() + scopeSuffix + " " +
                         plan.Describe() + ": " +
                         string.Join("; ", details);
                     _log.Write("component feed: " +
@@ -1036,7 +1151,7 @@ namespace LaplayaWpf.Services
                     details.Add("shell unchanged; no " +
                         "shell handoff");
                 var detail = "component update " +
-                    info.Describe() + " " +
+                    info.Describe() + scopeSuffix + " " +
                     plan.Describe() + ": " +
                     string.Join("; ", details);
                 _log.Write("component feed: " + detail);

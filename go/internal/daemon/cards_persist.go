@@ -128,8 +128,12 @@ func persistCard(p *pendingDialogue) persistedCard {
 }
 
 type persistedHubAction struct {
-	ID          string          `json:"id"`
-	Action      string          `json:"action"`
+	ID     string `json:"id"`
+	Action string `json:"action"`
+	// Modules: per-module scope (oz dec 28 2026);
+	// the approved scope survives the brain swap
+	// exactly, never widening to all modules.
+	Modules     []string        `json:"modules,omitempty"`
 	Settings    json.RawMessage `json:"settings,omitempty"`
 	Reason      string          `json:"reason,omitempty"`
 	Origin      string          `json:"origin"`
@@ -174,9 +178,15 @@ func (rt *runtime) snapshotCardsFile() cardsFile {
 		f.Cards = append(f.Cards, persistCard(p))
 	}
 	for _, h := range st.hubActions {
+		var modules []string
+		if len(h.Modules) > 0 {
+			modules = append([]string{},
+				h.Modules...)
+		}
 		f.HubActions = append(f.HubActions,
 			persistedHubAction{
 				ID: h.ID, Action: h.Action,
+				Modules:  modules,
 				Settings: h.Settings, Reason: h.Reason,
 				Origin:      h.Origin,
 				RequestedAt: h.RequestedAt,
@@ -387,8 +397,24 @@ func reviveHubAction(pa persistedHubAction, now time.Time) (*hubAction, bool) {
 	if pa.ID == "" {
 		return nil, false
 	}
+	// a persisted scope that no longer validates (or
+	// rides a non-module-update action) drops the
+	// action: reviving it unscoped would apply wider
+	// than oz approved.
+	var modules []string
+	if len(pa.Modules) > 0 {
+		if pa.Action != "module-update" {
+			return nil, false
+		}
+		deduped, problem := validateModuleIDs(pa.Modules)
+		if problem != "" {
+			return nil, false
+		}
+		modules = deduped
+	}
 	h := &hubAction{
 		ID: pa.ID, Action: pa.Action,
+		Modules:  modules,
 		Settings: pa.Settings, Reason: pa.Reason,
 		Origin: pa.Origin, RequestedAt: pa.RequestedAt,
 		ExpiresAt: pa.ExpiresAt,

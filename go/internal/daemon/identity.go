@@ -26,6 +26,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -35,9 +36,13 @@ import (
 // numbers preserved, narration/presentation keys
 // (reason, presentation) stripped -- they describe the
 // ask, they are not the action, so re-asking with a
-// different reason is still the same question. invalid
-// or empty args canonicalize to their raw form so two
-// identical malformed asks still match.
+// different reason is still the same question. the
+// modules scope (per-module pull, oz dec 28 2026) is
+// action, not narration: it stays, sorted + deduped
+// so the same module set in any order is the same
+// question and a different scope is a different card.
+// invalid or empty args canonicalize to their raw form
+// so two identical malformed asks still match.
 func canonicalActionBytes(raw json.RawMessage) []byte {
 	if len(raw) == 0 {
 		return []byte("{}")
@@ -51,6 +56,29 @@ func canonicalActionBytes(raw json.RawMessage) []byte {
 	if m, ok := v.(map[string]any); ok {
 		delete(m, "reason")
 		delete(m, "presentation")
+		if arr, ok := m["modules"].([]any); ok {
+			ids := []string{}
+			allStrings := true
+			for _, item := range arr {
+				id, ok := item.(string)
+				if !ok {
+					allStrings = false
+					break
+				}
+				ids = append(ids, id)
+			}
+			if allStrings {
+				sort.Strings(ids)
+				deduped := ids[:0]
+				for _, id := range ids {
+					if len(deduped) == 0 ||
+						deduped[len(deduped)-1] != id {
+						deduped = append(deduped, id)
+					}
+				}
+				m["modules"] = deduped
+			}
+		}
 	}
 	out, err := json.Marshal(v)
 	if err != nil {

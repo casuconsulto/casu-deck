@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -392,5 +393,167 @@ func TestModuleUpdateHubActionQueues(t *testing.T) {
 		len(h.rt.st.pendingDialogues) != 1 ||
 		h.rt.st.pendingDialogues[0].AskCount != 2 {
 		t.Fatalf("duplicate module-update must coalesce: %v", resp)
+	}
+}
+
+// per-module component-scoped pull (oz dec 28 2026):
+// module-update with a modules list names its scope on
+// the card, queues exactly that scope for wpf, and a
+// different scope is a different card (identity keeps
+// modules; same set reordered/deduped coalesces).
+func TestModuleUpdateScopedQueuesModules(t *testing.T) {
+	h := newDialogueHarness(t)
+	resp := h.mcp("__hub", "scope-1",
+		`{"action":"module-update","reason":"pet fix",`+
+			`"modules":["la.pet","la.irc","la.pet"]}`)
+	if resp["pending"] != true ||
+		len(h.rt.st.pendingDialogues) != 1 {
+		t.Fatalf("scoped module-update must park: %v", resp)
+	}
+	pending := h.rt.st.pendingDialogues[0]
+	if !strings.Contains(pending.Body,
+		"modules: la.pet, la.irc only") {
+		t.Fatalf("card must name scope: %q", pending.Body)
+	}
+	// same set, reordered: same question, coalesces
+	resp = h.mcp("__hub", "scope-2",
+		`{"action":"module-update",`+
+			`"modules":["la.irc","la.pet"]}`)
+	if resp["coalesced"] != true ||
+		len(h.rt.st.pendingDialogues) != 1 {
+		t.Fatalf("same scope reordered must coalesce: %v",
+			resp)
+	}
+	// narrower scope: a different question, own card
+	resp = h.mcp("__hub", "scope-3",
+		`{"action":"module-update","modules":["la.pet"]}`)
+	if resp["pending"] != true ||
+		resp["coalesced"] == true ||
+		len(h.rt.st.pendingDialogues) != 2 {
+		t.Fatalf("different scope must be a new card: %v",
+			resp)
+	}
+	// unscoped: also a different card, all-modules wording
+	resp = h.mcp("__hub", "scope-4",
+		`{"action":"module-update"}`)
+	if resp["pending"] != true ||
+		len(h.rt.st.pendingDialogues) != 3 {
+		t.Fatalf("unscoped must be its own card: %v", resp)
+	}
+	unscoped := h.rt.st.pendingDialogues[2]
+	if !strings.Contains(unscoped.Body,
+		"modules: all modules") {
+		t.Fatalf("unscoped card wording: %q", unscoped.Body)
+	}
+	// yes on the scoped card queues exactly its scope
+	resp = h.answer(
+		`{"id":"scope-1","decision":"yes","via":"wpf"}`)
+	if resp["queued"] != true ||
+		len(h.rt.st.hubActions) != 1 {
+		t.Fatalf("yes must queue scoped action: %v", resp)
+	}
+	queued := h.rt.st.hubActions[0]
+	if queued.Action != "module-update" ||
+		len(queued.Modules) != 2 ||
+		queued.Modules[0] != "la.pet" ||
+		queued.Modules[1] != "la.irc" {
+		t.Fatalf("queued scope wrong: %+v", queued)
+	}
+	status := statusSnapshot(h.cfg, h.rt.st)
+	ha, _ := status["hub_actions"].([]map[string]any)
+	mods, _ := ha[0]["modules"].([]string)
+	if len(ha) != 1 || len(mods) != 2 ||
+		mods[0] != "la.pet" || mods[1] != "la.irc" {
+		t.Fatalf("status hub_actions modules: %v",
+			status["hub_actions"])
+	}
+}
+
+// malformed scope refuses named with no card and no
+// queued action -- never a silent widen to all
+// modules. modules on a non-module-update action
+// refuses the same way, on both the __hub door and
+// the direct hub-* door, mcp and local alike.
+func TestModuleUpdateScopeValidation(t *testing.T) {
+	many := make([]string, 33)
+	for i := range many {
+		many[i] = fmt.Sprintf(`"m%d"`, i)
+	}
+	cases := []struct {
+		name string
+		args string
+	}{
+		{"not-array",
+			`{"action":"module-update","modules":"la.pet"}`},
+		{"null",
+			`{"action":"module-update","modules":null}`},
+		{"empty",
+			`{"action":"module-update","modules":[]}`},
+		{"too-many", `{"action":"module-update","modules":[` +
+			strings.Join(many, ",") + `]}`},
+		{"non-string",
+			`{"action":"module-update","modules":[7]}`},
+		{"uppercase",
+			`{"action":"module-update","modules":["La.Pet"]}`},
+		{"leading-dash",
+			`{"action":"module-update","modules":["-la.pet"]}`},
+		{"slash",
+			`{"action":"module-update","modules":["la/pet"]}`},
+		{"empty-id",
+			`{"action":"module-update","modules":[""]}`},
+		{"too-long", `{"action":"module-update","modules":["` +
+			strings.Repeat("a", 65) + `"]}`},
+		{"on-update",
+			`{"action":"update","modules":["la.pet"]}`},
+		{"on-reload",
+			`{"action":"reload","modules":["la.pet"]}`},
+		{"on-config-set", `{"action":"config-set",` +
+			`"modules":["la.pet"],"settings":[` +
+			`{"section":"hub","key":"holder_enabled",` +
+			`"value":"true"}]}`},
+	}
+	for _, tc := range cases {
+		h := newDialogueHarness(t)
+		resp := h.mcp("__hub", "bad-"+tc.name, tc.args)
+		errText, _ := resp["error"].(string)
+		if resp["ok"] != false ||
+			!strings.Contains(errText, "modules") ||
+			len(h.rt.st.pendingDialogues) != 0 ||
+			len(h.rt.st.hubActions) != 0 {
+			t.Fatalf("%s: must refuse named, no card: %v",
+				tc.name, resp)
+		}
+		if len(h.results) != 1 ||
+			h.results[0]["decision"] != "no" {
+			t.Fatalf("%s: refusal result: %v",
+				tc.name, h.results)
+		}
+	}
+	// direct doors: mcp hub-module-update invalid scope
+	// refuses; local scoped queues ungated with scope;
+	// local invalid scope queues nothing.
+	h := newDialogueHarness(t)
+	resp := h.mcp("hub-module-update", "direct-1",
+		`{"modules":["Bad Id"]}`)
+	if resp["ok"] != false ||
+		len(h.rt.st.pendingDialogues) != 0 {
+		t.Fatalf("direct mcp bad scope must refuse: %v",
+			resp)
+	}
+	_, resp = h.rt.apply(Cmd{Cmd: "hub-module-update",
+		Args: []byte(`{"modules":["la.pet"]}`)})
+	if resp["queued"] != true ||
+		len(h.rt.st.hubActions) != 1 ||
+		len(h.rt.st.hubActions[0].Modules) != 1 ||
+		h.rt.st.hubActions[0].Modules[0] != "la.pet" {
+		t.Fatalf("local scoped must queue with scope: %v",
+			resp)
+	}
+	_, resp = h.rt.apply(Cmd{Cmd: "hub-update",
+		Args: []byte(`{"modules":["la.pet"]}`)})
+	if resp["ok"] != false ||
+		len(h.rt.st.hubActions) != 1 {
+		t.Fatalf("local modules on update must refuse: %v",
+			resp)
 	}
 }

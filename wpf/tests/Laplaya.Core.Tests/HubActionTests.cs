@@ -67,6 +67,64 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void ParsesModuleUpdateModules()
+        {
+            // per-module scope (oz dec 28 2026): deduped,
+            // order kept; absent modules = all modules.
+            var status = StatusSnapshot.Parse(
+                "{\"hub_actions\":[" +
+                "{\"id\":\"m1\",\"action\":\"module-update\"," +
+                "\"modules\":[\"la.pet\",\"la.irc\",\"la.pet\"]}," +
+                "{\"id\":\"m2\",\"action\":\"module-update\"}," +
+                "{\"id\":\"m3\",\"action\":\"module-update\"," +
+                "\"modules\":null}]}");
+            Assert.NotNull(status);
+            Assert.Equal(3, status!.HubActions.Count);
+            Assert.Equal(new[] { "la.pet", "la.irc" },
+                status.HubActions[0].Modules);
+            Assert.Empty(status.HubActions[1].Modules);
+            Assert.Empty(status.HubActions[2].Modules);
+            Assert.Empty(status.HubActionParseErrors);
+        }
+
+        [Fact]
+        public void RefusesMalformedModules()
+        {
+            // present-but-malformed scope refuses the
+            // whole action: dropping entries could empty
+            // the list and widen to all modules.
+            var many = new System.Text.StringBuilder();
+            for (int i = 0; i < 33; i++)
+            {
+                if (i > 0) many.Append(',');
+                many.Append("\"m").Append(i).Append('"');
+            }
+            var status = StatusSnapshot.Parse(
+                "{\"hub_actions\":[" +
+                "{\"id\":\"b1\",\"action\":\"module-update\"," +
+                "\"modules\":\"la.pet\"}," +
+                "{\"id\":\"b2\",\"action\":\"module-update\"," +
+                "\"modules\":[]}," +
+                "{\"id\":\"b3\",\"action\":\"module-update\"," +
+                "\"modules\":[\"La.Pet\"]}," +
+                "{\"id\":\"b4\",\"action\":\"module-update\"," +
+                "\"modules\":[7]}," +
+                "{\"id\":\"b5\",\"action\":\"module-update\"," +
+                "\"modules\":[" + many + "]}," +
+                "{\"id\":\"b6\",\"action\":\"update\"," +
+                "\"modules\":[\"la.pet\"]}," +
+                "{\"id\":\"ok\",\"action\":\"module-update\"," +
+                "\"modules\":[\"la.pet\"]}]}");
+            Assert.NotNull(status);
+            Assert.Single(status!.HubActions);
+            Assert.Equal("ok", status.HubActions[0].Id);
+            Assert.Equal(6,
+                status.HubActionParseErrors.Count);
+            Assert.All(status.HubActionParseErrors,
+                e => Assert.Contains("modules", e));
+        }
+
+        [Fact]
         public void DoneArgsShape()
         {
             var args = HubAction.BuildDoneArgs(

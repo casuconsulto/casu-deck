@@ -730,14 +730,26 @@ namespace LaplayaWpf
                 ShowError(Services.UpdateService.DisabledReason);
                 return;
             }
-            ShowInfo("mcp hub update: checking edge…");
+            // per-module scope (oz dec 28 2026): the
+            // modules oz approved on the card are the
+            // modules applied; empty = all modules.
+            var scoped = action.IsModuleUpdate &&
+                action.Modules.Count > 0;
+            var scope = scoped
+                ? " (modules: " +
+                  string.Join(", ", action.Modules) +
+                  " only)"
+                : "";
+            ShowInfo("mcp hub update" + scope +
+                ": checking edge…");
             var info = await _services.Update.CheckAsync();
             if (info == null)
             {
                 await ReportHubDoneAsync(action, false,
                     "update check returned no release info " +
                     "(offline?); still on " +
-                    _services.Update.CurrentDescribe);
+                    _services.Update.CurrentDescribe +
+                    scope);
                 ShowError("hub update: no release info");
                 return;
             }
@@ -745,7 +757,11 @@ namespace LaplayaWpf
             // v2 feed: hash-diff plan decides (a same-build
             // module drift or a docs-only newer build both
             // resolve by hash, in DownloadAndApplyAsync).
-            if (!info.HasComponents &&
+            // a scoped pull never takes the build-number
+            // shortcut: the requested modules must be
+            // verified in the feed, so it falls through
+            // to the named refusal in DownloadAndApplyAsync.
+            if (!scoped && !info.HasComponents &&
                 !UpdateMath.IsNewer(
                     LaplayaWpf.Services.UpdateService.CurrentSnapshot,
                     info))
@@ -785,7 +801,8 @@ namespace LaplayaWpf
                         "on failure; verify after)",
                         phase: "applying");
                 },
-                moduleOnly: moduleOnly);
+                moduleOnly: moduleOnly,
+                moduleIds: scoped ? action.Modules : null);
             ClearUpdateProgress();
             if (result.Error != "")
             {

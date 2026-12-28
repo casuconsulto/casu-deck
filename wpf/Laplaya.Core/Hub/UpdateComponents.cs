@@ -581,6 +581,22 @@ namespace Laplaya.Core
         // the audit/detail line.
         public List<string> ManifestErrors { get; set; } = new();
         public bool ModuleOnly { get; set; }
+        // per-module scope (oz dec 28 2026): the module
+        // ids the caller asked to apply, deduped.
+        // empty = unscoped (all modules under
+        // moduleOnly, every tier otherwise).
+        public List<string> RequestedModules { get; set; } =
+            new();
+        // requested ids with no component in the
+        // manifest. non-empty = the apply must fail
+        // named before downloading anything: applying
+        // the rest would silently shrink the scope oz
+        // approved, and treating it as nothing-to-do
+        // would report success for a module the feed
+        // does not carry.
+        public List<string> MissingModules { get; set; } =
+            new();
+        public bool Scoped => RequestedModules.Count > 0;
 
         public List<UpdateComponent> Changed
         {
@@ -656,6 +672,13 @@ namespace Laplaya.Core
                 parts.Add(v.Component.Id + "=" +
                     (v.Changed ? "changed" : "current"));
             var s = "plan[" + string.Join(", ", parts) + "]";
+            if (Scoped)
+                s += " modules=" +
+                    string.Join(", ", RequestedModules) +
+                    " only";
+            if (MissingModules.Count > 0)
+                s += " missing-modules=" +
+                    string.Join(", ", MissingModules);
             if (NeedsBrainReload) s += " brain-reload";
             if (NeedsShellHandoff) s += " shell-handoff";
             if (ModuleOnlyChange) s += " module-only";
@@ -678,21 +701,55 @@ namespace Laplaya.Core
         // moduleOnly restricts the plan to module
         // components (the module.update approval class
         // never authorizes a daemon/shell swap).
+        // moduleIds (per-module scoped pull, oz dec 28
+        // 2026) restricts further to exactly those
+        // modules and implies moduleOnly; requested ids
+        // absent from the manifest land in
+        // MissingModules for the caller to refuse on.
+        // null/empty moduleIds = unscoped, as before.
         public static UpdatePlan Plan(
             IReadOnlyList<UpdateComponent> components,
             IReadOnlyDictionary<string, string> installedHashes,
             string modulesDir,
             bool moduleOnly,
-            List<string>? manifestErrors = null)
+            List<string>? manifestErrors = null,
+            IReadOnlyList<string>? moduleIds = null)
         {
+            var requested = new List<string>();
+            var requestedSet = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+            if (moduleIds != null)
+                foreach (var raw in moduleIds)
+                {
+                    var id = (raw ?? "").Trim();
+                    if (requestedSet.Add(id))
+                        requested.Add(id);
+                }
             var plan = new UpdatePlan
             {
-                ModuleOnly = moduleOnly,
+                ModuleOnly = moduleOnly ||
+                    requested.Count > 0,
                 ManifestErrors = manifestErrors ?? new(),
+                RequestedModules = requested,
             };
+            if (requested.Count > 0)
+            {
+                var present = new HashSet<string>(
+                    StringComparer.OrdinalIgnoreCase);
+                foreach (var c in components)
+                    if (c.IsModule)
+                        present.Add(c.ModuleId);
+                foreach (var id in requested)
+                    if (!present.Contains(id))
+                        plan.MissingModules.Add(id);
+            }
             foreach (var c in components)
             {
-                if (moduleOnly && !c.IsModule) continue;
+                if (plan.ModuleOnly && !c.IsModule)
+                    continue;
+                if (requested.Count > 0 &&
+                    !requestedSet.Contains(c.ModuleId))
+                    continue;
                 var verdict = new ComponentVerdict
                 {
                     Component = c,

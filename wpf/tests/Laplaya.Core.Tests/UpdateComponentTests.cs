@@ -196,6 +196,116 @@ namespace Laplaya.Core.Tests
             Assert.True(plan.NothingToDo);
         }
 
+        private static List<UpdateComponent>
+            FeedTwoModules()
+        {
+            var feed = Feed();
+            feed.Add(Comp("module:la.irc", "module",
+                ("modules/la.irc/LaIrc.dll", H('1'))));
+            return feed;
+        }
+
+        private static Dictionary<string, string>
+            InstalledTwoModules(bool pet = true,
+                bool irc = true)
+        {
+            var installed = Installed(module: pet);
+            installed["modules/la.irc/LaIrc.dll"] =
+                irc ? H('1') : H('0');
+            return installed;
+        }
+
+        [Fact]
+        public void PlanScopedModulesOnlyThose()
+        {
+            // per-module scoped pull (oz dec 28 2026):
+            // both modules + daemon changed, scope names
+            // la.pet only -- the plan holds exactly it,
+            // moduleOnly implied even when not passed.
+            var installed = InstalledTwoModules(
+                pet: false, irc: false);
+            installed["laplaya.exe"] = H('0');
+            var plan = UpdatePlanner.Plan(
+                FeedTwoModules(), installed, "modules",
+                moduleOnly: false, manifestErrors: null,
+                moduleIds: new[] { "la.pet" });
+            Assert.True(plan.ModuleOnly);
+            Assert.True(plan.Scoped);
+            Assert.Equal(new[] { "la.pet" },
+                plan.RequestedModules);
+            Assert.Empty(plan.MissingModules);
+            Assert.Single(plan.Verdicts);
+            Assert.Single(plan.Changed);
+            Assert.Equal("module:la.pet",
+                plan.Changed[0].Id);
+            Assert.False(plan.NeedsBrainReload);
+            Assert.False(plan.NeedsShellHandoff);
+            Assert.Contains("modules=la.pet only",
+                plan.Describe());
+        }
+
+        [Fact]
+        public void PlanScopedMissingModuleNamed()
+        {
+            var plan = UpdatePlanner.Plan(
+                FeedTwoModules(),
+                InstalledTwoModules(pet: false),
+                "modules", moduleOnly: true,
+                manifestErrors: null,
+                moduleIds: new[] { "la.pet", "la.nope" });
+            Assert.Equal(new[] { "la.nope" },
+                plan.MissingModules);
+            Assert.Single(plan.Verdicts);
+            Assert.Contains("missing-modules=la.nope",
+                plan.Describe());
+        }
+
+        [Fact]
+        public void PlanScopedAllMissingPlansNothing()
+        {
+            // nothing-to-do by hash, but MissingModules
+            // is the signal: the service must fail named
+            // instead of reporting already-current.
+            var plan = UpdatePlanner.Plan(
+                FeedTwoModules(), InstalledTwoModules(),
+                "modules", moduleOnly: true,
+                manifestErrors: null,
+                moduleIds: new[] { "la.nope" });
+            Assert.Empty(plan.Verdicts);
+            Assert.True(plan.NothingToDo);
+            Assert.Equal(new[] { "la.nope" },
+                plan.MissingModules);
+        }
+
+        [Fact]
+        public void PlanScopedDedupesAndTrims()
+        {
+            var plan = UpdatePlanner.Plan(
+                FeedTwoModules(), InstalledTwoModules(),
+                "modules", moduleOnly: false,
+                manifestErrors: null,
+                moduleIds: new[]
+                {
+                    "la.pet", "LA.PET", " la.irc ",
+                });
+            Assert.Equal(2, plan.RequestedModules.Count);
+            Assert.Empty(plan.MissingModules);
+            Assert.Equal(2, plan.Verdicts.Count);
+        }
+
+        [Fact]
+        public void PlanEmptyModuleIdsUnscoped()
+        {
+            var plan = UpdatePlanner.Plan(
+                FeedTwoModules(), InstalledTwoModules(),
+                "modules", moduleOnly: false,
+                manifestErrors: null,
+                moduleIds: new string[0]);
+            Assert.False(plan.Scoped);
+            Assert.Empty(plan.MissingModules);
+            Assert.Equal(4, plan.Verdicts.Count);
+        }
+
         [Fact]
         public void PlanManifestIncompleteWithoutShell()
         {
@@ -595,6 +705,7 @@ namespace Laplaya.Core.Tests
                 errors);
             Assert.Single(actions);
             Assert.True(actions[0].IsModuleUpdate);
+            Assert.Empty(actions[0].Modules);
             Assert.Empty(errors);
         }
     }
