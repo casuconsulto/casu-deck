@@ -8,8 +8,10 @@ import (
 // characterization: cutover self-start, adoption, and
 // quit-no-resurrect (dec 28 2026). the flip must
 // execute: enabling ends with the supervisor owning
-// lifecycle, one tray, daemon watchdog off; quitting
-// stays quit through every auto-start path.
+// lifecycle (shell tray stays the shell's, rescue icon
+// hidden while it reports tray_present), daemon
+// watchdog off; quitting stays quit through every
+// auto-start path.
 
 func boolp(b bool) *bool { return &b }
 
@@ -205,10 +207,11 @@ func TestParseLaunchIntent(t *testing.T) {
 	}
 }
 
-// adoption: unsupervised shell hands its tray over
-// in-process; a shell that never answers restarts
-// supervised; the budget names degraded instead of
-// looping. desired stopped never adoption-restarts.
+// adoption: unsupervised shell marks itself supervised
+// in-process (tray stays the shell's); a shell that
+// never answers restarts supervised; the budget names
+// degraded instead of looping. desired stopped never
+// adoption-restarts.
 func TestJudgeAdoptShell(t *testing.T) {
 	base := AdoptShellFacts{
 		Desired: "running", Fresh: true, Now: now,
@@ -223,7 +226,7 @@ func TestJudgeAdoptShell(t *testing.T) {
 	if v := JudgeAdoptShell(f); v != AdoptShellAsIs {
 		t.Fatalf("spawned by us = %v, want as-is", v)
 	}
-	// unsupervised (own tray): ask first.
+	// unsupervised: ask first.
 	f = base
 	f.Supervised = boolp(false)
 	if v := JudgeAdoptShell(f); v != AdoptShellAsk {

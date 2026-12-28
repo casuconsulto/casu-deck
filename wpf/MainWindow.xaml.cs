@@ -254,25 +254,21 @@ namespace LaplayaWpf
             // under shell., module items arrive by
             // declaration and withdraw on drain;
             // model resolves live at menu open.
-            // supervisor: a supervised shell
-            // (CASU_SUPERVISOR=1) creates no tray --
-            // the supervisor tray is the one tray. an
-            // unsupervised shell adopted later hands
-            // its tray over in-process
-            // (adopt-supervised). module tray
-            // surfaces return with tray
-            // contributions (slice 4).
+            // the shell keeps its tray ALWAYS,
+            // supervised or not (tray restore dec 28
+            // 2026): declared items, badge, dark
+            // Consolas menu and casu-deck.ico live
+            // here; the supervisor tray is rescue-only
+            // and hides while the heartbeat reports
+            // tray_present. adoption later
+            // (adopt-supervised) marks supervised and
+            // leaves the tray untouched.
+            _tray = new TrayService(TrayMenuModel,
+                ToggleBar, _services.Log);
             if (Laplaya.Core.SupervisorMode.IsSupervised())
-            {
                 _services.Log.Write(
-                    "supervised shell: tray owned by " +
-                    "casu-supervisor, shell tray suppressed");
-            }
-            else
-            {
-                _tray = new TrayService(TrayMenuModel,
-                    ToggleBar, _services.Log);
-            }
+                    "supervised shell: lifecycle owned " +
+                    "by casu-supervisor, shell tray stays");
             InitScreenshots();
 
             // shell registration first (oz dec 26
@@ -461,12 +457,13 @@ namespace LaplayaWpf
                     _ = Guard(() =>
                         RestartShellAsync()); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
-                // supervisor tray stop/restart/quit:
-                // graceful shell-only quit via pipe
+                // supervisor stop/restart/quit (rescue
+                // tray or quit verb): graceful
+                // shell-only quit via pipe
                 case "quit": Quit(); break;
                 // supervisor adoption (cutover dec 28
-                // 2026): hand the tray over in-process,
-                // no restart. one tray from here.
+                // 2026): mark supervised in-process, no
+                // restart; the shell tray stays.
                 case "adopt-supervised":
                     AdoptSupervised(); break;
                 case "toggle": ToggleBar(); break;
@@ -2179,6 +2176,7 @@ namespace LaplayaWpf
                         ? _exitReason : "",
                     Supervised = Laplaya.Core
                         .SupervisorMode.IsSupervised(),
+                    TrayPresent = _tray != null,
                     ExePath = Environment.ProcessPath ?? "",
                     WpfLogPath = _services.Log.FilePath,
                     UpdateLogPath = _services.Update.UpdateLogPath,
@@ -2662,22 +2660,21 @@ namespace LaplayaWpf
 
         // supervisor adoption (cutover dec 28 2026):
         // casu-supervisor started under this running
-        // shell and asked for the tray. dispose ours,
-        // mark supervised (daemon autolaunch stops
-        // here too), heartbeat it immediately so the
-        // supervisor sees the handoff landed. module
-        // tray surfaces return with tray contributions.
+        // shell. mark supervised (daemon autolaunch
+        // stops here too), heartbeat it immediately so
+        // the supervisor sees adoption landed. the
+        // shell tray is NOT disposed (tray restore dec
+        // 28 2026): declared items, badge and icon
+        // stay; the supervisor tray hides on
+        // tray_present.
         public void AdoptSupervised()
         {
             if (Laplaya.Core.SupervisorMode.Adopted)
                 return;
             Laplaya.Core.SupervisorMode.MarkAdopted();
-            try { _tray?.Dispose(); } catch { }
-            _tray = null;
             _services.Log.Write(
-                "adopted by casu-supervisor: shell " +
-                "tray handed over, supervisor owns " +
-                "lifecycle");
+                "adopted by casu-supervisor: supervisor " +
+                "owns lifecycle, shell tray stays");
             WriteShellState(force: true);
         }
 
@@ -2728,8 +2725,33 @@ namespace LaplayaWpf
 
         // ---- daemon actions ----
 
+        // daemon start/stop (tray + bar menu): while
+        // supervised the supervisor owns desired state,
+        // so route through its verbs -- a direct shell
+        // spawn/kill would race its reconcile (stop
+        // would just be resurrected). verb failure is
+        // the named fallback: direct path + log, the
+        // supervisor adopts the result. unsupervised
+        // is the direct path exactly as before.
         private async Task DaemonStartAsync()
         {
+            if (Laplaya.Core.SupervisorMode
+                    .IsSupervised())
+            {
+                var queued = await Services
+                    .SupervisorLauncher.VerbAsync(
+                        _services.ExeDir, "start daemon",
+                        _services.Log);
+                if (queued)
+                {
+                    ShowInfo("daemon start queued " +
+                        "with casu-supervisor");
+                    return;
+                }
+                _services.Log.Write(
+                    "daemon start: supervisor verb " +
+                    "failed; starting daemon from shell");
+            }
             bool up = await _services.Daemon.EnsureRunningAsync(force: true, reason: "wpf-manual-start");
             if (up) ShowInfo("daemon up");
             else ShowError("daemon did not come up; check the daemon log");
@@ -2737,6 +2759,23 @@ namespace LaplayaWpf
 
         private async Task DaemonStopAsync()
         {
+            if (Laplaya.Core.SupervisorMode
+                    .IsSupervised())
+            {
+                var queued = await Services
+                    .SupervisorLauncher.VerbAsync(
+                        _services.ExeDir, "stop daemon",
+                        _services.Log);
+                if (queued)
+                {
+                    ShowInfo("daemon stop queued " +
+                        "with casu-supervisor");
+                    return;
+                }
+                _services.Log.Write(
+                    "daemon stop: supervisor verb " +
+                    "failed; stopping daemon from shell");
+            }
             bool stopped = await _services.Daemon.StopAsync();
             if (stopped) ShowInfo("daemon stopped");
             else ShowError("daemon stop failed");

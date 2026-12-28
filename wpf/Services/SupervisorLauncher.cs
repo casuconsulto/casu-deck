@@ -7,11 +7,15 @@ namespace LaplayaWpf.Services
 {
     // shell side of the supervisor cutover (dec 28
     // 2026): casu-supervisor.exe beside the shell owns
-    // lifecycle + tray when [hub] supervisor_enabled.
-    // the shell only execs its verbs -- start it on the
-    // flip (hub_config_set / options), queue intents
-    // with the running one (restart-daemon instead of a
-    // shell spawn racing its reconcile). desired/intent
+    // lifecycle when [hub] supervisor_enabled; the
+    // shell tray stays always and the supervisor tray
+    // is rescue-only. the shell only execs its verbs --
+    // start it on the flip (hub_config_set / options),
+    // queue intents with the running one
+    // (restart-daemon instead of a shell spawn racing
+    // its reconcile), route tray lifecycle (daemon
+    // start/stop, quit casu-deck) through its verbs so
+    // desired state has one writer. desired/intent
     // files are the supervisor's, never written here.
     public static class SupervisorLauncher
     {
@@ -76,8 +80,18 @@ namespace LaplayaWpf.Services
             }
         }
 
-        public static async Task<bool> IntentAsync(
-            string exeDir, string kind, Log log)
+        public static Task<bool> IntentAsync(
+            string exeDir, string kind, Log log) =>
+            VerbAsync(exeDir, "intent " + kind, log);
+
+        // run one supervisor verb ("quit",
+        // "start daemon", "stop daemon",
+        // "intent <kind>"): true only on exit 0.
+        // missing exe / spawn failure / nonzero all
+        // read false so callers can name their
+        // fallback instead of racing desired state.
+        public static async Task<bool> VerbAsync(
+            string exeDir, string args, Log log)
         {
             try
             {
@@ -87,7 +101,7 @@ namespace LaplayaWpf.Services
                     new ProcessStartInfo
                     {
                         FileName = exe,
-                        Arguments = "intent " + kind,
+                        Arguments = args,
                         WorkingDirectory = exeDir,
                         UseShellExecute = false,
                         CreateNoWindow = true,
@@ -101,7 +115,7 @@ namespace LaplayaWpf.Services
             }
             catch (Exception ex)
             {
-                log.Error("supervisor intent " + kind, ex);
+                log.Error("supervisor verb " + args, ex);
                 return false;
             }
         }

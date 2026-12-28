@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -1498,7 +1499,10 @@ namespace LaplayaWpf
         // bar. prefs read live from ini at open, so
         // an options edit lands on the next open.
         // quit/kill and the badge claim ignore
-        // hidden.
+        // hidden. while supervised, "quit casu-deck"
+        // appends after the arranged entries through
+        // the supervisor quit verb (declared quit/kill
+        // stay shell/daemon-scoped).
         private IReadOnlyList<TrayService.MenuEntry>
             TrayMenuModel()
         {
@@ -1559,7 +1563,38 @@ namespace LaplayaWpf
                 if (resolved != null)
                     entries.Add(resolved);
             }
+            if (Laplaya.Core.SupervisorMode
+                    .IsSupervised())
+                entries.Add(new TrayService.MenuEntry
+                {
+                    Text = "quit casu-deck",
+                    SeparatorBefore = true,
+                    Invoke = () => _ = Guard(
+                        QuitCasudeckAsync),
+                });
             return entries;
+        }
+
+        // supervised tray "quit casu-deck": the
+        // supervisor quit verb stops shell + daemon
+        // and exits; the shell's own quit intent
+        // arrives via pipe/desired translation, so
+        // nothing quits locally here. verb failure
+        // is named, never a silent local quit that
+        // the supervisor would resurrect.
+        private async Task QuitCasudeckAsync()
+        {
+            var ok = await Services
+                .SupervisorLauncher.VerbAsync(
+                    _services.ExeDir, "quit",
+                    _services.Log);
+            _services.Log.Write(
+                "tray quit casu-deck: supervisor " +
+                "quit verb " + (ok ? "queued" : "FAILED"));
+            if (!ok)
+                ShowError("quit casu-deck failed: " +
+                    "casu-supervisor verb unreachable, " +
+                    "see log");
         }
 
         private TrayService.MenuEntry? TrayEntry(

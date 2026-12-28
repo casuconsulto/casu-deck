@@ -4,16 +4,19 @@ using System.Threading;
 namespace Laplaya.Core
 {
     // supervisor slice 1 (spec casu-deck-supervisor,
-    // dec 27 2026) + cutover adoption (dec 28 2026):
-    // a supervised shell suppresses its own tray icon
-    // (the supervisor tray is the one tray) and leaves
-    // daemon autolaunch to the supervisor. two ways in:
-    // spawned by the supervisor with CASU_SUPERVISOR=1,
-    // or adopted in-process when the supervisor starts
-    // under an already-running shell (adopt-supervised
-    // intent: tray disposed, heartbeat supervised=true,
-    // no shell restart). absent both = today's
-    // behavior exactly.
+    // dec 27 2026) + cutover adoption (dec 28 2026) +
+    // tray restore (dec 28 2026): supervised means
+    // lifecycle + daemon autolaunch are owned by the
+    // supervisor; the shell tray stays always (declared
+    // items, badge, icon) and the supervisor tray is
+    // rescue-only, hidden while the shell heartbeat
+    // reports tray_present. two ways in: spawned by
+    // the supervisor with CASU_SUPERVISOR=1, or adopted
+    // in-process when the supervisor starts under an
+    // already-running shell (adopt-supervised intent:
+    // heartbeat supervised=true, tray untouched, no
+    // shell restart). absent both = today's behavior
+    // exactly.
     public static class SupervisorMode
     {
         public const string EnvVar = "CASU_SUPERVISOR";
@@ -29,10 +32,11 @@ namespace Laplaya.Core
             IsSupervised(Environment.GetEnvironmentVariable) ||
             Adopted;
 
-        // adoption handoff: the supervisor owns
-        // lifecycle from here. one-way for the life of
-        // the process; returning to the shell tray is
-        // disable + quit supervisor + relaunch.
+        // adoption: the supervisor owns lifecycle from
+        // here (the shell tray never leaves). one-way
+        // for the life of the process; leaving
+        // supervised mode is disable + quit supervisor
+        // + relaunch.
         public static void MarkAdopted() =>
             Volatile.Write(ref _adopted, 1);
 

@@ -2,7 +2,8 @@ package main
 
 // supervisor cutover delegation (dec 28 2026): when
 // [hub] supervisor_enabled=true, casu-supervisor.exe
-// owns shell+daemon lifecycle and the tray, so an
+// owns shell+daemon lifecycle (the shell keeps its
+// tray; the supervisor tray is rescue-only), so an
 // ordinary casu-deck.exe launch delegates to it
 // instead of launching the shell directly. the
 // decision itself lives in the supervisor

@@ -585,8 +585,9 @@ namespace LaplayaWpf
         // supervisor_enabled=true also starts
         // casu-supervisor after that daemon restart (the
         // new daemon's shell watchdog is already off by
-        // config; the supervisor adopts this shell's tray
-        // in-process). supervised shell: restart-tier
+        // config; the supervisor adopts this shell
+        // in-process, shell tray stays). supervised
+        // shell: restart-tier
         // daemon restarts go through the supervisor
         // intent verb, never a shell spawn racing it.
         private async Task ExecuteHubConfigSetAsync(
@@ -638,8 +639,9 @@ namespace LaplayaWpf
                     c.Item2 == "supervisor_enabled" &&
                     c.Item3 == "false"))
                 detail += "; quit casu-supervisor and " +
-                    "relaunch casu-deck.exe to return " +
-                    "to the shell tray";
+                    "relaunch casu-deck.exe to leave " +
+                    "supervised mode (shell tray stays " +
+                    "either way)";
             if (restart && supervised)
             {
                 // the supervisor owns daemon spawn: queue
@@ -697,7 +699,8 @@ namespace LaplayaWpf
                     ShowInfo(detail + "; daemon " +
                         "restarted; casu-supervisor " +
                         (started
-                            ? "starting (tray moves to it)"
+                            ? "starting (lifecycle moves " +
+                              "to it, shell tray stays)"
                             : "failed to start, see log"));
                     return;
                 }

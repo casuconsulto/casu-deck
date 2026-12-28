@@ -28,8 +28,8 @@ const (
 	ActionToggleBar     Action = "toggle-bar"
 )
 
-// MenuItem is the tray core model (pure; native tray
-// renders it, tests assert it). Dynamic start/stop
+// MenuItem is the rescue tray menu model (pure; native
+// tray renders it, tests assert it). Dynamic start/stop
 // toggles: label follows desired+actual.
 type MenuItem struct {
 	ID      string
@@ -44,10 +44,11 @@ func MenuModel(shell, daemon Component,
 		shell.Actual, daemon.Actual)
 	if flagOff {
 		// rollback is disable + quit: until the quit,
-		// the supervisor still owns lifecycle and the
-		// tray, and the status line says so.
+		// the supervisor still owns lifecycle (the tray
+		// is already the shell's), and the status line
+		// says so.
 		status = "supervisor_enabled=false · " +
-			"quit to return to shell tray · " + status
+			"quit to return lifecycle to shell · " + status
 	}
 	if shell.Degraded {
 		status = "shell degraded: " + shell.Note +
@@ -82,7 +83,7 @@ func Tooltip(shell, daemon Component,
 	flagOff bool) string {
 	if flagOff {
 		return "casu-deck · supervisor_enabled=false, " +
-			"quit supervisor to return"
+			"quit supervisor to return lifecycle to shell"
 	}
 	if shell.Degraded || daemon.Degraded {
 		return "casu-deck · degraded (shell " +
@@ -129,8 +130,8 @@ type Supervisor struct {
 	graceTill             time.Time
 	stopInFlight          map[string]time.Time
 	// adoption state (cutover.go): which unsupervised
-	// shell pid we asked to hand its tray over, since
-	// when, and the adoption restart budgets.
+	// shell pid we asked to mark itself supervised,
+	// since when, and the adoption restart budgets.
 	adoptAskPid         int
 	adoptAskSince       time.Time
 	adoptShellRestarts  []time.Time
@@ -183,7 +184,7 @@ func (s *Supervisor) Run() int {
 	}
 	if !acquireSingleInstance(s.cfg.CacheDir) {
 		s.Log("supervisor: another instance holds the " +
-			"lock; exiting (never two tray icons)")
+			"lock; exiting (never two rescue icons)")
 		return 0
 	}
 	defer releaseSingleInstance(s.cfg.CacheDir)
@@ -205,6 +206,10 @@ func (s *Supervisor) Run() int {
 	ticker := time.NewTicker(CheckEvery)
 	defer ticker.Stop()
 	s.reconcile(time.Now())
+	// tray started before the first reconcile derived
+	// shell state; settle rescue visibility now instead
+	// of at the first tick.
+	tray.Refresh()
 	for {
 		select {
 		case a := <-s.actions:
@@ -297,8 +302,9 @@ func (s *Supervisor) handleAction(a Action, now time.Time) bool {
 	case ActionQuit:
 		// quit semantics (lean default): stop shell +
 		// daemon, persist desired=stopped, supervisor
-		// exits. Next supervisor start shows the tray
-		// with start toggles; it does not resurrect.
+		// exits. Next supervisor start shows the rescue
+		// tray (shell stopped) with start toggles; it
+		// does not resurrect.
 		s.Log("supervisor: tray quit casu-deck")
 		s.setDesired(func(d *Desired) {
 			d.Shell = "stopped"
@@ -331,9 +337,10 @@ func (s *Supervisor) reconcile(now time.Time) bool {
 	// flag re-read every tick: disabling
 	// supervisor_enabled under a running supervisor
 	// does not strand lifecycle mid-flight -- the
-	// supervisor keeps owning shell+daemon+tray until
-	// quit (rollback = disable + quit + relaunch), and
-	// the tray status names that state. re-enabling
+	// supervisor keeps owning shell+daemon lifecycle
+	// until quit (rollback = disable + quit + relaunch;
+	// the tray is the shell's throughout), and the
+	// rescue menu status names that state. re-enabling
 	// clears it.
 	flagOff := !config.Load().SupervisorEnabledEffective()
 	s.mu.Lock()
@@ -520,6 +527,21 @@ func (s *Supervisor) reconcileShell(now time.Time, d Desired) {
 	})
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// tray_present derivation: only a fresh, non-exiting
+	// heartbeat reporting the shell tray up counts.
+	// Recomputed every tick, so stopped/handoff/degraded/
+	// spawn states clear it as their heartbeat ages out
+	// or turns exiting; TrayVisible also gates on
+	// Actual=="running", so a stale true can never hide
+	// the rescue icon on its own. A Wait-running shell
+	// with a stale heartbeat (cold adopt-and-watch)
+	// reads tray-less until it heartbeats fresh: rescue
+	// icon shows meanwhile, by design.
+	stale := time.Duration(
+		s.cfg.ShellWatchdogStaleEffective()) * time.Second
+	s.shell.TrayPresent = seen && ageKnown &&
+		age <= stale && hb.TrayPresent &&
+		hb.State != "exiting"
 	switch verdict {
 	case Arm:
 		if !s.shellArmed {
@@ -535,10 +557,12 @@ func (s *Supervisor) reconcileShell(now time.Time, d Desired) {
 		s.shell.Note = ""
 		s.shell.pruneRestarts(now)
 		// adoption (cutover.go): an unsupervised shell
-		// keeps its own tray until it hands it over.
-		// ask in-process first (no restart, state
-		// kept); a shell that never answers is
-		// restarted supervised, budgeted.
+		// keeps its tray always; adoption only marks it
+		// supervised (lifecycle + daemon autolaunch move
+		// here, rescue icon hides once it reports
+		// tray_present). ask in-process first (no
+		// restart, state kept); a shell that never
+		// answers is restarted supervised, budgeted.
 		if s.adoptAskPid != hb.Pid {
 			s.adoptAskPid = hb.Pid
 			s.adoptAskSince = time.Time{}
@@ -557,16 +581,16 @@ func (s *Supervisor) reconcileShell(now time.Time, d Desired) {
 			if s.adoptAskSince.IsZero() {
 				s.adoptAskSince = now
 				s.Log("supervisor: adopted shell "+
-					"pid %d is unsupervised (own "+
-					"tray); asking it to hand the "+
-					"tray over", hb.Pid)
+					"pid %d is unsupervised; asking "+
+					"it to mark supervised (tray "+
+					"stays the shell's)", hb.Pid)
 			}
 			s.mu.Unlock()
 			sendShellIntent("adopt-supervised")
 			s.mu.Lock()
 		case AdoptShellRestart:
 			s.Log("supervisor: adopted shell pid %d "+
-				"did not hand its tray over in %s; "+
+				"did not mark supervised in %s; "+
 				"restarting it supervised",
 				hb.Pid, AdoptGrace)
 			s.adoptShellRestarts = append(
@@ -581,8 +605,9 @@ func (s *Supervisor) reconcileShell(now time.Time, d Desired) {
 			s.shellArmed = false
 		case AdoptShellDegraded:
 			s.shell.Degraded = true
-			s.shell.Note = "adopted shell keeps " +
-				"its tray (adoption restart cap)"
+			s.shell.Note = "adopted shell never " +
+				"marked supervised (adoption " +
+				"restart cap)"
 			s.Log("supervisor: shell adoption " +
 				"restart cap; degraded, tray " +
 				"restart shell retries")
@@ -595,11 +620,13 @@ func (s *Supervisor) reconcileShell(now time.Time, d Desired) {
 		}
 		s.shell.Actual = "handoff"
 		s.shell.Pid = hb.Pid
+		s.shell.TrayPresent = false
 	case TranslateQuit:
 		s.exitTranslatedFor = hb.UpdatedAt
 		s.shellArmed = false
 		s.shell.Actual = "stopped"
 		s.shell.Pid = 0
+		s.shell.TrayPresent = false
 		reason := hb.ExitReason
 		if reason == "" {
 			reason = "clean-exit (pre-supervisor build)"
@@ -635,6 +662,7 @@ func (s *Supervisor) reconcileShell(now time.Time, d Desired) {
 		s.mu.Lock()
 	case StopShell:
 		s.shell.Actual = "stopped"
+		s.shell.TrayPresent = false
 		s.mu.Unlock()
 		s.stopShell(now, "desired-stopped")
 		s.mu.Lock()
@@ -648,6 +676,7 @@ func (s *Supervisor) reconcileShell(now time.Time, d Desired) {
 		}
 		s.shell.Actual = "degraded"
 		s.shell.Degraded = true
+		s.shell.TrayPresent = false
 		s.shell.Note = fmt.Sprintf(
 			"crash-loop cap (%d restarts/%s)",
 			MaxRestarts, RestartWindow)
@@ -655,6 +684,7 @@ func (s *Supervisor) reconcileShell(now time.Time, d Desired) {
 		if d.Shell == "stopped" {
 			s.shell.Actual = "stopped"
 			s.shell.Pid = 0
+			s.shell.TrayPresent = false
 		} else if s.shellChild != nil {
 			s.shell.Actual = "starting"
 		} else if pidAlive {
@@ -702,13 +732,14 @@ func (s *Supervisor) spawnShell(now time.Time) {
 	s.shell.Actual = "starting"
 	s.shell.Pid = cmd.Process.Pid
 	s.shell.Adopted = false
+	s.shell.TrayPresent = false
 	s.mu.Unlock()
 }
 
 // stopShell: graceful pipe quit intent first, kill on
 // identity after grace. Wedged shell (pipe unanswering)
-// still dies: tray stop/restart must work with the shell
-// wedged, that is the point of the tray living here.
+// still dies: rescue tray stop/restart must work with
+// the shell wedged, that is the point of the rescue tray.
 func (s *Supervisor) stopShell(now time.Time, reason string) {
 	hb, seen := ReadShellHeartbeat(s.cfg.CacheDir)
 	if s.shellChild != nil {

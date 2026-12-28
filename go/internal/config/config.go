@@ -159,20 +159,22 @@ type Config struct {
 	ShellWatchdogSet       bool
 	ShellWatchdogStaleSecs int
 	// Supervisor (spec casu-deck-supervisor, slice 1
-	// lifecycle+tray core dec 27 2026, cutover
+	// lifecycle core + rescue tray dec 27 2026, cutover
 	// self-start dec 28 2026): [hub]
 	// supervisor_enabled, env LAPLAYA_SUPERVISOR_ENABLED
 	// wins. default OFF: casu-supervisor.exe refuses to
 	// run and nothing about shell/daemon lifecycle
 	// changes. on = the supervisor owns shell+daemon
-	// spawn/restart and the tray, and flipping it on
-	// starts it (hub_config_set after the daemon
-	// restart, or the next casu-deck.exe launch
-	// delegating). the daemon shell-watchdog is off
-	// whenever this is on (ShellWatchdogEffective:
-	// supervision moves, never doubles) and the shell
-	// runs supervised (CASU_SUPERVISOR=1 or adopted
-	// in-process: shell tray suppressed, one tray).
+	// spawn/restart, and flipping it on starts it
+	// (hub_config_set after the daemon restart, or the
+	// next casu-deck.exe launch delegating). the daemon
+	// shell-watchdog is off whenever this is on
+	// (ShellWatchdogEffective: supervision moves, never
+	// doubles) and the shell runs supervised
+	// (CASU_SUPERVISOR=1 or adopted in-process:
+	// lifecycle + daemon autolaunch owned by the
+	// supervisor, shell tray untouched, rescue icon
+	// hides once the shell reports tray_present).
 	SupervisorEnabled bool
 	// Cast (la.cast, docs/la-cast.md slice 1): [cast]
 	// enabled / device / ip / media_assistant_id, env

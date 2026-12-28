@@ -1722,12 +1722,14 @@ namespace LaplayaWpf.Services
             {
                 // cutover flip from options executes
                 // now, like start_on_login: supervisor
-                // starts, adopts this shell's tray and
-                // restarts the daemon watchdog-off.
+                // starts, adopts this shell (tray
+                // stays) and restarts the daemon
+                // watchdog-off.
                 note = SupervisorLauncher.Start(
                         _services.ExeDir, _services.Log)
                     ? "saved; casu-supervisor starting " +
-                      "(tray moves to it)"
+                      "(lifecycle moves to it, shell " +
+                      "tray stays)"
                     : "saved; casu-supervisor failed " +
                       "to start, see log";
             }
@@ -1739,7 +1741,8 @@ namespace LaplayaWpf.Services
             {
                 note = "saved; quit casu-supervisor " +
                     "and relaunch casu-deck.exe to " +
-                    "return to the shell tray";
+                    "leave supervised mode (shell tray " +
+                    "stays either way)";
             }
             if (def.Apply == OptionApply.DaemonReload)
             {

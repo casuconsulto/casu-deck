@@ -73,13 +73,20 @@ namespace Laplaya.Core
         // (desired stays running; successor death
         // relaunches) on this field alone.
         public string ExitReason { get; set; } = "";
-        // supervised (cutover dec 28 2026): tray
-        // suppressed, casu-supervisor owns lifecycle --
-        // spawned with CASU_SUPERVISOR=1 or adopted
-        // in-process. the supervisor reads this to tell
-        // an adopted shell from one still holding its
-        // own tray; absent on pre-cutover builds.
+        // supervised (cutover dec 28 2026):
+        // casu-supervisor owns lifecycle + daemon
+        // autolaunch -- spawned with CASU_SUPERVISOR=1
+        // or adopted in-process. the shell tray stays
+        // either way; absent on pre-cutover builds.
         public bool Supervised { get; set; }
+        // tray_present (tray restore dec 28 2026): the
+        // shell always keeps its tray (declared items,
+        // badge, icon); the supervisor tray is
+        // rescue-only and hides while this heartbeat
+        // reports tray_present=true with the shell
+        // running. absent (pre-restore builds) reads
+        // false, so the supervisor tray stays up.
+        public bool TrayPresent { get; set; }
         // installed exe path, for the watchdog relaunch.
         // daemon never echoes it in diagnostics (user name).
         public string ExePath { get; set; } = "";
@@ -228,6 +235,7 @@ namespace Laplaya.Core
                 ["state"] = State,
                 ["exit_reason"] = ExitReason,
                 ["supervised"] = Supervised,
+                ["tray_present"] = TrayPresent,
                 ["exe_path"] = ExePath,
                 ["wpf_log_path"] = WpfLogPath,
                 ["update_log_path"] = UpdateLogPath,
@@ -289,6 +297,9 @@ namespace Laplaya.Core
                     ExitReason = S("exit_reason"),
                     Supervised =
                         node["supervised"]?.GetValue<bool>()
+                        ?? false,
+                    TrayPresent =
+                        node["tray_present"]?.GetValue<bool>()
                         ?? false,
                     ExePath = S("exe_path"),
                     WpfLogPath = S("wpf_log_path"),

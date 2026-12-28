@@ -1,8 +1,10 @@
 // casu-supervisor.exe -- supervisor slice 1
-// (lifecycle + tray core, spec casu-deck-supervisor)
-// plus cutover self-start (dec 28 2026). owns
-// shell + daemon spawn/restart and the tray core when
-// [hub] supervisor_enabled=true. default off: run
+// (lifecycle core + rescue tray, spec
+// casu-deck-supervisor) plus cutover self-start
+// (dec 28 2026). owns shell + daemon spawn/restart
+// when [hub] supervisor_enabled=true; the shell keeps
+// its tray, the supervisor icon shows only while the
+// shell is down or tray-less. default off: run
 // refuses, launch tells the bootstrapper to launch
 // the shell as today, nothing changes.
 //

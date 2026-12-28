@@ -23,20 +23,24 @@ package supervisor
 // auto-start path here, including a manual double-click
 // and the login run key -- the two are indistinguishable
 // at the bootstrapper, so neither overrides. a manual
-// launch starts the supervisor (tray appears) and
-// forwards its intent only if the shell is desired
-// running; resurrecting is the tray start toggle or
+// launch starts the supervisor (rescue tray appears
+// while the shell is stopped) and forwards its intent
+// only if the shell is desired running; resurrecting
+// is the rescue-tray start toggle or
 // `casu-supervisor start shell`, both explicit.
 //
-// adoption: a shell that predates the supervisor has
-// its own tray icon and autolaunches the daemon; a
-// daemon that predates it may still run its shell
-// watchdog. neither is adopted as-is. the shell is
-// asked to hand its tray over in-process
-// (adopt-supervised intent: tray disposed, heartbeat
-// supervised=true, no restart, state kept); a shell
-// that never answers (pre-cutover build) is restarted
-// supervised after a grace. the daemon reports its
+// adoption: a shell that predates the supervisor keeps
+// its tray (it always does) but autolaunches the
+// daemon; a daemon that predates it may still run its
+// shell watchdog. neither is adopted as-is. the shell
+// is asked to mark itself supervised in-process
+// (adopt-supervised intent: heartbeat supervised=true,
+// lifecycle + daemon autolaunch owned by the
+// supervisor, tray untouched, no restart, state kept;
+// the supervisor rescue icon hides once the shell
+// reports tray_present); a shell that never answers
+// (pre-cutover build) is restarted supervised after a
+// grace. the daemon reports its
 // watchdog state in its status payload; watchdog on
 // or unreported (pre-cutover build) earns one graceful
 // restart into a supervisor-spawned daemon. both
@@ -453,7 +457,7 @@ func Launch(cfg *config.Config, args []string,
 
 // spawnSupervisor starts `casu-supervisor run` detached
 // and waits briefly for it to claim the single-instance
-// lock, so the bootstrapper exit means the tray owner
+// lock, so the bootstrapper exit means the supervisor
 // actually exists.
 func spawnSupervisor(cfg *config.Config) error {
 	self, err := os.Executable()

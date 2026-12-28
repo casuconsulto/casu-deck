@@ -5,8 +5,11 @@ namespace Laplaya.Core.Tests
 {
     // supervisor: CASU_SUPERVISOR=1 (spawned) or
     // adoption in-process (cutover dec 28 2026) --
-    // supervised shell suppresses its tray and daemon
-    // autolaunch; anything else is today.
+    // supervised means lifecycle + daemon autolaunch
+    // move to the supervisor; the shell tray stays
+    // and heartbeats tray_present (tray restore dec
+    // 28 2026) so the rescue tray can hide. anything
+    // else is today.
     public class SupervisorModeTests
     {
         [Fact]
@@ -68,6 +71,36 @@ namespace Laplaya.Core.Tests
             var parsed = ShellState.Parse(json);
             Assert.NotNull(parsed);
             Assert.True(parsed!.Supervised);
+        }
+
+        [Fact]
+        public void TrayPresentRoundTrips()
+        {
+            var state = new ShellState
+            {
+                State = "running",
+                Pid = 4242,
+                Supervised = true,
+                TrayPresent = true,
+            };
+            var json = state.ToJson();
+            Assert.Contains(
+                "\"tray_present\":true", json);
+            var parsed = ShellState.Parse(json);
+            Assert.NotNull(parsed);
+            Assert.True(parsed!.TrayPresent);
+        }
+
+        [Fact]
+        public void MissingTrayPresentParsesFalse()
+        {
+            // pre-restore heartbeat: field absent, so
+            // the supervisor rescue tray stays up.
+            var parsed = ShellState.Parse(
+                "{\"state\":\"running\",\"pid\":7," +
+                "\"supervised\":true}");
+            Assert.NotNull(parsed);
+            Assert.False(parsed!.TrayPresent);
         }
 
         [Fact]

@@ -632,12 +632,14 @@ namespace Laplaya.Core.Hub
             B("hub", "supervisor_enabled",
                 "supervisor enabled", "hub", false, RS,
                 "casu-supervisor.exe owns shell+daemon " +
-                "lifecycle and the tray " +
-                "(docs/supervisor.md). turning it on " +
-                "starts the supervisor: tray moves to " +
-                "it, daemon shell-watchdog turns off. " +
-                "off = shell tray + daemon watchdog, " +
-                "after quitting the supervisor. env " +
+                "lifecycle (docs/supervisor.md); the " +
+                "shell tray stays always, the " +
+                "supervisor tray is rescue-only. " +
+                "turning it on starts the supervisor: " +
+                "lifecycle moves to it, daemon " +
+                "shell-watchdog turns off. off = " +
+                "daemon watchdog, after quitting the " +
+                "supervisor. env " +
                 "LAPLAYA_SUPERVISOR_ENABLED"),
             B("hub", "holder_enabled", "holder enabled",
                 "hub", false, RS,

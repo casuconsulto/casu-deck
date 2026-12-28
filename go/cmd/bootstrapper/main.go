@@ -14,28 +14,30 @@
 // that ever launched casu-deck.exe (run key, watchdog,
 // shortcuts, staged updater, shell handoff) still does.
 // this process:
-//   1. finds a .net 8 windowsdesktop runtime: DOTNET_ROOT,
-//      the local install beside this exe (dotnet\), then
-//      the usual machine/per-user roots.
-//   2. none found: downloads the pinned official
-//      windowsdesktop runtime zip from microsoft,
-//      sha512-verifies it, extracts it locally beside
-//      this exe as dotnet\ (no admin, no system change).
-//      one time, ~70mb; every shell update after is
-//      app-only.
-//   3. launches casu-deck-shell.exe beside it with the
-//      same args, DOTNET_ROOT set when the local install
-//      is the one in use, waits, exits with its code.
-//      waiting matters: the overlap shell handoff and
-//      the staged updater both watch this pid for
-//      "new shell died instantly" -- exiting early would
-//      read as a dead shell and roll back a good update.
+//  1. finds a .net 8 windowsdesktop runtime: DOTNET_ROOT,
+//     the local install beside this exe (dotnet\), then
+//     the usual machine/per-user roots.
+//  2. none found: downloads the pinned official
+//     windowsdesktop runtime zip from microsoft,
+//     sha512-verifies it, extracts it locally beside
+//     this exe as dotnet\ (no admin, no system change).
+//     one time, ~70mb; every shell update after is
+//     app-only.
+//  3. launches casu-deck-shell.exe beside it with the
+//     same args, DOTNET_ROOT set when the local install
+//     is the one in use, waits, exits with its code.
+//     waiting matters: the overlap shell handoff and
+//     the staged updater both watch this pid for
+//     "new shell died instantly" -- exiting early would
+//     read as a dead shell and roll back a good update.
 //
 // supervisor cutover (dec 28 2026): with [hub]
 // supervisor_enabled=true an ordinary launch delegates
 // to casu-supervisor.exe first (supervisor.go): the
-// supervisor starts if needed, owns shell+daemon+tray,
-// and desired=stopped is never overridden by launching.
+// supervisor starts if needed, owns shell+daemon
+// lifecycle (shell keeps its tray; supervisor tray is
+// rescue-only), and desired=stopped is never
+// overridden by launching.
 // handoff successors and the staged updater still
 // launch the shell here, supervised when the
 // supervisor owns lifecycle.

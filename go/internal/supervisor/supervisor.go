@@ -1,13 +1,20 @@
 // Package supervisor is the casu-deck supervisor:
-// lifecycle + tray core (spec casu-deck-supervisor,
-// dec 27 2026) plus cutover self-start + adoption
-// (dec 28 2026, cutover.go). The supervisor owns
-// shell + daemon spawn/restart, the wedged-holder kill,
-// and the tray core section (status, restart shell/daemon,
-// dynamic start/stop toggles, quit). Capture is death
-// facts only: who died, exit code, uptime, expected or
-// not. No leases, no tray contributions, no endpoint
-// allocation, no stream capture -- those are later slices.
+// lifecycle core + rescue tray (spec
+// casu-deck-supervisor, dec 27 2026) plus cutover
+// self-start + adoption (dec 28 2026, cutover.go). The
+// supervisor owns shell + daemon spawn/restart and the
+// wedged-holder kill. The shell keeps its tray always
+// (declared items, styling, icon); the supervisor tray
+// is rescue-only -- visible while the shell is not
+// running or does not report tray_present (pre-restore
+// shell), hidden while the shell runs with its tray --
+// and carries the core section (status, restart
+// shell/daemon, dynamic start/stop toggles, quit), so
+// shell death shrinks the menu, never deletes it.
+// Capture is death facts only: who died, exit code,
+// uptime, expected or not. No leases, no tray
+// contributions, no endpoint allocation, no stream
+// capture -- those are later slices.
 //
 // Dumb is the requirement: facts about processes, never
 // meaning. Desired state lives on disk
@@ -32,7 +39,9 @@
 // pid identity + crash-loop cap 3/10min; daemon config
 // also turns its watchdog off whenever the flag is on)
 // and the shell supervised (CASU_SUPERVISOR=1 or adopted
-// in-process: shell tray suppressed, one tray icon).
+// in-process: lifecycle + daemon autolaunch owned here,
+// shell tray untouched, rescue icon hides once the shell
+// reports tray_present).
 package supervisor
 
 import (
@@ -169,12 +178,18 @@ type ShellHeartbeat struct {
 	Build      int    `json:"build"`
 	ExePath    string `json:"exe_path"`
 	UpdatedAt  string `json:"updated_at"`
-	// Supervised: shell tray suppressed, lifecycle
-	// owned by the supervisor (spawned with
+	// Supervised: lifecycle + daemon autolaunch owned
+	// by the supervisor (spawned with
 	// CASU_SUPERVISOR=1, or adopted in-process via the
-	// adopt-supervised intent). nil = heartbeat from a
+	// adopt-supervised intent); the shell tray stays
+	// the shell's either way. nil = heartbeat from a
 	// pre-cutover shell that never heard of adoption.
 	Supervised *bool `json:"supervised,omitempty"`
+	// TrayPresent: the shell's own tray icon is up
+	// (shell lane writes it). Absent/false = pre-restore
+	// shell or tray down: the supervisor rescue icon
+	// stays visible (TrayVisible).
+	TrayPresent bool `json:"tray_present,omitempty"`
 }
 
 func ReadShellHeartbeat(cacheDir string) (ShellHeartbeat, bool) {
@@ -241,8 +256,12 @@ type Component struct {
 	Adopted  bool
 	Degraded bool
 	Note     string
-	Restarts []time.Time
-	LastExit *DeathFact
+	// TrayPresent (shell only): fresh heartbeat reports
+	// the shell tray icon up. Derived every reconcile;
+	// gates the rescue tray (TrayVisible).
+	TrayPresent bool
+	Restarts    []time.Time
+	LastExit    *DeathFact
 }
 
 func (c *Component) RecentRestarts(now time.Time) int {
