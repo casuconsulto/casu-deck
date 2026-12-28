@@ -1454,6 +1454,91 @@ PET-REGISTRY.md, not faked.
 device check owed: split-body read, parkour feel, follow
 through the wall, rally through the wall, toy wrap.
 
+## room mode + gravity modality (slice 4, oz dec 28)
+
+room mode is a dedicated window, the cat's own space:
+platforms, shelves, a perch, the toy, and things to knock
+off shelves (mug, book, plant). it is a domain swap, not a
+second cat -- the same pet overlay and toy windows live over
+the room window constrained to its client rect, running the
+same acts, chains, and modalities: wrap within the room
+(split-body at the room walls), self-rally, contact batting
+(impulse only on paw collision, whiffs possible). poke,
+drag, and toy-grab work inside the room because they are the
+same windows. open/close via `pet.room` command, right-click
+menu, or closing the window; the room window itself is a
+normal window (taskbar, alt-tab, resizable) registered with
+the host so ceremony drop covers it, while pet/toy keep
+their toolwindow conventions. clicking the room attracts him
+to that point for a few seconds; right-clicking it offers
+gravity, shelf reset, close. moving/resizing the room
+carries everything inside delta-for-delta. perch/examine
+sampling stands down in the room (the furniture is the
+surfaces); closing the room returns him home on the desktop.
+
+knocked-off things stay knocked off for the session and
+reset on reopen (tacitus inference default; oz open
+question in the spec -- a fresh room is a fresh terrarium).
+cat contact while moving, a paw bat, or a fast toy knocks
+them; standing still beside the mug is innocent.
+
+gravity is a modality, proven in the room first: ground is
+the room floor, shelves/perch tops standable, sides
+climbable, landing squashes by impact, idle acts happen on
+whatever surface he is grounded on. ascent only by effort --
+jump arcs, side climbs, pounce parabolas; no flying. the
+planner routes platform to platform (jump / climb / drop /
+walk hops); the bare room edge is reluctant-climb only when
+it is the only way up, and the plan names it. acts
+reinterpret rather than disable: zoomies sprint the floor,
+bat-toy rally becomes juggling (bat grounded, intercept on a
+surface), loaf happens on a shelf when wander rest picks
+one, follow climbs toward the cursor's height. new acts:
+`cat-fall(bounces)` performed drop (weight 1.2, cooldown
+30s) and `cat-climb` deliberate ascent (weight 1.0, cooldown
+45s) -- rarity by weight per the visibility budget, sampled
+only while gravity is on, explicit preview forces gravity
+for the act (cat-wrap precedent). flipping gravity on
+mid-air drops him from wherever he is: that is a feature.
+
+gravity graduates to the desktop behind its toggle
+(`[pet] gravity_desktop`, default off; `[pet] gravity_room`
+default on; `pet.gravity` toggles whichever surface he is
+on, menu + settings rows match): ground is the work-area
+bottom, window tops are platforms, window sides climbable,
+a window closing under him drops him. pane geometry is the
+trail-physics window-rect sample, so an occluded window top
+can still read as a platform -- named limitation, perch
+probe z-order is not reused here. reduced motion = no
+gravity modality, like wrap.
+
+toy soft gravity (oz dec 28): gravity off is not zero-g for
+the toy. batted hard it travels ballistically; left alone
+it drifts down slowly and comes to rest on an outline --
+window edge, perch surface, room shelf -- at that surface's
+height. gravity on, normal toy physics over platform tops
+(bounce, rest). surface anchoring v1: grounded cat and
+resting toy anchor to their platform/window rect and ride
+its movement delta-for-delta (the anchored window's rect
+refreshes every frame, not at the pane-sample cadence); the
+surface vanishing breaks the anchor and he/it falls per
+gravity rules. content-level (message/element) anchoring is
+not this slice -- window/platform level only, named. the
+existing perch already surface-follows by revalidation
+probe; gravity grounding is the delta-exact path.
+
+defaults flagged (tacitus inference, oz can flip):
+gravity_room on, gravity_desktop off, room persistence
+session-only with reset on reopen, reduced motion disables
+gravity. web pet has no room/gravity yet: cat-fall/cat-climb
+are desktop-only in the registry -- named gap in themes
+PET-REGISTRY.md, not faked.
+
+device check owed: room feel (shelf spacing vs jump/climb),
+gravity traversal room + desktop, toy settling on outlines,
+anchor riding a dragged window, knockables, landing squash
+read.
+
 ## open questions
 
 - settings sync endpoint: build it, or per-surface settings are

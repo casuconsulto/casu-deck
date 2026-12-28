@@ -40,6 +40,17 @@ namespace CasuDeck.LaPet
         // through the wall.
         public bool WrapEnabled = true;
         public bool ToyWrap = true;
+        // gravity modality (oz dec 28 slice 4):
+        // room gravity default on (terrarium proves
+        // the modality), desktop gravity default off
+        // (graduated behind its toggle; window tops
+        // become platforms when on). flipping either
+        // on mid-air drops him -- feature. gravity
+        // off is soft gravity for the toy (settle to
+        // outlines), never zero-g. reduced motion =
+        // no gravity modality, like wrap.
+        public bool GravityRoom = true;
+        public bool GravityDesktop;
         public int Clicks;
         public int Scars;
         public double? PosX;
@@ -203,6 +214,8 @@ namespace CasuDeck.LaPet
             ClickThrough = ClickThrough,
             WrapEnabled = WrapEnabled,
             ToyWrap = ToyWrap,
+            GravityRoom = GravityRoom,
+            GravityDesktop = GravityDesktop,
             Clicks = Clicks,
             Scars = Scars,
             PosX = PosX,
@@ -567,6 +580,10 @@ namespace CasuDeck.LaPet
             s.WrapEnabled = Bool(
                 "wrap_enabled", s.WrapEnabled);
             s.ToyWrap = Bool("toy_wrap", s.ToyWrap);
+            s.GravityRoom = Bool(
+                "gravity_room", s.GravityRoom);
+            s.GravityDesktop = Bool(
+                "gravity_desktop", s.GravityDesktop);
             s.Clicks = Math.Max(0,
                 (int)Num("clicks", 0));
             s.Scars = Math.Max(0, (int)Num("scars", 0));

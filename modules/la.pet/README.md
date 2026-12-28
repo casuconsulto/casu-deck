@@ -7,9 +7,16 @@ mostly a cat, with a dog's enthusiasm for a thrown toy.
 ## what it does
 
 the pet's forms and acts come from a shared behavior registry
-of 61 acts. the registry is vendored byte-identical with the web
+of 63 acts. the registry is vendored byte-identical with the web
 pet, so the desktop and web pets stay in parity. by default the
 pet is a sitting cat.
+
+it has a room: a terrarium window with platforms, shelves,
+and things to knock off them, where the same pet lives under
+gravity (ground, jump/climb ascent, landing squash) before
+gravity graduates to the desktop behind its toggle. with
+gravity off the toy soft-settles onto outlines -- window
+edges, shelves -- and rides the surface it rests on.
 
 its movement acts include quadruped locomotion with directional
 gaits, and zoomies with wall flips. screen edges are negotiable:
@@ -77,11 +84,15 @@ PetParticleWindow.cs    explode/trail particles
 PetPreviewWindow.cs     behavior preview dispatch window
 PetBehaviorRegistry.cs  act registry + editor model
 PetRegistryAdapter.cs   shared pet-registry.json adapter
+PetWrap.cs              wrap/wall modality, split-body mirror
+PetGravity.cs           gravity modality, platforms, anchoring
+PetRoom.cs              room terrarium window + furniture
 pet-registry.json       vendored shared registry (hash-pinned)
 ```
 
 the commands are `pet.toggle`, `pet.settings`,
-`pet.click-through`, `pet.poke`, `pet.preview`, and `pet.toy`,
+`pet.click-through`, `pet.wrap`, `pet.room`, `pet.gravity`,
+`pet.poke`, `pet.preview`, and `pet.toy`,
 declared by the module from its own registry. other modules
 reach pet data through broker capabilities (`pet.preview`,
 `pet.action-weights`), never by referencing this assembly.

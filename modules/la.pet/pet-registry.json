@@ -939,6 +939,63 @@
    "platformNote": "desktop-only: explicit wrap bit over the desktop wrap/wall modality (toroidal work-area union, split-body mirror); web pet has no wrap modality yet -- named gap, not faked."
   },
   {
+   "id": "cat-fall",
+   "kind": "cat",
+   "cat": "fall",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1.2,
+   "cooldownMs": 30000,
+   "durMs": 2600,
+   "form": "cat",
+   "movement": "stay",
+   "affinity": {
+    "energy": 2,
+    "pace": 1
+   },
+   "params": [
+    {
+     "key": "bounces",
+     "kind": "integer",
+     "min": 0,
+     "max": 3,
+     "default": 1,
+     "sampleMin": 0,
+     "sampleMax": 2
+    }
+   ],
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "desktop-only: performed drop under the desktop gravity modality (room terrarium / desktop toggle, oz dec 28 slice 4); sampled only while gravity is on, preview forces it. web pet has no gravity modality yet -- named gap, not faked."
+  },
+  {
+   "id": "cat-climb",
+   "kind": "cat",
+   "cat": "climb",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1.0,
+   "cooldownMs": 45000,
+   "durMs": 4200,
+   "form": "cat",
+   "movement": "stay",
+   "affinity": {
+    "energy": 1,
+    "calm": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "desktop-only: deliberate ascent to a platform above under the desktop gravity modality (shelf / window side climb, oz dec 28 slice 4); sampled only while gravity is on, preview forces it. web pet has no gravity modality yet -- named gap, not faked."
+  },
+  {
    "id": "cat-stare",
    "kind": "cat",
    "cat": "stare",

@@ -131,6 +131,36 @@ namespace CasuDeck.LaPet
                 new ModuleSettingsRowDescriptor
                 {
                     Section = "pet",
+                    Key = "gravity_room",
+                    Label = "gravity in room",
+                    Group = "pet",
+                    Kind = "bool",
+                    Default = "1",
+                    Help = "terrarium gravity: floor " +
+                        "and shelves are ground, " +
+                        "ascent by jump/climb, " +
+                        "landing squash. flipping " +
+                        "on mid-air drops him.",
+                },
+                new ModuleSettingsRowDescriptor
+                {
+                    Section = "pet",
+                    Key = "gravity_desktop",
+                    Label = "gravity on desktop",
+                    Group = "pet",
+                    Kind = "bool",
+                    Default = "0",
+                    Help = "desktop gravity: work-" +
+                        "area bottom is ground, " +
+                        "window tops are platforms, " +
+                        "sides climbable, window " +
+                        "closing under him drops " +
+                        "him. off = toy soft-settles " +
+                        "to window outlines instead.",
+                },
+                new ModuleSettingsRowDescriptor
+                {
+                    Section = "pet",
                     Key = "toy_wrap",
                     Label = "toy wraps too",
                     Group = "pet",
@@ -218,6 +248,16 @@ namespace CasuDeck.LaPet
                     return ToggleClickThrough();
                 case "pet-wrap":
                     return ToggleWrap();
+                case "pet-room":
+                    if (!_pet.Settings.Enabled)
+                        Toggle();
+                    if (!_pet.IsVisible)
+                        _pet.ShowPet();
+                    return _pet.ToggleRoom();
+                case "pet-room-reset":
+                    return _pet.ResetRoom();
+                case "pet-gravity":
+                    return ToggleGravity();
                 case "pet-poke":
                     if (!_pet.Settings.Enabled)
                         return Toggle();
@@ -407,6 +447,40 @@ namespace CasuDeck.LaPet
             return on
                 ? "la.pet wrap on (pac-man)"
                 : "la.pet wrap off (walls are walls)";
+        }
+
+        // gravity toggle targets the surface he is
+        // on: room open = room gravity, else desktop
+        // gravity. flipping on mid-air drops him --
+        // feature, named in the return string.
+        private string ToggleGravity()
+        {
+            var inRoom = _pet!.RoomOpen;
+            var on = inRoom
+                ? !_pet.Settings.GravityRoom
+                : !_pet.Settings.GravityDesktop;
+            _ = _host!.SetIniValuesAsync(new[]
+            {
+                new ModuleIniWrite
+                {
+                    Section = "pet",
+                    Key = inRoom
+                        ? "gravity_room"
+                        : "gravity_desktop",
+                    Value = on ? "true" : "false",
+                },
+            });
+            var settings = _pet.Settings.Clone();
+            if (inRoom) settings.GravityRoom = on;
+            else settings.GravityDesktop = on;
+            _pet.ApplySettings(settings);
+            return on
+                ? "la.pet gravity on (" +
+                  (inRoom ? "room" : "desktop") +
+                  "; mid-air counts)"
+                : "la.pet gravity off (" +
+                  (inRoom ? "room" : "desktop") +
+                  "; toy soft-settles)";
         }
 
         private string Toggle()

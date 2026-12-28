@@ -55,7 +55,7 @@ namespace Laplaya.Wpf.Tests
             // cat-knock, form still cat)
             var cat = PetBehaviors.All.Where(b =>
                 b.Form == PetForms.Cat).ToList();
-            Assert.Equal(14, cat.Count);
+            Assert.Equal(16, cat.Count);
             Assert.All(cat, b => Assert.Equal(
                 PetForms.Cat, b.Form));
             Assert.Equal(PetMovement.ArcCursor,

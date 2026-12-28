@@ -192,6 +192,39 @@ namespace CasuDeck.LaPet
         private int _edgeSide;
         private PetEdgeOutcome _edgeOutcome =
             PetEdgeOutcome.Wrap;
+        // room mode + gravity modality (oz dec 28
+        // slice 4, PetRoom.cs / PetGravity.cs): room
+        // is a domain swap over a terrarium window;
+        // gravity body owns centre/velocity while the
+        // modality is on; toy anchor rides outlines.
+        private PetRoomWindow? _room;
+        private IModuleWindowHandle? _roomHandle;
+        private Rect _roomRect;
+        private readonly PetGravityBody _gravity =
+            new();
+        private bool _gravityEngaged;
+        private DateTime _gravityPreviewUntil =
+            DateTime.MinValue;
+        private readonly PetToyAnchor _toyAnchor =
+            new();
+        private (double X, double Y)? _roomAttract;
+        private DateTime _roomAttractUntil =
+            DateTime.MinValue;
+        private long _climbActTargetId = -1;
+        public bool RoomOpen => _room != null;
+        public bool GravityOn =>
+            !_settings.ReducedMotion &&
+            (_room != null
+                ? _settings.GravityRoom
+                : _settings.GravityDesktop ||
+                  DateTime.UtcNow <
+                      _gravityPreviewUntil);
+        // landing squash for the canvas (0..1)
+        public double GravitySquash =>
+            GravityOn ? _gravity.Squash : 0;
+        public bool GravityGrounded =>
+            GravityOn && _gravityEngaged &&
+            _gravity.Grounded;
         private int _wrapActDir = 1;
         private bool _wrapActForced;
         private bool _wrapActCrossed;
@@ -525,7 +558,12 @@ namespace CasuDeck.LaPet
                 return;
             }
             var wasEnabled = _settings.Enabled;
+            var gravityWas = GravityOn;
             _settings = settings.Clone();
+            // gravity flip: re-engage fresh next frame
+            // (on = drops from wherever he is)
+            if (GravityOn != gravityWas)
+                _gravityEngaged = false;
             ApplyClickThroughStyle();
             _behaviorOverrides =
                 PetBehaviorOverrides.Parse(
@@ -831,6 +869,9 @@ namespace CasuDeck.LaPet
         // and the float-scale target (shrink on the
         // return leg, not at dock).
         private bool WantFloat(DateTime now) =>
+            // room / gravity: he is out on the floor,
+            // never docked home mid-terrarium
+            _room != null || GravityOn ||
             _settings.ChaseMode is "wander" or "follow" ||
             PerchActive ||
             now < _chaseUntil || _toyChasing ||
@@ -1047,6 +1088,10 @@ namespace CasuDeck.LaPet
 
         public void HidePet()
         {
+            // hiding the pet closes the terrarium too;
+            // fullscreen hide uses Hide() directly and
+            // leaves the room standing
+            if (_room != null) ToggleRoom();
             EndPerch("hidden");
             EndExamine("hidden");
             if (_menu != null) _menu.IsOpen = false;
@@ -1081,6 +1126,10 @@ namespace CasuDeck.LaPet
             _keycapSub?.Dispose();
             _keycapSub = null;
             _keyboard.Reset();
+            try { _room?.Close(); } catch { }
+            _room = null;
+            _roomHandle?.Dispose();
+            _roomHandle = null;
             try { _toyWindow?.Close(); } catch { }
             try { _particles?.Close(); } catch { }
             try { _mirror?.Close(); } catch { }
@@ -1140,6 +1189,12 @@ namespace CasuDeck.LaPet
 
         private Rect WorkArea()
         {
+            // room mode: the terrarium client rect is
+            // the work area (domain swap, slice 4) --
+            // every clamp/wander/target already keys
+            // off WorkArea, so the room inherits them
+            if (_room != null)
+                return _room.ClientRectScreen();
             // monitor containing the pet centre, in dips;
             // falls back to primary work area
             try
@@ -1196,6 +1251,14 @@ namespace CasuDeck.LaPet
             return SystemParameters.WorkArea;
         }
 
+        // travel domain: room client rect while the
+        // room is open (wrap within the room), else
+        // the desktop work-area union (slice 3)
+        private Rect DomainBounds() =>
+            _room != null
+                ? _room.ClientRectScreen()
+                : DesktopWorkBounds();
+
         // wrap modality gates (slice 3): setting
         // on + not reduced motion. reduced motion
         // = clamp/bounce exactly as before.
@@ -1211,7 +1274,7 @@ namespace CasuDeck.LaPet
             _settings.ToyWrap;
         // toroidal domain width, 0 when wrap off
         private double WrapWidth => WrapOn
-            ? DesktopWorkBounds().Width : 0;
+            ? DomainBounds().Width : 0;
 
         private double ToroidalDist(double ax,
             double ay, double bx, double by) =>
@@ -1232,7 +1295,7 @@ namespace CasuDeck.LaPet
                 !_closed;
             double? mirrorX = null;
             var domain = show
-                ? DesktopWorkBounds() : Rect.Empty;
+                ? DomainBounds() : Rect.Empty;
             if (show)
                 mirrorX = PetWrapMath.MirrorCentreX(
                     _cx, Width / 2, domain.Left,
@@ -1298,7 +1361,7 @@ namespace CasuDeck.LaPet
             double? mirrorX = null;
             if (show)
             {
-                var domain = DesktopWorkBounds();
+                var domain = DomainBounds();
                 mirrorX = PetWrapMath.MirrorCentreX(
                     _toy.X, EffectiveToySizePx / 2,
                     domain.Left, domain.Width);
@@ -1347,6 +1410,317 @@ namespace CasuDeck.LaPet
             if (!_toyMirror.IsVisible)
                 _toyMirror.Show();
             _toyMirror.Canvas.InvalidateVisual();
+        }
+
+
+        // ---- room mode + gravity (slice 4) ----
+
+        // open/close the terrarium. open: fresh room
+        // (knocked-off things reset on reopen --
+        // session persistence default, oz open
+        // question), pet + toy move in, gravity per
+        // gravity_room. close: back home on the
+        // desktop, toy beside him.
+        public string ToggleRoom()
+        {
+            if (_room != null)
+            {
+                var room = _room;
+                _room = null;
+                _roomHandle?.Dispose();
+                _roomHandle = null;
+                _gravityEngaged = false;
+                _toyAnchor.Clear();
+                try { room.Close(); } catch { }
+                _cx = _homeX; _cy = _homeY;
+                _desiredX = _cx; _desiredY = _cy;
+                _vx = _vy = 0;
+                _floating = false;
+                if (_toy.Visible) RecallToy();
+                SyncWindowPos();
+                _canvas.InvalidateVisual();
+                DebugLog("room closed");
+                return "la.pet room closed";
+            }
+            EndPerch("room");
+            EndExamine("room");
+            var wa = SystemParameters.WorkArea;
+            _room = new PetRoomWindow
+            {
+                Left = wa.Left + Math.Max(0,
+                    (wa.Width - 880) / 2),
+                Top = wa.Top + Math.Max(0,
+                    (wa.Height - 620) / 2),
+            };
+            _room.CommandRouter = CommandRouter;
+            _roomHandle = _host.RegisterWindow(_room,
+                new ModuleWindowDescriptor
+                {
+                    Key = "pet-room",
+                    Title = "la.pet room",
+                    DefaultPinned = false,
+                    HideOnFullscreen = false,
+                    ClickThrough = false,
+                });
+            _room.RoomMoved += OnRoomMoved;
+            _room.ClickedAt += (x, y) =>
+            {
+                if (_room == null) return;
+                var rect = _room.ClientRectScreen();
+                _roomAttract = (rect.Left + x,
+                    rect.Top + y);
+                _roomAttractUntil = DateTime.UtcNow +
+                    TimeSpan.FromSeconds(6);
+                _lastInteract = DateTime.UtcNow;
+            };
+            _room.Closed += (_, _) =>
+            {
+                // user closed the window itself: same
+                // exit as the command, no double-close
+                if (_room == null) return;
+                _room = null;
+                _roomHandle?.Dispose();
+                _roomHandle = null;
+                _gravityEngaged = false;
+                _toyAnchor.Clear();
+                _cx = _homeX; _cy = _homeY;
+                _desiredX = _cx; _desiredY = _cy;
+                _vx = _vy = 0;
+                _floating = false;
+                if (_toy.Visible) RecallToy();
+                SyncWindowPos();
+                DebugLog("room closed (window)");
+            };
+            _room.Show();
+            _room.Activate();
+            var client = _room.ClientRectScreen();
+            _roomRect = client;
+            _floating = true;
+            _cx = client.Left + client.Width / 2;
+            _cy = client.Bottom - Width * 0.55;
+            _desiredX = _cx; _desiredY = _cy;
+            _vx = _vy = 0;
+            _gravityEngaged = false;
+            if (!_toy.Visible && _settings.ToyEnabled)
+                SyncToyWindow();
+            if (_toy.Visible)
+            {
+                _toy.X = client.Left +
+                    client.Width * 0.72;
+                _toy.Y = client.Bottom - 80;
+                _toy.Vx = _toy.Vy = 0;
+                _toyAnchor.Clear();
+                SyncToyWindow();
+            }
+            SyncWindowPos();
+            _canvas.InvalidateVisual();
+            DebugLog("room open gravity=" +
+                (_settings.GravityRoom ? "on" : "off"));
+            return "la.pet room open" +
+                (_settings.GravityRoom
+                    ? " (gravity on)" : "");
+        }
+
+        public string ResetRoom()
+        {
+            if (_room == null) return "no room open";
+            _room.Layout.ResetKnockables();
+            _room.InvalidateRoom();
+            return "shelf things reset";
+        }
+
+        // room window dragged/resized: everything
+        // inside rides the delta (terrarium contents
+        // are anchored to the room, not the screen)
+        private void OnRoomMoved()
+        {
+            if (_room == null) return;
+            var rect = _room.ClientRectScreen();
+            var dx = rect.Left - _roomRect.Left;
+            var dy = rect.Top - _roomRect.Top;
+            _roomRect = rect;
+            if (dx == 0 && dy == 0) return;
+            _cx += dx; _cy += dy;
+            _desiredX += dx; _desiredY += dy;
+            if (_roomAttract is { } at)
+                _roomAttract = (at.X + dx, at.Y + dy);
+            _gravity.ShiftBy(dx, dy);
+            if (_toy.Visible && !_toy.Dragging)
+            {
+                _toy.X += dx; _toy.Y += dy;
+                _toyAnchor.ShiftBy(dx, dy);
+                SyncToyWindow();
+            }
+            SyncWindowPos();
+        }
+
+        // live platform list for the modality: room
+        // furniture, or desktop floor + window tops
+        // (sides climbable) + reluctant bare edges.
+        // the anchored surface's rect refreshes every
+        // frame so a dragged window carries him
+        // delta-for-delta between pane samples.
+        private List<PetPlatform> CurrentPlatforms()
+        {
+            if (_room != null)
+            {
+                var rect = _room.ClientRectScreen();
+                return _room.Layout.PlatformsAt(
+                    rect.Left, rect.Top);
+            }
+            var wa = WorkArea();
+            var dom = DomainBounds();
+            var platforms = new List<PetPlatform>
+            {
+                PetPlatform.FloorAt(dom.Left,
+                    dom.Right, wa.Bottom),
+                new()
+                {
+                    Id = -101, Left = dom.Left - 30,
+                    Right = dom.Left, Top = wa.Top,
+                    Bottom = wa.Bottom,
+                    Kind = PetPlatformKind.Edge,
+                    ClimbableSides = false,
+                    Reluctant = true,
+                },
+                new()
+                {
+                    Id = -102, Left = dom.Right,
+                    Right = dom.Right + 30,
+                    Top = wa.Top, Bottom = wa.Bottom,
+                    Kind = PetPlatformKind.Edge,
+                    ClimbableSides = false,
+                    Reluctant = true,
+                },
+            };
+            foreach (var pane in SamplePanes(
+                         forGravity: true))
+            {
+                var left = pane.X;
+                var top = pane.Y;
+                var right = pane.X + pane.W;
+                var bottom = pane.Y + pane.H;
+                if (pane.Id == _gravity.SupportId ||
+                    pane.Id == _toyAnchor.SurfaceId)
+                {
+                    // anchored window: fresh rect now,
+                    // not at the 600ms pane cadence
+                    if (GetWindowRect(
+                            new IntPtr(pane.Id),
+                            out var r))
+                    {
+                        var dpi = VisualTreeHelper
+                            .GetDpi(this);
+                        left = r.Left / dpi.DpiScaleX;
+                        top = r.Top / dpi.DpiScaleY;
+                        right = r.Right / dpi.DpiScaleX;
+                        bottom = r.Bottom /
+                            dpi.DpiScaleY;
+                    }
+                }
+                platforms.Add(new PetPlatform
+                {
+                    Id = pane.Id,
+                    Left = left, Top = top,
+                    Right = right, Bottom = bottom,
+                    Kind = PetPlatformKind.WindowTop,
+                });
+            }
+            return platforms;
+        }
+
+        // gravity travel: desired centre reinterpreted
+        // as a surface + x on it. zoomies sprint the
+        // floor, rally intercept lands on a surface,
+        // loaf stays where grounded (shelf included),
+        // follow climbs toward the cursor's height.
+        private void GravityMoveStep(DateTime now,
+            double desiredX, double desiredY,
+            double cap, double dtFrames,
+            bool zooming)
+        {
+            var body = Width / PetForms.FieldSpan;
+            var feetOffset = body * 0.44;
+            var bodyMargin = body * 0.30;
+            var platforms = CurrentPlatforms();
+            var dom = DomainBounds();
+            var wa = WorkArea();
+            if (!_gravityEngaged ||
+                Math.Abs(_gravity.X - _cx) > 240 ||
+                Math.Abs(_gravity.Y - _cy) > 240)
+            {
+                // engage (or re-engage after drag /
+                // explode / teleport): airborne from
+                // here, spring velocity converted --
+                // flipping gravity on mid-air drops
+                // him, that is a feature
+                _gravity.Engage(_cx, _cy,
+                    _vx * 60, _vy * 60);
+                _gravityEngaged = true;
+                EndPerch("gravity");
+                EndExamine("gravity");
+                DebugLog("gravity engaged (" +
+                    (_room != null ? "room" :
+                        "desktop") + ")");
+            }
+            var desiredFeetY = desiredY + feetOffset;
+            if (zooming)
+                // zoomies sprint the floor
+                desiredFeetY = platforms
+                    .First(p => p.Kind ==
+                        PetPlatformKind.Floor).Top;
+            _gravity.PreferClimb = _stack.Acts.Any(
+                a => a.Behavior.Kind == "cat-climb");
+            if (_climbActTargetId >= 0 &&
+                _gravity.PreferClimb)
+            {
+                var dest = platforms.FirstOrDefault(
+                    p => p.Id == _climbActTargetId);
+                if (dest != null)
+                {
+                    desiredX = dest.CentreX;
+                    desiredFeetY = dest.Top;
+                }
+            }
+            if (_room != null &&
+                now < _roomAttractUntil &&
+                _roomAttract is { } attract)
+            {
+                desiredX = attract.X;
+                desiredFeetY = attract.Y + feetOffset;
+            }
+            if (WrapOn)
+                desiredX = PetWrapMath.UnwrapNear(
+                    desiredX, _gravity.X, dom.Width);
+            var dt = dtFrames / 60;
+            // substep so landing crossing tests stay
+            // honest at hitchy frame rates
+            var steps = Math.Max(1,
+                (int)Math.Ceiling(dtFrames));
+            for (var i = 0; i < steps; i++)
+                _gravity.Step(dt / steps, platforms,
+                    desiredX, desiredFeetY, cap,
+                    feetOffset, bodyMargin,
+                    dom.Left, dom.Right, wa.Top,
+                    wrapX: WrapOn);
+            _cx = _gravity.X;
+            _cy = _gravity.Y;
+            _vx = _gravity.Vx / 60;
+            _vy = _gravity.Vy / 60;
+            if (_gravity.JustLanded &&
+                _gravity.LastLandImpact > 420)
+            {
+                SpawnImpactSparkle(_cx,
+                    _cy + feetOffset);
+                DebugLog("gravity landed impact=" +
+                    (int)_gravity.LastLandImpact +
+                    " squash=" +
+                    _gravity.Squash.ToString("0.00"));
+            }
+            if (_gravity.AnchorBroke)
+                DebugLog("gravity anchor broke: " +
+                    "surface vanished, falling");
+            SyncWindowPos();
         }
 
         private void PlaceHome()
@@ -1423,7 +1797,9 @@ namespace CasuDeck.LaPet
             foreach (var item in PetContextMenu.Build(
                          _settings.ChaseMode,
                          _settings.ClickThrough,
-                         _settings.WrapEnabled))
+                         _settings.WrapEnabled,
+                         roomOpen: RoomOpen,
+                         gravityOn: GravityOn))
                 menu.Items.Add(MenuItemFor(item));
             _menu = menu;
             menu.IsOpen = true;
@@ -1500,14 +1876,31 @@ namespace CasuDeck.LaPet
             {
                 if (WrapOn)
                 {
-                    var dom = DesktopWorkBounds();
+                    var dom = DomainBounds();
                     _cx = PetWrapMath.Canonical(
                         _cx, dom.Left, dom.Width);
                     SyncWindowPos();
                 }
-                _homeX = _cx;
-                _homeY = _cy;
-                PersistHome();
+                if (_room != null)
+                {
+                    // drag inside the terrarium places
+                    // him, it does not move his desktop
+                    // home into room coordinates; gravity
+                    // re-engages and he drops from here
+                    var rect = _room.ClientRectScreen();
+                    _cx = PetMath.Clamp(_cx,
+                        rect.Left + 30, rect.Right - 30);
+                    _cy = PetMath.Clamp(_cy,
+                        rect.Top + 30, rect.Bottom - 30);
+                    _gravityEngaged = false;
+                    SyncWindowPos();
+                }
+                else
+                {
+                    _homeX = _cx;
+                    _homeY = _cy;
+                    PersistHome();
+                }
                 _lastInteract = DateTime.UtcNow;
             }
             else Poke();
@@ -1819,6 +2212,18 @@ namespace CasuDeck.LaPet
             // setting / reduced motion = not sampled
             if (!WrapOn)
                 disabled.Add("cat-wrap");
+            // gravity acts sample only under gravity
+            // (room or desktop); preview forces it
+            if (!GravityOn)
+            {
+                disabled.Add("cat-fall");
+                disabled.Add("cat-climb");
+            }
+            if (_settings.ReducedMotion)
+            {
+                disabled.Add("cat-fall");
+                disabled.Add("cat-climb");
+            }
             if (_settings.ReducedMotion)
                 foreach (var id in new[]
                     { "cat-rub-cursor",
@@ -1970,13 +2375,92 @@ namespace CasuDeck.LaPet
                     return;
                 EndPerch(act.Kind);
                 EndExamine(act.Kind);
-                var dom = DesktopWorkBounds();
+                var dom = DomainBounds();
                 _wrapActDir =
                     _cx - dom.Left < dom.Right - _cx
                         ? -1 : 1;
                 _wrapActForced = manual;
                 _wrapActCrossed = false;
                 _edgeEpisodeSide = 0;
+            }
+            if (act.Kind is "cat-fall" or "cat-climb")
+            {
+                // gravity acts (slice 4): sampled only
+                // under gravity; explicit preview
+                // forces gravity for the act (cat-wrap
+                // precedent), reduced motion never
+                if (_settings.ReducedMotion ||
+                    Exploding ||
+                    (!GravityOn && !manual))
+                    return;
+                if (!GravityOn)
+                    _gravityPreviewUntil =
+                        DateTime.UtcNow +
+                        TimeSpan.FromMilliseconds(
+                            act.DurMs + 2500);
+                EndPerch(act.Kind);
+                EndExamine(act.Kind);
+                _floating = true;
+                var body = Width /
+                    PetForms.FieldSpan;
+                var feetOffset = body * 0.44;
+                if (!_gravityEngaged)
+                {
+                    _gravity.Engage(_cx, _cy,
+                        _vx * 60, _vy * 60);
+                    _gravityEngaged = true;
+                }
+                if (act.Kind == "cat-fall")
+                {
+                    // performed drop: hop out over
+                    // the nearest lower surface (or
+                    // straight up off the floor) and
+                    // let gravity have him, bounces
+                    // per the act parameter
+                    var platforms = CurrentPlatforms();
+                    var below = PetGravityMath
+                        .SurfaceBelow(platforms,
+                            _cx, _cy + feetOffset + 30,
+                            body * 0.3);
+                    var landFeet = below?.Top ??
+                        WorkArea().Bottom;
+                    var dir = _rng.NextDouble() < 0.5
+                        ? -1 : 1;
+                    var dom = DomainBounds();
+                    var landX = PetMath.Clamp(
+                        _cx + dir * body * 1.1,
+                        dom.Left + body * 0.4,
+                        dom.Right - body * 0.4);
+                    _gravity.BouncesLeft =
+                        (int)Math.Round(
+                            explicitParams != null &&
+                            explicitParams.TryGetValue(
+                                "bounces", out var bv)
+                                ? bv : 1);
+                    _gravity.JumpToward(landX,
+                        landFeet, feetOffset,
+                        arcRise: 150);
+                    DebugLog("cat-fall bounces=" +
+                        _gravity.BouncesLeft);
+                }
+                else
+                {
+                    // deliberate ascent: highest
+                    // platform above him he is not
+                    // already on; travel reinterprets
+                    // through jump/climb planning
+                    var platforms = CurrentPlatforms();
+                    var feetY = _cy + feetOffset;
+                    var dest = platforms
+                        .Where(pl => pl.Kind !=
+                                PetPlatformKind.Edge &&
+                            pl.Top < feetY - 40)
+                        .OrderBy(pl => pl.Top)
+                        .FirstOrDefault();
+                    _climbActTargetId = dest?.Id ?? -1;
+                    DebugLog("cat-climb target=" +
+                        _climbActTargetId);
+                }
             }
             if (act.Kind == "explode")
             {
@@ -2066,7 +2550,7 @@ namespace CasuDeck.LaPet
                 var zp = PetZoomiesParams
                     .FromOverrides(
                         _behaviorOverrides);
-                var bounds = DesktopWorkBounds();
+                var bounds = DomainBounds();
                 var plan = PetZoomiesPlanner.Plan(
                     _cx, _cy, bounds.Left,
                     bounds.Top, bounds.Right,
@@ -2273,7 +2757,7 @@ namespace CasuDeck.LaPet
                 // definition unchanged
                 var wa = WorkArea();
                 var dom = ToyWrapOn
-                    ? DesktopWorkBounds() : wa;
+                    ? DomainBounds() : wa;
                 var bounds = new PetRect(dom.Left,
                     wa.Top, dom.Width, wa.Height);
                 var points = PetToyTrajectory
@@ -2755,6 +3239,7 @@ namespace CasuDeck.LaPet
         private bool MaybePerch(DateTime now)
         {
             if (_perchConfig.Mode == PetPerchMode.Off ||
+                _room != null || GravityOn ||
                 !_settings.IdleActs ||
                 _settings.ReducedMotion || Exploding ||
                 PerchActive || ExamineActive || _perchProbeInFlight ||
@@ -3100,6 +3585,7 @@ namespace CasuDeck.LaPet
         {
             if (_perchConfig.Mode ==
                     PetPerchMode.Off ||
+                _room != null || GravityOn ||
                 !_settings.IdleActs ||
                 _settings.ReducedMotion || Exploding ||
                 ExamineActive || PerchActive ||
@@ -3548,7 +4034,7 @@ namespace CasuDeck.LaPet
                     if (WrapOn)
                         tx = PetWrapMath.UnwrapNear(
                             tx, _cx,
-                            DesktopWorkBounds()
+                            DomainBounds()
                                 .Width);
                     var bodyDip = Width /
                         PetForms.FieldSpan;
@@ -3623,7 +4109,7 @@ namespace CasuDeck.LaPet
             var gdx = WrapOn
                 ? PetWrapMath.Delta(_cx,
                     gazeTargetX,
-                    DesktopWorkBounds().Width)
+                    DomainBounds().Width)
                 : gazeTargetX - _cx;
             var gdy = gazeTargetY - _cy;
             var glen = Math.Max(1,
@@ -3687,7 +4173,7 @@ namespace CasuDeck.LaPet
             // width jump (gait/loco/heading)
             var dxMove = WrapOn
                 ? PetWrapMath.Delta(startX, _cx,
-                    DesktopWorkBounds().Width)
+                    DomainBounds().Width)
                 : _cx - startX;
             var dyMove = _cy - startY;
             var standTarget = _loco.Update(
@@ -3726,7 +4212,7 @@ namespace CasuDeck.LaPet
                 Math.Abs(mx - _cx) > 4)
                 _facing = (WrapOn
                     ? PetWrapMath.Delta(_cx, mx,
-                        DesktopWorkBounds().Width)
+                        DomainBounds().Width)
                     : mx - _cx) >= 0 ? 1 : -1;
             if (_zoomiesRun?.HeadingOverride is
                     double flipHeading)
@@ -3807,6 +4293,36 @@ namespace CasuDeck.LaPet
             ChainTick(now);
             CursorReactiveBatTick();
             StepToy(dtSec);
+            if (_room != null)
+            {
+                var rect = _room.ClientRectScreen();
+                var batting = _stack.Acts.Any(a =>
+                    a.Behavior.Kind is
+                        "cat-knock" or "cat-bat");
+                var knocked = _room.Layout
+                    .StepKnockables(dtSec,
+                        _cx - rect.Left,
+                        _cy - rect.Top,
+                        Math.Sqrt(_vx * _vx +
+                            _vy * _vy) * 60,
+                        batting,
+                        _toy.X - rect.Left,
+                        _toy.Y - rect.Top,
+                        _toy.Speed);
+                foreach (var k in knocked)
+                {
+                    SpawnImpactSparkle(
+                        rect.Left + k.X,
+                        rect.Top + k.Y);
+                    DebugLog("room knockable off " +
+                        "shelf: " + k.Id +
+                        " (stays down this session)");
+                }
+                if (knocked.Count > 0 ||
+                    _room.Layout.Knockables.Any(k =>
+                        k.Falling))
+                    _room.InvalidateRoom();
+            }
             StepTrail(dtSec, dtMs);
             SyncMirror();
             SyncToyMirror();
@@ -3834,6 +4350,15 @@ namespace CasuDeck.LaPet
 
         private bool PerformHold(double mx, double my)
         {
+            // gravity: contact acts perform grounded;
+            // airborne he travels/falls first, then
+            // bats (juggling, not levitating)
+            if (GravityOn && _gravityEngaged &&
+                !_gravity.Grounded)
+            {
+                _performing = false;
+                return false;
+            }
             // contact geometry (oz dec 20 14:46):
             // perform only once centre is at the
             // paw-reach position for the target;
@@ -3850,7 +4375,7 @@ namespace CasuDeck.LaPet
                 if (WrapOn)
                     tx = PetWrapMath.UnwrapNear(tx,
                         _cx,
-                        DesktopWorkBounds().Width);
+                        DomainBounds().Width);
                 var facing = tx >= _cx ? 1 : -1;
                 var (dx, dy) = PetContact.CentreFor(
                     a.Behavior.Kind, tx, ty, body,
@@ -3877,10 +4402,10 @@ namespace CasuDeck.LaPet
             // position, bleed velocity, keep float
             // state/size; drag still moves anchor
             // (OnMouseMove writes _cx/_cy directly).
-            if (PetVizField.Anchors(_stack.Acts
+            if ((PetVizField.Anchors(_stack.Acts
                     .Select(a => a.Behavior.Kind)) ||
                 _keyboard.Envelope > 0.001 ||
-                PerformHold(mx, my))
+                PerformHold(mx, my)) && !GravityOn)
             {
                 var bleed = Math.Pow(0.8, dtFrames);
                 _vx *= bleed; _vy *= bleed;
@@ -3906,7 +4431,7 @@ namespace CasuDeck.LaPet
                 var homeX = WrapOn
                     ? PetWrapMath.UnwrapNear(_homeX,
                         _cx,
-                        DesktopWorkBounds().Width)
+                        DomainBounds().Width)
                     : _homeX;
                 var (hx, hy, hvx, hvy) =
                     PetLocomotion.Step(_cx, _cy,
@@ -3918,7 +4443,7 @@ namespace CasuDeck.LaPet
                 _cx = hx; _cy = hy; _vx = hvx; _vy = hvy;
                 if (WrapOn)
                 {
-                    var dom = DesktopWorkBounds();
+                    var dom = DomainBounds();
                     _cx = PetWrapMath.Canonical(_cx,
                         dom.Left, dom.Width);
                 }
@@ -3929,8 +4454,8 @@ namespace CasuDeck.LaPet
                     _floating = false;
                     _cx = WrapOn
                         ? PetWrapMath.Canonical(_homeX,
-                            DesktopWorkBounds().Left,
-                            DesktopWorkBounds().Width)
+                            DomainBounds().Left,
+                            DomainBounds().Width)
                         : _homeX;
                     _cy = _homeY;
                     _vx = _vy = 0;
@@ -3948,7 +4473,7 @@ namespace CasuDeck.LaPet
             // so follow/toy/intercept can cross the
             // seam and the outer edge alike
             var domain = WrapOn
-                ? DesktopWorkBounds() : wa;
+                ? DomainBounds() : wa;
             var domL = domain.Left + size / 2 + 2;
             var domR = domain.Right - size / 2 - 2;
             if (_catchArmed && _catchVerdict ==
@@ -4003,6 +4528,7 @@ namespace CasuDeck.LaPet
             }
             else if (_carry.Carrying)
             {
+                _toyAnchor.Clear();
                 // mid-wander carry: roam target picked
                 // at pickup, drop there or on the clock
                 desiredX = _carry.DestX;
@@ -4144,6 +4670,25 @@ namespace CasuDeck.LaPet
             if (WrapOn && !zoomiesActive && !wrapAct)
                 desiredX = PetWrapMath.UnwrapNear(
                     desiredX, _cx, domain.Width);
+            if (GravityOn)
+            {
+                // modality owns travel: edge roll /
+                // parkour / cling yield to ground +
+                // platforms; wrap still canonicalizes
+                // x inside the gravity body
+                if (PetVizField.Anchors(_stack.Acts
+                        .Select(a => a.Behavior.Kind)) ||
+                    _keyboard.Envelope > 0.001)
+                {
+                    desiredX = _cx;
+                    desiredY = domain.Bottom;
+                }
+                GravityMoveStep(now, desiredX,
+                    desiredY, cap, dtFrames,
+                    zooming || zoomiesActive);
+                return;
+            }
+            _gravityEngaged = false;
             if (WrapOn)
             {
                 if (now < _edgeOverrideUntil)
@@ -4389,7 +4934,7 @@ namespace CasuDeck.LaPet
             // the domain union (cursor/toy may be
             // on another monitor or across the wall)
             var dom = WrapOn
-                ? DesktopWorkBounds() : wa;
+                ? DomainBounds() : wa;
             double ClampX(double x) => PetMath.Clamp(x,
                 dom.Left + size / 2 + 2,
                 dom.Right - size / 2 - 2);
@@ -4506,7 +5051,7 @@ namespace CasuDeck.LaPet
             // (or on another monitor) is a real
             // target; MoveStep unwraps it nearest
             var view = WrapOn
-                ? DesktopWorkBounds() : wa;
+                ? DomainBounds() : wa;
             var (x, y) = PetMotion.ChaseDesired(
                 mx - view.Left, my - view.Top,
                 view.Width, view.Height, size);
@@ -4969,7 +5514,7 @@ namespace CasuDeck.LaPet
                         ? (WrapOn
                             ? PetWrapMath.UnwrapNear(
                                 _trailPrevCx, _cx,
-                                DesktopWorkBounds()
+                                DomainBounds()
                                     .Width)
                             : _trailPrevCx)
                         : _cx;
@@ -5000,7 +5545,7 @@ namespace CasuDeck.LaPet
                         if (WrapOn)
                         {
                             var dom =
-                                DesktopWorkBounds();
+                                DomainBounds();
                             px = PetWrapMath
                                 .Canonical(px,
                                     dom.Left,
@@ -5083,7 +5628,7 @@ namespace CasuDeck.LaPet
                         Width * 0.22;
                     if (WrapOn)
                     {
-                        var dom = DesktopWorkBounds();
+                        var dom = DomainBounds();
                         sx = PetWrapMath.Canonical(
                             sx, dom.Left, dom.Width);
                     }
@@ -5188,13 +5733,19 @@ namespace CasuDeck.LaPet
         // 600ms, innermost-wins in core, own pet windows
         // excluded. foreground + deck windows are in
         // the set by construction (all visible windows).
-        private List<PhysicsRect> SamplePanes()
+        private List<PhysicsRect> SamplePanes(
+            bool forGravity = false)
         {
             var now = DateTime.UtcNow;
             if ((now - _panesAt).TotalMilliseconds < 600)
                 return _panes;
             _panesAt = now;
-            if (_settings.GlyphPhysics == "off")
+            // gravity/soft-settle surfaces are
+            // furniture, not glyph decoration: the
+            // glyph-physics off switch does not remove
+            // window tops from under the cat/toy
+            if (_settings.GlyphPhysics == "off" &&
+                !forGravity)
             {
                 _panes = new List<PhysicsRect>();
                 return _panes;
@@ -5369,6 +5920,7 @@ namespace CasuDeck.LaPet
             // explicit recall wins over a carry/seek and
             // counts as use: it expands back to full
             _carry.Release();
+            _toyAnchor.Clear();
             DisarmCatch();
             _toyScale.Use();
             _toy.Radius = EffectiveToySizePx / 2;
@@ -5395,7 +5947,7 @@ namespace CasuDeck.LaPet
             // resting across the wall / on another
             // monitor is not lost, slice 3)
             var wa = ToyWrapOn
-                ? DesktopWorkBounds() : WorkArea();
+                ? DomainBounds() : WorkArea();
             if (_toy.X < wa.Left - 40 ||
                 _toy.X > wa.Right + 40 ||
                 _toy.Y < wa.Top - 40 ||
@@ -5407,6 +5959,7 @@ namespace CasuDeck.LaPet
             double moved)
         {
             _toy.Dragging = false;
+            _toyAnchor.Clear();
             _toyScale.Use();
             _lastInteract = DateTime.UtcNow;
             if (_toyWindow != null)
@@ -5477,6 +6030,7 @@ namespace CasuDeck.LaPet
             // fling velocity is the whole story. pet
             // attention counts as use (expand).
             if (_carry.Carrying) _carry.Release();
+            _toyAnchor.Clear();
             _toyScale.Use();
             // web toy act velocity, desktop scale
             _toy.Vx = (_rng.NextDouble() - 0.5) * 900;
@@ -5556,7 +6110,7 @@ namespace CasuDeck.LaPet
             }
             var wa = WorkArea();
             var dom = ToyWrapOn
-                ? DesktopWorkBounds() : wa;
+                ? DomainBounds() : wa;
             _toy.X = ToyWrapOn
                 ? PetWrapMath.Canonical(_toy.X,
                     dom.Left, dom.Width)
@@ -5730,7 +6284,7 @@ namespace CasuDeck.LaPet
             // toy wrap domain = union x, monitor
             // y (floor stays the pet's monitor)
             var dom = ToyWrapOn
-                ? DesktopWorkBounds() : wa;
+                ? DomainBounds() : wa;
             var bounds = new PetRect(dom.Left,
                 wa.Top, dom.Width, wa.Height);
             // shrink/expand: use = held, chased, sought,
@@ -5749,6 +6303,7 @@ namespace CasuDeck.LaPet
             _toy.Radius = EffectiveToySizePx / 2;
             if (_toy.Dragging)
             {
+                _toyAnchor.Clear();
                 _toy.X = _toyWindow.Left +
                     _toyWindow.Width / 2;
                 _toy.Y = _toyWindow.Top +
@@ -5789,8 +6344,15 @@ namespace CasuDeck.LaPet
             }
             else if (!_settings.ReducedMotion)
             {
-                _toy.Step(dtSec, bounds,
-                    wrap: ToyWrapOn);
+                // modality toy physics (slice 4):
+                // gravity on = normal physics over
+                // platform tops; gravity off = soft
+                // gravity, drifts to rest on outlines
+                // (window edges / shelves) and anchors
+                // there, riding the surface
+                PetToyGravity.Step(_toy, dtSec, bounds,
+                    CurrentPlatforms(), GravityOn,
+                    ToyWrapOn, _toyAnchor);
                 _toyWindow.Place(_toy.X, _toy.Y,
                     EffectiveToySizePx);
                 if (_carry.Seeking)
@@ -5867,7 +6429,7 @@ namespace CasuDeck.LaPet
                         var toyX = WrapOn
                             ? PetWrapMath.UnwrapNear(
                                 _toy.X, _cx,
-                                DesktopWorkBounds()
+                                DomainBounds()
                                     .Width)
                             : _toy.X;
                         var facing =

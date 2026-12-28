@@ -620,6 +620,14 @@ namespace CasuDeck.LaPet
                 catPose.EarScale *= 1 - 0.25 * lb;
                 catPose.HeadY += 0.03 * lb;
             }
+            // gravity landing squash (slice 4):
+            // impact flattens, decays in the body
+            if (Pet.GravitySquash > 0.001)
+            {
+                var sq = Pet.GravitySquash;
+                catPose.BodyScaleY *= 1 - 0.30 * sq;
+                catPose.BodyScaleX *= 1 + 0.22 * sq;
+            }
             // ambient ears (oz dec 20 01:32 cst):
             // continuous micro-movement in cat/quad
             // forms, damped under act ear poses;

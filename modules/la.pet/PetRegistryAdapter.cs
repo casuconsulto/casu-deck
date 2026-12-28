@@ -89,6 +89,8 @@ namespace CasuDeck.LaPet
                 ["ear"] = "cat-ear",
                 ["perch"] = "cat-perch",
                 ["wrap"] = "cat-wrap",
+                ["fall"] = "cat-fall",
+                ["climb"] = "cat-climb",
             };
 
         // movement values desktop geometry implements;

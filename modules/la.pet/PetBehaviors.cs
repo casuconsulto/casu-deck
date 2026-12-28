@@ -203,6 +203,28 @@ namespace CasuDeck.LaPet
             // class -- seeable, not special. gated
             // off under reduced motion / wrap off.
             B("cat-wrap", "cat-wrap", new[] { "idle" }, 0, 1.0, 45000, 3000, new Dictionary<string, double> { ["energy"] = 2, ["pace"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Wrap, edge: "wrap"),
+            // gravity acts (oz dec 28 slice 4):
+            // fall = performed drop with bounces,
+            // climb = deliberate ascent to a platform
+            // above. sampled only while gravity is on
+            // (room or desktop); explicit preview
+            // forces gravity for the act, like cat-wrap
+            // preview forces wrap. visibility budget:
+            // weights 1.2/1.0, cooldowns 30s/45s --
+            // rarity by weight, seeable in a session.
+            B("cat-fall", "cat-fall", new[] { "idle" }, 0, 1.2, 30000, 2600, new Dictionary<string, double> { ["energy"] = 2, ["pace"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Stay, parms: new[]
+                {
+                    new PetParamSpec
+                    {
+                        Key = "bounces",
+                        Kind = "integer",
+                        Min = 0, Max = 3,
+                        Default = 1,
+                        SampleMin = 0,
+                        SampleMax = 2,
+                    },
+                }),
+            B("cat-climb", "cat-climb", new[] { "idle" }, 0, 1.0, 45000, 4200, new Dictionary<string, double> { ["energy"] = 1, ["calm"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Stay),
             B("bat-toy", "cat-knock", new[] { "idle" }, 0, 2.0, 45000, 2200, new Dictionary<string, double> { ["energy"] = 2, ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.ApproachToy, parms: new[]
                 {
                     // strength 0..100, sampled

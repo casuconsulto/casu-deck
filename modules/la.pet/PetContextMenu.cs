@@ -37,7 +37,9 @@ namespace CasuDeck.LaPet
         public static List<PetMenuItem> Build(
             string chaseMode,
             bool clickThrough = false,
-            bool wrapEnabled = true)
+            bool wrapEnabled = true,
+            bool roomOpen = false,
+            bool gravityOn = false)
         {
             var follow = new PetMenuItem
             {
@@ -89,6 +91,19 @@ namespace CasuDeck.LaPet
                     Label = "wrap through walls",
                     Action = "pet-wrap",
                     Checked = wrapEnabled,
+                },
+                new PetMenuItem
+                {
+                    Label = roomOpen
+                        ? "close room" : "open room",
+                    Action = "pet-room",
+                    Checked = roomOpen,
+                },
+                new PetMenuItem
+                {
+                    Label = "gravity",
+                    Action = "pet-gravity",
+                    Checked = gravityOn,
                 },
                 new PetMenuItem
                 {

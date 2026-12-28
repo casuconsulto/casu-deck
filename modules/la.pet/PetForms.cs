@@ -200,6 +200,28 @@ namespace CasuDeck.LaPet
                     pose.SpeedLines = env;
                     pose.TailFlick = -0.06 * env;
                     break;
+                case "cat-fall":
+                    // legs splayed, ears flat: dignity
+                    // optional, gravity not
+                    pose.BodyScaleY = 1 + 0.10 * env;
+                    pose.EarScale = 1 - 0.45 * env;
+                    pose.PawLDx = -0.08 * env;
+                    pose.PawRDx = 0.08 * env;
+                    pose.PawLDy = 0.10 * env;
+                    pose.PawRDy = 0.10 * env;
+                    pose.TailFlick = 0.12 * env;
+                    break;
+                case "cat-climb":
+                    // stretched vertical, paws reaching
+                    // up the side in alternation
+                    pose.BodyScaleY = 1 + 0.20 * env;
+                    pose.BodyScaleX = 1 - 0.08 * env;
+                    pose.PawLDy = (-0.16 -
+                        0.08 * Math.Sin(p * Math.PI * 6)) * env;
+                    pose.PawRDy = (-0.16 +
+                        0.08 * Math.Sin(p * Math.PI * 6)) * env;
+                    pose.EarScale = 1 - 0.2 * env;
+                    break;
                 case "cat-stare":
                     pose.EarScale = 1 + 0.25 * env;
                     pose.HeadY = -0.015 * env;

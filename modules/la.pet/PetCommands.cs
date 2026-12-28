@@ -72,6 +72,19 @@ namespace CasuDeck.LaPet
                 "edge rolls",
                 "pet-wrap",
                 "pet wrap pac-man wall parkour edge"),
+            C("room", "pet: room",
+                "open / close the terrarium room: " +
+                "platforms, shelves, things to knock " +
+                "off, gravity proven in his own space",
+                "pet-room",
+                "pet room terrarium shelves gravity knock"),
+            C("gravity", "pet: gravity",
+                "toggle gravity (room when the room " +
+                "is open, desktop otherwise): ground, " +
+                "jump/climb ascent, landing squash; " +
+                "flipping on mid-air drops him",
+                "pet-gravity",
+                "pet gravity fall climb jump ground"),
             C("poke", "pet: poke",
                 "poke the pet (click ladder act)",
                 "pet-poke", "pet poke click flinch"),
