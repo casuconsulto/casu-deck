@@ -611,11 +611,16 @@ namespace CasuDeck.Contracts
         // module. optional: module loads degraded,
         // state named in diagnostics + context.
         public bool Required { get; set; } = true;
-        // always | on-failure | never. always also
-        // restarts a clean exit (a daemon that exits
-        // 0 while its module runs is down either
-        // way); never = start once, crash is final
-        // named state.
+        // always | on-failure | never. always and
+        // on-failure both restart any exit while the
+        // generation is active, clean exit 0
+        // included: a daemon that exits 0 while its
+        // module runs is down either way (the
+        // overlap-handoff brain bind-conflict exits
+        // 0), and drain is the only requested stop.
+        // the two names stay for declaration
+        // compatibility. never = start once, any
+        // exit is the final named failed state.
         public string Restart { get; set; } =
             "on-failure";
         // crash-loop cap: at most MaxRestarts
