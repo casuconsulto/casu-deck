@@ -243,8 +243,9 @@ namespace Laplaya.Wpf.Tests
                     p.Left += 120; p.Right += 120;
                     p.Top -= 60; p.Bottom -= 60;
                 }
+            // desired rides with the surface too
             body.Step(1.0 / 60, platforms,
-                body.X + 120, shelf.Top, 640,
+                body.X, shelf.Top + 60, 640,
                 Feet, Margin, 0, 880, 0, wrapX: true);
             Assert.Equal(x0 + 120, body.X, 1);
             Assert.Equal(y0 - 60, body.Y, 1);

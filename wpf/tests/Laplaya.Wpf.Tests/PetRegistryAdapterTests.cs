@@ -23,14 +23,14 @@ namespace Laplaya.Wpf.Tests
         public void VendoredRegistryPinnedAndComplete()
         {
             Assert.Equal(
-                "f04e3044191d0189c63896920211a436" +
-                "b933490ca0745ca98202f8c6dbf715f5",
+                "2a38f7c727742981f4ea69568657a142" +
+                "e71580473b0f1e387eb327c6d7b3c466",
                 PetRegistryAdapter.SourceSha256);
             var all = PetRegistryAdapter.All;
             Assert.Equal(63, all.Count);
             Assert.Equal(63, all.Select(b => b.Id)
                 .Distinct().Count());
-            // desktop-only nine, named upstream,
+            // desktop-only eleven, named upstream,
             // never faked on web
             foreach (var id in new[]
                 {
