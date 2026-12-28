@@ -286,6 +286,54 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
+        // oz dec 28 2026: trying to rebind in the
+        // palette flashed. the 30ms capture tick
+        // rebuilt every row on every Pending
+        // result; unchanged preview/status must
+        // not re-render.
+        [Fact]
+        public void CaptureTickDoesNotRebuildRows()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                var palette = new PaletteWindow(host);
+                try
+                {
+                    palette.Show();
+                    palette.ExpandAction("palette");
+                    palette.StartCapture("sem-palette");
+                    var results = (ListBox)palette
+                        .FindName("Results");
+                    Assert.True(results.Items.Count > 0);
+                    var first = results.Items[0];
+                    // pump the dispatcher past several
+                    // 30ms capture ticks
+                    var frame = new System.Windows
+                        .Threading.DispatcherFrame();
+                    var timer = new System.Windows
+                        .Threading.DispatcherTimer
+                    {
+                        Interval = TimeSpan
+                            .FromMilliseconds(160),
+                    };
+                    timer.Tick += (_, _) =>
+                    {
+                        timer.Stop();
+                        frame.Continue = false;
+                    };
+                    timer.Start();
+                    System.Windows.Threading.Dispatcher
+                        .PushFrame(frame);
+                    Assert.Same(first,
+                        results.Items[0]);
+                    Assert.Equal("sem-palette",
+                        palette.CapturingSlug);
+                }
+                finally { palette.Close(); }
+            });
+        }
+
         private static KeybindDef Clone(
             KeybindDef b, string display) =>
             new KeybindDef

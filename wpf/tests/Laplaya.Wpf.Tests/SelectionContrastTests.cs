@@ -80,5 +80,68 @@ namespace Laplaya.Wpf.Tests
                 window.Close();
             });
         }
+
+        // oz dec 28 2026: palette selected row
+        // (magenta selection, dark SelectionInk)
+        // turned the keybind chip's label black on
+        // its near-black chip background. button
+        // labels sit on the button's own ground,
+        // never the selection ground: no swap.
+        [Fact]
+        public void SelectedRowChipLabelKeepsInk()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var list = new ListBox
+                {
+                    Style = (Style)Application.Current
+                        .FindResource("DarkListBox"),
+                };
+                var row = Row("hub · show / hide bar");
+                var chip = new Button
+                {
+                    Content = "keybind ▸",
+                    Style = (Style)Application.Current
+                        .FindResource("ChipButton"),
+                };
+                row.Children.Add(chip);
+                list.Items.Add(row);
+                list.Items.Add(Row("hub · options"));
+                var window = new Window
+                {
+                    Width = 400, Height = 300,
+                    Content = list, ShowInTaskbar = false,
+                };
+                window.Show();
+                list.SelectedIndex = 0;
+                window.UpdateLayout();
+                Application.Current.Dispatcher.Invoke(
+                    DispatcherPriority.Background,
+                    new System.Action(() => { }));
+                window.UpdateLayout();
+
+                var title = (TextBlock)row.Children[0];
+                Assert.Equal(Res("SelectionInk"),
+                    ((SolidColorBrush)title.Foreground).Color);
+                TextBlock? label = null;
+                void Walk(DependencyObject node)
+                {
+                    if (node is TextBlock block &&
+                        block.Text == "keybind ▸")
+                        label = block;
+                    var count = VisualTreeHelper
+                        .GetChildrenCount(node);
+                    for (var i = 0; i < count; i++)
+                        Walk(VisualTreeHelper
+                            .GetChild(node, i));
+                }
+                Walk(chip);
+                Assert.NotNull(label);
+                Assert.Equal(Res("Ink"),
+                    ((SolidColorBrush)label!.Foreground)
+                        .Color);
+                window.Close();
+            });
+        }
     }
 }

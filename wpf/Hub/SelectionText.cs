@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -17,7 +18,12 @@ namespace LaplayaWpf.Hub
     // and Muted->SelectionMuted inside a selected
     // item and restores them on deselect. other
     // foregrounds (accent keybinds, status colors)
-    // are left alone.
+    // are left alone. button labels are left alone
+    // too: a chip carries its own near-black
+    // background, so swapping its Ink label to a
+    // dark SelectionInk (oz's magenta selection,
+    // dec 28 2026) made black text on a black
+    // button in the palette row.
     public static class SelectionText
     {
         public static readonly DependencyProperty
@@ -73,17 +79,23 @@ namespace LaplayaWpf.Hub
         }
 
         private static void Apply(DependencyObject node,
-            bool selected)
+            bool selected, bool inButton = false)
         {
+            if (node is ButtonBase) inButton = true;
             if (node is TextBlock text)
             {
-                if (selected) Swap(text);
+                // inside a button the label sits on
+                // the button's own background, not
+                // the selection ground: never swap,
+                // and restore any swap an older
+                // build left there
+                if (selected && !inButton) Swap(text);
                 else Restore(text);
             }
             var count = VisualTreeHelper.GetChildrenCount(node);
             for (var i = 0; i < count; i++)
                 Apply(VisualTreeHelper.GetChild(node, i),
-                    selected);
+                    selected, inButton);
         }
 
         private static void Swap(TextBlock text)

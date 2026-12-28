@@ -52,6 +52,11 @@ namespace CasuDeck.LaPalette
         private string? _captureSlug;
         private KeyCaptureSession? _capture;
         private DispatcherTimer? _captureTimer;
+        // last capture state actually rendered; the
+        // 30ms tick only refreshes when this changes
+        // (oz dec 28 2026: rebind capture flashed --
+        // every tick rebuilt every row)
+        private string? _captureRendered;
         private string _status = "";
         private List<PaletteEntry> _entries = new List<PaletteEntry>();
         // row -> entry index; -1 = owner group header
@@ -309,6 +314,7 @@ namespace CasuDeck.LaPalette
                 SelectEntry(at >= 0 ? at : keep);
             }
             else SelectEntry(keep);
+            _captureRendered = CaptureRenderKey();
             FooterText.Text = _status != "" ? _status :
                 (group ? "grouped by owner · " : "") +
                 "up/down picks, enter runs, right expands keybind " +
@@ -651,7 +657,14 @@ namespace CasuDeck.LaPalette
                 case CaptureOutcome.Pending:
                 case CaptureOutcome.Rejected:
                     if (result.Note != "") _status = result.Note;
-                    Refresh();
+                    // tick fires every 30ms while
+                    // listening; rebuilding all rows
+                    // each time is the flashing oz saw
+                    // (dec 28 2026). only a changed
+                    // preview/status re-renders.
+                    if (CaptureRenderKey() !=
+                        _captureRendered)
+                        Refresh();
                     break;
                 case CaptureOutcome.Cancelled:
                     EndCapture();
@@ -678,10 +691,16 @@ namespace CasuDeck.LaPalette
             Refresh();
         }
 
+        private string? CaptureRenderKey() =>
+            _capture == null ? null
+                : _captureSlug + "\n" +
+                  _capture.Preview + "\n" + _status;
+
         private void EndCapture()
         {
             _capture = null;
             _captureSlug = null;
+            _captureRendered = null;
             _captureTimer?.Stop();
             _captureTimer = null;
             _ = _host.ResumeHotkeysAfterCaptureAsync();
