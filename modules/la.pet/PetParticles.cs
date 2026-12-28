@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Laplaya.Core.Pet
+namespace CasuDeck.LaPet
 {
     // slice 2 particle/toy physics, ported from web
     // pet.js pure functions (explodePlan/explodeStep,

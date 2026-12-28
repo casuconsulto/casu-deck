@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 
-namespace Laplaya.Core.Pet
+namespace CasuDeck.LaPet
 {
     // battery behaviour, ported 1:1 from web pet.js
     // (themes repo, oz dec 18 2026): effective state is

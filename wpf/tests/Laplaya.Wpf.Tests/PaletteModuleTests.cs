@@ -8,7 +8,8 @@ using CasuDeck.Contracts;
 using CasuDeck.LaPalette;
 using Laplaya.Core;
 using Laplaya.Core.Hub;
-using Laplaya.Core.Pet;
+using CasuDeck.LaPet;
+using Laplaya.Core.Hub.Modules;
 using Xunit;
 
 namespace Laplaya.Wpf.Tests
@@ -43,11 +44,11 @@ namespace Laplaya.Wpf.Tests
         }
 
         [Fact]
-        public void EntryContractV6CommandsSettings()
+        public void EntryContractV19CommandsSettings()
         {
             var module = new PaletteModule();
             Assert.Equal("la.palette", module.Id);
-            Assert.Equal(6, module.ContractVersion);
+            Assert.Equal(19, module.ContractVersion);
             Assert.Equal(19, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
@@ -348,6 +349,11 @@ namespace Laplaya.Wpf.Tests
             public List<KeybindDef> Binds { get; set; }
             private readonly CommandRegistry _registry;
             private bool _pinned = true;
+            private readonly BrokerEngine _broker =
+                new BrokerEngine();
+            public IBrokerSession Broker =>
+                _broker.SessionFor(ModuleId,
+                    Generation);
 
             public FakeHost()
             {
@@ -357,6 +363,26 @@ namespace Laplaya.Wpf.Tests
                             .DeclaredModuleCommands);
                 Binds = _registry.ResolveBinds(null)
                     .Binds.ToList();
+                // pet preview entries arrive through
+                // the broker since core-extraction
+                // step 2: real engine, real la.pet
+                // provider, cat-loaf editor-disabled
+                _broker.SetActiveGenerations(
+                    new Dictionary<string, int>
+                    {
+                        ["la.palette"] = 1,
+                        ["la.pet"] = 1,
+                    });
+                PetBrokerProvider.Register(
+                    _broker.SessionFor("la.pet", 1),
+                    () => new Dictionary<
+                        string, string>
+                    {
+                        ["action_weights"] =
+                            "cat-loaf=0",
+                    });
+                Broker.Consume(PetCapabilities
+                    .WantPreview(null));
             }
 
             public void Log(string message) { }
@@ -435,13 +461,6 @@ namespace Laplaya.Wpf.Tests
                 ResumeCount++;
                 return Task.CompletedTask;
             }
-
-            public IReadOnlyList<object>
-                GetPetPreviewEntries() =>
-                PetPreview.Entries(
-                    new Dictionary<string, double>
-                    { ["cat-loaf"] = 0 })
-                    .Cast<object>().ToList();
 
             public void FocusTransientWindow(
                 object window, object? box,

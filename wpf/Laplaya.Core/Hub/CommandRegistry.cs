@@ -102,10 +102,18 @@ namespace Laplaya.Core.Hub
         // and keybind rows keep their meaning across a
         // module failure (dispatch then names the dead
         // module instead of silently doing nothing).
+        // la.pet is absent here since core-extraction
+        // step 2 (oz dec 27 2026): its commands are
+        // declared by the module generation only, so
+        // pet.* palette/bar/keybind rows exist while
+        // la.pet loads and vanish module-down until
+        // step 3 lands declared-descriptor
+        // persistence for every module. every other
+        // module still declares from core *Commands
+        // until its own move.
         public static IReadOnlyList<CommandDef>
             DeclaredModuleCommands { get; } =
-            Pet.PetCommands.All
-                .Concat(IrcCommands.All)
+            IrcCommands.All
                 .Concat(ApprovalsCommands.All)
                 .Concat(PaletteCommands.All)
                 .Concat(PromptCommands.All)

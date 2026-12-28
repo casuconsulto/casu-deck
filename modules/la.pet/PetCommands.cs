@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Laplaya.Core.Hub;
 
-namespace Laplaya.Core.Pet
+namespace CasuDeck.LaPet
 {
     // la.pet commands (docs/la-pet.md slice 1): desktop
     // tacitus pet overlay. dispatch cases live in

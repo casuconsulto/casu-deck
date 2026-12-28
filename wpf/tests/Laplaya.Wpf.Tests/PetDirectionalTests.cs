@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using CasuDeck.LaPet;
 using Laplaya.Core.Hub;
-using Laplaya.Core.Pet;
+using CasuDeck.LaPet;
 using Xunit;
 
 namespace Laplaya.Wpf.Tests

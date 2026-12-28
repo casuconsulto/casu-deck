@@ -2055,11 +2055,14 @@ namespace CasuDeck.Contracts
         Task ResumeHotkeysAfterCaptureAsync() =>
             Task.CompletedTask;
 
-        // pet preview sub-mode entries (core
-        // PetPreviewEntry objects, live editor
-        // weights): read on every preview
-        // refresh, dispatch rides
-        // DispatchCommand pet-preview-act:<id>.
+        // retired pet preview seam: la.palette reads
+        // preview entries through the pet.preview
+        // broker capability since core-extraction
+        // step 2 (oz dec 27 2026; PetContracts.cs).
+        // the member stays so a pre-v19 la.palette
+        // generation degrades to an empty preview
+        // instead of a missing method; the shell no
+        // longer implements it.
         IReadOnlyList<object>
             GetPetPreviewEntries() =>
             Array.Empty<object>();

@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Laplaya.Core.Pet;
+using CasuDeck.LaPet;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // la.pet mid-flight catch (oz dec 19 14:44 cst):
     // ball thrown directly at him can be caught

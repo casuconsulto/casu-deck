@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Laplaya.Core.Pet;
+using CasuDeck.LaPet;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // forms + movement components + cat readability
     // (oz dec 19 16:35 cst)

@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Laplaya.Core.Hub;
-using Laplaya.Core.Pet;
+using CasuDeck.LaPet;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // la.pet keyboard transform (oz dec 19 14:01 cst
     // idea, built 16:18 cst): state machine, layout
@@ -567,7 +567,7 @@ namespace Laplaya.Core.Tests
             var files = new[]
             {
                 "wpf/Services/Hub/KeycapObserver.cs",
-                "wpf/Laplaya.Core/Pet/PetKeyboard.cs",
+                "modules/la.pet/PetKeyboard.cs",
                 "modules/la.pet/PetWindow.cs",
                 "modules/la.pet/PetModule.cs",
             };

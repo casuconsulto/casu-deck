@@ -5,34 +5,33 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
-using Laplaya.Core.Pet;
+using CasuDeck.Contracts;
+using CasuDeck.LaThemes.LinkedUi;
 
-#if CASUDECK_LINKED_UI
-namespace CasuDeck.LaThemes.LinkedUi
-#else
-namespace CasuDeck.LaOptions
-#endif
+namespace CasuDeck.LaThemes
 {
-    // action probability editor component (oz dec 18
-    // 19:14; dec 19 14:16 cst: pet settings' eventual
-    // home is the theme view/picker outside options,
-    // options pet group is interim). built component-
-    // shaped on purpose: host supplies raw weights, a
-    // save callback, and style lookup; nothing here
-    // knows about OptionsWindow, so the pane moves
-    // into the theme view without a rewrite.
-#if CASUDECK_LINKED_UI
+    // action probability editor (oz dec 18 19:14;
+    // pet settings' home is this window's pet tab,
+    // oz dec 21 2026). the surface lives here, its
+    // sole live consumer; the act registry + weight
+    // parse/format rules are la.pet's domain and
+    // arrive through the pet.action-weights broker
+    // capability (core-extraction step 2, oz dec 27
+    // 2026 -- this file used to live in la.options
+    // and link-compile into la.themes, the repo's
+    // cross-module link-compile; la.options' own
+    // copy was dead since the pet group left
+    // options). pet generation down = unavailable
+    // state below; the [pet] ini rows around it
+    // stay editable.
     internal static class PetActionWeightsEditor
-#else
-    public static class PetActionWeightsEditor
-#endif
     {
     // action probability editor (oz dec 18 19:14,
     // slice 2): nested expandable pane, 51 sliders
     // 0-300% with % readout, filter field,
     // reset-all, only changed values persist (100
-    // pruned, unknown dropped -- core
-    // FormatActionWeights). 0 disables everywhere
+    // pruned, unknown dropped -- provider
+    // format). 0 disables everywhere
     // except explicit manual pet.poke. replaces
     // the slice 1 text-row stopgap; the registry
     // row remains for parity/search. pane scrolls
@@ -40,12 +39,48 @@ namespace CasuDeck.LaOptions
     // clipped. live-apply via SaveSettingAsync ->
     // RefreshFromConfig -> RefreshPetFromConfig.
     public static FrameworkElement Build(
+        IBrokerSession? broker,
         string rawWeights,
         Func<string?, Task> save,
         Func<string, Style> style)
     {
-        var weights = PetSettingsResolver
-            .ParseActionWeights(rawWeights);
+        var actsCall = broker?.Invoke(
+            PetCapabilities.ActionWeights,
+            PetCapabilities.ActsMethod, null);
+        var parseCall = broker?.Invoke(
+            PetCapabilities.ActionWeights,
+            PetCapabilities.ParseMethod,
+            rawWeights ?? "");
+        if (actsCall == null ||
+            !actsCall.Delivered ||
+            parseCall == null ||
+            !parseCall.Delivered)
+        {
+            var why = actsCall != null &&
+                      !actsCall.Delivered
+                ? actsCall.Error
+                : parseCall?.Error ??
+                  "no broker session";
+            return new Expander
+            {
+                Header = "action probabilities",
+                IsExpanded = false,
+                Margin = new Thickness(0, 4, 0, 0),
+                Style = style("DarkExpander"),
+                ToolTip = "[pet] action_weights",
+                Content = new TextBlock
+                {
+                    Text = "unavailable: " + why,
+                    Style = style("MutedText"),
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 2,
+                        SettingRow.RightPadding, 6),
+                },
+            };
+        }
+        var acts = (List<PetActDto>)actsCall.Value!;
+        var weights = (Dictionary<string, double>)
+            parseCall.Value!;
         var sliders = new Dictionary<string, Slider>();
         var readouts = new Dictionary<string,
             TextBlock>();
@@ -73,8 +108,16 @@ namespace CasuDeck.LaOptions
             saveTimer?.Stop();
             var current = sliders.ToDictionary(
                 kv => kv.Key, kv => kv.Value.Value);
-            var text = PetSettingsResolver
-                .FormatActionWeights(current);
+            // format rules are the provider's; pet
+            // swapped out mid-edit = skip this save,
+            // sliders keep the values and the next
+            // change retries
+            var formatCall = broker!.Invoke(
+                PetCapabilities.ActionWeights,
+                PetCapabilities.FormatMethod,
+                current);
+            if (!formatCall.Delivered) return;
+            var text = (string)formatCall.Value!;
             await save(text == "" ? null : text);
         }
         void RefreshReadout(string id)
@@ -121,7 +164,7 @@ namespace CasuDeck.LaOptions
                 SettingRow.RightPadding, 6),
         });
         var listPanel = new StackPanel();
-        foreach (var act in PetBehaviors.All)
+        foreach (var act in acts)
         {
             var grid = new Grid
             {

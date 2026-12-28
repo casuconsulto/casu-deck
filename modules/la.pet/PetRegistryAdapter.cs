@@ -6,7 +6,6 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Laplaya.Core.Pet;
 
 namespace CasuDeck.LaPet
 {
@@ -24,7 +23,7 @@ namespace CasuDeck.LaPet
     // core PetBehaviors.All stays the compiled-in
     // fallback list, so no core/contracts/shell change
     // and the deck snapshot does not bump. at module
-    // init ApplyToCore() overwrites the core entries'
+    // init ApplyToRegistry() overwrites the core entries'
     // fields from the registry, so every existing
     // consumer (core sampling, palette preview
     // commands, options probability editor) reads
@@ -369,7 +368,7 @@ namespace CasuDeck.LaPet
         // (drift the other way: core grew an act the
         // registry has not absorbed -- it keeps its
         // compiled-in values and is named, not hidden)
-        public static string ApplyToCore()
+        public static string ApplyToRegistry()
         {
             var byId = All.ToDictionary(b => b.Id);
             var unknown = new List<string>();

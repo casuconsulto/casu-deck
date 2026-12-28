@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using CasuDeck.Contracts;
 
-namespace Laplaya.Core.Pet
+namespace CasuDeck.LaPet
 {
     // audio-reactive pet (oz dec 19 16:16 cst: bobbing /
     // colours / other things animate from what is

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Laplaya.Core.Hub;
-using Laplaya.Core.Pet;
 
 namespace CasuDeck.LaPet
 {
@@ -123,7 +122,7 @@ namespace CasuDeck.LaPet
             get
             {
                 if (!PetRegistryAdapter.AppliedToCore)
-                    PetRegistryAdapter.ApplyToCore();
+                    PetRegistryAdapter.ApplyToRegistry();
                 return PetRegistryAdapter.All;
             }
         }

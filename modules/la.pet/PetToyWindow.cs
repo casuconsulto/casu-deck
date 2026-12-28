@@ -5,7 +5,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Interop;
 using Laplaya.Core.Hub;
-using Laplaya.Core.Pet;
 
 namespace CasuDeck.LaPet
 {

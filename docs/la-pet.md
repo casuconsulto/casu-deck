@@ -35,8 +35,21 @@ settings sync endpoint. each section below says which it is.
   (`CasuDeck.LaPet.dll`, contracts + core only, code-only windows),
   hosted by the shell module host in a collectible load context with
   bundled-artifact fallback (`modules/la.pet/` in the deck zip, no
-  compiled-in duplicate). core logic stays `wpf/Laplaya.Core/Pet/`;
-  shell wiring is `wpf/MainWindow.Modules.cs`. commands `pet.toggle`
+  compiled-in duplicate). the pet domain lives in the module whole
+  since core-extraction step 2 (dec 27 2026): behaviours, forms,
+  settings resolver, preview, and the parametric act schema moved
+  out of `wpf/Laplaya.Core/Pet/` into `modules/la.pet/`, so a
+  pet-domain change publishes on the module channel without a
+  snapshot. la.palette's preview sub-mode and la.themes'
+  action-probability editor read pet data through la.broker
+  capabilities (`pet.preview`, `pet.action-weights`; contracts
+  `PetContracts.cs`), never a reference; pet generation down names
+  absence in both surfaces. `[pet]` settings rows still render from
+  the core options registry until row registration moves (spec
+  step 8), and pet commands are module-declared only until
+  declared-descriptor persistence lands (spec step 3), so pet.*
+  palette/bar/keybind rows exist while la.pet loads. shell wiring
+  is `wpf/MainWindow.Modules.cs`. commands `pet.toggle`
   / `pet.settings` / `pet.poke` in the one command registry
   (palette, cheat sheet, bar button eligibility, bindable keybind
   rows all derive from that; no default chord shipped, rebindable in
@@ -152,7 +165,8 @@ settings sync endpoint. each section below says which it is.
   explicit manual `pet.poke` (palette/keybind; body clicks are not
   manual, web manual-api parity). its home is the theme window pet
   tab; the editor component (`PetActionWeightsEditor`) is
-  link-compiled into la.themes.
+  la.themes' own surface over the `pet.action-weights` broker
+  capability (the old la.options link-compile is gone).
 - act stacking: clicking never interrupts a running act. concurrent
   acts compose (offsets/rotation sum, scale multiplies, droop/amp
   max, overlays layer, shape/glyph morph = last in stack), each own
@@ -167,7 +181,7 @@ settings sync endpoint. each section below says which it is.
   `minClicks` entirely; battery, cooldowns, and the probability
   editor still govern. the click ladder remains for
   click-triggered acts. the idle pool is 21 acts at clicks=0,
-  idle chance in core (`IdleChance`, neutral ~0.32 per 4s check),
+  idle chance in the module (`IdleChance`, neutral ~0.32 per 4s check),
   simulated mean act gap in the 12-45s band at defaults
   (test-pinned), and chase is not the majority. spin is a full
   turn; hop and wave amplitudes are raised.

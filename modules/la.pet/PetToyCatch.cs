@@ -1,6 +1,6 @@
 using System;
 
-namespace Laplaya.Core.Pet
+namespace CasuDeck.LaPet
 {
     // mid-flight toy catch (oz dec 19 14:44 cst:
     // "maybe have it so the pet can catch the ball

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace Laplaya.Core.Pet
+namespace CasuDeck.LaPet
 {
     // pet settings: same keys/defaults/ranges as web
     // PET_SETTINGS_DEFAULTS (themes pet.js, oz dec 18

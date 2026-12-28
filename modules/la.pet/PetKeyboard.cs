@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Laplaya.Core.Pet
+namespace CasuDeck.LaPet
 {
     // la.pet keyboard transform (oz dec 19 14:01 cst
     // idea, built dec 19 16:18 cst "wants to see it

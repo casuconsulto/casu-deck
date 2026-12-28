@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using Laplaya.Core.Pet;
 
 namespace CasuDeck.LaPet
 {

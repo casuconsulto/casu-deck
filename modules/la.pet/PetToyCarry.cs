@@ -1,6 +1,6 @@
 using System;
 
-namespace Laplaya.Core.Pet
+namespace CasuDeck.LaPet
 {
     // toy carry + shrink (oz dec 19 14:26 cst: "maybe
     // the pet should be able to pick up the ball and
