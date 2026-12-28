@@ -200,8 +200,9 @@ namespace Laplaya.Core.Tests
                 Manifest(10, chip), "/tmp/x",
                 "/tmp/x/module.json", out _,
                 out error));
-            Assert.Contains("contract_version 10",
+            Assert.Contains("contract version 10",
                 error);
+            Assert.Contains("21..21", error);
             // unhosted kind refuses at the gate
             var window = "[{\"id\":\"cast.window\","
                 + "\"kind\":\"window\","

@@ -358,10 +358,28 @@ namespace Laplaya.Wpf.Tests
 
             public FakeHost()
             {
+                // live registry: shell code + the
+                // palette/themes generations' own
+                // declared commands (step 3: core
+                // holds no module list to borrow)
                 _registry = CommandRegistry
                     .DefaultWithModules(
-                        CommandRegistry
-                            .DeclaredModuleCommands);
+                        new PaletteModule().Commands
+                            .Concat(new CasuDeck
+                                .LaThemes
+                                .ThemesModule()
+                                .Commands)
+                            .Select(d => new CommandDef
+                            {
+                                Id = d.Id,
+                                Module = d.Module,
+                                Title = d.Title,
+                                Description =
+                                    d.Description,
+                                Action = d.Action,
+                                Keywords = d.Keywords,
+                                LegacyId = d.LegacyId,
+                            }));
                 Binds = _registry.ResolveBinds(null)
                     .Binds.ToList();
                 // pet preview entries arrive through
