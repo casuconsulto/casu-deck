@@ -9,6 +9,7 @@ package daemon
 import (
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -140,10 +141,25 @@ func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 		bodies = append(bodies, body)
 		return 202, map[string]any{"ok": true}, nil
 	}
+	// fetcher advertises the station's current track;
+	// the test flips it when the switch completes.
+	// a stub frozen on A made ack polls re-advertise
+	// A after the switch, so whether the local index
+	// sat at 0 or 1 depended on poll timing (dec 28
+	// 2026 flake, build-go f5272e7 + local repro).
+	var fetchMu sync.Mutex
+	fetchID, fetchTitle := "suno:a", "A Song"
 	rt.stationFetcher = func() (int, map[string]any, error) {
+		fetchMu.Lock()
+		defer fetchMu.Unlock()
 		return 200, map[string]any{"phase": "playing",
-			"current": map[string]any{"track_id": "suno:a",
-				"title": "A Song", "artist": "oz", "is_playing": true}}, nil
+			"current": map[string]any{"track_id": fetchID,
+				"title": fetchTitle, "artist": "oz", "is_playing": true}}, nil
+	}
+	setFetchCurrent := func(id, title string) {
+		fetchMu.Lock()
+		defer fetchMu.Unlock()
+		fetchID, fetchTitle = id, title
 	}
 	rt.setStationMode("stream") // queue-sync + polls radio.json
 	// ack + poll race: drain until the poll lands
@@ -205,7 +221,9 @@ func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 		t.Fatalf("skip during announce must not send: %v", got)
 	}
 
-	// switch-complete advertisement flips the display to B
+	// switch-complete advertisement flips the display to B;
+	// ack polls advertise B from here on
+	setFetchCurrent("suno:b", "B Song")
 	rt.handleStationEvent(event{kind: "station", status: 200,
 		station: map[string]any{"phase": "playing",
 			"switch_id": float64(18),
@@ -225,19 +243,25 @@ func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 	rt.applyCmd(Cmd{Cmd: "play-track",
 		Args: json.RawMessage(`{"track_id":"suno:a"}`)})
 	applyNextEvent(t, rt)
-	// ack poll stub re-advertises A; station is really on B
+	// station is on B (a stale pre-flip poll may have
+	// re-advertised A during the ack drain; this
+	// advertisement is the station's real current)
 	rt.handleStationEvent(event{kind: "station", status: 200,
 		station: map[string]any{"phase": "playing",
 			"current": map[string]any{"track_id": "suno:b",
 				"title": "B Song", "artist": "oz",
 				"is_playing": true}}})
-	rt.st.playing = false // paused locally
+	// paused + stopped locally (radio stream open
+	// failure sets both): still a local resume,
+	// never a station re-queue intent
+	rt.st.playing = false
+	rt.st.stopped = true
 	rt.applyCmd(Cmd{Cmd: "queue-play",
 		Args: json.RawMessage(`{"index":1}`)})
 	if len(got) != 3 || got[2] != "play-track|suno:a|A Song" {
 		t.Fatalf("current queue-play must not intent: %v", got)
 	}
-	if !rt.st.playing {
+	if !rt.st.playing || rt.st.stopped {
 		t.Fatal("current queue-play must resume local listening")
 	}
 	// queue-play on a non-current row still intents
@@ -253,8 +277,11 @@ func TestStreamModeSkipSendsIntentNeverLocal(t *testing.T) {
 		t.Fatalf("play-track queue_index: %v %v",
 			bodies[2]["queue_index"], bodies[3]["queue_index"])
 	}
-	if rt.st.index != 0 {
-		t.Fatal("queue-play moved local index in stream mode")
+	// index sits on the station-synced current (B,
+	// index 1): queue-play intents never move it
+	// locally, only station advertisements do
+	if rt.st.index != 1 {
+		t.Fatalf("queue-play moved local index in stream mode: %d", rt.st.index)
 	}
 
 	// transport = local listening control (oz dec 17 no-sound:
