@@ -61,6 +61,7 @@ var (
 	getCursorPos      = user32.NewProc("GetCursorPos")
 	setForegroundWin  = user32.NewProc("SetForegroundWindow")
 	loadIcon          = user32.NewProc("LoadIconW")
+	destroyIcon       = user32.NewProc("DestroyIcon")
 	registerWindowMsg = user32.NewProc("RegisterWindowMessageW")
 	shellNotifyIcon   = shell32.NewProc("Shell_NotifyIconW")
 	extractIconEx     = shell32.NewProc("ExtractIconExW")
@@ -151,12 +152,15 @@ func (t *tray) loop() {
 	className, _ := syscall.UTF16PtrFromString(
 		"casu-supervisor-tray")
 	instance, _, _ := getModuleHandle.Call(0)
+	t.icon = t.loadIcon()
 	proc := syscall.NewCallback(t.wndProc)
 	cls := wndClassEx{
 		size:      uint32(unsafe.Sizeof(wndClassEx{})),
 		wndProc:   proc,
 		instance:  instance,
+		icon:      t.icon,
 		className: className,
+		iconSm:    t.icon,
 	}
 	registerClassEx.Call(uintptr(unsafe.Pointer(&cls)))
 	title, _ := syscall.UTF16PtrFromString("casu-deck")
@@ -168,7 +172,6 @@ func (t *tray) loop() {
 		uintptr(uint32(cwUseDefault)), 0, 0, 0, 0,
 		instance, 0)
 	t.hwnd = hwnd
-	t.icon = t.loadIcon()
 	t.taskbarMsg, _, _ = registerWindowMsg.Call(
 		uintptr(unsafe.Pointer(mustUTF16("TaskbarCreated"))))
 	t.addIcon()
@@ -190,24 +193,39 @@ func mustUTF16(s string) *uint16 {
 	return p
 }
 
-// loadIcon: the deck icon from casu-deck.exe beside the
-// supervisor, stock icon as fallback. Same identity as
-// the shell tray it replaces at cutover.
+// loadIcon: the deck icon extracted from the shell exe
+// beside the supervisor (TrayIconSources), stock icon
+// only when no source yields one. Same identity as the
+// shell tray it replaces at cutover. The source (or the
+// fallback) is logged: a silent stock icon is how this
+// shipped wrong the first time.
 func (t *tray) loadIcon() uintptr {
-	exe := filepath.Join(t.sup.cfg.Dir, "casu-deck.exe")
-	if p, err := syscall.UTF16PtrFromString(exe); err == nil {
+	for _, name := range TrayIconSources {
+		exe := filepath.Join(t.sup.cfg.Dir, name)
+		p, err := syscall.UTF16PtrFromString(exe)
+		if err != nil {
+			continue
+		}
 		var large, small uintptr
 		n, _, _ := extractIconEx.Call(
 			uintptr(unsafe.Pointer(p)), 0,
 			uintptr(unsafe.Pointer(&large)),
 			uintptr(unsafe.Pointer(&small)), 1)
-		if n > 0 && small != 0 {
-			return small
+		if n == 0 || (small == 0 && large == 0) {
+			continue
 		}
-		if n > 0 && large != 0 {
-			return large
+		keep, drop := small, large
+		if keep == 0 {
+			keep, drop = large, small
 		}
+		if drop != 0 {
+			destroyIcon.Call(drop)
+		}
+		t.sup.Log("supervisor: tray icon from %s", name)
+		return keep
 	}
+	t.sup.Log("supervisor: tray icon: no icon in %v "+
+		"beside supervisor, stock icon", TrayIconSources)
 	icon, _, _ := loadIcon.Call(0, idiApplication)
 	return icon
 }

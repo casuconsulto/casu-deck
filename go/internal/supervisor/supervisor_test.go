@@ -326,3 +326,21 @@ func TestMenuModelFlagOffNamesRollback(t *testing.T) {
 			Tooltip(shell, daemon, true))
 	}
 }
+
+func TestTrayIconSourcesShellFirstNoBootstrapper(t *testing.T) {
+	if len(TrayIconSources) == 0 ||
+		TrayIconSources[0] != "casu-deck-shell.exe" {
+		t.Fatalf("tray icon sources = %v, want shell exe first",
+			TrayIconSources)
+	}
+	// go binaries carry no icon resource; extracting
+	// from them is the stock-icon bug (dec 28 2026).
+	for _, name := range TrayIconSources {
+		switch name {
+		case "casu-deck.exe", "casu-supervisor.exe",
+			"casu-daemon.exe":
+			t.Fatalf("%s has no icon resource, must not "+
+				"be a tray icon source", name)
+		}
+	}
+}
