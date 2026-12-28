@@ -199,14 +199,22 @@ namespace CasuDeck.LaPet
             return text;
         }
 
+        // no per-glyph allocation: block brushes
+        // come from the quantized cache (a fresh
+        // SolidColorBrush per block glyph per frame
+        // was GC churn through the whole burst),
+        // and sub-visible rotation skips the
+        // transform entirely (dec 28 2026 explode
+        // rebuild lag)
         private void DrawGlyph(DrawingContext dc,
             string ch, double x, double y, double rot,
-            double fontPx, bool block, Brush brush,
-            double alpha)
+            double fontPx, bool block, double hue,
+            double sat, double light, double alpha)
         {
             var lx = x - OriginX;
             var ly = y - OriginY;
-            if (rot != 0)
+            var rotate = Math.Abs(rot) > 0.005;
+            if (rotate)
             {
                 dc.PushTransform(new RotateTransform(
                     rot * 180 / Math.PI, lx, ly));
@@ -215,25 +223,22 @@ namespace CasuDeck.LaPet
                 PetPalettes.BlockDensity(ch[0]) is
                     { } density)
             {
-                var a = new SolidColorBrush(
-                    Color.FromArgb(
-                        (byte)(PetMath.Clamp01(
-                            alpha * density) * 255),
-                        ((SolidColorBrush)brush).Color.R,
-                        ((SolidColorBrush)brush).Color.G,
-                        ((SolidColorBrush)brush).Color.B));
                 var w = fontPx * 0.94;
-                dc.DrawRectangle(a, null, new Rect(
-                    lx - w / 2, ly - w / 2, w, w));
+                dc.DrawRectangle(
+                    BrushFor(hue, sat, light,
+                        alpha * density),
+                    null, new Rect(
+                        lx - w / 2, ly - w / 2, w, w));
             }
             else
             {
-                var text = Glyph(ch, fontPx, brush);
+                var text = Glyph(ch, fontPx,
+                    BrushFor(hue, sat, light, alpha));
                 dc.DrawText(text, new Point(
                     lx - text.Width / 2,
                     ly - text.Height / 2));
             }
-            if (rot != 0) dc.Pop();
+            if (rotate) dc.Pop();
         }
 
         protected override void OnRender(
@@ -244,25 +249,22 @@ namespace CasuDeck.LaPet
             {
                 var alpha = Math.Min(0.95, p.Life * 1.5);
                 DrawGlyph(dc, p.Ch, p.X, p.Y, p.Rot,
-                    p.FontPx, p.Block,
-                    BrushFor(p.Hue, p.Sat, p.Light,
-                        alpha), alpha);
+                    p.FontPx, p.Block, p.Hue, p.Sat,
+                    p.Light, alpha);
             }
             foreach (var p in Sparkles)
             {
                 var alpha = Math.Min(1, p.Life * 2.5);
                 DrawGlyph(dc, p.Ch, p.X, p.Y, p.Rot,
-                    p.FontPx, false,
-                    BrushFor(p.Hue, p.Sat, p.Light,
-                        alpha), alpha);
+                    p.FontPx, false, p.Hue, p.Sat,
+                    p.Light, alpha);
             }
             // explode last (he is the foreground); alpha
             // is the frame glyph's own, never faded
             foreach (var p in Explode)
                 DrawGlyph(dc, p.Ch, p.X, p.Y, p.Rot,
-                    p.FontPx, p.Block,
-                    BrushFor(p.Hue, p.Sat, p.Light,
-                        p.Alpha), p.Alpha);
+                    p.FontPx, p.Block, p.Hue, p.Sat,
+                    p.Light, p.Alpha);
         }
     }
 }

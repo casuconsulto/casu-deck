@@ -362,7 +362,11 @@ declares `data-pet-page`): foreground process -> scope + modifiers.
   >40ms quarter) in core `EmissionRate`; one batched OnRender in the
   shared particle window, no per-particle layout, blocks palette
   alpha rects. explode glyphs (~frame size) draw in the same window;
-  particle window hidden when nothing lives.
+  particle window hidden when nothing lives. explode runs the frame
+  timer at 16ms for the act only, spring substepped <=1/240s
+  frame-rate-independently, and particle-window bounds are grow-only
+  during the act (converge never resizes/origin-shifts the layered
+  window per frame; dec 28 2026 rebuild shake/lag).
 - idle cost: hidden pet = timers stopped. shown but still (reduced
   motion) = no frame timer work beyond redraw on
   poke/settings/battery. battery poll is one small get per 5 min.

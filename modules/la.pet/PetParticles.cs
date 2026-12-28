@@ -143,12 +143,41 @@ namespace CasuDeck.LaPet
                     Math.Pow(p.SlotY - p.Y, 2));
                 var sp = Math.Sqrt(p.Vx * p.Vx +
                     p.Vy * p.Vy);
-                if (d < 1.6 && sp < 55)
+                // snap radius tight: at 60fps a 1.6dip
+                // teleport-to-slot reads as a shake
+                // tick across hundreds of glyphs
+                if (d < 0.75 && sp < 40)
                 {
                     p.Landed = true;
                     p.X = p.SlotX; p.Y = p.SlotY;
                     p.Vx = 0; p.Vy = 0; p.Rot = 0;
                 }
+            }
+        }
+
+        // one frame of the whole burst, substepped
+        // at <=1/240s with per-substep time so the
+        // converge switch and spring trajectory are
+        // frame-rate independent: 30fps, 60fps, and
+        // hitchy frames land glyphs on the same path
+        // (oz dec 28 2026: rebuild shake + lag; the
+        // spring itself is near-critically damped,
+        // zeta ~0.89, no visible overshoot -- the
+        // shake was window geometry, see
+        // PetParticleBounds.GrowOnly).
+        public static void StepFrame(
+            IReadOnlyList<ExplodeParticle> parts,
+            double tStart, double dt, PetRect view)
+        {
+            if (dt <= 0) return;
+            var steps = Math.Max(1,
+                (int)Math.Ceiling(dt / (1.0 / 240)));
+            var h = dt / steps;
+            for (var i = 0; i < steps; i++)
+            {
+                var t = tStart + h * (i + 1);
+                foreach (var p in parts)
+                    Step(p, t, h, view);
             }
         }
 
@@ -445,6 +474,34 @@ namespace CasuDeck.LaPet
             return new PetRect(left, top,
                 Math.Max(Quantum, right - left),
                 Math.Max(Quantum, bottom - top));
+        }
+
+        // grow-only union for the explode act (oz
+        // dec 28 2026 rebuild shake/lag): during
+        // converge the live bounds shrink a 48dip
+        // quantum roughly every frame, so the
+        // transparent layered window resized and
+        // origin-shifted per frame -- surface
+        // realloc = lag, old bitmap presented at
+        // the new origin = glyphs jumping a
+        // quantum = shake. while exploding the
+        // window only ever grows to the extent the
+        // glyphs actually reached, then shrinks/
+        // hides when the act ends. never beyond
+        // live-particle extent + pad, so the dec
+        // 21 dnd rule still holds.
+        public static PetRect GrowOnly(
+            PetRect? previous, PetRect next)
+        {
+            if (previous == null) return next;
+            var p = previous.Value;
+            var left = Math.Min(p.X, next.X);
+            var top = Math.Min(p.Y, next.Y);
+            var right = Math.Max(p.Right, next.Right);
+            var bottom = Math.Max(p.Bottom,
+                next.Bottom);
+            return new PetRect(left, top,
+                right - left, bottom - top);
         }
 
         // chase/moving trail bounds stay local:

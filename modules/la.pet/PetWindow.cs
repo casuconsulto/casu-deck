@@ -184,6 +184,11 @@ namespace CasuDeck.LaPet
         private double _explodeDestX, _explodeDestY;
         private bool _explodeFinalPainted;
         private bool _explodeReturnHome;
+        // grow-only particle-window bounds while
+        // exploding (dec 28 2026 rebuild shake:
+        // per-frame resize/origin-shift during
+        // converge); null outside the act
+        private PetRect? _explodeBounds;
         private DateTime _lastDebugLog =
             DateTime.MinValue;
         private readonly Dictionary<string, long> _lastRun =
@@ -2659,6 +2664,13 @@ namespace CasuDeck.LaPet
                 points.Add((sp.X, sp.Y, sp.FontPx));
             var bounds = PetParticleBounds
                 .Compute(points);
+            if (bounds != null && _explode != null)
+            {
+                _explodeBounds = PetParticleBounds
+                    .GrowOnly(_explodeBounds,
+                        bounds.Value);
+                bounds = _explodeBounds;
+            }
             if (bounds == null)
             {
                 _particles?.Hide();
@@ -2700,6 +2712,12 @@ namespace CasuDeck.LaPet
                 destX, destY, view, glyphs,
                 _rng.NextDouble);
             _explodeElapsed = 0;
+            _explodeBounds = null;
+            // 60fps while he is glyphs: 33ms ticks
+            // made converge read steppy (dec 28
+            // 2026); cost bounded to the act
+            _frame.Interval =
+                TimeSpan.FromMilliseconds(16);
             _explodeDurSec = act.DurMs / 1000.0 *
                 _behaviorOverrides.DurationScale(
                     act.Id);
@@ -2732,6 +2750,7 @@ namespace CasuDeck.LaPet
         private void StepExplode(double dtSec)
         {
             if (_explode == null) return;
+            var tStart = _explodeElapsed;
             _explodeElapsed += dtSec;
             var wa = WorkArea();
             var view = new PetRect(wa.Left, wa.Top,
@@ -2755,12 +2774,8 @@ namespace CasuDeck.LaPet
                 FinishExplode();
                 return;
             }
-            var steps = Math.Max(1,
-                (int)Math.Ceiling(dtSec / 0.008));
-            for (var i = 0; i < steps; i++)
-                foreach (var p in _explode)
-                    PetExplode.Step(p, _explodeElapsed,
-                        dtSec / steps, view);
+            PetExplode.StepFrame(_explode, tStart,
+                dtSec, view);
             SyncParticleWindow();
         }
 
@@ -2774,6 +2789,9 @@ namespace CasuDeck.LaPet
             _vx = _vy = 0;
             SyncWindowPos();
             _explode = null;
+            _explodeBounds = null;
+            _frame.Interval =
+                TimeSpan.FromMilliseconds(33);
             if (_particles != null)
                 _particles.Canvas.Explode =
                     new List<ExplodeParticle>();
