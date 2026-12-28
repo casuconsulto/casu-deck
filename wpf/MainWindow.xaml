@@ -43,25 +43,29 @@
         </Border.ContextMenu>
 
         <Grid x:Name="RootGrid">
+        <!-- the bar is an allocator host (contract v20,
+             surfaces slice 2): the panels below are
+             declared segment contents (shell.grip,
+             shell.station, shell.transport,
+             shell.now-playing, shell.downloads,
+             shell.status, shell.volume); the allocator
+             places them with module segments, status
+             chips, and action buttons in zones, in
+             user/priority order, collapsing through
+             steps into overflow. placement is built in
+             MainWindow.Surfaces.cs; no panel position
+             is hardcoded here. -->
         <Grid x:Name="BarGrid">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="14" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
 
             <!-- halftone grip strip: alt-drag from here (or the title) -->
-            <Border x:Name="Grip" Grid.Column="0" Background="{DynamicResource HalftoneAccentBrush}"
+            <Border x:Name="Grip" Background="{DynamicResource HalftoneAccentBrush}"
                     CornerRadius="12,0,0,12" ToolTip="alt-drag to move (snaps to anchor)" />
 
             <!-- transport (oz dec 18 13:29 cst): prev/play/next
                  one line, play smaller than prev/next;
                  shuffle/repeat underneath as bare icons,
                  no chip/circle padding -->
-            <StackPanel x:Name="TransportPanel" Grid.Column="1" Orientation="Vertical"
+            <StackPanel x:Name="TransportPanel" Orientation="Vertical"
                         VerticalAlignment="Center" Margin="8,0,4,0">
                 <StackPanel x:Name="TransportRow" Orientation="Horizontal"
                             HorizontalAlignment="Center">
@@ -92,9 +96,8 @@
                 </StackPanel>
             </StackPanel>
 
-            <Grid x:Name="InfoPanel" Grid.Column="2" VerticalAlignment="Center" Margin="8,0">
+            <Grid x:Name="InfoPanel" VerticalAlignment="Center" Margin="8,0">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -123,24 +126,43 @@
                                 Background="{DynamicResource Accent}" />
                     </Grid>
                 </Border>
-                <!-- download bars beneath the playhead (oz
-                     dec 26 2026): overall bar + count, then
-                     one segment bar per component being
-                     downloaded. built in code from
-                     DownloadBarsState; collapsed idle. -->
-                <StackPanel x:Name="DownloadBarsPanel"
-                            Grid.Row="3" Margin="15,2,0,0"
-                            Visibility="Collapsed" />
             </Grid>
 
-            <StackPanel x:Name="StationPanel" Grid.Column="3" Orientation="Horizontal"
+            <!-- shell.downloads segment (surfaces slice
+                 2): download bars are shell chrome, not
+                 player layout: overall bar + count,
+                 then one segment bar per component being
+                 downloaded (oz dec 26 2026). built in
+                 code from DownloadBarsState; the segment
+                 is when-active, absent idle. -->
+            <StackPanel x:Name="DownloadBarsPanel"
+                        VerticalAlignment="Center"
+                        Margin="8,0" />
+
+            <!-- shell.status segment (surfaces slice 2):
+                 the shell status line - info/error flash
+                 and update progress, rehoused from the
+                 player subtitle. on-demand: absent until
+                 the shell has something to say; click
+                 dismisses. -->
+            <Border x:Name="StatusPanel"
+                    VerticalAlignment="Center" Margin="8,0"
+                    Cursor="Hand" ToolTip="dismiss"
+                    MouseLeftButtonDown="StatusPanel_MouseLeftButtonDown">
+                <TextBlock x:Name="StatusText" FontSize="11"
+                           Style="{StaticResource MutedText}"
+                           TextTrimming="CharacterEllipsis"
+                           TextWrapping="Wrap" MaxHeight="44" />
+            </Border>
+
+            <StackPanel x:Name="StationPanel" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="2,0">
                 <CheckBox x:Name="StationToggle" Content="📡 direct" Margin="0,0,5,0"
                           ToolTip="direct mode — local queue, instant skip. click for stream (station controller)"
                           Style="{StaticResource ToggleChip}" Click="StationToggle_Click" />
             </StackPanel>
 
-            <StackPanel x:Name="VolumePanel" Grid.Column="4" Orientation="Horizontal"
+            <StackPanel x:Name="VolumePanel" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="8,0,2,0">
                 <Slider x:Name="VolumeSlider" Width="80" VerticalAlignment="Center"
                         Style="{StaticResource DarkSlider}"
@@ -156,20 +178,11 @@
                           Style="{StaticResource ToggleChip}" Click="MuteToggle_Click" />
             </StackPanel>
 
-            <!-- declared status chips (contract v20):
-                 rendered from active generations'
-                 surface declarations, MainWindow.Surfaces.cs;
-                 no chip is hardcoded shell chrome -->
-            <StackPanel x:Name="ChipPanel" Orientation="Horizontal"
-                        VerticalAlignment="Center" Margin="2,0" />
-
-            <StackPanel x:Name="ActionPanel" Grid.Column="5" Orientation="Horizontal"
-                        VerticalAlignment="Center" Margin="6,0,10,0">
-                <!-- buttons render from [bar] buttons csv of
-                     registry command ids (oz dec 16 22:53
-                     cst), MainWindow.Bar.cs; defaults include
-                     approvals always-visible -->
-            </StackPanel>
+            <!-- declared status chips and action buttons
+                 are allocator cells built in code
+                 (MainWindow.Surfaces.cs / MainWindow.Bar.cs);
+                 no chip or button is hardcoded shell
+                 chrome and neither has a panel here. -->
         </Grid>
         <!-- queue slideout (oz dec 14: queue viewer is part of
              the bar, not a separate window; playlists live in

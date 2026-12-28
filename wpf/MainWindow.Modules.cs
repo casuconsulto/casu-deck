@@ -406,7 +406,7 @@ namespace LaplayaWpf
             {
                 _services.Log.Write(
                     "modules disabled by [hub] " +
-                    "modules_enabled=false; la.pet + la.keys + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library + la.cast + la.screenshots + la.search + la.themes + la.toasts + la.trackist + la.midi + la.lay + la.broker absent (hotkeys/irc/approvals/palette/prompt/options/library/cast/screenshots/search/themes/toasts/trackist/midi/lay/broker-view unavailable, broker matching is host-side and idle with no modules, current theme keeps rendering, toast raises fall back to subtitle flash + approval queue/badge; screenshot watcher paused, shots accumulate in the folder)");
+                    "modules_enabled=false; la.pet + la.keys + la.irc + la.approvals + la.palette + la.prompt + la.options + la.library + la.cast + la.screenshots + la.search + la.themes + la.toasts + la.trackist + la.midi + la.lay + la.broker absent (hotkeys/irc/approvals/palette/prompt/options/library/cast/screenshots/search/themes/toasts/trackist/midi/lay/broker-view unavailable, broker matching is host-side and idle with no modules, current theme keeps rendering, toast raises fall back to status segment flash + approval queue/badge; screenshot watcher paused, shots accumulate in the folder)");
                 return;
             }
             _services.Log.Write(

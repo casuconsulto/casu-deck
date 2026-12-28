@@ -22,9 +22,9 @@ namespace LaplayaWpf
     // toasts generation swap in its snapshot),
     // the visible-approval-target cache the
     // approve/veto keybinds read, plain-balloon
-    // throttling, and the appbar subtitle flash
+    // throttling, and the appbar status segment flash
     // fallback. module absent = named raise
-    // failure in the log + subtitle flash;
+    // failure in the log + status segment flash;
     // approval queue/badge/card paths never
     // depend on this stack. raises before the
     // generation subscribes (boot load order)
@@ -181,7 +181,7 @@ namespace LaplayaWpf
         }
 
         // named failure + fallback surface: log
-        // line naming la.toasts, subtitle flash
+        // line naming la.toasts, status segment flash
         // carrying the toast text. approval
         // visibility still stands on queue/badge/
         // card; this is the nudge fallback, never
@@ -196,7 +196,7 @@ namespace LaplayaWpf
                 request.Route + " kind=" +
                 request.Kind + " title=" +
                 request.Title +
-                " (subtitle flash fallback; " +
+                " (status segment flash fallback; " +
                 "approval queue/badge unaffected)");
             if (request.ClickToken != "")
                 _toastClickCallbacks.Remove(
@@ -212,17 +212,18 @@ namespace LaplayaWpf
             if (!Dispatcher.CheckAccess())
             {
                 Dispatcher.BeginInvoke(new Action(
-                    () => FlashSubtitle(text,
+                    () => FlashStatusSegment(text,
                         error)));
                 return;
             }
-            FlashSubtitle(text, error);
+            FlashStatusSegment(text, error);
         }
 
-        // appbar subtitle flash (shell bar chrome,
-        // not toast stack): ShowInfo/ShowError
-        // and the toast fallback share this.
-        private void FlashSubtitle(string message,
+        // shell.status segment flash (shell bar
+        // chrome, not toast stack, not the player
+        // subtitle): ShowInfo/ShowError and the
+        // toast fallback share this.
+        private void FlashStatusSegment(string message,
             bool error)
         {
             if (!ToastText.IsMeaningful(message))
@@ -232,7 +233,7 @@ namespace LaplayaWpf
             _flashIsError = error;
             _flashUntil = DateTime.Now.AddSeconds(
                 error ? 8 : 5);
-            UpdateSubtitle();
+            UpdateStatusSegment();
         }
 
         // plain info/error nudges: throttled

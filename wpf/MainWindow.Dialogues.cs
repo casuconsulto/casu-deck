@@ -191,9 +191,14 @@ namespace LaplayaWpf
         {
             _moduleHost?.SetShellBadgeCount(count);
             SyncTrayBadge();
+            bool changed = count != _approvalsPending;
+            _approvalsPending = count;
             // approvals button always on the bar when in
             // [bar] buttons (oz dec 16 22:53 cst); pending
-            // count overlays the label, button never hides
+            // count overlays the label. surfaces slice
+            // 2: the button is a pinned allocator cell
+            // (collapses last; if it ever overflows, the
+            // affordance carries the count)
             if (_approvalsBarBtn != null)
             {
                 _approvalsBarBtn.Content = count > 0
@@ -215,8 +220,8 @@ namespace LaplayaWpf
         // string, never a module callback, so
         // persistent toasts survive both the
         // approvals and toasts generation swaps.
-        // module absent = named log + subtitle
-        // flash; queue/badge/card untouched.
+        // module absent = named log + status
+        // segment flash; queue/badge/card untouched.
         private void ShowApprovalToast(string title,
             string body, string route, string kind) =>
             RaiseToast(title, body, route, kind);

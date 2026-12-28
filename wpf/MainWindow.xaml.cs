@@ -117,10 +117,23 @@ namespace LaplayaWpf
             // InitializeComponent and handlers may reach for it
             _services = services;
             InitializeComponent();
-            // download bars beneath the playhead (oz
-            // dec 26 2026)
+            // shell.downloads segment bars (oz dec 26
+            // 2026, surfaces slice 2)
             _services.Update.BarsChanged =
                 RenderDownloadBars;
+            // allocator re-runs when the bar's long
+            // axis changes (anchor/strip/display);
+            // queue slideout animation holds its fixed
+            // strip size and re-renders on settle via
+            // PositionAtAnchor
+            BarGrid.SizeChanged += (_, _) =>
+            {
+                if (_queueAnimating) return;
+                if (Math.Abs(BarLength() -
+                        _lastBarLength) > 1 ||
+                    _vertical != _lastBarVertical)
+                    RenderBar();
+            };
             // alt-tab hidden (oz dec 25 2026): the
             // bar is chrome, not a switch target.
             // ShowInTaskbar=false alone left it in
@@ -602,9 +615,9 @@ namespace LaplayaWpf
                     StationToggle.IsChecked =
                         Laplaya.Core.Player.StationDisplay
                             .IsStream(s.Mode);
+                    _stationMode = s.Mode ?? "";
                     StationToggle.Content =
-                        Laplaya.Core.Player.StationDisplay
-                            .ChipText(s.Mode);
+                        StationChipContent();
                     StationToggle.ToolTip =
                         Laplaya.Core.Player.StationDisplay
                             .ChipTooltip(s.Mode);
@@ -633,26 +646,12 @@ namespace LaplayaWpf
 
         private void UpdateSubtitle()
         {
-            var updateLine = _updateProgress.SubtitleOverride(
-                _flashIsError,
-                DateTime.Now < _flashUntil && _flashText != "");
-            if (updateLine != null)
-            {
-                SubtitleText.Text = updateLine;
-                SubtitleText.ToolTip = updateLine;
-                SubtitleText.Foreground =
-                    (Brush)FindResource("Accent");
-                return;
-            }
+            // shell flash + update progress live on
+            // the shell.status segment (surfaces slice
+            // 2), not the player subtitle; this poll
+            // also expires the flash there
+            UpdateStatusSegment();
             SubtitleText.ToolTip = null;
-            if (DateTime.Now < _flashUntil && _flashText != "")
-            {
-                SubtitleText.Text = _flashText;
-                SubtitleText.Foreground = _flashIsError
-                    ? (Brush)FindResource("Pink")
-                    : (Brush)FindResource("Accent");
-                return;
-            }
             SubtitleText.Foreground = (Brush)FindResource("Muted");
             var s = _status;
             if (!_daemonOnline)
@@ -1125,9 +1124,9 @@ namespace LaplayaWpf
             // cycle direct -> stream -> cast (oz dec 18)
             string next = Laplaya.Core.Player
                 .StationDisplay.NextMode(_status?.Mode);
+            _stationMode = next;
             StationToggle.Content =
-                Laplaya.Core.Player.StationDisplay
-                    .ChipText(next);
+                StationChipContent();
             ShowInfo(next == "cast"
                 ? "cast mode -- queue plays on the tv"
                 : next == "stream"
@@ -1360,66 +1359,18 @@ namespace LaplayaWpf
 
             BarGrid.Width = double.NaN;
             BarGrid.Height = double.NaN;
-            BarGrid.ColumnDefinitions.Clear();
-            BarGrid.RowDefinitions.Clear();
-            // order (oz dec 18): stream icon very top,
-            // transport one line, info, volume, cast below
-            // volume (never above it), action buttons last
-            // so they cannot push volume up
-            var panels = new FrameworkElement[]
-            {
-                Grip, StationPanel, TransportPanel, InfoPanel,
-                VolumePanel, ChipPanel, ActionPanel,
-            };
-            if (!vertical)
-            {
-                BarGrid.ColumnDefinitions.Add(
-                    new ColumnDefinition { Width = new GridLength(14) });
-                BarGrid.ColumnDefinitions.Add(new ColumnDefinition
-                    { Width = GridLength.Auto });
-                BarGrid.ColumnDefinitions.Add(new ColumnDefinition
-                    { Width = new GridLength(1, GridUnitType.Star) });
-                BarGrid.ColumnDefinitions.Add(new ColumnDefinition
-                    { Width = GridLength.Auto });
-                BarGrid.ColumnDefinitions.Add(new ColumnDefinition
-                    { Width = GridLength.Auto });
-                BarGrid.ColumnDefinitions.Add(new ColumnDefinition
-                    { Width = GridLength.Auto });
-                BarGrid.ColumnDefinitions.Add(new ColumnDefinition
-                    { Width = GridLength.Auto });
-                BarGrid.RowDefinitions.Add(new RowDefinition
-                    { Height = new GridLength(1, GridUnitType.Star) });
-                for (int i = 0; i < panels.Length; i++)
-                {
-                    Grid.SetColumn(panels[i], i);
-                    Grid.SetRow(panels[i], 0);
-                }
-            }
-            else
-            {
-                BarGrid.ColumnDefinitions.Add(new ColumnDefinition
-                    { Width = new GridLength(1, GridUnitType.Star) });
-                BarGrid.RowDefinitions.Add(
-                    new RowDefinition { Height = new GridLength(14) });
-                BarGrid.RowDefinitions.Add(new RowDefinition
-                    { Height = GridLength.Auto });
-                BarGrid.RowDefinitions.Add(new RowDefinition
-                    { Height = GridLength.Auto });
-                BarGrid.RowDefinitions.Add(new RowDefinition
-                    { Height = new GridLength(1, GridUnitType.Star) });
-                BarGrid.RowDefinitions.Add(new RowDefinition
-                    { Height = GridLength.Auto });
-                BarGrid.RowDefinitions.Add(new RowDefinition
-                    { Height = GridLength.Auto });
-                BarGrid.RowDefinitions.Add(new RowDefinition
-                    { Height = GridLength.Auto });
-                for (int i = 0; i < panels.Length; i++)
-                {
-                    Grid.SetColumn(panels[i], 0);
-                    Grid.SetRow(panels[i], i);
-                }
-            }
-
+            // placement is the allocator's (surfaces
+            // slice 2): zones + declared priorities
+            // keep the oz dec 18 order -- station
+            // before transport in leading, now-playing
+            // flexible primary, volume then chips in
+            // trailing (cast chip below volume, never
+            // above it), action buttons last so they
+            // cannot push volume up. user ctrl+drag
+            // order beats priority inside a zone.
+            // this method only restyles segment
+            // contents for the orientation; RenderBar
+            // at the end allocates and places.
             var orientation = vertical
                 ? Orientation.Vertical : Orientation.Horizontal;
             // transport is always two stacked rows (oz dec 18
@@ -1427,10 +1378,23 @@ namespace LaplayaWpf
             // underneath — in both strip orientations
             TransportPanel.Orientation = Orientation.Vertical;
             StationPanel.Orientation = orientation;
-            ChipPanel.Orientation = orientation;
             VolumePanel.Orientation = orientation;
-            ActionPanel.Orientation = orientation;
             TitleRow.Orientation = orientation;
+            DownloadBarsPanel.Margin = vertical
+                ? new Thickness(6, 4, 6, 4)
+                : new Thickness(8, 0, 8, 0);
+            DownloadBarsPanel.VerticalAlignment = vertical
+                ? VerticalAlignment.Top
+                : VerticalAlignment.Center;
+            StatusPanel.Margin = vertical
+                ? new Thickness(6, 4, 6, 4)
+                : new Thickness(8, 0, 8, 0);
+            StatusPanel.VerticalAlignment = vertical
+                ? VerticalAlignment.Top
+                : VerticalAlignment.Center;
+            StatusText.TextAlignment = vertical
+                ? TextAlignment.Center
+                : TextAlignment.Left;
 
             TransportPanel.Margin = vertical
                 ? new Thickness(0, 10, 0, 4) : new Thickness(8, 0, 4, 0);
@@ -1466,10 +1430,6 @@ namespace LaplayaWpf
                 ? new Thickness(0, 6, 0, 2) : new Thickness(2, 0, 2, 0);
             StationPanel.HorizontalAlignment = vertical
                 ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-            ChipPanel.Margin = vertical
-                ? new Thickness(0, 4, 0, 4) : new Thickness(2, 0, 2, 0);
-            ChipPanel.HorizontalAlignment = vertical
-                ? HorizontalAlignment.Center : HorizontalAlignment.Left;
 
             VolumePanel.Margin = vertical
                 ? new Thickness(0, 6, 0, 6) : new Thickness(8, 0, 2, 0);
@@ -1485,17 +1445,8 @@ namespace LaplayaWpf
             MuteToggle.Margin = vertical
                 ? new Thickness(0, 7, 0, 0) : new Thickness(7, 0, 0, 0);
 
-            ActionPanel.Margin = vertical
-                ? new Thickness(6, 4, 6, 10) : new Thickness(6, 0, 10, 0);
-            ActionPanel.HorizontalAlignment = vertical
-                ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
             _barVertical = vertical;
-            foreach (System.Windows.UIElement child in
-                ActionPanel.Children)
-                if (child is FrameworkElement fe)
-                    fe.Margin = vertical
-                        ? new Thickness(0, 0, 0, 5)
-                        : new Thickness(0, 0, 5, 0);
+            RenderBar();
         }
 
         // shell -> appbar messages: ABN_POSCHANGED (taskbar /
@@ -2078,11 +2029,8 @@ namespace LaplayaWpf
             T(ShuffleToggle, "shuffle", "shuffle");
             T(RepeatToggle, "repeat", "repeat");
             T(MuteToggle, "mute", "mute");
-            foreach (System.Windows.UIElement child in
-                ActionPanel.Children)
-                if (child is Button b &&
-                    b.Tag is Laplaya.Core.Hub.CommandDef cmd)
-                    T(b, cmd.Title, cmd.Action);
+            foreach (var (cmd, btn) in _actionButtons)
+                T(btn, cmd.Title, cmd.Action);
             ShortcutTooltip.ApplyActions(VolumeSlider, "volume",
                 _binds, "volume-up", "volume-down");
         }
@@ -2314,7 +2262,7 @@ namespace LaplayaWpf
                 Dispatcher.InvokeAsync(() => ShowError(message));
                 return;
             }
-            FlashSubtitle(message, error: true);
+            FlashStatusSegment(message, error: true);
             RaiseBalloon("la.playa", message,
                 error: true);
         }
@@ -2326,7 +2274,7 @@ namespace LaplayaWpf
                 Dispatcher.InvokeAsync(() => ShowInfo(message));
                 return;
             }
-            FlashSubtitle(message, error: false);
+            FlashStatusSegment(message, error: false);
         }
 
         // concise subtitle publish (oz dec 20 14:49)
@@ -2360,8 +2308,9 @@ namespace LaplayaWpf
             UpdateSubtitle();
         }
 
-        // download bars beneath the playhead (oz dec 26
-        // 2026): overall bar with count/percent text,
+        // shell.downloads segment content (oz dec 26
+        // 2026 bars, surfaces slice 2 segment):
+        // overall bar with count/percent text,
         // then one segment bar per component in the
         // plan -- queued segments sit empty and named,
         // so how many downloads the apply has is visible
@@ -2378,14 +2327,13 @@ namespace LaplayaWpf
             }
             var items = bars.Items;
             DownloadBarsPanel.Children.Clear();
-            if (items.Count == 0)
+            bool wasActive = _downloadsActive;
+            _downloadsActive = items.Count > 0;
+            if (!_downloadsActive)
             {
-                DownloadBarsPanel.Visibility =
-                    Visibility.Collapsed;
+                if (wasActive) RenderBar();
                 return;
             }
-            DownloadBarsPanel.Visibility =
-                Visibility.Visible;
 
             Border Track(double height) => new()
             {
@@ -2500,6 +2448,11 @@ namespace LaplayaWpf
                 segments.Children.Add(cell);
             }
             DownloadBarsPanel.Children.Add(segments);
+            ApplyDownloadsStep();
+            // appearing/collapsing downloads reflow
+            // the bar through the allocator; progress
+            // ticks alone do not re-render it
+            if (!wasActive) RenderBar();
         }
 
         // ctrl+alt+win+x: kill means kill, no confirm. daemon

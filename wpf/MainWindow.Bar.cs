@@ -1,37 +1,46 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using Laplaya.Core.Hub;
 using LaplayaWpf.Services;
 
 namespace LaplayaWpf
 {
-    // customizable bar buttons (oz dec 16 22:53 cst): the
-    // action cluster renders from [bar] buttons csv of
-    // registry command ids; labels/tooltips from the
-    // registry, click dispatches the command action.
-    // approvals is in the default set and always visible;
-    // pending count overlays its label (⚠ N) instead of
-    // the button only existing while pending.
+    // customizable bar buttons (oz dec 16 22:53 cst):
+    // the actions zone renders from [bar] buttons csv
+    // of registry command ids; labels/tooltips from
+    // the registry, click dispatches the command
+    // action. approvals is in the default set and
+    // always visible; pending count overlays its
+    // label (⚠ N) instead of the button only
+    // existing while pending. surfaces slice 2: the
+    // buttons are allocator cells in the actions
+    // zone -- ctrl+drag reorders them with the
+    // segments in one gesture (MainWindow.Surfaces.cs),
+    // and a bar too narrow for every button collapses
+    // the lowest-priority ones into overflow instead
+    // of clipping them off the edge. approvals is
+    // pinned: it collapses last, and if it ever
+    // overflows the affordance carries its count.
     public partial class MainWindow
     {
         private Button? _approvalsBarBtn;
         private bool _barVertical;
         private bool _barDragSuppressClick;
+        private DateTime _barDragSuppressAt;
+        private List<(CommandDef Cmd, Button Btn)>
+            _actionButtons =
+            new List<(CommandDef, Button)>();
 
         public void RebuildBarButtons()
         {
-            ActionPanel.Children.Clear();
-            ActionPanel.AllowDrop = true;
-            ActionPanel.DragOver -= BarDragOver;
-            ActionPanel.DragOver += BarDragOver;
-            ActionPanel.Drop -= BarDrop;
-            ActionPanel.Drop += BarDrop;
+            _actionButtons.Clear();
             _approvalsBarBtn = null;
             var commands = Registry.Commands;
-            foreach (var id in _services.Config.BarButtonIds)
+            foreach (var id in _services.Config
+                         .BarButtonIds)
             {
                 // declared module commands keep
                 // their bar button across a module
@@ -50,18 +59,22 @@ namespace LaplayaWpf
                                     .OrdinalIgnoreCase));
                 if (cmd == null)
                 {
-                    _services.Log.Write("warning: [bar] buttons: '" +
-                        id + "' not in live registry, skipped");
+                    _services.Log.Write(
+                        "warning: [bar] buttons: '" +
+                        id + "' not in live registry, " +
+                        "skipped");
                     continue;
                 }
                 var btn = new Button
                 {
                     Content = BarButtons.Label(cmd),
-                    Margin = _barVertical
-                        ? new Thickness(0, 0, 0, 5)
-                        : new Thickness(0, 0, 5, 0),
-                    Style = (Style)FindResource("ChipButton"),
+                    Style = (Style)FindResource(
+                        "ChipButton"),
                     Tag = cmd,
+                    VerticalAlignment =
+                        VerticalAlignment.Center,
+                    HorizontalAlignment =
+                        HorizontalAlignment.Center,
                 };
                 ShortcutTooltip.Apply(btn, cmd.Title +
                     (cmd.Description != ""
@@ -70,78 +83,70 @@ namespace LaplayaWpf
                 var action = cmd.Action;
                 btn.Click += async (_, _) =>
                 {
-                    if (_barDragSuppressClick)
-                    { _barDragSuppressClick = false; return; }
+                    if (ConsumeDragSuppress()) return;
                     await Guard(() =>
                         DispatchActionAsync(action));
                 };
-                // ctrl+drag reorders on the bar itself
-                // (oz dec 16 23:08 cst); plain click dispatches
-                Point dragStart = default;
-                btn.PreviewMouseLeftButtonDown += (_, e) =>
-                    dragStart = e.GetPosition(null);
-                btn.PreviewMouseMove += (_, e) =>
-                {
-                    if (e.LeftButton != MouseButtonState.Pressed ||
-                        (Keyboard.Modifiers &
-                            ModifierKeys.Control) == 0) return;
-                    var pos = e.GetPosition(null);
-                    if (Math.Abs(pos.X - dragStart.X) < 5 &&
-                        Math.Abs(pos.Y - dragStart.Y) < 5) return;
-                    _barDragSuppressClick = true;
-                    DragDrop.DoDragDrop(btn,
-                        new DataObject("bar-btn", btn),
-                        DragDropEffects.Move);
-                };
-                if (string.Equals(cmd.Id, "hub.approvals",
+                if (string.Equals(cmd.Id,
+                        "hub.approvals",
                         StringComparison.OrdinalIgnoreCase))
                     _approvalsBarBtn = btn;
-                ActionPanel.Children.Add(btn);
+                _actionButtons.Add((cmd, btn));
             }
+            RenderBar();
             UpdateApprovalsBadge();
         }
 
-        private void BarDragOver(object sender, DragEventArgs e)
+        // action buttons as allocator cells: order is
+        // the [bar] buttons order (priority = index),
+        // collapse band after chips, approvals pinned.
+        private List<BarCell> ActionButtonCells()
         {
-            if (!e.Data.GetDataPresent("bar-btn")) return;
-            var btn = (Button)e.Data.GetData("bar-btn");
-            var pos = e.GetPosition(ActionPanel);
-            var target = ActionPanel.Children.Count - 1;
-            for (var i = 0; i < ActionPanel.Children.Count; i++)
+            var cells = new List<BarCell>();
+            for (int i = 0; i < _actionButtons.Count;
+                 i++)
             {
-                var child = (FrameworkElement)
-                    ActionPanel.Children[i];
-                var origin = child.TranslatePoint(
-                    new Point(0, 0), ActionPanel);
-                var mid = _barVertical
-                    ? origin.Y + child.ActualHeight / 2
-                    : origin.X + child.ActualWidth / 2;
-                if ((_barVertical ? pos.Y : pos.X) < mid)
-                { target = i; break; }
+                var (cmd, btn) = _actionButtons[i];
+                btn.Margin = _barVertical
+                    ? new Thickness(0, 0, 0, 5)
+                    : new Thickness(0, 0, 5, 0);
+                var action = cmd.Action;
+                var cell = new BarCell
+                {
+                    Id = cmd.Id,
+                    Content = btn,
+                    OverflowLabel = cmd.Title,
+                    CommandId = cmd.Id,
+                    Invoke = () => _ = Guard(() =>
+                        DispatchActionAsync(action)),
+                };
+                cell.Input = new BarSegmentInput
+                {
+                    Id = cmd.Id,
+                    ModuleId = "shell",
+                    Zone = "actions",
+                    Priority = i,
+                    CollapseRank = 70 + i,
+                    Pinned = string.Equals(cmd.Id,
+                        "hub.approvals",
+                        StringComparison
+                            .OrdinalIgnoreCase),
+                    Steps = new List<BarSegmentStep>
+                    {
+                        new BarSegmentStep
+                        {
+                            Name = "full",
+                            Size = MeasureLongAxis(btn),
+                        },
+                        new BarSegmentStep
+                        {
+                            Name = "hidden", Size = 0,
+                        },
+                    },
+                };
+                cells.Add(cell);
             }
-            var from = ActionPanel.Children.IndexOf(btn);
-            if (from >= 0 && from != target)
-            {
-                ActionPanel.Children.RemoveAt(from);
-                ActionPanel.Children.Insert(target, btn);
-            }
-            e.Effects = DragDropEffects.Move;
-            e.Handled = true;
-        }
-
-        private async void BarDrop(object sender, DragEventArgs e)
-        {
-            var ids = ActionPanel.Children
-                .OfType<Button>()
-                .Select(b => (b.Tag as CommandDef)?.Id)
-                .Where(id => id != null).Cast<string>()
-                .ToList();
-            if (ids.Count == 0) return;
-            _services.Config.BarButtonIds = ids;
-            await _services.Ini.SetAsync("bar", "buttons",
-                BarButtons.ToCsv(ids));
-            _services.Log.Write("bar buttons reordered: " +
-                string.Join(",", ids));
+            return cells;
         }
     }
 }

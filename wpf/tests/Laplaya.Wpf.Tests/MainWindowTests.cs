@@ -1,5 +1,8 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Windows.Controls;
 using LaplayaWpf;
@@ -127,6 +130,101 @@ namespace Laplaya.Wpf.Tests
                     System.Windows.Media.SolidColorBrush;
                 Assert.NotNull(allBrush);
                 Assert.NotEqual(oneBrush.Color, allBrush!.Color);
+
+                window.Close();
+            });
+        }
+        // surfaces slice 2: the bar is an allocator
+        // host. shell segments render in declared
+        // zone/priority order in both orientations,
+        // downloads/status are absent idle, and a
+        // narrow bar collapses cells into overflow
+        // instead of clipping (grip never out,
+        // every cell placed or named).
+        [Fact]
+        public void BarAllocatorRendersShellSegments()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var dir = Directory.CreateDirectory(Path.Combine(
+                    Path.GetTempPath(),
+                    "laplaya-wpf-tests-" + Guid.NewGuid().ToString("N")));
+                Environment.SetEnvironmentVariable(
+                    "LAPLAYA_DIR", dir.FullName);
+                var window = new MainWindow(new AppServices());
+                window.RebuildBarButtons();
+
+                List<string> CellIds(string field)
+                {
+                    var list = (IEnumerable)typeof(MainWindow)
+                        .GetField(field, BindingFlags.Instance |
+                            BindingFlags.NonPublic)!
+                        .GetValue(window)!;
+                    return list.Cast<object>().Select(cell =>
+                        (string)cell.GetType()
+                            .GetField("Id")!
+                            .GetValue(cell)!).ToList();
+                }
+                void ApplyLayout(bool vertical,
+                    string anchor)
+                {
+                    typeof(MainWindow).GetMethod(
+                        "ApplyLayout",
+                        BindingFlags.Instance |
+                            BindingFlags.NonPublic)!
+                        .Invoke(window, new object[]
+                        {
+                            vertical, anchor, vertical,
+                        });
+                }
+
+                // horizontal default order: leading
+                // grip/station/transport, primary
+                // now-playing, trailing volume, actions
+                var placed = CellIds("_barPlaced");
+                Assert.Equal(
+                    new[]
+                    {
+                        "shell.grip", "shell.station",
+                        "shell.transport",
+                        "shell.now-playing",
+                        "shell.volume",
+                    },
+                    placed.Take(5));
+                Assert.Contains("hub.approvals", placed);
+                Assert.DoesNotContain(
+                    "shell.downloads", placed);
+                Assert.DoesNotContain(
+                    "shell.status", placed);
+                Assert.Null(window.FindName("ChipPanel"));
+                Assert.Null(window.FindName("ActionPanel"));
+
+                // vertical: same order rotated
+                window.Height = 900;
+                ApplyLayout(true, "right-center");
+                placed = CellIds("_barPlaced");
+                Assert.Equal(
+                    new[]
+                    {
+                        "shell.grip", "shell.station",
+                        "shell.transport",
+                        "shell.now-playing",
+                        "shell.volume",
+                    },
+                    placed.Take(5));
+
+                // narrow horizontal: overflow names
+                // the collapsed cells, grip stays,
+                // nothing is lost
+                window.Width = 320;
+                ApplyLayout(false, "bottom-right");
+                placed = CellIds("_barPlaced");
+                var overflow = CellIds("_barOverflow");
+                Assert.Contains("shell.grip", placed);
+                Assert.NotEmpty(overflow);
+                Assert.Equal(
+                    CellIds("_barCells").Count,
+                    placed.Count + overflow.Count);
 
                 window.Close();
             });
