@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaIrc
 {
     // la.irc client core (oz dec 16 2026): pure state + wire
     // shapes for the bownser api-host contract

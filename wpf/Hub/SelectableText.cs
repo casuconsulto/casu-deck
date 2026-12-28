@@ -6,7 +6,6 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
-using Laplaya.Core.Hub;
 
 namespace LaplayaWpf.Windows
 {
@@ -89,6 +88,52 @@ namespace LaplayaWpf.Windows
     // and suppresses the click on release. selection can
     // span rows inside one scope (drag across messages).
     // one live selection at a time across all scopes.
+    // generic selection rules (core-extraction
+    // step 4): the drag threshold, row joining,
+    // and soft-wrap control stripping the shell
+    // selection seam needs. la.irc keeps its own
+    // copies as module domain; values here are
+    // the same constants (4px threshold, blank
+    // edge rows dropped, U+2060/U+200B stripped)
+    // so copied text is unchanged.
+    internal static class SelectionRules
+    {
+        public const double DragThresholdPx = 4;
+
+        public static bool IsDrag(double dx, double dy) =>
+            Math.Abs(dx) > DragThresholdPx ||
+            Math.Abs(dy) > DragThresholdPx;
+
+        public static string JoinRows(
+            IEnumerable<string> rows)
+        {
+            var list = rows.ToList();
+            while (list.Count > 0 &&
+                   list[0].Trim() == "")
+                list.RemoveAt(0);
+            while (list.Count > 0 &&
+                   list[list.Count - 1].Trim() == "")
+                list.RemoveAt(list.Count - 1);
+            return string.Join("\n", list);
+        }
+
+        public static string StripWrapControls(
+            string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return text;
+            if (text.IndexOf('\u2060') < 0 &&
+                text.IndexOf('\u200b') < 0)
+                return text;
+            var sb = new System.Text.StringBuilder(
+                text.Length);
+            foreach (var c in text)
+                if (c != '\u2060' && c != '\u200b')
+                    sb.Append(c);
+            return sb.ToString();
+        }
+    }
+
     public sealed class TextSelection : IDisposable
     {
         private static TextSelection? _current;
@@ -272,7 +317,7 @@ namespace LaplayaWpf.Windows
             var point = e.GetPosition(_scope);
             if (!_dragging)
             {
-                if (!IrcTextSelection.IsDrag(
+                if (!SelectionRules.IsDrag(
                         point.X - _downPoint.X,
                         point.Y - _downPoint.Y))
                     return;
@@ -349,8 +394,9 @@ namespace LaplayaWpf.Windows
             }
             // soft-wrap break control is display-only;
             // copied text is the original message
-            _text = IrcWrap.Strip(
-                IrcTextSelection.JoinRows(parts));
+            _text = SelectionRules
+                .StripWrapControls(
+                    SelectionRules.JoinRows(parts));
             // adorners: drop stale, refresh live
             foreach (var tb in _adorners.Keys
                          .Where(b => !wanted.ContainsKey(b))

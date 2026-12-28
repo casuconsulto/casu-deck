@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaIrc
 {
     // shareable image from an irc post (oz dec 17 14:31
     // cst): right-click a message -> themed png card

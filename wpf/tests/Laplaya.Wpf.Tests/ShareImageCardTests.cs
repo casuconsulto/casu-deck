@@ -1,10 +1,10 @@
 using System.Collections.Generic;
-using Laplaya.Core.Hub;
+using CasuDeck.LaIrc;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
-    public sealed class ShareImageTests
+    public sealed class ShareImageCardTests
     {
         private static IrcMessage Msg(string text) =>
             new IrcMessage

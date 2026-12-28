@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaIrc
 {
     // la.irc word wrap (oz dec 17 15:48 cst): message
     // rows split words mid-word at line ends. wpf

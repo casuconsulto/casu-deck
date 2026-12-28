@@ -44,10 +44,11 @@ namespace CasuDeck.LaBroker
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.1.0";
         // pinned, not Current
-        // v21: commands declared in-module
-        // (core-extraction step 3); floor 21
-        // refuses pre-move generations by name
-        public int ContractVersion => 21;
+        // v22: upload.rules provider (step 4);
+        // floor 22 refuses pre-move generations
+        // by name (they provide nothing and the
+        // consumers' wants would sit absent)
+        public int ContractVersion => 22;
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = BrokerCommands.All
@@ -77,6 +78,7 @@ namespace CasuDeck.LaBroker
         private BrokerWindow? _window;
         private IDisposable? _windowHandle;
         private IDisposable? _provideHandle;
+        private IDisposable? _uploadProvideHandle;
         private IDisposable? _graphSubscription;
         private bool _drained;
         private bool _restoreOpen;
@@ -116,6 +118,13 @@ namespace CasuDeck.LaBroker
                         },
                     },
                 });
+            // shared upload rules provider
+            // (step 4): la.irc + la.screenshots
+            // want upload.rules; pure rules, no
+            // window state, callable immediately
+            _uploadProvideHandle =
+                UploadBrokerProvider.Register(
+                    host.Broker);
             _graphSubscription = host.Broker
                 .SubscribeGraph(graph =>
                     _window?.Refresh(graph));
@@ -237,6 +246,8 @@ namespace CasuDeck.LaBroker
             _graphSubscription = null;
             _provideHandle?.Dispose();
             _provideHandle = null;
+            _uploadProvideHandle?.Dispose();
+            _uploadProvideHandle = null;
             _window?.Close();
             _window = null;
             _windowHandle?.Dispose();

@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using Laplaya.Core.Hub;
+using CasuDeck.LaIrc;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // la.irc grouping (oz dec 16 2026 21:02 cst): layout
     // doc render is contract-tested against copies of

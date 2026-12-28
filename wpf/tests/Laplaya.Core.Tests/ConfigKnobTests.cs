@@ -212,27 +212,10 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void KnobsReachCoreConsumers()
         {
-            var coalescer = new IrcNotifyCoalescer
-                { WindowSecs = 3 };
-            Assert.True(coalescer.Offer("c", 100).Item1);
-            Assert.False(coalescer.Offer("c", 102).Item1);
-            Assert.True(coalescer.Offer("c", 104).Item1);
-
-            var size = AnsiViewerSize.Compute(80, 24, 1920, 1080,
-                fontCap: 12, fontFloor: 6);
-            Assert.Equal(12, size.FontSize);
-
-            Assert.Equal("", UploadRules.Check("a.png", null,
-                UploadRules.MbToBytes(2),
-                UploadRules.MbToBytes(2),
-                UploadRules.MbToBytes(9),
-                UploadRules.MbToBytes(1)));
-            Assert.Contains("cap", UploadRules.Check("a.png",
-                null, UploadRules.MbToBytes(3),
-                UploadRules.MbToBytes(2),
-                UploadRules.MbToBytes(9),
-                UploadRules.MbToBytes(1)));
-
+            // irc notify/ansi/upload consumers moved
+            // to modules (step 4); their knob tests
+            // ride the wpf suite now. respawn backoff
+            // is still core.
             var backoff = new RespawnBackoff
             {
                 BaseDelay = TimeSpan.FromSeconds(5),

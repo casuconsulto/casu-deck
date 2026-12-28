@@ -1,8 +1,8 @@
 using System.Collections.Generic;
-using Laplaya.Core.Hub;
+using CasuDeck.LaIrc;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // grammar-driven slash completion (oz dec 16 16:03
     // cst, dsl-ide rules): only-valid offers, complete

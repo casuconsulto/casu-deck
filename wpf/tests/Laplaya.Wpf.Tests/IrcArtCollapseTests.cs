@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
-using Laplaya.Core.Hub;
+using CasuDeck.LaIrc;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // oz dec 16 22:50 cst screenshot: orange
     // background-colored-space bars, one raw message per

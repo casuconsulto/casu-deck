@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaIrc
 {
     // la.irc panel-local navigation logic (oz dec 16 2026
     // 15:33 cst: keybinds for navigating channels, parting,

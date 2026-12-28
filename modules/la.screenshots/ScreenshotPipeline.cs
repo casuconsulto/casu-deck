@@ -903,8 +903,14 @@ namespace CasuDeck.LaScreenshots
                             Path = "/img",
                             FileBytes = bytes,
                             FileName = fileName,
-                            FileContentType = UploadRules
-                                .ContentTypeFor(fileName),
+                            // shared rules via
+                            // broker (step 4);
+                            // absence = octet-stream
+                            FileContentType =
+                                UploadCapabilities
+                                    .ContentType(
+                                        _host.Broker,
+                                        fileName),
                             Fields = fields,
                             TimeoutSecs = 300,
                         }, _cts.Token)

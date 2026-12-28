@@ -96,10 +96,11 @@ namespace CasuDeck.LaScreenshots
         // v20 (declared surfaces: tray items); a
         // shell contract bump must not silently
         // re-version it
-        // v21: commands declared in-module
-        // (core-extraction step 3); floor 21
-        // refuses pre-move generations by name
-        public int ContractVersion => 21;
+        // v22: upload content-type via broker
+        // want (step 4); floor 22 refuses
+        // pre-move generations by name (they
+        // reference core UploadRules)
+        public int ContractVersion => 22;
 
         // declared surfaces (contract v20): the
         // tray search + pause items, pause checked
@@ -187,6 +188,7 @@ namespace CasuDeck.LaScreenshots
         private ScreenshotPipeline? _pipeline;
         private ScreenshotsWindow? _window;
         private IDisposable? _windowHandle;
+        private IDisposable? _uploadWant;
         private bool _drained;
         private bool _snapshotRestored;
         private DispatcherTimer? _restoreTimer;
@@ -206,6 +208,12 @@ namespace CasuDeck.LaScreenshots
         public void Initialize(IModuleHostContext host)
         {
             _host = host;
+            // indexer upload content-type is
+            // shared domain (step 4): want
+            // upload.rules, absence falls back
+            // to application/octet-stream
+            _uploadWant = host.Broker.Consume(
+                UploadCapabilities.Want(null));
         }
 
         public void Activate()
@@ -659,6 +667,8 @@ namespace CasuDeck.LaScreenshots
             // the final window shape
             PersistRestore();
             _drained = true;
+            _uploadWant?.Dispose();
+            _uploadWant = null;
             _restoreTimer?.Stop();
             _restoreTimer = null;
             _window?.DrainWindow();

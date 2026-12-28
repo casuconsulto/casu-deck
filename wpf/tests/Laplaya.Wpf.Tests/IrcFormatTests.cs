@@ -1,12 +1,14 @@
 using System.Linq;
-using Laplaya.Core.Hub;
+using CasuDeck.LaIrc;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // la.irc parity core (oz dec 16 2026): irc formatting
     // parser ported from hardchats app.js parseIrc, slash
-    // registry/classification, upload rules, archive pager.
+    // registry/classification, archive pager.
+    // upload rules moved to la.broker (step 4):
+    // UploadCapabilityTests.
     // screenshot regression: mirc codes rendered as literal
     // digits 13,11,08 in art rows -- never again.
     // note: escapes here are \u00NN, never \xNN: c# \x
@@ -185,36 +187,6 @@ namespace Laplaya.Core.Tests
                 Slash.Classify("/join #x\nmore").Kind);
             Assert.Equal(Slash.SendKind.Message,
                 Slash.Classify("hello").Kind);
-        }
-
-        [Fact]
-        public void UploadRulesCapsAndKinds()
-        {
-            Assert.Equal(UploadRules.Kind.Image,
-                UploadRules.Classify("a.png", null));
-            Assert.Equal(UploadRules.Kind.Audio,
-                UploadRules.Classify("a.m4a", ""));
-            Assert.Equal(UploadRules.Kind.Text,
-                UploadRules.Classify("a.json",
-                    "application/json"));
-            Assert.Equal(UploadRules.Kind.Unknown,
-                UploadRules.Classify("a.bin", ""));
-            Assert.Equal(UploadRules.Kind.Rejected,
-                UploadRules.Classify("a.pdf",
-                    "application/pdf"));
-            Assert.Equal("", UploadRules.Check(
-                "a.png", "image/png", 1024));
-            Assert.Contains("cap", UploadRules.Check(
-                "a.png", "image/png",
-                UploadRules.ImageCap + 1));
-            Assert.Contains("cap", UploadRules.Check(
-                "a.txt", "text/plain",
-                UploadRules.TextCap + 1));
-            Assert.Equal("", UploadRules.Check(
-                "a.mp3", "audio/mpeg",
-                UploadRules.MediaCap));
-            Assert.Equal("image/png",
-                UploadRules.ContentTypeFor("a.PNG"));
         }
 
         [Fact]

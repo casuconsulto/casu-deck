@@ -52,10 +52,11 @@ namespace CasuDeck.LaIrc
         // registration for la.lay + v20 declared
         // tray item); a shell contract bump must
         // not silently re-version it
-        // v21: commands declared in-module
-        // (core-extraction step 3); floor 21
-        // refuses pre-move generations by name
-        public int ContractVersion => 21;
+        // v22: irc domain in-module + upload
+        // rules via broker want (step 4);
+        // floor 22 refuses pre-move generations
+        // by name (core irc types are gone)
+        public int ContractVersion => 22;
 
         // declared surfaces (contract v20): the
         // tray item; the overlay element folds
@@ -115,6 +116,7 @@ namespace CasuDeck.LaIrc
         private IrcSurface? _overlaySurface;
         private IOverlayElementHandle? _overlayHandle;
         private IDisposable? _windowHandle;
+        private IDisposable? _uploadWant;
         private bool _drained;
         private bool _snapshotRestored;
         private bool _snapshotOpen;
@@ -122,6 +124,11 @@ namespace CasuDeck.LaIrc
         public void Initialize(IModuleHostContext host)
         {
             _host = host;
+            // upload staging rules are shared
+            // domain (step 4): want upload.rules,
+            // absence refuses staging by name
+            _uploadWant = host.Broker.Consume(
+                UploadCapabilities.Want(null));
             _session = new IrcSession(host);
             _window = new IrcWindow(_session);
             _windowHandle = host.RegisterWindow(
@@ -373,6 +380,8 @@ namespace CasuDeck.LaIrc
         public void Drain()
         {
             _drained = true;
+            _uploadWant?.Dispose();
+            _uploadWant = null;
             _overlayHandle?.Dispose();
             _overlayHandle = null;
             _window?.DrainWindow();

@@ -1,9 +1,9 @@
 using System;
 using System.Linq;
-using Laplaya.Core.Hub;
+using CasuDeck.LaIrc;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // ansi popout matched to the art (oz dec 16 2026;
     // dec 26 no scrollbars): window hugs the block,

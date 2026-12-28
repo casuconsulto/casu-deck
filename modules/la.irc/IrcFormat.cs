@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaIrc
 {
-    // irc formatting + slash + upload classification for
+    // irc formatting + slash classification for
     // la.irc, ported faithfully from hardchats app.js
     // (~/workspace/hardchats, freshest source dec 16 2026;
     // parseIrc/ircClasses/appendLinkified/visibleColumns/
@@ -537,113 +537,6 @@ namespace Laplaya.Core.Hub
                 };
             return new Classified
             { Kind = SendKind.Message, Text = body };
-        }
-    }
-
-    // upload classification (web isUploadable + caps).
-    // caps are the up-service's: image 10mb, audio/video
-    // 50mb, text/json 5mb -- enforced client-side so a
-    // too-big file fails at staging with a reason, not
-    // after a long upload. unknown/no type stages and the
-    // service decides (web dec 9 m4a lesson), capped at
-    // the largest bucket.
-    public static class UploadRules
-    {
-        public const long ImageCap = 10L * 1024 * 1024;
-        public const long MediaCap = 50L * 1024 * 1024;
-        public const long TextCap = 5L * 1024 * 1024;
-
-        public enum Kind { Image, Audio, Video, Text, Unknown, Rejected }
-
-        public static Kind Classify(string fileName,
-            string? contentType)
-        {
-            var t = (contentType ?? "").ToLowerInvariant();
-            var name = fileName ?? "";
-            if (t.StartsWith("image/") || t.Contains("image"))
-                return Kind.Image;
-            if (t.StartsWith("video/") || t.Contains("video"))
-                return Kind.Video;
-            if (t.StartsWith("audio/") || t.Contains("audio"))
-                return Kind.Audio;
-            if (t == "text/plain" || t == "application/json")
-                return Kind.Text;
-            if (Regex.IsMatch(name,
-                    @"\.(txt|json)$", RegexOptions.IgnoreCase))
-                return Kind.Text;
-            if (Regex.IsMatch(name,
-                    @"\.(mp3|wav|m4a|ogg|flac|opus|caf|aac|aiff|amr|wma)$",
-                    RegexOptions.IgnoreCase))
-                return Kind.Audio;
-            if (Regex.IsMatch(name,
-                    @"\.(mp4|webm|mov|mkv)$",
-                    RegexOptions.IgnoreCase))
-                return Kind.Video;
-            if (Regex.IsMatch(name,
-                    @"\.(jpg|jpeg|png|webp|gif|heic|heif|bmp)$",
-                    RegexOptions.IgnoreCase))
-                return Kind.Image;
-            if (t == "") return Kind.Unknown;
-            return Kind.Rejected;
-        }
-
-        public static long CapFor(Kind kind,
-            long imageCap = ImageCap, long mediaCap = MediaCap,
-            long textCap = TextCap) => kind switch
-        {
-            Kind.Image => imageCap,
-            Kind.Text => textCap,
-            _ => mediaCap,
-        };
-
-        public static long MbToBytes(double mb) =>
-            (long)Math.Max(1, mb * 1024 * 1024);
-
-        // "" = stageable, else honest rejection reason
-        public static string Check(string fileName,
-            string? contentType, long sizeBytes,
-            long imageCap = ImageCap, long mediaCap = MediaCap,
-            long textCap = TextCap)
-        {
-            var kind = Classify(fileName, contentType);
-            if (kind == Kind.Rejected)
-                return "only images, audio, video, text " +
-                       "and json — jpeg, png, webp, gif, " +
-                       "heic, mp3, wav, ogg, m4a, wma, " +
-                       "mp4, webm, mov, txt, json";
-            var cap = CapFor(kind, imageCap, mediaCap, textCap);
-            if (sizeBytes > cap)
-                return fileName + " is " +
-                       (sizeBytes / (1024 * 1024)) +
-                       "mb — cap for " +
-                       kind.ToString().ToLowerInvariant() +
-                       " is " + (cap / (1024 * 1024)) + "mb";
-            return "";
-        }
-
-        public static string ContentTypeFor(string fileName)
-        {
-            var ext = System.IO.Path.GetExtension(
-                fileName ?? "").ToLowerInvariant();
-            return ext switch
-            {
-                ".jpg" or ".jpeg" => "image/jpeg",
-                ".png" => "image/png",
-                ".webp" => "image/webp",
-                ".gif" => "image/gif",
-                ".heic" => "image/heic",
-                ".mp3" => "audio/mpeg",
-                ".wav" => "audio/wav",
-                ".ogg" => "audio/ogg",
-                ".m4a" => "audio/mp4",
-                ".flac" => "audio/flac",
-                ".mp4" => "video/mp4",
-                ".webm" => "video/webm",
-                ".mov" => "video/quicktime",
-                ".txt" => "text/plain",
-                ".json" => "application/json",
-                _ => "application/octet-stream",
-            };
         }
     }
 

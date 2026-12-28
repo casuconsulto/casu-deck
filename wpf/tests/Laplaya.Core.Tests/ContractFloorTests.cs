@@ -22,7 +22,12 @@ namespace Laplaya.Core.Tests
         [InlineData("la.options", 19, 21)]
         [InlineData("la.library", 9, 21)]
         [InlineData("la.prompt", 7, 21)]
-        [InlineData("la.irc", 20, 21)]
+        [InlineData("la.irc", 20, 22)]
+        // step 4 irc domain + upload.rules:
+        // floor 22 for provider + consumers
+        [InlineData("la.irc", 21, 22)]
+        [InlineData("la.broker", 21, 22)]
+        [InlineData("la.screenshots", 21, 22)]
         [InlineData("la.cast", 20, 21)]
         [InlineData("la.trackist", 15, 21)]
         public void PreExtractionGenerationsRefused(
@@ -47,6 +52,9 @@ namespace Laplaya.Core.Tests
         [InlineData("la.library", 21)]
         [InlineData("la.prompt", 21)]
         [InlineData("la.logos", 18)]
+        [InlineData("la.irc", 22)]
+        [InlineData("la.broker", 22)]
+        [InlineData("la.screenshots", 22)]
         public void CurrentGenerationsAccepted(
             string id, int version)
         {

@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaIrc
 {
     // la.irc notifications (oz dec 16 2026 15:32 cst:
     // "configurable irc notifications per channel, with

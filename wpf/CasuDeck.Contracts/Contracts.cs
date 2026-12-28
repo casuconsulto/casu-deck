@@ -419,9 +419,18 @@ namespace CasuDeck.Contracts
     // instead of dying on load. la.pet (commands
     // already in-module, step 2) and la.keys
     // (inline descriptors) are untouched.
+    // v22 (oz dec 27 2026, core-extraction step
+    // 4): the irc domain (Irc*, SlashComplete,
+    // ShareImage, AnsiViewerSize) leaves core for
+    // modules/la.irc, and the shared upload rules
+    // leave core for la.broker as the upload.rules
+    // capability (la.irc + la.screenshots want it).
+    // floors for la.irc/la.broker/la.screenshots
+    // rise to 22: older generations reference the
+    // removed core types or provide/want nothing.
     public static class ContractVersion
     {
-        public const int Current = 21;
+        public const int Current = 22;
         public const int MinSupported = 1;
 
         // per-module floors (dec 27 2026, la.pet
@@ -455,9 +464,10 @@ namespace CasuDeck.Contracts
                 // module that declared from a core
                 // *Commands list.
                 ["la.approvals"] = 21,
-                ["la.broker"] = 21,
+                // irc domain + upload.rules (v22)
+                ["la.broker"] = 22,
                 ["la.cast"] = 21,
-                ["la.irc"] = 21,
+                ["la.irc"] = 22,
                 ["la.lay"] = 21,
                 ["la.library"] = 21,
                 ["la.logia"] = 21,
@@ -465,7 +475,7 @@ namespace CasuDeck.Contracts
                 ["la.options"] = 21,
                 ["la.palette"] = 21,
                 ["la.prompt"] = 21,
-                ["la.screenshots"] = 21,
+                ["la.screenshots"] = 22,
                 ["la.search"] = 21,
                 ["la.themes"] = 21,
                 ["la.toasts"] = 21,

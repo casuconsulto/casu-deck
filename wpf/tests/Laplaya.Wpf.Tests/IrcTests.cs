@@ -1,8 +1,8 @@
 using System.Collections.Generic;
-using Laplaya.Core.Hub;
+using CasuDeck.LaIrc;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // la.irc core (oz dec 16 2026): bownser api-host
     // contract shapes, unread/mark_read, resume seq,

@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaIrc
 {
     // la.irc grouping / layout (oz dec 16 2026 21:02 cst,
     // bownser go/STATE-STORE.md): the shared layout document

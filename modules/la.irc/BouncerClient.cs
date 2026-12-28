@@ -549,17 +549,28 @@ namespace CasuDeck.LaIrc
                 var fileName =
                     System.IO.Path.GetFileName(filePath);
                 var capCfg = _host.GetIrcConfig();
-                var capCheck = UploadRules.Check(fileName,
-                    UploadRules.ContentTypeFor(fileName),
-                    new System.IO.FileInfo(filePath).Length,
-                    UploadRules.MbToBytes(capCfg.UploadImageCapMb),
-                    UploadRules.MbToBytes(capCfg.UploadMediaCapMb),
-                    UploadRules.MbToBytes(capCfg.UploadTextCapMb));
-                if (capCheck != "") return (null, capCheck);
-                var kind = UploadRules.Classify(fileName,
-                    UploadRules.ContentTypeFor(fileName));
+                // shared rules via broker (step 4);
+                // absence refuses by name
+                var assessed = UploadCapabilities
+                    .Assess(_host.Broker,
+                        new UploadAssessRequest
+                        {
+                            FileName = fileName,
+                            SizeBytes = new System.IO
+                                .FileInfo(filePath)
+                                .Length,
+                            ImageCapMb =
+                                capCfg.UploadImageCapMb,
+                            MediaCapMb =
+                                capCfg.UploadMediaCapMb,
+                            TextCapMb =
+                                capCfg.UploadTextCapMb,
+                        });
+                if (assessed.Error != "")
+                    return (null, assessed.Error);
                 bool wantDescribe = describe &&
-                    kind == UploadRules.Kind.Image;
+                    assessed.Kind ==
+                        UploadKind.Image;
                 if (wantDescribe) onPhase?.Invoke("describing");
                 using var form = new MultipartFormDataContent();
                 var bytes = await System.IO.File
@@ -568,7 +579,7 @@ namespace CasuDeck.LaIrc
                 var fileContent = new ByteArrayContent(bytes);
                 fileContent.Headers.ContentType =
                     new MediaTypeHeaderValue(
-                        UploadRules.ContentTypeFor(fileName));
+                        assessed.ContentType);
                 form.Add(fileContent, "file", fileName);
                 form.Add(new StringContent(upToken), "token");
                 if (wantDescribe)

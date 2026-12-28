@@ -46,4 +46,13 @@
     <ProjectReference Include="..\..\..\modules\la.logia\CasuDeck.LaLogia.csproj" />
     <ProjectReference Include="..\..\CasuDeck.Contracts\CasuDeck.Contracts.csproj" />
   </ItemGroup>
+  <!-- irc layout render contract fixtures: copies
+       of bownser go/state/fixtures/layout/*.json
+       (daemon repo is the source of truth; keep
+       in sync when they change). moved with
+       IrcLayoutTests at core-extraction step 4. -->
+  <ItemGroup>
+    <Content Include="fixtures\**\*.json"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

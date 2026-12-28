@@ -1,7 +1,7 @@
-using Laplaya.Core.Hub;
+using CasuDeck.LaIrc;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // oz dec 17 15:48 cst: la.irc rows split words
     // mid-word. normal words carry no internal break

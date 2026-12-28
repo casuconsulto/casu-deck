@@ -1,8 +1,8 @@
 using System.Collections.Generic;
-using Laplaya.Core.Hub;
+using CasuDeck.LaIrc;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // la.irc notifications + panel navigation (oz dec 16
     // 2026 15:32/15:33 cst). pure matcher/coalescer/nav.

@@ -102,4 +102,12 @@ got = select(["modules/la.trackist/TrackistCommands.cs"],
 assert got["build"] == ["module:la.trackist"], got
 assert got["publish_mode"] == "module-channel", got
 print("ok commands tweak module channel")
+# core-extraction step 4 publish proof: irc domain
+# is module-owned now, so an irc-domain-only tweak
+# selects module-channel, no snapshot
+got = select(["modules/la.irc/IrcFormat.cs"],
+             ["la.pet", "la.irc"])
+assert got["build"] == ["module:la.irc"], got
+assert got["publish_mode"] == "module-channel", got
+print("ok irc domain tweak module channel")
 print("select_components: all ok")

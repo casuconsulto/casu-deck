@@ -2676,14 +2676,25 @@ namespace CasuDeck.LaIrc
                 try { size = new FileInfo(path).Length; }
                 catch { }
                 var capCfg = Cfg;
-                var check = UploadRules.Check(name,
-                    UploadRules.ContentTypeFor(name), size,
-                    UploadRules.MbToBytes(capCfg.UploadImageCapMb),
-                    UploadRules.MbToBytes(capCfg.UploadMediaCapMb),
-                    UploadRules.MbToBytes(capCfg.UploadTextCapMb));
-                if (check != "")
+                // shared rules via broker (step 4);
+                // absence refuses staging by name
+                var assessed = UploadCapabilities
+                    .Assess(_host.Broker,
+                        new UploadAssessRequest
+                        {
+                            FileName = name,
+                            SizeBytes = size,
+                            ImageCapMb =
+                                capCfg.UploadImageCapMb,
+                            MediaCapMb =
+                                capCfg.UploadMediaCapMb,
+                            TextCapMb =
+                                capCfg.UploadTextCapMb,
+                        });
+                if (assessed.Error != "")
                 {
-                    SendStatusText.Text = "upload: " + check;
+                    SendStatusText.Text =
+                        "upload: " + assessed.Error;
                     continue;
                 }
                 _staged.Add(path);
@@ -2704,10 +2715,14 @@ namespace CasuDeck.LaIrc
                     Orientation = Orientation.Horizontal,
                     Margin = new Thickness(0, 2, 0, 2),
                 };
-                var kind = UploadRules.Classify(
-                    Path.GetFileName(path),
-                    UploadRules.ContentTypeFor(path));
-                if (kind == UploadRules.Kind.Image)
+                var kind = UploadCapabilities
+                    .Assess(_host.Broker,
+                        new UploadAssessRequest
+                        {
+                            FileName =
+                                Path.GetFileName(path),
+                        }).Kind;
+                if (kind == UploadKind.Image)
                 {
                     try
                     {
@@ -2724,7 +2739,7 @@ namespace CasuDeck.LaIrc
                 }
                 row.Children.Add(new TextBlock
                 {
-                    Text = (kind == UploadRules.Kind.Audio
+                    Text = (kind == UploadKind.Audio
                             ? "♪ " : "") +
                         Path.GetFileName(path),
                     Style = (Style)FindResource("BaseText"),
@@ -2754,10 +2769,14 @@ namespace CasuDeck.LaIrc
                 Orientation = Orientation.Horizontal,
                 Margin = new Thickness(0, 4, 0, 0),
             };
-            if (_staged.Any(f => UploadRules.Classify(
-                    Path.GetFileName(f),
-                    UploadRules.ContentTypeFor(f)) ==
-                UploadRules.Kind.Image))
+            if (_staged.Any(f => UploadCapabilities
+                    .Assess(_host.Broker,
+                        new UploadAssessRequest
+                        {
+                            FileName =
+                                Path.GetFileName(f),
+                        }).Kind ==
+                UploadKind.Image))
             {
                 var describe = new CheckBox
                 {

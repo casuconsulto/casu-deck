@@ -58,13 +58,21 @@ BouncerClient.cs        bouncer rest + websocket client
 IrcSession.cs           session/auth state
 AnsiViewerWindow.cs     ansi art viewer
 ShareImageRenderer.cs   message/slice image export
+Irc*.cs                 wire state, formatting, layout,
+                        notify, wrap, art collapse
+SlashComplete.cs        slash-command completion
+ShareImage.cs           share-card model
+AnsiViewerSize.cs       ansi viewer sizing
 ```
 
-the commands are declared in core (`IrcCommands`): `hub.irc`,
+the commands are declared in this module (`IrcCommands`): `hub.irc`,
 next and previous conversation, next unread, join, part,
 archive search, and notify cycling. they stay bindable when
 the module is down, and dispatching one then fails by name.
-a keybind is never silently dead.
+a keybind is never silently dead. attachment staging asks
+the shared `upload.rules` capability (provided by la.broker)
+for classification and size caps; if no provider generation
+is loaded, staging refuses with that reason named.
 
 ## config
 

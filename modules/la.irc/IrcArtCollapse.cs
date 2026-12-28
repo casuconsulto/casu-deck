@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaIrc
 {
     // client-side ansi collapse (oz dec 16 22:50 cst):
     // background-colored-space art lines strip to empty,

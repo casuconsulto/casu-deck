@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaIrc
 {
     // ansi popout sizing (oz dec 16 2026: "ansi art viewer
     // matched to the size of the ansi art"; dec 26: no

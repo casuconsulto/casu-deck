@@ -96,10 +96,13 @@ through declaring and consuming a capability.
 ## structure
 
 ```
-BrokerModule.cs   entry: command, proof provides
-                  registration, snapshot
-BrokerWindow.cs   registry view window (code-built,
-                  no xaml)
+BrokerModule.cs        entry: command, provides
+                       registrations, snapshot
+BrokerWindow.cs        registry view window
+                       (code-built, no xaml)
+UploadRules.cs         shared upload classification,
+                       caps, content types
+UploadBrokerProvider.cs  the upload.rules provider
 ```
 
 the matching engine is `BrokerEngine` in
@@ -107,10 +110,14 @@ the matching engine is `BrokerEngine` in
 it composes with, and the graph text shaping the window
 renders is `BrokerGraphText` in `wpf/Laplaya.Core/Hub/`.
 both are pinned by tests in the core test project. the
-command is declared in core (`BrokerCommands`), so it
-stays bindable and palette-visible when this generation
+command is declared in this module (`BrokerCommands`), so
+it stays bindable and palette-visible when this generation
 is down; dispatching it then fails by name, and matching
-keeps running host-side either way.
+keeps running host-side either way. this module also
+provides `upload.rules`, the shared upload classification
+and caps la.irc and la.screenshots want; while this
+generation is down those wants are absent and staging
+refuses by name instead of guessing.
 
 ## lifecycle
 

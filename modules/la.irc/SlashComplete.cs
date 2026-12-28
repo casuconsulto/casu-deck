@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaIrc
 {
     // grammar-driven slash completion (oz dec 16 16:03 cst,
     // dsl-ide rules from dec 4): only offer what is
