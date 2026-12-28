@@ -21,8 +21,12 @@ dependency graph (explicit, fail-safe):
 - shell         <- wpf/** (wpf/tests/** excluded) +
                    go/cmd/bootstrapper/** (casu-deck.exe
                    launcher) + go/cmd/alias/**
-                   (laplaya-wpf.exe forwarder): both ship
-                   in the shell component, not the daemon
+                   (laplaya-wpf.exe forwarder) +
+                   go/cmd/supervisor/** +
+                   go/internal/supervisor/**
+                   (casu-supervisor.exe, default off):
+                   all ship in the shell component, not
+                   the daemon
 - module:<id>   <- modules/<id>/** + shared deps
                    wpf/CasuDeck.Contracts/** and
                    wpf/Laplaya.Core/** (modules compile
@@ -73,7 +77,9 @@ REPACK_ONLY = ("docs/", "README.md",
                "laplaya-remote.ini.example")
 
 
-SHELL_GO_STUBS = ("go/cmd/bootstrapper/", "go/cmd/alias/")
+SHELL_GO_STUBS = ("go/cmd/bootstrapper/", "go/cmd/alias/",
+                  "go/cmd/supervisor/",
+                  "go/internal/supervisor/")
 
 
 def is_daemon_input(p):

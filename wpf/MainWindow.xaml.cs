@@ -108,6 +108,7 @@ namespace LaplayaWpf
         private double? _volumePending;
         private bool _dragging;
         private bool _quitting;
+        private string _exitReason = "quit";
         private bool _killing;
 
         public MainWindow(AppServices services)
@@ -239,9 +240,24 @@ namespace LaplayaWpf
             // (contract v20): shell items declare
             // under shell., module items arrive by
             // declaration and withdraw on drain;
-            // model resolves live at menu open
-            _tray = new TrayService(TrayMenuModel,
-                ToggleBar, _services.Log);
+            // model resolves live at menu open.
+            // supervisor slice 1: a supervised shell
+            // (CASU_SUPERVISOR=1) creates no tray --
+            // the supervisor tray is the one tray,
+            // cutover never shows two icons. Module
+            // tray surfaces return with tray
+            // contributions (slice 4).
+            if (Laplaya.Core.SupervisorMode.IsSupervised())
+            {
+                _services.Log.Write(
+                    "supervised shell: tray owned by " +
+                    "casu-supervisor, shell tray suppressed");
+            }
+            else
+            {
+                _tray = new TrayService(TrayMenuModel,
+                    ToggleBar, _services.Log);
+            }
             InitScreenshots();
 
             // shell registration first (oz dec 26
@@ -428,6 +444,9 @@ namespace LaplayaWpf
                     _ = Guard(() =>
                         RestartShellAsync()); break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
+                // supervisor tray stop/restart/quit:
+                // graceful shell-only quit via pipe
+                case "quit": Quit(); break;
                 case "toggle": ToggleBar(); break;
                 default:
                     if (!IsVisible) ShowBar();
@@ -2199,6 +2218,8 @@ namespace LaplayaWpf
                         }).ToList(),
                     UpdatesEnabled = _services.Update.Enabled,
                     State = shellState,
+                    ExitReason = shellState == "exiting"
+                        ? _exitReason : "",
                     ExePath = Environment.ProcessPath ?? "",
                     WpfLogPath = _services.Log.FilePath,
                     UpdateLogPath = _services.Update.UpdateLogPath,
@@ -2495,7 +2516,7 @@ namespace LaplayaWpf
             {
                 _services.Log.Error("killing daemon", ex);
             }
-            Quit();
+            Quit("kill");
         }
 
         private bool _restarting;
@@ -2587,7 +2608,7 @@ namespace LaplayaWpf
                         "restart daemon kill", ex);
                 }
             }
-            Quit();
+            Quit("handoff");
         }
 
         // tray "check for updates": check the rolling edge
@@ -2670,13 +2691,19 @@ namespace LaplayaWpf
                 }
                 // ui state flush before the restart
                 FlushUiSnapshot();
-                Quit();
+                Quit("handoff");
                 return;
             }
         }
 
-        public void Quit()
+        // reason: quit (tray/menu, ui only) | kill
+        // (daemon too) | handoff (successor expected).
+        // Written into the shell state file on exit so
+        // the supervisor never resurrects a quit and
+        // always covers a handoff (slice 1).
+        public void Quit(string reason = "quit")
         {
+            _exitReason = reason;
             // ui state flush BEFORE closing anything:
             // capture reads live windows/drafts
             FlushUiSnapshot();

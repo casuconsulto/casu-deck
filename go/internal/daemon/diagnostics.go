@@ -170,6 +170,9 @@ type shellStateFile struct {
 	// never resurrects exiting). ExePath is the watchdog
 	// relaunch target, never echoed (user name in path).
 	State         string `json:"state"`
+	// ExitReason: quit|kill|handoff (supervisor slice
+	// 1); "" on pre-supervisor builds.
+	ExitReason    string `json:"exit_reason"`
 	ExePath       string `json:"exe_path"`
 	WpfLogPath    string `json:"wpf_log_path"`
 	UpdateLogPath string `json:"update_log_path"`
@@ -253,6 +256,7 @@ func (rt *runtime) readShellState(now time.Time) (
 		"binds":           []map[string]any{},
 		"updates_enabled": true,
 		"state":           "",
+		"exit_reason":     "",
 		"watchdog":        rt.shellWatchdogStatus(),
 		"crash_dumps":     []string{},
 		"modules":         []map[string]any{},
@@ -305,6 +309,7 @@ func (rt *runtime) readShellState(now time.Time) (
 		shell["updates_enabled"] = *sf.UpdatesEnabled
 	}
 	shell["state"] = sf.State
+	shell["exit_reason"] = sf.ExitReason
 	if shell["state"] == "" {
 		shell["state"] = "running" // pre-watchdog build
 	}

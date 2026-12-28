@@ -363,6 +363,11 @@
 ; module_unload_timeout_secs=10 ; weakref unload verify
 ;   budget per generation; past it the generation is a
 ;   named zombie. env LAPLAYA_MODULE_UNLOAD_TIMEOUT_SECS
+; supervisor_enabled=false ; casu-supervisor.exe may run
+;   (docs/supervisor.md): owns shell+daemon lifecycle
+;   and the tray, daemon shell-watchdog disabled in
+;   favor of it. default off = today's lifecycle.
+;   env LAPLAYA_SUPERVISOR_ENABLED
 ; holder_enabled=false    ; holder/brain seam (docs/
 ;   hot-swap.md): daemon takes holder+brain roles.
 ;   env LAPLAYA_HOLDER_ENABLED

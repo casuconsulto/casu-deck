@@ -197,6 +197,13 @@ namespace LaplayaWpf.Services
                 return true;
             }
             if (!force && !_ini.Current.AutolaunchDaemon) return false;
+            // supervisor slice 1: daemon lifecycle is the
+            // supervisor's; autolaunch from the shell
+            // would double-own spawn/restart. Manual
+            // force (options start) still works.
+            if (!force &&
+                Laplaya.Core.SupervisorMode.IsSupervised())
+                return false;
 
             await _gate.WaitAsync().ConfigureAwait(false);
             try

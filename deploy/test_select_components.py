@@ -33,6 +33,13 @@ check("bootstrapper is shell, not daemon",
 check("alias stub is shell, not daemon",
       ["go/cmd/alias/main.go"],
       ["shell"], ["daemon", "module:la.pet"])
+check("supervisor is shell, not daemon",
+      ["go/cmd/supervisor/main.go",
+       "go/internal/supervisor/runtime.go"],
+      ["shell"], ["daemon", "module:la.pet"])
+check("supervisor test only",
+      ["go/internal/supervisor/supervisor_test.go"],
+      [], ["daemon", "shell", "module:la.pet"])
 check("bootstrapper test only",
       ["go/cmd/bootstrapper/runtime_test.go"],
       [], ["daemon", "shell", "module:la.pet"])

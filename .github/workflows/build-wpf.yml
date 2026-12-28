@@ -381,9 +381,16 @@ jobs:
           # with its code.
           go build -trimpath -ldflags "-s -w -H windowsgui" -o ../dist-wpf/casu-deck.exe ./cmd/bootstrapper
           $bootExit = $LASTEXITCODE
+          # supervisor slice 1: casu-supervisor.exe ships
+          # in the shell component, default off
+          # ([hub] supervisor_enabled). shipping !=
+          # cutover; enabling is a device decision.
+          go build -trimpath -ldflags "-s -w -H windowsgui" -o ../dist-wpf/casu-supervisor.exe ./cmd/supervisor
+          $supExit = $LASTEXITCODE
           Pop-Location
           if ($aliasExit -ne 0) { exit $aliasExit }
           if ($bootExit -ne 0) { exit $bootExit }
+          if ($supExit -ne 0) { exit $supExit }
           Get-ChildItem dist-wpf
       - name: bundle go daemon beside wpf client
         if: steps.select.outputs.dry != 'True' && steps.select.outputs.build_daemon == 'True'
@@ -518,7 +525,7 @@ jobs:
           # alias is the tiny forwarder stub (never a second
           # full shell copy: zip size regression guard),
           # daemon + ini example present.
-          foreach ($f in 'casu-deck.exe','casu-deck-shell.exe','laplaya-wpf.exe','casu-daemon.exe','laplaya-remote.ini.example') {
+          foreach ($f in 'casu-deck.exe','casu-deck-shell.exe','laplaya-wpf.exe','casu-supervisor.exe','casu-daemon.exe','laplaya-remote.ini.example') {
             if (-not (Test-Path "dist-wpf/$f")) { throw "package missing $f" }
           }
           # hot-swap tier 2 bundled module artifact: the
@@ -773,7 +780,9 @@ jobs:
           if ($bootSize -gt 10MB) { throw "bootstrapper too big: $bootSize bytes" } # go http/tls/zip ~6mb observed
           $shellSize = (Get-Item dist-wpf/casu-deck-shell.exe).Length
           if ($shellSize -gt 30MB) { throw "shell too big: $shellSize bytes (self-contained regression?)" }
-          Write-Host "packaging ok: bootstrapper casu-deck.exe ($bootSize bytes) + framework-dependent casu-deck-shell.exe ($shellSize bytes) + laplaya-wpf.exe forwarder stub ($aliasSize bytes)"
+          $supSize = (Get-Item dist-wpf/casu-supervisor.exe).Length
+          if ($supSize -gt 10MB) { throw "supervisor too big: $supSize bytes" }
+          Write-Host "packaging ok: bootstrapper casu-deck.exe ($bootSize bytes) + framework-dependent casu-deck-shell.exe ($shellSize bytes) + laplaya-wpf.exe forwarder stub ($aliasSize bytes) + casu-supervisor.exe ($supSize bytes, default off)"
           Compress-Archive -Path dist-wpf/* -DestinationPath casu-deck.zip -Force
           Copy-Item casu-deck.zip laplaya-wpf.zip
           $hash = (Get-FileHash casu-deck.zip -Algorithm SHA256).Hash.ToLower()
@@ -864,7 +873,7 @@ jobs:
             }
           }
           $distRoot = (Resolve-Path dist-wpf).Path
-          $shellFiles = @('casu-deck.exe','casu-deck-shell.exe','laplaya-wpf.exe') | ForEach-Object { Get-Item "dist-wpf/$_" }
+          $shellFiles = @('casu-deck.exe','casu-deck-shell.exe','laplaya-wpf.exe','casu-supervisor.exe') | ForEach-Object { Get-Item "dist-wpf/$_" }
           $daemonFiles = @(Get-Item dist-wpf/casu-daemon.exe)
           $components = @(
             (Component 'daemon' 'daemon' 'casu-deck-daemon.zip' "casu-deck-daemon-$build.zip" @{

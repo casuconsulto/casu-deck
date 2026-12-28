@@ -158,6 +158,18 @@ type Config struct {
 	ShellWatchdog          bool
 	ShellWatchdogSet       bool
 	ShellWatchdogStaleSecs int
+	// Supervisor (spec casu-deck-supervisor, slice 1
+	// lifecycle+tray core, dec 27 2026): [hub]
+	// supervisor_enabled, env LAPLAYA_SUPERVISOR_ENABLED
+	// wins. default OFF: casu-supervisor.exe refuses to
+	// run and nothing about shell/daemon lifecycle
+	// changes. on = the supervisor binary may own
+	// shell+daemon spawn/restart and the tray; it spawns
+	// the daemon with the daemon shell-watchdog disabled
+	// (supervision moves, never doubles) and the shell
+	// with CASU_SUPERVISOR=1 (shell tray suppressed, so
+	// cutover never shows two tray icons).
+	SupervisorEnabled bool
 	// Cast (la.cast, docs/la-cast.md slice 1): [cast]
 	// enabled / device / ip / media_assistant_id, env
 	// LAPLAYA_CAST_* wins. enabled defaults true (zero
@@ -311,6 +323,13 @@ func (c *Config) HolderBrainPathEffective() string {
 // [hub] shell_watchdog=false (ini/env) turns shell
 // supervision off. zero-value Config supervises like
 // production.
+// SupervisorEnabledEffective: default off; only an
+// explicit [hub] supervisor_enabled=true (ini/env)
+// allows casu-supervisor.exe to run.
+func (c *Config) SupervisorEnabledEffective() bool {
+	return c.SupervisorEnabled
+}
+
 func (c *Config) ShellWatchdogEffective() bool {
 	if c.ShellWatchdogSet {
 		return c.ShellWatchdog
@@ -657,6 +676,9 @@ func Load() *Config {
 		"holder_process_split", false)
 	shellWatchdog, shellWatchdogSet := knobBool(
 		"LAPLAYA_SHELL_WATCHDOG", "hub", "shell_watchdog", true)
+	supervisorEnabled, _ := knobBool(
+		"LAPLAYA_SUPERVISOR_ENABLED", "hub",
+		"supervisor_enabled", false)
 	castEnabled, castEnabledSet := knobBool(
 		"LAPLAYA_CAST_ENABLED", "cast", "enabled", true)
 	presentationDefault := strings.ToLower(strings.TrimSpace(
@@ -745,8 +767,9 @@ func Load() *Config {
 		HolderBrainPath: getSec(
 			"LAPLAYA_HOLDER_BRAIN_PATH", "hub",
 			"holder_brain_path", ""),
-		ShellWatchdog:    shellWatchdog,
-		ShellWatchdogSet: shellWatchdogSet,
+		SupervisorEnabled: supervisorEnabled,
+		ShellWatchdog:     shellWatchdog,
+		ShellWatchdogSet:  shellWatchdogSet,
 		ShellWatchdogStaleSecs: knobInt(
 			"LAPLAYA_SHELL_WATCHDOG_STALE_SECS", "hub",
 			"shell_watchdog_stale_secs", 75, 30, 3600),

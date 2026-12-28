@@ -10,7 +10,7 @@ the bar, tray, keybinds, command palette, settings, themes, toasts, approvals, l
 
 the deck is three processes in one install directory. one launches, one draws, one remembers.
 
-`casu-deck.exe` is the launcher, written in go (`go/cmd/bootstrapper`). the shell needs a .NET 8 desktop runtime, so the bootstrapper looks for one on the machine. if there is none, it installs one locally beside the exe, as described under install. it then starts the shell and exits with the shell's exit code. `laplaya-wpf.exe` also ships as a transition alias that forwards to the launcher.
+`casu-deck.exe` is the launcher, written in go (`go/cmd/bootstrapper`). the shell needs a .NET 8 desktop runtime, so the bootstrapper looks for one on the machine. if there is none, it installs one locally beside the exe, as described under install. it then starts the shell and exits with the shell's exit code. `laplaya-wpf.exe` also ships as a transition alias that forwards to the launcher. `casu-supervisor.exe` also ships, off by default: when enabled (`[hub] supervisor_enabled=true`) it owns shell and daemon lifecycle and the tray icon instead (docs/supervisor.md).
 
 `casu-deck-shell.exe` is the shell and the module host, written in c# wpf (`wpf/`). it draws the anchored bar, which sits flush against a screen edge or corner and moves when you alt-drag it. an optional appbar mode reserves screen space for the bar, the way the Windows taskbar does, so other windows do not slide underneath it. the shell also owns the system tray, hosts module windows, and handles self-update. it starts the daemon and supervises it.
 
@@ -146,7 +146,7 @@ la.irc additionally needs a bouncer api at `[bouncer] base_url`. its rest and we
 ## repo layout / tests
 
 ```
-go/          daemon, bootstrapper, alias stub (go/cmd/)
+go/          daemon, bootstrapper, alias stub, supervisor (go/cmd/)
 wpf/         shell + module host; CasuDeck.Contracts is the module contract
 modules/     one dir per in-repo module, each with its own readme
 deploy/      selective-ci selection, component versions, mirror sync
@@ -156,7 +156,7 @@ examples/    local-protocol client
 
 ```
 python3 -m unittest discover -s deploy -p 'test_*.py'
-cd go && go test ./...                  # daemon + bootstrapper
+cd go && go test ./...                  # daemon + bootstrapper + supervisor
 dotnet test wpf/tests/Laplaya.Core.Tests/Laplaya.Core.Tests.csproj
 ```
 

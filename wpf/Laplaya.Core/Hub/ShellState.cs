@@ -63,6 +63,16 @@ namespace Laplaya.Core
         // state=exiting synchronously. "" (old builds) reads
         // as running.
         public string State { get; set; } = "running";
+        // why the shell is exiting (supervisor slice 1,
+        // dec 27 2026): "quit" tray/menu quit (ui only),
+        // "kill" ctrl+alt+win+x (daemon too), "handoff"
+        // update/restart successor expected. "" while
+        // running and on pre-supervisor builds. The
+        // supervisor distinguishes tray-quit (desired
+        // stopped, never resurrect) from handoff
+        // (desired stays running; successor death
+        // relaunches) on this field alone.
+        public string ExitReason { get; set; } = "";
         // installed exe path, for the watchdog relaunch.
         // daemon never echoes it in diagnostics (user name).
         public string ExePath { get; set; } = "";
@@ -209,6 +219,7 @@ namespace Laplaya.Core
                 ["binds"] = binds,
                 ["updates_enabled"] = UpdatesEnabled,
                 ["state"] = State,
+                ["exit_reason"] = ExitReason,
                 ["exe_path"] = ExePath,
                 ["wpf_log_path"] = WpfLogPath,
                 ["update_log_path"] = UpdateLogPath,
@@ -267,6 +278,7 @@ namespace Laplaya.Core
                         node["updates_enabled"]?.GetValue<bool>()
                         ?? true,
                     State = S("state") == "" ? "running" : S("state"),
+                    ExitReason = S("exit_reason"),
                     ExePath = S("exe_path"),
                     WpfLogPath = S("wpf_log_path"),
                     UpdateLogPath = S("update_log_path"),

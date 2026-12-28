@@ -61,6 +61,7 @@ namespace LaplayaWpf
                     case "--audit": case "audit": return "audit";
                     case "--toggle": case "toggle": return "toggle";
                     case "--kill": case "kill": return "kill";
+                    case "--quit": case "quit": return "quit";
                     case "--show": case "show": return "show";
                 }
             }

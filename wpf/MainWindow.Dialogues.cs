@@ -729,7 +729,7 @@ namespace LaplayaWpf
                 ShowInfo(result.Detail);
                 return;
             }
-            Quit(); // staged updater / shell handoff relaunches
+            Quit("handoff"); // staged updater / shell handoff relaunches
         }
 
         private async Task ExecuteHubReloadAsync(HubAction action)
