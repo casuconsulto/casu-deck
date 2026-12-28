@@ -40,8 +40,15 @@ check("contracts rebuild shell+modules",
       ["wpf/CasuDeck.Contracts/ModuleHost.cs"],
       ["shell", "module:la.pet"], ["daemon"])
 check("core rebuild shell+modules",
-      ["wpf/Laplaya.Core/Pet/PetForms.cs"],
+      ["wpf/Laplaya.Core/Hub/CommandRegistry.cs"],
       ["shell", "module:la.pet"], ["daemon"])
+# core-extraction step 2 publish proof: the pet brain
+# (formerly wpf/Laplaya.Core/Pet/*) is module-owned, so
+# a pet-domain tweak selects module-channel, no snapshot
+check("pet brain tweak module channel",
+      ["modules/la.pet/PetForms.cs"],
+      ["module:la.pet"], ["daemon", "shell"],
+      mode="module-channel")
 check("docs repack only", ["docs/module-feed.md", "README.md"],
       [], ["daemon", "shell", "module:la.pet"])
 check("module readme rebuilds module",
@@ -61,7 +68,7 @@ check("unknown module builds all", ["modules/la.new/X.cs"],
       ["daemon", "shell", "module:la.pet"], [])
 check("go test only repack", ["go/internal/daemon/policy_test.go"],
       [], ["daemon", "shell", "module:la.pet"])
-check("wpf test only repack", ["wpf/tests/Laplaya.Core.Tests/PetTests.cs"],
+check("wpf test only repack", ["wpf/tests/Laplaya.Wpf.Tests/PetTests.cs"],
       [], ["daemon", "shell", "module:la.pet"])
 check("pet+daemon", ["modules/la.pet/PetModule.cs", "go/main.go"],
       ["daemon", "module:la.pet"], ["shell"])

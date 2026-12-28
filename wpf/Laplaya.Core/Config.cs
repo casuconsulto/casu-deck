@@ -310,10 +310,10 @@ namespace Laplaya.Core
         // ocr/describe/index. see Hub/Screenshots.cs.
         public Hub.ScreenshotConfig Screenshots { get; set; } =
             new Hub.ScreenshotConfig();
-        // [pet] la.pet desktop overlay (docs/la-pet.md);
-        // keys/defaults mirror web pet settings
-        public Pet.PetSettings Pet { get; set; } =
-            new Pet.PetSettings();
+        // [pet] is la.pet's own section: the module
+        // resolves it (core-extraction step 2, oz dec
+        // 27 2026); the shell reads [pet] enabled from
+        // ini for the tray checkmark and nothing else.
         // invalid config values that fell back to defaults,
         // for the log (honest, never silent).
         public List<string> Warnings { get; set; } =
@@ -512,8 +512,6 @@ namespace Laplaya.Core
                 Hub.ScreenshotConfigResolver.Resolve(
                     ini, env);
             cfg.Warnings.AddRange(cfg.Screenshots.Warnings);
-            cfg.Pet = Pet.PetSettingsResolver.Resolve(
-                ini.SectionValues("pet"), cfg.Warnings);
             // [bar] buttons csv (env wins). sentinel tells
             // absent (defaults) from explicitly empty (none).
             var barRaw = env("LAPLAYA_BAR_BUTTONS");

@@ -29,8 +29,8 @@
     <ModuleBuild>0</ModuleBuild>
     <ModuleHistoryUrl></ModuleHistoryUrl>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <!-- linked SettingRow/editor compile internal
-         here (public in la.options) so test/shell
+    <!-- linked SettingRow compiles internal here
+         (public in la.options) so test/shell
          consumers referencing both modules see one
          public type -->
     <DefineConstants>$(DefineConstants);CASUDECK_LINKED_UI</DefineConstants>
@@ -42,15 +42,15 @@
   <ItemGroup>
     <!-- pet settings tab renders the shared setting
          rows (oz dec 21 2026: pet settings in the
-         theme window). SettingRow +
-         PetActionWeightsEditor stay single-sourced in
-         la.options and link-compile here;
-         deploy/select_components.py maps edits to
-         those files onto both modules. -->
+         theme window). SettingRow stays single-
+         sourced in la.options and link-compiles
+         here; deploy/select_components.py maps edits
+         to it onto both modules. the action-
+         probability editor is this module's own
+         surface since core-extraction step 2 (its
+         data arrives via la.broker). -->
     <Compile Include="..\la.options\SettingRow.cs"
              Link="SettingRow.cs" />
-    <Compile Include="..\la.options\PetActionWeightsEditor.cs"
-             Link="PetActionWeightsEditor.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\wpf\CasuDeck.Contracts\CasuDeck.Contracts.csproj" Private="false"
@@ -64,7 +64,7 @@
     </GetFileHash>
     <WriteLinesToFile
         File="$(PublishDir)module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.themes&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:13,&quot;assembly&quot;:&quot;CasuDeck.LaThemes.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaThemes.ThemesModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaThemesDllSha256)').ToLowerInvariant())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.themes&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:19,&quot;assembly&quot;:&quot;CasuDeck.LaThemes.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaThemes.ThemesModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaThemesDllSha256)').ToLowerInvariant())&quot;}"
         Overwrite="true" />
   </Target>
 </Project>

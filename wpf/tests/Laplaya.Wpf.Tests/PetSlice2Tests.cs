@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Laplaya.Core.Pet;
+using CasuDeck.LaPet;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // la.pet slice 2: explode plan/step ported from
     // web pet.js, jet emission physics + panes, toy,

@@ -6,9 +6,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using CasuDeck.Contracts;
 using CasuDeck.LaThemes.LinkedUi;
 using Laplaya.Core.Hub;
-using Laplaya.Core.Pet;
 
 namespace CasuDeck.LaThemes
 {
@@ -25,9 +25,10 @@ namespace CasuDeck.LaThemes
     // dec 21 2026 "still in the wrong place, they
     // should be in the theme window"): second tab
     // renders every [pet] registry row (SettingRow
-    // linked from la.options -- the component was
-    // built for this move) + the action-probability
-    // editor, searchable, live ini writes through
+    // linked from la.options) + the action-
+    // probability editor (this module's surface over
+    // la.pet's broker capability), searchable, live
+    // ini writes through
     // the module. options all-settings no longer
     // carries a pet group. pet.settings / pet
     // context menu open this window on the pet tab
@@ -66,7 +67,8 @@ namespace CasuDeck.LaThemes
             Action<ThemePickerWindow> onLoaded,
             Func<string, string?>? petRaw = null,
             Func<OptionDef, string?,
-                Task<string?>>? savePet = null)
+                Task<string?>>? savePet = null,
+            IBrokerSession? petBroker = null)
         {
             _apply = apply;
             _currentId = currentId;
@@ -173,6 +175,7 @@ namespace CasuDeck.LaThemes
                     {
                         row = PetActionWeightsEditor
                             .Build(
+                                petBroker,
                                 petRaw!(def.Key) ?? "",
                                 async text =>
                                 {

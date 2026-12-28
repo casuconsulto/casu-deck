@@ -209,14 +209,14 @@ surprises to discover.
 
 ## what is not here yet
 
-no existing module has migrated onto the broker. the
-view module provides `broker.registry-view` through the
-broker itself as the proof registration, and the shell
-session exists for shell consumers, but the first real
-consumer arrives with the la.pet extraction, where the
-shell preview, the options pet tab, and the palette
-preview entries become brokered capabilities instead of
-core references.
+the first real consumers arrived with the la.pet
+extraction (core-extraction step 2): la.pet provides
+`pet.preview` (entries) and `pet.action-weights`
+(acts/parse/format), la.palette and la.themes declare
+wants and name absence when no pet generation
+provides. the view module also provides
+`broker.registry-view` through the broker itself, and
+the shell session exists for shell consumers.
 
 shared primitive packs — pure shared logic such as the
 vim and readline editors, the keybinds cluster, and

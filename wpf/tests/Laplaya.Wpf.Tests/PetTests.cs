@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Laplaya.Core.Hub;
-using Laplaya.Core.Pet;
+using CasuDeck.LaPet;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // la.pet slice 1: web-parity pure logic ported from
     // themes/pet.js (battery, registry, sampling,

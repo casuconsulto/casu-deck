@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Linq;
 using Laplaya.Core.Hub;
-using Laplaya.Core.Pet;
 using CasuDeck.Contracts;
 
 namespace CasuDeck.LaOptions
@@ -307,23 +306,6 @@ namespace CasuDeck.LaOptions
             return row;
         }
 
-
-        private FrameworkElement
-            BuildActionWeightsEditor(OptionDef def,
-                string group)
-        {
-            var editor = PetActionWeightsEditor.Build(
-                RawValue(def),
-                async text => await Guard(
-                    () => SaveSettingAsync(def, text)),
-                name => (Style)FindResource(name));
-            _settingRows.Add((editor, group,
-                "pet action probabilities weights " +
-                string.Join(" ", PetBehaviors.All
-                    .Select(b => b.Id)),
-                _settingRows.Count));
-            return editor;
-        }
 
         private void BuildPatternRows(OptionDef def,
             StackPanel panel, string group)

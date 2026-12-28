@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace Laplaya.Core.Pet
+namespace CasuDeck.LaPet
 {
     // parametric acts (oz dec 27 2026, specs
     // la-pet-parametric-modalities slice 1): a

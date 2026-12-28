@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Laplaya.Core.Pet
+namespace CasuDeck.LaPet
 {
     // living behaviours registry, ported as data from
     // web pet.js BEHAVIORS (38 web entries, oz dec 18

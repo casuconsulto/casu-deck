@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using CasuDeck.Contracts;
-using Laplaya.Core.Pet;
+using CasuDeck.LaPet;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // audio-reactive pet + visualizer forms
     // (oz dec 19 16:16/16:17 cst)

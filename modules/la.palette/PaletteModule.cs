@@ -66,10 +66,10 @@ namespace CasuDeck.LaPalette
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.1.0";
-        // pinned, not Current: palette speaks v6;
-        // a shell contract bump must not silently
-        // re-version it
-        public int ContractVersion => 6;
+        // pinned, not Current: palette speaks v19
+        // (pet.preview broker want); a shell contract
+        // bump must not silently re-version it
+        public int ContractVersion => 19;
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = PaletteCommands.All
@@ -106,6 +106,7 @@ namespace CasuDeck.LaPalette
         private IModuleHostContext? _host;
         private PaletteWindow? _window;
         private IDisposable? _windowHandle;
+        private IDisposable? _petPreviewWant;
         private bool _drained;
 
         // snapshot restore state (open only; a
@@ -123,6 +124,17 @@ namespace CasuDeck.LaPalette
         public void Initialize(IModuleHostContext host)
         {
             _host = host;
+            // pet preview entries are la.pet's domain
+            // (core-extraction step 2): declare the
+            // want; the window invokes entries per
+            // refresh and names absence in the
+            // sub-mode footer. receiver refreshes an
+            // open preview when the provider matches
+            // or withdraws mid-browse.
+            _petPreviewWant = host.Broker.Consume(
+                PetCapabilities.WantPreview(
+                    _ => _window?
+                        .RefreshPetPreviewFromBroker()));
         }
 
         public void Activate()
@@ -340,6 +352,8 @@ namespace CasuDeck.LaPalette
         public void Drain()
         {
             _drained = true;
+            _petPreviewWant?.Dispose();
+            _petPreviewWant = null;
             // DrainWindow ends capture + resumes
             // hotkeys before the real close path,
             // even for a never-shown window

@@ -242,8 +242,6 @@ namespace LaplayaWpf
                                 SuspendHotkeys,
                             resumeHotkeysAfterCapture:
                                 ResumeHotkeysAsync,
-                            petPreviewEntries:
-                                PetPreviewEntryObjects,
                             promptManifest: () =>
                                 PromptManifestSnapshot(),
                             subscribePromptManifest:

@@ -13,7 +13,6 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Laplaya.Core;
 using Laplaya.Core.Hub;
-using Laplaya.Core.Pet;
 using LaplayaWpf.Hub;
 using LaplayaWpf.Services;
 using LaplayaWpf.Windows;
@@ -264,8 +263,16 @@ namespace LaplayaWpf
                 Approvals = ToggleApprovalsQueue,
                 Irc = ToggleIrc,
                 Pet = TogglePet,
-                IsPetOut = () =>
-                    _services.Config.Pet.Enabled,
+                // [pet] enabled is la.pet's key; the
+                // tray checkmark reads ini truth
+                // directly (core-extraction step 2)
+                IsPetOut = () => IniValues.Bool(
+                    _services.Ini
+                        .SectionValuesCached("pet")
+                        .TryGetValue("enabled",
+                            out var petEnabled)
+                        ? petEnabled : null,
+                    true),
                 // la.screenshots module actions
                 // (dec 20 2026 extraction): tray
                 // entries survive module-down via
@@ -871,14 +878,10 @@ namespace LaplayaWpf
                 return;
             }
             // pet preview act dispatch (palette
-            // sub-mode): parameterized action,
-            // routes to module
-            if (PetPreview.TryParseAction(action,
-                    out _, out _))
-            {
-                ExecuteModuleAction(action);
-                return;
-            }
+            // sub-mode) is a parameterized module
+            // action: it falls through to the default
+            // module route below, and la.pet validates
+            // the act id (unknown = named failure)
             switch (action)
             {
                 case "next": await SendVerbAsync("next"); break;
@@ -1920,21 +1923,6 @@ namespace LaplayaWpf
                 Message = result,
                 Binds = _binds.Cast<object>().ToList(),
             };
-        }
-
-        public IReadOnlyList<object>
-            PetPreviewEntryObjects()
-        {
-            var warnings =
-                new System.Collections.Generic
-                    .List<string>();
-            var settings = PetSettingsResolver
-                .Resolve(_services.Ini
-                    .SectionValuesCached("pet"),
-                    warnings);
-            return PetPreview.Entries(
-                    settings.ActionWeights)
-                .Cast<object>().ToList();
         }
 
         // la.palette is a hot-swap module (dec 20

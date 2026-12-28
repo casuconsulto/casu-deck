@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Laplaya.Core.Hub;
 
-namespace Laplaya.Core.Pet
+namespace CasuDeck.LaPet
 {
     // pet behaviour preview dispatch (oz dec 19 16:19
     // cst): palette sub-mode listing the live registry

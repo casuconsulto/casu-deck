@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CasuDeck.LaPet;
-using Laplaya.Core.Pet;
+using CasuDeck.LaPet;
 using Xunit;
 
 namespace Laplaya.Wpf.Tests
@@ -155,7 +155,7 @@ namespace Laplaya.Wpf.Tests
         public void CoreCoveredAndSynced()
         {
             var line = PetRegistryAdapter
-                .ApplyToCore();
+                .ApplyToRegistry();
             Assert.Contains("60 desktop acts", line);
             Assert.Contains("core fully covered",
                 line);

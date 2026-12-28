@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Laplaya.Core.Pet
+namespace CasuDeck.LaPet
 {
     // pet forms + movement components (oz dec 19
     // 16:35 cst: "maybe we can add the notion of

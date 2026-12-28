@@ -11,7 +11,6 @@ using System.Windows.Threading;
 using CasuDeck.Contracts;
 using Laplaya.Core;
 using Laplaya.Core.Hub;
-using Laplaya.Core.Pet;
 
 namespace CasuDeck.LaPalette
 {
@@ -70,8 +69,8 @@ namespace CasuDeck.LaPalette
         // registry + editor weights through the
         // seam each refresh.
         private bool _petPreview;
-        private List<PetPreviewEntry> _petEntries =
-            new List<PetPreviewEntry>();
+        private List<PetPreviewEntryDto> _petEntries =
+            new List<PetPreviewEntryDto>();
         private string _savedQuery = "";
         private readonly TransientLifecycle _lifecycle =
             new TransientLifecycle();
@@ -178,7 +177,7 @@ namespace CasuDeck.LaPalette
                 if (_petPreview)
                     return i >= 0 &&
                         i < _petEntries.Count
-                        ? _petEntries[i].Behavior.Id
+                        ? _petEntries[i].Id
                         : "";
                 i = SelectedEntryIndex();
                 return i >= 0 && i < _entries.Count
@@ -317,13 +316,35 @@ namespace CasuDeck.LaPalette
                 "(ctrl+alt+win+p, win+p, p, unbound).";
         }
 
+        // broker receiver entry (provider matched /
+        // changed / withdrawn): may fire off the ui
+        // thread, marshal; only an open preview
+        // refreshes, absence names itself there.
+        internal void RefreshPetPreviewFromBroker()
+        {
+            if (!_petPreview || _drained) return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_petPreview && !_drained)
+                    RefreshPetPreview();
+            }));
+        }
+
         private void RefreshPetPreview()
         {
             int keep = Results.SelectedIndex;
-            var all = _host.GetPetPreviewEntries()
-                .OfType<PetPreviewEntry>().ToList();
+            // entries are la.pet's domain: broker
+            // call per refresh (live editor weights
+            // provider-side), absence is a value
+            var call = _host.Broker.Invoke(
+                PetCapabilities.Preview,
+                PetCapabilities.EntriesMethod, null);
+            var all = call.Delivered
+                ? (List<PetPreviewEntryDto>)
+                    call.Value!
+                : new List<PetPreviewEntryDto>();
             _rowEntry = new List<int>();
-            _petEntries = PetPreview.Search(
+            _petEntries = SearchPetEntries(
                 all, QueryBox.Text);
             Results.Items.Clear();
             foreach (var entry in _petEntries)
@@ -334,7 +355,7 @@ namespace CasuDeck.LaPalette
             if (_pendingSelectedId != "")
             {
                 int at = _petEntries.FindIndex(e =>
-                    e.Behavior.Id ==
+                    e.Id ==
                     _pendingSelectedId);
                 _pendingSelectedId = "";
                 if (at >= 0) keep = at;
@@ -344,7 +365,11 @@ namespace CasuDeck.LaPalette
                     Math.Min(keep,
                         Results.Items.Count - 1));
             FooterText.Text = _status != "" ? _status :
-                _petEntries.Count + " of " + all.Count +
+                !call.Delivered
+                ? "pet preview unavailable: " +
+                  call.Error + " · esc back."
+                : _petEntries.Count + " of " +
+                all.Count +
                 " acts · enter previews, shift+enter " +
                 "stacks, esc back. preview bypasses " +
                 "editor/cooldown/minClicks; disabled " +
@@ -383,7 +408,34 @@ namespace CasuDeck.LaPalette
             Results.ScrollIntoView(Results.Items[row]);
         }
 
-        private StackPanel PetRow(PetPreviewEntry entry)
+        // fuzzy like palette commands: same
+        // subsequence scorer, id weighted above
+        // metadata (the shape PetPreview.Search had
+        // when entries were core types).
+        private static List<PetPreviewEntryDto>
+            SearchPetEntries(
+                IEnumerable<PetPreviewEntryDto> entries,
+                string? query)
+        {
+            var q = (query ?? "").Trim()
+                .ToLowerInvariant();
+            if (q == "") return entries.ToList();
+            return entries
+                .Select(e => (Entry: e, Score:
+                    Math.Max(
+                        CommandRegistry.FuzzyScore(
+                            e.Id, q) * 2,
+                        CommandRegistry.FuzzyScore(
+                            e.SearchText, q))))
+                .Where(x => x.Score > 0)
+                .OrderByDescending(x => x.Score)
+                .ThenBy(x => x.Entry.Id,
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(x => x.Entry).ToList();
+        }
+
+        private StackPanel PetRow(
+            PetPreviewEntryDto entry)
         {
             var grid = new Grid
                 { Margin = new Thickness(2, 2, 2, 2) };
@@ -397,7 +449,7 @@ namespace CasuDeck.LaPalette
             var left = new StackPanel();
             left.Children.Add(new TextBlock
             {
-                Text = entry.Behavior.Id,
+                Text = entry.Id,
                 Style = (Style)FindResource("BaseText"),
             });
             left.Children.Add(new TextBlock
@@ -739,22 +791,25 @@ namespace CasuDeck.LaPalette
                 // stay open: previewing is browsing;
                 // esc backs out to commands
                 _status = "previewing " +
-                    entry.Behavior.Id +
+                    entry.Id +
                     (stack ? " (stacked)" : "") +
                     (entry.Disabled
                         ? " · disabled in editor, " +
                           "preview bypasses"
                         : "");
-                _host.DispatchCommand(
-                    PetPreview.ActionFor(
-                        entry.Behavior.Id, stack));
+                _host.DispatchCommand(stack
+                    ? entry.StackAction
+                    : entry.ActAction);
                 Refresh();
                 return;
             }
             i = SelectedEntryIndex();
             if (i < 0 || i >= _entries.Count) return;
             string action = _entries[i].Command.Action;
-            if (action == PetPreview.OpenAction)
+            // pet.preview command action (declared by
+            // la.pet): enter the sub-mode instead of
+            // dispatching it back out
+            if (action == "pet-preview")
             {
                 EnterPetPreview();
                 return;

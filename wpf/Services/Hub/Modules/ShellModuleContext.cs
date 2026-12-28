@@ -67,8 +67,6 @@ namespace LaplayaWpf.Services
             _suspendHotkeysForCapture;
         private readonly Func<Task>?
             _resumeHotkeysAfterCapture;
-        private readonly Func<IReadOnlyList<object>>?
-            _petPreviewEntries;
         private readonly Func<
             PromptManifestSnapshot>?
             _promptManifest;
@@ -235,8 +233,6 @@ namespace LaplayaWpf.Services
             Action? suspendHotkeysForCapture = null,
             Func<Task>?
                 resumeHotkeysAfterCapture = null,
-            Func<IReadOnlyList<object>>?
-                petPreviewEntries = null,
             Func<PromptManifestSnapshot>?
                 promptManifest = null,
             Func<Action<PromptManifestSnapshot>,
@@ -340,7 +336,6 @@ namespace LaplayaWpf.Services
                 suspendHotkeysForCapture;
             _resumeHotkeysAfterCapture =
                 resumeHotkeysAfterCapture;
-            _petPreviewEntries = petPreviewEntries;
             _promptManifest = promptManifest;
             _subscribePromptManifest =
                 subscribePromptManifest;
@@ -1316,12 +1311,6 @@ namespace LaplayaWpf.Services
                 await _resumeHotkeysAfterCapture()
                     .ConfigureAwait(false);
         }
-
-        public IReadOnlyList<object>
-            GetPetPreviewEntries() =>
-            _drained || _petPreviewEntries == null
-                ? Array.Empty<object>()
-                : _petPreviewEntries();
 
         public void FocusTransientWindow(
             object window, object? box,

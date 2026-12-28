@@ -60,7 +60,6 @@ OptionsWindow.SettingsPages.cs registry rendering
 OptionsWindow.BarButtons.cs   bar button picker
 OptionsWindow.Modules.cs      module generations, reload/rollback
 SettingRow.cs                 one setting row (slider/box/badge)
-PetActionWeightsEditor.cs     pet behavior weights editor
 ```
 
 ## config

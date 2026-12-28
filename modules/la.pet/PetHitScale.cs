@@ -1,5 +1,4 @@
 using System;
-using Laplaya.Core.Pet;
 
 namespace CasuDeck.LaPet
 {

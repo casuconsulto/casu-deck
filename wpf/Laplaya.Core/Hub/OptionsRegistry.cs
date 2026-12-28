@@ -1068,7 +1068,18 @@ namespace Laplaya.Core.Hub
                 "a manual palette wins over the theme " +
                 "ramp (colour still follows theme); " +
                 "custom uses glyph_palette_custom",
-                Pet.PetPalettes.Choices()),
+                // row data until spec step 8 moves row
+                // registration into la.pet; guard test
+                // pins this to PetPalettes.Choices()
+                "theme", "full-ascii", "blocks",
+                "braille", "binary", "hex", "katakana",
+                "runes", "symbols", "dense", "sparse",
+                "brutal", "matrix", "baroque",
+                "wet_socks", "liturgical",
+                "meat_printer", "aphasia", "low_tide",
+                "braille_fog", "debt", "static_litany",
+                "moth_ball", "phoneme_soup",
+                "wet_socks_2", "custom"),
             T("pet", "glyph_palette_custom",
                 "custom glyph ramp", "pet", "", Live,
                 "light -> dense characters, as typed"),
@@ -1329,7 +1340,11 @@ namespace Laplaya.Core.Hub
                 "keycap labels follow this layout; " +
                 "board shape is a generic 15-unit " +
                 "keyboard, layout is data",
-                Pet.PetKeyboardLayouts.Choices),
+                // row data until spec step 8; guard
+                // test pins this to
+                // PetKeyboardLayouts.Choices
+                "qwerty", "dvorak", "colemak",
+                "qwertz", "azerty"),
             I("pet", "keyboard_probability",
                 "keyboard transform probability %",
                 "pet", "50", Live,

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using Laplaya.Core.Pet;
+using CasuDeck.LaPet;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // parametric acts slice 1 (oz dec 27 2026):
     // declared params, sampling, pinned/explicit

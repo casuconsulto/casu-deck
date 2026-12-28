@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CasuDeck.Contracts;
+using CasuDeck.LaPet;
 using CasuDeck.LaThemes;
 using Laplaya.Core.Hub;
 using Laplaya.Core.Hub.Modules;
@@ -45,7 +46,7 @@ namespace Laplaya.Wpf.Tests
         {
             var module = new ThemesModule();
             Assert.Equal("la.themes", module.Id);
-            Assert.Equal(13, module.ContractVersion);
+            Assert.Equal(19, module.ContractVersion);
             Assert.Equal(19, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
@@ -596,7 +597,7 @@ namespace Laplaya.Wpf.Tests
                         Version =
                             new ThemesModule().Version,
                         Build = 1,
-                        ContractVersion = 13,
+                        ContractVersion = 19,
                         Assembly =
                             "CasuDeck.LaThemes.dll",
                         EntryType =
@@ -701,6 +702,28 @@ namespace Laplaya.Wpf.Tests
             public ModuleWindowDescriptor?
                 Descriptor { get; private set; }
             private bool _pinned;
+            private readonly BrokerEngine _broker =
+                new BrokerEngine();
+            public IBrokerSession Broker =>
+                _broker.SessionFor(ModuleId,
+                    Generation);
+
+            public FakeHost()
+            {
+                // pet editor data arrives through the
+                // broker since core-extraction step 2:
+                // real engine + real la.pet provider
+                _broker.SetActiveGenerations(
+                    new Dictionary<string, int>
+                    {
+                        ["la.themes"] = 1,
+                        ["la.pet"] = 1,
+                    });
+                PetBrokerProvider.Register(
+                    _broker.SessionFor("la.pet", 1),
+                    () => new Dictionary<
+                        string, string>());
+            }
 
             public void Log(string message) =>
                 Logs.Add(message);

@@ -1,7 +1,7 @@
 using System;
 using Laplaya.Core.Hub;
 
-namespace Laplaya.Core.Pet
+namespace CasuDeck.LaPet
 {
     // pet palette following theme (not-yets slice dec
     // 20 2026): glyph_palette=theme resolves to the

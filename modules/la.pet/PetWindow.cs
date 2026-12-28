@@ -13,7 +13,6 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using CasuDeck.Contracts;
 using Laplaya.Core.Hub;
-using Laplaya.Core.Pet;
 
 namespace CasuDeck.LaPet
 {

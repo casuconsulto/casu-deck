@@ -6,7 +6,7 @@ using CasuDeck.Contracts;
 using CasuDeck.LaPet;
 using Laplaya.Core;
 using Laplaya.Core.Hub;
-using Laplaya.Core.Pet;
+using CasuDeck.LaPet;
 using LaplayaWpf.Hub;
 using System.Windows.Controls;
 using Xunit;

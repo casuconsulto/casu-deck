@@ -79,10 +79,11 @@ namespace CasuDeck.LaThemes
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.1.0";
-        // pinned, not Current: themes speaks
-        // v13; a shell contract bump must not
-        // silently re-version it
-        public int ContractVersion => 13;
+        // pinned, not Current: themes speaks v19
+        // (pet.action-weights broker want); a shell
+        // contract bump must not silently
+        // re-version it
+        public int ContractVersion => 19;
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = ThemesCommands.All
@@ -127,6 +128,7 @@ namespace CasuDeck.LaThemes
         private IModuleHostContext? _host;
         private ThemePickerWindow? _picker;
         private IDisposable? _pickerHandle;
+        private IDisposable? _petWeightsWant;
         private bool _drained;
         private bool _activated;
         private readonly ThemeMaterialRenderer
@@ -151,6 +153,14 @@ namespace CasuDeck.LaThemes
             IModuleHostContext host)
         {
             _host = host;
+            // the pet tab's action-probability editor
+            // reads la.pet's act registry through the
+            // broker (core-extraction step 2): want,
+            // degrade -- pet down renders the editor's
+            // unavailable state, ini rows still edit.
+            _petWeightsWant = host.Broker.Consume(
+                PetCapabilities.WantActionWeights(
+                    null));
         }
 
         public void Activate()
@@ -489,6 +499,7 @@ namespace CasuDeck.LaThemes
                 // group had, one home now.
                 petRaw: key =>
                     _host.GetIniValue("pet", key),
+                petBroker: _host.Broker,
                 savePet: async (def, value) =>
                 {
                     string? write = value;
@@ -678,6 +689,8 @@ namespace CasuDeck.LaThemes
             }
             _pickerHandle?.Dispose();
             _pickerHandle = null;
+            _petWeightsWant?.Dispose();
+            _petWeightsWant = null;
         }
 
         public void Dispose()

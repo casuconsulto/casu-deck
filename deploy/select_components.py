@@ -125,14 +125,13 @@ def select(changed, modules):
             if mid in modules:
                 mark("module:" + mid, p)
                 # shared setting-row source link-compiles
-                # (force full snapshot: prior run
-                # failed tests, carry base predates
-                # the pet-settings move)
                 # into la.themes' pet settings tab (oz
                 # dec 21 2026): an edit there rebuilds
-                # both modules, never one stale.
-                if p in ("modules/la.options/SettingRow.cs",
-                         "modules/la.options/PetActionWeightsEditor.cs"):
+                # both modules, never one stale. (the
+                # action-probability editor left this
+                # mapping at core-extraction step 2: it
+                # is la.themes' own file now.)
+                if p == "modules/la.options/SettingRow.cs":
                     mark("module:la.themes", p)
             else:
                 # a module dir ci discovery does not know

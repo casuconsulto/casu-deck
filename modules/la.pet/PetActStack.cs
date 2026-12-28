@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Laplaya.Core.Pet
+namespace CasuDeck.LaPet
 {
     // act stacking (oz dec 19 14:02 cst: "clicking
     // seems to interrupt running animations. what if

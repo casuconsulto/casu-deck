@@ -54,6 +54,12 @@ to its replacement.
 
 ```
 PetModule.cs            entry: commands, settings, snapshot
+PetBrokerProvider.cs    broker capabilities for other modules
+PetBehaviors.cs         act registry + sampling
+PetForms.cs             forms, gaits, transitions
+PetSettings.cs          [pet] settings resolve + palettes
+PetPreview.cs           preview entries + dispatch actions
+PetActParams.cs         parametric act schema
 PetWindow.cs            the pet: render, acts, interaction
 PetCanvas.cs            glyph-field rendering
 PetLocomotion.cs        movement, gaits, facing
@@ -71,9 +77,10 @@ pet-registry.json       vendored shared registry (hash-pinned)
 ```
 
 the commands are `pet.toggle`, `pet.settings`,
-`pet.click-through`, `pet.poke`, `pet.preview`, and `pet.toy`.
-they derive from the core registries, which keeps one source of
-truth shared with the shell.
+`pet.click-through`, `pet.poke`, `pet.preview`, and `pet.toy`,
+declared by the module from its own registry. other modules
+reach pet data through broker capabilities (`pet.preview`,
+`pet.action-weights`), never by referencing this assembly.
 
 ## config
 

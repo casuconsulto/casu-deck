@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace Laplaya.Core.Pet
+namespace CasuDeck.LaPet
 {
     // right-click pet menu model (oz dec 19 2026:
     // "getting to pet options should be possible by

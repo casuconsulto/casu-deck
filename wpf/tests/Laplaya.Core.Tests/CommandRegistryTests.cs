@@ -193,9 +193,33 @@ namespace Laplaya.Core.Tests
             }
             // group order = best match first, relevance
             // inside group, scores untouched
+            // pet commands are la.pet-declared since
+            // core-extraction step 2; grouping is the
+            // registry's behaviour, so synthetic pet-
+            // module defs stand in for the module set
             var grouped = CommandRegistry
-                .DefaultWithModules(
-                    Laplaya.Core.Pet.PetCommands.All)
+                .DefaultWithModules(new[]
+                {
+                    new CommandDef
+                    {
+                        Id = "pet.toggle",
+                        Module = "pet",
+                        Title = "pet (la.pet)",
+                        Description =
+                            "show / hide the pet",
+                        Action = "pet-toggle",
+                        Keywords = "pet overlay",
+                    },
+                    new CommandDef
+                    {
+                        Id = "pet.poke",
+                        Module = "pet",
+                        Title = "pet: poke",
+                        Description = "poke the pet",
+                        Action = "pet-poke",
+                        Keywords = "pet poke",
+                    },
+                })
                 .Search("pet");
             // best match leads its group first
             // ("module reload (la.pet)" ties pet titles
