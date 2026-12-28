@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Laplaya.Core.Midi
+namespace CasuDeck.LaMidi
 {
     // la.midi typing keyboard (oz dec 21 2026
     // 02:16-02:17 cst): trackist's two

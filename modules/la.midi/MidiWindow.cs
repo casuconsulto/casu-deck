@@ -7,7 +7,6 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using CasuDeck.Contracts;
-using Laplaya.Core.Midi;
 
 namespace CasuDeck.LaMidi
 {
@@ -64,9 +63,11 @@ namespace CasuDeck.LaMidi
             _onChanged = onChanged;
             var cfg = host.GetMidiConfig();
             _engine = new MidiKeyboardEngine(_out,
-                MidiScales.ByIdOrDefault(cfg.Mode),
-                cfg.Root, cfg.Octave,
-                cfg.Velocity);
+                MidiConfigResolve.Mode(cfg,
+                    host.Log),
+                MidiConfigResolve.Root(cfg,
+                    host.Log),
+                cfg.Octave, cfg.Velocity);
             Title = "midi keyboard";
             Width = 680;
             Height = 520;
@@ -413,9 +414,11 @@ namespace CasuDeck.LaMidi
         {
             var cfg = _host.GetMidiConfig();
             _engine.SetVelocity(cfg.Velocity);
-            _engine.SetMode(MidiScales
-                .ByIdOrDefault(cfg.Mode));
-            _engine.SetRootOctave(cfg.Root,
+            _engine.SetMode(MidiConfigResolve
+                .Mode(cfg, _host.Log));
+            _engine.SetRootOctave(
+                MidiConfigResolve.Root(cfg,
+                    _host.Log),
                 cfg.Octave);
             if (_out.IsOpen &&
                 _out.Channel != cfg.Channel)

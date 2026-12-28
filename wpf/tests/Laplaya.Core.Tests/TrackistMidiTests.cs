@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Laplaya.Core;
 using Laplaya.Core.Hub;
-using Laplaya.Core.Midi;
 using Xunit;
 
 namespace Laplaya.Core.Tests
@@ -180,7 +179,7 @@ namespace Laplaya.Core.Tests
             Assert.Equal(100, cfg.MidiVelocity);
             Assert.Equal("chromatic",
                 cfg.MidiMode);
-            Assert.Equal(0, cfg.MidiRoot);
+            Assert.Equal("C", cfg.MidiRoot);
             Assert.Equal(4, cfg.MidiOctave);
             Assert.Empty(cfg.Warnings);
         }
@@ -204,7 +203,9 @@ namespace Laplaya.Core.Tests
             Assert.Equal(10, cfg.MidiChannel);
             Assert.Equal(80, cfg.MidiVelocity);
             Assert.Equal("phrygian", cfg.MidiMode);
-            Assert.Equal(6, cfg.MidiRoot);
+            // raw text; la.midi parses F# -> 6
+            // in-module (step 5)
+            Assert.Equal("F#", cfg.MidiRoot);
             Assert.Equal(3, cfg.MidiOctave);
             Assert.Empty(cfg.Warnings);
             // env wins for url + port
@@ -236,15 +237,15 @@ namespace Laplaya.Core.Tests
                 cfg.TrackistUrl);
             Assert.Equal(1, cfg.MidiChannel);
             Assert.Equal(100, cfg.MidiVelocity);
-            Assert.Equal("chromatic",
-                cfg.MidiMode);
-            Assert.Equal(0, cfg.MidiRoot);
+            // mode/root raw pass-through (step 5):
+            // la.midi validates + logs by name,
+            // config no longer warns on them
+            Assert.Equal("nope", cfg.MidiMode);
+            Assert.Equal("H", cfg.MidiRoot);
             Assert.Equal(4, cfg.MidiOctave);
-            Assert.Equal(6, cfg.Warnings.Count);
+            Assert.Equal(4, cfg.Warnings.Count);
             Assert.Contains(cfg.Warnings, w =>
                 w.Contains("[trackist] url"));
-            Assert.Contains(cfg.Warnings, w =>
-                w.Contains("[midi] mode"));
         }
 
         [Fact]

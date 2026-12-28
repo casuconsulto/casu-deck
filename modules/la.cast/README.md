@@ -50,9 +50,12 @@ living room.
 CastModule.cs          entry: commands, daemon cast verbs, snapshot
 CastWindow.cs          popout: omnibox, results, remote, layout
 CastWindow.State.cs    window state + restore shape
+CastLayout.cs          [cast] layout element grammar
+CastRemoteNav.cs       arrow/enter remote mapping
+YouTubeSearch.cs       youtube results parsing
 ```
 
-the commands are declared in core (`CastCommands`): `cast.open`,
+the commands are declared in this module (`CastCommands`): `cast.open`,
 find tv, send song, stream, or playlist, YouTube, remote,
 input, volume, and power. they stay visible in the palette
 (the deck's searchable command list) when the module is down,

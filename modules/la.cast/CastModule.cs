@@ -8,7 +8,6 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using CasuDeck.Contracts;
-using Laplaya.Core.Cast;
 using Laplaya.Core.Hub;
 
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Laplaya.Wpf.Tests")]
@@ -93,10 +92,10 @@ namespace CasuDeck.LaCast
         // (declared surfaces: the bar tv chip); a
         // shell contract bump must not silently
         // re-version it
-        // v21: commands declared in-module
-        // (core-extraction step 3); floor 21
-        // refuses pre-move generations by name
-        public int ContractVersion => 21;
+        // v23: cast domain in-module (step 5);
+        // floor 23 refuses pre-move generations
+        // by name (core cast types are gone)
+        public int ContractVersion => 23;
 
         // declared surfaces (contract v20): the
         // bar tv chip, always visible while the

@@ -110,4 +110,12 @@ got = select(["modules/la.irc/IrcFormat.cs"],
 assert got["build"] == ["module:la.irc"], got
 assert got["publish_mode"] == "module-channel", got
 print("ok irc domain tweak module channel")
+# core-extraction step 5 publish proof: midi
+# domain is module-owned now, so a midi-domain
+# tweak selects module-channel, no snapshot
+got = select(["modules/la.midi/MidiScales.cs"],
+             ["la.pet", "la.midi"])
+assert got["build"] == ["module:la.midi"], got
+assert got["publish_mode"] == "module-channel", got
+print("ok midi domain tweak module channel")
 print("select_components: all ok")

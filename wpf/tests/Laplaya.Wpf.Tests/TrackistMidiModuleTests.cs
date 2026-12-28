@@ -7,6 +7,7 @@ using System.Windows.Threading;
 using CasuDeck.Contracts;
 using CasuDeck.LaMidi;
 using CasuDeck.LaTrackist;
+using Laplaya.Core.Hub;
 using Xunit;
 
 namespace Laplaya.Wpf.Tests
@@ -151,11 +152,11 @@ namespace Laplaya.Wpf.Tests
             Assert.Equal("la.trackist", module.Id);
             Assert.Equal(21,
                 module.ContractVersion);
-            Assert.Equal(22,
+            Assert.Equal(23,
                 ContractVersion.Current);
             Assert.False(ContractVersion
-                .IsCompatible(23, out var error));
-            Assert.Contains("22", error);
+                .IsCompatible(24, out var error));
+            Assert.Contains("23", error);
             Assert.StartsWith("0.1.",
                 module.Version);
             Assert.Equal(
@@ -298,7 +299,7 @@ namespace Laplaya.Wpf.Tests
         // ---- la.midi ----
 
         [Fact]
-        public void MidiEntryContractV21()
+        public void MidiEntryContractV23()
         {
             var entry = typeof(MidiModule)
                 .Assembly.GetType(
@@ -307,7 +308,7 @@ namespace Laplaya.Wpf.Tests
             Assert.NotNull(entry);
             var module = new MidiModule();
             Assert.Equal("la.midi", module.Id);
-            Assert.Equal(21,
+            Assert.Equal(23,
                 module.ContractVersion);
             Assert.StartsWith("0.1.",
                 module.Version);
@@ -441,6 +442,48 @@ namespace Laplaya.Wpf.Tests
                 module.Drain();
                 module.Dispose();
             });
+        }
+
+        // step 5 seam: options-registry midi
+        // choices are row data, guard-pinned
+        // against la.midi's scale/root lists;
+        // raw mode/root resolve in-module with
+        // named fallback logging.
+        [Fact]
+        public void MidiChoicesAndResolveGuard()
+        {
+            var mode = OptionsRegistry.Find(
+                "midi", "mode");
+            Assert.Equal(MidiScales.Ids,
+                mode!.Choices);
+            var root = OptionsRegistry.Find(
+                "midi", "root");
+            Assert.Equal(MidiRoot.Names,
+                root!.Choices);
+            var logs = new List<string>();
+            var cfg = new MidiConfigSnapshot
+            {
+                Mode = "phrygian", Root = "F#",
+            };
+            Assert.Equal("phrygian",
+                MidiConfigResolve.Mode(cfg,
+                    logs.Add).Id);
+            Assert.Equal(6,
+                MidiConfigResolve.Root(cfg,
+                    logs.Add));
+            Assert.Empty(logs);
+            cfg.Mode = "nope";
+            cfg.Root = "H";
+            Assert.Equal("chromatic",
+                MidiConfigResolve.Mode(cfg,
+                    logs.Add).Id);
+            Assert.Equal(0,
+                MidiConfigResolve.Root(cfg,
+                    logs.Add));
+            Assert.Contains(logs, l =>
+                l.Contains("[midi] mode"));
+            Assert.Contains(logs, l =>
+                l.Contains("[midi] root"));
         }
 
         [Fact]

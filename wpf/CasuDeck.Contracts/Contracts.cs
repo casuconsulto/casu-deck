@@ -428,9 +428,17 @@ namespace CasuDeck.Contracts
     // floors for la.irc/la.broker/la.screenshots
     // rise to 22: older generations reference the
     // removed core types or provide/want nothing.
+    // v23 (oz dec 27 2026, core-extraction step
+    // 5): midi domain (keyboard/ports/scales) and
+    // cast domain (layout/remote-nav/youtube
+    // search) leave core for their modules;
+    // MidiConfigSnapshot.Root is raw ini text
+    // la.midi validates. floors la.midi/la.cast
+    // rise to 23. la.trackist had no core domain
+    // left (commands moved step 3), untouched.
     public static class ContractVersion
     {
-        public const int Current = 22;
+        public const int Current = 23;
         public const int MinSupported = 1;
 
         // per-module floors (dec 27 2026, la.pet
@@ -466,12 +474,12 @@ namespace CasuDeck.Contracts
                 ["la.approvals"] = 21,
                 // irc domain + upload.rules (v22)
                 ["la.broker"] = 22,
-                ["la.cast"] = 21,
+                ["la.cast"] = 23,
                 ["la.irc"] = 22,
                 ["la.lay"] = 21,
                 ["la.library"] = 21,
                 ["la.logia"] = 21,
-                ["la.midi"] = 21,
+                ["la.midi"] = 23,
                 ["la.options"] = 21,
                 ["la.palette"] = 21,
                 ["la.prompt"] = 21,
@@ -1770,7 +1778,9 @@ namespace CasuDeck.Contracts
         public int Velocity { get; set; } = 100;
         public string Mode { get; set; } =
             "chromatic";
-        public int Root { get; set; }
+        // raw [midi] root text (v23, step 5):
+        // la.midi parses/validates in-module
+        public string Root { get; set; } = "C";
         public int Octave { get; set; } = 4;
         public bool RestoreState { get; set; } = true;
     }

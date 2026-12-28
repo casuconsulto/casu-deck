@@ -644,7 +644,7 @@ jobs:
           if ($castManifest.sha256 -ne $castHash) { throw "la.cast manifest sha256 $($castManifest.sha256) != dll $castHash" }
           if ($castManifest.id -ne 'la.cast') { throw "la.cast manifest id wrong: $($castManifest.id)" }
           if ($castManifest.entry_type -ne 'CasuDeck.LaCast.CastModule') { throw "la.cast manifest entry_type wrong: $($castManifest.entry_type)" }
-          if ($castManifest.contract_version -ne 21) { throw "la.cast contract_version wrong: $($castManifest.contract_version)" }
+          if ($castManifest.contract_version -ne 23) { throw "la.cast contract_version wrong: $($castManifest.contract_version)" }
           $castVer = $cv.components.'module:la.cast'
           if ($castManifest.version -ne $castVer.stamp) { throw "la.cast manifest version $($castManifest.version) != computed $($castVer.stamp)" }
           if ($castManifest.build -ne $castVer.build) { throw "la.cast manifest build $($castManifest.build) != computed $($castVer.build)" }
@@ -726,7 +726,7 @@ jobs:
           if ($midiManifest.sha256 -ne $midiHash) { throw "la.midi manifest sha256 $($midiManifest.sha256) != dll $midiHash" }
           if ($midiManifest.id -ne 'la.midi') { throw "la.midi manifest id wrong: $($midiManifest.id)" }
           if ($midiManifest.entry_type -ne 'CasuDeck.LaMidi.MidiModule') { throw "la.midi manifest entry_type wrong: $($midiManifest.entry_type)" }
-          if ($midiManifest.contract_version -ne 21) { throw "la.midi contract_version wrong: $($midiManifest.contract_version)" }
+          if ($midiManifest.contract_version -ne 23) { throw "la.midi contract_version wrong: $($midiManifest.contract_version)" }
           $midiVer = $cv.components.'module:la.midi'
           if ($midiManifest.version -ne $midiVer.stamp) { throw "la.midi manifest version $($midiManifest.version) != computed $($midiVer.stamp)" }
           if ($midiManifest.build -ne $midiVer.build) { throw "la.midi manifest build $($midiManifest.build) != computed $($midiVer.build)" }

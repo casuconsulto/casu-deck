@@ -7,7 +7,6 @@ using System.Text.Json.Nodes;
 using System.Windows.Threading;
 using CasuDeck.Contracts;
 using Laplaya.Core.Hub;
-using Laplaya.Core.Midi;
 
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Laplaya.Wpf.Tests")]
 
@@ -67,10 +66,11 @@ namespace CasuDeck.LaMidi
         // pinned, not Current: midi speaks
         // v15; a shell contract bump must not
         // silently re-version it
-        // v21: commands declared in-module
-        // (core-extraction step 3); floor 21
-        // refuses pre-move generations by name
-        public int ContractVersion => 21;
+        // v23: midi domain in-module, raw
+        // mode/root validated here (step 5);
+        // floor 23 refuses pre-move generations
+        // by name (core midi types are gone)
+        public int ContractVersion => 23;
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = MidiCommands.All
@@ -159,8 +159,12 @@ namespace CasuDeck.LaMidi
                           "\""
                         : "none"));
             });
-            host.Log("la.midi active: ports=enumerating mode=" + cfg.Mode +
-                " root=" + MidiRoot.Name(cfg.Root) +
+            host.Log("la.midi active: ports=enumerating mode=" +
+                MidiConfigResolve.Mode(cfg,
+                    host.Log).Id +
+                " root=" + MidiRoot.Name(
+                    MidiConfigResolve.Root(cfg,
+                        host.Log)) +
                 " octave=" + cfg.Octave);
             if (_restoreOpen)
             {

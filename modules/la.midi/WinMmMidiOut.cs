@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using Laplaya.Core.Midi;
 
 namespace CasuDeck.LaMidi
 {

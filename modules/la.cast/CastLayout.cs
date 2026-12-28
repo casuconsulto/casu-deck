@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Laplaya.Core.Cast
+namespace CasuDeck.LaCast
 {
     // custom cast ui definition (oz dec 18): [cast]
     // layout is an opt-in, ordered element list for the

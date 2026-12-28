@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Laplaya.Core.Midi
+namespace CasuDeck.LaMidi
 {
     // la.midi scale library (oz dec 21 2026
     // 02:16-02:17 cst: typing keyboard modes

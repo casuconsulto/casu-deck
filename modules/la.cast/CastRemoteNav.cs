@@ -1,6 +1,6 @@
 using System;
 
-namespace Laplaya.Core.Cast
+namespace CasuDeck.LaCast
 {
     // physical-keyboard remote navigation (oz dec 18
     // 14:24 cst): while the cast popout is focused,

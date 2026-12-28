@@ -8,7 +8,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using CasuDeck.Contracts;
-using Laplaya.Core.Cast;
 
 namespace CasuDeck.LaCast
 {

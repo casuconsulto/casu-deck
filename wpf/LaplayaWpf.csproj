@@ -592,7 +592,7 @@
           DestinationFolder="$(OutDir)modules\la.cast" />
     <WriteLinesToFile
         File="$(OutDir)modules\la.cast\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.cast&quot;,&quot;version&quot;:&quot;$(LaCastVersion)&quot;,&quot;build&quot;:$(LaCastBuild),&quot;history_url&quot;:&quot;$(LaCastHistoryUrl)&quot;,&quot;contract_version&quot;:21,&quot;assembly&quot;:&quot;CasuDeck.LaCast.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaCast.CastModule&quot;,&quot;sha256&quot;:&quot;$(LaCastSha256.ToLower())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;cast.tv&quot;,&quot;kind&quot;:&quot;status-chip&quot;,&quot;title&quot;:&quot;cast&quot;,&quot;zone&quot;:&quot;trailing&quot;}]}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.cast&quot;,&quot;version&quot;:&quot;$(LaCastVersion)&quot;,&quot;build&quot;:$(LaCastBuild),&quot;history_url&quot;:&quot;$(LaCastHistoryUrl)&quot;,&quot;contract_version&quot;:23,&quot;assembly&quot;:&quot;CasuDeck.LaCast.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaCast.CastModule&quot;,&quot;sha256&quot;:&quot;$(LaCastSha256.ToLower())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;cast.tv&quot;,&quot;kind&quot;:&quot;status-chip&quot;,&quot;title&quot;:&quot;cast&quot;,&quot;zone&quot;:&quot;trailing&quot;}]}"
         Overwrite="true" />
   </Target>
   <Target Name="BundleLaCastModulePublish"
@@ -606,7 +606,7 @@
           DestinationFolder="$(PublishDir)modules\la.cast" />
     <WriteLinesToFile
         File="$(PublishDir)modules\la.cast\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.cast&quot;,&quot;version&quot;:&quot;$(LaCastVersion)&quot;,&quot;build&quot;:$(LaCastBuild),&quot;history_url&quot;:&quot;$(LaCastHistoryUrl)&quot;,&quot;contract_version&quot;:21,&quot;assembly&quot;:&quot;CasuDeck.LaCast.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaCast.CastModule&quot;,&quot;sha256&quot;:&quot;$(LaCastSha256.ToLower())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;cast.tv&quot;,&quot;kind&quot;:&quot;status-chip&quot;,&quot;title&quot;:&quot;cast&quot;,&quot;zone&quot;:&quot;trailing&quot;}]}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.cast&quot;,&quot;version&quot;:&quot;$(LaCastVersion)&quot;,&quot;build&quot;:$(LaCastBuild),&quot;history_url&quot;:&quot;$(LaCastHistoryUrl)&quot;,&quot;contract_version&quot;:23,&quot;assembly&quot;:&quot;CasuDeck.LaCast.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaCast.CastModule&quot;,&quot;sha256&quot;:&quot;$(LaCastSha256.ToLower())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;cast.tv&quot;,&quot;kind&quot;:&quot;status-chip&quot;,&quot;title&quot;:&quot;cast&quot;,&quot;zone&quot;:&quot;trailing&quot;}]}"
         Overwrite="true" />
   </Target>
   <!-- bundled la.screenshots artifact, mirror of la.pet -->
@@ -778,7 +778,7 @@
           DestinationFolder="$(OutDir)modules\la.midi" />
     <WriteLinesToFile
         File="$(OutDir)modules\la.midi\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.midi&quot;,&quot;version&quot;:&quot;$(LaMidiVersion)&quot;,&quot;build&quot;:$(LaMidiBuild),&quot;history_url&quot;:&quot;$(LaMidiHistoryUrl)&quot;,&quot;contract_version&quot;:21,&quot;assembly&quot;:&quot;CasuDeck.LaMidi.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaMidi.MidiModule&quot;,&quot;sha256&quot;:&quot;$(LaMidiSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.midi&quot;,&quot;version&quot;:&quot;$(LaMidiVersion)&quot;,&quot;build&quot;:$(LaMidiBuild),&quot;history_url&quot;:&quot;$(LaMidiHistoryUrl)&quot;,&quot;contract_version&quot;:23,&quot;assembly&quot;:&quot;CasuDeck.LaMidi.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaMidi.MidiModule&quot;,&quot;sha256&quot;:&quot;$(LaMidiSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
   <Target Name="BundleLaMidiModulePublish"
@@ -792,7 +792,7 @@
           DestinationFolder="$(PublishDir)modules\la.midi" />
     <WriteLinesToFile
         File="$(PublishDir)modules\la.midi\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.midi&quot;,&quot;version&quot;:&quot;$(LaMidiVersion)&quot;,&quot;build&quot;:$(LaMidiBuild),&quot;history_url&quot;:&quot;$(LaMidiHistoryUrl)&quot;,&quot;contract_version&quot;:21,&quot;assembly&quot;:&quot;CasuDeck.LaMidi.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaMidi.MidiModule&quot;,&quot;sha256&quot;:&quot;$(LaMidiSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.midi&quot;,&quot;version&quot;:&quot;$(LaMidiVersion)&quot;,&quot;build&quot;:$(LaMidiBuild),&quot;history_url&quot;:&quot;$(LaMidiHistoryUrl)&quot;,&quot;contract_version&quot;:23,&quot;assembly&quot;:&quot;CasuDeck.LaMidi.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaMidi.MidiModule&quot;,&quot;sha256&quot;:&quot;$(LaMidiSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
   <!-- bundled la.lay artifact, mirror of la.midi -->

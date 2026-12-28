@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 
-namespace Laplaya.Core.Cast
+namespace CasuDeck.LaCast
 {
     // minimal youtube search for the cast popout (oz dec
     // 18): parse ytInitialData out of the public results

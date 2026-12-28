@@ -1,10 +1,10 @@
 using System.Linq;
 using Laplaya.Core;
-using Laplaya.Core.Cast;
+using CasuDeck.LaCast;
 using Laplaya.Core.Hub;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // la.cast slice 1 surfaces: palette entries, protocol
     // args, status.cast parse, options rows.

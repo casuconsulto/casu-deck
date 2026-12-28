@@ -798,13 +798,41 @@ namespace Laplaya.Core.Hub
                 "chromatic = regular piano, " +
                 "chromatic-flat + named scales = " +
                 "degree rows (zaq1 roots)",
-                Midi.MidiScales.Ids),
+                // row data until module row
+                // registration; guard-pinned
+                // against la.midi MidiScales.Ids
+                new[]
+            {
+                "chromatic", "chromatic-flat", "ionian", "dorian",
+                "phrygian", "lydian", "mixolydian", "aeolian",
+                "locrian", "harmonic-minor", "melodic-minor",
+                "dorian-b2", "lydian-augmented", "lydian-dominant",
+                "mixolydian-b6", "locrian-natural-2", "altered",
+                "locrian-natural-6", "ionian-augmented",
+                "ukrainian-dorian", "phrygian-dominant",
+                "lydian-sharp-2", "harmonic-major", "double-harmonic",
+                "hungarian-minor", "hungarian-major",
+                "neapolitan-major", "neapolitan-minor", "persian",
+                "arabian", "enigmatic", "prometheus",
+                "major-pentatonic", "minor-pentatonic", "minor-blues",
+                "major-blues", "egyptian", "hirajoshi", "in", "yo",
+                "iwato", "kumoi", "whole-tone",
+                "diminished-half-whole", "diminished-whole-half",
+                "augmented", "bebop-dominant", "bebop-major",
+                "bebop-minor", "tritone",
+            }),
             E("midi", "root", "midi root",
                 "midi", "C", Live,
                 "root pitch class z sounds at " +
                 "the current octave (kp4/kp6 " +
                 "transpose live)",
-                Midi.MidiRoot.Names),
+                // guard-pinned against la.midi
+                // MidiRoot.Names
+                new[]
+            {
+                "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A",
+                "A#", "B",
+            }),
             I("midi", "octave", "midi octave",
                 "midi", "4", Live,
                 "current octave (kp2/kp8 shift " +

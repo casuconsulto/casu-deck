@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Laplaya.Core.Midi;
+using CasuDeck.LaMidi;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // la.midi typing keyboard (oz dec 21 2026):
     // mapping vectors ported from trackist

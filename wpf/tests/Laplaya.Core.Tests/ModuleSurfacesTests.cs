@@ -186,10 +186,10 @@ namespace Laplaya.Core.Tests
                 + "\"kind\":\"status-chip\","
                 + "\"title\":\"cast\","
                 + "\"zone\":\"trailing\"}]";
-            // v21 manifest with mirror parses
-            // (la.cast floor rose to 21 at step 3)
+            // v23 manifest with mirror parses
+            // (la.cast floor rose to 23 at step 5)
             Assert.True(ModuleManifest.TryParse(
-                Manifest(21, chip), "/tmp/x",
+                Manifest(23, chip), "/tmp/x",
                 "/tmp/x/module.json", out var m,
                 out var error), error);
             Assert.Single(m!.Surfaces);
@@ -202,14 +202,14 @@ namespace Laplaya.Core.Tests
                 out error));
             Assert.Contains("contract version 10",
                 error);
-            Assert.Contains("21..22", error);
+            Assert.Contains("23..23", error);
             // unhosted kind refuses at the gate
             var window = "[{\"id\":\"cast.window\","
                 + "\"kind\":\"window\","
                 + "\"title\":\"cast window\","
                 + "\"zone\":\"\"}]";
             Assert.False(ModuleManifest.TryParse(
-                Manifest(21, window), "/tmp/x",
+                Manifest(23, window), "/tmp/x",
                 "/tmp/x/module.json", out _,
                 out error));
             Assert.Contains("not hosted", error);

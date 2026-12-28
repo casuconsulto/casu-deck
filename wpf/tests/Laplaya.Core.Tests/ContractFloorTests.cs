@@ -28,7 +28,10 @@ namespace Laplaya.Core.Tests
         [InlineData("la.irc", 21, 22)]
         [InlineData("la.broker", 21, 22)]
         [InlineData("la.screenshots", 21, 22)]
-        [InlineData("la.cast", 20, 21)]
+        [InlineData("la.cast", 20, 23)]
+        // step 5 midi/cast domain: floor 23
+        [InlineData("la.cast", 22, 23)]
+        [InlineData("la.midi", 22, 23)]
         [InlineData("la.trackist", 15, 21)]
         public void PreExtractionGenerationsRefused(
             string id, int version, int floor)
@@ -55,6 +58,9 @@ namespace Laplaya.Core.Tests
         [InlineData("la.irc", 22)]
         [InlineData("la.broker", 22)]
         [InlineData("la.screenshots", 22)]
+        [InlineData("la.cast", 23)]
+        [InlineData("la.midi", 23)]
+        [InlineData("la.trackist", 21)]
         public void CurrentGenerationsAccepted(
             string id, int version)
         {

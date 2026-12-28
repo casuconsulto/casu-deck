@@ -44,14 +44,21 @@ of faking a port.
 ## structure
 
 ```
-MidiModule.cs     entry: commands, config, snapshot
-MidiWindow.cs     keyboard window, layouts, arming
-WinMmMidiOut.cs   winmm midi-out wrapper
+MidiModule.cs       entry: commands, config, snapshot
+MidiWindow.cs       keyboard window, layouts, arming
+WinMmMidiOut.cs     winmm midi-out wrapper
+MidiKeyboard.cs     typing-keyboard mapping + engine
+MidiScales.cs       scale library + root names
+MidiPorts.cs        output port selection
+MidiConfigResolve.cs  ini mode/root validation
 ```
 
-the layout and scale logic is ported from trackist. it lives
-with the core command declarations, `MidiCommands`, which
-declare `midi.open`, `midi.toggle`, and `midi.panic`.
+the layout and scale logic is ported from trackist and
+lives in this module with the command declarations,
+`MidiCommands`, which declare `midi.open`, `midi.toggle`,
+and `midi.panic`. the ini mode and root arrive as raw
+text and are validated here; an unknown value falls back
+to chromatic/C and logs by name.
 
 ## config
 

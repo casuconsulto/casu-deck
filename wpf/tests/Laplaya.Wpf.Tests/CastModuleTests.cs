@@ -39,15 +39,15 @@ namespace Laplaya.Wpf.Tests
         {
             var module = new CastModule();
             Assert.Equal("la.cast", module.Id);
-            Assert.Equal(21, module.ContractVersion);
-            Assert.Equal(22, ContractVersion.Current);
+            Assert.Equal(23, module.ContractVersion);
+            Assert.Equal(23, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.True(ContractVersion
                 .IsCompatible(9, out _));
             Assert.False(ContractVersion
-                .IsCompatible(23, out var error));
-            Assert.Contains("22", error);
+                .IsCompatible(24, out var error));
+            Assert.Contains("23", error);
             Assert.StartsWith("0.1.", module.Version);
             Assert.DoesNotContain("snapshot",
                 module.Version);

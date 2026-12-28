@@ -148,15 +148,15 @@ namespace Laplaya.Core
         // [midi] port/channel/velocity/mode/
         // root/octave (la.midi typing keyboard,
         // oz dec 21 2026). port "" = auto-pick
-        // virtual-style only (core MidiPorts);
-        // mode is a trackist scale id; root a
-        // pitch class 0..11.
+        // virtual-style only; mode/root are raw
+        // ini text la.midi validates in-module
+        // (step 5), defaults chromatic/C.
         public string MidiPort { get; set; } = "";
         public int MidiChannel { get; set; } = 1;
         public int MidiVelocity { get; set; } = 100;
         public string MidiMode { get; set; } =
-            Midi.MidiScales.DefaultModeId;
-        public int MidiRoot { get; set; }
+            "chromatic";
+        public string MidiRoot { get; set; } = "C";
         public int MidiOctave { get; set; } = 4;
         // [bouncer] base_url / upload_token_url / user.
         // upload-token derives from the base host when unset,
@@ -907,10 +907,9 @@ namespace Laplaya.Core
                         DefaultTrackistUrl);
             }
             // [midi] knobs (la.midi): port name
-            // free text (matched in core
-            // MidiPorts), channel/velocity/octave
-            // ranged ints, mode a trackist scale
-            // id, root a note name or 0..11.
+            // free text, channel/velocity/octave
+            // ranged ints (octave 0..8), mode/root
+            // raw text the module validates.
             cfg.MidiPort = Raw("LAPLAYA_MIDI_PORT",
                 "midi", "port");
             cfg.MidiChannel = IntKnob("", "midi",
@@ -918,33 +917,15 @@ namespace Laplaya.Core
             cfg.MidiVelocity = IntKnob("", "midi",
                 "velocity", 100, 1, 127);
             cfg.MidiOctave = IntKnob("", "midi",
-                "octave", 4, Midi.MidiKeyboard
-                    .OctaveMin,
-                Midi.MidiKeyboard.OctaveMax);
+                "octave", 4, 0, 8);
             var midiModeRaw = Raw("", "midi",
                 "mode");
             if (midiModeRaw != "")
-            {
-                var scale = Midi.MidiScales.ById(
-                    midiModeRaw);
-                if (scale != null)
-                    cfg.MidiMode = scale.Id;
-                else
-                    Warn("[midi] mode", midiModeRaw,
-                        Midi.MidiScales
-                            .DefaultModeId);
-            }
+                cfg.MidiMode = midiModeRaw;
             var midiRootRaw = Raw("", "midi",
                 "root");
             if (midiRootRaw != "")
-            {
-                if (Midi.MidiRoot.TryParse(
-                        midiRootRaw, out var mroot))
-                    cfg.MidiRoot = mroot;
-                else
-                    Warn("[midi] root", midiRootRaw,
-                        "C");
-            }
+                cfg.MidiRoot = midiRootRaw;
         }
     }
 }

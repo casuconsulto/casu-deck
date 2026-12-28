@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Laplaya.Core.Midi
+namespace CasuDeck.LaMidi
 {
     // la.midi output port selection, pure
     // (oz dec 21 2026): windows has NO
