@@ -75,6 +75,18 @@ namespace Laplaya.Core.Hub
 
     public static class TrayMenuAllocator
     {
+        // the one dynamic daemon entry (oz dec 28
+        // 2026): start when stopped, stop when
+        // started -- never separate start and stop
+        // rows. same words the supervisor tray
+        // toggle uses, so both renderers name the
+        // same action the same way.
+        public static string DaemonToggleText(
+            bool daemonOnline) =>
+            daemonOnline
+                ? "stop daemon"
+                : "start daemon";
+
         // arrange declared items under user prefs.
         // returns clones with SeparatorBefore
         // resolved for the final menu: never before

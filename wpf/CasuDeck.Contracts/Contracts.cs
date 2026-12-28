@@ -891,6 +891,17 @@ namespace CasuDeck.Contracts
         // probe that throws is named in the log
         // and the item collapses for that open.
         public Func<bool>? IsChecked { get; set; }
+        // tray-item live title probe, read at menu
+        // open; null (or a null/blank return) keeps
+        // the declared Title, which stays the
+        // static mirror / absent-module name. for
+        // toggle items whose verb flips with state
+        // (start daemon <-> stop daemon, oz dec 28
+        // 2026: one dynamic entry, never a start
+        // row and a stop row). a probe that throws
+        // is named in the log and the item
+        // collapses for that open, like IsChecked.
+        public Func<string?>? LiveTitle { get; set; }
         // shell-provider click callback. module
         // surfaces dispatch Action through the
         // command registry instead; the host

@@ -2757,6 +2757,16 @@ namespace LaplayaWpf
             else ShowError("daemon did not come up; check the daemon log");
         }
 
+        // the tray/bar daemon entry is one dynamic
+        // toggle (oz dec 28 2026): online -> stop,
+        // offline -> start. state is the status
+        // poll's _daemonOnline, the same value the
+        // label and check mark rendered from.
+        private Task DaemonToggleAsync() =>
+            _daemonOnline
+                ? DaemonStopAsync()
+                : DaemonStartAsync();
+
         private async Task DaemonStopAsync()
         {
             if (Laplaya.Core.SupervisorMode
@@ -2821,11 +2831,20 @@ namespace LaplayaWpf
                 await Guard(() => ApplyAnchorAsync(anchor));
         }
 
-        private async void MenuDaemonStart_Click(object sender, RoutedEventArgs e) =>
-            await Guard(DaemonStartAsync);
+        private async void MenuDaemonToggle_Click(object sender, RoutedEventArgs e) =>
+            await Guard(DaemonToggleAsync);
 
-        private async void MenuDaemonStop_Click(object sender, RoutedEventArgs e) =>
-            await Guard(DaemonStopAsync);
+        // bar context menu: the daemon entry flips
+        // its verb (and check) with daemon state,
+        // same as the tray entry.
+        private void BarContextMenu_Opening(object sender, RoutedEventArgs e)
+        {
+            DaemonToggleMenuItem.Header =
+                Laplaya.Core.Hub.TrayMenuAllocator
+                    .DaemonToggleText(_daemonOnline);
+            DaemonToggleMenuItem.IsChecked =
+                _daemonOnline;
+        }
 
         private async void MenuDaemonStatus_Click(object sender, RoutedEventArgs e) =>
             await Guard(DaemonStatusAsync);

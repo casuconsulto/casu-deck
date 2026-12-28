@@ -36,7 +36,7 @@ namespace Laplaya.Core.Tests
                 Item("approvals.queue", 120,
                     "la.approvals", unhideable: true),
                 Item("irc.tray", 140, "la.irc"),
-                Item("shell.daemon-start", 190,
+                Item("shell.daemon-toggle", 190,
                     separator: true),
                 Item("shell.quit", 220,
                     separator: true,
@@ -48,6 +48,20 @@ namespace Laplaya.Core.Tests
             items.Select(i => i.Id).ToArray();
 
         [Fact]
+        public void DaemonToggleTextFlipsWithState()
+        {
+            // one dynamic entry (oz dec 28 2026):
+            // start when stopped, stop when started,
+            // supervisor tray words.
+            Assert.Equal("start daemon",
+                TrayMenuAllocator.DaemonToggleText(
+                    daemonOnline: false));
+            Assert.Equal("stop daemon",
+                TrayMenuAllocator.DaemonToggleText(
+                    daemonOnline: true));
+        }
+
+        [Fact]
         public void DeclaredOrderIsDefault()
         {
             var arranged = TrayMenuAllocator.Arrange(
@@ -56,7 +70,7 @@ namespace Laplaya.Core.Tests
             {
                 "shell.search", "shell.options",
                 "logia.logs", "approvals.queue",
-                "irc.tray", "shell.daemon-start",
+                "irc.tray", "shell.daemon-toggle",
                 "shell.quit",
             }, Ids(arranged));
             Assert.False(arranged[0].SeparatorBefore);

@@ -9,7 +9,7 @@
             BorderBrush="{DynamicResource Line}" BorderThickness="1"
             CornerRadius="12" MouseLeftButtonDown="RootBorder_MouseLeftButtonDown">
         <Border.ContextMenu>
-            <ContextMenu>
+            <ContextMenu Opening="BarContextMenu_Opening">
                 <MenuItem Header="search tracks" Click="MenuSearch_Click" />
                 <MenuItem Header="queue slideout" Click="MenuQueue_Click" />
                 <MenuItem Header="playlists (in library)" Click="MenuPlaylists_Click" />
@@ -32,8 +32,7 @@
                     <MenuItem Header="left-center" Tag="left-center" Click="MenuAnchor_Click" />
                 </MenuItem>
                 <MenuItem x:Name="AppbarMenuItem" Header="appbar strip (reserve space)" IsCheckable="True" Click="MenuAppbar_Click" />
-                <MenuItem Header="daemon start" Click="MenuDaemonStart_Click" />
-                <MenuItem Header="daemon stop" Click="MenuDaemonStop_Click" />
+                <MenuItem x:Name="DaemonToggleMenuItem" Header="start daemon" IsCheckable="True" Click="MenuDaemonToggle_Click" />
                 <MenuItem Header="daemon status" Click="MenuDaemonStatus_Click" />
                 <Separator />
                 <MenuItem Header="hide bar" Click="MenuHide_Click" />

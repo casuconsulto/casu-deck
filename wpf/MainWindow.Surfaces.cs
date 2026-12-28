@@ -134,7 +134,8 @@ namespace LaplayaWpf
                 string title, int priority,
                 Action invoke,
                 Func<bool>? isChecked = null,
-                bool separatorBefore = false) =>
+                bool separatorBefore = false,
+                Func<string?>? liveTitle = null) =>
                 new SurfaceDescriptor
                 {
                     Id = id,
@@ -143,6 +144,7 @@ namespace LaplayaWpf
                     Priority = priority,
                     OnInvoke = invoke,
                     IsChecked = isChecked,
+                    LiveTitle = liveTitle,
                     SeparatorBefore = separatorBefore,
                 };
             SurfaceDescriptor Segment(string id,
@@ -260,13 +262,21 @@ namespace LaplayaWpf
                     () => _ = Guard(() =>
                         ApplyAppbarAsync(!_appbar)),
                     isChecked: () => _appbar),
-                Item("shell.daemon-start",
-                    "daemon start", 190,
-                    () => _ = Guard(DaemonStartAsync),
-                    separatorBefore: true),
-                Item("shell.daemon-stop",
-                    "daemon stop", 200,
-                    () => _ = Guard(DaemonStopAsync)),
+                // one dynamic entry (oz dec 28
+                // 2026): start daemon when stopped,
+                // stop daemon when started, checked
+                // while online -- the supervisor
+                // tray toggle's shape and words.
+                Item("shell.daemon-toggle",
+                    "start / stop daemon", 190,
+                    () => _ = Guard(
+                        DaemonToggleAsync),
+                    isChecked: () => _daemonOnline,
+                    separatorBefore: true,
+                    liveTitle: () =>
+                        TrayMenuAllocator
+                            .DaemonToggleText(
+                                _daemonOnline)),
                 Item("shell.daemon-status",
                     "daemon status", 210,
                     () => _ = Guard(
@@ -1616,6 +1626,23 @@ namespace LaplayaWpf
                 }
             }
             var text = surface.Title;
+            if (surface.LiveTitle != null)
+            {
+                try
+                {
+                    var live = surface.LiveTitle();
+                    if (!string.IsNullOrWhiteSpace(
+                            live))
+                        text = live;
+                }
+                catch (Exception ex)
+                {
+                    _services.Log.Error(
+                        "tray item " + surface.Id +
+                        " live title probe", ex);
+                    return null;
+                }
+            }
             if (badgeClaim != null &&
                 badgeClaim.Surface.Id == surface.Id &&
                 badgeClaim.ModuleId ==
