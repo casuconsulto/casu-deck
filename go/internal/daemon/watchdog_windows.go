@@ -16,7 +16,7 @@ const (
 	processQueryLimitedInformation = 0x1000
 	processTerminate               = 0x0001
 	createNewProcessGroup          = 0x00000200
-	detachedProcess                = 0x00000008
+	createNoWindow                 = 0x08000000
 )
 
 var (
@@ -55,9 +55,12 @@ func killShellProcess(pid int) {
 	terminateProcessFn.Call(h, 1)
 }
 
+// CREATE_NO_WINDOW stands alone (ignored beside
+// DETACHED_PROCESS): no console for the relaunched
+// shell chain, ever (oz dec 28 2026 terminal pop).
 func detachShellCmd(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: createNewProcessGroup | detachedProcess,
+		CreationFlags: createNewProcessGroup | createNoWindow,
 		HideWindow:    true,
 	}
 }

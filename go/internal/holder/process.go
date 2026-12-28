@@ -115,6 +115,11 @@ func SpawnProcessBrain(ctx context.Context, spec ProcessSpec) (*ProcessBrain, er
 	env = append(env, os.Environ()...)
 	env = append(env, spec.Env...)
 	cmd.Env = env
+	// headless brain: never a terminal window, even
+	// though the brain exe is console-subsystem and
+	// this holder has no console to inherit
+	// (process_windows.go).
+	hideBrainCmd(cmd)
 	if spec.Logf != nil {
 		pb.out = &lineWriter{emit: pb.log}
 		cmd.Stdout = pb.out

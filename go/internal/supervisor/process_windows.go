@@ -20,7 +20,7 @@ const (
 	processQueryLimitedInformation = 0x1000
 	processTerminate               = 0x0001
 	createNewProcessGroup          = 0x00000200
-	detachedProcess                = 0x00000008
+	createNoWindow                 = 0x08000000
 	th32csSnapProcess              = 0x00000002
 	errorAlreadyExists             = 183
 )
@@ -66,9 +66,18 @@ func killProcess(pid int) {
 	terminateProcessFn.Call(h, 1)
 }
 
+// detachCmd: CREATE_NO_WINDOW, not DETACHED_PROCESS
+// (oz dec 28 2026: daemon start popped a persistent
+// terminal). The daemon exe is console-subsystem; a
+// console child of this no-console supervisor gets a
+// new terminal unless CREATE_NO_WINDOW says no
+// console at all. CREATE_NO_WINDOW is ignored when
+// combined with DETACHED_PROCESS, so the explicit
+// flag stands alone with the process group. GUI
+// children (shell/bootstrapper) ignore it.
 func detachCmd(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: createNewProcessGroup | detachedProcess,
+		CreationFlags: createNewProcessGroup | createNoWindow,
 		HideWindow:    true,
 	}
 }
