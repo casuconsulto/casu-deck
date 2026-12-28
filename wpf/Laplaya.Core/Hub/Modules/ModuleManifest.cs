@@ -259,8 +259,9 @@ namespace Laplaya.Core.Hub.Modules
                     "unhashed code";
                 return false;
             }
-            if (!CasuDeck.Contracts.ContractVersion.IsCompatible(
-                    m.ContractVersion, out var contractError))
+            if (!CasuDeck.Contracts.ContractVersion.IsCompatibleFor(
+                    m.Id, m.ContractVersion,
+                    out var contractError))
             {
                 error = "manifest " + contractError;
                 return false;

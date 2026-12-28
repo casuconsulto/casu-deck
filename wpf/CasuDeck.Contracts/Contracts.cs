@@ -413,18 +413,70 @@ namespace CasuDeck.Contracts
         public const int Current = 20;
         public const int MinSupported = 1;
 
+        // per-module floors (dec 27 2026, la.pet
+        // extraction): removing a module's domain
+        // types from Laplaya.Core is a binary break
+        // for every older generation of that module
+        // (and of consumers that referenced the
+        // types), even though the contract shape
+        // only grew. an old generation staged as
+        // last-good against the new core died with
+        // TypeLoadException (Laplaya.Core.Pet.
+        // PetCommands) instead of a named refusal.
+        // the floor refuses it at the manifest gate
+        // by name, before any load, and the host
+        // falls through to the bundled generation.
+        // every future core extraction adds its
+        // module (and type consumers) here at the
+        // contract version the extraction shipped.
+        private static readonly
+            Dictionary<string, int> ModuleFloors =
+            new Dictionary<string, int>(
+                StringComparer.OrdinalIgnoreCase)
+            {
+                // pet brain out of core (v19):
+                // la.pet itself, palette preview,
+                // themes weights editor, options
+                // editor all referenced core pet
+                // types before the move.
+                ["la.pet"] = 19,
+                ["la.palette"] = 19,
+                ["la.themes"] = 19,
+                ["la.options"] = 19,
+            };
+
+        public static int FloorFor(string? moduleId) =>
+            moduleId != null &&
+            ModuleFloors.TryGetValue(moduleId,
+                out var floor)
+                ? floor
+                : MinSupported;
+
         public static bool IsCompatible(int version,
+            out string error) =>
+            IsCompatibleFor(null, version, out error);
+
+        public static bool IsCompatibleFor(
+            string? moduleId, int version,
             out string error)
         {
-            if (version >= MinSupported &&
+            var floor = FloorFor(moduleId);
+            if (version >= floor &&
                 version <= Current)
             {
                 error = "";
                 return true;
             }
             error = "contract version " + version +
-                " not supported (host accepts " +
-                MinSupported + ".." + Current + ")";
+                " not supported for " +
+                (string.IsNullOrEmpty(moduleId)
+                    ? "module"
+                    : moduleId) +
+                " (host accepts " + floor + ".." +
+                Current + (floor > MinSupported
+                    ? "; older generations reference " +
+                      "core types an extraction removed"
+                    : "") + ")";
             return false;
         }
     }

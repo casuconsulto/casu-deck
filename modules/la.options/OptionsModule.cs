@@ -80,10 +80,14 @@ namespace CasuDeck.LaOptions
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.1.0";
-        // pinned, not Current: options speaks v8;
-        // a shell contract bump must not silently
-        // re-version it
-        public int ContractVersion => 8;
+        // pinned, not Current. v19 since the la.pet
+        // extraction (dec 27 2026): the pre-move
+        // options generation referenced core pet
+        // types, so its contract stamp must differ
+        // from the post-move one for the host floor
+        // (ContractVersion.ModuleFloors) to refuse
+        // it by name instead of TypeLoadException.
+        public int ContractVersion => 19;
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = OptionsCommands.All

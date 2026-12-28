@@ -1525,7 +1525,8 @@ namespace Laplaya.Core.Hub.Modules
                         "' does not match manifest " +
                         "version '" + manifest.Version +
                         "'");
-                if (!ContractVersion.IsCompatible(
+                if (!ContractVersion.IsCompatibleFor(
+                        module.Id,
                         module.ContractVersion,
                         out var contractError))
                     throw new InvalidOperationException(

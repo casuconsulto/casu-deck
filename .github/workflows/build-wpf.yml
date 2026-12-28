@@ -611,7 +611,7 @@ jobs:
           if ($optionsManifest.sha256 -ne $optionsHash) { throw "la.options manifest sha256 $($optionsManifest.sha256) != dll $optionsHash" }
           if ($optionsManifest.id -ne 'la.options') { throw "la.options manifest id wrong: $($optionsManifest.id)" }
           if ($optionsManifest.entry_type -ne 'CasuDeck.LaOptions.OptionsModule') { throw "la.options manifest entry_type wrong: $($optionsManifest.entry_type)" }
-          if ($optionsManifest.contract_version -ne 8) { throw "la.options contract_version wrong: $($optionsManifest.contract_version)" }
+          if ($optionsManifest.contract_version -ne 19) { throw "la.options contract_version wrong: $($optionsManifest.contract_version)" }
           $optionsVer = $cv.components.'module:la.options'
           if ($optionsManifest.version -ne $optionsVer.stamp) { throw "la.options manifest version $($optionsManifest.version) != computed $($optionsVer.stamp)" }
           if ($optionsManifest.build -ne $optionsVer.build) { throw "la.options manifest build $($optionsManifest.build) != computed $($optionsVer.build)" }
