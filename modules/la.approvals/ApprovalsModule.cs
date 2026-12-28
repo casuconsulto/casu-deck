@@ -111,6 +111,11 @@ namespace CasuDeck.LaApprovals
                 Description = c.Description,
                 Action = c.Action,
                 Keywords = c.Keywords,
+                    // legacy hub./player. spelling,
+                    // declared explicitly (v21)
+                    LegacyId =
+                        c.Id.StartsWith("hub.") ||
+                        c.Id.StartsWith("player."),
             }).ToList();
 
         public IReadOnlyList<ModuleSettingsRowDescriptor>

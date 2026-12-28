@@ -65,6 +65,11 @@ namespace CasuDeck.LaLogia
                 Description = c.Description,
                 Action = c.Action,
                 Keywords = c.Keywords,
+                    // legacy hub./player. spelling,
+                    // declared explicitly (v21)
+                    LegacyId =
+                        c.Id.StartsWith("hub.") ||
+                        c.Id.StartsWith("player."),
             }).ToList();
 
         // slice 3 settings rows ([logia] ini):

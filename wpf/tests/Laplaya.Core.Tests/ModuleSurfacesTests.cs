@@ -186,9 +186,10 @@ namespace Laplaya.Core.Tests
                 + "\"kind\":\"status-chip\","
                 + "\"title\":\"cast\","
                 + "\"zone\":\"trailing\"}]";
-            // v20 manifest with mirror parses
+            // v21 manifest with mirror parses
+            // (la.cast floor rose to 21 at step 3)
             Assert.True(ModuleManifest.TryParse(
-                Manifest(20, chip), "/tmp/x",
+                Manifest(21, chip), "/tmp/x",
                 "/tmp/x/module.json", out var m,
                 out var error), error);
             Assert.Single(m!.Surfaces);
@@ -207,7 +208,7 @@ namespace Laplaya.Core.Tests
                 + "\"title\":\"cast window\","
                 + "\"zone\":\"\"}]";
             Assert.False(ModuleManifest.TryParse(
-                Manifest(20, window), "/tmp/x",
+                Manifest(21, window), "/tmp/x",
                 "/tmp/x/module.json", out _,
                 out error));
             Assert.Contains("not hosted", error);

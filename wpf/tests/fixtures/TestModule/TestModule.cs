@@ -42,6 +42,11 @@ namespace TestModule
             Path.Combine(Dir, "extra.txt"));
         private readonly bool _legacy = File.Exists(
             Path.Combine(Dir, "legacy.txt"));
+        // legacy-flag.txt: declare hub.legacy with
+        // the explicit LegacyId flag (contract v21)
+        private readonly bool _legacyFlag =
+            File.Exists(Path.Combine(Dir,
+                "legacy-flag.txt"));
         private readonly bool _failActivate = File.Exists(
             Path.Combine(Dir, "fail-activate.txt"));
         // overlay element knob (contract v17):
@@ -200,6 +205,7 @@ namespace TestModule
                             Description = "fixture legacy",
                             Action = "test-legacy",
                             Keywords = "test fixture",
+                            LegacyId = _legacyFlag,
                         });
                 return commands;
             }

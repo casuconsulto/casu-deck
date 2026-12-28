@@ -23,6 +23,7 @@ namespace Laplaya.Core.Hub
         public string Description { get; set; } = "";
         public string Action { get; set; } = "";    // dispatch id
         public string Keywords { get; set; } = "";  // extra search text
+        public bool LegacyId { get; set; }          // declared hub./player. spelling
     }
 
     public sealed class PaletteEntry

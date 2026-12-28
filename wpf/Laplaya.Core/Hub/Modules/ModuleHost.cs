@@ -1792,10 +1792,13 @@ namespace Laplaya.Core.Hub.Modules
                 // fails loud by name.
                 if (!d.Id.StartsWith(d.Module + ".",
                         StringComparison.OrdinalIgnoreCase) &&
-                    !d.Id.StartsWith("hub.",
-                        StringComparison.OrdinalIgnoreCase) &&
-                    !d.Id.StartsWith("player.",
-                        StringComparison.OrdinalIgnoreCase) &&
+                    !(d.LegacyId &&
+                      (d.Id.StartsWith("hub.",
+                          StringComparison
+                              .OrdinalIgnoreCase) ||
+                       d.Id.StartsWith("player.",
+                          StringComparison
+                              .OrdinalIgnoreCase))) &&
                     !_options.LegacyCommandIds().Contains(
                         d.Id,
                         StringComparer.OrdinalIgnoreCase))
@@ -1830,6 +1833,7 @@ namespace Laplaya.Core.Hub.Modules
                     Description = d.Description ?? "",
                     Action = d.Action,
                     Keywords = d.Keywords ?? "",
+                    LegacyId = d.LegacyId,
                 });
             }
             return defs;

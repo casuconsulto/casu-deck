@@ -521,6 +521,16 @@ namespace CasuDeck.Contracts
         public string Description { get; set; } = "";
         public string Action { get; set; } = "";  // pet-toggle
         public string Keywords { get; set; } = "";
+        // explicit legacy-id declaration (v21,
+        // step 3): true only for pre-extraction
+        // hub./player. spellings the module owns
+        // (bar-button ini rows + keybind slugs
+        // point at them). the host refuses a
+        // hub./player. id without this flag, and
+        // any other foreign prefix regardless --
+        // core no longer holds the legacy id list,
+        // the descriptor itself declares it.
+        public bool LegacyId { get; set; }
     }
 
     // one settings row a module declares. kind mirrors

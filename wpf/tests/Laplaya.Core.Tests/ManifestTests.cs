@@ -100,12 +100,35 @@ namespace Laplaya.Core.Tests
         {
             Assert.False(Parse(Mutate("\"id\": \"dispatch\"",
                 "\"id\": \"close\"")).Ok);
-            // claiming a code-registered command id rejects
-            var result = Parse(Mutate("\"id\": \"hub.prompt\",",
-                "\"id\": \"hub.palette\","));
-            Assert.False(result.Ok);
-            Assert.Contains(result.Errors,
-                e => e.Contains("collides"));
+            // claiming a declared module command id
+            // rejects (step 3: reserved ids derive
+            // from the declared table; synthetic
+            // la.palette set stands in)
+            DeclaredCommands.Register("la.palette",
+                new[]
+                {
+                    new CommandDef
+                    {
+                        Id = "hub.palette",
+                        Module = "palette",
+                        Title = "command palette",
+                        Action = "palette",
+                        LegacyId = true,
+                    },
+                });
+            try
+            {
+                var result = Parse(Mutate(
+                    "\"id\": \"hub.prompt\",",
+                    "\"id\": \"hub.palette\","));
+                Assert.False(result.Ok);
+                Assert.Contains(result.Errors,
+                    e => e.Contains("collides"));
+            }
+            finally
+            {
+                DeclaredCommands.Clear();
+            }
         }
 
         [Fact]

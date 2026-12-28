@@ -657,6 +657,22 @@ namespace Laplaya.Core.Tests
             Assert.Equal(2,
                 Assert.Single(host.States())
                     .CommandCount);
+            host.DrainAll();
+            // explicit LegacyId declaration (v21)
+            // needs no host legacy list
+            Stage(_bundledDir, "1.0.0", dir =>
+            {
+                File.WriteAllText(
+                    Path.Combine(dir, "legacy.txt"),
+                    "");
+                File.WriteAllText(
+                    Path.Combine(dir,
+                        "legacy-flag.txt"), "");
+            });
+            var flagged = NewHost().LoadAll();
+            Assert.Single(flagged);
+            Assert.True(flagged[0].Ok,
+                flagged[0].Error);
         }
 
         [Fact]

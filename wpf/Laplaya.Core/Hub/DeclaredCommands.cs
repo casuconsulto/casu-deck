@@ -222,6 +222,7 @@ namespace Laplaya.Core.Hub
                         ["description"] = c.Description,
                         ["action"] = c.Action,
                         ["keywords"] = c.Keywords,
+                        ["legacy_id"] = c.LegacyId,
                     });
                 modules[kv.Key] = arr;
             }
@@ -292,6 +293,8 @@ namespace Laplaya.Core.Hub
                         Description = S("description"),
                         Action = S("action"),
                         Keywords = S("keywords"),
+                        LegacyId = c["legacy_id"]
+                            ?.GetValue<bool>() ?? false,
                     });
                 }
                 sets[kv.Key] = defs;

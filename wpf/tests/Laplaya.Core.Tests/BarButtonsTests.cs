@@ -6,6 +6,7 @@ using Xunit;
 namespace Laplaya.Core.Tests
 {
     // customizable bar buttons (oz dec 16 22:53 cst)
+    [Collection("declared-commands")]
     public class BarButtonsTests
     {
         private static AppConfig Resolve(string ini,
@@ -26,6 +27,32 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void CsvOrderPreservedDedupedUnknownWarned()
         {
+            // module ids known via declared table
+            // (step 3; synthetic sets stand in for
+            // la.irc/la.approvals, persisted on a
+            // real install)
+            DeclaredCommands.Register("la.irc",
+                new[]
+                {
+                    new CommandDef { Id = "hub.irc",
+                        Module = "irc", Title = "irc",
+                        Action = "irc",
+                        LegacyId = true },
+                });
+            DeclaredCommands.Register("la.approvals",
+                new[]
+                {
+                    new CommandDef
+                    {
+                        Id = "hub.approvals",
+                        Module = "approvals",
+                        Title = "approvals queue",
+                        Action = "approvals",
+                        LegacyId = true,
+                    },
+                });
+            try
+            {
             var cfg = Resolve(
                 "[bar]\nbuttons=hub.irc, hub.approvals," +
                 "hub.irc,nope.bogus,player.eq\n");
@@ -34,6 +61,11 @@ namespace Laplaya.Core.Tests
                 cfg.BarButtonIds);
             Assert.Contains(cfg.Warnings,
                 w => w.Contains("nope.bogus"));
+            }
+            finally
+            {
+                DeclaredCommands.Clear();
+            }
         }
 
         [Fact]

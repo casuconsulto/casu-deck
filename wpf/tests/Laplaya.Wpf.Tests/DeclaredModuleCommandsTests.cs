@@ -67,6 +67,7 @@ namespace Laplaya.Wpf.Tests
                             Description = d.Description,
                             Action = d.Action,
                             Keywords = d.Keywords,
+                            LegacyId = d.LegacyId,
                         }));
         }
 
