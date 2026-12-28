@@ -13,6 +13,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Laplaya.Core;
 using Laplaya.Core.Hub;
+using Laplaya.Core.Pet;
 using LaplayaWpf.Hub;
 using LaplayaWpf.Services;
 using LaplayaWpf.Windows;
@@ -235,68 +236,13 @@ namespace LaplayaWpf
                             "last good stays up (see prompt/logs)");
                 }));
 
-            _tray = new TrayService(new TrayService.Callbacks
-            {
-                ToggleBar = ToggleBar,
-                Search = ShowSearch,
-                Queue = ShowQueue,
-                Library = ShowLibrary,
-                Pond = ShowPond,
-                Eq = ShowEq,
-                CheatSheet = ToggleCheatSheet,
-                Options = () => ShowOptions(),
-                CheckUpdate = () => _ = Guard(
-                    () => CheckForUpdatesAsync()),
-                Restart = () => _ = Guard(
-                    () => RestartDeckAsync()),
-                // la.logia slice 3 tray contribution:
-                // logs opens the viewer module; old
-                // logs window is the named fallback
-                // when the generation is down
-                Logs = () =>
-                {
-                    if (!ExecuteModuleActionQuiet(
-                            "logia-open"))
-                        ShowLogs();
-                },
-                Audit = ToggleAudit,
-                Approvals = ToggleApprovalsQueue,
-                Irc = ToggleIrc,
-                Pet = TogglePet,
-                // [pet] enabled is la.pet's key; the
-                // tray checkmark reads ini truth
-                // directly (core-extraction step 2)
-                IsPetOut = () => IniValues.Bool(
-                    _services.Ini
-                        .SectionValuesCached("pet")
-                        .TryGetValue("enabled",
-                            out var petEnabled)
-                        ? petEnabled : null,
-                    true),
-                // la.screenshots module actions
-                // (dec 20 2026 extraction): tray
-                // entries survive module-down via
-                // declared commands, dispatch names
-                // the dead module; pause check reads
-                // the persisted ini truth
-                Screenshots = () =>
-                    ExecuteScreenshotsAction(
-                        "screenshots"),
-                ScreenshotsPause = () =>
-                    ExecuteScreenshotsAction(
-                        "screenshots-pause"),
-                IsScreenshotsPaused = () =>
-                    _services.Config.Screenshots
-                        .Paused,
-                DaemonStart = () => _ = Guard(DaemonStartAsync),
-                DaemonStop = () => _ = Guard(DaemonStopAsync),
-                DaemonStatus = () => _ = Guard(DaemonStatusAsync),
-                ToggleAppbar = () => _ = Guard(
-                    () => ApplyAppbarAsync(!_appbar)),
-                IsAppbar = () => _appbar,
-                Quit = Quit,
-                Kill = () => _ = Guard(KillPlayerAsync),
-            }, _services.Log);
+            // tray menu from declared surfaces
+            // (contract v20): shell items declare
+            // under shell., module items arrive by
+            // declaration and withdraw on drain;
+            // model resolves live at menu open
+            _tray = new TrayService(TrayMenuModel,
+                ToggleBar, _services.Log);
             InitScreenshots();
 
             // shell registration first (oz dec 26
@@ -652,31 +598,13 @@ namespace LaplayaWpf
                             .PrevTooltip(s.Mode);
                     NextBtn.IsEnabled = !(s.Station?.Switching ?? false);
                     PrevBtn.IsEnabled = NextBtn.IsEnabled;
-                    // la.cast chip: always visible so the
-                    // interface is discoverable before the
-                    // first cast (oz dec 18: "does it have
-                    // an interface?"); label is the state.
-                    CastChip.Visibility = Visibility.Visible;
+                    // cast state feed only: the bar tv
+                    // chip is la.cast's declared
+                    // status-chip surface (contract
+                    // v20); the module sets its label
+                    // from this feed, absence collapses
+                    // it
                     PublishCastState(s);
-                    if (!s.CastKnown)
-                    {
-                        CastChip.Content = "tv: cast";
-                        CastChip.ToolTip =
-                            "la.cast -- click for the tv " +
-                            "remote / youtube / channels";
-                    }
-                    else
-                    {
-                        CastChip.Content = "tv: " +
-                            (s.CastLabel == ""
-                                ? "idle" : s.CastLabel);
-                        CastChip.ToolTip =
-                            (s.CastDevice == ""
-                                ? "tv" : s.CastDevice) +
-                            " -- " + (s.CastError != ""
-                                ? s.CastError : s.CastLast) +
-                            " (click for the remote)";
-                    }
                 }
             }
             finally { _suppressVolumeEvents = false; }
@@ -878,10 +806,14 @@ namespace LaplayaWpf
                 return;
             }
             // pet preview act dispatch (palette
-            // sub-mode) is a parameterized module
-            // action: it falls through to the default
-            // module route below, and la.pet validates
-            // the act id (unknown = named failure)
+            // sub-mode): parameterized action,
+            // routes to module
+            if (PetPreview.TryParseAction(action,
+                    out _, out _))
+            {
+                ExecuteModuleAction(action);
+                return;
+            }
             switch (action)
             {
                 case "next": await SendVerbAsync("next"); break;
@@ -1424,7 +1356,7 @@ namespace LaplayaWpf
             var panels = new FrameworkElement[]
             {
                 Grip, StationPanel, TransportPanel, InfoPanel,
-                VolumePanel, CastPanel, ActionPanel,
+                VolumePanel, ChipPanel, ActionPanel,
             };
             if (!vertical)
             {
@@ -1482,7 +1414,7 @@ namespace LaplayaWpf
             // underneath — in both strip orientations
             TransportPanel.Orientation = Orientation.Vertical;
             StationPanel.Orientation = orientation;
-            CastPanel.Orientation = orientation;
+            ChipPanel.Orientation = orientation;
             VolumePanel.Orientation = orientation;
             ActionPanel.Orientation = orientation;
             TitleRow.Orientation = orientation;
@@ -1521,9 +1453,9 @@ namespace LaplayaWpf
                 ? new Thickness(0, 6, 0, 2) : new Thickness(2, 0, 2, 0);
             StationPanel.HorizontalAlignment = vertical
                 ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-            CastPanel.Margin = vertical
+            ChipPanel.Margin = vertical
                 ? new Thickness(0, 4, 0, 4) : new Thickness(2, 0, 2, 0);
-            CastPanel.HorizontalAlignment = vertical
+            ChipPanel.HorizontalAlignment = vertical
                 ? HorizontalAlignment.Center : HorizontalAlignment.Left;
 
             VolumePanel.Margin = vertical
@@ -1925,6 +1857,21 @@ namespace LaplayaWpf
             };
         }
 
+        public IReadOnlyList<object>
+            PetPreviewEntryObjects()
+        {
+            var warnings =
+                new System.Collections.Generic
+                    .List<string>();
+            var settings = PetSettingsResolver
+                .Resolve(_services.Ini
+                    .SectionValuesCached("pet"),
+                    warnings);
+            return PetPreview.Entries(
+                    settings.ActionWeights)
+                .Cast<object>().ToList();
+        }
+
         // la.palette is a hot-swap module (dec 20
         // 2026 extraction): chords/bar/options/
         // pet.preview route through the module
@@ -2314,6 +2261,7 @@ namespace LaplayaWpf
                                 }).ToList(),
                         OverlayElements =
                             m.OverlayElements,
+                        Surfaces = m.Surfaces,
                     }).ToList();
                 if (synchronous)
                 {

@@ -10,24 +10,24 @@ namespace LaplayaWpf
     // la.cast shell wiring (docs/la-cast.md slice 1;
     // extracted dec 20 2026, contracts v10): the
     // window/client surface is the la.cast module
-    // generation; the shell keeps the bar tv chip,
-    // the player cast-current icon, the cast-state
+    // generation; the bar tv chip is its declared
+    // status-chip surface (contract v20); the
+    // shell keeps the player cast-current icon,
+    // the cast-state
     // feed off the status poll, and dispatch
-    // routing. palette/bar/chip cast actions route
+    // routing. palette/bar cast actions route
     // to the module (absent generation = named
-    // failure, chip/button survive); library/
+    // failure, button survives; the chip is a
+    // declared surface and collapses); library/
     // queue/player cast route through the module
     // with a direct-verb fallback so they survive
     // module-down. oz-initiated = direct, no card;
     // agent-initiated cards daemon-side under
     // policy.cast. outcome: toast + bar tv chip
-    // via status. no compiled duplicate.
+    // via the module's declared surface. no
+    // compiled duplicate.
     public partial class MainWindow
     {
-        private void CastChip_Click(object sender,
-            RoutedEventArgs e) =>
-            ExecuteCastAction("cast-open");
-
         // cast current song icon on the player (oz
         // dec 18 13:43 cst): module route, direct
         // daemon verb fallback, no window either way

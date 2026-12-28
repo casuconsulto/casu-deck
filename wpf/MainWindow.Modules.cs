@@ -168,38 +168,28 @@ namespace LaplayaWpf
                                     ShowPetPreviewPalette();
                                 else ShowPalette();
                             },
-                            (id, label, tooltip,
-                                group) =>
-                            {
-                                // app-bar status chip
-                                // (keyboard indicator)
-                                // (oz dec 19 20:23):
-                                // keyboard indicator
-                                // lives here, not on pet
-                                if (id != "pet-keyboard")
-                                    return;
-                                Dispatcher.BeginInvoke(
-                                    new Action(() =>
-                                {
-                                    KeyboardChip.Visibility =
-                                        label == null
-                                        ? System.Windows
-                                            .Visibility
-                                            .Collapsed
-                                        : System.Windows
-                                            .Visibility
-                                            .Visible;
-                                    if (label != null)
-                                    {
-                                        KeyboardChip
-                                            .Content =
-                                            label;
-                                        KeyboardChip
-                                            .ToolTip =
-                                            tooltip;
-                                    }
-                                }));
-                            },
+                            // declared status chips
+                            // (contract v20): any
+                            // declared chip id routes
+                            // through the host registry;
+                            // undeclared ids refused by
+                            // name there. rendering is
+                            // the surfaces subscription.
+                            setStatusChip: (moduleId,
+                                generation, id, label,
+                                tooltip) =>
+                                _moduleHost?
+                                    .SetStatusChip(
+                                        moduleId,
+                                        generation, id,
+                                        label, tooltip),
+                            setSurfaceBadge: (moduleId,
+                                generation, id, count) =>
+                                _moduleHost?
+                                    .SetSurfaceBadge(
+                                        moduleId,
+                                        generation, id,
+                                        count),
                             hotkeyHwnd: () => _hwnd,
                             getKeybinds:
                                 HotkeyBindDescriptors,
@@ -224,7 +214,7 @@ namespace LaplayaWpf
                             subscribeApprovalsFeed:
                                 SubscribeApprovalsFeed,
                             setApprovalsBadge:
-                                SetApprovalsBadge,
+                                UpdateBadgeChrome,
                             showApprovalToast:
                                 ShowApprovalToast,
                             dismissApprovalToasts:
@@ -389,6 +379,7 @@ namespace LaplayaWpf
                                 Enumerable.Empty<string>())
                             .ToList(),
                 });
+            InitSurfaces();
             _moduleHost.Changed += () =>
             {
                 // may fire from unload-verify background
@@ -1134,13 +1125,3 @@ namespace LaplayaWpf
     }
 }
 
-namespace LaplayaWpf
-{
-    public partial class MainWindow
-    {
-        private void KeyboardChip_Click(
-            object sender,
-            System.Windows.RoutedEventArgs e) =>
-            ShowOptions(focusPet: true);
-    }
-}

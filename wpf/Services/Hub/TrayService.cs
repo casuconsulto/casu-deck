@@ -11,6 +11,15 @@ namespace LaplayaWpf.Services
     // icon is the casu-deck circular glitch-pet embedded
     // as a resource (casu-deck.ico, oz dec 16 22:38 cst); the drawn glyph remains
     // only as a fallback if the resource goes missing.
+    //
+    // menu content is declared surfaces (contract
+    // v20, surfaces slice 1): the shell hands a
+    // model provider, the menu rebuilds from it on
+    // every open so checked state, counts, and
+    // module presence read live -- a drained
+    // module's items withdraw with no shell edit.
+    // the badge (count on icon + tooltip) renders
+    // for whichever tray item holds the claim.
     public sealed class TrayService : IDisposable
     {
         [DllImport("user32.dll", SetLastError = true)]
@@ -18,52 +27,33 @@ namespace LaplayaWpf.Services
 
         private readonly NotifyIcon _icon;
         private readonly ContextMenuStrip _menu;
-        private ToolStripMenuItem? _approvalsItem;
         private readonly Icon _baseIcon;
         private Icon? _badgeIcon;
         private int _badgeCount = -1;
+        private string _badgeNounSingular = "";
+        private string _badgeNounPlural = "";
         private readonly Log _log;
         // toasts are the la.toasts module's windows
         // (contract v14, dec 20 2026 final
         // extraction); the tray keeps icon/menu/
-        // approvals badge only. no compiled
-        // duplicate toast window in the shell.
+        // badge only. no compiled duplicate toast
+        // window in the shell.
 
-        public sealed class Callbacks
+        // one menu entry as the shell resolved it
+        // from the surface snapshot at open time
+        public sealed class MenuEntry
         {
-            public Action ToggleBar { get; set; } = () => { };
-            public Action Search { get; set; } = () => { };
-            public Action Queue { get; set; } = () => { };
-            public Action Library { get; set; } = () => { };
-            public Action Pond { get; set; } = () => { };
-            public Action Eq { get; set; } = () => { };
-            public Action CheatSheet { get; set; } = () => { };
-            public Action Options { get; set; } = () => { };
-            public Action CheckUpdate { get; set; } = () => { };
-            public Action Restart { get; set; } = () => { };
-            public Action Logs { get; set; } = () => { };
-            public Action Audit { get; set; } = () => { };
-            public Action Approvals { get; set; } = () => { };
-            public Action Irc { get; set; } = () => { };
-            public Action Pet { get; set; } = () => { };
-            public Func<bool> IsPetOut
-                { get; set; } = () => false;
-            public Action Screenshots { get; set; } =
+            public string Text { get; set; } = "";
+            // null = no check mark
+            public bool? Checked { get; set; }
+            public bool SeparatorBefore { get; set; }
+            public Action Invoke { get; set; } =
                 () => { };
-            public Action ScreenshotsPause { get; set; } =
-                () => { };
-            public Func<bool> IsScreenshotsPaused
-                { get; set; } = () => false;
-            public Action DaemonStart { get; set; } = () => { };
-            public Action DaemonStop { get; set; } = () => { };
-            public Action DaemonStatus { get; set; } = () => { };
-            public Action ToggleAppbar { get; set; } = () => { };
-            public Func<bool> IsAppbar { get; set; } = () => false;
-            public Action Quit { get; set; } = () => { };
-            public Action Kill { get; set; } = () => { };
         }
 
-        public TrayService(Callbacks cb, Log log)
+        public TrayService(
+            Func<IReadOnlyList<MenuEntry>> menuModel,
+            Action toggleBar, Log log)
         {
             _log = log;
             _menu = new ContextMenuStrip
@@ -73,134 +63,49 @@ namespace LaplayaWpf.Services
                 Font = new Font("Consolas", 9.5f),
                 ShowImageMargin = false,
             };
-            void Add(string text, Action action)
-            {
-                var item = new ToolStripMenuItem(text)
-                {
-                    BackColor = Color.FromArgb(18, 18, 22),
-                    ForeColor = Color.FromArgb(232, 232, 232),
-                };
-                item.Click += (_, _) =>
-                {
-                    try { action(); }
-                    catch (Exception ex) { log.Error("tray menu " + text, ex); }
-                };
-                _menu.Items.Add(item);
-            }
-            void Separator() => _menu.Items.Add(new ToolStripSeparator());
-
-            Add("show / hide bar", cb.ToggleBar);
-            Add("search tracks", cb.Search);
-            Add("queue slideout", cb.Queue);
-            Add("library browser", cb.Library);
-            Add("retention-pond", cb.Pond);
-            Add("eq", cb.Eq);
-            Add("keybinds", cb.CheatSheet);
-            Add("options", cb.Options);
-            Add("check for updates", cb.CheckUpdate);
-            // oz dec 25 2026: half-applied update
-            // (daemon files swapped, brain handoff
-            // refused) says "restart casu-deck to
-            // finish" -- the tray must offer that
-            // restart, not just quit/kill.
-            Add("restart casu-deck (finish update)",
-                cb.Restart);
-            Add("logs (la.logia)", cb.Logs);
-            _approvalsItem = new ToolStripMenuItem("approvals queue")
-            {
-                BackColor = Color.FromArgb(18, 18, 22),
-                ForeColor = Color.FromArgb(232, 232, 232),
-            };
-            _approvalsItem.Click += (_, _) =>
-            {
-                try { cb.Approvals(); }
-                catch (Exception ex)
-                { log.Error("tray menu approvals", ex); }
-            };
-            _menu.Items.Add(_approvalsItem);
-            Add("mcp audit + views", cb.Audit);
-            Add("irc (la.irc)", cb.Irc);
-            var petItem = new ToolStripMenuItem(
-                "pet (la.pet)")
-            {
-                BackColor =
-                    Color.FromArgb(18, 18, 22),
-                ForeColor =
-                    Color.FromArgb(232, 232, 232),
-                CheckOnClick = false,
-            };
-            petItem.Click += (_, _) =>
-            {
-                try { cb.Pet(); }
-                catch (Exception ex)
-                {
-                    log.Error("tray pet", ex);
-                }
-            };
-            _menu.Items.Add(petItem);
             _menu.Opening += (_, _) =>
             {
-                try
-                {
-                    petItem.Checked = cb.IsPetOut();
-                }
-                catch { }
-            };
-            Add("screenshots search", cb.Screenshots);
-            var screenshotsPauseItem =
-                new ToolStripMenuItem(
-                    "pause screenshots")
-                {
-                    BackColor =
-                        Color.FromArgb(18, 18, 22),
-                    ForeColor =
-                        Color.FromArgb(232, 232, 232),
-                    CheckOnClick = false,
-                };
-            screenshotsPauseItem.Click += (_, _) =>
-            {
-                try { cb.ScreenshotsPause(); }
+                // rebuild whole from declarations:
+                // membership, order, checked state,
+                // and badge text are live reads
+                _menu.Items.Clear();
+                IReadOnlyList<MenuEntry> entries;
+                try { entries = menuModel(); }
                 catch (Exception ex)
                 {
-                    log.Error("tray screenshots pause",
-                        ex);
+                    log.Error("tray menu model", ex);
+                    return;
                 }
-            };
-            _menu.Items.Add(screenshotsPauseItem);
-            _menu.Opening += (_, _) =>
-            {
-                try
+                foreach (var entry in entries)
                 {
-                    screenshotsPauseItem.Checked =
-                        cb.IsScreenshotsPaused();
+                    if (entry.SeparatorBefore &&
+                        _menu.Items.Count > 0)
+                        _menu.Items.Add(
+                            new ToolStripSeparator());
+                    var item = new ToolStripMenuItem(
+                        entry.Text)
+                    {
+                        BackColor =
+                            Color.FromArgb(18, 18, 22),
+                        ForeColor =
+                            Color.FromArgb(232, 232, 232),
+                        CheckOnClick = false,
+                        Checked = entry.Checked ?? false,
+                    };
+                    var invoke = entry.Invoke;
+                    var text = entry.Text;
+                    item.Click += (_, _) =>
+                    {
+                        try { invoke(); }
+                        catch (Exception ex)
+                        {
+                            log.Error("tray menu " +
+                                text, ex);
+                        }
+                    };
+                    _menu.Items.Add(item);
                 }
-                catch { }
             };
-            var appbarItem = new ToolStripMenuItem(
-                "appbar strip (reserve space)")
-            {
-                BackColor = Color.FromArgb(18, 18, 22),
-                ForeColor = Color.FromArgb(232, 232, 232),
-                CheckOnClick = false,
-            };
-            appbarItem.Click += (_, _) =>
-            {
-                try { cb.ToggleAppbar(); }
-                catch (Exception ex) { log.Error("tray appbar", ex); }
-            };
-            _menu.Items.Add(appbarItem);
-            _menu.Opening += (_, _) =>
-            {
-                try { appbarItem.Checked = cb.IsAppbar(); }
-                catch { }
-            };
-            Separator();
-            Add("daemon start", cb.DaemonStart);
-            Add("daemon stop", cb.DaemonStop);
-            Add("daemon status", cb.DaemonStatus);
-            Separator();
-            Add("quit (ui only)", cb.Quit);
-            Add("kill player", cb.Kill);
 
             _baseIcon = LoadIcon(log);
             _icon = new NotifyIcon
@@ -233,7 +138,7 @@ namespace LaplayaWpf.Services
                 try
                 {
                     log.Write("tray click: toggle bar");
-                    cb.ToggleBar();
+                    toggleBar();
                 }
                 catch (Exception ex) { log.Error("tray click", ex); }
             };
@@ -241,10 +146,13 @@ namespace LaplayaWpf.Services
             // notifications are la.toasts windows.
         }
 
-        // persistent pending-approvals badge (oz dec 16
-        // 22:37 cst): count drawn on the tray icon itself
-        // until the queue empties, plus tooltip + menu.
-        public void SetApprovalsCount(int count)
+        // persistent badge for the claiming tray
+        // item (oz dec 16 22:37 cst approvals
+        // shape): count drawn on the tray icon
+        // itself until it empties, plus tooltip.
+        // count 0 / no claim clears both.
+        public void SetBadge(int count,
+            string nounSingular, string nounPlural)
         {
             try
             {
@@ -258,23 +166,21 @@ namespace LaplayaWpf.Services
                     _icon.Icon = _badgeIcon ?? _baseIcon;
                     old?.Dispose();
                 }
+                _badgeNounSingular = nounSingular;
+                _badgeNounPlural = nounPlural;
                 // change-only (dec 21 2026 tray
                 // churn): _icon.Text set is a
                 // NIM_MODIFY to explorer even when
                 // identical; feed polls call this
                 // far more often than count changes
                 var tip = count > 0
-                    ? "casu-deck · " + count +
-                      (count == 1 ? " approval" : " approvals") +
+                    ? "casu-deck · " + count + " " +
+                      (count == 1
+                          ? _badgeNounSingular
+                          : _badgeNounPlural) +
                       " pending"
                     : "casu-deck";
                 if (_icon.Text != tip) _icon.Text = tip;
-                var item = count > 0
-                    ? "approvals queue (" + count + " pending)"
-                    : "approvals queue";
-                if (_approvalsItem != null &&
-                    _approvalsItem.Text != item)
-                    _approvalsItem.Text = item;
             }
             catch { }
         }

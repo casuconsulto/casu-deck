@@ -68,10 +68,35 @@ namespace CasuDeck.LaApprovals
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.1.0";
-        // pinned, not Current: approvals speaks v5;
-        // a shell contract bump must not silently
-        // re-version it
-        public int ContractVersion => 5;
+        // pinned, not Current: approvals speaks
+        // v20 (declared surfaces: tray item +
+        // badge claim); a shell contract bump must
+        // not silently re-version it
+        public int ContractVersion => 20;
+
+        // declared surfaces (contract v20): the
+        // tray item, claiming the tray badge. the
+        // count source stays the shell daemon poll
+        // (approval visibility never depends on
+        // this module pushing); declaring the
+        // badge changes who renders it, not who
+        // counts it.
+        public IReadOnlyList<SurfaceDescriptor>
+            Surfaces { get; } = new[]
+        {
+            new SurfaceDescriptor
+            {
+                Id = "approvals.queue",
+                Kind = SurfaceKinds.TrayItem,
+                Title = "approvals queue",
+                Priority = 120,
+                Action = "approvals",
+                ClaimsBadge = true,
+                BadgeNounSingular = "approval",
+                BadgeNounPlural = "approvals",
+                HidePolicy = "never",
+            },
+        };
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = ApprovalsCommands.All
@@ -373,7 +398,6 @@ namespace CasuDeck.LaApprovals
                 }
             }
 
-            UpdateBadge();
             EscalateApprovals();
             if (_queue != null && _queue.IsVisible)
             {
@@ -421,10 +445,6 @@ namespace CasuDeck.LaApprovals
             }
             ShowNextCard();
         }
-
-        private void UpdateBadge() =>
-            _host?.SetApprovalsBadge(ApprovalsQueue
-                .QueueEntries(EffectivePending()).Count);
 
         private void ToastApproval(PendingDialogue d,
             bool escalated)
@@ -734,7 +754,6 @@ namespace CasuDeck.LaApprovals
                 card.CloseResolved();
             }
             _queue?.Update(EffectivePending());
-            UpdateBadge();
             ShowNextCard();
         }
 

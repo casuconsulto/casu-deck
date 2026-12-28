@@ -341,7 +341,7 @@
           DestinationFolder="$(OutDir)modules\la.pet" />
     <WriteLinesToFile
         File="$(OutDir)modules\la.pet\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetVersion)&quot;,&quot;build&quot;:$(LaPetBuild),&quot;history_url&quot;:&quot;$(LaPetHistoryUrl)&quot;,&quot;contract_version&quot;:19,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$(LaPetSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetVersion)&quot;,&quot;build&quot;:$(LaPetBuild),&quot;history_url&quot;:&quot;$(LaPetHistoryUrl)&quot;,&quot;contract_version&quot;:20,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$(LaPetSha256.ToLower())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;pet.keyboard&quot;,&quot;kind&quot;:&quot;status-chip&quot;,&quot;title&quot;:&quot;pet keyboard&quot;,&quot;zone&quot;:&quot;trailing&quot;},{&quot;id&quot;:&quot;pet.tray&quot;,&quot;kind&quot;:&quot;tray-item&quot;,&quot;title&quot;:&quot;pet (la.pet)&quot;,&quot;zone&quot;:&quot;&quot;}]}"
         Overwrite="true" />
   </Target>
   <Target Name="BundleLaPetModulePublish"
@@ -355,7 +355,7 @@
           DestinationFolder="$(PublishDir)modules\la.pet" />
     <WriteLinesToFile
         File="$(PublishDir)modules\la.pet\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetVersion)&quot;,&quot;build&quot;:$(LaPetBuild),&quot;history_url&quot;:&quot;$(LaPetHistoryUrl)&quot;,&quot;contract_version&quot;:19,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$(LaPetSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.pet&quot;,&quot;version&quot;:&quot;$(LaPetVersion)&quot;,&quot;build&quot;:$(LaPetBuild),&quot;history_url&quot;:&quot;$(LaPetHistoryUrl)&quot;,&quot;contract_version&quot;:20,&quot;assembly&quot;:&quot;CasuDeck.LaPet.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPet.PetModule&quot;,&quot;sha256&quot;:&quot;$(LaPetSha256.ToLower())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;pet.keyboard&quot;,&quot;kind&quot;:&quot;status-chip&quot;,&quot;title&quot;:&quot;pet keyboard&quot;,&quot;zone&quot;:&quot;trailing&quot;},{&quot;id&quot;:&quot;pet.tray&quot;,&quot;kind&quot;:&quot;tray-item&quot;,&quot;title&quot;:&quot;pet (la.pet)&quot;,&quot;zone&quot;:&quot;&quot;}]}"
         Overwrite="true" />
   </Target>
 
@@ -405,7 +405,7 @@
           DestinationFolder="$(OutDir)modules\la.irc" />
     <WriteLinesToFile
         File="$(OutDir)modules\la.irc\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.irc&quot;,&quot;version&quot;:&quot;$(LaIrcVersion)&quot;,&quot;build&quot;:$(LaIrcBuild),&quot;history_url&quot;:&quot;$(LaIrcHistoryUrl)&quot;,&quot;contract_version&quot;:17,&quot;assembly&quot;:&quot;CasuDeck.LaIrc.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaIrc.IrcModule&quot;,&quot;sha256&quot;:&quot;$(LaIrcSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.irc&quot;,&quot;version&quot;:&quot;$(LaIrcVersion)&quot;,&quot;build&quot;:$(LaIrcBuild),&quot;history_url&quot;:&quot;$(LaIrcHistoryUrl)&quot;,&quot;contract_version&quot;:20,&quot;assembly&quot;:&quot;CasuDeck.LaIrc.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaIrc.IrcModule&quot;,&quot;sha256&quot;:&quot;$(LaIrcSha256.ToLower())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;irc.tray&quot;,&quot;kind&quot;:&quot;tray-item&quot;,&quot;title&quot;:&quot;irc (la.irc)&quot;,&quot;zone&quot;:&quot;&quot;}]}"
         Overwrite="true" />
   </Target>
   <Target Name="BundleLaIrcModulePublish"
@@ -419,7 +419,7 @@
           DestinationFolder="$(PublishDir)modules\la.irc" />
     <WriteLinesToFile
         File="$(PublishDir)modules\la.irc\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.irc&quot;,&quot;version&quot;:&quot;$(LaIrcVersion)&quot;,&quot;build&quot;:$(LaIrcBuild),&quot;history_url&quot;:&quot;$(LaIrcHistoryUrl)&quot;,&quot;contract_version&quot;:17,&quot;assembly&quot;:&quot;CasuDeck.LaIrc.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaIrc.IrcModule&quot;,&quot;sha256&quot;:&quot;$(LaIrcSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.irc&quot;,&quot;version&quot;:&quot;$(LaIrcVersion)&quot;,&quot;build&quot;:$(LaIrcBuild),&quot;history_url&quot;:&quot;$(LaIrcHistoryUrl)&quot;,&quot;contract_version&quot;:20,&quot;assembly&quot;:&quot;CasuDeck.LaIrc.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaIrc.IrcModule&quot;,&quot;sha256&quot;:&quot;$(LaIrcSha256.ToLower())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;irc.tray&quot;,&quot;kind&quot;:&quot;tray-item&quot;,&quot;title&quot;:&quot;irc (la.irc)&quot;,&quot;zone&quot;:&quot;&quot;}]}"
         Overwrite="true" />
   </Target>
 
@@ -437,7 +437,7 @@
           DestinationFolder="$(OutDir)modules\la.approvals" />
     <WriteLinesToFile
         File="$(OutDir)modules\la.approvals\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.approvals&quot;,&quot;version&quot;:&quot;$(LaApprovalsVersion)&quot;,&quot;build&quot;:$(LaApprovalsBuild),&quot;history_url&quot;:&quot;$(LaApprovalsHistoryUrl)&quot;,&quot;contract_version&quot;:5,&quot;assembly&quot;:&quot;CasuDeck.LaApprovals.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaApprovals.ApprovalsModule&quot;,&quot;sha256&quot;:&quot;$(LaApprovalsSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.approvals&quot;,&quot;version&quot;:&quot;$(LaApprovalsVersion)&quot;,&quot;build&quot;:$(LaApprovalsBuild),&quot;history_url&quot;:&quot;$(LaApprovalsHistoryUrl)&quot;,&quot;contract_version&quot;:20,&quot;assembly&quot;:&quot;CasuDeck.LaApprovals.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaApprovals.ApprovalsModule&quot;,&quot;sha256&quot;:&quot;$(LaApprovalsSha256.ToLower())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;approvals.queue&quot;,&quot;kind&quot;:&quot;tray-item&quot;,&quot;title&quot;:&quot;approvals queue&quot;,&quot;zone&quot;:&quot;&quot;}]}"
         Overwrite="true" />
   </Target>
   <Target Name="BundleLaApprovalsModulePublish"
@@ -451,7 +451,7 @@
           DestinationFolder="$(PublishDir)modules\la.approvals" />
     <WriteLinesToFile
         File="$(PublishDir)modules\la.approvals\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.approvals&quot;,&quot;version&quot;:&quot;$(LaApprovalsVersion)&quot;,&quot;build&quot;:$(LaApprovalsBuild),&quot;history_url&quot;:&quot;$(LaApprovalsHistoryUrl)&quot;,&quot;contract_version&quot;:5,&quot;assembly&quot;:&quot;CasuDeck.LaApprovals.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaApprovals.ApprovalsModule&quot;,&quot;sha256&quot;:&quot;$(LaApprovalsSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.approvals&quot;,&quot;version&quot;:&quot;$(LaApprovalsVersion)&quot;,&quot;build&quot;:$(LaApprovalsBuild),&quot;history_url&quot;:&quot;$(LaApprovalsHistoryUrl)&quot;,&quot;contract_version&quot;:20,&quot;assembly&quot;:&quot;CasuDeck.LaApprovals.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaApprovals.ApprovalsModule&quot;,&quot;sha256&quot;:&quot;$(LaApprovalsSha256.ToLower())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;approvals.queue&quot;,&quot;kind&quot;:&quot;tray-item&quot;,&quot;title&quot;:&quot;approvals queue&quot;,&quot;zone&quot;:&quot;&quot;}]}"
         Overwrite="true" />
   </Target>
   <!-- bundled la.palette artifact, mirror of la.pet -->
@@ -468,7 +468,7 @@
           DestinationFolder="$(OutDir)modules\la.palette" />
     <WriteLinesToFile
         File="$(OutDir)modules\la.palette\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.palette&quot;,&quot;version&quot;:&quot;$(LaPaletteVersion)&quot;,&quot;build&quot;:$(LaPaletteBuild),&quot;history_url&quot;:&quot;$(LaPaletteHistoryUrl)&quot;,&quot;contract_version&quot;:19,&quot;assembly&quot;:&quot;CasuDeck.LaPalette.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPalette.PaletteModule&quot;,&quot;sha256&quot;:&quot;$(LaPaletteSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.palette&quot;,&quot;version&quot;:&quot;$(LaPaletteVersion)&quot;,&quot;build&quot;:$(LaPaletteBuild),&quot;history_url&quot;:&quot;$(LaPaletteHistoryUrl)&quot;,&quot;contract_version&quot;:6,&quot;assembly&quot;:&quot;CasuDeck.LaPalette.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPalette.PaletteModule&quot;,&quot;sha256&quot;:&quot;$(LaPaletteSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
   <Target Name="BundleLaPaletteModulePublish"
@@ -482,7 +482,7 @@
           DestinationFolder="$(PublishDir)modules\la.palette" />
     <WriteLinesToFile
         File="$(PublishDir)modules\la.palette\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.palette&quot;,&quot;version&quot;:&quot;$(LaPaletteVersion)&quot;,&quot;build&quot;:$(LaPaletteBuild),&quot;history_url&quot;:&quot;$(LaPaletteHistoryUrl)&quot;,&quot;contract_version&quot;:19,&quot;assembly&quot;:&quot;CasuDeck.LaPalette.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPalette.PaletteModule&quot;,&quot;sha256&quot;:&quot;$(LaPaletteSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.palette&quot;,&quot;version&quot;:&quot;$(LaPaletteVersion)&quot;,&quot;build&quot;:$(LaPaletteBuild),&quot;history_url&quot;:&quot;$(LaPaletteHistoryUrl)&quot;,&quot;contract_version&quot;:6,&quot;assembly&quot;:&quot;CasuDeck.LaPalette.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaPalette.PaletteModule&quot;,&quot;sha256&quot;:&quot;$(LaPaletteSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
   <!-- bundled la.prompt artifact, mirror of la.pet -->
@@ -592,7 +592,7 @@
           DestinationFolder="$(OutDir)modules\la.cast" />
     <WriteLinesToFile
         File="$(OutDir)modules\la.cast\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.cast&quot;,&quot;version&quot;:&quot;$(LaCastVersion)&quot;,&quot;build&quot;:$(LaCastBuild),&quot;history_url&quot;:&quot;$(LaCastHistoryUrl)&quot;,&quot;contract_version&quot;:10,&quot;assembly&quot;:&quot;CasuDeck.LaCast.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaCast.CastModule&quot;,&quot;sha256&quot;:&quot;$(LaCastSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.cast&quot;,&quot;version&quot;:&quot;$(LaCastVersion)&quot;,&quot;build&quot;:$(LaCastBuild),&quot;history_url&quot;:&quot;$(LaCastHistoryUrl)&quot;,&quot;contract_version&quot;:20,&quot;assembly&quot;:&quot;CasuDeck.LaCast.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaCast.CastModule&quot;,&quot;sha256&quot;:&quot;$(LaCastSha256.ToLower())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;cast.tv&quot;,&quot;kind&quot;:&quot;status-chip&quot;,&quot;title&quot;:&quot;cast&quot;,&quot;zone&quot;:&quot;trailing&quot;}]}"
         Overwrite="true" />
   </Target>
   <Target Name="BundleLaCastModulePublish"
@@ -606,7 +606,7 @@
           DestinationFolder="$(PublishDir)modules\la.cast" />
     <WriteLinesToFile
         File="$(PublishDir)modules\la.cast\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.cast&quot;,&quot;version&quot;:&quot;$(LaCastVersion)&quot;,&quot;build&quot;:$(LaCastBuild),&quot;history_url&quot;:&quot;$(LaCastHistoryUrl)&quot;,&quot;contract_version&quot;:10,&quot;assembly&quot;:&quot;CasuDeck.LaCast.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaCast.CastModule&quot;,&quot;sha256&quot;:&quot;$(LaCastSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.cast&quot;,&quot;version&quot;:&quot;$(LaCastVersion)&quot;,&quot;build&quot;:$(LaCastBuild),&quot;history_url&quot;:&quot;$(LaCastHistoryUrl)&quot;,&quot;contract_version&quot;:20,&quot;assembly&quot;:&quot;CasuDeck.LaCast.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaCast.CastModule&quot;,&quot;sha256&quot;:&quot;$(LaCastSha256.ToLower())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;cast.tv&quot;,&quot;kind&quot;:&quot;status-chip&quot;,&quot;title&quot;:&quot;cast&quot;,&quot;zone&quot;:&quot;trailing&quot;}]}"
         Overwrite="true" />
   </Target>
   <!-- bundled la.screenshots artifact, mirror of la.pet -->
@@ -623,7 +623,7 @@
           DestinationFolder="$(OutDir)modules\la.screenshots" />
     <WriteLinesToFile
         File="$(OutDir)modules\la.screenshots\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.screenshots&quot;,&quot;version&quot;:&quot;$(LaScreenshotsVersion)&quot;,&quot;build&quot;:$(LaScreenshotsBuild),&quot;history_url&quot;:&quot;$(LaScreenshotsHistoryUrl)&quot;,&quot;contract_version&quot;:11,&quot;assembly&quot;:&quot;CasuDeck.LaScreenshots.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaScreenshots.ScreenshotsModule&quot;,&quot;sha256&quot;:&quot;$(LaScreenshotsSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.screenshots&quot;,&quot;version&quot;:&quot;$(LaScreenshotsVersion)&quot;,&quot;build&quot;:$(LaScreenshotsBuild),&quot;history_url&quot;:&quot;$(LaScreenshotsHistoryUrl)&quot;,&quot;contract_version&quot;:20,&quot;assembly&quot;:&quot;CasuDeck.LaScreenshots.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaScreenshots.ScreenshotsModule&quot;,&quot;sha256&quot;:&quot;$(LaScreenshotsSha256.ToLower())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;screenshots.search&quot;,&quot;kind&quot;:&quot;tray-item&quot;,&quot;title&quot;:&quot;screenshots search&quot;,&quot;zone&quot;:&quot;&quot;},{&quot;id&quot;:&quot;screenshots.pause&quot;,&quot;kind&quot;:&quot;tray-item&quot;,&quot;title&quot;:&quot;pause screenshots&quot;,&quot;zone&quot;:&quot;&quot;}]}"
         Overwrite="true" />
   </Target>
   <Target Name="BundleLaScreenshotsModulePublish"
@@ -637,7 +637,7 @@
           DestinationFolder="$(PublishDir)modules\la.screenshots" />
     <WriteLinesToFile
         File="$(PublishDir)modules\la.screenshots\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.screenshots&quot;,&quot;version&quot;:&quot;$(LaScreenshotsVersion)&quot;,&quot;build&quot;:$(LaScreenshotsBuild),&quot;history_url&quot;:&quot;$(LaScreenshotsHistoryUrl)&quot;,&quot;contract_version&quot;:11,&quot;assembly&quot;:&quot;CasuDeck.LaScreenshots.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaScreenshots.ScreenshotsModule&quot;,&quot;sha256&quot;:&quot;$(LaScreenshotsSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.screenshots&quot;,&quot;version&quot;:&quot;$(LaScreenshotsVersion)&quot;,&quot;build&quot;:$(LaScreenshotsBuild),&quot;history_url&quot;:&quot;$(LaScreenshotsHistoryUrl)&quot;,&quot;contract_version&quot;:20,&quot;assembly&quot;:&quot;CasuDeck.LaScreenshots.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaScreenshots.ScreenshotsModule&quot;,&quot;sha256&quot;:&quot;$(LaScreenshotsSha256.ToLower())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;screenshots.search&quot;,&quot;kind&quot;:&quot;tray-item&quot;,&quot;title&quot;:&quot;screenshots search&quot;,&quot;zone&quot;:&quot;&quot;},{&quot;id&quot;:&quot;screenshots.pause&quot;,&quot;kind&quot;:&quot;tray-item&quot;,&quot;title&quot;:&quot;pause screenshots&quot;,&quot;zone&quot;:&quot;&quot;}]}"
         Overwrite="true" />
   </Target>
   <!-- bundled la.search artifact, mirror of la.pet -->
@@ -685,7 +685,7 @@
           DestinationFolder="$(OutDir)modules\la.themes" />
     <WriteLinesToFile
         File="$(OutDir)modules\la.themes\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.themes&quot;,&quot;version&quot;:&quot;$(LaThemesVersion)&quot;,&quot;build&quot;:$(LaThemesBuild),&quot;history_url&quot;:&quot;$(LaThemesHistoryUrl)&quot;,&quot;contract_version&quot;:19,&quot;assembly&quot;:&quot;CasuDeck.LaThemes.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaThemes.ThemesModule&quot;,&quot;sha256&quot;:&quot;$(LaThemesSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.themes&quot;,&quot;version&quot;:&quot;$(LaThemesVersion)&quot;,&quot;build&quot;:$(LaThemesBuild),&quot;history_url&quot;:&quot;$(LaThemesHistoryUrl)&quot;,&quot;contract_version&quot;:13,&quot;assembly&quot;:&quot;CasuDeck.LaThemes.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaThemes.ThemesModule&quot;,&quot;sha256&quot;:&quot;$(LaThemesSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
   <Target Name="BundleLaThemesModulePublish"
@@ -699,7 +699,7 @@
           DestinationFolder="$(PublishDir)modules\la.themes" />
     <WriteLinesToFile
         File="$(PublishDir)modules\la.themes\module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.themes&quot;,&quot;version&quot;:&quot;$(LaThemesVersion)&quot;,&quot;build&quot;:$(LaThemesBuild),&quot;history_url&quot;:&quot;$(LaThemesHistoryUrl)&quot;,&quot;contract_version&quot;:19,&quot;assembly&quot;:&quot;CasuDeck.LaThemes.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaThemes.ThemesModule&quot;,&quot;sha256&quot;:&quot;$(LaThemesSha256.ToLower())&quot;}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.themes&quot;,&quot;version&quot;:&quot;$(LaThemesVersion)&quot;,&quot;build&quot;:$(LaThemesBuild),&quot;history_url&quot;:&quot;$(LaThemesHistoryUrl)&quot;,&quot;contract_version&quot;:13,&quot;assembly&quot;:&quot;CasuDeck.LaThemes.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaThemes.ThemesModule&quot;,&quot;sha256&quot;:&quot;$(LaThemesSha256.ToLower())&quot;}"
         Overwrite="true" />
   </Target>
   <!-- bundled la.toasts artifact, mirror of la.pet -->

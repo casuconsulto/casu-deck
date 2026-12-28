@@ -31,8 +31,26 @@ namespace CasuDeck.LaLogia
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.1.0";
-        // pinned, not Current
-        public int ContractVersion => 18;
+        // pinned, not Current: logia speaks v20
+        // (declared surfaces: tray item)
+        public int ContractVersion => 20;
+
+        // declared surfaces (contract v20): the
+        // tray logs item; absence withdraws it
+        // (the old shell logs window fallback is
+        // retired with the hardcoded tray table)
+        public IReadOnlyList<SurfaceDescriptor>
+            Surfaces { get; } = new[]
+        {
+            new SurfaceDescriptor
+            {
+                Id = "logia.logs",
+                Kind = SurfaceKinds.TrayItem,
+                Title = "logs (la.logia)",
+                Priority = 110,
+                Action = "logia-open",
+            },
+        };
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = LogiaCommands.All

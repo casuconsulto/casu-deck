@@ -31,8 +31,14 @@ namespace LaplayaWpf.Services
         private readonly ModuleWindowRegistry _windows;
         private readonly Action<string> _requestOptions;
         private readonly Action<string>? _requestPalette;
-        private readonly Action<string, string?,
-            string, string>? _setStatusChip;
+        // declared surfaces (contract v20):
+        // (moduleId, generation, surfaceId, label,
+        // tooltip) / (..., surfaceId, count),
+        // identity stamped here, never module-read
+        private readonly Action<string, int, string,
+            string?, string>? _setStatusChip;
+        private readonly Action<string, int, string,
+            int>? _setSurfaceBadge;
         private readonly Func<IntPtr>? _hotkeyHwnd;
         private readonly Func<(IReadOnlyList<
             HotkeyBindDescriptor>, int)>? _getKeybinds;
@@ -203,8 +209,10 @@ namespace LaplayaWpf.Services
             Action<string> showInfo,
             Action<string> showError,
             Action<string>? requestPalette = null,
-            Action<string, string?, string,
+            Action<string, int, string, string?,
                 string>? setStatusChip = null,
+            Action<string, int, string, int>?
+                setSurfaceBadge = null,
             Func<IntPtr>? hotkeyHwnd = null,
             Func<(IReadOnlyList<HotkeyBindDescriptor>,
                 int)>? getKeybinds = null,
@@ -310,6 +318,7 @@ namespace LaplayaWpf.Services
             _requestOptions = requestOptions;
             _requestPalette = requestPalette;
             _setStatusChip = setStatusChip;
+            _setSurfaceBadge = setSurfaceBadge;
             _hotkeyHwnd = hotkeyHwnd;
             _getKeybinds = getKeybinds;
             _dispatchHotkey = dispatchHotkey;
@@ -647,8 +656,18 @@ namespace LaplayaWpf.Services
             string optionsGroup)
         {
             if (Refuse("status chip")) return;
-            _setStatusChip?.Invoke(id, label,
-                tooltip, optionsGroup);
+            // optionsGroup is the pre-v20 shape;
+            // click behavior is the declaration's
+            _setStatusChip?.Invoke(ModuleId,
+                Generation, id, label, tooltip);
+        }
+
+        public void SetSurfaceBadge(string surfaceId,
+            int count)
+        {
+            if (Refuse("surface badge")) return;
+            _setSurfaceBadge?.Invoke(ModuleId,
+                Generation, surfaceId, count);
         }
 
         private IDisposable? _audioSub;

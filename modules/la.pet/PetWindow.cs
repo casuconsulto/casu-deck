@@ -842,7 +842,7 @@ namespace CasuDeck.LaPet
             if (chip != _kbChipShown)
             {
                 _kbChipShown = chip;
-                _host.SetStatusChip("pet-keyboard",
+                _host.SetStatusChip("pet.keyboard",
                     chip ? "⌨ pet" : null,
                     "keyboard transform observing" +
                     " -- click for pet settings",

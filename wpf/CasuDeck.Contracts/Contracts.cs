@@ -382,9 +382,35 @@ namespace CasuDeck.Contracts
     // needs would silently never match, which is
     // exactly the failure the gate exists to name.
     // MinSupported stays 1.
+    // v20 (oz dec 27 2026, surfaces spec slice 1):
+    // declared module surfaces -- a module lists
+    // every place it presents itself on
+    // ICasuModule.Surfaces (SurfaceDescriptor: id,
+    // kind, title, zone, priority, sizes, collapse
+    // steps, visibility, hide policy, content
+    // factory, lifecycle callbacks), the static
+    // part (id/kind/title/zone) mirrored in
+    // module.json "surfaces" with refusal on
+    // disagreement (the v16 dependencies
+    // precedent). one bump covers every kind in
+    // the vocabulary; the host refuses by name a
+    // kind it cannot host yet, so a module never
+    // loads and silently never surfaces. slice 1
+    // hosts status-chip + tray-item: the chip
+    // seam generalizes to any declared chip id
+    // (undeclared ids refused by name, the
+    // pet-keyboard special case deletes), the
+    // tray menu builds from declarations (shell
+    // declares its own under shell.), and the
+    // tray badge is a tray-item claim instead of
+    // the SetApprovalsBadge bespoke seam. a v20
+    // module on a v19 shell is refused by name at
+    // the manifest gate -- an older host would
+    // load it and its chips/tray items would
+    // silently never appear. MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 19;
+        public const int Current = 20;
         public const int MinSupported = 1;
 
         public static bool IsCompatible(int version,
@@ -558,6 +584,156 @@ namespace CasuDeck.Contracts
         IDisposable
     {
         string Id { get; }
+    }
+
+    // surface kinds (contract v20, surfaces spec):
+    // the full vocabulary lands in one contract
+    // bump; the host refuses by name a kind it
+    // cannot host yet (slice 1 hosts status-chip +
+    // tray-item), so declaring ahead of the host
+    // is a named refusal, never a silent absence.
+    public static class SurfaceKinds
+    {
+        public const string AppbarSegment =
+            "appbar-segment";
+        public const string Window = "window";
+        public const string OverlayElement =
+            "overlay-element";
+        public const string TrayItem = "tray-item";
+        public const string PaletteCommands =
+            "palette-commands";
+        public const string SettingsPage =
+            "settings-page";
+        public const string StatusChip = "status-chip";
+        public const string ToastRoute = "toast-route";
+
+        public static readonly string[] All =
+        {
+            AppbarSegment, Window, OverlayElement,
+            TrayItem, PaletteCommands, SettingsPage,
+            StatusChip, ToastRoute,
+        };
+    }
+
+    // one declared surface (contract v20, surfaces
+    // spec slice 1): every place a module presents
+    // itself is declared up front on
+    // ICasuModule.Surfaces, read at stage time
+    // before anything is visible. the host
+    // allocates the place and renders the chrome
+    // around it; the module owns the content and
+    // what a click does. no module gets a bespoke
+    // seam into shell chrome.
+    //
+    // id is "<module-short>.<surface>"
+    // (la.pet -> "pet.keyboard"); the host refuses
+    // ids outside the declaring module's prefix
+    // by name, as overlay registration already
+    // does. the shell is also a provider, under
+    // the "shell." prefix, through the same
+    // allocator. a surface id is stable across
+    // generations: it is the key for persisted
+    // order, geometry, pin, and visibility.
+    //
+    // the static part (id, kind, title, zone) is
+    // mirrored in module.json "surfaces"; the host
+    // refuses a generation whose code and manifest
+    // disagree, by name, before cutover (the v16
+    // dependencies precedent). the mirror is what
+    // lets the host name a module's surfaces in
+    // diagnostics before any module code runs and
+    // after a load failure. factories, probes, and
+    // callbacks exist only in code.
+    //
+    // slice 1 hosts two kinds:
+    //   status-chip: a small labeled button in the
+    //     bar's chip row (trailing zone), set and
+    //     cleared at runtime through
+    //     SetStatusChip; the host renders the
+    //     label, click dispatches Action or opens
+    //     OptionsGroup (exactly one declared).
+    //   tray-item: one tray menu item, built from
+    //     declarations each time the menu opens so
+    //     checked state and counts read live.
+    //     click dispatches Action. a tray badge
+    //     (count on the icon + tooltip) is a claim
+    //     field: exactly one surface holds it at a
+    //     time, by priority.
+    // absence is a rendering state: a drained or
+    // never-loaded module's chips hide and its
+    // tray items withdraw, badge claim included.
+    public sealed class SurfaceDescriptor
+    {
+        public string Id { get; set; } = "";
+        public string Kind { get; set; } = "";
+        // human label, lowercase; tray item text /
+        // chip's declared name (the live chip label
+        // is set at runtime)
+        public string Title { get; set; } = "";
+        // appbar only: leading | primary |
+        // trailing | actions; "" for tray-item
+        public string Zone { get; set; } = "";
+        // ordering weight within the zone / tray
+        // menu; ties break by module id, then
+        // surface id -- never by load order
+        public int Priority { get; set; }
+        public double MinWidth { get; set; }
+        public double MinHeight { get; set; }
+        public double PreferredWidth { get; set; }
+        public double PreferredHeight { get; set; }
+        // steps it can shrink through, in order:
+        // full -> compact -> icon -> hidden
+        public string[] CollapseSteps { get; set; } =
+            Array.Empty<string>();
+        // always | when-active | on-demand
+        public string Visibility { get; set; } =
+            "always";
+        // never | on-fullscreen | on-overlay |
+        // on-fullscreen-or-overlay
+        public string HidePolicy { get; set; } =
+            "never";
+        // command action a click dispatches
+        // (tray-item always; status-chip when it
+        // does not open a settings page)
+        public string Action { get; set; } = "";
+        // settings group a chip click opens
+        // instead of dispatching (pet.keyboard)
+        public string OptionsGroup { get; set; } = "";
+        // tray-item: separator above this item
+        public bool SeparatorBefore { get; set; }
+        // tray-item badge claim (count drawn on
+        // the tray icon, count in the tooltip and
+        // item text); nouns name the count:
+        // "3 approvals pending"
+        public bool ClaimsBadge { get; set; }
+        public string BadgeNounSingular { get; set; }
+            = "";
+        public string BadgeNounPlural { get; set; }
+            = "";
+        // tray-item checked-state probe, read live
+        // at menu open; null = no check mark. a
+        // probe that throws is named in the log
+        // and the item collapses for that open.
+        public Func<bool>? IsChecked { get; set; }
+        // shell-provider click callback. module
+        // surfaces dispatch Action through the
+        // command registry instead; the host
+        // refuses OnInvoke from a module.
+        public Action? OnInvoke { get; set; }
+        // () -> content, as object; called on the
+        // ui thread, per host instance. kinds the
+        // host renders itself (status-chip,
+        // tray-item) must leave this null.
+        public Func<object>? CreateSurface
+            { get; set; }
+        // lifecycle callbacks, ui thread, must not
+        // block; the host drops them at drain so
+        // they cannot pin a dead generation
+        public Action? OnShown { get; set; }
+        public Action? OnHidden { get; set; }
+        public Action<bool>? OnOrientationChanged
+            { get; set; }
+        public Action? OnDrain { get; set; }
     }
 
     // one sidecar/daemon process a module declares
@@ -1725,11 +1901,30 @@ namespace CasuDeck.Contracts
         // status chip on the app bar (oz dec 19
         // 20:23 cst: keyboard indicator lives on
         // la.playa/app bar, NOT attached to the
-        // pet). label null hides. click opens
-        // options at optionsGroup. default no-op
-        // so older hosts/modules stay compatible.
+        // pet; generalized contract v20, surfaces
+        // slice 1). id must name a status-chip
+        // surface this generation declared on
+        // ICasuModule.Surfaces -- an undeclared id
+        // is refused by name in the log, never
+        // silently dropped. label null hides.
+        // click behavior is the declaration's
+        // (Action dispatch or OptionsGroup); the
+        // optionsGroup argument is the pre-v20
+        // shape and is ignored. default no-op so
+        // older hosts/modules stay compatible.
         void SetStatusChip(string id, string? label,
             string tooltip, string optionsGroup) { }
+
+        // tray badge count for a tray-item surface
+        // that declared ClaimsBadge (contract
+        // v20). id must name this generation's own
+        // badge-claiming tray item; anything else
+        // is refused by name. the count renders
+        // only while this surface holds the claim
+        // (highest priority claim wins). default
+        // no-op so older hosts stay compatible.
+        void SetSurfaceBadge(string surfaceId,
+            int count) { }
 
         // subscribe to host audio bands (~20fps cap,
         // ui thread). dispose unsubscribes; the host
@@ -1924,7 +2119,16 @@ namespace CasuDeck.Contracts
 
         // tray count badge + bar approvals button
         // (shell-owned chrome; module owns the
-        // count's meaning).
+        // count's meaning). superseded contract
+        // v20: the badge is a tray-item claim on
+        // the declared approvals surface and the
+        // count source is the shell's daemon poll,
+        // so la.approvals no longer pushes it. the
+        // member stays so a pre-v20 approvals
+        // generation (last-good rollback) still
+        // loads; the shell routes it to the
+        // generic badge claim, no approvals-shaped
+        // chrome remains.
         void SetApprovalsBadge(int count) { }
 
         // approval toast sink: deck-owned toast
@@ -2952,6 +3156,20 @@ namespace CasuDeck.Contracts
         IReadOnlyList<ModuleDependencyDescriptor>
             Dependencies =>
             Array.Empty<ModuleDependencyDescriptor>();
+
+        // declared surfaces (contract v20): every
+        // place this module presents itself,
+        // declared up front and read at stage time
+        // beside Commands/SettingsRows. the static
+        // part (id/kind/title/zone) must mirror
+        // module.json "surfaces" exactly -- the
+        // host refuses a generation whose code and
+        // manifest disagree, by name, before
+        // cutover. declaring any surface requires
+        // contract version >= 20. default: none
+        // (every pre-v20 module, unchanged).
+        IReadOnlyList<SurfaceDescriptor> Surfaces =>
+            Array.Empty<SurfaceDescriptor>();
 
         // keybind capture suspend broadcast
         // (contract v16): true while palette

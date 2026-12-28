@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -82,6 +83,15 @@ namespace Laplaya.Core.Hub.Modules
         public List<ModuleDependencyDescriptor>
             Dependencies { get; set; } =
             new List<ModuleDependencyDescriptor>();
+        // declared surfaces, static mirror only
+        // (contract v20): id/kind/title/zone as
+        // written in module.json "surfaces". the
+        // host compares against the code
+        // declaration at stage and refuses
+        // disagreement by name.
+        public List<SurfaceDescriptor> Surfaces
+            { get; set; } =
+            new List<SurfaceDescriptor>();
 
         // filled by discovery, not serialized
         public string Dir { get; set; } = "";
@@ -131,6 +141,19 @@ namespace Laplaya.Core.Hub.Modules
                     });
                 }
                 obj["dependencies"] = deps;
+            }
+            if (Surfaces.Count > 0)
+            {
+                var surfaces = new JsonArray();
+                foreach (var s in Surfaces)
+                    surfaces.Add(new JsonObject
+                    {
+                        ["id"] = s.Id,
+                        ["kind"] = s.Kind,
+                        ["title"] = s.Title,
+                        ["zone"] = s.Zone,
+                    });
+                obj["surfaces"] = surfaces;
             }
             return obj.ToJsonString(new JsonSerializerOptions
             {
@@ -379,6 +402,91 @@ namespace Laplaya.Core.Hub.Modules
                         "v16); refusing to load a " +
                         "module whose sidecar this " +
                         "host would not supervise";
+                    return false;
+                }
+            }
+            if (obj["surfaces"] != null)
+            {
+                // declared surfaces (contract v20):
+                // static mirror of the code
+                // declaration, so diagnostics can
+                // name a module's surfaces before
+                // any module code runs. an unknown
+                // or unhosted kind refuses here, at
+                // the manifest gate.
+                if (obj["surfaces"] is not JsonArray
+                        surfaceArray)
+                {
+                    error = "manifest surfaces " +
+                        "is not an array";
+                    return false;
+                }
+                foreach (var node in surfaceArray)
+                {
+                    if (node is not JsonObject surf)
+                    {
+                        error = "manifest surface " +
+                            "is not a json object";
+                        return false;
+                    }
+                    string SS(string key) =>
+                        surf[key]?.GetValue<string>()
+                            ?.Trim() ?? "";
+                    m.Surfaces.Add(new SurfaceDescriptor
+                    {
+                        Id = SS("id"),
+                        Kind = SS("kind"),
+                        Title = SS("title"),
+                        Zone = SS("zone"),
+                    });
+                }
+                // mirror entries carry only the
+                // static part; validate shape with
+                // the click-target fields stubbed
+                // (code declaration is validated
+                // whole at stage, mirror equality
+                // there too)
+                var probe = m.Surfaces.Select(s =>
+                    new SurfaceDescriptor
+                    {
+                        Id = s.Id,
+                        Kind = s.Kind,
+                        Title = s.Title,
+                        Zone = s.Zone,
+                        Action = "mirror-probe",
+                        ClaimsBadge = false,
+                    }).ToList();
+                var surfError =
+                    SurfaceValidation.Validate(m.Id,
+                        probe);
+                if (surfError != "")
+                {
+                    error = "manifest " + surfError;
+                    return false;
+                }
+                // normalize the mirror the same way
+                // validation normalized the probe
+                for (int i = 0; i < m.Surfaces.Count;
+                     i++)
+                {
+                    m.Surfaces[i].Id = probe[i].Id;
+                    m.Surfaces[i].Kind = probe[i].Kind;
+                    m.Surfaces[i].Title =
+                        probe[i].Title;
+                    m.Surfaces[i].Zone = probe[i].Zone;
+                }
+                if (m.Surfaces.Count > 0 &&
+                    m.ContractVersion < 20)
+                {
+                    error = "manifest declares " +
+                        "surfaces but " +
+                        "contract_version " +
+                        m.ContractVersion +
+                        " < 20 (declared surfaces " +
+                        "are contract v20); refusing " +
+                        "to load a module whose " +
+                        "surfaces this host would " +
+                        "not render";
                     return false;
                 }
             }

@@ -89,10 +89,32 @@ namespace CasuDeck.LaCast
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.1.0";
-        // pinned, not Current: cast speaks v10;
-        // a shell contract bump must not
-        // silently re-version it
-        public int ContractVersion => 10;
+        // pinned, not Current: cast speaks v20
+        // (declared surfaces: the bar tv chip); a
+        // shell contract bump must not silently
+        // re-version it
+        public int ContractVersion => 20;
+
+        // declared surfaces (contract v20): the
+        // bar tv chip, always visible while the
+        // generation is active so the interface is
+        // discoverable before the first cast (oz
+        // dec 18: "does it have an interface?");
+        // label is the state, set from the cast
+        // state feed. absence collapses it.
+        public IReadOnlyList<SurfaceDescriptor>
+            Surfaces { get; } = new[]
+        {
+            new SurfaceDescriptor
+            {
+                Id = "cast.tv",
+                Kind = SurfaceKinds.StatusChip,
+                Title = "cast",
+                Zone = "trailing",
+                Priority = 20,
+                Action = "cast-open",
+            },
+        };
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = CastCommands.All
@@ -163,6 +185,7 @@ namespace CasuDeck.LaCast
                 {
                     _lastState = state;
                     _window?.UpdateState(state);
+                    SyncChip(state);
                 });
             if (_restoreCastState != null &&
                 !_lastState.Known)
@@ -177,6 +200,29 @@ namespace CasuDeck.LaCast
                         "remote",
                     restore: true);
             }
+        }
+
+        // bar tv chip label/tooltip from the
+        // state feed -- the exact strings the
+        // shell poll used to write into its
+        // hardcoded chip, now the module's
+        // declared surface (contract v20)
+        private void SyncChip(CastStateSnapshot s)
+        {
+            if (_host == null || _drained) return;
+            if (!s.Known)
+                _host.SetStatusChip("cast.tv",
+                    "tv: cast",
+                    "la.cast -- click for the tv " +
+                    "remote / youtube / channels", "");
+            else
+                _host.SetStatusChip("cast.tv",
+                    "tv: " + (s.Label == ""
+                        ? "idle" : s.Label),
+                    (s.Device == "" ? "tv" : s.Device) +
+                    " -- " + (s.Error != ""
+                        ? s.Error : s.Last) +
+                    " (click for the remote)", "");
         }
 
         // [cast] layout is a live row: an open

@@ -176,14 +176,21 @@ namespace LaplayaWpf
         // ---- approval badge/toast chrome (shell-owned) ----
 
         private void UpdateApprovalsBadge() =>
-            SetApprovalsBadge(ApprovalsQueue
+            UpdateBadgeChrome(ApprovalsQueue
                 .QueueEntries(_pending).Count);
 
-        // shell-owned badge chrome (tray count +
-        // bar button); la.approvals owns the count
-        private void SetApprovalsBadge(int count)
+        // badge chrome (contract v20): the count
+        // source stays the shell daemon poll --
+        // approval visibility never depends on a
+        // module surface -- and renders on the
+        // declared tray badge claim (la.approvals)
+        // plus the always-visible bar button. a
+        // pre-v20 approvals generation pushing
+        // SetApprovalsBadge lands here too.
+        private void UpdateBadgeChrome(int count)
         {
-            _tray?.SetApprovalsCount(count);
+            _moduleHost?.SetShellBadgeCount(count);
+            SyncTrayBadge();
             // approvals button always on the bar when in
             // [bar] buttons (oz dec 16 22:53 cst); pending
             // count overlays the label, button never hides
