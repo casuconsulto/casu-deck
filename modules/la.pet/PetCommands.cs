@@ -85,6 +85,12 @@ namespace CasuDeck.LaPet
                 "flipping on mid-air drops him",
                 "pet-gravity",
                 "pet gravity fall climb jump ground"),
+            C("depth", "pet: depth (z)",
+                "toggle z modality: cat + toy move " +
+                "in depth, scale/speed/horizon/glyph-" +
+                "density couplings, bat impulse in z",
+                "pet-depth",
+                "pet depth z near far scale horizon"),
             C("poke", "pet: poke",
                 "poke the pet (click ladder act)",
                 "pet-poke", "pet poke click flinch"),

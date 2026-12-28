@@ -841,6 +841,17 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "depth",
+     "kind": "number",
+     "min": -100,
+     "max": 100,
+     "default": 100,
+     "sampleMin": 60,
+     "sampleMax": 100
+    }
    ]
   },
   {
@@ -912,6 +923,17 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "depth",
+     "kind": "number",
+     "min": -100,
+     "max": 100,
+     "default": 85,
+     "sampleMin": 40,
+     "sampleMax": 100
+    }
    ]
   },
   {
@@ -1059,6 +1081,15 @@
      "default": 25,
      "sampleMin": 5,
      "sampleMax": 50
+    },
+    {
+     "key": "depth",
+     "kind": "number",
+     "min": -100,
+     "max": 100,
+     "default": -35,
+     "sampleMin": -80,
+     "sampleMax": 40
     }
    ]
   },

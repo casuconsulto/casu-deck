@@ -39,7 +39,8 @@ namespace CasuDeck.LaPet
             bool clickThrough = false,
             bool wrapEnabled = true,
             bool roomOpen = false,
-            bool gravityOn = false)
+            bool gravityOn = false,
+            bool depthOn = true)
         {
             var follow = new PetMenuItem
             {
@@ -104,6 +105,12 @@ namespace CasuDeck.LaPet
                     Label = "gravity",
                     Action = "pet-gravity",
                     Checked = gravityOn,
+                },
+                new PetMenuItem
+                {
+                    Label = "depth (z)",
+                    Action = "pet-depth",
+                    Checked = depthOn,
                 },
                 new PetMenuItem
                 {

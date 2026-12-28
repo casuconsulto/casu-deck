@@ -132,6 +132,13 @@ namespace CasuDeck.LaPet
         // on the way out, shrinks on the way home, never
         // pops at behaviour start / dock.
         private double _floatScale = 1;
+        // depth (slice 5): z in [-1,1], eased toward
+        // act/whim target; scale/speed/horizon/
+        // density couplings in PetDepth
+        private double _z;
+        private double _zTarget;
+        private DateTime _zWhimUntil =
+            DateTime.MinValue;
 
         private readonly PetActStack _stack = new();
         // slice 2 overlays + particle state
@@ -520,10 +527,25 @@ namespace CasuDeck.LaPet
         // sparkle, so it never gets lost)
         private double EffectiveToySizePx =>
             _settings.ToySizePx *
-            _toyScale.Scale(_settings.ToyShrinkFloorPct);
+            _toyScale.Scale(_settings.ToyShrinkFloorPct) *
+            PetDepth.Scale(DepthOn ? _toy.Z : 0,
+                _settings.DepthIntensity);
         public int TrailCount => _trail.Count;
         public bool Floating => _floating;
         public double FloatScale => _floatScale;
+        public bool DepthOn =>
+            _settings.DepthEnabled &&
+            !_settings.ReducedMotion;
+        public double DepthZ => DepthOn ? _z : 0;
+        public double DepthIntensity =>
+            DepthOn ? _settings.DepthIntensity : 0;
+        private double DepthScale =>
+            PetDepth.Scale(DepthZ,
+                _settings.DepthIntensity);
+        private double ToyRenderY => _toy.Y +
+            (DepthOn ? PetDepth.HorizonOffset(
+                _toy.Z, DomainBounds().Height,
+                _settings.DepthIntensity) : 0);
         public PetAudioMapper Audio => _audio;
         public PetKeyboardTransform Keyboard =>
             _keyboard;
@@ -855,7 +877,8 @@ namespace CasuDeck.LaPet
             // only renders the current scale, so a
             // behaviour starting/stopping never pops the
             // window size in one frame.
-            var size = _settings.SizePx * _floatScale;
+            var size = _settings.SizePx *
+                _floatScale * DepthScale;
             // unclipped field margin (oz dec 19
             // 20:18): window = body x FieldSpan,
             // body px unchanged, click ellipse
@@ -1340,7 +1363,10 @@ namespace CasuDeck.LaPet
                         ShowContextMenu(_mirror);
                 };
             }
-            _mirror.Place(mirrorX.Value, _cy,
+            _mirror.Place(mirrorX.Value, _cy +
+                (DepthOn ? PetDepth.HorizonOffset(
+                    _z, DomainBounds().Height,
+                    _settings.DepthIntensity) : 0),
                 Width, Height);
             if (!_mirror.IsVisible) _mirror.Show();
             _mirror.Canvas.InvalidateVisual();
@@ -1392,7 +1418,7 @@ namespace CasuDeck.LaPet
                     _toyMirrorHandle = null;
                 };
             }
-            _toyMirror.Place(mirrorX.Value, _toy.Y,
+            _toyMirror.Place(mirrorX.Value, ToyRenderY,
                 EffectiveToySizePx);
             if (_toyWindow != null)
             {
@@ -1740,8 +1766,73 @@ namespace CasuDeck.LaPet
 
         private void SyncWindowPos()
         {
+            // horizon coupling: far rises, near sinks
+            // (render offset; locomotion owns _cy)
+            var horizon = DepthOn
+                ? PetDepth.HorizonOffset(_z,
+                    DomainBounds().Height,
+                    _settings.DepthIntensity)
+                : 0;
             Left = _cx - Width / 2;
-            Top = _cy - Height / 2;
+            Top = _cy + horizon - Height / 2;
+        }
+
+        // depth step (slice 5): act opinion wins
+        // (declared depth param, else kind target),
+        // else whim drift to a new plane every
+        // ~18-35s while out; docked/reduced-motion/
+        // disabled eases back to neutral. grounded
+        // on a platform: surface z is the target.
+        private void StepDepth(DateTime now,
+            double dtSec)
+        {
+            if (!DepthOn)
+            {
+                if (_z != 0)
+                {
+                    _z = PetDepth.Step(_z, 0, dtSec,
+                        1.2);
+                    ApplySize();
+                    SyncWindowPos();
+                }
+                return;
+            }
+            double? target = null;
+            foreach (var a in _stack.Acts)
+            {
+                var t = PetDepth.ActTarget(
+                    a.Behavior.Kind,
+                    a.Params.ContainsKey("depth")
+                        ? a.Param("depth", 0)
+                        : null);
+                if (t != null) target = t;
+            }
+            // rally/intercept: match toy plane so
+            // contact can land (3d intercept)
+            if (target == null && _chain != null &&
+                _toy.Visible)
+                target = _toy.Z;
+            if (target == null)
+            {
+                if (!_floating && _room == null)
+                    target = 0;
+                else if (now >= _zWhimUntil)
+                {
+                    _zTarget = (_rng.NextDouble() *
+                        2 - 1) * 0.8;
+                    _zWhimUntil = now.AddSeconds(
+                        18 + _rng.NextDouble() * 17);
+                    target = _zTarget;
+                }
+                else target = _zTarget;
+            }
+            var next = PetDepth.Step(_z,
+                target.Value, dtSec);
+            if (next == _z) return;
+            _z = next;
+            ApplySize();
+            SyncWindowPos();
+            _canvas.InvalidateVisual();
         }
 
         // ---- right-click menu (oz dec 19 2026) ----
@@ -1799,7 +1890,8 @@ namespace CasuDeck.LaPet
                          _settings.ClickThrough,
                          _settings.WrapEnabled,
                          roomOpen: RoomOpen,
-                         gravityOn: GravityOn))
+                         gravityOn: GravityOn,
+                         depthOn: DepthOn))
                 menu.Items.Add(MenuItemFor(item));
             _menu = menu;
             menu.IsOpen = true;
@@ -4059,6 +4151,7 @@ namespace CasuDeck.LaPet
                 else _batApproachPauseMs = 0;
             }
             StepFloatScale(now, dtFrames);
+            StepDepth(now, dtSec);
             if (zoomiesWasActive &&
                 (_zoomiesRun!.Done || !_stack.Acts
                     .Any(a => a.Behavior.Kind ==
@@ -4157,7 +4250,11 @@ namespace CasuDeck.LaPet
             else if (!_settings.ReducedMotion &&
                      !_dragging)
             {
-                MoveStep(now, mx, my, dtFrames);
+                // depth speed coupling: same
+                // world-speed, screen-speed by z
+                MoveStep(now, mx, my, dtFrames *
+                    PetDepth.SpeedFactor(DepthZ,
+                        _settings.DepthIntensity));
             }
             // locomotion from actual translation
             // (oz dec 20 14:43 cst): sustained
@@ -5897,7 +5994,7 @@ namespace CasuDeck.LaPet
                 };
                 _toyWindow.Thrown += OnToyThrown;
             }
-            _toyWindow.Place(_toy.X, _toy.Y,
+            _toyWindow.Place(_toy.X, ToyRenderY,
                 EffectiveToySizePx);
             if (!_toyWindow.IsVisible) _toyWindow.Show();
             _toyWindow.Canvas.InvalidateVisual();
@@ -6308,7 +6405,7 @@ namespace CasuDeck.LaPet
                     _toyWindow.Width / 2;
                 _toy.Y = _toyWindow.Top +
                     _toyWindow.Height / 2;
-                _toyWindow.Place(_toy.X, _toy.Y,
+                _toyWindow.Place(_toy.X, ToyRenderY,
                     EffectiveToySizePx);
             }
             else if (_carry.Carrying)
@@ -6339,7 +6436,7 @@ namespace CasuDeck.LaPet
                 if (expired || arrived)
                     DropToy(expired ? "carry clock"
                         : "arrived " + _carry.Outcome);
-                _toyWindow.Place(_toy.X, _toy.Y,
+                _toyWindow.Place(_toy.X, ToyRenderY,
                     EffectiveToySizePx);
             }
             else if (!_settings.ReducedMotion)
@@ -6353,7 +6450,7 @@ namespace CasuDeck.LaPet
                 PetToyGravity.Step(_toy, dtSec, bounds,
                     CurrentPlatforms(), GravityOn,
                     ToyWrapOn, _toyAnchor);
-                _toyWindow.Place(_toy.X, _toy.Y,
+                _toyWindow.Place(_toy.X, ToyRenderY,
                     EffectiveToySizePx);
                 if (_carry.Seeking)
                 {
@@ -6373,7 +6470,7 @@ namespace CasuDeck.LaPet
             {
                 // reduced motion: no toy motion, but a
                 // shrink/expand resize still lands
-                _toyWindow.Place(_toy.X, _toy.Y,
+                _toyWindow.Place(_toy.X, ToyRenderY,
                     EffectiveToySizePx);
             }
             // mid-flight catch resolves against the
@@ -6443,6 +6540,19 @@ namespace CasuDeck.LaPet
                             .ContactQuality(pawX,
                                 pawY, toyX, _toy.Y,
                                 _toy.Radius, bodyDip);
+                        // depth plane (slice 5): paw
+                        // nearer/farther than toy
+                        // whiffs past it
+                        if (quality != null && DepthOn)
+                        {
+                            var plane =
+                                PetDepth.PlaneQuality(
+                                    _z, _toy.Z);
+                            quality = plane <= 0
+                                ? null
+                                : quality.Value *
+                                    (0.4 + 0.6 * plane);
+                        }
                         if (quality != null)
                         {
                             _batContactDone = true;
@@ -6463,6 +6573,13 @@ namespace CasuDeck.LaPet
                                     offsetSign);
                             _toy.Vx = bvx;
                             _toy.Vy = bvy;
+                            _toy.Vz = DepthOn
+                                ? PetDepth.ImpulseVz(
+                                    strength,
+                                    batInst.Param(
+                                        "depth", -35),
+                                    quality.Value)
+                                : 0;
                             SpawnImpactSparkle(
                                 _toy.X, _toy.Y);
                             DebugLog("bat-toy " +

@@ -534,7 +534,11 @@ namespace CasuDeck.LaPet
             var ramp = PetTheme.Ramp(settings, settings.ThemeId);
             var blocks = settings.GlyphPalette is
                 "blocks" or "meat_printer";
-            var cols = 28;
+            // depth density (slice 5): near sparser
+            // glyphs, far finer -- a depth channel
+            // that is not colour
+            var cols = PetDepth.GlyphCols(
+                Pet.DepthZ, Pet.DepthIntensity);
             // unclipped field (oz dec 19 20:18):
             // size here is body size; window is
             // FieldSpan x body, cells map over

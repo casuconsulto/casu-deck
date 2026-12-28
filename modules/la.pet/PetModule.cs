@@ -258,6 +258,8 @@ namespace CasuDeck.LaPet
                     return _pet.ResetRoom();
                 case "pet-gravity":
                     return ToggleGravity();
+                case "pet-depth":
+                    return ToggleDepth();
                 case "pet-poke":
                     if (!_pet.Settings.Enabled)
                         return Toggle();
@@ -427,6 +429,26 @@ namespace CasuDeck.LaPet
                   "(clicks land below + count " +
                   "as pokes)"
                 : "la.pet click-through off";
+        }
+
+        private string ToggleDepth()
+        {
+            var on = !_pet!.Settings.DepthEnabled;
+            _ = _host!.SetIniValuesAsync(new[]
+            {
+                new ModuleIniWrite
+                {
+                    Section = "pet",
+                    Key = "depth_enabled",
+                    Value = on ? "true" : "false",
+                },
+            });
+            var settings = _pet.Settings.Clone();
+            settings.DepthEnabled = on;
+            _pet.ApplySettings(settings);
+            return on
+                ? "la.pet depth on (z)"
+                : "la.pet depth off (flat cat)";
         }
 
         private string ToggleWrap()

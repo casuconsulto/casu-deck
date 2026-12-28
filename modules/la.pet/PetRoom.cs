@@ -165,28 +165,28 @@ namespace CasuDeck.LaPet
                     Id = ShelfLeftId,
                     Left = w * 0.04, Right = w * 0.40,
                     Top = h * 0.36, Bottom = h * 0.36 + 14,
-                    Kind = PetPlatformKind.Shelf,
+                    Kind = PetPlatformKind.Shelf, Z = -0.35,
                 },
                 new()
                 {
                     Id = ShelfRightId,
                     Left = w * 0.60, Right = w * 0.96,
                     Top = h * 0.52, Bottom = h * 0.52 + 14,
-                    Kind = PetPlatformKind.Shelf,
+                    Kind = PetPlatformKind.Shelf, Z = 0.3,
                 },
                 new()
                 {
                     Id = PerchId,
                     Left = w * 0.38, Right = w * 0.66,
                     Top = h * 0.23, Bottom = h * 0.23 + 14,
-                    Kind = PetPlatformKind.Perch,
+                    Kind = PetPlatformKind.Perch, Z = -0.7,
                 },
                 new()
                 {
                     Id = StepId,
                     Left = w * 0.08, Right = w * 0.30,
                     Top = h * 0.66, Bottom = h * 0.66 + 14,
-                    Kind = PetPlatformKind.Shelf,
+                    Kind = PetPlatformKind.Shelf, Z = 0.65,
                 },
                 // bare room edges: reluctant climb only,
                 // when no shelf route exists (surface
@@ -284,6 +284,7 @@ namespace CasuDeck.LaPet
                 Kind = p.Kind,
                 ClimbableSides = p.ClimbableSides,
                 Reluctant = p.Reluctant,
+                Z = p.Z,
             }).ToList();
     }
 

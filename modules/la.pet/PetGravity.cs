@@ -57,6 +57,10 @@ namespace CasuDeck.LaPet
         // edge is reluctant, never a first choice.
         public bool ClimbableSides = true;
         public bool Reluctant;
+        // surface depth (slice 5): resting bodies
+        // keep their surface's z; shelves sit at
+        // depths, window tops neutral unless known
+        public double Z;
 
         public double Width => Right - Left;
         public double CentreX => (Left + Right) / 2;
@@ -68,6 +72,7 @@ namespace CasuDeck.LaPet
             Kind = Kind,
             ClimbableSides = ClimbableSides,
             Reluctant = Reluctant,
+            Z = Z,
         };
 
         public static PetPlatform FloorAt(
@@ -1001,6 +1006,8 @@ namespace CasuDeck.LaPet
             }
             toy.X += now.Left - _snapshot.Left;
             toy.Y += now.Top - _snapshot.Top;
+            // anchored body keeps surface depth
+            toy.Z = now.Z; toy.Vz = 0;
             _snapshot = now.Clone();
             return true;
         }
@@ -1023,6 +1030,8 @@ namespace CasuDeck.LaPet
         {
             if (toy.Dragging || !toy.Visible) return;
             if (dt <= 0) return;
+            (toy.Z, toy.Vz) = PetDepth.StepToy(
+                toy.Z, toy.Vz, dt);
             // anchored rest: ride the surface; a break
             // drops it into settle/fall below
             if (anchor.Anchored && toy.Speed < 1)
@@ -1123,6 +1132,7 @@ namespace CasuDeck.LaPet
                     if (Math.Abs(toy.Vx) < 18)
                     {
                         toy.Vx = 0;
+                        toy.Z = hit.Z; toy.Vz = 0;
                         anchor.Set(hit);
                     }
                 }

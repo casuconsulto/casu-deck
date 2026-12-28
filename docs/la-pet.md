@@ -1539,6 +1539,44 @@ gravity traversal room + desktop, toy settling on outlines,
 anchor riding a dragged window, knockables, landing squash
 read.
 
+## z modality (slice 5, oz dec 28)
+
+position is (x, y, z) for cat and toy; scale is how z
+renders, and the couplings are the modality (scale alone
+reads as growing): screen-speed scales with z (same
+world-speed), y drifts toward a horizon as z recedes
+(render offset, locomotion owns real y), glyph density
+shifts (near larger/sparser, far finer). depth is never
+colour alone -- scale, density, and horizon-y are the
+channels. z in [-1, 1], scale clamped 0.55..1.65
+(readability floor, screen-eating ceiling); hit ellipse
+and click pass-through follow the scaled window. acts
+declare depth opinions: zoomies toward the viewer,
+loaf at max near scale, shrink-peek far/tiny; bat-toy /
+cat-zoomies / cat-loaf carry a registry `depth` param
+(editor slider, dispatch `?depth=-80`), sampled depth
+overrides the kind target. no act opinion = whim drift
+to a new plane every ~18-35s while out; docked eases
+neutral. `[pet] depth_enabled` default on,
+`depth_intensity` scales the read, `pet.depth` command
++ menu toggle; reduced motion locks z neutral.
+
+the toy tracks z with the same couplings: bat impulse
+has a z component (depth param, default away/shrinking),
+contact batting tests paw and toy in the same depth
+plane (paw nearer than the toy whiffs past it), rally
+intercept matches the toy plane, resting surfaces carry
+their z (room shelves/perch at distinct depths, window
+tops neutral) and an anchored toy keeps its surface's
+depth. wrap split-body renders at any z, mirror copy
+same scale/offset. web pet emits the depth param but
+has no z modality yet -- named gap in themes
+PET-REGISTRY.md, not faked.
+
+device check owed: depth read (growing vs approaching),
+near loaf ceiling, far readability floor, bat-away
+shrink, whiff-past in z, shelf depths in the room.
+
 ## open questions
 
 - settings sync endpoint: build it, or per-surface settings are

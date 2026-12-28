@@ -46,6 +46,9 @@ namespace CasuDeck.LaPet
         public double FontPx = 10;
         public bool Block;
         public double X, Y, Vx, Vy;
+        // depth (oz dec 28 slice 5): toy tracks z
+        // with the same couplings as the cat
+        public double Z, Vz;
         public double SlotX, SlotY;
         public double ConvergeAt;
         public double Spin, Rot;
@@ -227,6 +230,9 @@ namespace CasuDeck.LaPet
         public double FontPx = 12;
         public bool Block;
         public double X, Y, Vx, Vy;
+        // depth (oz dec 28 slice 5): toy tracks z
+        // with the same couplings as the cat
+        public double Z, Vz;
         public double Rot, Spin;
         public double Life = 1;
         // pane spawned over (pet above it): passed
@@ -367,6 +373,9 @@ namespace CasuDeck.LaPet
         public const double Gravity = 1400;
 
         public double X, Y, Vx, Vy;
+        // depth (oz dec 28 slice 5): toy tracks z
+        // with the same couplings as the cat
+        public double Z, Vz;
         public bool Dragging;
         public bool Visible;
         public double Radius = 28;
@@ -390,6 +399,7 @@ namespace CasuDeck.LaPet
             bool wrap = false)
         {
             if (Dragging || !Visible) return;
+            (Z, Vz) = PetDepth.StepToy(Z, Vz, dt);
             Vy += Gravity * dt;
             X += Vx * dt; Y += Vy * dt;
             var r = Radius;

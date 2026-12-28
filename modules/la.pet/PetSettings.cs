@@ -51,6 +51,13 @@ namespace CasuDeck.LaPet
         // no gravity modality, like wrap.
         public bool GravityRoom = true;
         public bool GravityDesktop;
+        // z modality (oz dec 27-28 slice 5): depth
+        // scale/speed/horizon/density couplings for
+        // cat + toy. default on (tacitus inference,
+        // oz can flip); intensity scales how far z
+        // reads; reduced motion locks z neutral.
+        public bool DepthEnabled = true;
+        public double DepthIntensity = 100;
         public int Clicks;
         public int Scars;
         public double? PosX;
@@ -216,6 +223,8 @@ namespace CasuDeck.LaPet
             ToyWrap = ToyWrap,
             GravityRoom = GravityRoom,
             GravityDesktop = GravityDesktop,
+            DepthEnabled = DepthEnabled,
+            DepthIntensity = DepthIntensity,
             Clicks = Clicks,
             Scars = Scars,
             PosX = PosX,
@@ -584,6 +593,11 @@ namespace CasuDeck.LaPet
                 "gravity_room", s.GravityRoom);
             s.GravityDesktop = Bool(
                 "gravity_desktop", s.GravityDesktop);
+            s.DepthEnabled = Bool(
+                "depth_enabled", s.DepthEnabled);
+            s.DepthIntensity = Math.Max(0,
+                Math.Min(200, Num("depth_intensity",
+                    s.DepthIntensity)));
             s.Clicks = Math.Max(0,
                 (int)Num("clicks", 0));
             s.Scars = Math.Max(0, (int)Num("scars", 0));
