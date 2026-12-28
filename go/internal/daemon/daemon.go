@@ -96,8 +96,10 @@ type Cmd struct {
 }
 
 // la.logia slice 4: the daemon is a structured producer.
-// Log puts an entry straight into the sink (single writer:
-// this process) and keeps the human-readable file. the old
+// Log puts an entry straight into the sink (holder and
+// brain both open it under the process split; the store
+// allocates seq in sqlite so the two writers cannot
+// collide) and keeps the human-readable file. the old
 // stderr echo is gone -- the shell captures daemon stderr
 // to laplaya-daemon-stderr.log, so every line used to land
 // twice and diagnostics needed twin dedupe. stderr now
