@@ -877,14 +877,22 @@ namespace CasuDeck.LaPet
             // only renders the current scale, so a
             // behaviour starting/stopping never pops the
             // window size in one frame.
-            var size = _settings.SizePx *
-                _floatScale * DepthScale;
+            var size = PetWindowGeometry
+                .QuantizeSize(_settings.SizePx *
+                    _floatScale * DepthScale);
             // unclipped field margin (oz dec 19
             // 20:18): window = body x FieldSpan,
             // body px unchanged, click ellipse
-            // stays body-sized below
-            Width = size * PetForms.FieldSpan;
-            Height = size * PetForms.FieldSpan;
+            // stays body-sized below. quantized
+            // (dec 29): z ease resized the layered
+            // window every frame = surface realloc
+            // + freeze frames; skip unchanged size
+            var w = size * PetForms.FieldSpan;
+            if (Math.Abs(Width - w) < 0.01 &&
+                Math.Abs(Height - w) < 0.01)
+                return;
+            Width = w;
+            Height = w;
         }
 
         // anything currently keeping him out of cage.
@@ -1773,8 +1781,15 @@ namespace CasuDeck.LaPet
                     DomainBounds().Height,
                     _settings.DepthIntensity)
                 : 0;
-            Left = _cx - Width / 2;
-            Top = _cy + horizon - Height / 2;
+            var left = _cx - Width / 2;
+            var top = _cy + horizon - Height / 2;
+            // sub-dip moves present as jitter on a
+            // layered window; skip them (dec 29)
+            if (Math.Abs(Left - left) < 0.5 &&
+                Math.Abs(Top - top) < 0.5)
+                return;
+            Left = left;
+            Top = top;
         }
 
         // depth step (slice 5): act opinion wins
@@ -5708,8 +5723,18 @@ namespace CasuDeck.LaPet
                                     .Width)
                             : _trailPrevCx)
                         : _cx;
+                    // render centre, horizon offset
+                    // included (dec 29: puffs from
+                    // the wrong place at z -- spawn
+                    // used locomotion _cy while the
+                    // body renders horizon-shifted)
+                    var renderCy = _cy + (DepthOn
+                        ? PetDepth.HorizonOffset(_z,
+                            DomainBounds().Height,
+                            _settings.DepthIntensity)
+                        : 0);
                     var prevCy = _trailPrevValid
-                        ? _trailPrevCy : _cy;
+                        ? _trailPrevCy : renderCy;
                     var prevHeading = _trailPrevValid
                         ? _trailPrevHeading : _heading;
                     var prevAmp = _trailPrevValid
@@ -5729,7 +5754,7 @@ namespace CasuDeck.LaPet
                             PetStepTrail.SpawnPoint(
                                 prevCx, prevCy,
                                 prevHeading,
-                                _cx, _cy, _heading,
+                                _cx, renderCy, _heading,
                                 leg, fraction, amp,
                                 Width);
                         if (WrapOn)
@@ -5822,7 +5847,11 @@ namespace CasuDeck.LaPet
                         sx = PetWrapMath.Canonical(
                             sx, dom.Left, dom.Width);
                     }
-                    var sy = _cy - uy * Width * 0.30 +
+                    var sy = _cy + (DepthOn
+                        ? PetDepth.HorizonOffset(_z,
+                            DomainBounds().Height,
+                            _settings.DepthIntensity)
+                        : 0) - uy * Width * 0.30 +
                         (_rng.NextDouble() - 0.5) *
                         Width * 0.22;
                     var ch = ramp[_rng.Next(ramp.Length)]
@@ -5857,7 +5886,10 @@ namespace CasuDeck.LaPet
             }
             _trailPrevPhase = _gaitPhase;
             _trailPrevCx = _cx;
-            _trailPrevCy = _cy;
+            _trailPrevCy = _cy + (DepthOn
+                ? PetDepth.HorizonOffset(_z,
+                    DomainBounds().Height,
+                    _settings.DepthIntensity) : 0);
             _trailPrevHeading = _heading;
             _trailPrevAmplitude = _gaitAmplitude;
             _trailPrevValid = true;

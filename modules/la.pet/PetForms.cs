@@ -551,28 +551,34 @@ namespace CasuDeck.LaPet
                     d = Math.Min(d, Capsule(nx, ny,
                         -0.10, 0.10,
                         -0.155 + pose.PawLDx,
-                        0.37 + pose.PawLDy,
+                        0.42 + pose.PawLDy,
                         0.034 * Math.Max(0.15,
                             pose.PawLScale)));
+                    // paw protrudes below the haunch
+                    // silhouette (web cat read, oz
+                    // dec 29: web paws better
+                    // defined -- web paw ellipse sits
+                    // past the body bottom, desktop
+                    // was merged inside it)
                     d = Math.Min(d, Ellipse(nx, ny,
-                        -0.165 + pose.PawLDx,
-                        0.405 + pose.PawLDy,
-                        0.085 * pose.PawLScale,
-                        0.048 * pose.PawLScale));
+                        -0.170 + pose.PawLDx,
+                        0.460 + pose.PawLDy,
+                        0.095 * pose.PawLScale,
+                        0.055 * pose.PawLScale));
                 }
                 if (pose.PawRScale > 0.05)
                 {
                     d = Math.Min(d, Capsule(nx, ny,
                         0.10, 0.10,
                         0.155 + pose.PawRDx,
-                        0.37 + pose.PawRDy,
+                        0.42 + pose.PawRDy,
                         0.034 * Math.Max(0.15,
                             pose.PawRScale)));
                     d = Math.Min(d, Ellipse(nx, ny,
-                        0.165 + pose.PawRDx,
-                        0.405 + pose.PawRDy,
-                        0.085 * pose.PawRScale,
-                        0.048 * pose.PawRScale));
+                        0.170 + pose.PawRDx,
+                        0.460 + pose.PawRDy,
+                        0.095 * pose.PawRScale,
+                        0.055 * pose.PawRScale));
                 }
             }
             // soft edge: density gradient over a
@@ -690,8 +696,8 @@ namespace CasuDeck.LaPet
                     r * 0.85));
                 // paw blob, separated read
                 leg = Math.Min(leg, Ellipse(nx, ny,
-                    footX + 0.02, footY + 0.02,
-                    0.055, 0.032));
+                    footX + 0.025, footY + 0.03,
+                    0.068, 0.040));
                 return leg;
             }
             d = Math.Min(d, Leg(-0.24, 0.75, 0.5,

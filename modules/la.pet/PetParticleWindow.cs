@@ -70,12 +70,42 @@ namespace CasuDeck.LaPet
                 Width == bounds.W &&
                 Height == bounds.H)
                 return;
-            Left = bounds.X;
-            Top = bounds.Y;
-            Width = bounds.W;
-            Height = bounds.H;
+            // origin first, then ONE SetWindowPos:
+            // four WPF property sets present
+            // intermediate geometry (old bitmap at
+            // new origin/size) = explode jitter +
+            // freeze ticks (oz dec 29)
             _canvas.OriginX = bounds.X;
             _canvas.OriginY = bounds.Y;
+            var hwnd = new WindowInteropHelper(this)
+                .Handle;
+            if (hwnd != IntPtr.Zero)
+            {
+                var dpi = VisualTreeHelper.GetDpi(this);
+                SetWindowPos(hwnd, IntPtr.Zero,
+                    (int)Math.Round(bounds.X *
+                        dpi.DpiScaleX),
+                    (int)Math.Round(bounds.Y *
+                        dpi.DpiScaleY),
+                    (int)Math.Round(bounds.W *
+                        dpi.DpiScaleX),
+                    (int)Math.Round(bounds.H *
+                        dpi.DpiScaleY),
+                    SwpNoZOrder | SwpNoActivate);
+                // keep WPF props in sync without
+                // re-presenting: values already set
+                Left = bounds.X;
+                Top = bounds.Y;
+                Width = bounds.W;
+                Height = bounds.H;
+            }
+            else
+            {
+                Left = bounds.X;
+                Top = bounds.Y;
+                Width = bounds.W;
+                Height = bounds.H;
+            }
         }
 
         // ex-style bits actually on the hwnd (wpf test
@@ -109,6 +139,15 @@ namespace CasuDeck.LaPet
                 WindowChromeStyle.ToolWindow(style |
                     WsExTransparent | WsExNoActivate));
         }
+
+        private const uint SwpNoZOrder = 0x0004;
+        private const uint SwpNoActivate = 0x0010;
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(
+            IntPtr hWnd, IntPtr hWndInsertAfter,
+            int x, int y, int cx, int cy,
+            uint uFlags);
 
         [DllImport("user32.dll")]
         private static extern int GetWindowLong(

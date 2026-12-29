@@ -1228,28 +1228,55 @@ namespace CasuDeck.LaPet
             double time)
         {
             var scars = Math.Min(12, settings.Scars);
+            if (scars <= 0) return;
             var ramp = PetTheme.Ramp(settings, settings.ThemeId);
-            // different glyph per orbit slot (oz
-            // dec 20 18:19: always same glyph was
-            // the bug), reshuffled on acts + slow
-            // time bucket; per-slot hue/palette
-            // colour unchanged
             var glyphs = PetOrbitGlyphs.Glyphs(
                 scars, ramp,
                 PetOrbitGlyphs.EpochFor(time,
                     Pet?.OrbitEpoch ?? 0));
+            // formation variety (oz dec 29): epoch
+            // pick, blend across the boundary, acts
+            // override the read (zoomies scatter,
+            // loaf halo, bat ellipse, poke burst)
+            var timeSec = time / 60;
+            var epoch = PetOrbitFormation
+                .EpochFor(timeSec);
+            var phase = timeSec -
+                epoch * PetOrbitFormation.EpochSec;
+            var blend = PetMath.Clamp01(
+                phase / 1.5);
+            blend = blend * blend *
+                (3 - 2 * blend);
+            var kinds = Pet?.Acts.Select(a =>
+                a.Behavior.Kind) ??
+                Enumerable.Empty<string>();
+            var (formation, radius) =
+                PetOrbitFormation.ForActs(
+                    PetOrbitFormation.ForEpoch(epoch),
+                    kinds, Pet?.PokeAmp ?? 0);
+            var prev = PetOrbitFormation
+                .ForEpoch(epoch - 1);
+            var heading = Pet?.Heading ?? 0;
             for (var i = 0; i < scars; i++)
             {
-                var angle = time / 60 + i *
-                    (Math.PI * 2 / Math.Max(1, scars));
-                var x = ActualWidth / 2 +
-                    Math.Cos(angle) * size * 0.52;
-                var y = ActualHeight / 2 +
-                    Math.Sin(angle) * size * 0.52;
+                var cur = PetOrbitFormation.Position(
+                    formation, i, scars, timeSec,
+                    heading);
+                var old = PetOrbitFormation.Position(
+                    prev, i, scars, timeSec, heading);
+                var px = (old.X + (cur.X - old.X) *
+                    blend) * radius;
+                var py = (old.Y + (cur.Y - old.Y) *
+                    blend) * radius;
+                var alpha = old.Alpha +
+                    (cur.Alpha - old.Alpha) * blend;
+                if (alpha <= 0.01) continue;
+                var x = ActualWidth / 2 + px * size;
+                var y = ActualHeight / 2 + py * size;
                 var text = Glyph(glyphs[i],
                     size * 0.07,
                     BrushFor(i * 47 % 360, 0.8, 0.7,
-                        0.85));
+                        alpha));
                 dc.DrawText(text, new Point(x, y));
             }
         }

@@ -666,4 +666,127 @@ namespace CasuDeck.LaPet
             return outp;
         }
     }
+
+    // orbit formation variety (oz dec 29: "more
+    // than just the same circle always circling...
+    // occasionally turns off or changes to other
+    // things, and those things can interact with
+    // other behaviors"). formation epochs ~24s,
+    // weighted pick, renderer blends positions
+    // across the change; acts override the read:
+    // zoomies scatter, loaf/sleep tighten to a
+    // halo, poke bursts the radius. positions are
+    // body units (radius ~0.52 = the old ring).
+    public static class PetOrbitFormation
+    {
+        public const double EpochSec = 24;
+
+        public static string ForEpoch(long epoch)
+        {
+            var roll = PetMath.Hash(
+                (int)(epoch % 100000), 17, 3);
+            return roll switch
+            {
+                < 0.30 => "ring",
+                < 0.45 => "ellipse",
+                < 0.60 => "spiral",
+                < 0.72 => "halo",
+                < 0.85 => "scatter",
+                < 0.93 => "wake",
+                _ => "off",
+            };
+        }
+
+        public static long EpochFor(double timeSec) =>
+            (long)(Math.Max(0, timeSec) / EpochSec);
+
+        // act interaction: returns formation +
+        // radius scale for the running acts
+        public static (string Formation, double Radius)
+            ForActs(string formation,
+                IEnumerable<string> actKinds,
+                double pokeAmp)
+        {
+            var kinds = actKinds.ToList();
+            var radius = 1 + Math.Min(30,
+                Math.Max(0, pokeAmp)) / 30 * 0.5;
+            if (kinds.Any(k => k is "cat-zoomies"
+                    or "comet" or "dart"))
+                return ("scatter", radius * 1.35);
+            if (kinds.Any(k => k is "cat-loaf"
+                    or "cat-sleep-curl" or "nap"))
+                return ("halo", radius * 0.78);
+            if (kinds.Any(k => k is "cat-bat"
+                    or "cat-knock"))
+                return ("ellipse", radius * 1.12);
+            return (formation, radius);
+        }
+
+        public static (double X, double Y,
+            double Alpha) Position(string formation,
+            int i, int count, double timeSec,
+            double heading)
+        {
+            var n = Math.Max(1, count);
+            var slot = i * Math.PI * 2 / n;
+            var spin = timeSec * 0.55;
+            switch (formation)
+            {
+                case "off":
+                    return (Math.Cos(slot + spin) * 0.52,
+                        Math.Sin(slot + spin) * 0.52, 0);
+                case "ellipse":
+                {
+                    var a = slot + spin;
+                    return (Math.Cos(a) * 0.62,
+                        Math.Sin(a) * 0.34, 0.85);
+                }
+                case "spiral":
+                {
+                    var r = 0.30 + 0.34 *
+                        (n == 1 ? 0.5 :
+                            (double)i / (n - 1));
+                    var a = slot * 1.6 + spin;
+                    return (Math.Cos(a) * r,
+                        Math.Sin(a) * r, 0.85);
+                }
+                case "halo":
+                {
+                    var a = slot + spin * 0.7;
+                    return (Math.Cos(a) * 0.46,
+                        -0.34 + Math.Sin(a) * 0.16,
+                        0.9);
+                }
+                case "scatter":
+                {
+                    var h1 = PetMath.Hash(i, 41, 7);
+                    var h2 = PetMath.Hash(i, 43, 11);
+                    var a = h1 * Math.PI * 2 +
+                        spin * (0.3 + h2 * 0.5);
+                    var r = 0.38 + h2 * 0.38;
+                    return (Math.Cos(a) * r,
+                        Math.Sin(a) * r, 0.8);
+                }
+                case "wake":
+                {
+                    // trailing behind heading,
+                    // lateral sine spread
+                    var back = 0.30 + 0.09 * i;
+                    var lat = Math.Sin(
+                        timeSec * 2 + i * 1.3) *
+                        0.10 * (1 + i * 0.15);
+                    var bx = -Math.Cos(heading);
+                    var by = -Math.Sin(heading);
+                    return (bx * back - by * lat,
+                        by * back + bx * lat, 0.8);
+                }
+                default: // ring
+                {
+                    var a = slot + spin;
+                    return (Math.Cos(a) * 0.52,
+                        Math.Sin(a) * 0.52, 0.85);
+                }
+            }
+        }
+    }
 }

@@ -1634,3 +1634,18 @@ approved rect changed, which breaks the SETPOS, ABN_POSCHANGED,
 reposition self-loop, with suppressions counted; tray approvals
 text changes only when the text changes. checking on hardware:
 dnd steady while playing and chasing, tray clock single.
+
+## dec 29 feedback batch
+
+orbit glyphs (scar ring) vary by formation epoch
+(~24s weighted pick: ring/ellipse/spiral/halo/
+scatter/wake/off, blended across the boundary);
+acts override the read -- zoomies scatter wide,
+loaf/sleep tighten to a halo, bat/knock ellipse,
+poke bursts the radius. sitting paws protrude
+below the haunch silhouette (web cat read).
+window geometry: size applies quantized (2dip)
+and particle bounds place in one SetWindowPos --
+per-frame layered-window resize/origin steps were
+the z/explode freeze+jitter family. trail puffs
+spawn at the horizon-shifted render centre.

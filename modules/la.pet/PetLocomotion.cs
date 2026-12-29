@@ -435,6 +435,26 @@ namespace CasuDeck.LaPet
         }
     }
 
+    // window geometry cadence (oz dec 29: z
+    // movement lag, glyph shuffle freezing,
+    // explode position jumps): a transparent
+    // layered window resized per frame reallocs
+    // its surface and presents the old bitmap at
+    // intermediate geometry. z/float scale ease
+    // continuously, so size applies quantized --
+    // resize only when the quantized size moves.
+    public static class PetWindowGeometry
+    {
+        public const double SizeQuantumDip = 2;
+
+        public static double QuantizeSize(
+            double sizeDip) =>
+            Math.Max(SizeQuantumDip,
+                Math.Round(sizeDip /
+                    SizeQuantumDip) *
+                SizeQuantumDip);
+    }
+
     // keycap coalescing (oz dec 20 14:28 cst:
     // keyboard form pauses whole animation,
     // orbiting things freeze; fast typing
