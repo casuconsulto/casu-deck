@@ -445,7 +445,7 @@ namespace CasuDeck.LaPet
     // resize only when the quantized size moves.
     public static class PetWindowGeometry
     {
-        public const double SizeQuantumDip = 4;
+        public const double SizeQuantumDip = 8;
 
         public static double QuantizeSize(
             double sizeDip) =>

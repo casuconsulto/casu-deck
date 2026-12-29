@@ -147,6 +147,19 @@ namespace CasuDeck.LaPet
             return (ClampZ(z), vz);
         }
 
+        // stationary/display acts lock z for their
+        // duration (oz dec 29: drifted in z while
+        // sleeping and during keyboard display --
+        // those stay still). lock beats whim and
+        // beats the kind opinion: no z travel
+        // mid-sleep to reach an opinion plane.
+        public static bool LocksZ(string kind) =>
+            kind is "cat-loaf" or "cat-sleep-curl"
+                or "nap" or "cat-stare"
+                or "cat-knead" or "keyboard"
+                or "cat-perch" or "examine"
+            || kind.StartsWith("viz-");
+
         // act depth targets: what an act wants z
         // to do while it runs. null = act has no
         // depth opinion, whim drift owns z.

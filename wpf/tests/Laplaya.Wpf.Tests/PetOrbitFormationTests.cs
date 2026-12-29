@@ -106,6 +106,17 @@ namespace Laplaya.Wpf.Tests
             Assert.Equal(152,
                 PetWindowGeometry.QuantizeSize(
                     150.4), 6);
+            Assert.True(PetDepth.LocksZ(
+                "cat-sleep-curl"));
+            Assert.True(PetDepth.LocksZ("nap"));
+            Assert.True(PetDepth.LocksZ(
+                "keyboard"));
+            Assert.True(PetDepth.LocksZ(
+                "viz-bars"));
+            Assert.False(PetDepth.LocksZ(
+                "cat-zoomies"));
+            Assert.False(PetDepth.LocksZ(
+                "cat-knock"));
         }
 
         [Fact]

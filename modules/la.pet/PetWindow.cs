@@ -870,6 +870,9 @@ namespace CasuDeck.LaPet
         private static extern int SetWindowLong(
             IntPtr hWnd, int nIndex, int dwNewLong);
 
+        private DateTime _lastSizeApply =
+            DateTime.MinValue;
+
         private void ApplySize()
         {
             // _floatScale eases toward the float_size
@@ -892,6 +895,20 @@ namespace CasuDeck.LaPet
             if (Math.Abs(Width - w) < 0.01 &&
                 Math.Abs(Height - w) < 0.01)
                 return;
+            // rate-limit continuous-ease resizes
+            // (dec 29 z freeze: lateral movement +
+            // glyph shuffle froze, only scale
+            // changed -- layered resize blocked
+            // the ui thread, dwm scaled the stale
+            // bitmap). big jumps apply now; ease
+            // steps at most ~8/s, animation and
+            // shuffle compose through z travel.
+            var now = DateTime.UtcNow;
+            if (Math.Abs(Width - w) < 24 &&
+                (now - _lastSizeApply)
+                    .TotalMilliseconds < 120)
+                return;
+            _lastSizeApply = now;
             Width = w;
             Height = w;
         }
@@ -1842,6 +1859,16 @@ namespace CasuDeck.LaPet
                         : null);
                 if (t != null) target = t;
             }
+            // stationary/display lock (dec 29):
+            // sleep/nap/loaf/keyboard/viz/examine/
+            // perch hold current z; whim and kind
+            // opinions do not preempt
+            if (_keyboard.FormVisible ||
+                ExamineActive || PerchActive ||
+                _stack.Acts.Any(a =>
+                    PetDepth.LocksZ(
+                        a.Behavior.Kind)))
+                target = _z;
             // rally/intercept: match toy plane so
             // contact can land (3d intercept)
             if (target == null && _chain != null &&
