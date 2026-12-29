@@ -75,6 +75,12 @@ namespace CasuDeck.LaPet
         // nothing and unload holds no root
         private readonly PetFrameClock _clock = new();
         private bool _renderingHooked;
+        private readonly PetBoundsCache
+            _workAreaCache = new();
+        private readonly PetBoundsCache
+            _desktopBoundsCache = new();
+        private DateTime _lastFrameErrorLog =
+            DateTime.MinValue;
         private readonly DispatcherTimer _slow;
         private readonly Random _rng = new();
         private PetSettings _settings;
@@ -1244,6 +1250,23 @@ namespace CasuDeck.LaPet
             // off WorkArea, so the room inherits them
             if (_room != null)
                 return _room.ClientRectScreen();
+            // cached per centre cell (PetBoundsCache):
+            // AllScreens enumeration per call, many
+            // calls per frame, froze the ui thread
+            var now = DateTime.UtcNow;
+            var cellX = PetBoundsCache.Cell(_cx);
+            var cellY = PetBoundsCache.Cell(_cy);
+            if (_workAreaCache.TryGet(now, cellX,
+                    cellY, out var cachedWork))
+                return cachedWork;
+            var work = ComputeWorkArea();
+            _workAreaCache.Store(now, cellX, cellY,
+                work);
+            return work;
+        }
+
+        private Rect ComputeWorkArea()
+        {
             // monitor containing the pet centre, in dips;
             // falls back to primary work area
             try
@@ -1277,6 +1300,18 @@ namespace CasuDeck.LaPet
         // at the seam). same coordinate shape as
         // WorkArea().
         private Rect DesktopWorkBounds()
+        {
+            var now = DateTime.UtcNow;
+            if (_desktopBoundsCache.TryGet(now, 0, 0,
+                    out var cachedBounds))
+                return cachedBounds;
+            var bounds = ComputeDesktopWorkBounds();
+            _desktopBoundsCache.Store(now, 0, 0,
+                bounds);
+            return bounds;
+        }
+
+        private Rect ComputeDesktopWorkBounds()
         {
             try
             {
@@ -4150,7 +4185,24 @@ namespace CasuDeck.LaPet
             if (!_clock.Tick(t, FrameActive,
                     out var dtSec, out var dtFrames))
                 return;
-            Frame(dtSec, dtFrames);
+            // a frame fault must not toast as an
+            // unhandled ui exception or kill the
+            // render loop (oz dec 29 01:50 cst:
+            // NullReferenceException in Frame while
+            // backspacing library search): log
+            // named, throttled, next vsync retries
+            try { Frame(dtSec, dtFrames); }
+            catch (Exception ex)
+            {
+                var now = DateTime.UtcNow;
+                if ((now - _lastFrameErrorLog)
+                        .TotalSeconds >= 30)
+                {
+                    _lastFrameErrorLog = now;
+                    _host.LogError("la.pet frame",
+                        ex);
+                }
+            }
         }
 
         private void Frame(double dtSec,
@@ -4221,7 +4273,8 @@ namespace CasuDeck.LaPet
             StepFloatScale(now, dtFrames);
             StepDepth(now, dtSec);
             if (zoomiesWasActive &&
-                (_zoomiesRun!.Done || !_stack.Acts
+                (_zoomiesRun?.Done == true ||
+                 !_stack.Acts
                     .Any(a => a.Behavior.Kind ==
                         "cat-zoomies")))
                 EndZoomies();

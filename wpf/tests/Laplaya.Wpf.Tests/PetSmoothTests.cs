@@ -1,4 +1,5 @@
 using System;
+using System.Windows;
 using CasuDeck.LaPet;
 using Xunit;
 
@@ -251,5 +252,45 @@ namespace Laplaya.Wpf.Tests
             h = PetParticleBounds.Hold(wide, tiny);
             Assert.Equal(tiny.X, h.X);
         }
+        [Fact]
+        public void BoundsCacheHitsWithinTtlAndCell()
+        {
+            // oz dec 29 freeze: WorkArea /
+            // DesktopWorkBounds enumerated
+            // Screen.AllScreens many times per
+            // frame on the ui thread
+            var cache = new PetBoundsCache();
+            var t0 = new DateTime(2026, 12, 29,
+                1, 50, 0, DateTimeKind.Utc);
+            var bounds = new Rect(0, 0, 1920, 1040);
+            Assert.False(cache.TryGet(t0, 1, 1,
+                out _));
+            cache.Store(t0, 1, 1, bounds);
+            // same cell inside ttl: hit, exact
+            Assert.True(cache.TryGet(
+                t0.AddMilliseconds(999), 1, 1,
+                out var hit));
+            Assert.Equal(bounds, hit);
+            // seam crossing (cell change): miss
+            // even inside ttl
+            Assert.False(cache.TryGet(
+                t0.AddMilliseconds(100), 2, 1,
+                out _));
+            // ttl expiry: miss, display changes
+            // land within a second
+            Assert.False(cache.TryGet(
+                t0.AddMilliseconds(
+                    PetBoundsCache.TtlMs), 1, 1,
+                out _));
+            // cells bucket ordinary movement
+            Assert.Equal(PetBoundsCache.Cell(100),
+                PetBoundsCache.Cell(500));
+            Assert.NotEqual(
+                PetBoundsCache.Cell(500),
+                PetBoundsCache.Cell(600));
+            Assert.Equal(-1,
+                PetBoundsCache.Cell(-1));
+        }
+
     }
 }
