@@ -65,9 +65,23 @@
                 BorderBrush="{DynamicResource Pink}"
                 BorderThickness="1" CornerRadius="6"
                 Padding="10,6" Margin="0,10,0,0">
-            <TextBlock x:Name="BannerText"
-                       Style="{StaticResource BaseText}"
-                       TextWrapping="Wrap" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="BannerText"
+                           Style="{StaticResource BaseText}"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center" />
+                <Button x:Name="ConnectNowBtn"
+                        Grid.Column="1"
+                        Content="connect now"
+                        ToolTip="reset reconnect backoff and dial immediately"
+                        Style="{StaticResource ChipButton}"
+                        Margin="10,0,0,0"
+                        VerticalAlignment="Center" />
+            </Grid>
         </Border>
 
         <Grid Grid.Row="2" Margin="0,12,0,0">

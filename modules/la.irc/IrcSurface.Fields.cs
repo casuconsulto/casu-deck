@@ -32,6 +32,7 @@ namespace CasuDeck.LaIrc
         private Button CloseBtn = null!;
         private Border Banner = null!;
         private TextBlock BannerText = null!;
+        private Button ConnectNowBtn = null!;
         private ColumnDefinition UsersColumn = null!;
         private Border GroupEditPanel = null!;
         private TextBlock GroupEditTitle = null!;
@@ -127,6 +128,7 @@ namespace CasuDeck.LaIrc
             CloseBtn = Named<Button>("CloseBtn");
             Banner = Named<Border>("Banner");
             BannerText = Named<TextBlock>("BannerText");
+            ConnectNowBtn = Named<Button>("ConnectNowBtn");
             UsersColumn = Named<ColumnDefinition>("UsersColumn");
             GroupEditPanel = Named<Border>("GroupEditPanel");
             GroupEditTitle = Named<TextBlock>("GroupEditTitle");
@@ -250,6 +252,7 @@ namespace CasuDeck.LaIrc
                 AnsiInline_Changed;
             AnsiInlineCheck.Unchecked +=
                 AnsiInline_Changed;
+            ConnectNowBtn.Click += ConnectNowBtn_Click;
             NotifyBtn.Click += NotifyBtn_Click;
             SearchBtn.Click += SearchBtn_Click;
             PopBtn.Click += PopBtn_Click;

@@ -29,7 +29,17 @@ namespace CasuDeck.LaIrc
         // instance, not static: a static handler pool
         // would outlive the generation and pin the
         // collectible context (la.irc extraction)
-        private readonly HttpClient Http = new HttpClient
+        // cookies OFF (oz dec 29 2026): the default
+        // container silently renewed the rest session
+        // cookie while the bearer token the ws dials
+        // with expired -- rest kept working, ws 401'd
+        // into capped backoff, and the 401 probe passed
+        // on the cookie so login was never offered.
+        // bearer is the one credential; sliding renewal
+        // arrives as X-Session-Token and is persisted
+        // in CaptureRenewedSession.
+        private readonly HttpClient Http = new HttpClient(
+            new HttpClientHandler { UseCookies = false })
         {
             Timeout = TimeSpan.FromSeconds(20),
         };
@@ -46,6 +56,15 @@ namespace CasuDeck.LaIrc
         private bool _tokenIsSession;
         private long _lastSeq;
         private bool _started;
+        // force-connect wake for the backoff delay
+        private TaskCompletionSource<bool>? _wake;
+        private volatile bool _forceReset;
+        // status reconcile: rest success while ws is
+        // down means sends work; say so instead of a
+        // bare backoff countdown
+        private DateTimeOffset _restOkAt;
+        private int _backoffSec;
+        private bool _inBackoff;
 
         // raised on background threads; window marshals
         public event Action<IrcEnvelope>? Envelope;
@@ -207,6 +226,84 @@ namespace CasuDeck.LaIrc
             return "";
         }
 
+        // force-connect (oz dec 29 2026): reset backoff
+        // and dial now. in backoff: wake the delay.
+        // connected: abort the socket so the loop
+        // redials (stale-socket escape). tokenless:
+        // retry the ini session first.
+        public void ForceReconnect()
+        {
+            _forceReset = true;
+            _host.Log("irc: force-connect requested");
+            if (_token == "")
+                _ = RefreshAsync();
+            var ws = _ws;
+            if (Connected && ws != null)
+            {
+                try { ws.Abort(); } catch { }
+            }
+            _wake?.TrySetResult(true);
+            if (!Connected)
+                ConnectionChanged?.Invoke("connecting");
+        }
+
+        private void EmitReconnectStatus()
+        {
+            var restOk = DateTimeOffset.UtcNow -
+                _restOkAt < TimeSpan.FromMinutes(2);
+            ConnectionChanged?.Invoke(
+                "reconnecting in " + _backoffSec + "s" +
+                (restOk
+                    ? " (rest ok -- sends work)"
+                    : ""));
+        }
+
+        private void NoteRestOk()
+        {
+            _restOkAt = DateTimeOffset.UtcNow;
+            if (_inBackoff && !Connected)
+                EmitReconnectStatus();
+        }
+
+        // sliding renewal (bownser dec 27): an authed
+        // rest reply under half-ttl carries a fresh
+        // session in X-Session-Token/-Exp. persist it
+        // over the stored token or the ws bearer
+        // expires under a working rest path.
+        private void CaptureRenewedSession(
+            HttpResponseMessage resp)
+        {
+            if (!_tokenIsSession) return;
+            if (!resp.Headers.TryGetValues(
+                    "X-Session-Token", out var values))
+                return;
+            var token = "";
+            foreach (var v in values) token = v.Trim();
+            if (token == "" || token == _token) return;
+            var exp = "";
+            if (resp.Headers.TryGetValues(
+                    "X-Session-Exp", out var exps))
+                foreach (var v in exps) exp = v.Trim();
+            _token = token;
+            _host.Log("irc: session renewed " +
+                "(sliding ttl); persisting");
+            var writes = new List<ModuleIniWrite>
+            {
+                new ModuleIniWrite
+                {
+                    Section = "bouncer",
+                    Key = "session", Value = token,
+                },
+            };
+            if (exp != "")
+                writes.Add(new ModuleIniWrite
+                {
+                    Section = "bouncer",
+                    Key = "session_exp", Value = exp,
+                });
+            _ = _host.SetIniValuesAsync(writes);
+        }
+
         private async Task ConnectLoopAsync(
             CancellationToken ct)
         {
@@ -253,15 +350,36 @@ namespace CasuDeck.LaIrc
                 }
                 Connected = false;
                 if (ct.IsCancellationRequested) break;
-                ConnectionChanged?.Invoke(
-                    "reconnecting in " + backoffSec + "s");
+                if (_forceReset)
+                {
+                    _forceReset = false;
+                    backoffSec = 1;
+                    continue;
+                }
+                _backoffSec = backoffSec;
+                _inBackoff = true;
+                EmitReconnectStatus();
+                _wake = new TaskCompletionSource<bool>(
+                    TaskCreationOptions
+                        .RunContinuationsAsynchronously);
+                if (_forceReset) _wake.TrySetResult(true);
                 try
                 {
-                    await Task.Delay(
-                        TimeSpan.FromSeconds(backoffSec), ct)
-                        .ConfigureAwait(false);
+                    await Task.WhenAny(
+                        Task.Delay(
+                            TimeSpan.FromSeconds(
+                                backoffSec), ct),
+                        _wake.Task).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { break; }
+                finally { _inBackoff = false; _wake = null; }
+                if (ct.IsCancellationRequested) break;
+                if (_forceReset)
+                {
+                    _forceReset = false;
+                    backoffSec = 1;
+                    continue;
+                }
                 backoffSec = Math.Min(backoffSec * 2,
                     Math.Max(1,
                         _host.GetIrcConfig().BouncerReconnectMaxSecs));
@@ -533,6 +651,7 @@ namespace CasuDeck.LaIrc
                 using var mintResp = await Http
                     .SendAsync(mintReq, _cts.Token)
                     .ConfigureAwait(false);
+                CaptureRenewedSession(mintResp);
                 var mintBody = await mintResp.Content
                     .ReadAsStringAsync().ConfigureAwait(false);
                 if (mintResp.StatusCode ==
@@ -806,8 +925,11 @@ namespace CasuDeck.LaIrc
             if (jsonBody != null)
                 req.Content = new StringContent(jsonBody,
                     Encoding.UTF8, "application/json");
-            return await Http.SendAsync(req, ct)
+            var resp = await Http.SendAsync(req, ct)
                 .ConfigureAwait(false);
+            CaptureRenewedSession(resp);
+            if (resp.IsSuccessStatusCode) NoteRestOk();
+            return resp;
         }
 
         public void Dispose()

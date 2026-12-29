@@ -857,6 +857,15 @@ namespace CasuDeck.LaIrc
         private void LoginBtn_Click(object sender,
             RoutedEventArgs e) => _ = LoginAsync();
 
+        // force-connect (oz dec 29 2026): never a
+        // wait-out-the-backoff situation
+        private void ConnectNowBtn_Click(object sender,
+            RoutedEventArgs e)
+        {
+            _client.ForceReconnect();
+            RefreshStatus();
+        }
+
         private void PasskeyLoginBtn_Click(object sender,
             RoutedEventArgs e) => _ = LoginPasskeyAsync();
 
