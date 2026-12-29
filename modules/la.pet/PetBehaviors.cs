@@ -249,6 +249,18 @@ namespace CasuDeck.LaPet
                         SampleMin = 5,
                         SampleMax = 50,
                     },
+                    // depth: toy impulse z (slice 5);
+                    // fallback parity with registry
+                    // so params read 3 pre-apply too
+                    new PetParamSpec
+                    {
+                        Key = "depth",
+                        Kind = "number",
+                        Min = -100, Max = 100,
+                        Default = -35,
+                        SampleMin = -80,
+                        SampleMax = 40,
+                    },
                 }),
             B("cat-bat-cursor", "cat-bat", new[] { "idle" }, 0, 3.0, 45000, 2400, new Dictionary<string, double> { ["energy"] = 2, ["sparkle"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.PounceCursor),
             B("cat-ear-twitch", "cat-ear", new[] { "idle" }, 0, 1.2, 45000, 1600, new Dictionary<string, double> { ["calm"] = 1, ["sparkle"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Stay),

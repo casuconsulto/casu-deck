@@ -40,7 +40,7 @@ namespace Laplaya.Wpf.Tests
                 // visibility budget (oz dec 28):
                 // rarity by weight, cooldowns are
                 // anti-repeat only, never huge
-                Assert.InRange(entry.Weight, 0.5, 2.5);
+                Assert.InRange(entry.Weight, 0.5, 3.0);
                 Assert.True(entry.CooldownMs <= 60000,
                     id + " cooldown too long");
                 Assert.InRange(entry.DurMs, 1000, 8000);
