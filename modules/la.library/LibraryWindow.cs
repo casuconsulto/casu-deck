@@ -60,6 +60,35 @@ namespace CasuDeck.LaLibrary
         private bool _everShown;
         private string _cacheVersion = "";
         private string _restoredCacheVersion = "";
+        // paint/selection suppression + filter
+        // result cache (oz dec 29: backspace in
+        // library search froze input and raised
+        // an unhandled ui exception toast; open
+        // dispatch measured 2385ms at 2664
+        // tracks). repainting the artist list
+        // used to cascade selection handlers
+        // (artist null -> track clear -> artist
+        // set -> track rebuild, each selected
+        // track firing labels+state), and every
+        // backspace recomputed grouping over
+        // the whole catalog. suppression makes
+        // one paint one rebuild; the cache
+        // makes backspace to a prior query a
+        // lookup; paint runs at Background
+        // priority so keystrokes win.
+        private bool _suppressSelection;
+        private string _paintedFilterKey = "\0";
+        private List<Track>? _filterCacheLibrary;
+        private readonly Dictionary<string,
+            List<ArtistGroup>> _filterCache =
+            new Dictionary<string,
+                List<ArtistGroup>>();
+        private readonly object _filterCacheLock =
+            new object();
+        private int _playlistMergeGen;
+        private ScrollViewer? _artistScroller;
+        private ScrollViewer? _trackScroller;
+        private ScrollViewer? _playlistScroller;
 
         // swap/restart restore pending until the
         // catalog + filter repaint lands
@@ -90,9 +119,20 @@ namespace CasuDeck.LaLibrary
             };
             FilterBox.TextChanged += (_, _) =>
             {
-                ScheduleFilter();
-                ApplyPlaylistFilter();
-                _stateChanged();
+                // input path never throws to the
+                // dispatcher: a filter/state fault
+                // logs named, typing continues
+                try
+                {
+                    ScheduleFilter();
+                    ApplyPlaylistFilter();
+                    _stateChanged();
+                }
+                catch (Exception ex)
+                {
+                    _host.LogError(
+                        "library filter input", ex);
+                }
             };
             SaveNameBox.TextChanged += (_, _) =>
                 _stateChanged();
@@ -130,7 +170,11 @@ namespace CasuDeck.LaLibrary
                 list.AddHandler(
                     ScrollViewer.ScrollChangedEvent,
                     new ScrollChangedEventHandler(
-                        (_, _) => _stateChanged()));
+                        (_, _) =>
+                        {
+                            if (!_suppressSelection)
+                                _stateChanged();
+                        }));
             Loaded += async (_, _) =>
             {
                 _everShown = true;
@@ -235,11 +279,33 @@ namespace CasuDeck.LaLibrary
             // behind a recheck
             if (_playlistsFetched)
             {
-                _playlists = Playlists.Merge(
-                    Playlists.SystemFromLibrary(
-                        _library),
-                    _userPlaylists);
-                ApplyPlaylistFilter();
+                // system playlists derive from the
+                // whole catalog (grouping + id-set
+                // joins at 2664 tracks): compute
+                // off the ui thread, repaint at
+                // Background; a newer catalog
+                // supersedes by generation
+                var library = _library;
+                var user = _userPlaylists;
+                int mergeGen = ++_playlistMergeGen;
+                _ = Task.Run(() =>
+                {
+                    var merged = Playlists.Merge(
+                        Playlists.SystemFromLibrary(
+                            library),
+                        user);
+                    Dispatcher.BeginInvoke(
+                        DispatcherPriority.Background,
+                        new Action(() =>
+                        {
+                            if (_drained ||
+                                mergeGen !=
+                                    _playlistMergeGen)
+                                return;
+                            _playlists = merged;
+                            ApplyPlaylistFilter();
+                        }));
+                });
             }
             ScheduleFilter(immediate: true);
         }
@@ -249,45 +315,79 @@ namespace CasuDeck.LaLibrary
             _filterCts?.Cancel();
             var cts = new CancellationTokenSource();
             _filterCts = cts;
-            var query = FilterBox.Text;
+            var query = FilterBox.Text ?? "";
             var library = _library;
+            var cacheVersion = _cacheVersion;
             _ = Task.Run(async () =>
             {
                 try
                 {
                     if (!immediate) await Task.Delay(80, cts.Token);
-                    var artists = LibraryBrowser.Artists(library, query);
+                    if (cts.IsCancellationRequested)
+                        return;
+                    // backspace returns to a query
+                    // already computed for this
+                    // catalog: lookup, not a regroup
+                    // of 2664 tracks
+                    List<ArtistGroup>? artists;
+                    lock (_filterCacheLock)
+                    {
+                        if (!ReferenceEquals(
+                                _filterCacheLibrary,
+                                library))
+                        {
+                            _filterCache.Clear();
+                            _filterCacheLibrary =
+                                library;
+                        }
+                        _filterCache.TryGetValue(
+                            query, out artists);
+                    }
+                    if (artists == null)
+                    {
+                        artists = LibraryBrowser
+                            .Artists(library, query);
+                        lock (_filterCacheLock)
+                        {
+                            if (ReferenceEquals(
+                                    _filterCacheLibrary,
+                                    library))
+                            {
+                                // bounded: typing
+                                // history, not a
+                                // catalog copy farm
+                                if (_filterCache.Count
+                                        >= 64)
+                                    _filterCache.Clear();
+                                _filterCache[query] =
+                                    artists;
+                            }
+                        }
+                    }
+                    if (cts.IsCancellationRequested)
+                        return;
+                    // Background: keystrokes (Input)
+                    // and rendering win over the
+                    // repaint; rapid backspace
+                    // coalesces to the latest query
+                    // instead of freezing input
+                    // behind each widening paint
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        if (cts.IsCancellationRequested ||
-                            _drained)
+                        if (cts.IsCancellationRequested)
                             return;
-                        // preserve the selected artist across
-                        // repaints (background refresh landing
-                        // must not yank the list to the top);
-                        // track multi-selection already
-                        // survives by id in the selection
-                        // handler.
-                        var keepArtist =
-                            _pendingArtist ??
-                            SelectedArtist?.Artist;
-                        _pendingArtist = null;
-                        ArtistList.ItemsSource = artists;
-                        if (!PlaylistsTabActive)
-                            CountText.Text =
-                                artists.Count +
-                                " artists";
-                        int idx = keepArtist == null ? -1
-                            : artists.FindIndex(a =>
-                                a.Artist == keepArtist);
-                        if (artists.Count > 0)
-                            ArtistList.SelectedIndex =
-                                idx >= 0 ? idx : 0;
-                        RestoreScroll(ArtistList,
-                            ref _pendingArtistScroll);
-                        RestoreScroll(TrackList,
-                            ref _pendingTrackScroll);
-                    });
+                        try
+                        {
+                            PaintArtists(artists,
+                                cacheVersion, query);
+                        }
+                        catch (Exception ex)
+                        {
+                            _host.LogError(
+                                "library filter paint",
+                                ex);
+                        }
+                    }, DispatcherPriority.Background);
                 }
                 catch (OperationCanceledException) { }
                 catch (Exception ex)
@@ -298,31 +398,121 @@ namespace CasuDeck.LaLibrary
             });
         }
 
+        private void PaintArtists(
+            List<ArtistGroup> artists,
+            string cacheVersion, string query)
+        {
+            if (_drained) return;
+            // hidden tab: defer the paint;
+            // SetTab(false) reschedules immediate
+            // and pending restore stays pending
+            if (PlaylistsTabActive) return;
+            var key = cacheVersion + "\n" + query;
+            if (key == _paintedFilterKey &&
+                ArtistList.ItemsSource != null &&
+                _pendingArtist == null &&
+                _pendingTrackIds == null &&
+                _pendingArtistScroll == null &&
+                _pendingTrackScroll == null)
+                return;
+            _paintedFilterKey = key;
+            // preserve the selected artist across
+            // repaints (background refresh landing
+            // must not yank the list to the top);
+            // track multi-selection survives by id
+            var keepArtist =
+                _pendingArtist ??
+                SelectedArtist?.Artist;
+            _pendingArtist = null;
+            var keepTracks = _pendingTrackIds ??
+                new HashSet<string>(
+                    SelectedTracks.Select(t => t.Id)
+                        .Where(id => id != null));
+            _pendingTrackIds = null;
+            // one paint, one track rebuild:
+            // selection handlers suppressed while
+            // ItemsSource/selection churn, labels
+            // + state update once in the rebuild
+            _suppressSelection = true;
+            try
+            {
+                ArtistList.ItemsSource = artists;
+                CountText.Text =
+                    artists.Count + " artists";
+                int idx = keepArtist == null ? -1
+                    : artists.FindIndex(a =>
+                        a.Artist == keepArtist);
+                if (artists.Count > 0)
+                    ArtistList.SelectedIndex =
+                        idx >= 0 ? idx : 0;
+                else
+                    ArtistList.SelectedIndex = -1;
+            }
+            finally
+            {
+                _suppressSelection = false;
+            }
+            RebuildTrackList(keepTracks);
+            RestoreScroll(ArtistList,
+                ref _pendingArtistScroll,
+                ref _artistScroller);
+            RestoreScroll(TrackList,
+                ref _pendingTrackScroll,
+                ref _trackScroller);
+        }
+
         private ArtistGroup? SelectedArtist =>
             ArtistList.SelectedItem as ArtistGroup;
 
         private void ArtistList_SelectionChanged(object sender,
             SelectionChangedEventArgs e)
         {
+            if (_suppressSelection) return;
+            try { RebuildTrackList(null); }
+            catch (Exception ex)
+            {
+                _host.LogError(
+                    "library artist selection", ex);
+            }
+        }
+
+        private void RebuildTrackList(
+            HashSet<string>? keep)
+        {
             var artist = SelectedArtist;
-            // multi-selection survives sort/filter rebuilds
-            // by track id (queue parity); switching artist
-            // finds none of them and lands on the first row.
-            var keep = _pendingTrackIds ??
+            // multi-selection survives sort/filter
+            // rebuilds by track id (queue parity);
+            // switching artist finds none of them
+            // and lands on the first row
+            keep ??= _pendingTrackIds ??
                 new HashSet<string>(
-                    SelectedTracks.Select(t => t.Id));
+                    SelectedTracks.Select(t => t.Id)
+                        .Where(id => id != null));
             _pendingTrackIds = null;
             var tracks = artist == null ? null
-                : TrackSort.Apply(artist.Tracks, SortSpec);
-            TrackList.ItemsSource = tracks;
-            TrackList.SelectedItems.Clear();
-            if (tracks != null)
-                foreach (var t in tracks)
-                    if (keep.Contains(t.Id))
-                        TrackList.SelectedItems.Add(t);
-            if (TrackList.SelectedItems.Count == 0 &&
-                tracks != null && tracks.Count > 0)
-                TrackList.SelectedIndex = 0;
+                : TrackSort.Apply(artist.Tracks,
+                    SortSpec);
+            _suppressSelection = true;
+            try
+            {
+                TrackList.ItemsSource = tracks;
+                TrackList.SelectedItems.Clear();
+                if (tracks != null)
+                    foreach (var t in tracks)
+                        if (t.Id != null &&
+                            keep.Contains(t.Id))
+                            TrackList.SelectedItems
+                                .Add(t);
+                if (TrackList.SelectedItems.Count
+                        == 0 &&
+                    tracks != null &&
+                    tracks.Count > 0)
+                    TrackList.SelectedIndex = 0;
+            }
+            finally
+            {
+                _suppressSelection = false;
+            }
             UpdateSelectionLabels();
             _stateChanged();
         }
@@ -338,8 +528,17 @@ namespace CasuDeck.LaLibrary
         private void TrackList_SelectionChanged(object sender,
             SelectionChangedEventArgs e)
         {
-            UpdateSelectionLabels();
-            _stateChanged();
+            if (_suppressSelection) return;
+            try
+            {
+                UpdateSelectionLabels();
+                _stateChanged();
+            }
+            catch (Exception ex)
+            {
+                _host.LogError(
+                    "library track selection", ex);
+            }
         }
 
         private void UpdateSelectionLabels()
@@ -519,31 +718,64 @@ namespace CasuDeck.LaLibrary
         private void ApplyPlaylistFilter()
         {
             if (!PlaylistsTabActive) return;
-            var keepId = _pendingPlaylistId ??
-                SelectedPlaylist?.Id;
-            _pendingPlaylistId = null;
-            var q = FilterBox.Text.Trim();
-            var terms = q.ToLowerInvariant().Split(
-                new[] { ' ', '\t' },
-                StringSplitOptions.RemoveEmptyEntries)
-                .Select(ArtistNames.NormalizeTerm).ToArray();
-            var shown = q == ""
-                ? _playlists
-                : _playlists.Where(pl =>
-                    ArtistNames.AllTermsMatch(
-                        pl.Name + " " + pl.Id, terms))
-                    .ToList();
-            PlaylistList.ItemsSource = shown;
-            CountText.Text = _playlists.Count + " playlists";
-            if (keepId != null)
+            try
             {
-                var keep = shown.FirstOrDefault(
-                    pl => pl.Id == keepId);
-                if (keep != null)
-                    PlaylistList.SelectedItem = keep;
+                var keepId = _pendingPlaylistId ??
+                    SelectedPlaylist?.Id;
+                _pendingPlaylistId = null;
+                var q = (FilterBox.Text ?? "")
+                    .Trim();
+                var terms = q.ToLowerInvariant()
+                    .Split(new[] { ' ', '\t' },
+                        StringSplitOptions
+                            .RemoveEmptyEntries)
+                    .Select(ArtistNames
+                        .NormalizeTerm).ToArray();
+                var shown = q == ""
+                    ? _playlists
+                    : _playlists.Where(pl =>
+                        ArtistNames.AllTermsMatch(
+                            (pl.Name ?? "") + " " +
+                            (pl.Id ?? ""), terms))
+                        .ToList();
+                _suppressSelection = true;
+                try
+                {
+                    if (!ReferenceEquals(
+                            PlaylistList.ItemsSource,
+                            shown))
+                        PlaylistList.ItemsSource =
+                            shown;
+                    CountText.Text =
+                        _playlists.Count +
+                        " playlists";
+                    if (keepId != null)
+                    {
+                        var keep = shown
+                            .FirstOrDefault(pl =>
+                                pl.Id == keepId);
+                        if (keep != null &&
+                            !ReferenceEquals(
+                                PlaylistList
+                                    .SelectedItem,
+                                keep))
+                            PlaylistList
+                                .SelectedItem = keep;
+                    }
+                }
+                finally
+                {
+                    _suppressSelection = false;
+                }
+                RestoreScroll(PlaylistList,
+                    ref _pendingPlaylistScroll,
+                    ref _playlistScroller);
             }
-            RestoreScroll(PlaylistList,
-                ref _pendingPlaylistScroll);
+            catch (Exception ex)
+            {
+                _host.LogError(
+                    "library playlist filter", ex);
+            }
         }
 
         private PlaylistInfo? SelectedPlaylist =>
@@ -564,9 +796,15 @@ namespace CasuDeck.LaLibrary
             _userPlaylists = fetched.Playlists
                 .OfType<PlaylistInfo>().ToList();
             _playlistsFetched = true;
-            _playlists = Playlists.Merge(
-                Playlists.SystemFromLibrary(_library),
-                _userPlaylists);
+            // whole-catalog grouping off ui
+            var library = _library;
+            var user = _userPlaylists;
+            _playlists = await Task.Run(() =>
+                Playlists.Merge(
+                    Playlists.SystemFromLibrary(
+                        library),
+                    user));
+            if (_drained) return;
             ApplyPlaylistFilter();
             StatusText.Text = fetched.Error != ""
                 ? "playlists fetch failed: " +
@@ -712,23 +950,28 @@ namespace CasuDeck.LaLibrary
             new LibraryWindowState
             {
                 PlaylistsTab = PlaylistsTabActive,
-                Query = FilterBox.Text,
+                Query = FilterBox.Text ?? "",
                 QueryCaret = FilterBox.SelectionStart,
                 Artist = SelectedArtist?.Artist ?? "",
                 TrackIds = SelectedTracks
-                    .Select(t => t.Id).ToArray(),
+                    .Select(t => t.Id)
+                    .Where(id => id != null)
+                    .ToArray(),
                 PlaylistId =
                     SelectedPlaylist?.Id ?? "",
                 Sort = SortSpec,
-                ArtistScroll =
-                    ScrollOffset(ArtistList),
-                TrackScroll = ScrollOffset(TrackList),
-                PlaylistScroll =
-                    ScrollOffset(PlaylistList),
-                SaveName = SaveNameBox.Text,
-                BuildQuery = BuildQueryBox.Text,
-                Status = StatusText.Text,
-                Count = CountText.Text,
+                ArtistScroll = ScrollOffset(
+                    ArtistList, ref _artistScroller),
+                TrackScroll = ScrollOffset(
+                    TrackList, ref _trackScroller),
+                PlaylistScroll = ScrollOffset(
+                    PlaylistList,
+                    ref _playlistScroller),
+                SaveName = SaveNameBox.Text ?? "",
+                BuildQuery =
+                    BuildQueryBox.Text ?? "",
+                Status = StatusText.Text ?? "",
+                Count = CountText.Text ?? "",
                 CacheVersion = _cacheVersion,
             };
 
@@ -746,7 +989,9 @@ namespace CasuDeck.LaLibrary
                 _sortDesc ? "desc ↓" : "asc ↑";
             _pendingArtist = state.Artist == ""
                 ? null : state.Artist;
-            _pendingTrackIds = state.TrackIds.Length > 0
+            _pendingTrackIds =
+                state.TrackIds != null &&
+                state.TrackIds.Length > 0
                 ? new HashSet<string>(state.TrackIds)
                 : null;
             _pendingPlaylistId =
@@ -795,26 +1040,42 @@ namespace CasuDeck.LaLibrary
             return null;
         }
 
-        private static double ScrollOffset(
-            ListBox list) =>
-            FindScroller(list)?.VerticalOffset ?? 0;
+        private double ScrollOffset(ListBox list,
+            ref ScrollViewer? cached)
+        {
+            // cached: persist capture runs on a
+            // timer while typing; walking the
+            // visual tree of three lists each
+            // capture is ui-thread waste
+            if (cached == null || !cached.IsLoaded)
+                cached = FindScroller(list);
+            return cached?.VerticalOffset ?? 0;
+        }
 
         private void RestoreScroll(ListBox list,
-            ref double? pending)
+            ref double? pending,
+            ref ScrollViewer? cached)
         {
             if (pending == null) return;
             var offset = pending.Value;
             pending = null;
+            var scroller = cached;
             Dispatcher.BeginInvoke(
                 DispatcherPriority.Background,
                 new Action(() =>
                 {
                     if (_drained) return;
-                    list.UpdateLayout();
-                    FindScroller(list)
+                    // no UpdateLayout: forcing full
+                    // layout of a 2664-track list
+                    // on open froze input; the
+                    // virtualizing panel knows its
+                    // extent without realizing rows
+                    scroller ??= FindScroller(list);
+                    scroller
                         ?.ScrollToVerticalOffset(
                             offset);
                 }));
+            cached = scroller;
         }
 
         internal void DrainWindow()

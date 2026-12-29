@@ -561,7 +561,17 @@ namespace CasuDeck.LaLibrary
             EventArgs e)
         {
             _restoreTimer?.Stop();
-            PersistRestore();
+            // timer tick is ui-thread input
+            // adjacency (750ms after typing):
+            // a capture fault logs named, never
+            // an unhandled ui exception toast
+            try { PersistRestore(); }
+            catch (Exception ex)
+            {
+                _host?.LogError(
+                    "la.library restore persist",
+                    ex);
+            }
         }
 
         private void PersistRestore()

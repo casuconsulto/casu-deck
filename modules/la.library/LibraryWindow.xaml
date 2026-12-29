@@ -60,6 +60,9 @@
                     <ColumnDefinition Width="3*" />
                 </Grid.ColumnDefinitions>
                 <ListBox x:Name="ArtistList" Grid.Column="0" Margin="0,0,8,0"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         ScrollViewer.CanContentScroll="True"
                          Style="{StaticResource DarkListBox}">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
@@ -76,6 +79,9 @@
                      like queue; play/queue/cast act on the
                      selection, del removes it from queue -->
                 <ListBox x:Name="TrackList" Grid.Column="1"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         ScrollViewer.CanContentScroll="True"
                          Style="{StaticResource DarkListBox}"
                          SelectionMode="Extended"
                          ToolTip="shift/ctrl click to select multiple">
@@ -109,6 +115,9 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <ListBox x:Name="PlaylistList" Grid.Row="0"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         ScrollViewer.CanContentScroll="True"
                          Style="{StaticResource DarkListBox}">
                     <ListBox.ContextMenu>
                         <ContextMenu>

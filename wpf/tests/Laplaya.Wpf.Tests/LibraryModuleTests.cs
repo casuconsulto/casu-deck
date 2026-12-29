@@ -399,9 +399,133 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
+
+        // oz dec 29: backspace in library
+        // search froze input at 2664 tracks
+        // (open dispatch 2385ms). lists must
+        // virtualize+recycle, backspace
+        // widening must repaint correctly
+        // stepwise and rapid-fire, and track
+        // multi-selection survives the paint.
+        [Fact]
+        public void LargeCatalogBackspaceSearch()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var tracks = new List<Track>();
+                for (int a = 0; a < 222; a++)
+                    for (int t = 0; t < 12; t++)
+                        tracks.Add(new Track
+                        {
+                            Id = "t-" + a + "-" + t,
+                            Title = "song " + t,
+                            Artist = "artist-" +
+                                a.ToString("000"),
+                            Account = "artist-" +
+                                a.ToString("000"),
+                        });
+                Assert.Equal(2664, tracks.Count);
+                var host = new FakeHost(tracks);
+                var module = new LibraryModule();
+                module.Initialize(host);
+                module.ExecuteCommand("library");
+                var window = host.RegisteredWindow!;
+                try
+                {
+                    WaitFor(window, () =>
+                        List(window, "ArtistList")
+                            .Items.Count == 222,
+                        "2664-track artists load");
+                    foreach (var name in new[]
+                             { "ArtistList",
+                               "TrackList",
+                               "PlaylistList" })
+                    {
+                        var list = List(window, name);
+                        Assert.True(VirtualizingPanel
+                            .GetIsVirtualizing(list),
+                            name + " virtualizing");
+                        Assert.Equal(
+                            VirtualizationMode
+                                .Recycling,
+                            VirtualizingPanel
+                                .GetVirtualizationMode(
+                                    list));
+                        Assert.True(ScrollViewer
+                            .GetCanContentScroll(
+                                list),
+                            name + " content scroll");
+                    }
+                    var filter = (TextBox)window
+                        .FindName("FilterBox");
+                    filter.Text = "artist-199";
+                    WaitFor(window, () =>
+                        List(window, "ArtistList")
+                            .Items.Count == 1 &&
+                        List(window, "TrackList")
+                            .Items.Count == 12,
+                        "narrow search");
+                    // multi-selection survives a
+                    // repaint to a wider query
+                    var trackList = List(window,
+                        "TrackList");
+                    trackList.SelectedItems.Clear();
+                    trackList.SelectedItems.Add(
+                        trackList.Items[1]);
+                    trackList.SelectedItems.Add(
+                        trackList.Items[3]);
+                    Flush(window);
+                    Assert.Equal(2, trackList
+                        .SelectedItems.Count);
+                    // backspace stepwise: each
+                    // widening paints, no throw,
+                    // selection kept by id while
+                    // the artist stays selected
+                    filter.Text = "artist-19";
+                    WaitFor(window, () =>
+                        List(window, "ArtistList")
+                            .Items.Count == 10,
+                        "backspace widen 19");
+                    filter.Text = "artist-1";
+                    WaitFor(window, () =>
+                        List(window, "ArtistList")
+                            .Items.Count == 100,
+                        "backspace widen 1");
+                    // rapid backspace to empty:
+                    // intermediate paints coalesce,
+                    // final state is the catalog
+                    filter.Text = "artist-";
+                    filter.Text = "artist";
+                    filter.Text = "artis";
+                    filter.Text = "";
+                    WaitFor(window, () =>
+                        List(window, "ArtistList")
+                            .Items.Count == 222,
+                        "backspace to empty");
+                    Assert.Equal("222 artists",
+                        ((TextBlock)window.FindName(
+                            "CountText")).Text);
+                    Assert.DoesNotContain(host.Logs,
+                        l => l.Contains(
+                            "library filter"));
+                }
+                finally
+                {
+                    module.Drain();
+                    module.Dispose();
+                }
+            });
+        }
+
         internal sealed class FakeHost :
             IModuleHostContext
         {
+            private readonly List<Track>? _tracks;
+            public FakeHost(List<Track>? tracks = null)
+            {
+                _tracks = tracks;
+            }
+
             public string ModuleId => "la.library";
             public int Generation => 1;
             public string Source => "bundled";
@@ -472,13 +596,13 @@ namespace Laplaya.Wpf.Tests
                     },
                 };
 
-            private static LibraryCatalogSnapshot
+            private LibraryCatalogSnapshot
                 Catalog() =>
                 new LibraryCatalogSnapshot
                 {
                     Snapshot = new LibrarySnapshot
                     {
-                        Tracks = Tracks(),
+                        Tracks = _tracks ?? Tracks(),
                         Source =
                             "https://example.test/" +
                             "data.json",
