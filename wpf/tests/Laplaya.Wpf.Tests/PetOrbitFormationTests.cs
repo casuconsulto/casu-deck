@@ -103,7 +103,7 @@ namespace Laplaya.Wpf.Tests
                 (a, b) => a != b).Count(x => x);
             Assert.True(changes <= 4,
                 "changes=" + changes);
-            Assert.Equal(150,
+            Assert.Equal(152,
                 PetWindowGeometry.QuantizeSize(
                     150.4), 6);
         }

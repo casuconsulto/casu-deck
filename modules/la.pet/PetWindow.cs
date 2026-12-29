@@ -877,9 +877,8 @@ namespace CasuDeck.LaPet
             // only renders the current scale, so a
             // behaviour starting/stopping never pops the
             // window size in one frame.
-            var size = PetWindowGeometry
-                .QuantizeSize(_settings.SizePx *
-                    _floatScale * DepthScale);
+            var size = _settings.SizePx *
+                _floatScale * DepthScale;
             // unclipped field margin (oz dec 19
             // 20:18): window = body x FieldSpan,
             // body px unchanged, click ellipse
@@ -887,7 +886,9 @@ namespace CasuDeck.LaPet
             // (dec 29): z ease resized the layered
             // window every frame = surface realloc
             // + freeze frames; skip unchanged size
-            var w = size * PetForms.FieldSpan;
+            var w = PetWindowGeometry
+                .QuantizeSize(size *
+                    PetForms.FieldSpan);
             if (Math.Abs(Width - w) < 0.01 &&
                 Math.Abs(Height - w) < 0.01)
                 return;

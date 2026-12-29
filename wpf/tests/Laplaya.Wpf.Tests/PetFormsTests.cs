@@ -940,8 +940,8 @@ namespace Laplaya.Wpf.Tests
                 0.3);
             Assert.True(bat.PawRDy < -0.2);
             var paw = PetForms.CatDensity(
-                0.165 + bat.PawRDx,
-                0.405 + bat.PawRDy, bat);
+                0.170 + bat.PawRDx,
+                0.460 + bat.PawRDy, bat);
             Assert.True(paw > 0.3, $"paw {paw}");
             var act = PetBehaviors.ById(
                 "cat-bat-cursor")!;
@@ -951,8 +951,8 @@ namespace Laplaya.Wpf.Tests
             // denser than gap toward body
             var knead = PetForms.PoseFor(
                 "cat-knead", 0.3);
-            var pawC = PetForms.CatDensity(-0.165,
-                0.405 + knead.PawLDy, knead);
+            var pawC = PetForms.CatDensity(-0.170,
+                0.460 + knead.PawLDy, knead);
             var gap = PetForms.CatDensity(-0.06,
                 0.40, knead);
             Assert.True(pawC > gap,

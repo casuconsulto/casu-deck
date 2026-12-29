@@ -683,8 +683,18 @@ namespace CasuDeck.LaPet
 
         public static string ForEpoch(long epoch)
         {
-            var roll = PetMath.Hash(
-                (int)(epoch % 100000), 17, 3);
+            // splitmix64: PetMath.Hash clusters
+            // badly on sequential epoch inputs
+            // (only 3 formations ever picked)
+            var z = unchecked((ulong)epoch +
+                0x9E3779B97F4A7C15UL);
+            z = unchecked((z ^ (z >> 30)) *
+                0xBF58476D1CE4E5B9UL);
+            z = unchecked((z ^ (z >> 27)) *
+                0x94D049BB133111EBUL);
+            z ^= z >> 31;
+            var roll = (z >> 11) /
+                (double)(1UL << 53);
             return roll switch
             {
                 < 0.30 => "ring",
