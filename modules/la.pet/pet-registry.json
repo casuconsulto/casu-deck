@@ -1048,7 +1048,7 @@
     "idle"
    ],
    "minClicks": 0,
-   "weight": 2.0,
+   "weight": 3.0,
    "cooldownMs": 45000,
    "durMs": 2200,
    "form": "cat",
@@ -1599,7 +1599,7 @@
  "chains": [
   {
    "id": "self-rally",
-   "weight": 1.2,
+   "weight": 1.8,
    "cooldownMs": 60000,
    "triggers": [
     "idle"

@@ -1800,6 +1800,25 @@ namespace CasuDeck.LaPet
             double? target = null;
             foreach (var a in _stack.Acts)
             {
+                // contact plane (dec 29): bat-toy's
+                // depth param is the TOY impulse z,
+                // not the cat's plane -- taking it
+                // as cat target moved him off the
+                // toy plane before the swing and
+                // the paw whiffed past in z. knock
+                // matches the toy plane, bat matches
+                // the cursor plane (neutral).
+                if (a.Behavior.Kind == "cat-knock" &&
+                    _toy.Visible)
+                {
+                    target = _toy.Z;
+                    continue;
+                }
+                if (a.Behavior.Kind == "cat-bat")
+                {
+                    target = 0;
+                    continue;
+                }
                 var t = PetDepth.ActTarget(
                     a.Behavior.Kind,
                     a.Params.ContainsKey("depth")
@@ -1814,14 +1833,21 @@ namespace CasuDeck.LaPet
                 target = _toy.Z;
             if (target == null)
             {
-                if (!_floating && _room == null)
-                    target = 0;
-                else if (now >= _zWhimUntil)
+                // whim drift docked too (dec 29: z
+                // never seen -- docked eased to
+                // neutral, so in sometimes mode
+                // excursions only lived inside
+                // brief float windows). docked
+                // amplitude smaller, still obvious:
+                // scale 0.76..1.32 at intensity 100.
+                if (now >= _zWhimUntil)
                 {
+                    var amp = _floating ||
+                        _room != null ? 0.9 : 0.55;
                     _zTarget = (_rng.NextDouble() *
-                        2 - 1) * 0.8;
+                        2 - 1) * amp;
                     _zWhimUntil = now.AddSeconds(
-                        18 + _rng.NextDouble() * 17);
+                        12 + _rng.NextDouble() * 12);
                     target = _zTarget;
                 }
                 else target = _zTarget;
@@ -2298,7 +2324,8 @@ namespace CasuDeck.LaPet
             // holding and the user is not holding
             if (!_settings.ToyEnabled ||
                 _settings.ReducedMotion ||
-                _carry.Carrying || _toy.Dragging)
+                _carry.Carrying || _toy.Dragging ||
+                !_toy.Visible)
                 disabled.Add("bat-toy");
             // wrap bit needs the modality: no wrap
             // setting / reduced motion = not sampled
@@ -4131,11 +4158,9 @@ namespace CasuDeck.LaPet
                     var bodyDip = Width /
                         PetForms.FieldSpan;
                     var facing = tx >= _cx ? 1 : -1;
-                    var (cdx, cdy) = PetContact
-                        .CentreFor(
-                            contactInst.Behavior
-                                .Kind,
-                            tx, ty, bodyDip, facing);
+                    var (cdx, cdy) = ContactCentre(
+                        contactInst.Behavior.Kind,
+                        tx, ty, bodyDip, facing);
                     var cdist = Math.Sqrt(
                         Math.Pow(cdx - _cx, 2) +
                         Math.Pow(cdy - _cy, 2));
@@ -4303,15 +4328,23 @@ namespace CasuDeck.LaPet
                 Math.Min(1, dtSec * 6);
             if (dxMove > 0.7) _facing = 1;
             else if (dxMove < -0.7) _facing = -1;
-            if (_stack.Acts.Any(a =>
-                    PetContact.IsContact(
-                        a.Behavior.Kind)) &&
-                Math.Abs(mx - _cx) > 4)
-                _facing = (WrapOn
-                    ? PetWrapMath.Delta(_cx, mx,
-                        DomainBounds().Width)
-                    : mx - _cx) >= 0 ? 1 : -1;
-            if (_zoomiesRun?.HeadingOverride is
+            // contact aim (oz dec 29: batting
+            // opposite the mouse): facing AND
+            // heading turn to the contact target
+            // (cursor for bat, toy for knock).
+            // heading alone mirrors the rendered
+            // paw (canvas sitMirror), and heading
+            // used to keep the approach direction
+            // -- arriving from beyond the target
+            // swung the paw away from it.
+            var contactAim = ContactAim(mx, my);
+            if (contactAim != null)
+                _facing = contactAim.Value.Facing;
+            if (contactAim != null)
+                _heading = PetDirectional.TurnToward(
+                    _heading,
+                    contactAim.Value.Heading, dtSec);
+            else if (_zoomiesRun?.HeadingOverride is
                     double flipHeading)
                 // wall climb/flip pose owns heading:
                 // vertical up the wall, reversing to
@@ -4445,6 +4478,51 @@ namespace CasuDeck.LaPet
             return (mx + leadX, my + leadY);
         }
 
+        // aim for the running contact act: target
+        // side + heading, wrap-unwrapped. null =
+        // no contact act running.
+        private (double Facing, double Heading)?
+            ContactAim(double mx, double my)
+        {
+            var inst = _stack.Acts.LastOrDefault(a =>
+                PetContact.IsContact(
+                    a.Behavior.Kind));
+            if (inst == null) return null;
+            var (tx, ty) = ContactTarget(
+                inst.Behavior.Kind, mx, my);
+            var dx = WrapOn
+                ? PetWrapMath.Delta(_cx, tx,
+                    DomainBounds().Width)
+                : tx - _cx;
+            var dy = ty - _cy;
+            if (Math.Abs(dx) < 2 &&
+                Math.Abs(dy) < 2) return null;
+            return (PetContact.FacingFor(dx),
+                PetContact.HeadingFor(dx, dy));
+        }
+
+        // reachable contact centre: body-margin
+        // clamp, not window-half (see
+        // PetContact.CentreClamped -- window-half
+        // made a floor-resting toy unreachable).
+        // wrap: x bounds widened a domain each
+        // way so an unwrapped target across the
+        // wall keeps its centre across the wall.
+        private (double X, double Y)
+            ContactCentre(string kind, double tx,
+                double ty, double bodyDip,
+                double facing)
+        {
+            var wa = WorkArea();
+            var dom = WrapOn
+                ? DomainBounds() : wa;
+            var widen = WrapOn ? dom.Width : 0;
+            return PetContact.CentreClamped(kind,
+                tx, ty, bodyDip, facing,
+                dom.Left - widen, wa.Top,
+                dom.Right + widen, wa.Bottom);
+        }
+
         private bool PerformHold(double mx, double my)
         {
             // gravity: contact acts perform grounded;
@@ -4474,7 +4552,7 @@ namespace CasuDeck.LaPet
                         _cx,
                         DomainBounds().Width);
                 var facing = tx >= _cx ? 1 : -1;
-                var (dx, dy) = PetContact.CentreFor(
+                var (dx, dy) = ContactCentre(
                     a.Behavior.Kind, tx, ty, body,
                     facing);
                 var dist = Math.Sqrt(
@@ -4948,6 +5026,22 @@ namespace CasuDeck.LaPet
             var clampR = wa.Right - size / 2 - 2;
             var clampT = wa.Top + size / 2 + 2;
             var clampB = wa.Bottom - size / 2 - 2;
+            if (_stack.Acts.Any(a =>
+                    PetContact.IsContact(
+                        a.Behavior.Kind)))
+            {
+                // contact centre sits a body-margin
+                // from the edge, field margin
+                // offscreen (dec 29 floor-toy fix);
+                // the generic window-half clamp
+                // would undo ContactCentre here
+                var m = size / PetForms.FieldSpan *
+                    0.05;
+                clampL = wa.Left + m;
+                clampR = wa.Right - m;
+                clampT = wa.Top + m;
+                clampB = wa.Bottom - m;
+            }
             if (zoomiesActive)
             {
                 clampL = _zoomiesRun!.Plan.Left;
@@ -5117,15 +5211,14 @@ namespace CasuDeck.LaPet
                 var body = size /
                     PetForms.FieldSpan;
                 var facing = tx >= _cx ? 1 : -1;
-                var (cdx, cdy) =
-                    PetContact.CentreFor(
-                        inst.Behavior.Kind, tx, ty,
-                        body, facing);
-                // contact centre may sit beyond the
-                // edge (bat through the wall): do
-                // not clamp it back inside
-                desiredX = WrapOn ? cdx : ClampX(cdx);
-                desiredY = ClampY(cdy);
+                // body-margin clamp (dec 29): the
+                // window-half clamp held the centre
+                // out of paw range of a floor toy
+                var (cdx, cdy) = ContactCentre(
+                    inst.Behavior.Kind, tx, ty,
+                    body, facing);
+                desiredX = cdx;
+                desiredY = cdy;
                 speed = Math.Max(speed, 170);
             }
             if (inst.Behavior.Kind == "cat-poke")

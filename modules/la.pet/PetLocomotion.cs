@@ -349,6 +349,50 @@ namespace CasuDeck.LaPet
                 cy + e.Y * bodyDip);
         }
 
+        // which side the paw swings on: the side
+        // the target is on, never the side he
+        // happened to travel from (oz dec 29:
+        // batting opposite the mouse -- heading
+        // kept the approach direction, so arriving
+        // from beyond the target mirrored the paw
+        // away from it). dx is target-minus-centre,
+        // wrap-unwrapped by the caller.
+        public static double FacingFor(double dx) =>
+            dx >= 0 ? 1 : -1;
+
+        public static double HeadingFor(
+            double dx, double dy) =>
+            Math.Atan2(dy, dx);
+
+        // contact centre clamped to where the body
+        // can actually go. margin is body-based,
+        // not window-half-based: the window is
+        // body x FieldSpan, so clamping the centre
+        // a window-half from the floor held him
+        // ~57dip above the paw-reach centre for a
+        // toy resting on the floor -- every
+        // bat-toy whiffed, toy never moved (oz
+        // dec 29: never seen it bat the toy).
+        // the field margin may sit offscreen
+        // during contact, same scoped exception
+        // as wrap split-body; the body stays in.
+        public static (double X, double Y)
+            CentreClamped(string kind, double tx,
+                double ty, double bodyDip,
+                double facing, double left,
+                double top, double right,
+                double bottom)
+        {
+            var (cx, cy) = CentreFor(kind, tx, ty,
+                bodyDip, facing);
+            var m = bodyDip * 0.05;
+            return (
+                PetMath.Clamp(cx, left + m,
+                    Math.Max(left + m, right - m)),
+                PetMath.Clamp(cy, top + m,
+                    Math.Max(top + m, bottom - m)));
+        }
+
         // two-phase bat (oz dec 20 14:46):
         // exploratory slow reach + gentle touch
         // (p~0.40), pull back (0.40-0.55), then

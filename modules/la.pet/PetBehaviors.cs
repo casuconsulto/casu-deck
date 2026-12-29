@@ -225,7 +225,7 @@ namespace CasuDeck.LaPet
                     },
                 }),
             B("cat-climb", "cat-climb", new[] { "idle" }, 0, 1.0, 45000, 4200, new Dictionary<string, double> { ["energy"] = 1, ["calm"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.Stay),
-            B("bat-toy", "cat-knock", new[] { "idle" }, 0, 2.0, 45000, 2200, new Dictionary<string, double> { ["energy"] = 2, ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.ApproachToy, parms: new[]
+            B("bat-toy", "cat-knock", new[] { "idle" }, 0, 3.0, 45000, 2200, new Dictionary<string, double> { ["energy"] = 2, ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, form: PetForms.Cat, movement: PetMovement.ApproachToy, parms: new[]
                 {
                     // strength 0..100, sampled
                     // gentle..full-send; angle is

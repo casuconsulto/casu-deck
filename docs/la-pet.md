@@ -1371,7 +1371,16 @@ exact PetToy.Step physics on a clone.
 
 contact batting: bat-toy impulse lands when the paw
 collides with the toy during the swing arc, never on a
-timer. contact quality scales and deflects the impulse
+timer. aim: facing and heading turn to the contact
+target for the whole act (dec 29: heading kept the
+approach direction and the rendered paw mirrored away
+from the mouse). reach: the contact centre clamps by
+body margin, not window half (dec 29: window-half held
+him out of paw range of a floor-resting toy, every
+bat-toy whiffed and the toy never moved; field margin
+may sit offscreen during contact, wrap split-body
+precedent). bat-toy's depth param is the toy impulse
+z only; the cat matches the toy plane to swing. contact quality scales and deflects the impulse
 (centre full, glancing partial); no contact by swing end
 is a whiff, toy untouched, rally re-approaches. the swing
 clock pauses while travelling to paw range (capped), so
@@ -1380,7 +1389,10 @@ only on paw-cursor contact.
 
 visibility budget: rarity by relative weight, cooldowns
 anti-repeat only (pool capped 45s, long settled/viz 60s),
-bat-toy weight 2.0 and cat-bat-cursor 3.0. idle pool now
+bat-toy weight 3.0 and cat-bat-cursor 3.0 (dec 29 retune:
+bat-toy 2.0 -> 3.0, self-rally 1.2 -> 1.8; ~28 and ~17
+sightings/hour sometimes-mode at ~284 rolls/hour, was
+~20 and ~12). idle pool now
 rolls in follow/wander too (6s cadence, 0.55 chance) --
 excluding it made batting invisible in roaming modes.
 expected sightings/hour at defaults are computable from
@@ -1556,8 +1568,10 @@ loaf at max near scale, shrink-peek far/tiny; bat-toy /
 cat-zoomies / cat-loaf carry a registry `depth` param
 (editor slider, dispatch `?depth=-80`), sampled depth
 overrides the kind target. no act opinion = whim drift
-to a new plane every ~18-35s while out; docked eases
-neutral. `[pet] depth_enabled` default on,
+to a new plane every ~12-24s, amplitude 0.9 out / 0.55
+docked (dec 29: docked-neutral made z invisible in
+sometimes mode; docked scale excursion 0.76..1.32 at
+intensity 100). `[pet] depth_enabled` default on,
 `depth_intensity` scales the read, `pet.depth` command
 + menu toggle; reduced motion locks z neutral.
 
