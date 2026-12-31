@@ -1421,7 +1421,19 @@ excluding it made batting invisible in roaming modes.
 expected sightings/hour at defaults are computable from
 the registry (idle check 4s, IdleChance ~0.315 neutral
 battery, ~284 rolls/hour in sometimes mode; roaming
-~104/hour, previously 0).
+~104/hour, previously 0). dec 30, still never seen:
+sampled bats were being eaten after sampling -- perch/
+examine held movement roughly half the session and
+contact acts sampled into them whiffed in place,
+keyboard/viz anchors froze approaches, carry-seek/toy-
+chase/exclusive states wasted rolls. contact acts now
+end perch/examine and yield the anchor, bat-toy/chains
+do not sample into carry/chase, idle does not roll into
+an exclusive act, and a due-ness floor bounds the gap:
+no bat contact for 10 minutes with every gate green
+makes the next successful idle roll bat-toy (editor and
+cooldown still gate). sampled/contact/whiff/due counts
+ride the debug state line (`bat[s= c= w= due=]`).
 
 ## wrap / wall modality (slice 3, oz dec 28)
 

@@ -247,6 +247,14 @@ namespace CasuDeck.LaPet
         private long _batContactStart = -1;
         private bool _batContactDone;
         private double _batApproachPauseMs;
+        // bat visibility counters + due-ness floor
+        // (oz dec 30): sampled/contact/whiff in the
+        // debug state line, so "never sees it" is
+        // answerable from state, not vibes
+        private DateTime _lastBatContactAt =
+            DateTime.UtcNow;
+        private int _batSampled, _batContacts,
+            _batWhiffs, _batDueForced;
         private int _catPokeTap = -1;
         private readonly List<EmissionParticle> _trail =
             new();
@@ -2526,11 +2534,15 @@ namespace CasuDeck.LaPet
                 Exploding)
                 disabled.Add("toy-carry");
             // bat-toy needs a toy he is not
-            // holding and the user is not holding
+            // holding/seeking/chasing and the user
+            // is not holding: carry-seek and toy
+            // chase own movement ahead of the
+            // contact centre, so a bat sampled
+            // into them whiffs in place (dec 30)
             if (!_settings.ToyEnabled ||
                 _settings.ReducedMotion ||
-                _carry.Carrying || _toy.Dragging ||
-                !_toy.Visible)
+                _carry.Active || _toyChasing ||
+                _toy.Dragging || !_toy.Visible)
                 disabled.Add("bat-toy");
             // wrap bit needs the modality: no wrap
             // setting / reduced motion = not sampled
@@ -2588,7 +2600,7 @@ namespace CasuDeck.LaPet
                     if (def.Steps.Any(st =>
                             st.ActId == "bat-toy") &&
                         (!_settings.ToyEnabled ||
-                         _carry.Carrying ||
+                         _carry.Active || _toyChasing ||
                          _toy.Dragging ||
                          !_toy.Visible))
                         continue;
@@ -2680,11 +2692,19 @@ namespace CasuDeck.LaPet
                 return;
             }
             if (act.Kind is "cat-zoomies" or "chase" or
-                    "comet")
+                    "comet" ||
+                PetContact.IsContact(act.Kind))
             {
+                // contact acts own travel to paw
+                // range: sampled into a perch/examine
+                // they whiffed in place while the
+                // seat owned movement (oz dec 30:
+                // never sees bat-toy; perch+examine
+                // held movement ~half the session)
                 EndPerch(act.Kind);
                 EndExamine(act.Kind);
             }
+            if (act.Id == "bat-toy") _batSampled++;
             if (act.Kind == "cat-wrap")
             {
                 // reduced motion never wraps; wrap
@@ -4800,9 +4820,16 @@ namespace CasuDeck.LaPet
             // position, bleed velocity, keep float
             // state/size; drag still moves anchor
             // (OnMouseMove writes _cx/_cy directly).
-            if ((PetVizField.Anchors(_stack.Acts
+            // contact acts yield the anchor: a bat
+            // sampled while typing/viz froze mid-
+            // approach until its swing clock ran
+            // out and whiffed in place (dec 30)
+            var contactRunning = _stack.Acts.Any(a =>
+                PetContact.IsContact(a.Behavior.Kind));
+            if (((PetVizField.Anchors(_stack.Acts
                     .Select(a => a.Behavior.Kind)) ||
-                _keyboard.Envelope > 0.001 ||
+                _keyboard.Envelope > 0.001) &&
+                !contactRunning ||
                 PerformHold(mx, my)) && !GravityOn)
             {
                 var bleed = Math.Pow(0.8, dtFrames);
@@ -5729,8 +5756,12 @@ namespace CasuDeck.LaPet
             var roaming = _settings.ChaseMode is
                 "follow" or "wander";
             // stacked acts: idle may add under the cap
-            // instead of waiting for an empty stage
-            if (_stack.Count >= _settings.ActStackCap)
+            // instead of waiting for an empty stage;
+            // an exclusive act (nap/sleep/melt) owns
+            // the body -- sampling into it only
+            // wastes the roll (Add refuses)
+            if (_stack.Count >= _settings.ActStackCap ||
+                _stack.HasExclusive)
                 return;
             if ((now - _lastIdleCheck).TotalSeconds <
                     (roaming ? 6 : 4))
@@ -5742,6 +5773,38 @@ namespace CasuDeck.LaPet
                 _settings.IdleIntensity) *
                 (roaming ? 0.55 : 1.0);
             if (_rng.NextDouble() > chance) return;
+            // bat-toy due-ness floor (dec 30): no
+            // contact in DueAfterSecs and every
+            // gate green => this roll is bat-toy.
+            // editor/cooldown still gate: due
+            // bounds the gap, never overrides oz.
+            var bat = PetBehaviors.ById("bat-toy");
+            var batEligible = bat != null &&
+                _settings.ToyEnabled &&
+                _toy.Visible && !_carry.Active &&
+                !_toyChasing && !_toy.Dragging &&
+                _behaviorOverrides.IsEnabled(
+                    "bat-toy") &&
+                EditorWeight("bat-toy") > 0 &&
+                !_stack.Acts.Any(a =>
+                    a.Behavior.Id == "bat-toy") &&
+                (!_lastRun.TryGetValue("bat-toy",
+                        out var batLast) ||
+                    DateTimeOffset.UtcNow
+                        .ToUnixTimeMilliseconds() -
+                        batLast >= bat.CooldownMs);
+            if (PetContact.BatDue(
+                    (now - _lastBatContactAt)
+                        .TotalSeconds, batEligible))
+            {
+                _batDueForced++;
+                // reset the clock at the attempt:
+                // a whiff re-dues in another window,
+                // not every roll
+                _lastBatContactAt = now;
+                StartAct(bat);
+                return;
+            }
             var act = Sample("idle");
             if (act != null) StartAct(act);
         }
@@ -5811,6 +5874,9 @@ namespace CasuDeck.LaPet
                         ? _examinePhase : null,
                     _examineCandidateCount,
                     _perchProbeMs, _perchProbeNodes) +
+                " bat[s=" + _batSampled + " c=" +
+                _batContacts + " w=" + _batWhiffs +
+                " due=" + _batDueForced + "]" +
                 " trail=" + _trail.Count +
                 " sparkles=" + _sparkles.Count +
                 " explode=" + (_explode?.Count ?? 0) +
@@ -6889,6 +6955,9 @@ namespace CasuDeck.LaPet
                         if (quality != null)
                         {
                             _batContactDone = true;
+                            _batContacts++;
+                            _lastBatContactAt =
+                                DateTime.UtcNow;
                             if (_chain != null)
                                 _chain.LastBatContact =
                                     true;
@@ -6927,6 +6996,7 @@ namespace CasuDeck.LaPet
                         prog > PetBatContact.SwingEnd)
                     {
                         _batContactDone = true;
+                        _batWhiffs++;
                         if (_chain != null)
                             _chain.LastBatContact =
                                 false;

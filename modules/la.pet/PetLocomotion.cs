@@ -327,6 +327,30 @@ namespace CasuDeck.LaPet
         public static bool IsContact(string kind) =>
             Endpoint(kind) != null;
 
+        // bat-toy due-ness floor (oz dec 30: still
+        // never sees him bat the toy, after the
+        // dec 29 reach fix + weight 3.0). weights
+        // alone do not guarantee a sighting: perch/
+        // examine owned movement ~half the session
+        // and contact acts sampled into them
+        // whiffed in place, keyboard/viz anchors
+        // froze approaches, carry-seek/chase/
+        // exclusive states wasted rolls. contact
+        // acts now win movement (window side), and
+        // this floor bounds the gap: no bat contact
+        // for DueAfterSecs of eligible idle time =>
+        // the next successful idle roll is bat-toy
+        // instead of a weighted sample. eligibility
+        // (toy visible/enabled, not carried/dragged,
+        // editor on, no exclusive) is the caller's;
+        // due never overrides a gate.
+        public const double BatDueAfterSecs = 600;
+
+        public static bool BatDue(
+            double secsSinceContact, bool eligible) =>
+            eligible &&
+            secsSinceContact >= BatDueAfterSecs;
+
         // centre position so endpoint == target
         public static (double X, double Y)
             CentreFor(string kind, double tx,

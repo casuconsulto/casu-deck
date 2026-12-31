@@ -172,6 +172,48 @@ namespace Laplaya.Wpf.Tests
         }
 
         [Fact]
+        public void BatDueFloorBoundsTheGap()
+        {
+            // dec 30: weights alone never guaranteed
+            // a sighting (perch/examine/keyboard/
+            // carry ate sampled bats). due-ness:
+            // eligible + no contact for the window
+            // => next idle roll is bat-toy; any
+            // gate closed => never due.
+            Assert.False(PetContact.BatDue(
+                PetContact.BatDueAfterSecs - 1, true));
+            Assert.True(PetContact.BatDue(
+                PetContact.BatDueAfterSecs, true));
+            Assert.True(PetContact.BatDue(
+                PetContact.BatDueAfterSecs * 4, true));
+            Assert.False(PetContact.BatDue(
+                PetContact.BatDueAfterSecs * 4,
+                false));
+            // window is minutes, not hours: a
+            // normal session sees several floors
+            Assert.InRange(
+                PetContact.BatDueAfterSecs, 300, 900);
+        }
+
+        [Fact]
+        public void ContactKindsOwnTravel()
+        {
+            // the kinds StartAct ends perch/examine
+            // for and MoveStep yields the keyboard/
+            // viz anchor to (dec 30 eaters)
+            foreach (var kind in new[]
+                { "cat-knock", "cat-bat", "cat-rub",
+                  "cat-poke", "cat-curious" })
+                Assert.True(
+                    PetContact.IsContact(kind), kind);
+            foreach (var kind in new[]
+                { "cat-loaf", "cat-perch", "nap",
+                  "cat-zoomies", "spin" })
+                Assert.False(
+                    PetContact.IsContact(kind), kind);
+        }
+
+        [Fact]
         public void DockedWhimExcursionIsVisible()
         {
             // docked whim amplitude 0.55 (dec 29):
