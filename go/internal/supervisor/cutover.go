@@ -17,17 +17,26 @@ package supervisor
 //     new daemon has its shell watchdog off by config),
 //     then the shell launches casu-supervisor.exe.
 //
-// manual launch semantics (decided, tested): launching
-// casu-deck.exe is not a resurrection. desired=stopped
-// (tray quit / shell quit persisted it) survives every
-// auto-start path here, including a manual double-click
-// and the login run key -- the two are indistinguishable
-// at the bootstrapper, so neither overrides. a manual
-// launch starts the supervisor (rescue tray appears
-// while the shell is stopped) and forwards its intent
-// only if the shell is desired running; resurrecting
-// is the rescue-tray start toggle or
-// `casu-supervisor start shell`, both explicit.
+// manual launch semantics (oz dec 30 2026, reversing
+// dec 28): launching casu-deck.exe IS explicit user
+// intent and resurrects. the dec 28 rule (desired=
+// stopped survives launch; only tray start resurrects)
+// trapped the deck: tray quit persisted stopped, every
+// relaunch dropped its show intent, the bootstrapper's
+// plain-launch fallback then started an unsupervised
+// shell the supervisor killed ~18s later -- duplicate
+// tray icons, hidden appbar, shell closes, deck
+// unlaunchable by icon. so an ordinary launch whose
+// intent is not quit/kill flips desired shell+daemon
+// to running (writer=bootstrapper-launch) before the
+// intent queues and before any supervisor spawn, which
+// also makes every plain-launch fallback safe: the
+// supervisor adopts that shell instead of killing it.
+// the login run key is indistinguishable from a
+// double-click at the bootstrapper, so login launch
+// resurrects too -- accepted in the dec 30 ruling.
+// tray quit still stops everything until the next
+// launch; quit/kill launch intents never flip.
 //
 // adoption: a shell that predates the supervisor keeps
 // its tray (it always does) but autolaunches the
@@ -192,8 +201,9 @@ func ParseLaunchIntent(args []string) string {
 //   - ordinary launch, flag off: plain shell, today.
 //   - ordinary launch, flag on: delegate. the
 //     supervisor starts if needed and the intent is
-//     queued; desired state is never written here, so
-//     desired=stopped cannot be overridden by launching.
+//     queued; Launch flips desired to running first
+//     (launch = user intent, dec 30), so the queued
+//     intent forwards/waits instead of dropping.
 //   - ordinary launch while the shell heartbeat says
 //     exiting/handoff and desired is running: this is
 //     the staged-update relaunch (bare casu-deck.exe
@@ -303,10 +313,12 @@ const (
 
 // intentKinds is the open set of intent kinds and the
 // desired-state field each one may act on. an intent
-// never resurrects a stopped component: restart-daemon
-// against desired daemon=stopped drops, a shell intent
-// against desired shell=stopped drops. unknown kinds
-// drop loudly (caller logs the kind by name).
+// itself never resurrects a stopped component:
+// restart-daemon against desired daemon=stopped drops,
+// a shell intent against desired shell=stopped drops.
+// resurrection happens in the launch verb, which flips
+// desired before queueing its shell intent (dec 30).
+// unknown kinds drop loudly (caller logs the kind).
 var intentKinds = map[string]func(Desired) string{
 	"shell-intent":   func(d Desired) string { return d.Shell },
 	"restart-shell":  func(d Desired) string { return d.Shell },
@@ -409,12 +421,40 @@ func JudgeAdoptDaemon(f AdoptDaemonFacts) AdoptDaemonVerdict {
 	return AdoptDaemonRestart
 }
 
+// LaunchDesiredFlip is the pure desired-state half of
+// a delegated launch (oz dec 30 2026): launching the
+// deck is explicit user intent, so a stopped shell
+// flips shell+daemon+supervisor to running -- tray
+// quit stopped all three as one gesture, launch
+// resurrects them as one. quit/kill intents never
+// flip. a running shell leaves an individually
+// stopped daemon alone (that toggle was its own
+// gesture); only a quit supervisor flips back.
+// returns the new desired and whether it changed.
+func LaunchDesiredFlip(d Desired,
+	intent string) (Desired, bool) {
+	if intent == "quit" || intent == "kill" {
+		return d, false
+	}
+	out := d
+	if out.Shell != "running" {
+		out.Shell = "running"
+		out.Daemon = "running"
+	}
+	out.Supervisor = "running"
+	return out, out != d
+}
+
 // Launch is the `casu-supervisor launch <args>` verb
 // the bootstrapper delegates to. it returns the
 // outcome; the caller maps it to the exit code. on
-// delegate it queues the intent and makes sure a
+// delegate it flips desired to running (launch = user
+// intent), queues the intent, and makes sure a
 // supervisor is running, spawning one detached if
-// needed. desired state is read, never written.
+// needed. the flip lands before the intent and before
+// any spawn, so every fallback below -- supervisor
+// spawn failure, bootstrapper plain launch -- starts
+// a shell the supervisor adopts instead of killing.
 func Launch(cfg *config.Config, args []string,
 	now time.Time) (LaunchOutcome, error) {
 	desired, _ := ReadDesired(cfg.CacheDir)
@@ -437,6 +477,17 @@ func Launch(cfg *config.Config, args []string,
 		Intent: ParseLaunchIntent(args),
 		Writer: "bootstrapper-launch",
 	}
+	if flipped, changed := LaunchDesiredFlip(
+		desired, intent.Intent); changed {
+		if err := WriteDesired(cfg.CacheDir, flipped,
+			"bootstrapper-launch",
+			"launch-intent-"+intent.Intent,
+			now); err != nil {
+			return LaunchShellPlain, fmt.Errorf(
+				"flip desired running on launch: %w",
+				err)
+		}
+	}
 	if err := WriteIntent(cfg.CacheDir, intent, now); err != nil {
 		return LaunchShellPlain,
 			fmt.Errorf("queue launch intent: %w", err)
@@ -444,42 +495,93 @@ func Launch(cfg *config.Config, args []string,
 	if facts.SupervisorRunning {
 		return LaunchDelegated, nil
 	}
-	if err := spawnSupervisor(cfg); err != nil {
+	alive, err := spawnSupervisor(cfg)
+	if err != nil && !alive {
 		// supervisor will not start: fall back to
 		// today's lifecycle rather than a deck that
-		// does not launch at all. the bootstrapper
-		// logs the fallback by name.
+		// does not launch at all. desired already
+		// flipped, so a later supervisor adopts the
+		// plain shell. bootstrapper logs by name.
 		ClearIntent(cfg.CacheDir, intent.Kind)
 		return LaunchShellPlain, err
 	}
-	return LaunchDelegated, nil
+	// alive but slow to claim the lock: still
+	// delegated. plain-launching a shell beside a
+	// starting supervisor is the fight that produced
+	// duplicate trays; the supervisor claims, reads
+	// desired=running, spawns/adopts, and consumes
+	// the queued intent within its expiry. err names
+	// the slowness for the bootstrapper log.
+	return LaunchDelegated, err
 }
 
+// SupervisorClaimWait bounds how long the launch verb
+// waits for a spawned supervisor to claim the
+// single-instance lock. 5s was too tight on the live
+// device (dec 30 2026): claim missed the window, the
+// bootstrapper plain-launched an unsupervised shell
+// beside the starting supervisor, and the supervisor
+// then enforced desired=stopped against it. the
+// bootstrapper's verb timeout must exceed this.
+const SupervisorClaimWait = 20 * time.Second
+
 // spawnSupervisor starts `casu-supervisor run` detached
-// and waits briefly for it to claim the single-instance
-// lock, so the bootstrapper exit means the supervisor
-// actually exists.
-func spawnSupervisor(cfg *config.Config) error {
+// and waits for it to claim the single-instance lock,
+// so the bootstrapper exit means the supervisor
+// actually exists. alive reports whether the spawned
+// process is still running when the wait ends: alive
+// but unclaimed is slow, not dead, and the caller
+// stays delegated instead of plain-launching a shell
+// into a fight with it.
+func spawnSupervisor(cfg *config.Config) (bool, error) {
 	self, err := os.Executable()
 	if err != nil {
-		return err
+		return false, err
 	}
 	cmd := exec.Command(self, "run")
 	cmd.Dir = cfg.Dir
 	detachCmd(cmd)
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("spawn supervisor: %w", err)
+		return false, fmt.Errorf(
+			"spawn supervisor: %w", err)
 	}
-	go func() { _ = cmd.Wait() }()
-	deadline := time.Now().Add(5 * time.Second)
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	deadline := time.Now().Add(SupervisorClaimWait)
 	for time.Now().Before(deadline) {
 		if supervisorRunning(cfg.CacheDir) {
-			return nil
+			return true, nil
 		}
-		time.Sleep(100 * time.Millisecond)
+		select {
+		case werr := <-done:
+			// exited before claiming: another
+			// supervisor may have won the lock in
+			// the meantime -- that is success.
+			if supervisorRunning(cfg.CacheDir) {
+				return true, nil
+			}
+			return false, fmt.Errorf(
+				"supervisor spawned pid %d exited "+
+					"before claiming the "+
+					"single-instance lock (%v)",
+				cmd.Process.Pid, werr)
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
-	return fmt.Errorf(
-		"supervisor spawned pid %d but did not claim "+
-			"the single-instance lock in 5s",
-		cmd.Process.Pid)
+	if supervisorRunning(cfg.CacheDir) {
+		return true, nil
+	}
+	select {
+	case werr := <-done:
+		return false, fmt.Errorf(
+			"supervisor spawned pid %d exited before "+
+				"claiming the single-instance lock (%v)",
+			cmd.Process.Pid, werr)
+	default:
+	}
+	return true, fmt.Errorf(
+		"supervisor spawned pid %d alive but did not "+
+			"claim the single-instance lock in %s; "+
+			"staying delegated, no plain shell launch",
+		cmd.Process.Pid, SupervisorClaimWait)
 }

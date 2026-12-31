@@ -36,8 +36,9 @@
 // to casu-supervisor.exe first (supervisor.go): the
 // supervisor starts if needed, owns shell+daemon
 // lifecycle (shell keeps its tray; supervisor tray is
-// rescue-only), and desired=stopped is never
-// overridden by launching.
+// rescue-only), and launching flips desired to
+// running: launch is explicit user intent and
+// resurrects a quit deck (oz dec 30 2026).
 // handoff successors and the staged updater still
 // launch the shell here, supervised when the
 // supervisor owns lifecycle.

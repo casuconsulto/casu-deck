@@ -190,8 +190,8 @@ func (s *Supervisor) Run() int {
 	defer releaseSingleInstance(s.cfg.CacheDir)
 	d, present := ReadDesired(s.cfg.CacheDir)
 	// quit is one-shot: a fresh supervisor start clears
-	// supervisor=quit (shell/daemon stay stopped, tray
-	// start toggles resurrect explicitly).
+	// supervisor=quit (shell/daemon stay stopped until
+	// tray start or a deck launch resurrects, dec 30).
 	if d.Supervisor == "quit" {
 		d.Supervisor = "running"
 		_ = WriteDesired(s.cfg.CacheDir, d,
@@ -303,8 +303,8 @@ func (s *Supervisor) handleAction(a Action, now time.Time) bool {
 		// quit semantics (lean default): stop shell +
 		// daemon, persist desired=stopped, supervisor
 		// exits. Next supervisor start shows the rescue
-		// tray (shell stopped) with start toggles; it
-		// does not resurrect.
+		// tray (shell stopped) with start toggles; a
+		// deck launch also resurrects (dec 30).
 		s.Log("supervisor: tray quit casu-deck")
 		s.setDesired(func(d *Desired) {
 			d.Shell = "stopped"
@@ -383,8 +383,8 @@ func (s *Supervisor) reconcile(now time.Time) bool {
 // consumeIntent delivers one queued intent (launch
 // verb shell intents, intent verb restarts). dispatch
 // table by kind; JudgeIntent already refused stopped
-// components and expired/unknown intents, so nothing
-// here can resurrect a quit.
+// components and expired/unknown intents. resurrection
+// is the launch verb's desired flip, never an intent.
 func (s *Supervisor) consumeIntent(now time.Time,
 	d Desired) {
 	for _, kind := range IntentKinds() {
@@ -632,8 +632,8 @@ func (s *Supervisor) reconcileShell(now time.Time, d Desired) {
 			reason = "clean-exit (pre-supervisor build)"
 		}
 		s.Log("supervisor: shell exit reason=%s; "+
-			"desired shell=stopped (tray start "+
-			"resurrects)", reason)
+			"desired shell=stopped (tray start / "+
+			"launch resurrects)", reason)
 		// unlock around file write via goroutine-free
 		// path: setDesired reads/writes disk only.
 		s.mu.Unlock()

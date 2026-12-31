@@ -6,12 +6,13 @@ import (
 )
 
 // characterization: cutover self-start, adoption, and
-// quit-no-resurrect (dec 28 2026). the flip must
-// execute: enabling ends with the supervisor owning
-// lifecycle (shell tray stays the shell's, rescue icon
-// hidden while it reports tray_present), daemon
-// watchdog off; quitting stays quit through every
-// auto-start path.
+// launch-resurrects (dec 30 2026, reversing dec 28
+// quit-no-resurrect). the flip must execute: enabling
+// ends with the supervisor owning lifecycle (shell
+// tray stays the shell's, rescue icon hidden while it
+// reports tray_present), daemon watchdog off; tray
+// quit stops everything until the next deck launch,
+// which flips desired running and resurrects.
 
 func boolp(b bool) *bool { return &b }
 
@@ -95,38 +96,75 @@ func TestJudgeLaunchSelfStart(t *testing.T) {
 	}
 }
 
-// quit-no-resurrect: desired=stopped survives manual
-// launch, intent forwarding, and supervisor boot
-// reconcile verdicts. resurrecting is tray start /
-// start verb only.
-func TestQuitNoResurrectThroughLaunch(t *testing.T) {
+// launch-resurrects (oz dec 30 2026): a manual
+// casu-deck.exe launch after tray quit flips desired
+// shell+daemon+supervisor to running and delegates;
+// the queued show intent then waits/forwards instead
+// of dropping. quit/kill intents never flip, an
+// individually stopped daemon under a running shell
+// is left alone, and restart intents against stopped
+// desired still drop (only the launch verb flips).
+func TestLaunchResurrectsAfterQuit(t *testing.T) {
 	stopped := Desired{Version: 1, Shell: "stopped",
 		Daemon: "stopped", Supervisor: "quit"}
-	// manual casu-deck.exe launch delegates to the
-	// supervisor; it does not launch the shell and
-	// JudgeLaunch has no desired write to make.
 	if got := JudgeLaunch(LaunchFacts{
 		Enabled: true, Desired: stopped,
 	}); got != LaunchDelegated {
 		t.Fatalf("manual launch after quit = %v, "+
-			"want delegate (tray only)", got)
-	}
-	if got := JudgeLaunch(LaunchFacts{
-		Enabled: true, Args: []string{"--search"},
-		Desired: stopped,
-	}); got != LaunchDelegated {
-		t.Fatalf("intent launch after quit = %v, "+
 			"want delegate", got)
 	}
-	// the queued intent drops against stopped desired.
-	in := Intent{Kind: "shell-intent", Intent: "search",
-		At: now.Format(time.RFC3339)}
-	if v := JudgeIntent(in, stopped, "stopped",
-		now); v != IntentDrop {
-		t.Fatalf("intent vs stopped = %v, want drop", v)
+	flipped, changed := LaunchDesiredFlip(
+		stopped, "show")
+	if !changed || flipped.Shell != "running" ||
+		flipped.Daemon != "running" ||
+		flipped.Supervisor != "running" {
+		t.Fatalf("show flip = %+v changed=%v, "+
+			"want all running", flipped, changed)
 	}
-	// restart intents drop too: config-set while
-	// stopped applies at next explicit start.
+	// intent queued after the flip waits for the
+	// starting shell, then forwards -- never drops.
+	in := Intent{Kind: "shell-intent", Intent: "show",
+		At: now.Format(time.RFC3339)}
+	if v := JudgeIntent(in, flipped, "starting",
+		now); v != IntentWait {
+		t.Fatalf("show vs flipped/starting = %v, "+
+			"want wait", v)
+	}
+	if v := JudgeIntent(in, flipped, "running",
+		now); v != IntentForward {
+		t.Fatalf("show vs flipped/running = %v, "+
+			"want forward", v)
+	}
+	// search-style intent launch resurrects too.
+	if f, c := LaunchDesiredFlip(stopped,
+		"search"); !c || f.Shell != "running" {
+		t.Fatalf("search flip = %+v changed=%v", f, c)
+	}
+	// quit/kill launch intents never flip.
+	for _, intent := range []string{"quit", "kill"} {
+		if f, c := LaunchDesiredFlip(stopped,
+			intent); c || f != stopped {
+			t.Fatalf("%s flip = %+v changed=%v, "+
+				"want untouched", intent, f, c)
+		}
+	}
+	// running shell + individually stopped daemon:
+	// launch is a show gesture, daemon toggle stands.
+	daemonStopped := Desired{Version: 1,
+		Shell: "running", Daemon: "stopped",
+		Supervisor: "running"}
+	if f, c := LaunchDesiredFlip(daemonStopped,
+		"show"); c || f.Daemon != "stopped" {
+		t.Fatalf("daemon-stopped flip = %+v "+
+			"changed=%v, want untouched", f, c)
+	}
+	// already running: no write.
+	if _, c := LaunchDesiredFlip(DefaultDesired(),
+		"show"); c {
+		t.Fatal("running flip changed, want no-op")
+	}
+	// restart intents still drop against stopped:
+	// config-set while stopped applies at next start.
 	in = Intent{Kind: "restart-daemon",
 		At: now.Format(time.RFC3339)}
 	if v := JudgeIntent(in, stopped, "stopped",
@@ -134,7 +172,8 @@ func TestQuitNoResurrectThroughLaunch(t *testing.T) {
 		t.Fatalf("restart-daemon vs stopped = %v, "+
 			"want drop", v)
 	}
-	// supervisor boot reconcile: nothing spawns.
+	// supervisor boot reconcile with stopped desired
+	// (no launch yet): nothing spawns.
 	f := facts()
 	f.Desired = "stopped"
 	f.HeartbeatSeen = false
@@ -145,16 +184,6 @@ func TestQuitNoResurrectThroughLaunch(t *testing.T) {
 		Desired: "stopped", Now: now,
 	}); v != DaemonWait {
 		t.Fatalf("boot daemon verdict = %v, want wait", v)
-	}
-	// explicit start is the resurrection path.
-	started := stopped
-	started.Shell = "running"
-	started.Supervisor = "running"
-	in = Intent{Kind: "shell-intent", Intent: "show",
-		At: now.Format(time.RFC3339)}
-	if v := JudgeIntent(in, started, "running",
-		now); v != IntentForward {
-		t.Fatalf("intent vs running = %v, want forward", v)
 	}
 }
 

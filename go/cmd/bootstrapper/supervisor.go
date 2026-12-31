@@ -11,10 +11,11 @@ package main
 // cutover.go dispatch table); this file is only the
 // bootstrapper side of the seam:
 //
-//	exit 0  delegated: supervisor running, intent
-//	        queued; bootstrapper exits 0. desired
-//	        state was not written, so a quit deck
-//	        stays quit (tray start resurrects).
+//	exit 0  delegated: supervisor running (or alive
+//	        and claiming), intent queued, desired
+//	        flipped to running -- launch is explicit
+//	        user intent and resurrects a quit deck
+//	        (oz dec 30 2026); bootstrapper exits 0.
 //	exit 3  launch the shell plain, as today
 //	        (flag off, staged updater, fallback).
 //	exit 4  launch the shell supervised
@@ -78,8 +79,13 @@ func delegateToSupervisor(dir string,
 	if _, err := os.Stat(exe); err != nil {
 		return actionLaunchShell
 	}
+	// verb timeout must exceed the supervisor's
+	// claim wait (SupervisorClaimWait, 20s): killing
+	// the verb mid-claim and plain-launching the shell
+	// beside a starting supervisor is the duplicate-
+	// tray fight (dec 30 2026).
 	ctx, cancel := context.WithTimeout(
-		context.Background(), 15*time.Second)
+		context.Background(), 30*time.Second)
 	defer cancel()
 	verbArgs := append([]string{"launch"}, args...)
 	cmd := exec.CommandContext(ctx, exe, verbArgs...)
@@ -102,9 +108,14 @@ func delegateToSupervisor(dir string,
 	detail := strings.TrimSpace(stderr.String())
 	switch action {
 	case actionDelegated:
-		logLine(dir, "launch delegated to "+
-			"casu-supervisor (args "+strings.Join(
-			args, " ")+")")
+		msg := "launch delegated to casu-supervisor" +
+			" (args " + strings.Join(args, " ") + ")"
+		if detail != "" {
+			// e.g. supervisor alive but slow to
+			// claim the lock; still delegated.
+			msg += "; " + detail
+		}
+		logLine(dir, msg)
 	case actionLaunchShellSupervised:
 		logLine(dir, "launching shell supervised "+
 			"(supervisor owns lifecycle)")
