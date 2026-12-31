@@ -90,6 +90,20 @@ namespace CasuDeck.LaIrc
             _uploadTokenUrl = cfg.BouncerUploadTokenUrl;
             _baseUrl = cfg.BouncerBaseUrl;
             var token = Get("token");
+            // slice 3: [bouncer] token= is the deck-core-minted
+            // unified-auth module token (15m, token_exp unix s).
+            // expired = degrade named, never delete credential,
+            // never kill shell; deck core re-mints.
+            if (token != "" &&
+                long.TryParse(Get("token_exp"), out var texp) &&
+                texp > 0 &&
+                texp <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+            {
+                _host.Log("irc: module token expired " +
+                    "(token_exp passed); la.irc degraded until " +
+                    "deck core re-mints (deck-auth token-irc)");
+                token = "";
+            }
             if (token != "")
             {
                 _token = token;
