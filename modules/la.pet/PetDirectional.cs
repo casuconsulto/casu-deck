@@ -68,16 +68,29 @@ namespace CasuDeck.LaPet
         public static double[] Weights8(double heading)
         {
             var w = new double[8];
+            Weights8Pair(heading, out var i, out var s);
+            w[i] = 1 - s;
+            w[(i + 1) % 8] = s;
+            return w;
+        }
+
+        // allocation-free nearest pair (oz dec 30
+        // 2026 walk jitter: Weights8 allocated a
+        // double[8] per glyph cell per frame --
+        // quad + tail density both call it, ~1500
+        // arrays/frame at 60fps, GC pauses presented
+        // as actor stutter). dir i carries 1-s,
+        // dir i+1 carries s, everything else 0.
+        public static void Weights8Pair(
+            double heading, out int dir, out double s)
+        {
             var twoPi = Math.PI * 2;
             var h = heading % twoPi;
             if (h < 0) h += twoPi;
             var sector = h / (Math.PI / 4);
-            var i = (int)Math.Floor(sector) % 8;
+            dir = (int)Math.Floor(sector) % 8;
             var frac = sector - Math.Floor(sector);
-            var s = frac * frac * (3 - 2 * frac);
-            w[i] = 1 - s;
-            w[(i + 1) % 8] = s;
-            return w;
+            s = frac * frac * (3 - 2 * frac);
         }
 
         // shortest-arc turn toward target, rate
@@ -138,13 +151,17 @@ namespace CasuDeck.LaPet
             PetForms.CatPose pose, double phase,
             double amplitude, double heading)
         {
-            var w = Weights8(heading);
+            Weights8Pair(heading, out var dir,
+                out var s);
             var d = 0.0;
-            for (var dir = 0; dir < 8; dir++)
-                if (w[dir] > 0.001)
-                    d += w[dir] * DirectionDensity(
-                        dir, nx, ny, pose, phase,
-                        amplitude);
+            if (1 - s > 0.001)
+                d += (1 - s) * DirectionDensity(
+                    dir, nx, ny, pose, phase,
+                    amplitude);
+            if (s > 0.001)
+                d += s * DirectionDensity(
+                    (dir + 1) % 8, nx, ny, pose,
+                    phase, amplitude);
             return PetMath.Clamp01(d);
         }
 
@@ -185,28 +202,24 @@ namespace CasuDeck.LaPet
         public static double EyeHeadXFactor(
             double heading)
         {
-            var w = Weights8(heading);
-            var f = 0.0;
-            for (var dir = 0; dir < 8; dir++)
-                f += w[dir] * EyeHeadX[dir];
-            return f;
+            Weights8Pair(heading, out var dir,
+                out var s);
+            return (1 - s) * EyeHeadX[dir] +
+                s * EyeHeadX[(dir + 1) % 8];
         }
 
         public static (double Cx, double Cy,
             double Sep, double Visible) Eyes(
             double heading)
         {
-            var w = Weights8(heading);
-            double cx = 0, cy = 0, sep = 0, vis = 0;
-            for (var dir = 0; dir < 8; dir++)
-            {
-                if (w[dir] <= 0) continue;
-                cx += w[dir] * EyeTable[dir, 0];
-                cy += w[dir] * EyeTable[dir, 1];
-                sep += w[dir] * EyeTable[dir, 2];
-                vis += w[dir] * EyeTable[dir, 3];
-            }
-            return (cx, cy, sep, vis);
+            Weights8Pair(heading, out var dir,
+                out var s);
+            var next = (dir + 1) % 8;
+            double Blend(int col) =>
+                (1 - s) * EyeTable[dir, col] +
+                s * EyeTable[next, col];
+            return (Blend(0), Blend(1), Blend(2),
+                Blend(3));
         }
 
         // sitting faces the heading: mirror weight
@@ -244,19 +257,14 @@ namespace CasuDeck.LaPet
             double Cy, double Sep, double Visible)
             SittingFace(double heading)
         {
-            var w = Weights8(heading);
-            double m = 0, cx = 0, cy = 0, sep = 0,
-                vis = 0;
-            for (var dir = 0; dir < 8; dir++)
-            {
-                if (w[dir] <= 0) continue;
-                m += w[dir] * SitTable[dir, 0];
-                cx += w[dir] * SitTable[dir, 1];
-                cy += w[dir] * SitTable[dir, 2];
-                sep += w[dir] * SitTable[dir, 3];
-                vis += w[dir] * SitTable[dir, 4];
-            }
-            return (m, cx, cy, sep, vis);
+            Weights8Pair(heading, out var dir,
+                out var s);
+            var next = (dir + 1) % 8;
+            double Blend(int col) =>
+                (1 - s) * SitTable[dir, col] +
+                s * SitTable[next, col];
+            return (Blend(0), Blend(1), Blend(2),
+                Blend(3), Blend(4));
         }
 
         // eye-hole clearance (oz dec 20 21:19 cst
@@ -621,15 +629,12 @@ namespace CasuDeck.LaPet
             double heading, int leg, double phase,
             double amplitude)
         {
-            var w = Weights8(heading);
-            double x = 0, y = 0;
-            for (var dir = 0; dir < 8; dir++)
-            {
-                if (w[dir] <= 0) continue;
-                var p = PawAnchor(dir, leg);
-                x += w[dir] * p.X;
-                y += w[dir] * p.Y;
-            }
+            Weights8Pair(heading, out var dir,
+                out var s);
+            var pa = PawAnchor(dir, leg);
+            var pb = PawAnchor((dir + 1) % 8, leg);
+            var x = (1 - s) * pa.X + s * pb.X;
+            var y = (1 - s) * pa.Y + s * pb.Y;
             var a = PetMath.Clamp01(amplitude);
             var t = (phase + LegOffset[leg]) % 1;
             if (t < 0) t += 1;
@@ -951,13 +956,28 @@ namespace CasuDeck.LaPet
             Jetstream,
         }
 
-        // jet acts are the dart-movement acts (comet,
-        // cat-zoomies): they keep the rear jetstream.
-        // ordinary walking locomotion gets paw puffs.
-        public static Mode ModeFor(bool jetAct,
+        // jetstream is comet-only (oz dec 30 2026:
+        // zoomies glyph explosions "all over the
+        // place, almost none where the steps are
+        // occurring... places from where it
+        // previously stepped, where it is about to
+        // step, random"). root: cat-zoomies is a
+        // dart act, so it got the rear jetstream --
+        // spawn behind centre in a random box,
+        // velocity 30-55% of 1750 dip/s opposite
+        // travel, no drag, 0.65-1.1s life, bounce
+        // off panes/edges: glyphs land 340-1060dip
+        // from the step that shed them and bounce
+        // into future steps. a running cat sheds
+        // at footfalls like a walking one; comet
+        // has no steps, it keeps the jetstream.
+        public static bool IsJetKind(string kind) =>
+            kind == "comet";
+
+        public static Mode ModeFor(bool cometJet,
             bool moving)
         {
-            if (jetAct) return Mode.Jetstream;
+            if (cometJet) return Mode.Jetstream;
             return moving ? Mode.StepPuffs : Mode.None;
         }
 

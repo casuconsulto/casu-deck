@@ -386,8 +386,10 @@ declares `data-pet-page`): foreground process -> scope + modifiers.
   hue/sat/light/alpha, formatted-text cache per glyph+brush, blocks
   palette drawn as alpha rects (web perf lesson: block glyph text is
   the slow path). frame work is bounded ~400 glyph draws worst case.
-- glyph trail (walking = paw-contact puffs at footfalls, jet acts
-  keep the jetstream): cap `[pet] particle_cap` 90,
+- glyph trail (walking and zoomies = paw-contact puffs at
+  footfalls, comet keeps the jetstream; dec 30 2026 zoomies
+  jetstream glyphs landed 340-1060dip from the step and bounced
+  into past/future steps): cap `[pet] particle_cap` 90,
   jet rate cap 80/s, adaptive shedding on frame time (>25ms half,
   >40ms quarter) in core `EmissionRate`; one batched OnRender in the
   shared particle window, no per-particle layout, blocks palette
@@ -444,7 +446,7 @@ planned rows are planned, and `-` is not applicable on desktop.
 | scroll-follow + scroll intensity | no page scroll on desktop; candidate: wheel-over-pet / foreground scroll detection. settings keys kept for parity, act disabled until designed | 3 |
 | explode actual frame glyphs, radial scatter, reassemble elsewhere, no fade | core plan/step ported slice 2 (slice 1 spec wrongly claimed already ported; only EmissionRate was) + fullscreen click-through particle window, frame snapshot from petcanvas, body hidden whole act, final reassembled frame then same-tick restore | 2 built |
 | explode-idle spontaneous | idle pool (weight 0.25, cooldown 0) + wander pool force-included, teleport excluded there (web) | 2 built |
-| jet-stream trail: gravity, bounce viewport/panes, density + speed threshold | shared particle window, density 100 / threshold 3 defaults (desktop retune from web 5, inference: ordinary chase/wander must visibly shed), cap `[pet] particle_cap` 90, 80/s, shedding >25ms half >40ms quarter; walking trail = paw-contact puffs at footfalls, jetstream only for jet (dart) acts | 2 built, trail reworked |
+| jet-stream trail: gravity, bounce viewport/panes, density + speed threshold | shared particle window, density 100 / threshold 3 defaults (desktop retune from web 5, inference: ordinary chase/wander must visibly shed), cap `[pet] particle_cap` 90, 80/s, shedding >25ms half >40ms quarter; walking trail = paw-contact puffs at footfalls, jetstream only for comet | 2 built, trail reworked |
 | glyph physics off/bounce/full, page-element rects, wobble | desktop panes = visible top-level window rects via EnumWindows (rects+hwnd only, titles never read), innermost-wins, pass-through pane under pet; full = bounce + impact sparkle (cannot wobble other apps) | 2 built |
 | glyph palettes: theme/ascii/blocks/braille/binary/hex/katakana/runes/symbols/custom + 16 gigglebitch exact | all 26 options, exact ramps, custom sanitize | 1 |
 | theme palette = per-theme ramp (24 themes) | theme resolves to full-ascii until deck themes land (themes spec); named gap | 3 |
@@ -1018,8 +1020,8 @@ surfaces converge on.
 - walking glyph trail: glyphs issue from step/paw contact points
   timed to gait footfalls (four per cycle, leg beats above), a small
   puff/settle at each step -- no rear jetstream while walking
-  ("looks pooping glyphs"). jet acts (dart movement: comet,
-  cat-zoomies) keep the jetstream. emission setting scales puffs per
+  ("looks pooping glyphs") or zooming (dec 30 2026). comet
+  keeps the jetstream. emission setting scales puffs per
   step (100 -> 3, 0 -> none); paw anchors per direction and leg
   match the authored fields.
 - velocity caps per mode (inferred defaults, module-local

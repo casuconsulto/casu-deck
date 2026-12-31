@@ -215,7 +215,8 @@ namespace CasuDeck.LaPet
             double amplitude, double heading)
         {
             var a = PetMath.Clamp01(amplitude);
-            var w = PetDirectional.Weights8(heading);
+            PetDirectional.Weights8Pair(heading,
+                out var dir0, out var dirS);
             var sway = 0.05 * Math.Sin(
                 phase * Math.PI * 2 + 1.2) * a +
                 pose.TailFlick;
@@ -268,9 +269,11 @@ namespace CasuDeck.LaPet
                         tipY - 0.24, 0.015)));
             }
             var d = 0.0;
-            for (var dir = 0; dir < 8; dir++)
+            for (var k = 0; k < 2; k++)
             {
-                if (w[dir] <= 0.001) continue;
+                var dir = (dir0 + k) % 8;
+                var w = k == 0 ? 1 - dirS : dirS;
+                if (w <= 0.001) continue;
                 var ext = dir switch
                 {
                     PetDirectional.DirE =>
@@ -287,7 +290,7 @@ namespace CasuDeck.LaPet
                         Diagonal(-1, -1),
                     _ => Diagonal(1, -1),
                 };
-                d += w[dir] * ext;
+                d += w * ext;
             }
             if (ny < -0.62)
                 d *= PetMath.Clamp01(

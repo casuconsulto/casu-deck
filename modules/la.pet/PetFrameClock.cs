@@ -75,6 +75,23 @@ namespace CasuDeck.LaPet
             return true;
         }
 
+        // any real translation runs every vsync
+        // (oz dec 30 2026 walk jitter "like playing
+        // an online game and lagging... actor
+        // movement desyncs and stutters"): the
+        // active gate enumerated states (acts,
+        // follow/wander, chase-until, loco.Moving
+        // after its smoothed-speed hysteresis), so
+        // slow drift / return-home / perch travel
+        // presented at idle half-rate -- position
+        // stepped every other vsync, netcode
+        // stutter. velocity is the ground truth:
+        // vx/vy dip/frame at 60fps, >~2 dip/s is
+        // moving however it started.
+        public static bool MovingVelocity(
+            double vx, double vy) =>
+            Math.Sqrt(vx * vx + vy * vy) * 60 > 2;
+
         // frame-rate-independent smoothing factor:
         // alphaPerFrame authored at 60fps, scaled to
         // the actual step so 30/60/120fps converge at

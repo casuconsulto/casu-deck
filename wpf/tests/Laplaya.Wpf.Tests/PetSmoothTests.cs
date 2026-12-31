@@ -253,6 +253,158 @@ namespace Laplaya.Wpf.Tests
             Assert.Equal(tiny.X, h.X);
         }
         [Fact]
+        public void ZoomiesTrailIsFootfallPuffs()
+        {
+            // oz dec 30: zoomies explosions nowhere
+            // near the steps -- dart acts got the
+            // comet jetstream (random box behind
+            // centre, 30-55% of 1750 dip/s backward,
+            // bounce). running cat sheds at
+            // footfalls; comet keeps the jet.
+            Assert.False(PetStepTrail
+                .IsJetKind("cat-zoomies"));
+            Assert.True(PetStepTrail
+                .IsJetKind("comet"));
+            Assert.Equal(PetStepTrail.Mode.StepPuffs,
+                PetStepTrail.ModeFor(
+                    PetStepTrail.IsJetKind(
+                        "cat-zoomies"), true));
+            Assert.Equal(PetStepTrail.Mode.Jetstream,
+                PetStepTrail.ModeFor(
+                    PetStepTrail.IsJetKind("comet"),
+                    true));
+        }
+
+        [Fact]
+        public void FootfallSpawnAtZoomieSpeedStaysAtPaw()
+        {
+            // 1750 dip/s east, dt jitter pattern:
+            // every spawn lands within a paw radius
+            // of the ground point the footfall
+            // actually touched, never ahead of the
+            // current centre + paw anchor or behind
+            // the previous centre - paw anchor
+            var width = 320.0;
+            var speed = 1750.0;
+            var phase = 0.0;
+            var cx = 0.0;
+            var pattern = new[]
+                { 1.0 / 60, 1.0 / 30, 1.0 / 60,
+                  1.0 / 20, 1.0 / 120 };
+            var spawns = 0;
+            for (var f = 0; f < 300; f++)
+            {
+                var dt = pattern[f % pattern.Length];
+                var prevCx = cx;
+                var prevPhase = phase;
+                cx += speed * dt;
+                phase = PetGait
+                    .AdvancePhaseByDistance(phase,
+                        speed * dt, width);
+                foreach (var (leg, fraction) in
+                    PetDirectional.FootfallEvents(
+                        prevPhase, phase))
+                {
+                    if (!PetStepTrail.Spawnable(
+                            fraction, dt))
+                        continue;
+                    var (px, _, _) = PetStepTrail
+                        .SpawnPoint(prevCx, 200, 0,
+                            cx, 200, 0, leg,
+                            fraction, 1, width);
+                    // ground truth: centre at the
+                    // footfall fraction + paw contact
+                    var contact = PetDirectional
+                        .PawContact(0, leg,
+                            PetDirectional
+                                .FootfallPhase(leg),
+                            1);
+                    var truth = prevCx +
+                        (cx - prevCx) * fraction +
+                        contact.X * width /
+                        PetForms.FieldSpan;
+                    Assert.True(
+                        Math.Abs(px - truth) < 1,
+                        $"spawn {px} truth {truth}");
+                    Assert.True(px <= cx + width *
+                        0.25, $"ahead {px} vs {cx}");
+                    Assert.True(px >= prevCx - width *
+                        0.25,
+                        $"behind {px} vs {prevCx}");
+                    spawns++;
+                }
+            }
+            Assert.True(spawns > 50,
+                $"only {spawns} spawns");
+        }
+
+        [Fact]
+        public void Weights8PairMatchesWeights8()
+        {
+            // allocation-free pair must be the same
+            // blend the array form authored
+            for (var i = 0; i < 64; i++)
+            {
+                var h = i * Math.PI / 32 - 0.1;
+                var w = PetDirectional.Weights8(h);
+                PetDirectional.Weights8Pair(h,
+                    out var dir, out var s);
+                for (var d = 0; d < 8; d++)
+                {
+                    var expect = d == dir ? 1 - s
+                        : d == (dir + 1) % 8 ? s : 0;
+                    Assert.Equal(expect, w[d], 12);
+                }
+            }
+        }
+
+        [Fact]
+        public void MovingVelocityGateCatchesSlowDrift()
+        {
+            // >~2 dip/s is moving however it
+            // started; stillness stays idle-rate
+            Assert.False(PetFrameClock
+                .MovingVelocity(0, 0));
+            Assert.False(PetFrameClock
+                .MovingVelocity(0.02, 0));
+            Assert.True(PetFrameClock
+                .MovingVelocity(0.1, 0));
+            Assert.True(PetFrameClock
+                .MovingVelocity(0, -0.1));
+            // ordinary walk 430 dip/s = 7.17/frame
+            Assert.True(PetFrameClock
+                .MovingVelocity(7.17, 0));
+        }
+
+        [Fact]
+        public void PresentedStepBoundedByCapUnderJitter()
+        {
+            // position continuity: no presented step
+            // exceeds cap speed x elapsed wall time
+            // (+1 dip rounding), however dt slices
+            double x = 0, y = 0, vx = 0, vy = 0;
+            var pattern = new[]
+                { 2.0, 1.0, 3.0, 0.5, 1.0, 2.0 };
+            for (var f = 0; f < 240; f++)
+            {
+                var dt = pattern[f % pattern.Length];
+                var px = x;
+                var py = y;
+                (x, y, vx, vy) = PetLocomotion.Step(
+                    x, y, vx, vy, 100000, 300,
+                    PetLocomotion.OrdinaryCapDipSec,
+                    dt);
+                var moved = Math.Sqrt(
+                    (x - px) * (x - px) +
+                    (y - py) * (y - py));
+                var bound = PetLocomotion
+                    .OrdinaryCapDipSec * dt / 60 + 1;
+                Assert.True(moved <= bound,
+                    $"moved {moved} bound {bound}");
+            }
+        }
+
+        [Fact]
         public void BoundsCacheHitsWithinTtlAndCell()
         {
             // oz dec 29 freeze: WorkArea /

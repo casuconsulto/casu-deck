@@ -911,6 +911,17 @@ namespace CasuDeck.LaPet
 
         private DateTime _lastSizeApply =
             DateTime.MinValue;
+        private int _placedPx = int.MinValue;
+        private int _placedPy = int.MinValue;
+        private const uint SwpNoSize = 0x0001;
+        private const uint SwpNoZOrder = 0x0004;
+        private const uint SwpNoActivate = 0x0010;
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(
+            IntPtr hWnd, IntPtr hWndInsertAfter,
+            int x, int y, int cx, int cy,
+            uint uFlags);
 
         private void ApplySize()
         {
@@ -1891,11 +1902,35 @@ namespace CasuDeck.LaPet
                 : 0;
             var left = _cx - Width / 2;
             var top = _cy + horizon - Height / 2;
-            // sub-dip moves present as jitter on a
-            // layered window; skip them (dec 29)
-            if (Math.Abs(Left - left) < 0.5 &&
-                Math.Abs(Top - top) < 0.5)
+            // one atomic SetWindowPos, skip only
+            // when the rounded physical pixel is
+            // unchanged (oz dec 30 walk jitter:
+            // Left= then Top= presented intermediate
+            // geometry on diagonal travel, and the
+            // dec 29 sub-dip skip stair-stepped
+            // slow movement -- placed position held
+            // then jumped 0.5dip+ every other frame
+            // under ~30 dip/s)
+            var hwnd = new WindowInteropHelper(this)
+                .Handle;
+            if (hwnd == IntPtr.Zero)
+            {
+                Left = left;
+                Top = top;
                 return;
+            }
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var px = (int)Math.Round(
+                left * dpi.DpiScaleX);
+            var py = (int)Math.Round(
+                top * dpi.DpiScaleY);
+            if (px == _placedPx && py == _placedPy)
+                return;
+            _placedPx = px;
+            _placedPy = py;
+            SetWindowPos(hwnd, IntPtr.Zero, px, py,
+                0, 0, SwpNoSize | SwpNoZOrder |
+                SwpNoActivate);
             Left = left;
             Top = top;
         }
@@ -4313,6 +4348,10 @@ namespace CasuDeck.LaPet
         private bool FrameActive =>
             Exploding || _dragging || _pokeAmp > 0 ||
             _stack.Count > 0 || _loco.Moving ||
+            PetFrameClock.MovingVelocity(_vx, _vy) ||
+            _toyChasing || _carry.Active ||
+            PerchActive || ExamineActive ||
+            _chain != null ||
             _gaitAmplitude > 0.02 ||
             _standBlend is > 0.001 and < 0.999 ||
             (_toy.Visible && _toy.Moving) ||
@@ -5962,10 +6001,23 @@ namespace CasuDeck.LaPet
                 var ramp = PetTheme.Ramp(_settings, _settings.ThemeId)
                     .Replace(" ", "");
                 if (ramp.Length == 0) ramp = "*#@";
-                var panes = SamplePanes();
+                // pane probe (EnumWindows + dwm per
+                // window) only when glyphs will
+                // spawn or step against panes: the
+                // 600ms-throttled probe landing on an
+                // idle/movement-start frame was a
+                // periodic ui hitch (oz dec 30 walk
+                // stutter)
+                var panes = _trail.Count > 0 ||
+                        _loco.Moving
+                    ? SamplePanes()
+                    : new List<PhysicsRect>();
+                // comet only: zoomies sheds at
+                // footfalls (oz dec 30, see
+                // PetStepTrail.IsJetKind)
                 var jetAct = _stack.Acts.Any(a =>
-                    a.Behavior.Movement ==
-                        PetMovement.Dart);
+                    PetStepTrail.IsJetKind(
+                        a.Behavior.Kind));
                 var mode = PetStepTrail.ModeFor(jetAct,
                     _loco.Moving && _standBlend > 0.5);
                 if (mode == PetStepTrail.Mode.StepPuffs &&
