@@ -149,7 +149,10 @@ func WriteDesired(cacheDir string, d Desired,
 	d.normalize()
 	d.Writer = writer
 	d.Reason = reason
-	d.UpdatedAt = now.UTC().Format(time.RFC3339)
+	// Nano: desired-vs-exit ordering must resolve
+	// inside one second (launch flip right after a
+	// quit heartbeat).
+	d.UpdatedAt = now.UTC().Format(time.RFC3339Nano)
 	b, err := json.MarshalIndent(d, "", "  ")
 	if err != nil {
 		return err
@@ -307,16 +310,22 @@ const (
 )
 
 type ShellFacts struct {
-	Desired       string
-	Heartbeat     ShellHeartbeat
-	HeartbeatSeen bool
-	HeartbeatAge  time.Duration
-	AgeKnown      bool
-	ChildAlive    bool // our bootstrapper child
-	ShellPidAlive bool // heartbeat pid alive + shell exe identity
-	Armed         bool // saw fresh heartbeat since boot/spawn
-	Restarts      []time.Time
-	StaleSecs     int
+	Desired string
+	// DesiredUpdatedAt: when desired state was last
+	// written. A desired=running write newer than the
+	// shell's exit heartbeat (launch flip, tray start,
+	// cli start) is an explicit resurrection after
+	// that exit and wins over translating it.
+	DesiredUpdatedAt string
+	Heartbeat        ShellHeartbeat
+	HeartbeatSeen    bool
+	HeartbeatAge     time.Duration
+	AgeKnown         bool
+	ChildAlive       bool // our bootstrapper child
+	ShellPidAlive    bool // heartbeat pid alive + shell exe identity
+	Armed            bool // saw fresh heartbeat since boot/spawn
+	Restarts         []time.Time
+	StaleSecs        int
 	// HandoffSince: when the current handoff expectation
 	// began (zero = none). Successor deadline = stale
 	// window from then.
@@ -358,10 +367,16 @@ func JudgeShell(f ShellFacts) Verdict {
 	}
 
 	// desired running from here.
-	if f.HeartbeatSeen && f.Heartbeat.State == "exiting" &&
-		!f.ChildAlive {
+	if f.HeartbeatSeen && f.Heartbeat.State == "exiting" {
 		switch f.Heartbeat.ExitReason {
 		case "handoff":
+			// update restart: the old shell exits
+			// handoff while our bootstrapper child
+			// may still be waiting on it and the
+			// successor is starting. expect the
+			// successor heartbeat regardless of the
+			// child; only a successor that never
+			// arrives (stale window) relaunches.
 			if !f.HandoffSince.IsZero() &&
 				f.Now.Sub(f.HandoffSince) > stale {
 				// successor never heartbeated (died
@@ -383,6 +398,31 @@ func JudgeShell(f ShellFacts) Verdict {
 				// desired=running (tray start) wins and
 				// spawns past the old exit file.
 				return SpawnShell
+			}
+			if desiredNewerThanExit(f) {
+				// desired=running was written after
+				// this exit heartbeat (launch flip /
+				// tray start / cli start resurrecting
+				// a quit deck): the exit is history,
+				// never translate it over the newer
+				// explicit write. wait for our
+				// bootstrapper child to finish dying
+				// before spawning past it.
+				if f.ChildAlive {
+					return Wait
+				}
+				return SpawnShell
+			}
+			if f.ChildAlive && f.AgeKnown &&
+				f.HeartbeatAge <= stale {
+				// shell quit on its own; our
+				// bootstrapper child exits with it.
+				// translate once it is gone so a
+				// launch flip in the meantime (desired
+				// newer, above) can still win. a
+				// child still alive past the stale
+				// window is wedged; translate anyway.
+				return Wait
 			}
 			return TranslateQuit
 		}
@@ -429,6 +469,21 @@ func JudgeShell(f ShellFacts) Verdict {
 		return Wait
 	}
 	return SpawnShell
+}
+
+// desiredNewerThanExit: the desired=running write
+// postdates the shell exit heartbeat. both stamps are
+// RFC3339 (desired) / shell heartbeat format; an
+// unparseable stamp never wins by accident.
+func desiredNewerThanExit(f ShellFacts) bool {
+	desiredAt, err1 := time.Parse(time.RFC3339Nano,
+		f.DesiredUpdatedAt)
+	exitAt, err2 := time.Parse(time.RFC3339Nano,
+		f.Heartbeat.UpdatedAt)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	return !desiredAt.Before(exitAt)
 }
 
 func cappedAt(restarts []time.Time, now time.Time) bool {

@@ -32,10 +32,10 @@ var (
 	closeHandleFn             = kernel32.NewProc("CloseHandle")
 	queryFullProcessImageName = kernel32.NewProc("QueryFullProcessImageNameW")
 	createToolhelpSnapshot    = kernel32.NewProc("CreateToolhelp32Snapshot")
-	process32First            = kernel32.NewProc("Process32FirstW")
-	process32Next             = kernel32.NewProc("Process32NextW")
 	createMutexFn             = kernel32.NewProc("CreateMutexW")
 	getLastErrorFn            = kernel32.NewProc("GetLastError")
+	process32First            = kernel32.NewProc("Process32FirstW")
+	process32Next             = kernel32.NewProc("Process32NextW")
 )
 
 func processExe(pid int) (string, bool) {
@@ -139,43 +139,14 @@ func isDaemonExeBaseName(name string) bool {
 	return false
 }
 
-var singleInstanceHandle uintptr
-
-func acquireSingleInstance(cacheDir string) bool {
-	name, _ := syscall.UTF16PtrFromString(
-		`Local\casu-supervisor-single-instance`)
-	h, _, _ := createMutexFn.Call(0, 1,
-		uintptr(unsafe.Pointer(name)))
-	if h == 0 {
-		return false
-	}
-	errCode, _, _ := getLastErrorFn.Call()
-	if errCode == errorAlreadyExists {
-		closeHandleFn.Call(h)
-		return false
-	}
-	singleInstanceHandle = h
-	return true
-}
-
-func releaseSingleInstance(cacheDir string) {
-	if singleInstanceHandle != 0 {
-		closeHandleFn.Call(singleInstanceHandle)
-		singleInstanceHandle = 0
-	}
-}
-
-// supervisorRunning: is a supervisor already holding
-// the single-instance mutex? probe by creating the
-// mutex without taking ownership intent: already-exists
-// means a supervisor holds it; created-new means none
-// does, and closing our handle releases the name again.
-// the race window is covered by the supervisor's own
-// acquire check on start.
-func supervisorRunning(cacheDir string) bool {
-	if singleInstanceHandle != 0 {
-		return true // we are the supervisor
-	}
+// supervisorRunningLegacy probes the pre-lock-file
+// Local\ mutex (dec 28-30 builds): during the
+// transition a still-running old supervisor holds
+// only the mutex, and a new supervisor must not start
+// beside it. per-session, so it only ever sees a
+// same-session predecessor -- the lock file is the
+// cross-session truth going forward.
+func supervisorRunningLegacy() bool {
 	name, _ := syscall.UTF16PtrFromString(
 		`Local\casu-supervisor-single-instance`)
 	h, _, _ := createMutexFn.Call(0, 0,

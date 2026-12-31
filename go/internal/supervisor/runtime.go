@@ -513,7 +513,8 @@ func (s *Supervisor) reconcileShell(now time.Time, d Desired) {
 	restarts := append([]time.Time(nil), s.shell.Restarts...)
 	s.mu.Unlock()
 	verdict := JudgeShell(ShellFacts{
-		Desired: d.Shell, Heartbeat: hb,
+		Desired: d.Shell, DesiredUpdatedAt: d.UpdatedAt,
+		Heartbeat:     hb,
 		HeartbeatSeen: seen, HeartbeatAge: age,
 		AgeKnown:      ageKnown,
 		ChildAlive:    s.shellChild != nil,

@@ -100,6 +100,63 @@ func TestJudgeShellHandoffSuccessor(t *testing.T) {
 	}
 }
 
+// update restart (oz dec 30 2026): shell exits
+// handoff while our bootstrapper child still waits on
+// it -- expect the successor, never relaunch over it
+// or translate it. and a desired=running write newer
+// than a quit exit heartbeat (launch flip) spawns
+// past the exit instead of translating it back to
+// stopped.
+func TestJudgeShellUpdateHandoffAndLaunchFlip(t *testing.T) {
+	f := facts()
+	f.Heartbeat = hb("exiting", "handoff", time.Second)
+	f.HeartbeatAge = time.Second
+	f.ChildAlive = true // bootstrapper waiting old shell
+	f.Armed = true
+	if v := JudgeShell(f); v != ExpectSuccessor {
+		t.Fatalf("handoff+child verdict = %v, "+
+			"want expect successor", v)
+	}
+	// successor never arrives, child now gone: relaunch
+	f.ChildAlive = false
+	f.Heartbeat = hb("exiting", "handoff", 90*time.Second)
+	f.HeartbeatAge = 90 * time.Second
+	f.HandoffSince = now.Add(-90 * time.Second)
+	if v := JudgeShell(f); v != RelaunchShell {
+		t.Fatalf("handoff timeout verdict = %v, "+
+			"want relaunch", v)
+	}
+	// quit exit, then launch flip writes desired
+	// running after the exit heartbeat: spawn.
+	f = facts()
+	f.Heartbeat = hb("exiting", "quit", 10*time.Second)
+	f.HeartbeatAge = 10 * time.Second
+	f.DesiredUpdatedAt = now.Add(-5 * time.Second).
+		Format(time.RFC3339Nano)
+	if v := JudgeShell(f); v != SpawnShell {
+		t.Fatalf("launch-flip-after-quit verdict = %v, "+
+			"want spawn", v)
+	}
+	// same flip while bootstrapper child still dying:
+	// wait, then spawn once it is gone (above).
+	f.ChildAlive = true
+	f.HeartbeatAge = time.Second
+	f.Heartbeat = hb("exiting", "quit", time.Second)
+	f.DesiredUpdatedAt = now.Format(time.RFC3339Nano)
+	if v := JudgeShell(f); v != Wait {
+		t.Fatalf("flip+child verdict = %v, want wait", v)
+	}
+	// desired write older than the quit exit: the
+	// quit is the newer gesture, translate it.
+	f.ChildAlive = false
+	f.DesiredUpdatedAt = now.Add(-time.Hour).
+		Format(time.RFC3339Nano)
+	if v := JudgeShell(f); v != TranslateQuit {
+		t.Fatalf("old-desired quit verdict = %v, "+
+			"want translate", v)
+	}
+}
+
 func TestJudgeShellCrashLoopCapDegraded(t *testing.T) {
 	f := facts()
 	f.Heartbeat = hb("running", "", 90*time.Second)
