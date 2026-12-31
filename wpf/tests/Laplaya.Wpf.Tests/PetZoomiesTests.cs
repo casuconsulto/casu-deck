@@ -198,10 +198,16 @@ namespace Laplaya.Wpf.Tests
             Assert.Equal(12, legs.Max);
             Assert.Equal("", legs.Unit);
             Assert.Equal(1, legs.Step);
+            // speed/legs/path are declared act
+            // params since slice 6 part 2: generic
+            // declared-param editor shape, sampled
+            // per act at default
+            Assert.Contains("path", keys);
             var speed = settings.First(
                 s => s.Key == "speed");
-            Assert.Equal("%", speed.Unit);
-            Assert.Contains("1750", speed.Help);
+            Assert.Equal(100, speed.Value);
+            Assert.Contains("declared",
+                speed.Help);
             // other acts do not grow the params
             var loaf = PetBehaviorRegistry
                 .SettingsFor(

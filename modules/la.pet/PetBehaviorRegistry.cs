@@ -509,8 +509,8 @@ namespace CasuDeck.LaPet
                     Default = ps.Default,
                     Unit = ps.Kind == "angle"
                         ? "deg" : "",
-                    Step = ps.Kind == "angle"
-                        ? 5 : 5,
+                    Step = ps.Kind == "integer"
+                        ? 1 : 5,
                     Value = overrides.Param(
                         act.Id, ps.Key, ps.Default),
                 });
