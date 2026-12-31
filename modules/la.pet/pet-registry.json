@@ -18,7 +18,14 @@
   "sit-and-stare": "cat-stare",
   "knock-toy": "bat-toy",
   "sleep-curl": "cat-sleep-curl",
-  "cat-knock-toy": "bat-toy"
+  "cat-knock-toy": "bat-toy",
+  "pounce": "cat-pounce",
+  "hide-peek": "cat-hide-peek",
+  "mirror": "cat-mirror",
+  "chase-tail": "cat-chase-tail",
+  "bonk": "cat-bonk",
+  "fall": "cat-fall",
+  "follow": "zoom-chase"
  },
  "conflicts": [
   {
@@ -212,6 +219,14 @@
       {
        "value": "⚡",
        "weight": 1
+      },
+      {
+       "value": "o",
+       "weight": 1
+      },
+      {
+       "value": "z",
+       "weight": 1
       }
      ],
      "default": "♥",
@@ -267,6 +282,14 @@
       },
       {
        "value": "⚡",
+       "weight": 1
+      },
+      {
+       "value": "o",
+       "weight": 1
+      },
+      {
+       "value": "z",
        "weight": 1
       }
      ],
@@ -325,6 +348,14 @@
       },
       {
        "value": "⚡",
+       "weight": 1
+      },
+      {
+       "value": "o",
+       "weight": 1
+      },
+      {
+       "value": "z",
        "weight": 1
       }
      ],
@@ -660,6 +691,26 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "distance",
+     "kind": "number",
+     "min": 40,
+     "max": 200,
+     "default": 100,
+     "sampleMin": 70,
+     "sampleMax": 150
+    },
+    {
+     "key": "spring",
+     "kind": "number",
+     "min": 40,
+     "max": 200,
+     "default": 100,
+     "sampleMin": 60,
+     "sampleMax": 160
+    }
    ]
   },
   {
@@ -722,6 +773,35 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "delay",
+     "kind": "integer",
+     "min": 0,
+     "max": 900,
+     "default": 300,
+     "sampleMin": 120,
+     "sampleMax": 600
+    },
+    {
+     "key": "count",
+     "kind": "integer",
+     "min": 1,
+     "max": 4,
+     "default": 2,
+     "sampleMin": 1,
+     "sampleMax": 3
+    },
+    {
+     "key": "offset",
+     "kind": "number",
+     "min": 20,
+     "max": 200,
+     "default": 100,
+     "sampleMin": 60,
+     "sampleMax": 160
+    }
    ]
   },
   {
@@ -1132,6 +1212,43 @@
    ],
    "params": [
     {
+     "key": "speed",
+     "kind": "number",
+     "min": 40,
+     "max": 200,
+     "default": 100,
+     "sampleMin": 70,
+     "sampleMax": 150
+    },
+    {
+     "key": "legs",
+     "kind": "integer",
+     "min": 2,
+     "max": 12,
+     "default": 6,
+     "sampleMin": 4,
+     "sampleMax": 9
+    },
+    {
+     "key": "path",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "zigzag",
+       "weight": 3
+      },
+      {
+       "value": "straight",
+       "weight": 2
+      },
+      {
+       "value": "arc",
+       "weight": 2
+      }
+     ],
+     "sample": "weighted"
+    },
+    {
      "key": "depth",
      "kind": "number",
      "min": -100,
@@ -1192,6 +1309,21 @@
      "default": 1,
      "sampleMin": 0,
      "sampleMax": 2
+    },
+    {
+     "key": "dignity",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "dignified",
+       "weight": 3
+      },
+      {
+       "value": "flail",
+       "weight": 2
+      }
+     ],
+     "sample": "weighted"
     }
    ],
    "invented": "desktop",
@@ -1600,6 +1732,45 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "scatter",
+     "kind": "number",
+     "min": 40,
+     "max": 200,
+     "default": 100,
+     "sampleMin": 70,
+     "sampleMax": 150
+    },
+    {
+     "key": "reassemble",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "elsewhere",
+       "weight": 4
+      },
+      {
+       "value": "home",
+       "weight": 2
+      },
+      {
+       "value": "origin",
+       "weight": 1
+      }
+     ],
+     "sample": "weighted"
+    },
+    {
+     "key": "spin",
+     "kind": "number",
+     "min": 0,
+     "max": 200,
+     "default": 100,
+     "sampleMin": 50,
+     "sampleMax": 150
+    }
    ]
   },
   {
@@ -1621,6 +1792,45 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "scatter",
+     "kind": "number",
+     "min": 40,
+     "max": 200,
+     "default": 100,
+     "sampleMin": 70,
+     "sampleMax": 150
+    },
+    {
+     "key": "reassemble",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "elsewhere",
+       "weight": 4
+      },
+      {
+       "value": "home",
+       "weight": 2
+      },
+      {
+       "value": "origin",
+       "weight": 1
+      }
+     ],
+     "sample": "weighted"
+    },
+    {
+     "key": "spin",
+     "kind": "number",
+     "min": 0,
+     "max": 200,
+     "default": 100,
+     "sampleMin": 50,
+     "sampleMax": 150
+    }
    ]
   },
   {
@@ -1642,6 +1852,41 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "direction",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "right",
+       "weight": 1
+      },
+      {
+       "value": "left",
+       "weight": 1
+      }
+     ],
+     "sample": "weighted"
+    },
+    {
+     "key": "revolutions",
+     "kind": "integer",
+     "min": 1,
+     "max": 3,
+     "default": 1,
+     "sampleMin": 1,
+     "sampleMax": 2
+    },
+    {
+     "key": "travel",
+     "kind": "number",
+     "min": 0,
+     "max": 200,
+     "default": 100,
+     "sampleMin": 50,
+     "sampleMax": 150
+    }
    ]
   },
   {
@@ -1664,6 +1909,45 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "radius",
+     "kind": "number",
+     "min": 40,
+     "max": 200,
+     "default": 100,
+     "sampleMin": 70,
+     "sampleMax": 150
+    },
+    {
+     "key": "revolutions",
+     "kind": "integer",
+     "min": 1,
+     "max": 4,
+     "default": 1,
+     "sampleMin": 1,
+     "sampleMax": 3
+    },
+    {
+     "key": "center",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "self",
+       "weight": 4
+      },
+      {
+       "value": "cursor",
+       "weight": 2
+      },
+      {
+       "value": "toy",
+       "weight": 2
+      }
+     ],
+     "sample": "weighted"
+    }
    ]
   },
   {
@@ -1750,6 +2034,35 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "delay",
+     "kind": "integer",
+     "min": 0,
+     "max": 900,
+     "default": 300,
+     "sampleMin": 120,
+     "sampleMax": 600
+    },
+    {
+     "key": "count",
+     "kind": "integer",
+     "min": 1,
+     "max": 4,
+     "default": 2,
+     "sampleMin": 1,
+     "sampleMax": 3
+    },
+    {
+     "key": "offset",
+     "kind": "number",
+     "min": 20,
+     "max": 200,
+     "default": 100,
+     "sampleMin": 60,
+     "sampleMax": 160
+    }
    ]
   },
   {
@@ -1885,6 +2198,293 @@
      "sampleMax": 130
     }
    ]
+  },
+  {
+   "id": "cat-pounce",
+   "kind": "cat",
+   "cat": "pounce",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1.4,
+   "cooldownMs": 45000,
+   "durMs": 3200,
+   "form": "cat",
+   "movement": "pounce-cursor",
+   "edgePreference": "wrap",
+   "affinity": {
+    "energy": 3,
+    "pace": 2
+   },
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "desktop-only for now: slice 6 part 2 act (oz dec 31); web pet.js and terrarium have no renderer for it yet -- named gap, not faked.",
+   "params": [
+    {
+     "key": "target",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "cursor",
+       "weight": 4
+      },
+      {
+       "value": "toy",
+       "weight": 3
+      },
+      {
+       "value": "point",
+       "weight": 2
+      }
+     ],
+     "sample": "weighted"
+    },
+    {
+     "key": "arc",
+     "kind": "number",
+     "min": 20,
+     "max": 160,
+     "default": 80,
+     "sampleMin": 40,
+     "sampleMax": 130
+    },
+    {
+     "key": "miss",
+     "kind": "number",
+     "min": 0,
+     "max": 60,
+     "default": 20,
+     "sampleMin": 5,
+     "sampleMax": 40
+    }
+   ]
+  },
+  {
+   "id": "cat-hide-peek",
+   "kind": "cat",
+   "cat": "hide-peek",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1.1,
+   "cooldownMs": 45000,
+   "durMs": 3600,
+   "form": "cat",
+   "movement": "stay",
+   "affinity": {
+    "calm": 2,
+    "glitch": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "desktop-only for now: slice 6 part 2 act (oz dec 31); web pet.js and terrarium have no renderer for it yet -- named gap, not faked.",
+   "params": [
+    {
+     "key": "edge",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "nearest",
+       "weight": 5
+      },
+      {
+       "value": "left",
+       "weight": 1
+      },
+      {
+       "value": "right",
+       "weight": 1
+      },
+      {
+       "value": "top",
+       "weight": 1
+      },
+      {
+       "value": "bottom",
+       "weight": 1
+      }
+     ],
+     "sample": "weighted"
+    },
+    {
+     "key": "peek",
+     "kind": "number",
+     "min": 10,
+     "max": 80,
+     "default": 35,
+     "sampleMin": 20,
+     "sampleMax": 55
+    }
+   ]
+  },
+  {
+   "id": "cat-mirror",
+   "kind": "cat",
+   "cat": "mirror",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1.0,
+   "cooldownMs": 45000,
+   "durMs": 4200,
+   "form": "cat",
+   "movement": "stay",
+   "affinity": {
+    "glitch": 2,
+    "pace": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "desktop-only for now: slice 6 part 2 act (oz dec 31); web pet.js and terrarium have no renderer for it yet -- named gap, not faked.",
+   "params": [
+    {
+     "key": "lag",
+     "kind": "integer",
+     "min": 0,
+     "max": 1200,
+     "default": 350,
+     "sampleMin": 120,
+     "sampleMax": 800
+    },
+    {
+     "key": "flip",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "none",
+       "weight": 3
+      },
+      {
+       "value": "x",
+       "weight": 3
+      },
+      {
+       "value": "y",
+       "weight": 1
+      },
+      {
+       "value": "both",
+       "weight": 2
+      }
+     ],
+     "sample": "weighted"
+    }
+   ]
+  },
+  {
+   "id": "cat-chase-tail",
+   "kind": "cat",
+   "cat": "chase-tail",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1.2,
+   "cooldownMs": 45000,
+   "durMs": 3400,
+   "form": "cat",
+   "movement": "stay",
+   "affinity": {
+    "energy": 3,
+    "agitation": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "desktop-only for now: slice 6 part 2 act (oz dec 31); web pet.js and terrarium have no renderer for it yet -- named gap, not faked.",
+   "params": [
+    {
+     "key": "radius",
+     "kind": "number",
+     "min": 30,
+     "max": 160,
+     "default": 80,
+     "sampleMin": 50,
+     "sampleMax": 120
+    },
+    {
+     "key": "speed",
+     "kind": "number",
+     "min": 50,
+     "max": 200,
+     "default": 110,
+     "sampleMin": 80,
+     "sampleMax": 160
+    },
+    {
+     "key": "catch",
+     "kind": "number",
+     "min": 0,
+     "max": 80,
+     "default": 25,
+     "sampleMin": 10,
+     "sampleMax": 45
+    }
+   ]
+  },
+  {
+   "id": "cat-bonk",
+   "kind": "cat",
+   "cat": "bonk",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1.3,
+   "cooldownMs": 30000,
+   "durMs": 2200,
+   "form": "cat",
+   "movement": "approach-cursor",
+   "edgePreference": "wrap",
+   "affinity": {
+    "energy": 2,
+    "sparkle": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "desktop-only for now: slice 6 part 2 act (oz dec 31); web pet.js and terrarium have no renderer for it yet -- named gap, not faked.",
+   "params": [
+    {
+     "key": "target",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "cursor",
+       "weight": 4
+      },
+      {
+       "value": "toy",
+       "weight": 3
+      },
+      {
+       "value": "point",
+       "weight": 2
+      }
+     ],
+     "sample": "weighted"
+    },
+    {
+     "key": "strength",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": 55,
+     "sampleMin": 25,
+     "sampleMax": 90
+    }
+   ]
   }
  ],
  "chains": [
@@ -2015,6 +2615,129 @@
     {
      "act": "cat-zoomies",
      "wait": "act-complete"
+    }
+   ]
+  },
+  {
+   "id": "ambush",
+   "weight": 1.0,
+   "cooldownMs": 45000,
+   "triggers": [
+    "idle"
+   ],
+   "form": "cat",
+   "affinity": {
+    "energy": 2,
+    "glitch": 1
+   },
+   "platforms": [
+    "desktop"
+   ],
+   "steps": [
+    {
+     "act": "cat-hide-peek",
+     "wait": "cursor-near",
+     "timeoutMs": 7000,
+     "params": {
+      "peek": [
+       20,
+       45
+      ]
+     }
+    },
+    {
+     "act": "cat-pounce",
+     "wait": "act-complete",
+     "params": {
+      "miss": [
+       0,
+       25
+      ],
+      "arc": [
+       50,
+       120
+      ]
+     },
+     "strings": {
+      "target": "cursor"
+     }
+    }
+   ]
+  },
+  {
+   "id": "perch-knock",
+   "weight": 0.9,
+   "cooldownMs": 45000,
+   "triggers": [
+    "idle"
+   ],
+   "form": "cat",
+   "affinity": {
+    "energy": 2,
+    "pace": 1
+   },
+   "platforms": [
+    "desktop"
+   ],
+   "steps": [
+    {
+     "act": "cat-perch",
+     "wait": "timer",
+     "waitMs": 3500
+    },
+    {
+     "act": "bat-toy",
+     "wait": "act-complete",
+     "params": {
+      "strength": [
+       55,
+       100
+      ],
+      "angle": [
+       5,
+       35
+      ]
+     }
+    },
+    {
+     "act": "dive-swoop",
+     "wait": "act-complete"
+    },
+    {
+     "act": "toy-catch",
+     "wait": "act-complete"
+    }
+   ]
+  },
+  {
+   "id": "morph-spell",
+   "weight": 0.9,
+   "cooldownMs": 45000,
+   "triggers": [
+    "idle"
+   ],
+   "form": "any",
+   "affinity": {
+    "sparkle": 2,
+    "calm": 1
+   },
+   "platforms": [
+    "desktop"
+   ],
+   "steps": [
+    {
+     "act": "glyph-heart",
+     "wait": "act-complete",
+     "strings": {
+      "target": "o"
+     }
+    },
+    {
+     "act": "glyph-star",
+     "wait": "act-complete",
+     "strings": {
+      "target": "z"
+     }
     }
    ]
   }

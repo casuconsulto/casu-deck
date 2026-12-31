@@ -143,13 +143,24 @@ namespace CasuDeck.LaPet
         public readonly double OffsetX, OffsetY;
         public readonly double RotateDeg, Scale;
         public readonly double Droop, Amp, GhostAlpha;
+        // echo params (slice 6 part 2): ghost
+        // count / offset scale / delay phase
+        public readonly int GhostCount;
+        public readonly double GhostOffset;
+        public readonly double GhostDelay;
         public PetActTransform(double ox, double oy,
             double rot, double scale, double droop,
-            double amp, double ghost)
+            double amp, double ghost,
+            int ghostCount = 1,
+            double ghostOffset = 1,
+            double ghostDelay = 0)
         {
             OffsetX = ox; OffsetY = oy; RotateDeg = rot;
             Scale = scale; Droop = droop; Amp = amp;
             GhostAlpha = ghost;
+            GhostCount = ghostCount;
+            GhostOffset = ghostOffset;
+            GhostDelay = ghostDelay;
         }
     }
 
@@ -166,6 +177,9 @@ namespace CasuDeck.LaPet
             var droop = baseDroop;
             var amp = baseAmp;
             var ghost = 0.0;
+            var ghostCount = 1;
+            var ghostOffset = 1.0;
+            var ghostDelay = 0.0;
             foreach (var inst in acts)
             {
                 var p = inst.Progress(nowMs);
@@ -189,6 +203,15 @@ namespace CasuDeck.LaPet
                         rot += p * 360;
                         break;
                     case "barrel-roll":
+                        // direction/revolutions/travel
+                        // params (slice 6 part 2)
+                        var bDir = inst.ParamText(
+                            "direction", "right")
+                            == "left" ? -1 : 1;
+                        var bRev = inst.Param(
+                            "revolutions", 1);
+                        var bTravel = inst.Param(
+                            "travel", 100) / 100;
                         // oz dec 19 16:35 cst: barrel
                         // roll and spin were the same
                         // motion (kind spin). now spin
@@ -197,11 +220,12 @@ namespace CasuDeck.LaPet
                         // travel arc (arc-relative
                         // movement component), landing
                         // back at the anchor.
-                        rot += p * 360;
-                        ox += Math.Sin(Math.PI * p) *
-                            size * 0.45;
+                        rot += bDir * p * 360 * bRev;
+                        ox += bDir *
+                            Math.Sin(Math.PI * p) *
+                            size * 0.45 * bTravel;
                         oy += -Math.Sin(Math.PI * p) *
-                            size * 0.18;
+                            size * 0.18 * bTravel;
                         break;
                     case "nap":
                     case "yawn":
@@ -215,8 +239,24 @@ namespace CasuDeck.LaPet
                         amp = Math.Max(amp, env);
                         break;
                     case "echo":
+                        // delay/count/offset params
+                        // (slice 6 part 2): delay
+                        // shifts the ghost envelope
+                        // phase, count stacks ghosts,
+                        // offset scales separation
+                        var eDelay = inst.Param(
+                            "delay", 300) / 1000;
+                        var eP = PetMath.Clamp01(
+                            p - eDelay * 0.25);
                         ghost = Math.Max(ghost,
-                            0.35 * env);
+                            0.35 * Math.Sin(
+                                Math.PI * eP));
+                        ghostCount = Math.Max(
+                            ghostCount, (int)Math.Round(
+                                inst.Param("count", 2)));
+                        ghostOffset = inst.Param(
+                            "offset", 100) / 100;
+                        ghostDelay = eDelay;
                         break;
                     case "melt":
                         oy += env * size * 0.08;
@@ -226,10 +266,20 @@ namespace CasuDeck.LaPet
                         scale *= 1 - 0.72 * env;
                         break;
                     case "loop":
-                        ox += Math.Cos(p * Math.PI * 2) *
-                            size * 0.3;
-                        oy += Math.Sin(p * Math.PI * 2) *
-                            size * 0.22;
+                        // radius/revolutions params
+                        // (slice 6 part 2); center
+                        // param is the window's
+                        // movement target
+                        var oRev = inst.Param(
+                            "revolutions", 1);
+                        var oRad = inst.Param(
+                            "radius", 100) / 100;
+                        ox += Math.Cos(
+                                p * Math.PI * 2 * oRev) *
+                            size * 0.3 * oRad;
+                        oy += Math.Sin(
+                                p * Math.PI * 2 * oRev) *
+                            size * 0.22 * oRad;
                         break;
                     case "dive":
                         oy += Math.Sin(Math.PI * p) *
@@ -341,10 +391,125 @@ namespace CasuDeck.LaPet
                         rot += 6 * env;
                         droop = Math.Max(droop, env);
                         break;
+                    case "cat-pounce":
+                        // stalk low, crouch squash +
+                        // butt-wiggle, launch stretch
+                        // + arc lift, land squash
+                        // (slice 6 part 2)
+                        var ph = PetPounce.Phase(p);
+                        if (ph == "stalk")
+                        {
+                            oy += size * 0.05 * env;
+                            scale *= 1 - 0.06 * env;
+                        }
+                        else if (ph == "crouch")
+                        {
+                            oy += size * 0.08;
+                            scale *= 0.92;
+                            ox += Math.Sin(
+                                    p * Math.PI * 18) *
+                                size * 0.035;
+                            rot += Math.Sin(
+                                    p * Math.PI * 18) * 3;
+                        }
+                        else if (ph == "launch")
+                        {
+                            oy -= PetPounce.ArcLift(p,
+                                    inst.Param("arc",
+                                        80)) *
+                                size * 0.55;
+                            scale *= 1.08;
+                            rot += Math.Sin(
+                                Math.PI * (p - 0.55) /
+                                0.25) * -8;
+                        }
+                        else
+                        {
+                            var land = Math.Sin(
+                                Math.PI *
+                                PetMath.Clamp01(
+                                    (p - 0.8) / 0.2));
+                            oy += land * size * 0.06;
+                            scale *= 1 - 0.10 * land;
+                            amp = Math.Max(amp,
+                                0.25 * land);
+                        }
+                        break;
+                    case "cat-hide-peek":
+                        // tuck toward the hiding edge,
+                        // only peek fraction shows;
+                        // ears/eyes read over it
+                        var (hx, hy) =
+                            PetHidePeek.Offset(
+                                inst.ParamText("edge",
+                                    "nearest"),
+                                inst.Param("peek", 35),
+                                p);
+                        ox += hx * size;
+                        oy += hy * size;
+                        scale *= 1 - 0.08 * env;
+                        droop = Math.Max(droop,
+                            0.3 * env);
+                        break;
+                    case "cat-mirror":
+                        // lean into the copied motion;
+                        // travel is the window's
+                        rot += Math.Sin(p * Math.PI * 4) *
+                            3 * env;
+                        amp = Math.Max(amp, 0.12 * env);
+                        break;
+                    case "cat-chase-tail":
+                        // spin with the circle, faster
+                        // than the travel; catch lands
+                        // a hop at the end (window
+                        // rolls catch, transform hops
+                        // on the catch param share)
+                        rot += p * 360 * inst.Param(
+                            "speed", 110) / 55;
+                        oy += -Math.Abs(Math.Sin(
+                                p * Math.PI * 6)) *
+                            size * 0.05 * env;
+                        amp = Math.Max(amp, 0.35 * env);
+                        break;
+                    case "cat-bonk":
+                        // head dip forward + squash at
+                        // contact beat
+                        var dip = Math.Sin(Math.PI *
+                            PetMath.Clamp01(
+                                (p - PetBonk.DipStart) /
+                                (PetBonk.DipEnd -
+                                 PetBonk.DipStart)));
+                        ox += dip * size * 0.10 *
+                            (0.4 + 0.6 * inst.Param(
+                                "strength", 55) / 100);
+                        oy += dip * size * 0.05;
+                        scale *= 1 - 0.06 * dip;
+                        rot += dip * 7;
+                        break;
+                    case "cat-fall":
+                        // dignity param (slice 6 part
+                        // 2): dignified = upright
+                        // descent, flail = rotation +
+                        // amp. gravity owns travel.
+                        if (inst.ParamText("dignity",
+                                "dignified") == "flail")
+                        {
+                            rot += Math.Sin(
+                                    p * Math.PI * 4) *
+                                16 * env;
+                            amp = Math.Max(amp,
+                                0.5 * env);
+                        }
+                        else
+                            rot += Math.Sin(
+                                    p * Math.PI * 2) *
+                                3 * env;
+                        break;
                 }
             }
             return new PetActTransform(ox, oy, rot,
-                scale, droop, amp, ghost);
+                scale, droop, amp, ghost, ghostCount,
+                ghostOffset, ghostDelay);
         }
     }
 }

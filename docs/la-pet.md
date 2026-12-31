@@ -1694,6 +1694,102 @@ lenovo (d2d path vs monochrome fallback, debug log
 build monument anchor while he wanders, become eye-hole
 yield, excluded-emoji count in the debug log pool line.
 
+## slice 6 part 2 acts, chains, z-gaits (oz dec 31)
+
+new parametric acts, all declared in the shared registry
+with sampled/pinned/dispatch params (editor sliders +
+`pet-preview-act:cat-pounce?target=toy,arc=120,miss=0`
+shape): `cat-pounce(target, arc, miss)` -- stalk, crouch
++ butt-wiggle, launch parabola, land; target cursor/toy/
+point, miss chance load-bearing (rolled at start, landing
+offset beside the target reads as a miss); contact is
+physical, body reaching the toy in the commit window
+shoves it (depth-plane whiff past it like bat-toy),
+cursor target sparkles only and never moves oz's cursor.
+`cat-hide-peek(edge, peek)` -- travels to the hiding edge
+(nearest or pinned side), tucks behind the edge line so
+only the peek fraction shows, ears/eyes over it; reduced
+motion holds the static peek. `cat-mirror(lag, flip)` --
+copies cursor movement from the act-start anchor, axis
+flip none/x/y/both, lag smoothing 0..1200ms (lagged is
+eerie, flipped is comedy). `cat-chase-tail(radius, speed,
+catch)` -- circles the anchor spinning, catch chance
+rolled at start. `cat-bonk(target, strength)` -- headbutt,
+bat's sibling: head point dips forward, impulse lands on
+collision with the toy, glancing contact partial.
+fall is not a new act: `cat-fall(bounces, dignity)` from
+the gravity slice is the parametric fall (alias `fall`),
+dignity dignified/flail now declared, and sampled/pinned
+bounces apply (they were explicit-dispatch-only before).
+sampled only under gravity, preview forces it as a
+performed bit, reduced motion never.
+
+existing acts parameterized in place: `cat-zoomies(speed,
+legs, path, depth)` -- path zigzag (sharp alternating
+turns) / straight (shallow, long runs) / arc
+(consistent-sign curve) shapes planner headings; speed/
+legs editor pins ride the same behavior_params keys as
+before, distance stays editor-only. `explode-teleport` +
+`explode-idle(scatter, reassemble, spin)` -- scatter
+scales burst radius, spin glyph rotation, reassemble
+elsewhere/home/origin. `orbit-loop(radius, revolutions,
+center)` -- center self/cursor/toy travels to the center
+and the compose offset orbits it. `echo-ghost` +
+`split-echo(delay, count, offset)` -- ghosts stack at
+growing separation with delay-shifted envelope.
+`barrel-roll(direction, revolutions, travel)`.
+follow is `zoom-chase(distance, spring)` (alias
+`follow`): distance scales kept distance from the
+cursor, spring scales tracking tightness (lag as a
+number). glyph morph targets gain `o`/`z` options so
+morphs can spell.
+
+chains: `ambush` (hide-peek, wait cursor-near with a
+600ms min hold so the peek reads and a 7s timeout so it
+springs anyway, then pounce(cursor)), `perch-knock`
+(perch 3.5s timer step, bat-toy knock, dive-swoop,
+toy-catch), `morph-spell` (glyph morphs spelling `oz`
+via per-step string params -- chain steps now carry
+fixed choice values beside numeric ranges, validated
+against the act's declared options). cooldowns gate
+sampling entry only, chain cooldown stamps after
+completion, steps never consume act cooldowns, user
+wins cancel as before.
+
+desktop z-gaits: movement direction is a vector
+(lateral velocity + z velocity in dip/s equivalents),
+gait weights blend lateral / +z toward / -z away sets
+by direction share (web terrarium prototype graduated);
+canvas pitches/bobs/squeezes by the blend, diagonal
+approach reads diagonal, never a hard cut. density-level
+paw-reach toward/away is not in this pass -- pitch, bob,
+and squeeze carry the read, named here rather than
+faked. reduced motion stills the gait pose.
+
+visibility budget: rarity by weight, cooldowns
+entry-only capped at 45s. registry sightings model at
+defaults (desktop idle pool + chains): cat-pounce 7.8,
+cat-bonk 7.2, cat-chase-tail 6.7, cat-hide-peek 6.1,
+cat-mirror 5.6, ambush 5.6, perch-knock 5.0,
+morph-spell 5.0 sightings/hour; real cadence lower
+under stack/interact gates. z/wrap/gravity compose:
+pounce/bonk/follow targets unwrap to the nearest
+toroidal copy, contact tests the depth plane, acts ride
+the z-scaled window and wrap mirror; under gravity the
+gravity body owns travel and the acts read as hops/dips
+on the floor. web pet.js emits the new params for web
+acts but does not apply them, and the five new acts +
+three new chains are desktop-only -- named gap in
+themes PET-REGISTRY.md, not faked.
+
+device check owed: pounce miss read + toy shove,
+hide-peek tuck at each edge (window clamp vs compose
+offset), mirror lag/flip feel, chase-tail catch hop,
+bonk head contact, ambush spring timing, perch-knock
+toy actually leaves the perch, morph-spell letters
+legible, z-gait pitch on approach/recede vs lateral,
+zoomies path shapes, explode reassemble home/origin.
+
 ## open questions
 
 - settings sync endpoint: build it, or per-surface settings are

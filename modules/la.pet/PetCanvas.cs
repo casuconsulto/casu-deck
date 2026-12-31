@@ -282,14 +282,26 @@ namespace CasuDeck.LaPet
             // board drawn after, same act offset, so
             // stacked acts compose over both forms
             var kbEnv = Pet.Keyboard.Envelope;
+            var gait = settings.ReducedMotion
+                ? (ScaleX: 1.0, ScaleY: 1.0,
+                    BobFrac: 0.0)
+                : Pet.GaitPose;
             dc.PushTransform(new TranslateTransform(
-                cx + offsetX, cy + offsetY));
+                cx + offsetX,
+                cy + offsetY - gait.BobFrac * size));
             if (rotate != 0)
                 dc.PushTransform(
                     new RotateTransform(rotate));
+            // z-gait blend (slice 6 part 2):
+            // direction-vector weights pitch/bob
+            // the body -- toward viewer pitches
+            // forward and grows, away pitches back,
+            // lateral bobs. reduced motion: still.
             dc.PushTransform(new ScaleTransform(
-                scale * (1 - 0.18 * kbEnv),
-                scale * (1 - 0.18 * kbEnv)));
+                scale * (1 - 0.18 * kbEnv) *
+                    gait.ScaleX,
+                scale * (1 - 0.18 * kbEnv) *
+                    gait.ScaleY));
             _captureFrame = true;
             DrawCloud(dc, settings, batt, size, time,
                 amp, droop, acts, nowMs,
@@ -297,11 +309,24 @@ namespace CasuDeck.LaPet
             _captureFrame = false;
             if (ghostAlpha > 0)
             {
-                dc.PushTransform(new TranslateTransform(
-                    size * 0.14, -size * 0.05));
-                DrawCloud(dc, settings, batt, size, time,
-                    amp, droop, acts, nowMs, ghostAlpha);
-                dc.Pop();
+                // echo count/offset params (slice 6
+                // part 2): ghosts stack behind at
+                // growing separation, fading
+                for (var gi = 1;
+                     gi <= xf.GhostCount; gi++)
+                {
+                    dc.PushTransform(
+                        new TranslateTransform(
+                            size * 0.14 *
+                                xf.GhostOffset * gi,
+                            -size * 0.05 *
+                                xf.GhostOffset * gi));
+                    DrawCloud(dc, settings, batt,
+                        size, time, amp, droop, acts,
+                        nowMs,
+                        ghostAlpha / gi);
+                    dc.Pop();
+                }
             }
             dc.Pop();
             if (rotate != 0) dc.Pop();

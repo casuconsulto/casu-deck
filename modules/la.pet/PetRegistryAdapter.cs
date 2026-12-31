@@ -91,6 +91,11 @@ namespace CasuDeck.LaPet
                 ["wrap"] = "cat-wrap",
                 ["fall"] = "cat-fall",
                 ["climb"] = "cat-climb",
+                ["pounce"] = "cat-pounce",
+                ["hide-peek"] = "cat-hide-peek",
+                ["mirror"] = "cat-mirror",
+                ["chase-tail"] = "cat-chase-tail",
+                ["bonk"] = "cat-bonk",
             };
 
         // movement values desktop geometry implements;
@@ -540,6 +545,8 @@ namespace CasuDeck.LaPet
                         Wait = Str(se, "wait",
                             "act-complete"),
                         WaitMs = Int(se, "waitMs"),
+                        TimeoutMs = Int(se,
+                            "timeoutMs"),
                         Travel = Str(se, "travel"),
                     };
                     if (se.TryGetProperty("params",
@@ -584,6 +591,13 @@ namespace CasuDeck.LaPet
                                     { Min = v, Max = v };
                             }
                         }
+                    if (se.TryGetProperty("strings",
+                            out var ss))
+                        foreach (var kv in ss
+                            .EnumerateObject())
+                            step.StringParams[kv.Name] =
+                                kv.Value.GetString()
+                                ?? "";
                     def.Steps.Add(step);
                 }
             return def;

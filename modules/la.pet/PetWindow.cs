@@ -258,6 +258,23 @@ namespace CasuDeck.LaPet
         // end with no collision (oz dec 28)
         private long _batContactStart = -1;
         private bool _batContactDone;
+        // slice 6 part 2 act state: anchors +
+        // targets captured at StartAct (pounce /
+        // bonk contact resolves against live toy,
+        // mirror/chase-tail/hide-peek travel from
+        // the anchor)
+        private double _s6AnchorX, _s6AnchorY;
+        private double _s6TargetX, _s6TargetY;
+        private string _s6TargetKind = "";
+        private bool _s6Missed;
+        private bool _s6ContactDone;
+        private long _s6ContactStart = -1;
+        private double _mirrorCursorX, _mirrorCursorY;
+        private double _mirrorSmoothX, _mirrorSmoothY;
+        private long _mirrorLastMs;
+        private string _hideEdge = "left";
+        private bool _chaseTailCaught;
+        private double _zVel;
         private double _batApproachPauseMs;
         // bat visibility counters + due-ness floor
         // (oz dec 30): sampled/contact/whiff in the
@@ -394,6 +411,36 @@ namespace CasuDeck.LaPet
         public double GaitPhase => _gaitPhase;
         public double GaitAmplitude =>
             _gaitAmplitude;
+        // z-gait pose (slice 6 part 2): direction
+        // vector (lateral velocity + z velocity in
+        // dip/s equivalents) blends lateral /
+        // toward / away gait sets; canvas applies
+        // pitch/bob. still = identity-ish lateral.
+        public (double ScaleX, double ScaleY,
+            double BobFrac) GaitPose
+        {
+            get
+            {
+                var body = Width /
+                    PetForms.FieldSpan;
+                var w = PetZGait.Weights(
+                    _vx * 60, _vy * 60,
+                    _zVel * body);
+                var amp = _gaitAmplitude;
+                if (amp <= 0.02 &&
+                    Math.Abs(_zVel) < 0.05)
+                    return (1, 1, 0);
+                var pose = PetZGait.Pose(
+                    w.Lateral, w.Toward, w.Away,
+                    _gaitPhase);
+                var k = Math.Max(amp,
+                    Math.Min(1,
+                        Math.Abs(_zVel) * 2));
+                return (1 + (pose.ScaleX - 1) * k,
+                    1 + (pose.ScaleY - 1) * k,
+                    pose.BobFrac * k);
+            }
+        }
         public double Facing => _facing;
         public double Heading => _heading;
         // quadruped stand blend (oz dec 19 20:19):
@@ -2048,6 +2095,8 @@ namespace CasuDeck.LaPet
             }
             var next = PetDepth.Step(_z,
                 target.Value, dtSec);
+            _zVel = dtSec > 0
+                ? (next - _z) / dtSec : 0;
             if (next == _z) return;
             _z = next;
             ApplySize();
@@ -2526,7 +2575,13 @@ namespace CasuDeck.LaPet
                 return actId + " unavailable during " +
                     "passkey ceremony / fullscreen";
             bool needsToy = act.Kind is "toy"
-                or "toy-carry" or "cat-knock";
+                or "toy-carry" or "cat-knock" ||
+                (act.Kind is "cat-pounce" or
+                     "cat-bonk" &&
+                 explicitStrings != null &&
+                 explicitStrings.TryGetValue(
+                     "target", out var tgt) &&
+                 tgt == "toy");
             if (needsToy && !_settings.ToyEnabled)
                 return actId + " needs the toy " +
                     "(toy_enabled is off)";
@@ -2652,7 +2707,13 @@ namespace CasuDeck.LaPet
                       "cat-poke-cursor", "cat-curious",
                       "cat-zoomies", "bat-toy",
                       "cat-ear-twitch",
-                      "cat-bat-cursor" })
+                      "cat-bat-cursor",
+                      // slice 6 part 2 travel acts;
+                      // hide-peek holds a static
+                      // peek instead of skipping
+                      "cat-pounce", "cat-bonk",
+                      "cat-mirror",
+                      "cat-chase-tail" })
                     disabled.Add(id);
             // ear twitch frequency config (oz dec
             // 19 20:17 cst): config cooldown gates
@@ -2780,8 +2841,81 @@ namespace CasuDeck.LaPet
                 BeginExamine(manual);
                 return;
             }
+            // params resolve before kind handling
+            // (slice 6 part 2): zoomies/explode/
+            // cat-fall/new acts read sampled/pinned
+            // values, not only explicit dispatch
+            // instance params (slice 1): sampled,
+            // editor-pinned beats sampled,
+            // explicit preview/dispatch beats both
+            var pinned = new Dictionary<string,
+                double>();
+            foreach (var ps in act.Params)
+                if (_behaviorOverrides.Params
+                        .TryGetValue(
+                            act.Id + "." + ps.Key,
+                            out var pv))
+                    pinned[ps.Key] = pv;
+            var actParams = PetActParams.Resolve(
+                act, pinned, explicitParams,
+                _rng.NextDouble);
+            // string params (slice 6): editor pins
+            // ride behavior_params as slider indices
+            // (weighted choice/emoji: 0 = sampled
+            // sentinel, stored only when pinned;
+            // default-rule choice: option index)
+            var pinnedStrings = new Dictionary<
+                string, string>();
+            foreach (var ps in act.Params)
+            {
+                if (!ps.IsString) continue;
+                if (!_behaviorOverrides.Params
+                        .TryGetValue(
+                            act.Id + "." + ps.Key,
+                            out var pv))
+                    continue;
+                var idx = (int)Math.Round(pv);
+                if (ps.Kind == "emoji")
+                {
+                    var entries = PetRegistryAdapter
+                        .EmojiEntries;
+                    if (idx >= 1 &&
+                        idx <= entries.Count)
+                        pinnedStrings[ps.Key] =
+                            entries[idx - 1]
+                                .CodepointHex;
+                }
+                else if (ps.SampleRule == "weighted")
+                {
+                    if (idx >= 1 &&
+                        idx <= ps.Options.Length)
+                        pinnedStrings[ps.Key] =
+                            ps.Options[idx - 1].Value;
+                }
+                else if (idx >= 0 &&
+                         idx < ps.Options.Length)
+                    pinnedStrings[ps.Key] =
+                        ps.Options[idx].Value;
+            }
+            Dictionary<string, string> stringParams;
+            try
+            {
+                stringParams = PetActParams
+                    .ResolveStrings(act,
+                        pinnedStrings,
+                        explicitStrings,
+                        _rng.NextDouble);
+            }
+            catch (InvalidOperationException ex)
+            {
+                DebugLog("act " + act.Id +
+                    " refused: " + ex.Message);
+                return;
+            }
             if (act.Kind is "cat-zoomies" or "chase" or
-                    "comet" ||
+                    "comet" or "cat-pounce" or
+                    "cat-bonk" or "cat-mirror" or
+                    "cat-chase-tail" ||
                 PetContact.IsContact(act.Kind))
             {
                 // contact acts own travel to paw
@@ -2864,12 +2998,14 @@ namespace CasuDeck.LaPet
                         _cx + dir * body * 1.1,
                         dom.Left + body * 0.4,
                         dom.Right - body * 0.4);
+                    // sampled/pinned bounces apply,
+                    // not only explicit (slice 6
+                    // part 2; was explicit-only)
                     _gravity.BouncesLeft =
-                        (int)Math.Round(
-                            explicitParams != null &&
-                            explicitParams.TryGetValue(
-                                "bounces", out var bv)
-                                ? bv : 1);
+                        (int)Math.Round(actParams
+                            .TryGetValue("bounces",
+                                out var bv)
+                            ? bv : 1);
                     _gravity.JumpToward(landX,
                         landFeet, feetOffset,
                         arcRise: 150);
@@ -2907,7 +3043,8 @@ namespace CasuDeck.LaPet
                     DebugLog("keyboard transform " +
                         "off (explode)");
                 }
-                StartExplode(act);
+                StartExplode(act, actParams,
+                    stringParams);
                 return;
             }
             // exclusive acts own the body: keyboard
@@ -2984,6 +3121,21 @@ namespace CasuDeck.LaPet
                 var zp = PetZoomiesParams
                     .FromOverrides(
                         _behaviorOverrides);
+                // declared params (slice 6 part 2):
+                // sampled speed/legs/path; editor
+                // pins ride the pinned layer (same
+                // behavior_params keys), distance
+                // stays editor-only
+                if (actParams.TryGetValue("speed",
+                        out var zSpeed))
+                    zp.SpeedPct = zSpeed;
+                if (actParams.TryGetValue("legs",
+                        out var zLegs))
+                    zp.Legs = (int)Math.Round(
+                        zLegs);
+                zp.Path = stringParams
+                    .TryGetValue("path", out var zpPath)
+                    ? zpPath : "zigzag";
                 var bounds = DomainBounds();
                 var plan = PetZoomiesPlanner.Plan(
                     _cx, _cy, bounds.Left,
@@ -3006,72 +3158,117 @@ namespace CasuDeck.LaPet
             if (act.Kind is "chase" or "comet")
                 dur = (int)(act.DurMs * 100 /
                     Math.Max(25, _settings.ChaseSpeed));
-            // instance params (slice 1): sampled,
-            // editor-pinned beats sampled,
-            // explicit preview/dispatch beats both
-            var pinned = new Dictionary<string,
-                double>();
-            foreach (var ps in act.Params)
-                if (_behaviorOverrides.Params
-                        .TryGetValue(
-                            act.Id + "." + ps.Key,
-                            out var pv))
-                    pinned[ps.Key] = pv;
-            var actParams = PetActParams.Resolve(
-                act, pinned, explicitParams,
-                _rng.NextDouble);
-            // string params (slice 6): editor pins
-            // ride behavior_params as slider indices
-            // (weighted choice/emoji: 0 = sampled
-            // sentinel, stored only when pinned;
-            // default-rule choice: option index)
-            var pinnedStrings = new Dictionary<
-                string, string>();
-            foreach (var ps in act.Params)
+            if (act.Kind is "cat-pounce" or
+                    "cat-hide-peek" or "cat-mirror" or
+                    "cat-chase-tail" or "cat-bonk")
             {
-                if (!ps.IsString) continue;
-                if (!_behaviorOverrides.Params
-                        .TryGetValue(
-                            act.Id + "." + ps.Key,
-                            out var pv))
-                    continue;
-                var idx = (int)Math.Round(pv);
-                if (ps.Kind == "emoji")
+                // slice 6 part 2 acts: capture anchor
+                // + target now; movement/contact read
+                // live cursor/toy from there. reduced
+                // motion: travel acts refuse, peek
+                // holds static (sample gate mirrors)
+                if (_settings.ReducedMotion &&
+                    act.Kind != "cat-hide-peek")
+                    return;
+                if (Exploding) return;
+                EndPerch(act.Kind);
+                EndExamine(act.Kind);
+                _s6AnchorX = _cx;
+                _s6AnchorY = _cy;
+                _s6ContactDone = false;
+                _s6ContactStart = -1;
+                var (cmx, cmy) = CursorDips();
+                var targetKind = stringParams
+                    .TryGetValue("target", out var tk)
+                    ? tk : "cursor";
+                if (targetKind == "toy" &&
+                    (!_settings.ToyEnabled ||
+                     !_toy.Visible || _toy.Dragging ||
+                     _carry.Carrying))
                 {
-                    var entries = PetRegistryAdapter
-                        .EmojiEntries;
-                    if (idx >= 1 &&
-                        idx <= entries.Count)
-                        pinnedStrings[ps.Key] =
-                            entries[idx - 1]
-                                .CodepointHex;
+                    // toy unavailable: fall back to
+                    // cursor, named in the log --
+                    // never pounce a phantom toy
+                    DebugLog(act.Id + " target toy " +
+                        "unavailable, cursor instead");
+                    targetKind = "cursor";
                 }
-                else if (ps.SampleRule == "weighted")
+                _s6TargetKind = targetKind;
+                var dom6 = DomainBounds();
+                var body6 = Width /
+                    PetForms.FieldSpan;
+                if (targetKind == "toy")
                 {
-                    if (idx >= 1 &&
-                        idx <= ps.Options.Length)
-                        pinnedStrings[ps.Key] =
-                            ps.Options[idx - 1].Value;
+                    _s6TargetX = _toy.X;
+                    _s6TargetY = _toy.Y;
                 }
-                else if (idx >= 0 &&
-                         idx < ps.Options.Length)
-                    pinnedStrings[ps.Key] =
-                        ps.Options[idx].Value;
-            }
-            Dictionary<string, string> stringParams;
-            try
-            {
-                stringParams = PetActParams
-                    .ResolveStrings(act,
-                        pinnedStrings,
-                        explicitStrings,
-                        _rng.NextDouble);
-            }
-            catch (InvalidOperationException ex)
-            {
-                DebugLog("act " + act.Id +
-                    " refused: " + ex.Message);
-                return;
+                else if (targetKind == "point")
+                {
+                    _s6TargetX = PetMath.Clamp(
+                        _cx + (_rng.NextDouble() -
+                            0.5) * body6 * 5,
+                        dom6.Left + body6 * 0.4,
+                        dom6.Right - body6 * 0.4);
+                    _s6TargetY = PetMath.Clamp(
+                        _cy + (_rng.NextDouble() -
+                            0.5) * body6 * 3,
+                        dom6.Top + body6 * 0.4,
+                        dom6.Bottom - body6 * 0.4);
+                }
+                else
+                {
+                    _s6TargetX = cmx;
+                    _s6TargetY = cmy;
+                }
+                _s6Missed = act.Kind == "cat-pounce" &&
+                    PetPounce.Misses(
+                        actParams.TryGetValue("miss",
+                            out var missPct)
+                            ? missPct : 20,
+                        _rng.NextDouble());
+                if (_s6Missed)
+                {
+                    var (mox, moy) =
+                        PetPounce.MissOffset(body6,
+                            _rng.NextDouble(),
+                            _rng.NextDouble());
+                    _s6TargetX += mox;
+                    _s6TargetY += moy;
+                }
+                _mirrorCursorX = cmx;
+                _mirrorCursorY = cmy;
+                _mirrorSmoothX = _cx;
+                _mirrorSmoothY = _cy;
+                _mirrorLastMs = DateTimeOffset.UtcNow
+                    .ToUnixTimeMilliseconds();
+                var edgeParam = stringParams
+                    .TryGetValue("edge", out var ep)
+                    ? ep : "nearest";
+                _hideEdge = edgeParam == "nearest"
+                    ? PetHidePeek.NearestEdge(_cx,
+                        _cy, dom6.Left, dom6.Top,
+                        dom6.Right, dom6.Bottom)
+                    : edgeParam;
+                // compose reads edge from params;
+                // resolved nearest rides along
+                if (act.Kind == "cat-hide-peek")
+                    stringParams["edge"] = _hideEdge;
+                _chaseTailCaught =
+                    act.Kind == "cat-chase-tail" &&
+                    PetChaseTail.Catches(
+                        actParams.TryGetValue("catch",
+                            out var catchPct)
+                            ? catchPct : 25,
+                        _rng.NextDouble());
+                DebugLog(act.Id + " target=" +
+                    _s6TargetKind +
+                    (_s6Missed ? " (miss rolled)"
+                        : "") +
+                    (act.Kind == "cat-hide-peek"
+                        ? " edge=" + _hideEdge : "") +
+                    (act.Kind == "cat-chase-tail"
+                        ? " catch=" +
+                          _chaseTailCaught : ""));
             }
             if (act.Id == PetEmojiRegistry.ActId)
             {
@@ -3281,7 +3478,11 @@ namespace CasuDeck.LaPet
             StartAct(act,
                 explicitParams: _chain.StepParams(
                     step, _rng.NextDouble),
-                fromChain: true);
+                fromChain: true,
+                explicitStrings:
+                    step.StringParams.Count > 0
+                        ? step.StringParams
+                        : null);
             DebugLog("chain " + _chain.Def.Id +
                 " step " + _chain.StepIndex + " " +
                 step.ActId + " wait " + step.Wait);
@@ -4292,7 +4493,11 @@ namespace CasuDeck.LaPet
             return win;
         }
 
-        private void StartExplode(PetBehavior act)
+        private void StartExplode(PetBehavior act,
+            IReadOnlyDictionary<string, double>?
+                actParams = null,
+            IReadOnlyDictionary<string, string>?
+                stringParams = null)
         {
             var wa = WorkArea();
             var view = new PetRect(wa.Left, wa.Top,
@@ -4307,13 +4512,35 @@ namespace CasuDeck.LaPet
                 glyphs = _canvas.FrameGlyphs;
             }
             if (glyphs.Count == 0) return;
-            var (destX, destY) = PetExplode.Destination(
-                _cx, _cy, view, Width, _rng.NextDouble);
+            // reassemble param (slice 6 part 2):
+            // elsewhere = classic teleport, home =
+            // glyphs reform at home, origin = reform
+            // where he burst
+            var reassemble = stringParams != null &&
+                    stringParams.TryGetValue(
+                        "reassemble", out var ra)
+                ? ra : "elsewhere";
+            var (destX, destY) = reassemble switch
+            {
+                "home" => (_homeX, _homeY),
+                "origin" => (_cx, _cy),
+                _ => PetExplode.Destination(
+                    _cx, _cy, view, Width,
+                    _rng.NextDouble),
+            };
             _explodeDestX = destX;
             _explodeDestY = destY;
             _explode = PetExplode.Plan(_cx, _cy,
                 destX, destY, view, glyphs,
-                _rng.NextDouble);
+                _rng.NextDouble,
+                actParams != null &&
+                    actParams.TryGetValue("scatter",
+                        out var scatterPct)
+                    ? scatterPct : 100,
+                actParams != null &&
+                    actParams.TryGetValue("spin",
+                        out var spinPct)
+                    ? spinPct : 100);
             _explodeElapsed = 0;
             _explodeBounds = null;
             // exploding counts as active in the frame
@@ -4330,7 +4557,8 @@ namespace CasuDeck.LaPet
                     "sometimes";
             _stack.Clear();
             _stack.Add(act, DateTimeOffset.UtcNow
-                .ToUnixTimeMilliseconds());
+                .ToUnixTimeMilliseconds(), null,
+                actParams, stringParams);
             _lastActId = act.Id;
             _lastRun[act.Id] = DateTimeOffset.UtcNow
                 .ToUnixTimeMilliseconds();
@@ -5685,6 +5913,150 @@ namespace CasuDeck.LaPet
                 speed = Math.Max(speed, 200);
                 return true;
             }
+            // slice 6 part 2 movement: anchors +
+            // targets captured at StartAct; live
+            // cursor/toy where the act tracks them.
+            // wrap unwraps desired in MoveStep, so
+            // pounce/bonk/follow cut through the
+            // wall on the shortest toroidal path.
+            if (inst.Behavior.Kind is "cat-pounce"
+                    or "cat-bonk")
+            {
+                var tx = _s6TargetKind == "toy"
+                    ? _toy.X : _s6TargetKind ==
+                        "cursor" ? mx : _s6TargetX;
+                var ty = _s6TargetKind == "toy"
+                    ? _toy.Y : _s6TargetKind ==
+                        "cursor" ? my : _s6TargetY;
+                if (_s6Missed &&
+                    inst.Behavior.Kind ==
+                        "cat-pounce")
+                {
+                    tx = _s6TargetX;
+                    ty = _s6TargetY;
+                }
+                if (inst.Behavior.Kind ==
+                        "cat-pounce")
+                {
+                    // stalk/crouch hold at paw's
+                    // length short of target, launch
+                    // commits to the landing point
+                    var phase = PetPounce.Phase(p);
+                    if (phase is "stalk" or
+                            "crouch")
+                    {
+                        var dx = _cx - tx;
+                        var dy = _cy - ty;
+                        var len = Math.Max(1,
+                            Math.Sqrt(dx * dx +
+                                dy * dy));
+                        var hold = size * 0.85;
+                        desiredX = tx +
+                            dx / len * hold;
+                        desiredY = ty +
+                            dy / len * hold;
+                        speed = Math.Max(speed, 120);
+                    }
+                    else
+                    {
+                        desiredX = tx;
+                        desiredY = ty;
+                        speed = Math.Max(speed, 230);
+                    }
+                }
+                else
+                {
+                    // bonk: approach to head range
+                    var dx = _cx - tx;
+                    var dy = _cy - ty;
+                    var len = Math.Max(1,
+                        Math.Sqrt(dx * dx + dy * dy));
+                    var hold = size * 0.42;
+                    desiredX = tx + dx / len * hold;
+                    desiredY = ty + dy / len * hold;
+                    speed = Math.Max(speed, 170);
+                }
+                desiredX = ClampX(desiredX);
+                desiredY = ClampY(desiredY);
+                return true;
+            }
+            if (inst.Behavior.Kind ==
+                    "cat-hide-peek")
+            {
+                // travel to the hiding edge; the
+                // compose offset tucks him behind
+                // the edge line (peek fraction)
+                desiredX = _hideEdge switch
+                {
+                    "left" => dom.Left +
+                        size / 2 + 2,
+                    "right" => dom.Right -
+                        size / 2 - 2,
+                    _ => _s6AnchorX,
+                };
+                desiredY = _hideEdge switch
+                {
+                    "top" => wa.Top + size / 2 + 2,
+                    "bottom" => wa.Bottom -
+                        size / 2 - 2,
+                    _ => _s6AnchorY,
+                };
+                speed = Math.Max(speed, 150);
+                return true;
+            }
+            if (inst.Behavior.Kind == "cat-mirror")
+            {
+                var (mtx, mty) = PetMirror.Target(
+                    _s6AnchorX, _s6AnchorY,
+                    _mirrorCursorX, _mirrorCursorY,
+                    mx, my,
+                    inst.ParamText("flip", "none"));
+                var nowMsM = DateTimeOffset.UtcNow
+                    .ToUnixTimeMilliseconds();
+                var dtM = Math.Max(0,
+                    (nowMsM - _mirrorLastMs) / 1000.0);
+                _mirrorLastMs = nowMsM;
+                var alpha = PetMirror.LagAlpha(
+                    inst.Param("lag", 350), dtM);
+                _mirrorSmoothX +=
+                    (mtx - _mirrorSmoothX) * alpha;
+                _mirrorSmoothY +=
+                    (mty - _mirrorSmoothY) * alpha;
+                desiredX = ClampX(_mirrorSmoothX);
+                desiredY = ClampY(_mirrorSmoothY);
+                speed = Math.Max(speed, 200);
+                return true;
+            }
+            if (inst.Behavior.Kind ==
+                    "cat-chase-tail")
+            {
+                var body = size /
+                    PetForms.FieldSpan;
+                var (ctx2, cty2) =
+                    PetChaseTail.Point(
+                        _s6AnchorX, _s6AnchorY, body,
+                        inst.Param("radius", 80),
+                        inst.Param("speed", 110), p);
+                desiredX = ClampX(ctx2);
+                desiredY = ClampY(cty2);
+                speed = Math.Max(speed, 210);
+                return true;
+            }
+            if (inst.Behavior.Kind == "loop" &&
+                inst.ParamText("center", "self") !=
+                    "self")
+            {
+                // orbit center param: travel to the
+                // center, compose offset orbits it
+                var toToy = inst.ParamText(
+                    "center", "self") == "toy";
+                desiredX = ClampX(toToy
+                    ? _toy.X : mx);
+                desiredY = ClampY(toToy
+                    ? _toy.Y : my);
+                speed = Math.Max(speed, 170);
+                return true;
+            }
             if (inst.Behavior.Movement ==
                     PetMovement.Dart &&
                 now >= _zoomUntil)
@@ -5713,6 +6085,21 @@ namespace CasuDeck.LaPet
             desiredX = ClampX(r.X);
             desiredY = ClampY(r.Y);
             speed = Math.Max(speed, r.MinSpeed);
+            if (inst.Behavior.Kind == "chase")
+            {
+                // follow params (slice 6 part 2):
+                // distance scales kept distance
+                // from cursor, spring scales how
+                // tight the follow tracks (lag)
+                var distScale = inst.Param(
+                    "distance", 100) / 100;
+                desiredX = ClampX(mx +
+                    (desiredX - mx) * distScale);
+                desiredY = ClampY(my +
+                    (desiredY - my) * distScale);
+                speed = Math.Max(60, speed *
+                    inst.Param("spring", 100) / 100);
+            }
             if (PetContact.IsContact(
                     inst.Behavior.Kind))
             {
@@ -6222,7 +6609,166 @@ namespace CasuDeck.LaPet
             {
                 var speed = Math.Sqrt(_vx * _vx +
                     _vy * _vy); // dip/frame at 60fps
-                var ramp = PetTheme.Ramp(_settings, _settings.ThemeId)
+                // pounce/bonk contact (slice 6 part 2):
+            // impulse/sparkle lands when the body/
+            // head actually reaches the target in
+            // the commit window, never on a timer.
+            // toy target shoves the toy (depth plane
+            // whiffs past like bat), cursor target
+            // sparkles only -- oz's cursor is never
+            // moved. miss rolled at start lands
+            // beside it and reads as a miss.
+            {
+                var s6Inst = _stack.ByKind(
+                        "cat-pounce") ??
+                    _stack.ByKind("cat-bonk");
+                if (s6Inst == null)
+                {
+                    _s6ContactStart = -1;
+                }
+                else
+                {
+                    if (_s6ContactStart !=
+                        s6Inst.StartMs)
+                    {
+                        _s6ContactStart =
+                            s6Inst.StartMs;
+                        _s6ContactDone = false;
+                    }
+                    var nowMs6 = DateTimeOffset.UtcNow
+                        .ToUnixTimeMilliseconds();
+                    var prog6 = s6Inst.Progress(
+                        nowMs6);
+                    var isPounce = s6Inst.Behavior
+                        .Kind == "cat-pounce";
+                    var inWindow = isPounce
+                        ? prog6 is >= 0.7 and <= 0.95
+                        : prog6 is >= PetBonk.DipStart
+                            and <= PetBonk.DipEnd;
+                    if (!_s6ContactDone && inWindow &&
+                        !_settings.ReducedMotion &&
+                        !_toy.Dragging &&
+                        !_carry.Carrying)
+                    {
+                        var bodyDip6 = Width /
+                            PetForms.FieldSpan;
+                        var (cmx6, cmy6) =
+                            CursorDips();
+                        var tx6 = _s6TargetKind ==
+                                "toy" ? _toy.X
+                            : _s6TargetKind ==
+                                "cursor" ? cmx6
+                            : _s6TargetX;
+                        var ty6 = _s6TargetKind ==
+                                "toy" ? _toy.Y
+                            : _s6TargetKind ==
+                                "cursor" ? cmy6
+                            : _s6TargetY;
+                        if (WrapOn)
+                            tx6 = PetWrapMath
+                                .UnwrapNear(tx6, _cx,
+                                    DomainBounds()
+                                        .Width);
+                        var facing6 = tx6 >= _cx
+                            ? 1 : -1;
+                        double? quality6;
+                        if (isPounce)
+                        {
+                            var d6 = Math.Sqrt(
+                                Math.Pow(_cx - tx6, 2) +
+                                Math.Pow(_cy - ty6, 2));
+                            var reach6 = bodyDip6 *
+                                0.55 +
+                                (_s6TargetKind == "toy"
+                                    ? _toy.Radius : 12);
+                            quality6 = d6 <= reach6
+                                ? PetMath.Clamp01(
+                                    1 - d6 / reach6)
+                                : null;
+                        }
+                        else
+                        {
+                            var (hx6, hy6) =
+                                PetBonk.HeadAt(_cx,
+                                    _cy, bodyDip6,
+                                    facing6, prog6);
+                            quality6 = PetBonk
+                                .ContactQuality(hx6,
+                                    hy6, tx6, ty6,
+                                    _s6TargetKind ==
+                                        "toy"
+                                        ? _toy.Radius
+                                        : 12,
+                                    bodyDip6);
+                        }
+                        if (quality6 != null &&
+                            _s6TargetKind == "toy" &&
+                            DepthOn)
+                        {
+                            var plane6 = PetDepth
+                                .PlaneQuality(_z,
+                                    _toy.Z);
+                            quality6 = plane6 <= 0
+                                ? null
+                                : quality6.Value *
+                                    (0.4 + 0.6 *
+                                        plane6);
+                        }
+                        if (quality6 != null)
+                        {
+                            _s6ContactDone = true;
+                            if (_s6TargetKind == "toy" &&
+                                _toy.Visible)
+                            {
+                                var strength6 =
+                                    isPounce ? 70
+                                    : s6Inst.Param(
+                                        "strength", 55);
+                                var (ivx, ivy) =
+                                    PetBonk.Impulse(
+                                        strength6,
+                                        facing6,
+                                        quality6.Value);
+                                _toy.Vx = ivx;
+                                _toy.Vy = ivy;
+                                _toy.Vz = DepthOn
+                                    ? PetDepth
+                                        .ImpulseVz(
+                                            strength6,
+                                            -20,
+                                            quality6
+                                                .Value)
+                                    : 0;
+                                _toyScale.Use();
+                            }
+                            SpawnImpactSparkle(
+                                _s6TargetKind == "toy"
+                                    ? _toy.X : tx6,
+                                _s6TargetKind == "toy"
+                                    ? _toy.Y : ty6);
+                            DebugLog(s6Inst.Behavior
+                                .Id + " contact q=" +
+                                quality6.Value
+                                    .ToString("0.00") +
+                                " target=" +
+                                _s6TargetKind);
+                        }
+                    }
+                    if (!_s6ContactDone &&
+                        prog6 > (isPounce
+                            ? 0.95 : PetBonk.DipEnd))
+                    {
+                        _s6ContactDone = true;
+                        DebugLog(s6Inst.Behavior.Id +
+                            (_s6Missed
+                                ? " miss (rolled)"
+                                : " whiff") +
+                            " target=" +
+                            _s6TargetKind);
+                    }
+                }
+            }
+            var ramp = PetTheme.Ramp(_settings, _settings.ThemeId)
                     .Replace(" ", "");
                 if (ramp.Length == 0) ramp = "*#@";
                 // pane probe (EnumWindows + dwm per

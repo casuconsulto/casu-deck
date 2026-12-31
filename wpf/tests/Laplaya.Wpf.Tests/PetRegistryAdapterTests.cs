@@ -23,12 +23,12 @@ namespace Laplaya.Wpf.Tests
         public void VendoredRegistryPinnedAndComplete()
         {
             Assert.Equal(
-                "cdfaa4ec0d2b03cb871e84304d5ab5f9" +
-                "18fb5250e7d6060f79671f761e941476",
+                "3fb298b14a6eb222a5b70be24cf5a343" +
+                "f8344bcf4fb775c0ce9b06ea172226fe",
                 PetRegistryAdapter.SourceSha256);
             var all = PetRegistryAdapter.All;
-            Assert.Equal(64, all.Count);
-            Assert.Equal(64, all.Select(b => b.Id)
+            Assert.Equal(69, all.Count);
+            Assert.Equal(69, all.Select(b => b.Id)
                 .Distinct().Count());
             // desktop-only twelve, named upstream,
             // never faked on web
@@ -158,7 +158,7 @@ namespace Laplaya.Wpf.Tests
         {
             var line = PetRegistryAdapter
                 .ApplyToRegistry();
-            Assert.Contains("64 desktop acts", line);
+            Assert.Contains("69 desktop acts", line);
             Assert.Contains("core fully covered",
                 line);
             // adapter = core 59 + perch/examine
@@ -202,7 +202,7 @@ namespace Laplaya.Wpf.Tests
                 Assert.Equal(reg.Pages, core.Pages);
             }
             // registry window list is the adapter
-            Assert.Equal(64, PetBehaviorOverrides
+            Assert.Equal(69, PetBehaviorOverrides
                 .AllBehaviors.Count);
             // perch/examine objects are adapter acts
             Assert.Same(PetRegistryAdapter
