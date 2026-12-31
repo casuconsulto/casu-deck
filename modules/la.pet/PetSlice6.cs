@@ -249,44 +249,4 @@ namespace CasuDeck.LaPet
         }
     }
 
-    // expected sightings/hour at defaults
-    // (visibility budget, oz dec 28): decision
-    // cycle = mean act duration + mean idle pause,
-    // share = weight/total, capped by cooldown
-    // (entry-only). same model as the terrarium
-    // sightingsPerHour; desktop pool here.
-    public static class PetSightings
-    {
-        public static System.Collections.Generic
-            .Dictionary<string, double> PerHour(
-                System.Collections.Generic
-                    .IEnumerable<PetBehavior> pool)
-        {
-            var list = new System.Collections
-                .Generic.List<PetBehavior>(pool);
-            var total = 0.0;
-            var durSum = 0.0;
-            foreach (var b in list)
-            {
-                total += b.Weight;
-                durSum += (b.DurMs > 0
-                    ? b.DurMs : 3000) * b.Weight;
-            }
-            var outMap = new System.Collections
-                .Generic.Dictionary<string, double>();
-            if (total <= 0) return outMap;
-            var meanDur = durSum / total;
-            var cycles = 3600000 / (meanDur + 6500);
-            foreach (var b in list)
-            {
-                var raw = cycles * b.Weight / total;
-                var cap = b.CooldownMs > 0
-                    ? 3600000.0 / b.CooldownMs
-                    : double.PositiveInfinity;
-                outMap[b.Id] = Math.Round(
-                    Math.Min(raw, cap) * 10) / 10;
-            }
-            return outMap;
-        }
-    }
 }

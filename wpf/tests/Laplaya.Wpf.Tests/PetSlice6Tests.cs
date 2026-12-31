@@ -527,13 +527,6 @@ namespace Laplaya.Wpf.Tests
             // desktop idle pool + chains, registry
             // model: new acts/chains seeable in a
             // normal session, none invisible
-            var pool = PetRegistryAdapter.All
-                .Where(b => b.Triggers.Contains(
-                        "idle") && !b.OutOfCage)
-                .Concat(PetRegistryAdapter.Chains
-                    .Select(c => c.AsBehavior()))
-                .ToList();
-            var sight = PetSightings.PerHour(pool);
             foreach (var id in new[]
                 {
                     "cat-pounce", "cat-hide-peek",
@@ -541,8 +534,13 @@ namespace Laplaya.Wpf.Tests
                     "cat-bonk", "ambush",
                     "perch-knock", "morph-spell",
                 })
-                Assert.True(sight[id] >= 3,
-                    id + " " + sight[id]);
+            {
+                var sight = PetSightings.PerHour(
+                    PetRegistryAdapter.All,
+                    PetRegistryAdapter.Chains, id);
+                Assert.True(sight >= 3,
+                    id + " " + sight);
+            }
         }
     }
 }

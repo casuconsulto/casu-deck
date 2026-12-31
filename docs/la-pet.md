@@ -1768,10 +1768,10 @@ faked. reduced motion stills the gait pose.
 
 visibility budget: rarity by weight, cooldowns
 entry-only capped at 45s. registry sightings model at
-defaults (desktop idle pool + chains): cat-pounce 7.8,
-cat-bonk 7.2, cat-chase-tail 6.7, cat-hide-peek 6.1,
-cat-mirror 5.6, ambush 5.6, perch-knock 5.0,
-morph-spell 5.0 sightings/hour; real cadence lower
+defaults (desktop idle pool + chains, PetSightings):
+cat-pounce 8.7, cat-bonk 8.1, cat-chase-tail 7.5,
+cat-hide-peek 6.9, cat-mirror 6.2, ambush 6.2,
+perch-knock 5.6, morph-spell 5.6 sightings/hour; real cadence lower
 under stack/interact gates. z/wrap/gravity compose:
 pounce/bonk/follow targets unwrap to the nearest
 toroidal copy, contact tests the depth plane, acts ride
