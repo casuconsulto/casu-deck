@@ -190,6 +190,92 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
+        // oz dec 30 2026 click passthrough: glyph
+        // pixels outside the hit ellipse ate clicks
+        // (per-pixel alpha). WM_NCHITTEST must answer
+        // HTTRANSPARENT outside the ellipse and
+        // HTCLIENT inside it, body + mirror + toy;
+        // toy mirror carries WS_EX_TRANSPARENT.
+        [System.Runtime.InteropServices.DllImport(
+            "user32.dll")]
+        private static extern IntPtr SendMessage(
+            IntPtr hwnd, int msg, IntPtr wParam,
+            IntPtr lParam);
+
+        private static int NcHitTest(Window win,
+            double dipX, double dipY)
+        {
+            var screen = win.PointToScreen(
+                new Point(dipX, dipY));
+            var lParam = new IntPtr(
+                ((int)screen.Y << 16) |
+                ((int)screen.X & 0xFFFF));
+            var hwnd = new System.Windows.Interop
+                .WindowInteropHelper(win).Handle;
+            return SendMessage(hwnd,
+                PetPassThrough.WmNcHitTest,
+                IntPtr.Zero, lParam).ToInt32();
+        }
+
+        [Fact]
+        public void ClicksPassThroughOutsideHitShape()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var host = new FakeHost();
+                var win = new PetWindow(host);
+                var mirror = new PetMirrorWindow();
+                var toy = new PetToyWindow();
+                var toyMirror = new PetToyWindow
+                {
+                    ClickThroughMirror = true,
+                    IsHitTestVisible = false,
+                };
+                try
+                {
+                    win.Show();
+                    // corner of the field margin:
+                    // glyphs paint here, clicks pass
+                    Assert.Equal(
+                        PetPassThrough.HtTransparent,
+                        NcHitTest(win, 4, 4));
+                    // body centre: poke/drag land
+                    Assert.Equal(
+                        PetPassThrough.HtClient,
+                        NcHitTest(win, win.Width / 2,
+                            win.Height / 2));
+                    mirror.Place(400, 300,
+                        win.Width, win.Height);
+                    mirror.Show();
+                    Assert.Equal(
+                        PetPassThrough.HtTransparent,
+                        NcHitTest(mirror, 4, 4));
+                    toy.Place(400, 500, 64);
+                    toy.Show();
+                    Assert.Equal(
+                        PetPassThrough.HtTransparent,
+                        NcHitTest(toy, 2, 2));
+                    Assert.Equal(
+                        PetPassThrough.HtClient,
+                        NcHitTest(toy, 32, 32));
+                    toyMirror.Place(600, 500, 64);
+                    toyMirror.Show();
+                    Assert.True(toyMirror
+                        .ClickThroughStyleApplied);
+                    Assert.Equal(
+                        PetPassThrough.HtTransparent,
+                        NcHitTest(toyMirror, 32, 32));
+                }
+                finally
+                {
+                    win.ClosePet();
+                    mirror.Close();
+                    toy.Close();
+                    toyMirror.Close();
+                }
+            });
+        }
+
         // slice 2 particle window: bounds-sized
         // (dec 21 2026 dnd fix: never virtual-
         // screen/monitor-covering), topmost (named

@@ -19,6 +19,15 @@ namespace CasuDeck.LaPet
     {
         public PetWindow? Pet { get; set; }
 
+        // mirror copy only: clip rendering to the
+        // body extent in x, so the field-margin
+        // glyphs (orbit ring / cloud edge) do not
+        // render opposite as a second partial cat
+        // while the body is mostly onscreen (oz
+        // dec 30). the crossed body fraction is
+        // what the mirror exists to show.
+        public bool MirrorClip { get; set; }
+
         private static readonly Typeface Face = new(
             new FontFamily("Consolas"),
             FontStyles.Normal, FontWeights.Normal,
@@ -177,6 +186,16 @@ namespace CasuDeck.LaPet
             var size = Math.Min(ActualWidth,
                 ActualHeight) / PetForms.FieldSpan;
             var cx = ActualWidth / 2;
+            var mirrorClipped = false;
+            if (MirrorClip)
+            {
+                var half = size *
+                    PetWrapMath.BodyExtentHalfBody;
+                dc.PushClip(new RectangleGeometry(
+                    new Rect(cx - half, 0,
+                        half * 2, ActualHeight)));
+                mirrorClipped = true;
+            }
             var cy = ActualHeight / 2;
             var time = Pet.Time;
             var acts = Pet.Acts;
@@ -315,6 +334,7 @@ namespace CasuDeck.LaPet
                 DrawSparkles(dc, size, time,
                     batt.Sparkle, count: 10);
             DrawScars(dc, settings, size, time);
+            if (mirrorClipped) dc.Pop();
         }
 
         // glyph keyboard form: caps are outlined

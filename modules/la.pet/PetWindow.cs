@@ -464,6 +464,19 @@ namespace CasuDeck.LaPet
             ApplySize();
             SourceInitialized += (_, _) =>
                 ApplyClickThroughStyle();
+            // outside the hit ellipse clicks pass
+            // through even where glyph/orbit pixels
+            // are painted: per-pixel alpha alone ate
+            // clicks on every glyph outside the
+            // ellipse (oz dec 30: "click should
+            // passthrough la.pet and that still does
+            // not seem to be happening"). inside the
+            // ellipse poke/drag/menu unchanged;
+            // click_through setting still passes
+            // everything via WS_EX_TRANSPARENT.
+            PetPassThrough.Install(this, p =>
+                !_settings.ClickThrough &&
+                InBody(p));
             _canvas.Pet = this;
             MouseLeftButtonDown += OnMouseDown;
             MouseRightButtonDown += OnRightMouseDown;
@@ -1381,9 +1394,26 @@ namespace CasuDeck.LaPet
             var domain = show
                 ? DomainBounds() : Rect.Empty;
             if (show)
-                mirrorX = PetWrapMath.MirrorCentreX(
-                    _cx, Width / 2, domain.Left,
-                    domain.Width);
+            {
+                // body extent, not window half: the
+                // 1.6x field margin mirroring read
+                // as a second partial cat (oz
+                // dec 30). act offset shifts the
+                // rendered body inside the window.
+                var bodyPx = Width /
+                    PetForms.FieldSpan;
+                var bodyOffsetX =
+                    _canvas.HitRadiusX > 0
+                        ? _canvas.HitCentreX -
+                            Width / 2
+                        : 0;
+                mirrorX = PetWrapMath
+                    .BodyStraddleMirrorCentre(
+                        _cx, bodyOffsetX,
+                        bodyPx * PetWrapMath
+                            .BodyExtentHalfBody,
+                        domain.Left, domain.Width);
+            }
             if (mirrorX == null)
             {
                 _mirror?.Hide();
@@ -1462,6 +1492,11 @@ namespace CasuDeck.LaPet
             {
                 _toyMirror = new PetToyWindow();
                 _toyMirror.IsHitTestVisible = false;
+                // IsHitTestVisible alone does not pass
+                // OS clicks on a layered window; the
+                // mirror sliver needs the transparent
+                // ex-style like the particle window
+                _toyMirror.ClickThroughMirror = true;
                 _toyMirrorHandle = _host
                     .RegisterWindow(_toyMirror,
                     new ModuleWindowDescriptor

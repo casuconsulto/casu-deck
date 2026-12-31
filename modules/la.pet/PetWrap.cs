@@ -110,6 +110,63 @@ namespace CasuDeck.LaPet
             return null;
         }
 
+        // body extent half-width in body units
+        // (ear tip -0.525, tail tip ~0.60, PetForms
+        // field note). the mirror keys on THIS, not
+        // the window half: the window carries a 1.6x
+        // field margin of orbit/cloud glyphs, and
+        // mirroring on the window half showed that
+        // margin as a second partial cat opposite
+        // while the body was still ~100% onscreen
+        // (oz dec 30 2026: "100% of the cat on the
+        // left and 75% on the right").
+        public const double BodyExtentHalfBody = 0.62;
+
+        // mirror centre only while the BODY (not
+        // the field margin) straddles an edge.
+        // bodyOffsetX = rendered body centre minus
+        // window centre (act transform). offset
+        // from the primary centre is still exactly
+        // one domain width, so visible body
+        // fractions across both copies sum to 1.
+        public static double? BodyStraddleMirrorCentre(
+            double cx, double bodyOffsetX,
+            double bodyHalf, double left, double width)
+        {
+            if (width <= 0 || bodyHalf <= 0)
+                return null;
+            var c = Canonical(cx, left, width);
+            var e = c + bodyOffsetX;
+            if (e - bodyHalf < left) return c + width;
+            if (e + bodyHalf > left + width)
+                return c - width;
+            return null;
+        }
+
+        // visible fraction of the body extent on
+        // the primary copy and on the mirror copy
+        // at a straddle position; the two sum to
+        // exactly 1 whenever the mirror is alive
+        // (regression pin, oz dec 30).
+        public static (double Primary, double Mirror)
+            VisibleBodyFractions(double cx,
+                double bodyOffsetX, double bodyHalf,
+                double left, double width)
+        {
+            var c = Canonical(cx, left, width);
+            var e = c + bodyOffsetX;
+            var lo = e - bodyHalf;
+            var hi = e + bodyHalf;
+            var span = 2 * bodyHalf;
+            var primary = Math.Max(0,
+                Math.Min(hi, left + width) -
+                Math.Max(lo, left)) / span;
+            var mirror = BodyStraddleMirrorCentre(
+                cx, bodyOffsetX, bodyHalf, left,
+                width) == null ? 0 : 1 - primary;
+            return (primary, mirror);
+        }
+
         // which edge the body touches: -1 left,
         // +1 right, 0 fully inside (2dip slack so
         // contact resolves just before clipping)
@@ -346,8 +403,26 @@ namespace CasuDeck.LaPet
             Top = -10000;
             Width = 48;
             Height = 48;
+            Canvas.MirrorClip = true;
             SourceInitialized += (_, _) =>
                 ApplyToolWindowStyle();
+            // clicks outside the hit ellipse pass
+            // through to the app below, glyph pixels
+            // notwithstanding (oz dec 30)
+            PetPassThrough.Install(this, p =>
+                Canvas.Pet == null ||
+                Canvas.Pet.Settings.ClickThrough
+                    ? false
+                    : Canvas.HitRadiusX > 0
+                        ? PetHitArea.Contains(p.X, p.Y,
+                            Canvas.HitCentreX,
+                            Canvas.HitCentreY,
+                            Canvas.HitRadiusX,
+                            Canvas.HitRadiusY)
+                        : PetHitArea
+                            .ContainsWindowPoint(
+                                p.X, p.Y, Width,
+                                Height));
             MouseLeftButtonUp += (_, e) =>
             {
                 Poked?.Invoke();

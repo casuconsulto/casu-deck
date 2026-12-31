@@ -137,6 +137,60 @@ namespace Laplaya.Wpf.Tests
                 960, half, L, W));
         }
 
+        // oz dec 30 2026: "100% of the cat on the
+        // left and 75% on the right" -- mirror keyed
+        // on the 1.6x field-margin window half, so
+        // orbit/cloud margin rendered opposite as a
+        // second partial cat while the body was
+        // ~fully onscreen. body-extent straddle now:
+        // margin-only overlap = no mirror, and at
+        // any straddle the visible body fractions
+        // across both copies sum to exactly 1.
+        [Fact]
+        public void BodyStraddleFractionsSumToOne()
+        {
+            var bodyPx = 180.0;
+            var half = bodyPx *
+                PetWrapMath.BodyExtentHalfBody;
+            var windowHalf = bodyPx *
+                PetForms.FieldSpan / 2;
+            // centre inside body-half but inside
+            // window-half of the left edge: field
+            // margin crosses, body does not
+            var cx = half + 10;
+            Assert.True(cx < windowHalf);
+            Assert.Null(PetWrapMath
+                .BodyStraddleMirrorCentre(cx, 0,
+                    half, L, W));
+            // sweep straddle positions both edges,
+            // with/without act offset
+            foreach (var offset in
+                new[] { 0.0, 25.0, -25.0 })
+            for (var x = -half; x <= half; x += 7)
+            {
+                foreach (var centre in
+                    new[] { x, W - x })
+                {
+                    var (primary, mirror) =
+                        PetWrapMath
+                            .VisibleBodyFractions(
+                                centre, offset, half,
+                                L, W);
+                    if (mirror > 0)
+                        Assert.Equal(1.0,
+                            primary + mirror, 9);
+                    Assert.InRange(primary, 0, 1);
+                    Assert.InRange(mirror, 0, 1);
+                }
+            }
+            // mirror offset still exactly one
+            // domain width from primary centre
+            var m = PetWrapMath
+                .BodyStraddleMirrorCentre(30, 0,
+                    half, L, W)!.Value;
+            Assert.Equal(W, m - 30);
+        }
+
         [Fact]
         public void EdgeRollWhimFloorAndPreference()
         {

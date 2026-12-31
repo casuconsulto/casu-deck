@@ -71,12 +71,22 @@ settings sync endpoint. each section below says which it is.
 - transparent, borderless, `ShowActivated=false`,
   `ShowInTaskbar=false`, `Focusable=false`: never steals focus,
   never appears in alt-tab/taskbar.
-- click-through everywhere except the pet body: the window is
-  exactly the pet bounding box, per-pixel alpha passes clicks
-  through transparent corners, a near-invisible body-core ellipse is
-  the hit area (0.50x0.44 body units, retuned: the tail-to-ear
-  ellipse ate clicks meant for the app below). click on body = poke
-  (click ladder); drag body = move home; right-click body = menu.
+- click-through everywhere except the pet body: a near-invisible
+  body-core ellipse is the hit area (0.50x0.44 body units, retuned:
+  the tail-to-ear ellipse ate clicks meant for the app below).
+  WM_NCHITTEST answers HTTRANSPARENT outside the ellipse (body,
+  wrap mirror, toy disc), so clicks pass to the app below even
+  where glyph/orbit pixels are painted -- per-pixel alpha alone
+  ate those clicks (oz dec 30 2026). particle window and toy
+  mirror pass everything (WS_EX_TRANSPARENT). click on body =
+  poke (click ladder); drag body = move home; right-click body =
+  menu.
+- wrap split-body keys on the body extent (0.62 body units),
+  not the 1.6x field-margin window: mirroring on the window half
+  rendered the orbit/cloud margin opposite as a second partial
+  cat while the body was ~fully onscreen (oz dec 30 2026,
+  "100% left, 75% right"). mirror rendering clips to the body
+  extent; visible body fractions across both copies sum to 1.
 
   glyphs alone would be too sparse a hit target, hence the ellipse.
   `[pet] click_through=true` (palette `pet.click-through`, context

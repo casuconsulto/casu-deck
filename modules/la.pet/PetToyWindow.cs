@@ -54,6 +54,17 @@ namespace CasuDeck.LaPet
             // explicit toolwindow, appwindow clear
             SourceInitialized += (_, _) =>
                 ApplyToolWindowStyle();
+            // outside the toy disc clicks pass
+            // through, sparkle pixels included
+            // (oz dec 30); mirror passes everything
+            PetPassThrough.Install(this, p =>
+            {
+                if (ClickThroughMirror) return false;
+                var dx = p.X - Width / 2;
+                var dy = p.Y - Height / 2;
+                var r = Width * 0.48;
+                return dx * dx + dy * dy <= r * r;
+            });
             MouseLeftButtonDown += OnDown;
             MouseRightButtonDown += (_, e) =>
             {
@@ -99,6 +110,24 @@ namespace CasuDeck.LaPet
         [DllImport("user32.dll")]
         private static extern int SetWindowLong(
             IntPtr hWnd, int nIndex, int dwNewLong);
+
+        // mirror sliver: never grabbable, clicks
+        // pass through at the OS level
+        // (WS_EX_TRANSPARENT + NOACTIVATE, particle
+        // window pattern). set before Show.
+        public bool ClickThroughMirror { get; set; }
+
+        public bool ClickThroughStyleApplied
+        {
+            get
+            {
+                var hwnd = new WindowInteropHelper(this)
+                    .Handle;
+                return hwnd != IntPtr.Zero &&
+                    (GetWindowLong(hwnd, -20) &
+                        0x20) != 0;
+            }
+        }
 
         public PetToyCanvas Canvas => _canvas;
         public bool Dragging => _dragging;
