@@ -1686,3 +1686,22 @@ and particle bounds place in one SetWindowPos --
 per-frame layered-window resize/origin steps were
 the z/explode freeze+jitter family. trail puffs
 spawn at the horizon-shifted render centre.
+
+dec 31 trail z audit (oz: poofs in wrong places,
+z not in the calculation?): centre, horizon, and
+contact scale were z-correct; the missing terms
+were the rendered act offset/scale/rotation
+(zoomies hop ~17dip at z=+1, ~6dip at z=-1),
+previous width across z-ease resize quanta, and
+puff font/drift/settle-gravity as fixed dip
+values while the body scales 0.61..1.65 (far
+poofs oversized and long-falling, near poofs
+specks). spawn now interpolates width + canvas
+render transform by footfall fraction; puff
+size/drift/gravity scale by spawn depth plane
+and the puff keeps its plane; emission threshold
+is world speed so far-z walking sheds; gait
+distance counts horizon travel during z movement;
+audio sparkles spawn at the horizon-shifted
+centre. regression: spawn = rendered paw ground
+point at z=-1,0,+1.

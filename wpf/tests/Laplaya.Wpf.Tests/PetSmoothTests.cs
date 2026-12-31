@@ -339,6 +339,93 @@ namespace Laplaya.Wpf.Tests
         }
 
         [Fact]
+        public void TrailSpawnMatchesRenderedPawAcrossZ()
+        {
+            // oz dec 31: poofs in wrong places, z
+            // not in the calculation? centre +
+            // horizon + contact scale were
+            // z-correct; act offset (zoomies hop
+            // 0.07 body sizes) and prev width were
+            // not in spawn, and puff font/drift/
+            // gravity were fixed dip values. pin
+            // spawn = rendered paw ground point at
+            // z=-1,0,+1 with the canvas transform:
+            // centre+horizon+offset+R*scale*
+            // contact*width/FieldSpan.
+            foreach (var z in new[] { -1.0, 0.0, 1.0 })
+            {
+                var depthScale = PetDepth.Scale(z);
+                var size = 150 * depthScale;
+                var width = size * PetForms.FieldSpan;
+                var horizon = PetDepth
+                    .HorizonOffset(z, 1080);
+                var oy = -0.07 * size; // zoomies hop
+                foreach (var leg in new[] { 0, 1, 2, 3 })
+                {
+                    var (px, py, _) = PetStepTrail
+                        .SpawnPoint(
+                            500, 400 + horizon, 0,
+                            500, 400 + horizon, 0,
+                            leg, 1, 1, width,
+                            prevWidthDip: width,
+                            prevOffsetY: oy,
+                            offsetY: oy);
+                    var contact = PetDirectional
+                        .PawContact(0, leg,
+                            PetDirectional
+                                .FootfallPhase(leg),
+                            1);
+                    Assert.Equal(
+                        500 + contact.X * size, px, 6);
+                    Assert.Equal(
+                        400 + horizon + oy +
+                            contact.Y * size, py, 6);
+                }
+                // puff size/gravity scale by plane:
+                // same world puff at every z
+                Assert.Equal(13 * depthScale,
+                    PetStepTrail.PuffFontPx(0.5,
+                        depthScale), 6);
+                Assert.Equal(520 * depthScale,
+                    PetStepTrail.PuffGravity(
+                        depthScale), 6);
+                // threshold in world speed: same
+                // world speed sheds at every z
+                Assert.True(PetStepTrail
+                    .ThresholdMet(100 * depthScale,
+                        3, depthScale));
+                Assert.False(PetStepTrail
+                    .ThresholdMet(40 * depthScale,
+                        3, depthScale));
+            }
+            // prev width interpolates across a
+            // z-ease resize quantum: footfall at
+            // fraction 0 uses the old width's
+            // contact offset, fraction 1 the new
+            var (x0, _, _) = PetStepTrail.SpawnPoint(
+                0, 0, 0, 0, 0, 0, 0, 0, 1, 248,
+                prevWidthDip: 240);
+            var (x1, _, _) = PetStepTrail.SpawnPoint(
+                0, 0, 0, 0, 0, 0, 0, 1, 1, 248,
+                prevWidthDip: 240);
+            var c0 = PetDirectional.PawContact(0, 0,
+                PetDirectional.FootfallPhase(0), 1);
+            Assert.Equal(c0.X * 240 /
+                PetForms.FieldSpan, x0, 6);
+            Assert.Equal(c0.X * 248 /
+                PetForms.FieldSpan, x1, 6);
+            // act scale + rotation compose like the
+            // canvas: shrink act halves the contact
+            // offset, 90deg rotation swaps axes
+            var (rx, ry, _) = PetStepTrail.SpawnPoint(
+                0, 0, 0, 0, 0, 0, 0, 1, 1, 160,
+                actScale: 0.5, rotDeg: 90);
+            var unit = 160 / PetForms.FieldSpan * 0.5;
+            Assert.Equal(-c0.Y * unit, rx, 6);
+            Assert.Equal(c0.X * unit, ry, 6);
+        }
+
+        [Fact]
         public void Weights8PairMatchesWeights8()
         {
             // allocation-free pair must be the same

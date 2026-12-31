@@ -235,6 +235,15 @@ namespace CasuDeck.LaPet
         public double Z, Vz;
         public double Rot, Spin;
         public double Life = 1;
+        // settle gravity dip/s^2; trail scales it
+        // by spawn depth plane (dec 31 z audit:
+        // fixed gravity fell ~0.66 body lengths at
+        // z=-1, ~0.24 at z=+1), sparkle keeps base.
+        // Z records the spawn plane; horizon is
+        // baked into spawn y and the puff keeps
+        // its plane's size for its life.
+        public double Gravity =
+            PetStepTrail.BaseGravity;
         // pane spawned over (pet above it): passed
         // through until the glyph exits it (web passId)
         public long? PassId;
@@ -302,7 +311,7 @@ namespace CasuDeck.LaPet
             IReadOnlyList<PhysicsRect>? rects,
             string mode)
         {
-            p.Vy += 520 * dt;
+            p.Vy += p.Gravity * dt;
             p.X += p.Vx * dt; p.Y += p.Vy * dt;
             p.Rot += p.Spin * dt;
             p.Life -= dt;

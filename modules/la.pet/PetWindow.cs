@@ -270,7 +270,21 @@ namespace CasuDeck.LaPet
         private double _trailPrevCx, _trailPrevCy;
         private double _trailPrevHeading;
         private double _trailPrevAmplitude;
+        // width + rendered act transform at last
+        // trail step (dec 31 z audit): contact
+        // offset interpolates across z-ease resize
+        // quanta and act hop/lean, both of which
+        // scale with the z-sized body
+        private double _trailPrevWidth;
+        private double _trailPrevOx, _trailPrevOy;
+        private double _trailPrevActScale = 1;
+        private double _trailPrevRotDeg;
         private bool _trailPrevValid;
+        // horizon offset last frame: gait distance
+        // counts rendered vertical travel during
+        // z movement, not locomotion y alone
+        private double _prevHorizonY;
+        private bool _prevDepthOn;
         // hysteresis particle-window bounds outside
         // explode (trail/sparkles); null when empty
         private PetRect? _particleBounds;
@@ -4589,12 +4603,28 @@ namespace CasuDeck.LaPet
             // phase by actual translation, not
             // smoothed speed (footfall/ground sync);
             // held pose = no ground passing = no phase
+            // rendered vertical travel includes
+            // horizon drift while z moves (dec 31
+            // z audit): locomotion dy alone left
+            // phase behind the ground actually
+            // passing under the paws during depth
+            // travel (~36dip/s at full z rate)
+            var horizonY = DepthOn
+                ? PetDepth.HorizonOffset(_z,
+                    DomainBounds().Height,
+                    _settings.DepthIntensity)
+                : 0;
+            var horizonDelta = DepthOn && _prevDepthOn
+                ? horizonY - _prevHorizonY : 0;
+            _prevHorizonY = horizonY;
+            _prevDepthOn = DepthOn;
             var gaitDist = performing || _dragging ||
                     Exploding ||
                     _settings.ReducedMotion
                 ? 0
                 : Math.Sqrt(dxMove * dxMove +
-                    dyMove * dyMove);
+                    (dyMove + horizonDelta) *
+                    (dyMove + horizonDelta));
             _gaitPhase = PetGait
                 .AdvancePhaseByDistance(
                     _gaitPhase, gaitDist, Width);
@@ -4698,7 +4728,14 @@ namespace CasuDeck.LaPet
                     SpawnImpactSparkle(
                         _cx + (_rng.NextDouble() - 0.5) *
                             Width * 0.7,
-                        _cy + (_rng.NextDouble() - 0.5) *
+                        // horizon-shifted render
+                        // centre (dec 31 z audit:
+                        // sparkles spawned at
+                        // locomotion y, up to ~65dip
+                        // off the rendered body at
+                        // z extremes)
+                        _cy + horizonY +
+                            (_rng.NextDouble() - 0.5) *
                             Width * 0.7);
                 }
             }
@@ -6021,9 +6058,15 @@ namespace CasuDeck.LaPet
                 var mode = PetStepTrail.ModeFor(jetAct,
                     _loco.Moving && _standBlend > 0.5);
                 if (mode == PetStepTrail.Mode.StepPuffs &&
-                    _loco.SpeedDipSec > Math.Max(30,
-                        _settings.GlyphEmissionThreshold *
-                            15))
+                    // world-speed threshold (dec 31
+                    // z audit): screen speed carries
+                    // the z coupling, fixed dip/s
+                    // threshold silenced far-z puffs
+                    PetStepTrail.ThresholdMet(
+                        _loco.SpeedDipSec,
+                        _settings
+                            .GlyphEmissionThreshold,
+                        DepthScale))
                 {
                     // one puff per footfall crossed since
                     // last frame, backdated to where the
@@ -6066,6 +6109,19 @@ namespace CasuDeck.LaPet
                     var prevAmp = _trailPrevValid
                         ? _trailPrevAmplitude
                         : _gaitAmplitude;
+                    // rendered act transform, prev ->
+                    // current (dec 31 z audit)
+                    var xf = _canvas.RenderTransform;
+                    var prevWidth = _trailPrevValid
+                        ? _trailPrevWidth : Width;
+                    var prevOx = _trailPrevValid
+                        ? _trailPrevOx : xf.Ox;
+                    var prevOy = _trailPrevValid
+                        ? _trailPrevOy : xf.Oy;
+                    var prevActScale = _trailPrevValid
+                        ? _trailPrevActScale : xf.Scale;
+                    var prevRot = _trailPrevValid
+                        ? _trailPrevRotDeg : xf.RotDeg;
                     foreach (var (leg, fraction) in
                         PetDirectional.FootfallEvents(
                             _trailPrevPhase, _gaitPhase))
@@ -6082,7 +6138,17 @@ namespace CasuDeck.LaPet
                                 prevHeading,
                                 _cx, renderCy, _heading,
                                 leg, fraction, amp,
-                                Width);
+                                Width,
+                                prevWidthDip: prevWidth,
+                                prevOffsetX: prevOx,
+                                prevOffsetY: prevOy,
+                                offsetX: xf.Ox,
+                                offsetY: xf.Oy,
+                                prevActScale:
+                                    prevActScale,
+                                actScale: xf.Scale,
+                                prevRotDeg: prevRot,
+                                rotDeg: xf.RotDeg);
                         if (WrapOn)
                         {
                             var dom =
@@ -6119,20 +6185,38 @@ namespace CasuDeck.LaPet
                                 // small puff/settle:
                                 // slight backward drift
                                 // + lateral spread, up a
-                                // touch, gravity settles
-                                Vx = -Math.Cos(spawnHeading) *
+                                // touch, gravity settles.
+                                // drift/font/gravity scale
+                                // by spawn depth plane
+                                // (dec 31 z audit: fixed
+                                // dip values made far
+                                // poofs huge + long-falling
+                                // vs the small far body,
+                                // near poofs specks)
+                                Z = DepthZ,
+                                Gravity = PetStepTrail
+                                    .PuffGravity(
+                                        DepthScale),
+                                Vx = (-Math.Cos(
+                                        spawnHeading) *
                                         Math.Min(60,
                                             _loco
-                                                .SpeedDipSec *
+                                                .SpeedDipSec /
+                                                Math.Max(0.01,
+                                                    DepthScale) *
                                                 0.12) +
                                     (_rng.NextDouble() -
-                                        0.5) * 55,
-                                Vy = -25 -
-                                    _rng.NextDouble() * 45,
+                                        0.5) * 55) *
+                                    DepthScale,
+                                Vy = (-25 -
+                                    _rng.NextDouble() *
+                                    45) * DepthScale,
                                 Hue = _rng.NextDouble() *
                                     360,
-                                FontPx = 9 +
-                                    _rng.NextDouble() * 8,
+                                FontPx = PetStepTrail
+                                    .PuffFontPx(
+                                        _rng.NextDouble(),
+                                        DepthScale),
                                 Spin = (_rng.NextDouble() -
                                     0.5) * 3,
                                 Life = 0.45 +
@@ -6191,17 +6275,25 @@ namespace CasuDeck.LaPet
                         X = sx, Y = sy,
                         PassId = PetEmission.PassPaneAt(
                             panes, sx, sy),
+                        // jet velocity rides his
+                        // z-coupled speed already;
+                        // jitter/font/gravity scale
+                        // by plane (dec 31 z audit)
+                        Z = DepthZ,
+                        Gravity = PetStepTrail
+                            .PuffGravity(DepthScale),
                         Vx = (-ux * cosS + uy * sinS) *
                                 jet +
                             (_rng.NextDouble() - 0.5) *
-                                40,
+                                40 * DepthScale,
                         Vy = (-uy * cosS - ux * sinS) *
                                 jet +
                             (_rng.NextDouble() - 0.5) *
-                                40,
+                                40 * DepthScale,
                         Hue = _rng.NextDouble() * 360,
-                        FontPx = 11 +
-                            _rng.NextDouble() * 13,
+                        FontPx = PetStepTrail.JetFontPx(
+                            _rng.NextDouble(),
+                            DepthScale),
                         Spin = (_rng.NextDouble() - 0.5)
                             * 7,
                         Life = 0.65 +
@@ -6218,6 +6310,12 @@ namespace CasuDeck.LaPet
                     _settings.DepthIntensity) : 0);
             _trailPrevHeading = _heading;
             _trailPrevAmplitude = _gaitAmplitude;
+            _trailPrevWidth = Width;
+            var snap = _canvas.RenderTransform;
+            _trailPrevOx = snap.Ox;
+            _trailPrevOy = snap.Oy;
+            _trailPrevActScale = snap.Scale;
+            _trailPrevRotDeg = snap.RotDeg;
             _trailPrevValid = true;
             if (_trail.Count == 0 && _sparkles.Count == 0)
             {

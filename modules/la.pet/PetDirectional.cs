@@ -1014,13 +1014,40 @@ namespace CasuDeck.LaPet
         // the frame interval when the paw landed,
         // contact offset from that heading. heading
         // interpolates the short way around.
+        //
+        // z audit (oz dec 31 2026: poofs in wrong
+        // places, z not in the calculation?): centre
+        // (horizon-shifted by caller) and contact
+        // scale (widthDip carries DepthScale) were
+        // z-correct; what was missing is everything
+        // else that scales with the z-sized body --
+        // the rendered act offset/scale/rotation
+        // (zoomies hop alone is 0.07 body sizes,
+        // ~17dip at z=+1 vs ~6dip at z=-1, so the
+        // error grew toward the viewer) and the
+        // previous width (z ease resizes in 8dip
+        // quanta; a footfall before the resize
+        // spawned with the new width's contact
+        // offset). all interpolate by fraction like
+        // centre/heading. rendered paw ground point
+        // = centre + offset + R(rot) * actScale *
+        // contact * width/FieldSpan, the canvas
+        // transform order exactly.
         public static (double X, double Y,
             double Heading) SpawnPoint(
             double prevCx, double prevCy,
             double prevHeading,
             double cx, double cy, double heading,
             int leg, double fraction,
-            double amplitude, double widthDip)
+            double amplitude, double widthDip,
+            double prevWidthDip = -1,
+            double prevOffsetX = 0,
+            double prevOffsetY = 0,
+            double offsetX = 0, double offsetY = 0,
+            double prevActScale = 1,
+            double actScale = 1,
+            double prevRotDeg = 0,
+            double rotDeg = 0)
         {
             var f = PetMath.Clamp01(fraction);
             var dh = heading - prevHeading;
@@ -1031,14 +1058,69 @@ namespace CasuDeck.LaPet
                 h, leg,
                 PetDirectional.FootfallPhase(leg),
                 amplitude);
-            var scale = widthDip / PetForms.FieldSpan;
+            var w0 = prevWidthDip > 0
+                ? prevWidthDip : widthDip;
+            var scale = (w0 + (widthDip - w0) * f) /
+                PetForms.FieldSpan *
+                (prevActScale +
+                    (actScale - prevActScale) * f);
+            var rad = (prevRotDeg +
+                (rotDeg - prevRotDeg) * f) *
+                Math.PI / 180;
+            var lx = contact.X * scale;
+            var ly = contact.Y * scale;
             return (
                 prevCx + (cx - prevCx) * f +
-                    contact.X * scale,
+                    prevOffsetX +
+                    (offsetX - prevOffsetX) * f +
+                    lx * Math.Cos(rad) -
+                    ly * Math.Sin(rad),
                 prevCy + (cy - prevCy) * f +
-                    contact.Y * scale,
+                    prevOffsetY +
+                    (offsetY - prevOffsetY) * f +
+                    lx * Math.Sin(rad) +
+                    ly * Math.Cos(rad),
                 h);
         }
+
+        // puff glyph size / drift / settle gravity
+        // at a depth plane (oz dec 31 z audit):
+        // these were fixed dip values while the body
+        // scales 0.61..1.65 with z, so far poofs
+        // were 2-3.5x the body glyph size and fell
+        // ~0.66 body lengths, near poofs shrank to
+        // detached specks. same world puff, screen
+        // size by plane: scale by DepthScale at
+        // spawn; the puff keeps its plane's size
+        // for its life (it is a mark at that depth,
+        // horizon already baked into spawn y).
+        public static double PuffFontPx(
+            double rand01, double depthScale) =>
+            (9 + PetMath.Clamp01(rand01) * 8) *
+            depthScale;
+
+        public static double JetFontPx(
+            double rand01, double depthScale) =>
+            (11 + PetMath.Clamp01(rand01) * 13) *
+            depthScale;
+
+        public const double BaseGravity = 520;
+
+        public static double PuffGravity(
+            double depthScale) =>
+            BaseGravity * depthScale;
+
+        // emission speed threshold in world speed:
+        // screen speed already carries the z speed
+        // coupling, so a far cat at the same world
+        // speed fell under a fixed dip/s threshold
+        // and shed nothing (dec 31 z audit)
+        public static bool ThresholdMet(
+            double speedDipSec,
+            double thresholdSetting,
+            double depthScale) =>
+            speedDipSec / Math.Max(0.01, depthScale) >
+            Math.Max(30, thresholdSetting * 15);
     }
 }
 

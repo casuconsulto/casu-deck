@@ -76,6 +76,17 @@ namespace CasuDeck.LaPet
         private double _eyeVisible;
         public IReadOnlyList<PetFrameGlyph> FrameGlyphs =>
             _frameGlyphs;
+        // last rendered act transform (offset dip,
+        // scale, rotation deg): trail spawn reads
+        // where the body actually rendered, act
+        // hop/lean included (dec 31 z audit --
+        // offset scales with the z-sized body, so
+        // omitting it displaced puffs most at
+        // near z)
+        public (double Ox, double Oy, double Scale,
+            double RotDeg) RenderTransform =>
+            (_snapOx, _snapOy, _snapScale,
+                _snapRotDeg);
         // last rendered hit ellipse (window coords):
         // follows act offset/scale so poke + right-click
         // test where the body actually is, not window
