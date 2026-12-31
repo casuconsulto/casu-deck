@@ -279,4 +279,84 @@ namespace Laplaya.Core
             return hits;
         }
     }
+
+    // playlist-list sort (oz dec 30 2026: the playlist
+    // viewer offered track-sort fields -- title/artist/
+    // album/duration/added/playcount -- for a list of
+    // playlists, "kinda silly"). playlist-appropriate
+    // keys only: name, track count, type (manual /
+    // downloaded-source sys:dl: / system). spec string
+    // "<key>:<asc|desc>" like TrackSort; stable. track
+    // sorting inside a playlist stays TrackSort.
+    public static class PlaylistSort
+    {
+        public static readonly string[] Keys =
+        {
+            "none", "name", "count", "type",
+        };
+
+        public static string Normalize(string? spec)
+        {
+            var s = (spec ?? "").Trim().ToLowerInvariant();
+            if (s == "") return "none:asc";
+            var parts = s.Split(':');
+            var key = parts[0].Trim();
+            if (key == "tracks" || key == "track-count")
+                key = "count";
+            if (key == "source" || key == "kind")
+                key = "type";
+            if (Array.IndexOf(Keys, key) < 0)
+                return "none:asc";
+            var dir = parts.Length > 1 &&
+                parts[1].Trim() == "desc" ? "desc" : "asc";
+            return key + ":" + dir;
+        }
+
+        // manual first, then downloaded-source, then
+        // library-derived system groupings.
+        private static int TypeRank(PlaylistInfo p) =>
+            p.Id.StartsWith("sys:dl:",
+                StringComparison.Ordinal) ? 1
+            : p.System ? 2 : 0;
+
+        public static List<PlaylistInfo> Apply(
+            IEnumerable<PlaylistInfo> playlists,
+            string? spec)
+        {
+            var norm = Normalize(spec);
+            var key = norm.Split(':')[0];
+            if (key == "none")
+                return playlists as List<PlaylistInfo>
+                    ?? playlists.ToList();
+            var list = playlists.ToList();
+            var desc = norm.EndsWith(":desc",
+                StringComparison.Ordinal);
+            var indexed = list.Select((p, i) => (p, i))
+                .ToList();
+            indexed.Sort((a, b) =>
+            {
+                int c;
+                switch (key)
+                {
+                    case "count":
+                        c = a.p.TrackCount.CompareTo(
+                            b.p.TrackCount);
+                        break;
+                    case "type":
+                        c = TypeRank(a.p).CompareTo(
+                            TypeRank(b.p));
+                        break;
+                    default:
+                        c = 0;
+                        break;
+                }
+                if (c == 0)
+                    c = string.Compare(a.p.Name, b.p.Name,
+                        StringComparison.OrdinalIgnoreCase);
+                if (c != 0) return desc ? -c : c;
+                return a.i.CompareTo(b.i);
+            });
+            return indexed.Select(x => x.p).ToList();
+        }
+    }
 }

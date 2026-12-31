@@ -1174,7 +1174,8 @@ func (rt *runtime) stationIntercept(c Cmd, a map[string]any) (map[string]any, bo
 // playPlaylistCmd: the owed desktop half of tcpbot :music
 // playlist start (player docs/radio-stream.md). remote
 // play-playlist / playlist {playlist_id, title|name, shuffle}
-// resolves like playlist-load: sys: ids locally, else
+// resolves like playlist-load: local sys: ids locally
+// (sys:dl: downloaded-source ids go api-side), else
 // GET /player/playlist?id=, replace queue, play. in stream
 // mode stationIntercept refuses it before here (the station's
 // queue is the server's to load).
@@ -1189,7 +1190,7 @@ func (rt *runtime) playPlaylistCmd(a map[string]any) map[string]any {
 			"error": "play-playlist: playlist_id required"}
 	}
 	shuffle, _ := a["shuffle"].(bool)
-	if strings.HasPrefix(id, "sys:") {
+	if isLocalSystemPlaylist(id) {
 		sp := findSystemPlaylist(st.library, id)
 		if sp == nil {
 			rt.setMessage("play-playlist: unknown system playlist: " + id)

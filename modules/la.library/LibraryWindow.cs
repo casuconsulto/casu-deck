@@ -55,6 +55,14 @@ namespace CasuDeck.LaLibrary
         private bool _playlistsFetched;
         private CancellationTokenSource? _filterCts;
         private bool _sortDesc;
+        // sort vocabulary is per-tab (oz dec 30 2026):
+        // artists tab sorts tracks (TrackSort), playlists
+        // tab sorts playlists (PlaylistSort: name/count/
+        // type). track sort still rides playlist load.
+        private string _trackSortKey = "none";
+        private string _playlistSortKey = "none";
+        private bool _playlistSortDesc;
+        private bool _sortSwap;
         private bool _closed;
         private bool _drained;
         private bool _everShown;
@@ -100,8 +108,11 @@ namespace CasuDeck.LaLibrary
         private double? _pendingPlaylistScroll;
         private int _pendingCaret = -1;
         private string SortSpec =>
-            (SortCombo.SelectedItem as string ?? "none") +
+            _trackSortKey +
             (_sortDesc ? ":desc" : ":asc");
+        private string PlaylistSortSpec =>
+            _playlistSortKey +
+            (_playlistSortDesc ? ":desc" : ":asc");
         public bool PlaylistsTabActive { get; private set; }
         internal bool IsOpen => IsVisible && !_closed;
         internal string CacheVersion => _cacheVersion;
@@ -158,12 +169,11 @@ namespace CasuDeck.LaLibrary
                     await Guard(RemoveSelectedAsync);
                 }
             };
-            SortCombo.ItemsSource = TrackSort.Keys;
             var def = TrackSort.Normalize(
                 _host.GetLibraryConfig().SortDefault);
-            SortCombo.SelectedItem = def.Split(':')[0];
+            _trackSortKey = def.Split(':')[0];
             _sortDesc = def.EndsWith(":desc");
-            SortDirBtn.Content = _sortDesc ? "desc ↓" : "asc ↑";
+            RefreshSortCombo();
             foreach (var list in new[]
                      { ArtistList, TrackList,
                        PlaylistList })
@@ -561,18 +571,59 @@ namespace CasuDeck.LaLibrary
                 LibrarySelection.RemoveLabel(n);
         }
 
+        // combo shows the active tab's sort vocabulary;
+        // swapping items fires SelectionChanged, guarded.
+        private void RefreshSortCombo()
+        {
+            _sortSwap = true;
+            try
+            {
+                SortCombo.ItemsSource = PlaylistsTabActive
+                    ? PlaylistSort.Keys : TrackSort.Keys;
+                SortCombo.SelectedItem = PlaylistsTabActive
+                    ? _playlistSortKey : _trackSortKey;
+                var desc = PlaylistsTabActive
+                    ? _playlistSortDesc : _sortDesc;
+                SortDirBtn.Content =
+                    desc ? "desc ↓" : "asc ↑";
+                SortCombo.ToolTip = PlaylistsTabActive
+                    ? "sort playlists by"
+                    : "sort tracks / playlist load by";
+            }
+            finally { _sortSwap = false; }
+        }
         private void SortCombo_SelectionChanged(object sender,
             SelectionChangedEventArgs e)
         {
-            ArtistList_SelectionChanged(sender, e);
+            if (_sortSwap) return;
+            var key = SortCombo.SelectedItem as string
+                ?? "none";
+            if (PlaylistsTabActive)
+            {
+                _playlistSortKey = key;
+                ApplyPlaylistFilter();
+            }
+            else
+            {
+                _trackSortKey = key;
+                ArtistList_SelectionChanged(sender, e);
+            }
             _stateChanged();
         }
         private void SortDirBtn_Click(object sender,
             RoutedEventArgs e)
         {
-            _sortDesc = !_sortDesc;
-            SortDirBtn.Content = _sortDesc ? "desc ↓" : "asc ↑";
-            ArtistList_SelectionChanged(sender, null!);
+            if (PlaylistsTabActive)
+            {
+                _playlistSortDesc = !_playlistSortDesc;
+                ApplyPlaylistFilter();
+            }
+            else
+            {
+                _sortDesc = !_sortDesc;
+                ArtistList_SelectionChanged(sender, null!);
+            }
+            RefreshSortCombo();
             _stateChanged();
         }
         private async Task PlaySelectedAsync()
@@ -698,6 +749,7 @@ namespace CasuDeck.LaLibrary
             PlaylistsTabActive = playlists;
             ArtistsTab.IsChecked = !playlists;
             PlaylistsTab.IsChecked = playlists;
+            RefreshSortCombo();
             ArtistsPanel.Visibility = playlists
                 ? Visibility.Collapsed : Visibility.Visible;
             PlaylistsPanel.Visibility = playlists
@@ -731,13 +783,13 @@ namespace CasuDeck.LaLibrary
                             .RemoveEmptyEntries)
                     .Select(ArtistNames
                         .NormalizeTerm).ToArray();
-                var shown = q == ""
+                var shown = PlaylistSort.Apply(q == ""
                     ? _playlists
                     : _playlists.Where(pl =>
                         ArtistNames.AllTermsMatch(
                             (pl.Name ?? "") + " " +
                             (pl.Id ?? ""), terms))
-                        .ToList();
+                        .ToList(), PlaylistSortSpec);
                 _suppressSelection = true;
                 try
                 {
@@ -960,6 +1012,7 @@ namespace CasuDeck.LaLibrary
                 PlaylistId =
                     SelectedPlaylist?.Id ?? "",
                 Sort = SortSpec,
+                PlaylistSort = PlaylistSortSpec,
                 ArtistScroll = ScrollOffset(
                     ArtistList, ref _artistScroller),
                 TrackScroll = ScrollOffset(
@@ -982,11 +1035,14 @@ namespace CasuDeck.LaLibrary
                 state.CacheVersion;
             _cacheVersion = state.CacheVersion;
             var sort = TrackSort.Normalize(state.Sort);
-            SortCombo.SelectedItem =
-                sort.Split(':')[0];
+            _trackSortKey = sort.Split(':')[0];
             _sortDesc = sort.EndsWith(":desc");
-            SortDirBtn.Content =
-                _sortDesc ? "desc ↓" : "asc ↑";
+            var plSort = PlaylistSort.Normalize(
+                state.PlaylistSort);
+            _playlistSortKey = plSort.Split(':')[0];
+            _playlistSortDesc =
+                plSort.EndsWith(":desc");
+            RefreshSortCombo();
             _pendingArtist = state.Artist == ""
                 ? null : state.Artist;
             _pendingTrackIds =
@@ -1125,6 +1181,8 @@ namespace CasuDeck.LaLibrary
             Array.Empty<string>();
         public string PlaylistId { get; set; } = "";
         public string Sort { get; set; } = "none:asc";
+        public string PlaylistSort { get; set; } =
+            "none:asc";
         public double ArtistScroll { get; set; }
         public double TrackScroll { get; set; }
         public double PlaylistScroll { get; set; }

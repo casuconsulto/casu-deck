@@ -568,3 +568,29 @@ func TestStatusSnapshotQueueCarriesDurationMs(t *testing.T) {
 		t.Fatalf("queue verb must omit unknown: %+v", qq[1])
 	}
 }
+
+// oz dec 30 2026: sys:dl: downloaded-source playlists are
+// derived api-side, not daemon-local; playlist-load must
+// route them to the api fetch, not "unknown system
+// playlist". unknown local sys: ids still error.
+func TestPlaylistLoadSysDLRoutesToAPI(t *testing.T) {
+	rt := testRuntime(&config.Config{CacheDir: t.TempDir()})
+	rt.st.library = testLibrary()
+	resp, handled := rt.applyQueue(
+		Cmd{Cmd: "playlist-load"},
+		map[string]any{"playlist_id": "sys:dl:youtube:PLGJe0fOpLLlQ"})
+	if !handled || resp["ok"] != true {
+		t.Fatalf("sys:dl load: %v %v", handled, resp)
+	}
+	resp, _ = rt.applyQueue(
+		Cmd{Cmd: "playlist-load"},
+		map[string]any{"playlist_id": "sys:nope"})
+	if resp["ok"] != false {
+		t.Fatalf("unknown sys load should error: %v", resp)
+	}
+	if isLocalSystemPlaylist("sys:dl:youtube:x") ||
+		!isLocalSystemPlaylist("sys:artist:x") ||
+		isLocalSystemPlaylist("pl_123") {
+		t.Fatal("isLocalSystemPlaylist classification wrong")
+	}
+}

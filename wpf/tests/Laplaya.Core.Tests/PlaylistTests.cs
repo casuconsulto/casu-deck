@@ -273,5 +273,42 @@ namespace Laplaya.Core.Tests
             Assert.Contains(binds, b => b.Action == "options" &&
                 b.Display == "ctrl+win+kp9");
         }
+
+        [Fact]
+        public void PlaylistSortKeysArePlaylistFields()
+        {
+            var lists = new List<PlaylistInfo>
+            {
+                new PlaylistInfo { Id = "sys:artist:b",
+                    Name = "beta", TrackCount = 1,
+                    System = true },
+                new PlaylistInfo {
+                    Id = "sys:dl:youtube:PLx",
+                    Name = "mexican music, all of it",
+                    TrackCount = 59, System = true },
+                new PlaylistInfo { Id = "pl_1",
+                    Name = "alpha", TrackCount = 9 },
+            };
+            Assert.Equal(
+                new[] { "alpha", "beta",
+                    "mexican music, all of it" },
+                PlaylistSort.Apply(lists, "name:asc")
+                    .Select(p => p.Name).ToArray());
+            Assert.Equal(
+                new[] { "mexican music, all of it",
+                    "alpha", "beta" },
+                PlaylistSort.Apply(lists, "count:desc")
+                    .Select(p => p.Name).ToArray());
+            Assert.Equal(
+                new[] { "alpha",
+                    "mexican music, all of it", "beta" },
+                PlaylistSort.Apply(lists, "type:asc")
+                    .Select(p => p.Name).ToArray());
+            // track-sort vocabulary is not playlist sort
+            Assert.Equal("none:asc",
+                PlaylistSort.Normalize("playcount:desc"));
+            Assert.Equal(3, PlaylistSort.Apply(lists,
+                "none:asc").Count);
+        }
     }
 }

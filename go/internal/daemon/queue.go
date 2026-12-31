@@ -732,7 +732,7 @@ func (rt *runtime) applyQueue(c Cmd, a map[string]any) (map[string]any, bool) {
 		if id == "" {
 			return map[string]any{"ok": false, "error": "playlist-load: playlist_id required"}, true
 		}
-		if strings.HasPrefix(id, "sys:") {
+		if isLocalSystemPlaylist(id) {
 			sp := findSystemPlaylist(st.library, id)
 			if sp == nil {
 				return map[string]any{"ok": false, "error": "unknown system playlist: " + id}, true
@@ -982,6 +982,19 @@ func systemPlaylists(library map[string]player.Track) []systemPlaylist {
 		out = append(out, sp)
 	}
 	return out
+}
+
+// isLocalSystemPlaylist: sys: ids the daemon derives from
+// the library itself. sys:dl:<key> downloaded-source
+// playlists (oz dec 22 2026: pond records download facts,
+// la.playa derives sys:dl: playlists api-side) are NOT
+// local -- they resolve through GET /player/playlist like
+// manual playlists. treating every sys: id as local made
+// sys:dl: loads fail "unknown system playlist" (oz dec 30
+// 2026, mexican music starter).
+func isLocalSystemPlaylist(id string) bool {
+	return strings.HasPrefix(id, "sys:") &&
+		!strings.HasPrefix(id, "sys:dl:")
 }
 
 func findSystemPlaylist(library map[string]player.Track, id string) *systemPlaylist {
