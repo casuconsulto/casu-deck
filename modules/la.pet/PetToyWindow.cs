@@ -99,7 +99,9 @@ namespace CasuDeck.LaPet
             if (hwnd == IntPtr.Zero) return;
             var style = GetWindowLong(hwnd, -20);
             var want = WindowChromeStyle
-                .ToolWindow(style);
+                .ToolWindow(ClickThroughMirror
+                    ? style | 0x20 | 0x08000000
+                    : style);
             if (want != style)
                 SetWindowLong(hwnd, -20, want);
         }
