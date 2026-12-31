@@ -23,15 +23,16 @@ namespace Laplaya.Wpf.Tests
         public void VendoredRegistryPinnedAndComplete()
         {
             Assert.Equal(
-                "3fb298b14a6eb222a5b70be24cf5a343" +
-                "f8344bcf4fb775c0ce9b06ea172226fe",
+                "29702f468c19842e18bb0cbcbaa19be1f" +
+                "760f24115fe158d2f8ffbfc585ae2c7",
                 PetRegistryAdapter.SourceSha256);
             var all = PetRegistryAdapter.All;
             Assert.Equal(69, all.Count);
             Assert.Equal(69, all.Select(b => b.Id)
                 .Distinct().Count());
-            // desktop-only twelve, named upstream,
-            // never faked on web
+            // formerly desktop-only acts; web parity
+            // closed dec 31 2026 (oz parity ruling),
+            // registry platforms now web+desktop
             foreach (var id in new[]
                 {
                     "toy-carry", "viz-spectrum",

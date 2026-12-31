@@ -1,7 +1,7 @@
 {
  "form": 1,
  "name": "pet-registry",
- "note": "canonical shared pet behavior registry (oz dec 21 2026: both pets share one registry, each codebase translates it). web adapter: build-pet-registry.js generates the marked BEHAVIORS block in pet.js. desktop adapter: see PET-REGISTRY.md. themes are reskins, not palettes (oz dec 21): pose/form definitions here are shape, adapters render them in their own material.",
+ "note": "canonical shared pet behavior registry (oz dec 21 2026: both pets share one registry, each codebase translates it; oz dec 31 2026 parity ruling: visual difference ok, behavior/functionality parity required — a slice is not done until web matches or the gap is a named exemption in parity-exemptions.json, enforced by tests/test_parity.mjs). web adapters: build-pet-registry.mjs generates the marked block in pet.js, build-terrarium-registry.mjs generates terrarium/registry-data.js. desktop adapter: vendored byte-identical into casu-deck modules/la.pet with sha pin. themes are reskins, not palettes (oz dec 21): pose/form definitions here are shape, adapters render them in their own material.",
  "platforms": [
   "web",
   "desktop"
@@ -985,9 +985,10 @@
    },
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "deferred on web: needs toy-possession state (fetch/carry/drop); web toy is drag/fling/catch only. renderable later, not faked."
+   "platformNote": "web parity dec 31: fetch/carry/drop in terrarium room and pet.js embed (in-cage variant when float rights absent)."
   },
   {
    "id": "toy-catch",
@@ -1267,7 +1268,7 @@
     "idle"
    ],
    "minClicks": 0,
-   "weight": 1.0,
+   "weight": 1,
    "cooldownMs": 45000,
    "durMs": 3000,
    "form": "cat",
@@ -1279,9 +1280,10 @@
    },
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "desktop-only: explicit wrap bit over the desktop wrap/wall modality (toroidal work-area union, split-body mirror); web pet has no wrap modality yet -- named gap, not faked."
+   "platformNote": "web parity dec 31: toroidal wrap + split-body in terrarium room and pet.js float mode."
   },
   {
    "id": "cat-fall",
@@ -1328,9 +1330,10 @@
    ],
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "desktop-only: performed drop under the desktop gravity modality (room terrarium / desktop toggle, oz dec 28 slice 4); sampled only while gravity is on, preview forces it. web pet has no gravity modality yet -- named gap, not faked."
+   "platformNote": "web parity dec 31: gravity drop in terrarium; embed falls to page element/floor, bounces+dignity applied. sampled under gravity where the surface has a gravity mode."
   },
   {
    "id": "cat-climb",
@@ -1340,7 +1343,7 @@
     "idle"
    ],
    "minClicks": 0,
-   "weight": 1.0,
+   "weight": 1,
    "cooldownMs": 45000,
    "durMs": 4200,
    "form": "cat",
@@ -1351,9 +1354,10 @@
    },
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "desktop-only: deliberate ascent to a platform above under the desktop gravity modality (shelf / window side climb, oz dec 28 slice 4); sampled only while gravity is on, preview forces it. web pet has no gravity modality yet -- named gap, not faked."
+   "platformNote": "web parity dec 31: shelf ascent in terrarium; embed climbs page element sides."
   },
   {
    "id": "cat-stare",
@@ -1386,7 +1390,7 @@
     "idle"
    ],
    "minClicks": 0,
-   "weight": 3.0,
+   "weight": 3,
    "cooldownMs": 45000,
    "durMs": 2200,
    "form": "cat",
@@ -1439,7 +1443,7 @@
     "idle"
    ],
    "minClicks": 0,
-   "weight": 3.0,
+   "weight": 3,
    "cooldownMs": 45000,
    "durMs": 2400,
    "form": "cat",
@@ -1521,9 +1525,10 @@
    },
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "desktop-only: la.playa audio visualizer form; no web audio source on pet hosts."
+   "platformNote": "web parity dec 31: runs on web when a host audio analyser/levels source is present (trigger audio); no audio source, no viz — same trigger shape as desktop."
   },
   {
    "id": "viz-scope",
@@ -1543,9 +1548,10 @@
    },
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "desktop-only: la.playa audio visualizer form; no web audio source on pet hosts."
+   "platformNote": "web parity dec 31: analyser waveform on web when host audio present (trigger audio)."
   },
   {
    "id": "viz-spectrogram",
@@ -1565,9 +1571,10 @@
    },
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "desktop-only: la.playa audio visualizer form; no web audio source on pet hosts."
+   "platformNote": "web parity dec 31: analyser/levels spectrogram on web when host audio present (trigger audio)."
   },
   {
    "id": "viz-waveform",
@@ -1587,9 +1594,10 @@
    },
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "desktop-only: la.playa audio visualizer form; no web audio source on pet hosts."
+   "platformNote": "web parity dec 31: analyser waveform on web when host audio present (trigger audio)."
   },
   {
    "id": "keyboard-transform",
@@ -1609,9 +1617,10 @@
    },
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "desktop-only: observes physical typing; web pet has no keyboard surface."
+   "platformNote": "web parity dec 31: page typing on web (desktop sees os-global typing — environment difference, named)."
   },
   {
    "id": "trackist-note",
@@ -2086,9 +2095,10 @@
    },
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "desktop-only: perches on window edges (uia/window geometry); web page has no window furniture."
+   "platformNote": "web parity dec 31: room perch in terrarium; page element top in embed."
   },
   {
    "id": "examine-content",
@@ -2110,9 +2120,10 @@
    },
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "desktop-only: travels to and performs at desktop content blocks (uia); no web equivalent."
+   "platformNote": "web parity dec 31: room knockables in terrarium; page elements in embed (desktop uia content — environment translation)."
   },
   {
    "id": "emoji-form",
@@ -2132,9 +2143,10 @@
    },
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "desktop-only for now: emoji-form (oz dec 31 slice 6 part 1) renders from the host emoji font alpha on desktop; web pet.js and terrarium have no emoji-form renderer yet -- named gap, not faked.",
+   "platformNote": "web parity dec 31: become/build/mosaic x self/other/glyphs rendered from host emoji font alpha in terrarium and embed.",
    "params": [
     {
      "key": "emoji",
@@ -2219,9 +2231,10 @@
    },
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "desktop-only for now: slice 6 part 2 act (oz dec 31); web pet.js and terrarium have no renderer for it yet -- named gap, not faked.",
+   "platformNote": "web parity dec 31: terrarium + embed.",
    "params": [
     {
      "key": "target",
@@ -2281,9 +2294,10 @@
    },
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "desktop-only for now: slice 6 part 2 act (oz dec 31); web pet.js and terrarium have no renderer for it yet -- named gap, not faked.",
+   "platformNote": "web parity dec 31: terrarium + embed (embed peek is positional past element edge, pet renders above page — visual difference).",
    "params": [
     {
      "key": "edge",
@@ -2331,7 +2345,7 @@
     "idle"
    ],
    "minClicks": 0,
-   "weight": 1.0,
+   "weight": 1,
    "cooldownMs": 45000,
    "durMs": 4200,
    "form": "cat",
@@ -2342,9 +2356,10 @@
    },
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "desktop-only for now: slice 6 part 2 act (oz dec 31); web pet.js and terrarium have no renderer for it yet -- named gap, not faked.",
+   "platformNote": "web parity dec 31: terrarium + embed.",
    "params": [
     {
      "key": "lag",
@@ -2399,9 +2414,10 @@
    },
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "desktop-only for now: slice 6 part 2 act (oz dec 31); web pet.js and terrarium have no renderer for it yet -- named gap, not faked.",
+   "platformNote": "web parity dec 31: terrarium + embed.",
    "params": [
     {
      "key": "radius",
@@ -2452,9 +2468,10 @@
    },
    "invented": "desktop",
    "platforms": [
+    "web",
     "desktop"
    ],
-   "platformNote": "desktop-only for now: slice 6 part 2 act (oz dec 31); web pet.js and terrarium have no renderer for it yet -- named gap, not faked.",
+   "platformNote": "web parity dec 31: terrarium + embed.",
    "params": [
     {
      "key": "target",
@@ -2501,6 +2518,7 @@
     "pace": 1
    },
    "platforms": [
+    "web",
     "desktop"
    ],
    "params": [
@@ -2566,6 +2584,7 @@
     "calm": 1
    },
    "platforms": [
+    "web",
     "desktop"
    ],
    "steps": [
@@ -2600,6 +2619,7 @@
     "pace": 2
    },
    "platforms": [
+    "web",
     "desktop"
    ],
    "steps": [
@@ -2620,7 +2640,7 @@
   },
   {
    "id": "ambush",
-   "weight": 1.0,
+   "weight": 1,
    "cooldownMs": 45000,
    "triggers": [
     "idle"
@@ -2631,6 +2651,7 @@
     "glitch": 1
    },
    "platforms": [
+    "web",
     "desktop"
    ],
    "steps": [
@@ -2677,6 +2698,7 @@
     "pace": 1
    },
    "platforms": [
+    "web",
     "desktop"
    ],
    "steps": [
@@ -2722,6 +2744,7 @@
     "calm": 1
    },
    "platforms": [
+    "web",
     "desktop"
    ],
    "steps": [
