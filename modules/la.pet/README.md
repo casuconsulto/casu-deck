@@ -7,7 +7,7 @@ mostly a cat, with a dog's enthusiasm for a thrown toy.
 ## what it does
 
 the pet's forms and acts come from a shared behavior registry
-of 63 acts. the registry is vendored byte-identical with the web
+of 64 acts. the registry is vendored byte-identical with the web
 pet, so the desktop and web pets stay in parity. by default the
 pet is a sitting cat.
 
@@ -18,7 +18,13 @@ gravity graduates to the desktop behind its toggle. with
 gravity off the toy soft-settles onto outlines -- window
 edges, shelves -- and rides the surface it rests on.
 
-its movement acts include quadruped locomotion with directional
+it also has emoji-form: he morphs into an emoji, builds
+one beside himself out of shed elements, or fills an
+emoji silhouette one layer deep with tiny emoji or his
+own glyphs -- the silhouette is sampled at runtime from
+the rendered emoji, and an emoji the host font cannot
+render is excluded, never faked. its movement acts
+include quadruped locomotion with directional
 gaits, and zoomies with wall flips. screen edges are negotiable:
 travel wraps through them pac-man style (split-body across both
 edges) or resolves as parkour, a wall-run, or a cling, rolled
@@ -87,6 +93,8 @@ PetPreviewWindow.cs     behavior preview dispatch window
 PetBehaviorRegistry.cs  act registry + editor model
 PetRegistryAdapter.cs   shared pet-registry.json adapter
 PetWrap.cs              wrap/wall modality, split-body mirror
+PetEmoji.cs             emoji-form registry/sampling/alpha/phase
+PetEmojiBitmap.cs       color emoji render + renderability probe
 PetGravity.cs           gravity modality, platforms, anchoring
 PetRoom.cs              room terrarium window + furniture
 pet-registry.json       vendored shared registry (hash-pinned)

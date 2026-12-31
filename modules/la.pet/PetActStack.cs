@@ -37,6 +37,16 @@ namespace CasuDeck.LaPet
             double fallback = 0) =>
             Params.TryGetValue(key, out var v)
                 ? v : fallback;
+        // string instance params (slice 6):
+        // choice/emoji values -- mode, fill, emoji
+        // codepoint hex, morph target
+        public IReadOnlyDictionary<string, string>
+            StringParams =
+            new Dictionary<string, string>();
+        public string ParamText(string key,
+            string fallback = "") =>
+            StringParams.TryGetValue(key, out var v)
+                ? v : fallback;
         public double Progress(long nowMs) => DurMs <= 0
             ? 1
             : Math.Min(1,
@@ -83,7 +93,9 @@ namespace CasuDeck.LaPet
         public PetActInstance? Add(PetBehavior act,
             long nowMs, int? durMs = null,
             IReadOnlyDictionary<string, double>?
-                parms = null)
+                parms = null,
+            IReadOnlyDictionary<string, string>?
+                stringParms = null)
         {
             Prune(nowMs);
             if (IsExclusive(act)) _acts.Clear();
@@ -96,6 +108,9 @@ namespace CasuDeck.LaPet
                 existing.DurMs = durMs ?? act.DurMs;
                 if (parms != null)
                     existing.Params = parms;
+                if (stringParms != null)
+                    existing.StringParams =
+                        stringParms;
                 return existing;
             }
             var inst = new PetActInstance
@@ -105,6 +120,8 @@ namespace CasuDeck.LaPet
                 DurMs = durMs ?? act.DurMs,
                 Params = parms ??
                     new Dictionary<string, double>(),
+                StringParams = stringParms ??
+                    new Dictionary<string, string>(),
             };
             _acts.Add(inst);
             var cap = Math.Max(1, Cap);

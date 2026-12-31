@@ -124,13 +124,13 @@ namespace CasuDeck.LaPet
             B("flinch", "flinch", new[] { "click" }, 0, 3, 0, 500, new Dictionary<string, double>(), glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
             B("hop-burst", "hop", new[] { "click", "idle", "page" }, 3, 2, 20000, 1400, new Dictionary<string, double> { ["hop"] = 3, ["energy"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
             B("scatter", "scatter", new[] { "click" }, 5, 1, 45000, 1500, new Dictionary<string, double> { ["agitation"] = 2, ["glitch"] = 2 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
-            B("glyph-heart", "glyph", new[] { "click", "idle" }, 8, 1.4, 60000, 2600, new Dictionary<string, double> { ["calm"] = 2, ["sparkle"] = 1 }, glyph: "♥", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
-            B("glyph-star", "glyph", new[] { "click", "idle" }, 8, 1.4, 60000, 2600, new Dictionary<string, double> { ["sparkle"] = 3 }, glyph: "★", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
-            B("glyph-note", "glyph", new[] { "click", "idle", "page" }, 13, 1.2, 60000, 2600, new Dictionary<string, double> { ["energy"] = 1, ["sparkle"] = 1 }, glyph: "♪", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
-            B("shape-heart", "shape", new[] { "click", "idle" }, 13, 1.2, 90000, 3400, new Dictionary<string, double> { ["calm"] = 2 }, glyph: "", shape: "heart", pages: Array.Empty<string>(), outOfCage: false, invented: false),
-            B("shape-star", "shape", new[] { "click", "idle" }, 13, 1.2, 90000, 3400, new Dictionary<string, double> { ["sparkle"] = 2, ["energy"] = 1 }, glyph: "", shape: "star", pages: Array.Empty<string>(), outOfCage: false, invented: false),
-            B("shape-moon", "shape", new[] { "idle" }, 0, 1, 120000, 3800, new Dictionary<string, double> { ["droop"] = 2, ["calm"] = 1 }, glyph: "", shape: "moon", pages: Array.Empty<string>(), outOfCage: false, invented: false),
-            B("shape-spiral", "shape", new[] { "click", "idle" }, 21, 1, 90000, 3400, new Dictionary<string, double> { ["glitch"] = 2, ["agitation"] = 1 }, glyph: "", shape: "spiral", pages: Array.Empty<string>(), outOfCage: false, invented: false),
+            B("glyph-heart", "glyph", new[] { "click", "idle" }, 8, 1.4, 60000, 2600, new Dictionary<string, double> { ["calm"] = 2, ["sparkle"] = 1 }, glyph: "♥", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false, parms: new[] { new PetParamSpec { Key = "target", Kind = "choice", SampleRule = "default", DefaultText = "♥", Options = new[] { new PetParamOption { Value = "♥", Weight = 3 },new PetParamOption { Value = "★", Weight = 2 },new PetParamOption { Value = "♪", Weight = 2 },new PetParamOption { Value = "☾", Weight = 1 },new PetParamOption { Value = "✿", Weight = 1 },new PetParamOption { Value = "⚡", Weight = 1 } } } }),
+            B("glyph-star", "glyph", new[] { "click", "idle" }, 8, 1.4, 60000, 2600, new Dictionary<string, double> { ["sparkle"] = 3 }, glyph: "★", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false, parms: new[] { new PetParamSpec { Key = "target", Kind = "choice", SampleRule = "default", DefaultText = "★", Options = new[] { new PetParamOption { Value = "♥", Weight = 3 },new PetParamOption { Value = "★", Weight = 2 },new PetParamOption { Value = "♪", Weight = 2 },new PetParamOption { Value = "☾", Weight = 1 },new PetParamOption { Value = "✿", Weight = 1 },new PetParamOption { Value = "⚡", Weight = 1 } } } }),
+            B("glyph-note", "glyph", new[] { "click", "idle", "page" }, 13, 1.2, 60000, 2600, new Dictionary<string, double> { ["energy"] = 1, ["sparkle"] = 1 }, glyph: "♪", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false, parms: new[] { new PetParamSpec { Key = "target", Kind = "choice", SampleRule = "default", DefaultText = "♪", Options = new[] { new PetParamOption { Value = "♥", Weight = 3 },new PetParamOption { Value = "★", Weight = 2 },new PetParamOption { Value = "♪", Weight = 2 },new PetParamOption { Value = "☾", Weight = 1 },new PetParamOption { Value = "✿", Weight = 1 },new PetParamOption { Value = "⚡", Weight = 1 } } } }),
+            B("shape-heart", "shape", new[] { "click", "idle" }, 13, 1.2, 90000, 3400, new Dictionary<string, double> { ["calm"] = 2 }, glyph: "", shape: "heart", pages: Array.Empty<string>(), outOfCage: false, invented: false, parms: new[] { new PetParamSpec { Key = "target", Kind = "choice", SampleRule = "default", DefaultText = "heart", Options = new[] { new PetParamOption { Value = "heart", Weight = 3 },new PetParamOption { Value = "star", Weight = 2 },new PetParamOption { Value = "moon", Weight = 2 },new PetParamOption { Value = "spiral", Weight = 1 } } } }),
+            B("shape-star", "shape", new[] { "click", "idle" }, 13, 1.2, 90000, 3400, new Dictionary<string, double> { ["sparkle"] = 2, ["energy"] = 1 }, glyph: "", shape: "star", pages: Array.Empty<string>(), outOfCage: false, invented: false, parms: new[] { new PetParamSpec { Key = "target", Kind = "choice", SampleRule = "default", DefaultText = "star", Options = new[] { new PetParamOption { Value = "heart", Weight = 3 },new PetParamOption { Value = "star", Weight = 2 },new PetParamOption { Value = "moon", Weight = 2 },new PetParamOption { Value = "spiral", Weight = 1 } } } }),
+            B("shape-moon", "shape", new[] { "idle" }, 0, 1, 120000, 3800, new Dictionary<string, double> { ["droop"] = 2, ["calm"] = 1 }, glyph: "", shape: "moon", pages: Array.Empty<string>(), outOfCage: false, invented: false, parms: new[] { new PetParamSpec { Key = "target", Kind = "choice", SampleRule = "default", DefaultText = "moon", Options = new[] { new PetParamOption { Value = "heart", Weight = 3 },new PetParamOption { Value = "star", Weight = 2 },new PetParamOption { Value = "moon", Weight = 2 },new PetParamOption { Value = "spiral", Weight = 1 } } } }),
+            B("shape-spiral", "shape", new[] { "click", "idle" }, 21, 1, 90000, 3400, new Dictionary<string, double> { ["glitch"] = 2, ["agitation"] = 1 }, glyph: "", shape: "spiral", pages: Array.Empty<string>(), outOfCage: false, invented: false, parms: new[] { new PetParamSpec { Key = "target", Kind = "choice", SampleRule = "default", DefaultText = "spiral", Options = new[] { new PetParamOption { Value = "heart", Weight = 3 },new PetParamOption { Value = "star", Weight = 2 },new PetParamOption { Value = "moon", Weight = 2 },new PetParamOption { Value = "spiral", Weight = 1 } } } }),
             B("spin", "spin", new[] { "click", "idle" }, 21, 1, 60000, 1800, new Dictionary<string, double> { ["energy"] = 2, ["agitation"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
             B("toy-fling", "toy", new[] { "idle", "click" }, 34, 1.1, 75000, 2200, new Dictionary<string, double> { ["energy"] = 2, ["pace"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
             B("nap", "nap", new[] { "idle" }, 0, 1, 180000, 5200, new Dictionary<string, double> { ["droop"] = 3 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: false),
@@ -316,6 +316,56 @@ namespace CasuDeck.LaPet
             B("shrink-peek", "shrink", new[] { "outclick" }, 5, 1, 15000, 1600, new Dictionary<string, double> { ["calm"] = 1, ["jitter"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: true, invented: false),
             B("glyph-rain", "rain", new[] { "outclick" }, 8, 1, 20000, 2400, new Dictionary<string, double> { ["sparkle"] = 2 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: true, invented: false),
             B("split-echo", "echo", new[] { "outclick" }, 13, 0.9, 20000, 2200, new Dictionary<string, double> { ["glitch"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: true, invented: false),
+            // emoji-form (oz dec 31 slice 6 part 1):
+            // become/build/mosaic x self/other/glyphs
+            // over the registry emoji section; mosaic
+            // heaviest. fallback parity with registry
+            // so params read pre-apply too. visibility:
+            // weight 1.4, cooldown 60s entry-only,
+            // ~12 sightings/hr by the registry model.
+            B("emoji-form", "emoji-form", new[] { "idle" }, 0, 1.4, 60000, 4200, new Dictionary<string, double> { ["sparkle"] = 2, ["calm"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, parms: new[]
+                {
+                    new PetParamSpec
+                    {
+                        Key = "emoji", Kind = "emoji",
+                    },
+                    new PetParamSpec
+                    {
+                        Key = "mode", Kind = "choice",
+                        Options = new[]
+                        {
+                            new PetParamOption { Value = "become", Weight = 2 },
+                            new PetParamOption { Value = "build", Weight = 2 },
+                            new PetParamOption { Value = "mosaic", Weight = 5 },
+                        },
+                    },
+                    new PetParamSpec
+                    {
+                        Key = "fill", Kind = "choice",
+                        Options = new[]
+                        {
+                            new PetParamOption { Value = "self", Weight = 3 },
+                            new PetParamOption { Value = "other", Weight = 2 },
+                            new PetParamOption { Value = "glyphs", Weight = 3 },
+                        },
+                    },
+                    new PetParamSpec
+                    {
+                        Key = "hold", Kind = "integer",
+                        Min = 800, Max = 6000,
+                        Default = 2600,
+                        SampleMin = 1600,
+                        SampleMax = 4200,
+                    },
+                    new PetParamSpec
+                    {
+                        Key = "scale", Kind = "number",
+                        Min = 60, Max = 160,
+                        Default = 100,
+                        SampleMin = 80,
+                        SampleMax = 130,
+                    },
+                }),
         };
 
         public static PetBehavior? ById(string id) =>

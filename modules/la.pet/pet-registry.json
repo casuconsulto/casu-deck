@@ -183,6 +183,40 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "target",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "♥",
+       "weight": 3
+      },
+      {
+       "value": "★",
+       "weight": 2
+      },
+      {
+       "value": "♪",
+       "weight": 2
+      },
+      {
+       "value": "☾",
+       "weight": 1
+      },
+      {
+       "value": "✿",
+       "weight": 1
+      },
+      {
+       "value": "⚡",
+       "weight": 1
+      }
+     ],
+     "default": "♥",
+     "sample": "default"
+    }
    ]
   },
   {
@@ -205,6 +239,40 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "target",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "♥",
+       "weight": 3
+      },
+      {
+       "value": "★",
+       "weight": 2
+      },
+      {
+       "value": "♪",
+       "weight": 2
+      },
+      {
+       "value": "☾",
+       "weight": 1
+      },
+      {
+       "value": "✿",
+       "weight": 1
+      },
+      {
+       "value": "⚡",
+       "weight": 1
+      }
+     ],
+     "default": "★",
+     "sample": "default"
+    }
    ]
   },
   {
@@ -229,6 +297,40 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "target",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "♥",
+       "weight": 3
+      },
+      {
+       "value": "★",
+       "weight": 2
+      },
+      {
+       "value": "♪",
+       "weight": 2
+      },
+      {
+       "value": "☾",
+       "weight": 1
+      },
+      {
+       "value": "✿",
+       "weight": 1
+      },
+      {
+       "value": "⚡",
+       "weight": 1
+      }
+     ],
+     "default": "♪",
+     "sample": "default"
+    }
    ]
   },
   {
@@ -251,6 +353,32 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "target",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "heart",
+       "weight": 3
+      },
+      {
+       "value": "star",
+       "weight": 2
+      },
+      {
+       "value": "moon",
+       "weight": 2
+      },
+      {
+       "value": "spiral",
+       "weight": 1
+      }
+     ],
+     "default": "heart",
+     "sample": "default"
+    }
    ]
   },
   {
@@ -274,6 +402,32 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "target",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "heart",
+       "weight": 3
+      },
+      {
+       "value": "star",
+       "weight": 2
+      },
+      {
+       "value": "moon",
+       "weight": 2
+      },
+      {
+       "value": "spiral",
+       "weight": 1
+      }
+     ],
+     "default": "star",
+     "sample": "default"
+    }
    ]
   },
   {
@@ -296,6 +450,32 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "target",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "heart",
+       "weight": 3
+      },
+      {
+       "value": "star",
+       "weight": 2
+      },
+      {
+       "value": "moon",
+       "weight": 2
+      },
+      {
+       "value": "spiral",
+       "weight": 1
+      }
+     ],
+     "default": "moon",
+     "sample": "default"
+    }
    ]
   },
   {
@@ -319,6 +499,32 @@
    "platforms": [
     "web",
     "desktop"
+   ],
+   "params": [
+    {
+     "key": "target",
+     "kind": "choice",
+     "options": [
+      {
+       "value": "heart",
+       "weight": 3
+      },
+      {
+       "value": "star",
+       "weight": 2
+      },
+      {
+       "value": "moon",
+       "weight": 2
+      },
+      {
+       "value": "spiral",
+       "weight": 1
+      }
+     ],
+     "default": "spiral",
+     "sample": "default"
+    }
    ]
   },
   {
@@ -1594,6 +1800,91 @@
     "desktop"
    ],
    "platformNote": "desktop-only: travels to and performs at desktop content blocks (uia); no web equivalent."
+  },
+  {
+   "id": "emoji-form",
+   "kind": "emoji-form",
+   "triggers": [
+    "idle"
+   ],
+   "minClicks": 0,
+   "weight": 1.4,
+   "cooldownMs": 60000,
+   "durMs": 4200,
+   "form": "any",
+   "movement": "stay",
+   "affinity": {
+    "sparkle": 2,
+    "calm": 1
+   },
+   "invented": "desktop",
+   "platforms": [
+    "desktop"
+   ],
+   "platformNote": "desktop-only for now: emoji-form (oz dec 31 slice 6 part 1) renders from the host emoji font alpha on desktop; web pet.js and terrarium have no emoji-form renderer yet -- named gap, not faked.",
+   "params": [
+    {
+     "key": "emoji",
+     "kind": "emoji",
+     "sample": "weighted"
+    },
+    {
+     "key": "mode",
+     "kind": "choice",
+     "sample": "weighted",
+     "options": [
+      {
+       "value": "become",
+       "weight": 2
+      },
+      {
+       "value": "build",
+       "weight": 2
+      },
+      {
+       "value": "mosaic",
+       "weight": 5
+      }
+     ]
+    },
+    {
+     "key": "fill",
+     "kind": "choice",
+     "sample": "weighted",
+     "options": [
+      {
+       "value": "self",
+       "weight": 3
+      },
+      {
+       "value": "other",
+       "weight": 2
+      },
+      {
+       "value": "glyphs",
+       "weight": 3
+      }
+     ]
+    },
+    {
+     "key": "hold",
+     "kind": "integer",
+     "min": 800,
+     "max": 6000,
+     "default": 2600,
+     "sampleMin": 1600,
+     "sampleMax": 4200
+    },
+    {
+     "key": "scale",
+     "kind": "number",
+     "min": 60,
+     "max": 160,
+     "default": 100,
+     "sampleMin": 80,
+     "sampleMax": 130
+    }
+   ]
   }
  ],
  "chains": [
@@ -1727,5 +2018,758 @@
     }
    ]
   }
- ]
+ ],
+ "emoji": {
+  "note": "emoji-form registry (oz dec 31 2026 slice 6 part 1): data, not code -- codepoint (single scalar, hex), category, sampling weight, optional exclusions naming modes/fills this entry never takes. silhouettes/density sampled at runtime from the rendered emoji alpha, no hand-authored shape. an emoji the host font cannot render is excluded at load, never faked. zwj sequences, flags, keycaps and skin-tone modifiers are excluded by the single-codepoint rule until a later slice shapes them.",
+  "entries": [
+   {
+    "codepoint": "1F600",
+    "category": "faces",
+    "weight": 3
+   },
+   {
+    "codepoint": "1F601",
+    "category": "faces",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F602",
+    "category": "faces",
+    "weight": 3
+   },
+   {
+    "codepoint": "1F923",
+    "category": "faces",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F60A",
+    "category": "faces",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F60D",
+    "category": "faces",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F618",
+    "category": "faces",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F60E",
+    "category": "faces",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F914",
+    "category": "faces",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F634",
+    "category": "faces",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F631",
+    "category": "faces",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F92F",
+    "category": "faces",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F973",
+    "category": "faces",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F607",
+    "category": "faces",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F608",
+    "category": "faces",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F47B",
+    "category": "faces",
+    "weight": 3
+   },
+   {
+    "codepoint": "1F916",
+    "category": "faces",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F431",
+    "category": "animals",
+    "weight": 4
+   },
+   {
+    "codepoint": "1F436",
+    "category": "animals",
+    "weight": 3
+   },
+   {
+    "codepoint": "1F438",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F435",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F981",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F42F",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F43C",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F428",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F437",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F98A",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F43B",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F427",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F426",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F989",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F41D",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F98B",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F40C",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F419",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F420",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F433",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F422",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F40D",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F415",
+    "category": "animals",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F408",
+    "category": "animals",
+    "weight": 3
+   },
+   {
+    "codepoint": "1F34E",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F34C",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F353",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F352",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F351",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F34D",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F95D",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F951",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F955",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F33D",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F355",
+    "category": "food",
+    "weight": 3
+   },
+   {
+    "codepoint": "1F354",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F35F",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F369",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F36A",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F382",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F36B",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F37F",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F9C0",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F95E",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F950",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F9C1",
+    "category": "food",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F338",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F33B",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F339",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F337",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F33A",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F340",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F335",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F332",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F341",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F342",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F525",
+    "category": "nature",
+    "weight": 3
+   },
+   {
+    "codepoint": "2B50",
+    "category": "nature",
+    "weight": 3
+   },
+   {
+    "codepoint": "1F31F",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F319",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F31E",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F308",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F4A7",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F30A",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "26A1",
+    "category": "nature",
+    "weight": 2,
+    "exclusions": [
+     "build"
+    ]
+   },
+   {
+    "codepoint": "1F30D",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F33C",
+    "category": "nature",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3A8",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3B8",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3B9",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3BA",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F941",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3A7",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F4A1",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F526",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F50B",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F4F1",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F4BB",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "231A",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "23F0",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F511",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F512",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3C6",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F947",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F48E",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F451",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3A9",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F9E2",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F453",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F392",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F4DA",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F4CC",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F9F8",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F388",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F381",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F389",
+    "category": "objects",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F49A",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F499",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F49C",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F9E1",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F90D",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F5A4",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F494",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "2728",
+    "category": "symbols",
+    "weight": 3
+   },
+   {
+    "codepoint": "1F4AB",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F4A5",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F4A2",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F4A4",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F4AD",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F4AC",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "2753",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "2757",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F52E",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F9FF",
+    "category": "symbols",
+    "weight": 2
+   },
+   {
+    "codepoint": "26BD",
+    "category": "activity",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3C0",
+    "category": "activity",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3BE",
+    "category": "activity",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3B1",
+    "category": "activity",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3B2",
+    "category": "activity",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3AF",
+    "category": "activity",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3AE",
+    "category": "activity",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3B3",
+    "category": "activity",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F6B2",
+    "category": "activity",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F697",
+    "category": "activity",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F680",
+    "category": "activity",
+    "weight": 3
+   },
+   {
+    "codepoint": "26F5",
+    "category": "activity",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3E0",
+    "category": "activity",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3F0",
+    "category": "activity",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F5FC",
+    "category": "activity",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3A1",
+    "category": "activity",
+    "weight": 2
+   },
+   {
+    "codepoint": "1F3A2",
+    "category": "activity",
+    "weight": 2
+   },
+   {
+    "codepoint": "2693",
+    "category": "activity",
+    "weight": 2
+   }
+  ]
+ }
 }

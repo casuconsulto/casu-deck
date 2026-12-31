@@ -119,6 +119,7 @@ namespace CasuDeck.LaPet
         {
             public List<PetBehavior> Acts = new();
             public List<PetChainDef> Chains = new();
+            public List<PetEmojiEntry> Emoji = new();
             public Dictionary<string, string> Aliases =
                 new();
             public string Sha256 = "";
@@ -141,6 +142,13 @@ namespace CasuDeck.LaPet
         public static PetChainDef? ChainById(
             string id) =>
             Chains.FirstOrDefault(c => c.Id == id);
+
+        // emoji registry (slice 6 part 1): data
+        // entries for emoji-form; renderability is
+        // probed against the host font at runtime
+        // (PetEmojiBitmap), never assumed here
+        public static IReadOnlyList<PetEmojiEntry>
+            EmojiEntries => _parsed.Value.Emoji;
 
         // vendored-copy identity for diagnostics/log:
         // compare against themes pet-registry.json
@@ -212,6 +220,41 @@ namespace CasuDeck.LaPet
                     .EnumerateObject())
                     parsed.Aliases[a.Name] =
                         a.Value.GetString() ?? "";
+            if (root.TryGetProperty("emoji",
+                    out var emojiSection) &&
+                emojiSection.TryGetProperty(
+                    "entries", out var emojiArr))
+            {
+                foreach (var ee in emojiArr
+                    .EnumerateArray())
+                {
+                    var hex = Str(ee, "codepoint");
+                    if (!int.TryParse(hex,
+                            System.Globalization
+                                .NumberStyles.HexNumber,
+                            System.Globalization
+                                .CultureInfo
+                                .InvariantCulture,
+                            out var cp))
+                        throw new
+                            InvalidOperationException(
+                            "pet emoji codepoint '" +
+                            hex + "' is not hex");
+                    parsed.Emoji.Add(new PetEmojiEntry
+                    {
+                        Codepoint = cp,
+                        Category = Str(ee, "category"),
+                        Weight = ee.TryGetProperty(
+                                "weight", out var ew)
+                            ? ew.GetDouble() : 0,
+                        Exclusions = Strings(ee,
+                            "exclusions").ToArray(),
+                    });
+                }
+                PetEmojiRegistry.Validate(
+                    parsed.Emoji);
+                _emojiCount = parsed.Emoji.Count;
+            }
             var seen = new HashSet<string>();
             foreach (var act in root
                 .GetProperty("acts").EnumerateArray())
@@ -322,30 +365,11 @@ namespace CasuDeck.LaPet
                     affinity[kv.Name] =
                         kv.Value.GetDouble();
             // declared params (parametric slice
-            // 1): validated by core, unknown
-            // kind/key or bad range refuses load
-            var parms = new List<PetParamSpec>();
-            if (act.TryGetProperty("params",
-                    out var paramArr))
-                foreach (var pe in paramArr
-                    .EnumerateArray())
-                    parms.Add(new PetParamSpec
-                    {
-                        Key = Str(pe, "key"),
-                        Kind = Str(pe, "kind",
-                            "number"),
-                        Min = Dbl(pe, "min"),
-                        Max = Dbl(pe, "max"),
-                        Default = Dbl(pe, "default"),
-                        SampleMin = pe.TryGetProperty(
-                                "sampleMin", out var smin)
-                            ? smin.GetDouble()
-                            : double.NaN,
-                        SampleMax = pe.TryGetProperty(
-                                "sampleMax", out var smax)
-                            ? smax.GetDouble()
-                            : double.NaN,
-                    });
+            // 1; choice/emoji slice 6): validated by
+            // core, unknown kind/key or bad range
+            // refuses load
+            var parms = ParseParams(act,
+                _emojiCount);
             var durMin = Int(act, "durMinMs");
             var durMax = Int(act, "durMaxMs");
             if ((durMin > 0) != (durMax > 0) ||
@@ -379,22 +403,30 @@ namespace CasuDeck.LaPet
                 Invented = invented != null,
                 Form = Str(act, "form", PetForms.Any),
                 Movement = movement,
-                Params = parms.ToArray(),
+                Params = parms,
                 EdgePreference = edgePref,
             };
             PetActParams.ValidateSpecs(behavior);
             return behavior;
         }
 
+        // emoji entry count of the parse in flight
+        // (editor slider range for emoji params);
+        // set before acts translate, read by
+        // ParseParams. parse is single-threaded
+        // behind the Lazy.
+        private static int _emojiCount;
+
         private static PetParamSpec[] ParseParams(
-            JsonElement el)
+            JsonElement el, int emojiCount = 0)
         {
             var parms = new List<PetParamSpec>();
             if (el.TryGetProperty("params",
                     out var paramArr))
                 foreach (var pe in paramArr
                     .EnumerateArray())
-                    parms.Add(new PetParamSpec
+                {
+                    var spec = new PetParamSpec
                     {
                         Key = Str(pe, "key"),
                         Kind = Str(pe, "kind",
@@ -410,7 +442,57 @@ namespace CasuDeck.LaPet
                                 "sampleMax", out var smax)
                             ? smax.GetDouble()
                             : double.NaN,
-                    });
+                        SampleRule = Str(pe, "sample",
+                            "weighted"),
+                    };
+                    if (pe.TryGetProperty("options",
+                            out var optArr))
+                        spec.Options = optArr
+                            .EnumerateArray()
+                            .Select(oe =>
+                                new PetParamOption
+                                {
+                                    Value = Str(oe,
+                                        "value"),
+                                    Weight = oe
+                                        .TryGetProperty(
+                                            "weight",
+                                            out var ow)
+                                        ? ow.GetDouble()
+                                        : 0,
+                                }).ToArray();
+                    if (pe.TryGetProperty("default",
+                            out var def) &&
+                        def.ValueKind ==
+                            JsonValueKind.String)
+                        spec.DefaultText =
+                            def.GetString() ?? "";
+                    // editor slider shape for string
+                    // params: choice = option index
+                    // (weighted choices get a sampled
+                    // sentinel at 0 in the editor,
+                    // handled there), emoji = 0
+                    // sampled, 1..n pin by registry
+                    // order
+                    if (spec.Kind == "choice")
+                    {
+                        spec.Min = 0;
+                        spec.Max = Math.Max(0,
+                            spec.Options.Length - 1);
+                        var di = Array.FindIndex(
+                            spec.Options, o =>
+                                o.Value ==
+                                spec.DefaultText);
+                        spec.Default = di >= 0 ? di : 0;
+                    }
+                    else if (spec.Kind == "emoji")
+                    {
+                        spec.Min = 0;
+                        spec.Max = emojiCount;
+                        spec.Default = 0;
+                    }
+                    parms.Add(spec);
+                }
             return parms.ToArray();
         }
 

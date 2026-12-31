@@ -23,6 +23,12 @@ namespace CasuDeck.LaPet
     // declaration, never a hardcoded switch at
     // call sites. a kind handler validates a
     // spec and normalizes a value.
+    public sealed class PetParamOption
+    {
+        public string Value = "";
+        public double Weight = 1;
+    }
+
     public sealed class PetParamSpec
     {
         public string Key = "";
@@ -30,6 +36,21 @@ namespace CasuDeck.LaPet
         public double Min;
         public double Max;
         public double Default;
+        // choice params (oz dec 31 slice 6 part 1):
+        // weighted options; sample rule "weighted"
+        // rolls per instance, "default" holds
+        // DefaultText until pinned/dispatched
+        // (morph target). emoji params sample the
+        // emoji registry. both resolve to strings
+        // (PetActInstance.StringParams); Min/Max/
+        // Default carry the editor slider shape
+        // (option index), never a sampled number.
+        public PetParamOption[] Options =
+            Array.Empty<PetParamOption>();
+        public string DefaultText = "";
+        public string SampleRule = "weighted";
+        public bool IsString =>
+            Kind is "choice" or "emoji";
         // sampling range; NaN = use Min/Max
         public double SampleMin = double.NaN;
         public double SampleMax = double.NaN;
@@ -96,6 +117,62 @@ namespace CasuDeck.LaPet
                               "+-360"
                             : null),
                 },
+                // weighted choice (slice 6): options
+                // are the value set, weights the roll;
+                // a "default" sample rule must name a
+                // real option as its resting value
+                ["choice"] = new KindHandler
+                {
+                    ValidateSpec = s =>
+                    {
+                        if (s.Options.Length == 0)
+                            return "choice with no " +
+                                   "options";
+                        var seen = new HashSet<string>();
+                        foreach (var o in s.Options)
+                        {
+                            if (o.Value == "")
+                                return "empty option " +
+                                       "value";
+                            if (!seen.Add(o.Value))
+                                return "duplicate " +
+                                       "option '" +
+                                       o.Value + "'";
+                            if (!double.IsFinite(
+                                    o.Weight) ||
+                                o.Weight <= 0)
+                                return "option '" +
+                                       o.Value +
+                                       "' weight must " +
+                                       "be positive";
+                        }
+                        if (s.SampleRule is not
+                                ("weighted" or "default"))
+                            return "unknown sample " +
+                                   "rule '" +
+                                   s.SampleRule + "'";
+                        if (s.SampleRule == "default" &&
+                            s.Options.All(o =>
+                                o.Value !=
+                                s.DefaultText))
+                            return "default '" +
+                                   s.DefaultText +
+                                   "' is not an option";
+                        return null;
+                    },
+                },
+                // emoji registry sample (slice 6):
+                // value set is the registry itself,
+                // validated where it is parsed
+                ["emoji"] = new KindHandler
+                {
+                    ValidateSpec = s =>
+                        s.SampleRule is
+                            "weighted" or "default"
+                            ? null
+                            : "unknown sample rule '" +
+                              s.SampleRule + "'",
+                },
             };
 
         public static bool KnownKind(string kind) =>
@@ -150,9 +227,12 @@ namespace CasuDeck.LaPet
             var values = new Dictionary<string,
                 double>();
             foreach (var s in act.Params)
+            {
+                if (s.IsString) continue;
                 values[s.Key] = rng != null
                     ? Sample(s, rng)
                     : s.Default;
+            }
             Apply(act, byKey, values, pinned,
                 "pinned");
             Apply(act, byKey, values,
@@ -170,11 +250,13 @@ namespace CasuDeck.LaPet
             foreach (var kv in layer)
             {
                 if (!byKey.TryGetValue(kv.Key,
-                        out var spec))
+                        out var spec) ||
+                    spec.IsString)
                     throw new InvalidOperationException(
                         "pet act " + act.Id + ": " +
                         layerName + " param '" +
-                        kv.Key + "' is not declared");
+                        kv.Key + "' is not a " +
+                        "declared numeric param");
                 values[kv.Key] = Checked(act, spec,
                     kv.Value, layerName);
             }
@@ -234,6 +316,149 @@ namespace CasuDeck.LaPet
                 values[kv[0].Trim()] = v;
             }
             return values;
+        }
+
+        // validate a pinned/explicit choice value
+        // against the declared options; null passes
+        // (unpinned). unknown value refuses loudly.
+        public static void CheckedChoice(
+            PetBehavior act, string key,
+            string? value)
+        {
+            if (value == null) return;
+            var spec = act.Params.FirstOrDefault(
+                ps => ps.Key == key);
+            if (spec == null || spec.Kind != "choice")
+                throw new InvalidOperationException(
+                    "pet act " + act.Id + " param " +
+                    key + ": not a declared choice");
+            if (spec.Options.All(
+                    o => o.Value != value))
+                throw new InvalidOperationException(
+                    "pet act " + act.Id + " param " +
+                    key + ": '" + value +
+                    "' is not one of " +
+                    string.Join("/", spec.Options
+                        .Select(o => o.Value)));
+        }
+
+        // resolve string params (choice/emoji):
+        // explicit beats pinned beats sampled/default.
+        // emoji sampling needs the renderable pool,
+        // so emoji-form resolves through
+        // PetEmojiResolve instead; here an unpinned
+        // emoji param is left unset for that path.
+        public static Dictionary<string, string>
+            ResolveStrings(PetBehavior act,
+                IReadOnlyDictionary<string, string>?
+                    pinned = null,
+                IReadOnlyDictionary<string, string>?
+                    explicitParams = null,
+                Func<double>? rng = null)
+        {
+            ValidateSpecs(act);
+            var values = new Dictionary<string,
+                string>();
+            foreach (var s in act.Params)
+            {
+                if (!s.IsString) continue;
+                string? layer =
+                    explicitParams != null &&
+                    explicitParams.TryGetValue(
+                        s.Key, out var x) ? x
+                    : pinned != null &&
+                      pinned.TryGetValue(s.Key,
+                          out var p) ? p : null;
+                if (layer != null)
+                {
+                    if (s.Kind == "choice")
+                        CheckedChoice(act, s.Key,
+                            layer);
+                    values[s.Key] = layer;
+                    continue;
+                }
+                if (s.Kind == "emoji") continue;
+                if (s.SampleRule == "default" ||
+                    rng == null)
+                {
+                    values[s.Key] =
+                        s.SampleRule == "default"
+                            ? s.DefaultText
+                            : s.Options[0].Value;
+                    continue;
+                }
+                var total = s.Options.Sum(
+                    o => o.Weight);
+                var roll = PetMath.Clamp01(rng()) *
+                    total;
+                var pick = s.Options[
+                    s.Options.Length - 1].Value;
+                foreach (var o in s.Options)
+                {
+                    roll -= o.Weight;
+                    if (roll <= 0)
+                    {
+                        pick = o.Value;
+                        break;
+                    }
+                }
+                values[s.Key] = pick;
+            }
+            // undeclared string keys refuse loudly
+            foreach (var layer in new[]
+                     { pinned, explicitParams })
+                if (layer != null)
+                    foreach (var key in layer.Keys)
+                        if (act.Params.All(ps =>
+                                ps.Key != key ||
+                                !ps.IsString))
+                            throw new
+                                InvalidOperationException(
+                                "pet act " + act.Id +
+                                ": param '" + key +
+                                "' is not a declared " +
+                                "choice/emoji param");
+            return values;
+        }
+
+        // dispatch encoding with string values:
+        // key=value pairs split numeric vs string by
+        // value shape (hold=3000 numeric,
+        // mode=mosaic / emoji=1F431 / target=star
+        // string). range/key validation happens in
+        // Resolve/ResolveStrings.
+        public static (Dictionary<string, double>
+                Numeric, Dictionary<string, string>
+                Strings) ParseEncodedMixed(
+            string encoded)
+        {
+            var numeric = new Dictionary<string,
+                double>();
+            var strings = new Dictionary<string,
+                string>();
+            if (encoded == "")
+                return (numeric, strings);
+            foreach (var part in encoded.Split(','))
+            {
+                var kv = part.Split('=');
+                if (kv.Length != 2 ||
+                    kv[0].Trim() == "" ||
+                    kv[1].Trim() == "")
+                    throw new InvalidOperationException(
+                        "bad act param '" + part +
+                        "' (want key=value)");
+                var key = kv[0].Trim();
+                var raw = kv[1].Trim();
+                if (double.TryParse(raw,
+                        NumberStyles.Float,
+                        CultureInfo.InvariantCulture,
+                        out var v) &&
+                    double.IsFinite(v))
+                    numeric[key] = v;
+                else
+                    strings[key] = raw;
+            }
+            return (numeric, strings);
         }
 
         public static string Encode(

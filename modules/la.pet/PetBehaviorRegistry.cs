@@ -167,8 +167,25 @@ namespace CasuDeck.LaPet
                     .Params.FirstOrDefault(
                         ps => ps.Key == key);
             if (declared != null)
+            {
+                // choice/emoji editor shape (slice
+                // 6): weighted choice and emoji pin
+                // via a sampled sentinel at 0, so
+                // every real value is pinnable and
+                // default = sampled per instance;
+                // default-rule choice pins by option
+                // index, default = resting option
+                if (declared.Kind == "emoji")
+                    return (0, PetRegistryAdapter
+                        .EmojiEntries.Count, 0);
+                if (declared.Kind == "choice" &&
+                    declared.SampleRule ==
+                        "weighted")
+                    return (0,
+                        declared.Options.Length, 0);
                 return (declared.Min, declared.Max,
                     declared.Default);
+            }
             // viz sampled duration range, seconds
             // (oz dec 21 00:44 cst: stay longer;
             // defaults tacitus inference, PetViz.cs)
@@ -385,8 +402,96 @@ namespace CasuDeck.LaPet
             };
             // declared act params (parametric
             // slice 1): slider pins the value;
-            // default = sampled per instance
+            // default = sampled per instance.
+            // choice/emoji (slice 6): labelled
+            // slider, sampled sentinel at 0 for
+            // weighted kinds so every option/emoji
+            // is pinnable exactly.
             foreach (var ps in act.Params)
+            {
+                if (ps.Kind == "emoji")
+                {
+                    var entries = PetRegistryAdapter
+                        .EmojiEntries;
+                    settings.Add(
+                        new PetBehaviorSetting
+                        {
+                            BehaviorId = act.Id,
+                            Key = ps.Key,
+                            Label = ps.Key,
+                            Help = "emoji registry " +
+                                "pin; sampled = " +
+                                "weighted from " +
+                                "renderable entries, " +
+                                "a pinned emoji the " +
+                                "host font cannot " +
+                                "render refuses the " +
+                                "act by name",
+                            Min = 0,
+                            Max = entries.Count,
+                            Default = 0,
+                            Unit = "", Step = 1,
+                            Choices = new[] { "sampled" }
+                                .Concat(entries
+                                    .Select(e =>
+                                        e.Text + " " +
+                                        e.CodepointHex))
+                                .ToArray(),
+                            Value = overrides.Param(
+                                act.Id, ps.Key, 0),
+                        });
+                    continue;
+                }
+                if (ps.Kind == "choice")
+                {
+                    var weighted =
+                        ps.SampleRule == "weighted";
+                    settings.Add(
+                        new PetBehaviorSetting
+                        {
+                            BehaviorId = act.Id,
+                            Key = ps.Key,
+                            Label = ps.Key,
+                            Help = weighted
+                                ? "weighted choice " +
+                                  string.Join("/",
+                                      ps.Options
+                                          .Select(o =>
+                                              o.Value +
+                                              ":" +
+                                              o.Weight)) +
+                                  "; sampled = " +
+                                  "rolled per act, " +
+                                  "pin holds it exact"
+                                : "morph target; " +
+                                  "default is the " +
+                                  "act's own, pin " +
+                                  "retargets it",
+                            Min = 0,
+                            Max = weighted
+                                ? ps.Options.Length
+                                : ps.Options.Length -
+                                  1,
+                            Default = weighted
+                                ? 0 : ps.Default,
+                            Unit = "", Step = 1,
+                            Choices = (weighted
+                                    ? new[]
+                                        { "sampled" }
+                                    : Array
+                                        .Empty<string>())
+                                .Concat(ps.Options
+                                    .Select(o =>
+                                        o.Value))
+                                .ToArray(),
+                            Value = overrides.Param(
+                                act.Id, ps.Key,
+                                weighted
+                                    ? 0
+                                    : ps.Default),
+                        });
+                    continue;
+                }
                 settings.Add(new PetBehaviorSetting
                 {
                     BehaviorId = act.Id,
@@ -409,6 +514,7 @@ namespace CasuDeck.LaPet
                     Value = overrides.Param(
                         act.Id, ps.Key, ps.Default),
                 });
+            }
             // zoomies path parameters (oz dec 20
             // 18:18): how far, how many legs, how
             // fast -- desktop-scale by default

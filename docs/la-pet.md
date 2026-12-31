@@ -1628,6 +1628,72 @@ device check owed: depth read (growing vs approaching),
 near loaf ceiling, far readability floor, bat-away
 shrink, whiff-past in z, shelf depths in the room.
 
+## emoji-form + morph parameterization (slice 6 part 1, oz dec 31)
+
+parametric act `emoji-form(emoji, mode, fill, hold, scale)`
+over the shared registry's `emoji` section: 149 entries of
+codepoint (single scalar), category, sampling weight, and
+exclusions naming modes/fills an entry never takes.
+silhouettes and density targets are sampled at runtime
+from the rendered emoji's alpha -- no hand-authored shape
+per emoji. the render is direct2d `DrawTextLayout` with
+`ENABLE_COLOR_FONT` onto a wic bitmap (wpf text renders
+color fonts monochrome, dotnet/wpf#91); if that path
+fails on a host, a monochrome bitmap fallback renders the
+shape and `Color=false` names the gap in the debug log.
+an emoji the host font cannot render (no glyph, empty or
+solid alpha, or a grid indistinguishable from the host's
+private-use tofu reference) is excluded at load, never
+faked: sampling draws only from the renderable pool, a
+pinned unrenderable emoji refuses by name. zwj sequences,
+flags, keycaps, and skin-tone modifiers are excluded by
+the single-codepoint rule until a later slice shapes them.
+
+modes: become (density field re-targets cat -> emoji
+silhouette, hold, back; eye holes yield to the
+silhouette), build (cat stays cat and sheds elements
+assembling into the emoji beside him, hold as a monument,
+dissolve; the monument anchors to its build point like a
+resting toy -- under gravity its feet rest on the surface
+below -- and stays while he moves; riding a scrolling
+surface is a named gap), mosaic (silhouette filled one
+layer deep on a coarse grid, clipped by the alpha
+threshold, never fractal). fills compose with every
+mode: self (tiny same emoji, full color), other (other
+emoji, full color, category-matched set -- food from
+food, faces from faces; empty category pool falls back
+to self), glyphs (his palette and density language).
+mode and fill are weighted choice params, mosaic
+heaviest (2/2/5), each pinnable: editor sliders carry a
+`sampled` sentinel at 0 so every option and every emoji
+pins exact, dispatch is
+`pet-preview-act:emoji-form?emoji=1F431,mode=mosaic,fill=self,hold=3000`.
+hold (800..6000ms, sampled 1600..4200) and scale
+(60..160%) are numeric params; act duration is morph-in
++ hold + morph-out. glyph/shape morphs gain a `target`
+choice param: default is the act's own glyph/shape,
+pin/dispatch retargets the morph (chained morphs
+spelling words are slice 6 part 2 territory).
+
+visibility: weight 1.4, cooldown 60s gating sampling
+entry only, ~11.6 sightings/hour by the registry
+sightings model at defaults (real cadence lower under
+stack/interact gates). reduced motion holds a static
+form -- no morph travel, no shed flight -- sampled and
+previewed alike. z, wrap, and gravity compose as with
+any act (the act rides the stack, the z-scaled window,
+and the wrap mirror; keyboard form yields it like other
+morphs). web pet.js emits the morph target params but
+does not apply them, and neither pet.js nor the
+terrarium renders emoji-form yet -- named gap in themes
+PET-REGISTRY.md, not faked.
+
+device check owed: color actually full-color on the
+lenovo (d2d path vs monochrome fallback, debug log
+`emoji-form ... color=`), mosaic read at pet size,
+build monument anchor while he wanders, become eye-hole
+yield, excluded-emoji count in the debug log pool line.
+
 ## open questions
 
 - settings sync endpoint: build it, or per-surface settings are

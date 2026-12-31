@@ -63,9 +63,18 @@ namespace CasuDeck.LaPet
             (Behavior.Params.Length > 0
                 ? " · params " + string.Join(",",
                     Behavior.Params.Select(ps =>
-                        ps.Key + " " + ps.Min +
-                        ".." + ps.Max + " d" +
-                        ps.Default))
+                        ps.Kind == "choice"
+                            ? ps.Key + " " +
+                              string.Join("/",
+                                  ps.Options.Select(
+                                      o => o.Value +
+                                          ":" +
+                                          o.Weight))
+                        : ps.Kind == "emoji"
+                            ? ps.Key + " registry"
+                        : ps.Key + " " + ps.Min +
+                          ".." + ps.Max + " d" +
+                          ps.Default))
                 : "");
         public string MultiplierLabel => Disabled
             ? "disabled (editor 0%)"
@@ -145,15 +154,28 @@ namespace CasuDeck.LaPet
         public static bool TryParseAction(string action,
             out string actId, out bool stack) =>
             TryParseAction(action, out actId,
-                out stack, out _);
+                out stack, out _, out _);
 
         public static bool TryParseAction(string action,
             out string actId, out bool stack,
-            out Dictionary<string, double> parms)
+            out Dictionary<string, double> parms) =>
+            TryParseAction(action, out actId, out stack,
+                out parms, out _);
+
+        // dispatch with string params (slice 6):
+        // pet-preview-act:emoji-form?emoji=1F431,
+        // mode=mosaic,fill=self,hold=3000 -- numeric
+        // and choice/emoji values in one encoding
+        public static bool TryParseAction(string action,
+            out string actId, out bool stack,
+            out Dictionary<string, double> parms,
+            out Dictionary<string, string> stringParms)
         {
             actId = "";
             stack = false;
             parms = new Dictionary<string, double>();
+            stringParms =
+                new Dictionary<string, string>();
             if (action.StartsWith(ActPrefix,
                     StringComparison.Ordinal))
                 actId = action.Substring(
@@ -169,18 +191,41 @@ namespace CasuDeck.LaPet
             var q = actId.IndexOf('?');
             if (q >= 0)
             {
-                parms = PetActParams.ParseEncoded(
-                    actId.Substring(q + 1));
+                (parms, stringParms) = PetActParams
+                    .ParseEncodedMixed(
+                        actId.Substring(q + 1));
                 actId = actId.Substring(0, q);
             }
             // legacy act ids resolve to their
             // successor (cat-knock-toy -> bat-toy)
             if (actId == PetBatToy.LegacyActId)
                 actId = PetBatToy.ActId;
-            return actId != "" &&
-                   (PetBehaviors.ById(actId) != null ||
-                    PetRegistryAdapter.ChainById(
-                        actId) != null);
+            var known = actId != "" &&
+                (PetBehaviors.ById(actId) != null ||
+                 PetRegistryAdapter.ChainById(
+                     actId) != null);
+            if (known)
+            {
+                // a digits-only emoji codepoint
+                // (2693) parses numeric; reclassify
+                // keys the act declares as string
+                // params back to strings
+                var act = PetBehaviors.ById(actId);
+                if (act != null)
+                    foreach (var ps in act.Params)
+                        if (ps.IsString &&
+                            parms.TryGetValue(ps.Key,
+                                out var nv))
+                        {
+                            stringParms[ps.Key] = nv
+                                .ToString("0",
+                                    System.Globalization
+                                        .CultureInfo
+                                        .InvariantCulture);
+                            parms.Remove(ps.Key);
+                        }
+            }
+            return known;
         }
     }
 }

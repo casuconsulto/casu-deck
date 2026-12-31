@@ -283,7 +283,8 @@ namespace CasuDeck.LaPet
                 default:
                     if (PetPreview.TryParseAction(action,
                             out var actId, out var stack,
-                            out var actParams))
+                            out var actParams,
+                            out var actStringParams))
                     {
                         if (!_pet.Settings.Enabled)
                             Toggle();
@@ -293,6 +294,9 @@ namespace CasuDeck.LaPet
                             actId, stack,
                             actParams.Count > 0
                                 ? actParams
+                                : null,
+                            actStringParams.Count > 0
+                                ? actStringParams
                                 : null);
                     }
                     if (action.StartsWith("pet-follow-"))

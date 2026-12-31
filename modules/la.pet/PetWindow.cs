@@ -239,6 +239,18 @@ namespace CasuDeck.LaPet
             GravityOn && _gravityEngaged &&
             _gravity.Grounded;
         private int _wrapActDir = 1;
+        // emoji-form build monument anchor (slice 6):
+        // world point beside him at act start; the
+        // canvas offsets by anchor minus live centre
+        // so the built emoji stays put while he moves
+        // (resting-toy anchoring shape). surface
+        // scroll ride is a named gap: the anchor is
+        // the surface point at build time.
+        private (double X, double Y)? _emojiBuildAnchor;
+        public (double X, double Y) EmojiBuildOffset =>
+            _emojiBuildAnchor is { } a
+                ? (a.X - _cx, a.Y - _cy)
+                : (0, 0);
         private bool _wrapActForced;
         private bool _wrapActCrossed;
         // contact bat state: instance start the paw
@@ -2378,7 +2390,9 @@ namespace CasuDeck.LaPet
         // toy-disabled guards still refuse by name.
         public string PreviewAct(string actId, bool stack,
             IReadOnlyDictionary<string, double>?
-                explicitParams = null)
+                explicitParams = null,
+            IReadOnlyDictionary<string, string>?
+                explicitStrings = null)
         {
             // module-declared cat-perch previews
             // through the same registry window path;
@@ -2481,6 +2495,28 @@ namespace CasuDeck.LaPet
             var act = PetBehaviors.ById(actId);
             if (act == null)
                 return "unknown act " + actId;
+            // emoji-form pinned emoji (slice 6): an
+            // unrenderable pin refuses by name, never
+            // faked with a substitute shape
+            if (act.Id == PetEmojiRegistry.ActId &&
+                explicitStrings != null &&
+                explicitStrings.TryGetValue("emoji",
+                    out var emojiPin))
+            {
+                var entry = PetEmojiRegistry
+                    .ResolvePinned(
+                        PetRegistryAdapter
+                            .EmojiEntries, emojiPin);
+                if (entry == null)
+                    return "emoji " + emojiPin +
+                        " is not in the emoji registry";
+                var render = PetEmojiBitmap.Get(entry);
+                if (!render.Renderable)
+                    return "emoji " +
+                        entry.CodepointHex +
+                        " unrenderable on this host (" +
+                        render.Reason + ")";
+            }
             if (Exploding)
                 return "pet is glyphs right now; " +
                     "preview after reassembly";
@@ -2511,7 +2547,8 @@ namespace CasuDeck.LaPet
                         500);
             _lastInteract = DateTime.UtcNow;
             StartAct(act, manual: true,
-                explicitParams);
+                explicitParams,
+                explicitStrings: explicitStrings);
             DebugLog("preview " + actId +
                 (stack ? " stacked" : ""));
             return "previewing " + actId +
@@ -2633,7 +2670,8 @@ namespace CasuDeck.LaPet
             if (_keyboard.FormVisible)
                 foreach (var b in PetBehaviors.All)
                     if (b.Kind.StartsWith("viz-") ||
-                        b.Kind is "shape" or "glyph")
+                        b.Kind is "shape" or "glyph" or
+                            "emoji-form")
                         disabled.Add(b.Id);
             if (extraDisabled != null)
                 disabled.AddRange(extraDisabled);
@@ -2706,7 +2744,9 @@ namespace CasuDeck.LaPet
             bool manual = false,
             IReadOnlyDictionary<string, double>?
                 explicitParams = null,
-            bool fromChain = false)
+            bool fromChain = false,
+            IReadOnlyDictionary<string, string>?
+                explicitStrings = null)
         {
             if (act == null) return;
             // chain sampled/dispatch entry (slice 2)
@@ -2882,7 +2922,8 @@ namespace CasuDeck.LaPet
             }
             if (_keyboard.FormVisible &&
                 (act.Kind.StartsWith("viz-") ||
-                 act.Kind is "shape" or "glyph"))
+                 act.Kind is "shape" or "glyph" or
+                     "emoji-form"))
                 return;
             if (act.Kind == "keyboard")
             {
@@ -2979,10 +3020,156 @@ namespace CasuDeck.LaPet
             var actParams = PetActParams.Resolve(
                 act, pinned, explicitParams,
                 _rng.NextDouble);
+            // string params (slice 6): editor pins
+            // ride behavior_params as slider indices
+            // (weighted choice/emoji: 0 = sampled
+            // sentinel, stored only when pinned;
+            // default-rule choice: option index)
+            var pinnedStrings = new Dictionary<
+                string, string>();
+            foreach (var ps in act.Params)
+            {
+                if (!ps.IsString) continue;
+                if (!_behaviorOverrides.Params
+                        .TryGetValue(
+                            act.Id + "." + ps.Key,
+                            out var pv))
+                    continue;
+                var idx = (int)Math.Round(pv);
+                if (ps.Kind == "emoji")
+                {
+                    var entries = PetRegistryAdapter
+                        .EmojiEntries;
+                    if (idx >= 1 &&
+                        idx <= entries.Count)
+                        pinnedStrings[ps.Key] =
+                            entries[idx - 1]
+                                .CodepointHex;
+                }
+                else if (ps.SampleRule == "weighted")
+                {
+                    if (idx >= 1 &&
+                        idx <= ps.Options.Length)
+                        pinnedStrings[ps.Key] =
+                            ps.Options[idx - 1].Value;
+                }
+                else if (idx >= 0 &&
+                         idx < ps.Options.Length)
+                    pinnedStrings[ps.Key] =
+                        ps.Options[idx].Value;
+            }
+            Dictionary<string, string> stringParams;
+            try
+            {
+                stringParams = PetActParams
+                    .ResolveStrings(act,
+                        pinnedStrings,
+                        explicitStrings,
+                        _rng.NextDouble);
+            }
+            catch (InvalidOperationException ex)
+            {
+                DebugLog("act " + act.Id +
+                    " refused: " + ex.Message);
+                return;
+            }
+            if (act.Id == PetEmojiRegistry.ActId)
+            {
+                // emoji-form (slice 6): probe the
+                // host font once, sample only from
+                // renderable entries; duration is
+                // morph-in + hold + morph-out
+                // (reduced motion: static hold)
+                var entries = PetRegistryAdapter
+                    .EmojiEntries;
+                var pool = PetEmojiBitmap
+                    .RenderablePool(entries);
+                PetEmojiForm? form;
+                try
+                {
+                    form = PetEmojiResolve.Resolve(
+                        act, pinnedStrings,
+                        explicitStrings,
+                        _rng.NextDouble, pool,
+                        entries);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    DebugLog("emoji-form refused: " +
+                        ex.Message);
+                    return;
+                }
+                if (form == null)
+                {
+                    DebugLog("emoji-form refused: " +
+                        "no renderable emoji on " +
+                        "this host");
+                    return;
+                }
+                if (!PetEmojiBitmap.IsRenderable(
+                        form.Entry))
+                {
+                    DebugLog("emoji-form refused: " +
+                        form.Entry.CodepointHex +
+                        " unrenderable (" +
+                        PetEmojiBitmap.Get(form.Entry)
+                            .Reason + ")");
+                    return;
+                }
+                stringParams["emoji"] =
+                    form.Entry.CodepointHex;
+                stringParams["mode"] = form.Mode;
+                stringParams["fill"] = form.Fill;
+                var hold = actParams.TryGetValue(
+                    "hold", out var hv)
+                    ? (int)hv : 2600;
+                dur = (int)((hold +
+                    (_settings.ReducedMotion
+                        ? 400
+                        : PetEmojiPhase.MorphMs * 2)) *
+                    _behaviorOverrides.DurationScale(
+                        act.Id));
+                if (form.Mode == "build")
+                {
+                    // monument anchor: beside him,
+                    // away from the nearest edge;
+                    // under gravity its feet rest on
+                    // the surface below that point
+                    var body = Width /
+                        PetForms.FieldSpan;
+                    var dom = DomainBounds();
+                    var side = _cx - dom.Left <
+                            dom.Right - _cx ? 1 : -1;
+                    var ax = PetMath.Clamp(
+                        _cx + side * body * 0.95,
+                        dom.Left + body * 0.45,
+                        dom.Right - body * 0.45);
+                    var ay = _cy;
+                    if (GravityOn)
+                    {
+                        var below = PetGravityMath
+                            .SurfaceBelow(
+                                CurrentPlatforms(), ax,
+                                _cy + body * 0.44,
+                                body * 0.3);
+                        var feet = below?.Top ??
+                            WorkArea().Bottom;
+                        ay = feet - body * 0.44;
+                    }
+                    _emojiBuildAnchor = (ax, ay);
+                }
+                DebugLog("emoji-form " +
+                    form.Entry.CodepointHex + " " +
+                    form.Mode + "/" + form.Fill +
+                    " hold=" + hold +
+                    " pool=" + pool.Count + "/" +
+                    entries.Count + " color=" +
+                    PetEmojiBitmap.ColorPath);
+            }
             var inst = _stack.Add(act,
                 DateTimeOffset.UtcNow
                     .ToUnixTimeMilliseconds(), dur,
-                actParams);
+                actParams, stringParams);
             if (inst == null) return; // exclusive owns
             _lastActId = act.Id;
             // chain steps do not consume individual

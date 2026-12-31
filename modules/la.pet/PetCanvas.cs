@@ -54,6 +54,12 @@ namespace CasuDeck.LaPet
         // BoxSdf+Exp on the ui thread. cache the
         // grid, recompute only cells near pressed
         // caps each frame.
+        // emoji-form fill=other pool cache (slice
+        // 6): category-matched renderable entries
+        // for the current emoji, keyed by codepoint
+        private int _emojiFillFor = -1;
+        private List<PetEmojiEntry> _emojiFillPool =
+            new();
         private string? _kbGridLayout;
         private double[,]? _kbGrid;
         private int _kbGridCols, _kbGridRows;
@@ -305,6 +311,17 @@ namespace CasuDeck.LaPet
                     time, kbEnv, nowMs,
                     cx + offsetX, cy + offsetY,
                     rotate);
+            // emoji-form build monument (slice 6):
+            // anchored beside him, drawn in window
+            // coords so it stays while he moves
+            var buildInst = acts.LastOrDefault(a =>
+                a.Behavior.Kind == "emoji-form" &&
+                a.ParamText("mode") == "build");
+            if (buildInst != null)
+                DrawEmojiBuild(dc, settings, batt,
+                    size, time, buildInst, nowMs,
+                    cx + offsetX, cy + offsetY,
+                    cx, cy);
             // observer indicator lives on the app
             // bar chip, not attached to the pet
             // (oz dec 19 20:23 cst)
@@ -773,7 +790,13 @@ namespace CasuDeck.LaPet
             // the morph; transforms still compose
             var shapeInst = acts.LastOrDefault(a =>
                 a.Behavior.Kind == "shape");
-            var shape = shapeInst?.Behavior.Shape;
+            // morph target param (slice 6): pinned/
+            // dispatched target retargets the morph;
+            // default is the act's own shape
+            var shape = shapeInst == null
+                ? null
+                : shapeInst.ParamText("target",
+                    shapeInst.Behavior.Shape);
             var env = shapeInst?.Envelope(nowMs) ?? 0;
             // visualizer form (oz dec 19 16:17):
             // last viz act morphs the field; eye
@@ -786,7 +809,61 @@ namespace CasuDeck.LaPet
             var vizEnv = vizInst?.Envelope(nowMs) ?? 0;
             var glyphInst = acts.LastOrDefault(a =>
                 a.Behavior.Kind == "glyph");
-            var glyphAct = glyphInst?.Behavior.Glyph;
+            var glyphAct = glyphInst == null
+                ? null
+                : glyphInst.ParamText("target",
+                    glyphInst.Behavior.Glyph);
+            // emoji-form become/mosaic (slice 6):
+            // density field re-targets to the
+            // alpha-sampled emoji silhouette; build
+            // mode leaves the cat field alone and
+            // draws beside him (DrawEmojiBuild)
+            var emojiInst = acts.LastOrDefault(a =>
+                a.Behavior.Kind == "emoji-form" &&
+                a.ParamText("mode") != "build");
+            PetEmojiRender? emojiRender = null;
+            var emojiW = 0.0;
+            var emojiHalf = 0.40;
+            var emojiFill = "glyphs";
+            var emojiMosaic = false;
+            if (emojiInst != null)
+            {
+                var entry = PetEmojiRegistry
+                    .ResolvePinned(
+                        PetRegistryAdapter
+                            .EmojiEntries,
+                        emojiInst.ParamText("emoji"));
+                if (entry != null)
+                {
+                    emojiRender =
+                        PetEmojiBitmap.Get(entry);
+                    if (!emojiRender.Renderable)
+                        emojiRender = null;
+                }
+                if (emojiRender != null)
+                {
+                    emojiW = PetEmojiPhase
+                        .MorphWeight(
+                            emojiInst.Progress(nowMs),
+                            (int)emojiInst.Param(
+                                "hold", 2600),
+                            emojiInst.DurMs,
+                            settings.ReducedMotion);
+                    emojiHalf = 0.40 *
+                        emojiInst.Param("scale",
+                            100) / 100;
+                    emojiFill = emojiInst.ParamText(
+                        "fill", "glyphs");
+                    emojiMosaic = emojiInst
+                        .ParamText("mode") ==
+                        "mosaic";
+                    // he is the emoji now: his eye
+                    // holes yield to the silhouette
+                    eyeVisible *= 1 - emojiW;
+                    _eyeVisible = blink
+                        ? 0 : eyeVisible;
+                }
+            }
             if (glyphInst != null)
                 env = Math.Max(env,
                     glyphInst.Envelope(nowMs));
@@ -933,6 +1010,17 @@ namespace CasuDeck.LaPet
                     if (vizW > 0)
                         density += vizField * vizW;
                     if (wSum > 0) density /= wSum;
+                    var emojiD = 0.0;
+                    if (emojiRender != null &&
+                        emojiW > 0)
+                    {
+                        emojiD = emojiRender.Alpha
+                            .DensityAt(nx / emojiHalf,
+                                ny / emojiHalf);
+                        density = density *
+                                (1 - emojiW) +
+                            emojiD * emojiW;
+                    }
                     // viz forms past morph midpoint
                     // render deterministically: hash
                     // cull + rotation noise scrambled
@@ -967,7 +1055,10 @@ namespace CasuDeck.LaPet
                             .EyeRingMinDensity &&
                         PetDirectional.InEyeRing(nx, ny,
                             eyeL, eyeR, eyeVisible);
+                    var mosaicSolid = emojiMosaic &&
+                        emojiW > 0.5 && emojiD > 0.30;
                     if (!vizSolid && !eyeRing &&
+                        !mosaicSolid &&
                         hash > density * 1.15) continue;
                     if (!blink &&
                         PetDirectional.InEyeHole(nx, ny,
@@ -980,6 +1071,54 @@ namespace CasuDeck.LaPet
                         level = Math.Max(level,
                             PetDirectional
                                 .EyeRingLevelFloor);
+                    if (!eyeRing &&
+                        emojiRender != null &&
+                        emojiFill != "glyphs" &&
+                        emojiW > 0.35 &&
+                        emojiD > 0.30 &&
+                        density > 0.30 &&
+                        (!emojiMosaic ||
+                         (col % 2 == 0 &&
+                          row % 2 == 0)))
+                    {
+                        // self/other fill: tiny emoji,
+                        // full color bitmap, clipped
+                        // to the silhouette by the
+                        // alpha threshold; mosaic is
+                        // one layer on a coarse grid,
+                        // become rides the density
+                        // hash cull like glyphs
+                        var fillEntry =
+                            EmojiFillEntry(
+                                emojiRender.Entry,
+                                emojiFill, hash);
+                        var img = fillEntry == null
+                            ? null
+                            : PetEmojiBitmap
+                                .Get(fillEntry).Image;
+                        if (img != null)
+                        {
+                            var ex = (col + 0.5) *
+                                    cell - size *
+                                    PetForms
+                                        .FieldSpan / 2;
+                            var ey = (row + 0.5) *
+                                    cell - size *
+                                    PetForms
+                                        .FieldSpan / 2;
+                            var es = cell *
+                                (emojiMosaic
+                                    ? 4.6 : 2.3);
+                            dc.PushOpacity(
+                                alpha * emojiW);
+                            dc.DrawImage(img,
+                                new Rect(ex - es / 2,
+                                    ey - es / 2,
+                                    es, es));
+                            dc.Pop();
+                            continue;
+                        }
+                    }
                     if (!eyeRing && glyphAct != null &&
                         density > 0.45 && env > 0.3)
                     {
@@ -1061,6 +1200,135 @@ namespace CasuDeck.LaPet
                             ? (double)idx /
                                 (ramp.Length - 1)
                             : 0.5);
+                }
+            }
+        }
+
+        // fill element for one cell: self = same
+        // emoji; other = hash-picked from the
+        // category-matched renderable pool (empty
+        // pool falls back to self, never faked)
+        private PetEmojiEntry? EmojiFillEntry(
+            PetEmojiEntry self, string fill,
+            double hash)
+        {
+            if (fill != "other") return self;
+            if (_emojiFillFor != self.Codepoint)
+            {
+                _emojiFillFor = self.Codepoint;
+                _emojiFillPool = PetEmojiRegistry
+                    .FillPool(
+                        PetEmojiBitmap.RenderablePool(
+                            PetRegistryAdapter
+                                .EmojiEntries),
+                        self);
+            }
+            if (_emojiFillPool.Count == 0)
+                return self;
+            return _emojiFillPool[
+                Math.Min(_emojiFillPool.Count - 1,
+                    (int)(hash *
+                        _emojiFillPool.Count))];
+        }
+
+        // emoji-form build (slice 6): cat stays
+        // cat, sheds elements that assemble into
+        // the emoji beside him at the monument
+        // anchor, hold, dissolve. fills compose:
+        // self/other tiny emoji full color, glyphs
+        // his ramp in palette.
+        private void DrawEmojiBuild(
+            DrawingContext dc, PetSettings settings,
+            BatteryParams batt, double size,
+            double time, PetActInstance inst,
+            long nowMs, double catX, double catY,
+            double winCx, double winCy)
+        {
+            var entry = PetEmojiRegistry.ResolvePinned(
+                PetRegistryAdapter.EmojiEntries,
+                inst.ParamText("emoji"));
+            if (entry == null) return;
+            var render = PetEmojiBitmap.Get(entry);
+            if (!render.Renderable) return;
+            var (assemble, dissolve) =
+                PetEmojiPhase.Build(
+                    inst.Progress(nowMs),
+                    settings.ReducedMotion);
+            var fill = inst.ParamText("fill",
+                "glyphs");
+            var extent = size * 0.80 *
+                inst.Param("scale", 100) / 100;
+            var anchor = Pet!.EmojiBuildOffset;
+            var mx = winCx + anchor.X;
+            var my = winCy + anchor.Y;
+            const int grid = 13;
+            var cell = extent / grid;
+            var ramp = PetTheme.Ramp(settings,
+                settings.ThemeId);
+            for (var r = 0; r < grid; r++)
+            for (var c = 0; c < grid; c++)
+            {
+                var nx = (c + 0.5) / grid * 2 - 1;
+                var ny = (r + 0.5) / grid * 2 - 1;
+                var d = render.Alpha.DensityAt(
+                    nx, ny);
+                if (d <= 0.32) continue;
+                var hash = PetMath.Hash(c, r, 41);
+                // per-element shed delay inside the
+                // assembly window
+                var local = PetMath.Clamp01(
+                    (assemble - hash * 0.45) /
+                    0.55);
+                var ease = local * local *
+                    (3 - 2 * local);
+                var tx = mx + nx * extent / 2;
+                var ty = my + ny * extent / 2;
+                var sx = catX +
+                    (hash - 0.5) * size * 0.5;
+                var sy = catY +
+                    (PetMath.Hash(r, c, 43) - 0.5) *
+                    size * 0.5;
+                var x = sx + (tx - sx) * ease;
+                var y = sy + (ty - sy) * ease +
+                    dissolve * dissolve * size * 0.30;
+                var opacity = (0.25 + 0.75 * ease) *
+                    (1 - dissolve);
+                if (opacity <= 0.01) continue;
+                if (fill == "glyphs")
+                {
+                    var idx = (int)Math.Round(
+                        PetMath.Clamp01(d) *
+                        (ramp.Length - 1));
+                    if (idx <= 0) continue;
+                    var ch = CharString(ramp[idx]);
+                    if (ch == " ") continue;
+                    var hue = (nx + 1) * 150 +
+                        time * 0.6;
+                    var text = Glyph(ch,
+                        cell * 1.5,
+                        BrushFor(hue,
+                            PetMath.Clamp01(0.85 *
+                                batt.Saturation),
+                            0.62, opacity));
+                    dc.DrawText(text, new Point(
+                        x - text.Width / 2,
+                        y - text.Height / 2));
+                }
+                else
+                {
+                    var fillEntry = EmojiFillEntry(
+                        entry, fill, hash);
+                    var img = fillEntry == null
+                        ? null
+                        : PetEmojiBitmap
+                            .Get(fillEntry).Image;
+                    if (img == null) continue;
+                    var es = cell * 2.0;
+                    dc.PushOpacity(opacity);
+                    dc.DrawImage(img, new Rect(
+                        x - es / 2, y - es / 2,
+                        es, es));
+                    dc.Pop();
                 }
             }
         }
