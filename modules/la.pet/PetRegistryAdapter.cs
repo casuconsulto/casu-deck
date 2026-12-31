@@ -598,7 +598,8 @@ namespace CasuDeck.LaPet
 
         private static double Dbl(JsonElement el,
             string name) =>
-            el.TryGetProperty(name, out var v)
+            el.TryGetProperty(name, out var v) &&
+            v.ValueKind == JsonValueKind.Number
                 ? v.GetDouble()
                 : 0;
 
