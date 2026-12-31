@@ -115,8 +115,8 @@ namespace Laplaya.Wpf.Tests
             // + 16 cat acts (cat-wrap slice 3,
             // cat-fall/cat-climb slice 4) +
             // 4 viz forms + keyboard-transform
-            Assert.Equal(61, PetBehaviors.All.Count);
-            Assert.Equal(61, PetBehaviors.All
+            Assert.Equal(62, PetBehaviors.All.Count);
+            Assert.Equal(62, PetBehaviors.All
                 .Select(b => b.Id).Distinct().Count());
             Assert.Equal(0, PetBehaviors.ClickTier(0));
             Assert.Equal(1, PetBehaviors.ClickTier(4));

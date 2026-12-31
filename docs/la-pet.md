@@ -1675,7 +1675,7 @@ choice param: default is the act's own glyph/shape,
 pin/dispatch retargets the morph (chained morphs
 spelling words are slice 6 part 2 territory).
 
-visibility: weight 1.4, cooldown 60s gating sampling
+visibility: weight 1.4, cooldown 45s gating sampling
 entry only, ~11.6 sightings/hour by the registry
 sightings model at defaults (real cadence lower under
 stack/interact gates). reduced motion holds a static

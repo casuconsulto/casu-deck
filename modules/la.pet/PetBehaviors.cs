@@ -321,9 +321,9 @@ namespace CasuDeck.LaPet
             // over the registry emoji section; mosaic
             // heaviest. fallback parity with registry
             // so params read pre-apply too. visibility:
-            // weight 1.4, cooldown 60s entry-only,
+            // weight 1.4, cooldown 45s entry-only,
             // ~12 sightings/hr by the registry model.
-            B("emoji-form", "emoji-form", new[] { "idle" }, 0, 1.4, 60000, 4200, new Dictionary<string, double> { ["sparkle"] = 2, ["calm"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, parms: new[]
+            B("emoji-form", "emoji-form", new[] { "idle" }, 0, 1.4, 45000, 4200, new Dictionary<string, double> { ["sparkle"] = 2, ["calm"] = 1 }, glyph: "", shape: "", pages: Array.Empty<string>(), outOfCage: false, invented: true, parms: new[]
                 {
                     new PetParamSpec
                     {

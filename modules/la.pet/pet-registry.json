@@ -1809,7 +1809,7 @@
    ],
    "minClicks": 0,
    "weight": 1.4,
-   "cooldownMs": 60000,
+   "cooldownMs": 45000,
    "durMs": 4200,
    "form": "any",
    "movement": "stay",

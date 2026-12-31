@@ -202,7 +202,7 @@ namespace Laplaya.Wpf.Tests
             // 59 entries: 38 web + toy-carry +
             // toy-catch + 16 cat (wrap slice 3, fall/climb slice 4)
             // + 4 viz + keyboard-transform
-            Assert.Equal(61, PetBehaviors.All.Count);
+            Assert.Equal(62, PetBehaviors.All.Count);
             var entry = PetBehaviors.ById("toy-catch");
             Assert.NotNull(entry);
             Assert.True(entry!.Invented);

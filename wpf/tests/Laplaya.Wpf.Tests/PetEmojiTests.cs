@@ -320,7 +320,7 @@ namespace Laplaya.Wpf.Tests
         public void SightingsModel()
         {
             // registry sightings model (terrarium
-            // hud shape): weight 1.4 / cooldown 60s
+            // hud shape): weight 1.4 / cooldown 45s
             // entry-only lands seeable, not special
             var perHour = PetSightings.PerHour(
                 PetBehaviors.All,
