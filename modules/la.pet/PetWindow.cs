@@ -2092,7 +2092,7 @@ namespace CasuDeck.LaPet
             e.Handled = true;
             var decision = PetDragGesture.Decide(
                 0, 0,
-                alt: (Keyboard.Modifiers
+                alt: (System.Windows.Input.Keyboard.Modifiers
                     & ModifierKeys.Alt) != 0,
                 inRoom: _room != null,
                 released: false);
