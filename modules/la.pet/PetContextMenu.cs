@@ -72,7 +72,11 @@ namespace CasuDeck.LaPet
                 },
                 new PetMenuItem
                 {
-                    Label = "poke",
+                    // gesture hint rides the poke
+                    // item: quick drag from the body
+                    // drag-selects beneath him, hold
+                    // (or alt-drag) carries him
+                    Label = "poke (hold body to drag him)",
                     Action = "pet-poke",
                 },
                 new PetMenuItem

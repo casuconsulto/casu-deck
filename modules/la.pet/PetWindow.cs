@@ -303,6 +303,14 @@ namespace CasuDeck.LaPet
         private Point _dragStart;
         private double _dragHomeX, _dragHomeY;
         private bool _dragMoved;
+        // drag-select disambiguation (dec 30):
+        // _dragging = press withheld, intent
+        // pending; _dragGrabbed = carry engaged
+        // (hold/alt/room). quick drag forwards
+        // the press beneath for text selection.
+        private bool _dragGrabbed;
+        private DateTime _dragDownAt;
+        private DispatcherTimer? _holdTimer;
         private double _gazeX, _gazeY;
         private double _time;
         // audio reactivity (oz dec 19 16:16 cst):
@@ -486,8 +494,12 @@ namespace CasuDeck.LaPet
             // another window): a stuck _dragging made
             // right-click return early forever after.
             AddHandler(Mouse.LostMouseCaptureEvent,
-                new MouseEventHandler(
-                    (_, _) => _dragging = false));
+                new MouseEventHandler((_, _) =>
+                {
+                    _dragging = false;
+                    _dragGrabbed = false;
+                    _holdTimer?.Stop();
+                }));
             _slow = new DispatcherTimer
             {
                 Interval = TimeSpan.FromSeconds(1),
@@ -2057,7 +2069,10 @@ namespace CasuDeck.LaPet
             return mi;
         }
 
-        // ---- input: drag home, click = poke ----
+        // ---- input: click = poke, quick drag =
+        // drag-select beneath, hold/alt drag =
+        // carry home (oz dec 30 2026 drag-select;
+        // PetDragGesture holds the decision) ----
 
         private void OnMouseDown(object sender,
             MouseButtonEventArgs e)
@@ -2066,15 +2081,54 @@ namespace CasuDeck.LaPet
             if (_settings.ClickThrough || !InBody(p))
                 return;
             if (_menu != null) _menu.IsOpen = false;
-            EndPerch("drag");
-            EndExamine("drag");
             _dragging = true;
             _dragMoved = false;
+            _dragGrabbed = false;
+            _dragDownAt = DateTime.UtcNow;
             _dragStart = PointToScreen(p);
             _dragHomeX = _cx;
             _dragHomeY = _cy;
             CaptureMouse();
             e.Handled = true;
+            var decision = PetDragGesture.Decide(
+                0, 0,
+                alt: (Keyboard.Modifiers
+                    & ModifierKeys.Alt) != 0,
+                inRoom: _room != null,
+                released: false);
+            if (decision == PetDragDecision.GrabCat)
+                EngageGrab();
+            else
+            {
+                // hold still = scruff grab engages
+                // even before the first move, so
+                // the carry has a visible start
+                _holdTimer ??= new DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(
+                        PetDragGesture.HoldMs),
+                };
+                _holdTimer.Tick -= OnHoldTick;
+                _holdTimer.Tick += OnHoldTick;
+                _holdTimer.Stop();
+                _holdTimer.Start();
+            }
+        }
+
+        private void OnHoldTick(
+            object? sender, EventArgs e)
+        {
+            _holdTimer?.Stop();
+            if (_dragging && !_dragGrabbed)
+                EngageGrab();
+        }
+
+        private void EngageGrab()
+        {
+            _dragGrabbed = true;
+            EndPerch("drag");
+            EndExamine("drag");
+            _pokeAmp = Math.Max(_pokeAmp, 12);
         }
 
         private void OnMouseMove(object sender,
@@ -2084,13 +2138,47 @@ namespace CasuDeck.LaPet
             var p = PointToScreen(e.GetPosition(this));
             var dx = p.X - _dragStart.X;
             var dy = p.Y - _dragStart.Y;
+            var dpi = VisualTreeHelper.GetDpi(this);
+            if (!_dragGrabbed)
+            {
+                var movedDip = Math.Sqrt(
+                    Math.Pow(dx / dpi.DpiScaleX, 2) +
+                    Math.Pow(dy / dpi.DpiScaleY, 2));
+                var decision = PetDragGesture.Decide(
+                    (DateTime.UtcNow - _dragDownAt)
+                        .TotalMilliseconds,
+                    movedDip, alt: false,
+                    inRoom: false, released: false);
+                if (decision ==
+                    PetDragDecision.ForwardSelect)
+                {
+                    // drag-select: hand the press
+                    // to the app beneath at the
+                    // original point; the cat is
+                    // untouched, no poke, no carry
+                    _holdTimer?.Stop();
+                    _dragging = false;
+                    ReleaseMouseCapture();
+                    if (!PetDragForward.Forward(
+                            _dragStart, p))
+                        _host.Log("la.pet drag-select " +
+                            "forward blocked " +
+                            "(SendInput delivered " +
+                            "nothing)");
+                    e.Handled = true;
+                    return;
+                }
+                if (decision ==
+                    PetDragDecision.GrabCat)
+                    EngageGrab();
+                else return;
+            }
             if (Math.Abs(dx) + Math.Abs(dy) > 6)
                 _dragMoved = true;
             if (_dragMoved)
                 _chain?.Cancel("drag",
                     immediate: false);
             if (!_dragMoved) return;
-            var dpi = VisualTreeHelper.GetDpi(this);
             _cx = _dragHomeX + dx / dpi.DpiScaleX;
             _cy = _dragHomeY + dy / dpi.DpiScaleY;
             _vx = _vy = 0;
@@ -2101,9 +2189,10 @@ namespace CasuDeck.LaPet
             MouseButtonEventArgs e)
         {
             if (!_dragging) return;
+            _holdTimer?.Stop();
             _dragging = false;
             ReleaseMouseCapture();
-            if (_dragMoved)
+            if (_dragGrabbed && _dragMoved)
             {
                 if (WrapOn)
                 {
@@ -2134,7 +2223,10 @@ namespace CasuDeck.LaPet
                 }
                 _lastInteract = DateTime.UtcNow;
             }
-            else Poke();
+            else if (!_dragGrabbed) Poke();
+            // grabbed but never moved = held him,
+            // released: no poke, no home change
+            _dragGrabbed = false;
             e.Handled = true;
         }
 

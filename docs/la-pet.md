@@ -79,8 +79,21 @@ settings sync endpoint. each section below says which it is.
   where glyph/orbit pixels are painted -- per-pixel alpha alone
   ate those clicks (oz dec 30 2026). particle window and toy
   mirror pass everything (WS_EX_TRANSPARENT). click on body =
-  poke (click ladder); drag body = move home; right-click body =
-  menu.
+  poke (click ladder); right-click body = menu. a quick
+  click+drag starting on the body drag-selects in the app
+  beneath him (oz dec 30 2026: "i definitely can't start a
+  click+drag to select if he is over text"): the press is
+  withheld until movement crosses 8dip, then replayed at the
+  original point via SendInput with every pet window
+  HTTRANSPARENT, so selection starts where the press started
+  and the cat is untouched. hold the body still 300ms then
+  drag (scruff grab), or alt+drag, to carry him home instead;
+  inside the room, drag carries immediately. named limits:
+  a drag-select slower than the hold time under the threshold
+  reads as a hold and grabs him; replayed input is flagged
+  injected, so elevated (UIPI) windows and apps rejecting
+  injected input won't see it. toy grab is unchanged
+  (immediate).
 - wrap split-body keys on the body extent (0.62 body units),
   not the 1.6x field-margin window: mirroring on the window half
   rendered the orbit/cloud margin opposite as a second partial

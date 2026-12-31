@@ -276,6 +276,63 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
+        // drag-select disambiguation (oz dec 30
+        // 2026): quick drag from the body forwards
+        // the press beneath for text selection;
+        // click pokes; hold/alt/room grabs the cat.
+        [Fact]
+        public void DragGestureDecisions()
+        {
+            // quick drag past threshold: select
+            Assert.Equal(
+                PetDragDecision.ForwardSelect,
+                PetDragGesture.Decide(80, 20,
+                    alt: false, inRoom: false,
+                    released: false));
+            // still under threshold, early: pending
+            Assert.Equal(
+                PetDragDecision.Pending,
+                PetDragGesture.Decide(80, 3,
+                    alt: false, inRoom: false,
+                    released: false));
+            // click: poke, never lands beneath
+            Assert.Equal(
+                PetDragDecision.Poke,
+                PetDragGesture.Decide(120, 2,
+                    alt: false, inRoom: false,
+                    released: true));
+            // held still past hold time: scruff grab
+            Assert.Equal(
+                PetDragDecision.GrabCat,
+                PetDragGesture.Decide(
+                    PetDragGesture.HoldMs + 50, 2,
+                    alt: false, inRoom: false,
+                    released: false));
+            // alt-drag and room drag grab at once
+            Assert.Equal(
+                PetDragDecision.GrabCat,
+                PetDragGesture.Decide(0, 0,
+                    alt: true, inRoom: false,
+                    released: false));
+            Assert.Equal(
+                PetDragDecision.GrabCat,
+                PetDragGesture.Decide(0, 0,
+                    alt: false, inRoom: true,
+                    released: false));
+            // replay coords normalize over the
+            // virtual screen, clamped at the edges
+            Assert.Equal(0, PetDragForward.Normalize(
+                -1920, -1920, 3840));
+            Assert.Equal(65535,
+                PetDragForward.Normalize(
+                    1919, -1920, 3840));
+            Assert.Equal(0, PetDragForward.Normalize(
+                -9999, -1920, 3840));
+            Assert.Equal(65535,
+                PetDragForward.Normalize(
+                    9999, -1920, 3840));
+        }
+
         // slice 2 particle window: bounds-sized
         // (dec 21 2026 dnd fix: never virtual-
         // screen/monitor-covering), topmost (named

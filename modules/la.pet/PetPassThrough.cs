@@ -70,7 +70,15 @@ namespace CasuDeck.LaPet
                         return IntPtr.Zero;
                     }
                     handled = true;
-                    return new IntPtr(inHit(p)
+                    // while a drag-select press is
+                    // being replayed beneath the pet
+                    // (PetDragForward), every pet
+                    // window is transparent so the
+                    // synthesized press cannot land
+                    // on body/mirror/toy
+                    return new IntPtr(
+                        !PetDragForward.Forwarding
+                            && inHit(p)
                         ? HtClient
                         : HtTransparent);
                 });

@@ -387,6 +387,9 @@ namespace CasuDeck.LaPet
         public event Action? Poked;
         public event Action? RightClicked;
 
+        private bool _pressPending;
+        private Point _pressStart;
+
         public PetMirrorWindow()
         {
             Title = "la.pet mirror";
@@ -423,8 +426,41 @@ namespace CasuDeck.LaPet
                             .ContainsWindowPoint(
                                 p.X, p.Y, Width,
                                 Height));
+            // click = poke; quick drag = drag-select
+            // beneath, same as the primary body
+            // (oz dec 30). carry stays primary-only.
+            MouseLeftButtonDown += (_, e) =>
+            {
+                _pressStart = PointToScreen(
+                    e.GetPosition(this));
+                _pressPending = true;
+                CaptureMouse();
+                e.Handled = true;
+            };
+            MouseMove += (_, e) =>
+            {
+                if (!_pressPending) return;
+                var p = PointToScreen(
+                    e.GetPosition(this));
+                var dpi = VisualTreeHelper.GetDpi(this);
+                var movedDip = Math.Sqrt(
+                    Math.Pow((p.X - _pressStart.X)
+                        / dpi.DpiScaleX, 2) +
+                    Math.Pow((p.Y - _pressStart.Y)
+                        / dpi.DpiScaleY, 2));
+                if (movedDip <=
+                    PetDragGesture.ThresholdDip)
+                    return;
+                _pressPending = false;
+                ReleaseMouseCapture();
+                PetDragForward.Forward(_pressStart, p);
+                e.Handled = true;
+            };
             MouseLeftButtonUp += (_, e) =>
             {
+                if (!_pressPending) return;
+                _pressPending = false;
+                ReleaseMouseCapture();
                 Poked?.Invoke();
                 e.Handled = true;
             };

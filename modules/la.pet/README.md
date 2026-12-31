@@ -39,7 +39,9 @@ scope, spectrogram, and waveform — and a keyboard form that
 mirrors typing as keycaps. the keyboard form is a local render
 only. no key identity is logged, stored, or transmitted.
 
-you can poke the pet, drag it home, and throw the toy.
+you can poke the pet, hold it to drag it home (a quick
+drag starting on it drag-selects in the window beneath
+instead), and throw the toy.
 right-clicking it offers settings, preview, and hide. an
 optional click-through mode lets clicks land on the window
 below instead, and the pet still counts the poke. the pet hides
