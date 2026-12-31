@@ -39,6 +39,11 @@ namespace CasuDeck.LaPet
         public double DistancePct = DistanceDefault;
         public int Legs = (int)LegsDefault;
         public double SpeedPct = SpeedDefault;
+        // path shape param (slice 6 part 2):
+        // zigzag = sharp alternating turns (the
+        // classic), straight = shallow turns,
+        // long runs, arc = consistent-sign curve
+        public string Path = "zigzag";
 
         public double SpeedDipSec =>
             PetLocomotion.ZoomiesCapDipSec *
@@ -159,7 +164,7 @@ namespace CasuDeck.LaPet
                 if (!headingPreset)
                     heading = PickHeading(plan, x, y,
                         heading, i == 0, want,
-                        wallIntent, rng);
+                        wallIntent, rng, p.Path, i);
                 headingPreset = false;
                 var ray = RayToEdge(plan, x, y,
                     heading, out var side);
@@ -273,7 +278,8 @@ namespace CasuDeck.LaPet
         private static double PickHeading(
             PetZoomiesPlan plan, double x, double y,
             double incoming, bool first, double want,
-            bool wallIntent, Func<double> rng)
+            bool wallIntent, Func<double> rng,
+            string path = "zigzag", int leg = 0)
         {
             var best = incoming;
             var bestScore = double.MinValue;
@@ -284,10 +290,27 @@ namespace CasuDeck.LaPet
                     h = rng() * Math.PI * 2;
                 else
                 {
-                    var turn = (65 + 100 * rng()) *
-                        Math.PI / 180 *
-                        (rng() < 0.5 ? -1 : 1);
-                    h = incoming + turn;
+                    // path shape (slice 6 part 2)
+                    double turnDeg;
+                    double sign;
+                    if (path == "straight")
+                    {
+                        turnDeg = 8 + 37 * rng();
+                        sign = rng() < 0.5 ? -1 : 1;
+                    }
+                    else if (path == "arc")
+                    {
+                        turnDeg = 35 + 40 * rng();
+                        sign = 1;
+                    }
+                    else
+                    {
+                        turnDeg = 65 + 100 * rng();
+                        sign = leg % 2 == 0 ? 1 : -1;
+                        if (rng() < 0.25) sign = -sign;
+                    }
+                    h = incoming + turnDeg *
+                        Math.PI / 180 * sign;
                 }
                 var ray = RayToEdge(plan, x, y, h,
                     out _);

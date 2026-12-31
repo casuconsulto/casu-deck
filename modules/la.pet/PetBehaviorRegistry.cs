@@ -509,15 +509,17 @@ namespace CasuDeck.LaPet
                     Default = ps.Default,
                     Unit = ps.Kind == "angle"
                         ? "deg" : "",
-                    Step = ps.Kind == "angle"
-                        ? 5 : 5,
+                    Step = ps.Kind == "integer"
+                        ? 1 : 5,
                     Value = overrides.Param(
                         act.Id, ps.Key, ps.Default),
                 });
             }
-            // zoomies path parameters (oz dec 20
-            // 18:18): how far, how many legs, how
-            // fast -- desktop-scale by default
+            // zoomies distance (oz dec 20 18:18):
+            // leg length scale. legs/speed/path
+            // are declared act params since slice 6
+            // part 2 and surface above; distance
+            // stays editor-only
             if (act.Id == "cat-zoomies")
             {
                 settings.Add(new PetBehaviorSetting
@@ -538,41 +540,6 @@ namespace CasuDeck.LaPet
                         "distance",
                         PetZoomiesParams
                             .DistanceDefault),
-                });
-                settings.Add(new PetBehaviorSetting
-                {
-                    BehaviorId = act.Id,
-                    Key = "legs",
-                    Label = "legs",
-                    Help = "legs per zoomies run, " +
-                        "sharp turns + wall flips " +
-                        "between them",
-                    Min = PetZoomiesParams.LegsMin,
-                    Max = PetZoomiesParams.LegsMax,
-                    Default = PetZoomiesParams
-                        .LegsDefault,
-                    Unit = "",
-                    Step = 1,
-                    Value = overrides.Param(act.Id,
-                        "legs",
-                        PetZoomiesParams.LegsDefault),
-                });
-                settings.Add(new PetBehaviorSetting
-                {
-                    BehaviorId = act.Id,
-                    Key = "speed",
-                    Label = "speed",
-                    Help = "dart speed; 100% = " +
-                        "1750 dip/s, ordinary " +
-                        "travel stays slow",
-                    Min = PetZoomiesParams.SpeedMin,
-                    Max = PetZoomiesParams.SpeedMax,
-                    Default = PetZoomiesParams
-                        .SpeedDefault,
-                    Value = overrides.Param(act.Id,
-                        "speed",
-                        PetZoomiesParams
-                            .SpeedDefault),
                 });
             }
             // surface perching (oz dec 20 21:47 cst):

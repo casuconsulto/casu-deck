@@ -66,8 +66,17 @@ namespace CasuDeck.LaPet
             double fromX, double fromY,
             double toX, double toY, PetRect view,
             IReadOnlyList<PetFrameGlyph> glyphs,
-            Func<double> rng)
+            Func<double> rng,
+            double scatterPct = 100,
+            double spinPct = 100)
         {
+            // scatter/spin params (slice 6 part 2):
+            // scatter scales burst radius, spin
+            // scales glyph rotation rate
+            var scatterScale = PetMath.Clamp(
+                scatterPct, 40, 200) / 100;
+            var spinScale = PetMath.Clamp(
+                spinPct, 0, 200) / 100;
             var diag = Math.Sqrt(view.W * view.W +
                 view.H * view.H);
             if (diag <= 0) diag = 800;
@@ -82,7 +91,8 @@ namespace CasuDeck.LaPet
                 var angle = baseAng + (rng() - 0.5) *
                     (dist > 4 ? 1.15 : Math.PI * 2);
                 var radius = diag * (0.10 + 0.44 *
-                    Math.Pow(rng(), 0.72));
+                    Math.Pow(rng(), 0.72)) *
+                    scatterScale;
                 var speed = radius * 1.35;
                 parts.Add(new ExplodeParticle
                 {
@@ -95,7 +105,8 @@ namespace CasuDeck.LaPet
                     SlotX = toX + g.Dx,
                     SlotY = toY + g.Dy,
                     ConvergeAt = 0.70 + rng() * 0.85,
-                    Spin = (rng() - 0.5) * 9,
+                    Spin = (rng() - 0.5) * 9 *
+                        spinScale,
                     Rot = 0, Landed = false,
                 });
             }

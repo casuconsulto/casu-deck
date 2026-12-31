@@ -36,10 +36,19 @@ namespace CasuDeck.LaPet
         // wait-condition id (dispatch table below)
         public string Wait = "act-complete";
         public int WaitMs;
+        // hard cap for waits that may never hold
+        // (ambush cursor-near: peek, then pounce
+        // anyway -- slice 6 part 2); 0 = 30s cap
+        public int TimeoutMs;
         // "" | "intercept"
         public string Travel = "";
         public Dictionary<string, PetChainParamRange>
             Params = new();
+        // fixed choice-param values per step
+        // (morph-spell target letters, ambush
+        // pounce target=cursor; slice 6 part 2)
+        public Dictionary<string, string>
+            StringParams = new();
     }
 
     public sealed class PetChainDef
@@ -278,7 +287,10 @@ namespace CasuDeck.LaPet
                 return d < ctx.PetSizeDip * 0.55 &&
                     ctx.NowMs > run.StepStartedMs;
             },
+            // min hold so the peek reads before
+            // the ambush springs (slice 6 part 2)
             ["cursor-near"] = (step, run, ctx) =>
+                ctx.NowMs - run.StepStartedMs >= 600 &&
                 ctx.CursorDistDip <
                     ctx.PetSizeDip * 1.2,
             ["landed"] = (step, run, ctx) =>
@@ -296,9 +308,11 @@ namespace CasuDeck.LaPet
                 throw new InvalidOperationException(
                     "pet chain step wait '" +
                     step.Wait + "' unknown");
-            // hard cap: no step waits forever
-            if (ctx.NowMs - run.StepStartedMs >
-                    30000)
+            // hard cap: no step waits forever;
+            // step timeoutMs tightens it (ambush)
+            var cap = step.TimeoutMs > 0
+                ? step.TimeoutMs : 30000;
+            if (ctx.NowMs - run.StepStartedMs > cap)
                 return true;
             return fn(step, run, ctx);
         }
@@ -343,6 +357,32 @@ namespace CasuDeck.LaPet
                         Fail("step " + i +
                             " unknown travel '" +
                             s.Travel + "'"));
+                if (s.TimeoutMs < 0)
+                    throw new InvalidOperationException(
+                        Fail("step " + i +
+                            " negative timeoutMs"));
+                foreach (var kv in s.StringParams)
+                {
+                    var spec = act.Params
+                        .FirstOrDefault(p =>
+                            p.Key == kv.Key) ??
+                        throw new InvalidOperationException(
+                            Fail("step " + i +
+                                " string param '" +
+                                kv.Key +
+                                "' not declared by " +
+                                s.ActId));
+                    if (spec.Kind != "choice" ||
+                        spec.Options.All(o =>
+                            o.Value != kv.Value))
+                        throw new InvalidOperationException(
+                            Fail("step " + i +
+                                " string param '" +
+                                kv.Key + "' value '" +
+                                kv.Value +
+                                "' is not a declared " +
+                                "choice of " + s.ActId));
+                }
                 foreach (var kv in s.Params)
                 {
                     var spec = act.Params
@@ -353,6 +393,12 @@ namespace CasuDeck.LaPet
                                 " param '" + kv.Key +
                                 "' not declared by " +
                                 s.ActId));
+                    if (spec.IsString)
+                        throw new InvalidOperationException(
+                            Fail("step " + i +
+                                " param '" + kv.Key +
+                                "' is a choice; use " +
+                                "strings"));
                     if (kv.Value.Min < spec.Min ||
                         kv.Value.Max > spec.Max ||
                         kv.Value.Max < kv.Value.Min)

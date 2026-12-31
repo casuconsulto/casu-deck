@@ -185,6 +185,9 @@ namespace Laplaya.Wpf.Tests
                     ["self-rally"] = 0,
                     ["wind-down"] = 0,
                     ["zoomie-lap"] = 0,
+                    ["ambush"] = 0,
+                    ["perch-knock"] = 0,
+                    ["morph-spell"] = 0,
                 }, 1000, Array.Empty<string>(),
                 new Dictionary<string, double>(),
                 () => 0.5);
@@ -195,7 +198,8 @@ namespace Laplaya.Wpf.Tests
                 new Dictionary<string, long>(),
                 100000,
                 new[] { "self-rally", "wind-down",
-                    "zoomie-lap" },
+                    "zoomie-lap", "ambush",
+                    "perch-knock", "morph-spell" },
                 new Dictionary<string, double>(),
                 () => 0.5);
             Assert.Null(dis);
