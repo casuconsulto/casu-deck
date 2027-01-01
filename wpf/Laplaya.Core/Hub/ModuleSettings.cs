@@ -24,11 +24,18 @@ namespace Laplaya.Core.Hub
     // wins (host feeds rows sorted by module id, so
     // the winner is deterministic). pattern rows
     // ('*', contract v25) merge like static pattern
-    // defs: exact rows win, then pattern rows in
-    // declaration order -- DeclaredSettings refuses
-    // a pattern row outside its claim, so a pattern
-    // here is a claimed family, never a wildcard
-    // over a section.
+    // defs, with one difference: exact rows win,
+    // then the most specific pattern (most literal
+    // characters), declaration order only breaking
+    // ties. static All is single-authored, so its
+    // order is intent; module rows arrive sorted
+    // by module id, so their order across modules
+    // is sort order -- a bare '*' must not shadow
+    // a claimed family ('policy.*') just because
+    // its module sorts first. DeclaredSettings
+    // refuses a pattern row outside its claim, so
+    // a pattern here is a claimed family, never a
+    // wildcard over a section.
     //
     // step 8 (contract v24): rows a module
     // declared with its config sections persist
@@ -138,7 +145,7 @@ namespace Laplaya.Core.Hub
 
         // merged lookup: static registry first
         // (exact, then pattern), then module rows
-        // (exact, then pattern).
+        // (exact, then most specific pattern).
         public static OptionDef? Find(string section,
             string key,
             IEnumerable<ModuleSettingsRowDescriptor>?
@@ -156,16 +163,29 @@ namespace Laplaya.Core.Hub
                         StringComparison
                             .OrdinalIgnoreCase))
                     return extra;
+            // most literal characters wins; '>'
+            // keeps the first declaration on ties.
+            OptionDef? best = null;
+            var bestLiterals = -1;
             foreach (var extra in extras)
-                if (extra.IsPattern &&
-                    string.Equals(extra.Section,
+            {
+                if (!extra.IsPattern ||
+                    !string.Equals(extra.Section,
                         section,
                         StringComparison
-                            .OrdinalIgnoreCase) &&
-                    OptionsRegistry.MatchesPattern(
+                            .OrdinalIgnoreCase) ||
+                    !OptionsRegistry.MatchesPattern(
                         extra.Key, key))
-                    return extra;
-            return null;
+                    continue;
+                var literals =
+                    extra.Key.Count(c => c != '*');
+                if (literals > bestLiterals)
+                {
+                    best = extra;
+                    bestLiterals = literals;
+                }
+            }
+            return best;
         }
     }
 }

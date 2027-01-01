@@ -106,12 +106,30 @@ namespace Laplaya.Core.Tests
             var extras =
                 ModuleSettings.ExtraDefs(rows);
             // exact first wins; pattern rows merge
-            // since contract v25 (claimed families)
+            // since contract v25 (claimed families).
+            // the most specific pattern wins, not
+            // the first declared: rows arrive
+            // module-id sorted, so '*' declared
+            // before 'policy.*' must not shadow it
             Assert.Equal(3, extras.Count);
             Assert.Equal("first", extras[0].Label);
             Assert.Equal("policy.*",
                 ModuleSettings.Find("logos",
                     "policy.hub", rows)!.Key);
+            // same answer in the other order, and
+            // a key outside the family still lands
+            // on the bare pattern
+            var reversed = new[]
+            {
+                Row("logos", "policy.*"),
+                Row("logos", "*"),
+            };
+            Assert.Equal("policy.*",
+                ModuleSettings.Find("logos",
+                    "policy.hub", reversed)!.Key);
+            Assert.Equal("*",
+                ModuleSettings.Find("logos",
+                    "other", reversed)!.Key);
         }
 
         [Fact]
