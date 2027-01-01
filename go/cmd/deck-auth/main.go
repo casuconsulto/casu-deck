@@ -1,7 +1,7 @@
 // deck-auth: unified-auth device pairing for casu-deck.
 //
-//	deck-auth pair     register + print pairing code for
-//	                   auth.casuconsulto.click/account (step-up)
+//	deck-auth pair     register + print clickable pairing
+//	                   link (code prefilled; step-up there)
 //	deck-auth status   check in, print state (never tokens)
 //	deck-auth token-irc <ini>  mint 15m la.irc access token
 //	                   into ini [bouncer] token/token_exp —
@@ -50,8 +50,8 @@ func main() {
 			fatal(err)
 		}
 		fmt.Printf("device %s registered (pending)\n", s.DeviceID)
-		fmt.Printf("approve at https://auth.casuconsulto.click/account\n")
-		fmt.Printf("devices -> pairing code: %s\n", s.PairingCode)
+		fmt.Printf("approve: %s\n", c.PairingURL(s))
+		fmt.Printf("or enter pairing code manually: %s\n", s.PairingCode)
 		fmt.Println("step-up required; name+scopes shown there")
 		for i := 0; i < 30; i++ {
 			state, err := c.Checkin(s)
@@ -72,6 +72,9 @@ func main() {
 		state, err := c.Checkin(s)
 		fmt.Printf("device %s state=%s paired=%v scopes=%v err=%v\n",
 			s.DeviceID, state, s.Paired, s.Scopes, err)
+		if !s.Paired && s.PairingCode != "" {
+			fmt.Printf("approve: %s\n", c.PairingURL(s))
+		}
 	case "token-irc":
 		if len(os.Args) < 3 {
 			fatal(fmt.Errorf("usage: deck-auth token-irc <ini path>"))

@@ -27,7 +27,8 @@ func fakeIdP(t *testing.T, mode *string) *httptest.Server {
 				// stash enc pub for grant encryption
 				*mode = body["enc_public_key"].(string)
 				_ = json.NewEncoder(w).Encode(map[string]any{
-					"device_id": "dev_test", "pairing_code": "code123"})
+					"device_id": "dev_test", "pairing_code": "code123",
+					"pairing_path": "/account?pair=code123"})
 			case "/api/device/checkin":
 				if strings.HasPrefix(*mode, "revoked") {
 					_ = json.NewEncoder(w).Encode(
@@ -71,6 +72,9 @@ func TestPairCheckinRefreshRevoke(t *testing.T) {
 	if err != nil || s.PairingCode != "code123" {
 		t.Fatalf("register: %v %+v", err, s)
 	}
+	if got := c.PairingURL(s); got != srv.URL+"/account?pair=code123" {
+		t.Fatalf("pairing url: %s", got)
+	}
 	state, err := c.Checkin(s)
 	if err != nil || state != "paired" || s.RefreshToken != "rt1" {
 		t.Fatalf("checkin: %v %s %+v", err, state, s)
@@ -95,5 +99,29 @@ func TestPairCheckinRefreshRevoke(t *testing.T) {
 	loaded, _ := c.Load()
 	if loaded.RefreshToken != "" || !loaded.Revoked {
 		t.Fatal("revoked state not persisted cleared")
+	}
+}
+
+func TestPairingURLFallbackAndHostilePath(t *testing.T) {
+	c := &Client{Base: "https://auth.casuconsulto.click/"}
+	// no server path (older auth / pre-existing pending state):
+	// construct from code, escaped
+	s := &State{PairingCode: "a b+c"}
+	if got := c.PairingURL(s); got !=
+		"https://auth.casuconsulto.click/account?pair=a+b%2Bc" {
+		t.Fatalf("fallback: %s", got)
+	}
+	// hostile / mismatched server paths never leave the origin
+	for _, p := range []string{
+		"https://evil.example/account?pair=a b+c",
+		"//evil.example/account?pair=a b+c",
+		"/account?pair=other",
+		"/elsewhere?pair=a b+c",
+	} {
+		s.PairingPath = p
+		if got := c.PairingURL(s); got !=
+			"https://auth.casuconsulto.click/account?pair=a+b%2Bc" {
+			t.Fatalf("hostile %q -> %s", p, got)
+		}
 	}
 }

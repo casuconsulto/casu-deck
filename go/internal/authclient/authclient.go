@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -37,6 +38,7 @@ type State struct {
 	EncKey       []byte   `json:"enc_key"`  // x25519 private bytes
 	RefreshToken string   `json:"refresh_token,omitempty"`
 	PairingCode  string   `json:"pairing_code,omitempty"`
+	PairingPath  string   `json:"pairing_path,omitempty"`
 	Paired       bool     `json:"paired"`
 	Revoked      bool     `json:"revoked,omitempty"`
 }
@@ -130,7 +132,28 @@ func (c *Client) Register(name string, scopes []string) (*State, error) {
 		Scopes: scopes, SignKey: signPriv.Seed(),
 		EncKey:      encPriv.Bytes(),
 		PairingCode: out["pairing_code"].(string)}
+	if p, ok := out["pairing_path"].(string); ok {
+		s.PairingPath = p
+	}
 	return s, c.Save(s)
+}
+
+// PairingURL is the clickable approval link: auth prefills the
+// code, oz still reviews name+scopes and steps up there — the
+// link alone approves nothing. Server-supplied path is only
+// trusted same-origin on /account carrying this state's code;
+// anything else falls back to constructing it from the code.
+func (c *Client) PairingURL(s *State) string {
+	base := c.Base
+	for len(base) > 0 && base[len(base)-1] == '/' {
+		base = base[:len(base)-1]
+	}
+	if u, err := url.Parse(s.PairingPath); err == nil &&
+		u.Scheme == "" && u.Host == "" && u.Path == "/account" &&
+		u.Query().Get("pair") == s.PairingCode && s.PairingCode != "" {
+		return base + s.PairingPath
+	}
+	return base + "/account?pair=" + url.QueryEscape(s.PairingCode)
 }
 
 func (s *State) signed() map[string]any {
@@ -185,6 +208,7 @@ func (s *State) decryptGrant(g map[string]any) error {
 	s.Scopes = payload.Scopes
 	s.Paired = true
 	s.PairingCode = ""
+	s.PairingPath = ""
 	return nil
 }
 func mustAES(key []byte) cipher.Block {
