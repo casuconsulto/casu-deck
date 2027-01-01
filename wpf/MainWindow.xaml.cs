@@ -2612,7 +2612,10 @@ namespace LaplayaWpf
                 var moduleStep = step ==
                     Laplaya.Core.Hub.UpdateScopeStep
                         .Module;
-                var answer = MessageBox.Show(
+                // modal + always on top (oz jan 1
+                // 2027): keybind-triggered confirm
+                // must not hide behind other windows
+                var answer = TopmostMessageBox.ShowYesNo(
                     (moduleStep
                         ? "module channel update " +
                           "available: " +
@@ -2630,9 +2633,7 @@ namespace LaplayaWpf
                           "daemon stops, config/token " +
                           "preserved, rollback if it " +
                           "fails."),
-                    "la.playa update",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question);
+                    "la.playa update");
                 if (answer != MessageBoxResult.Yes)
                     continue;
                 var result = await _services.Update
