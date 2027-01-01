@@ -124,6 +124,11 @@ namespace Laplaya.Wpf.Tests
         [Fact]
         public void EveryPreferredSlugResolvesBundled()
         {
+            // catalogue families register into
+            // DeckFonts on themes.catalogue delivery
+            // (step 6); simulate that delivery
+            DeckFonts.RegisterThemeFamilies(
+                ThemesBrokerProvider.FontFamilies());
             foreach (var t in ThemeCatalogue.All)
             {
                 var family = ThemeCatalogue
