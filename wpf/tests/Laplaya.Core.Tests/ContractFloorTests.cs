@@ -23,11 +23,15 @@ namespace Laplaya.Core.Tests
         [InlineData("la.library", 9, 21)]
         [InlineData("la.prompt", 7, 21)]
         [InlineData("la.irc", 20, 22)]
+        // step 8 screenshots domain + section:
+        // floor 24 (rows below step 4 are the
+        // older irc/broker floors)
         // step 4 irc domain + upload.rules:
         // floor 22 for provider + consumers
         [InlineData("la.irc", 21, 22)]
         [InlineData("la.broker", 21, 22)]
-        [InlineData("la.screenshots", 21, 22)]
+        [InlineData("la.screenshots", 21, 24)]
+        [InlineData("la.screenshots", 23, 24)]
         [InlineData("la.cast", 20, 23)]
         // step 5 midi/cast domain: floor 23
         [InlineData("la.cast", 22, 23)]
@@ -57,7 +61,7 @@ namespace Laplaya.Core.Tests
         [InlineData("la.logos", 18)]
         [InlineData("la.irc", 22)]
         [InlineData("la.broker", 22)]
-        [InlineData("la.screenshots", 22)]
+        [InlineData("la.screenshots", 24)]
         [InlineData("la.cast", 23)]
         [InlineData("la.midi", 23)]
         [InlineData("la.trackist", 21)]
