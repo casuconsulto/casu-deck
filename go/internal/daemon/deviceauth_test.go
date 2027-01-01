@@ -89,34 +89,38 @@ func TestAPICallSendsBearerAndInvalidatesOn401(t *testing.T) {
 	}
 }
 
-// sys:dl: playlist loads (mexican/thrown, oz jan 1) resolve
-// through the public GET /playlist; an unpaired device must
-// not fail them before the request leaves the machine.
-func TestAPICallPublicReadSurvivesBearerError(t *testing.T) {
-	var gotAuth string
+// identity gate (oz jan 1 2027): playlist reads are
+// identity content -- unpaired fails named before the
+// request leaves the machine, never a silent public
+// load of content the ui should not have shown.
+// public station reads (now/radio) still survive.
+func TestAPICallIdentityGate(t *testing.T) {
+	hits := 0
 	srv := httptest.NewServer(http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
-			gotAuth = r.Header.Get("Authorization")
-			_, _ = w.Write([]byte(
-				`{"ok":true,"playlist":{"name":"x","tracks":["yt:a"]}}`))
+			hits++
+			_, _ = w.Write([]byte("{}"))
 		}))
 	defer srv.Close()
 	cfg := &config.Config{API: srv.URL,
 		Bearer: func() (string, error) {
 			return "", errDeviceNotPaired
 		}}
-	status, data, err := API(cfg, "GET",
-		"/api/player/playlist?id=sys%3Adl%3Ayoutube%3APLx", nil)
+	for _, path := range []string{
+		"/api/player/playlist?id=sys%3Adl%3Ayoutube%3APLx",
+		"/api/player/playlists",
+	} {
+		if _, _, err := API(cfg, "GET", path, nil); !errors.Is(err, errDeviceNotPaired) {
+			t.Fatalf("%s err = %v, want not-paired", path, err)
+		}
+	}
+	if hits != 0 {
+		t.Fatalf("identity reads reached server %d times unpaired", hits)
+	}
+	status, _, err := API(cfg, "GET", "/api/player/now", nil)
 	if err != nil || status != 200 {
-		t.Fatalf("status=%d err=%v", status, err)
+		t.Fatalf("public now: status=%d err=%v", status, err)
 	}
-	if gotAuth != "" {
-		t.Fatalf("Authorization = %q, want none", gotAuth)
-	}
-	if data["ok"] != true {
-		t.Fatalf("data = %v", data)
-	}
-	// writes stay gated named.
 	if _, _, err := API(cfg, "POST", "/api/player/playlist",
 		map[string]any{}); !errors.Is(err, errDeviceNotPaired) {
 		t.Fatalf("post err = %v, want not-paired", err)

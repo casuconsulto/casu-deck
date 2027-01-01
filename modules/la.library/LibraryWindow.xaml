@@ -145,6 +145,10 @@
                             Style="{StaticResource ChipButton}" />
                     <Button x:Name="RefreshPlaylistsBtn" Content="refresh playlists" Margin="0,0,6,6"
                             Style="{StaticResource ChipButton}" />
+                    <Button x:Name="PairDeviceBtn" Content="🔑 pair device to show your playlists" Margin="0,0,6,6"
+                            Visibility="Collapsed"
+                            ToolTip="api playlists are identity content: pair this device to show and load them"
+                            Style="{StaticResource PrimaryButton}" />
                     <TextBox x:Name="SaveNameBox" Width="170" Margin="0,0,6,6"
                              Style="{StaticResource DarkTextBox}"
                              ToolTip="name for saving the current queue as a playlist" />

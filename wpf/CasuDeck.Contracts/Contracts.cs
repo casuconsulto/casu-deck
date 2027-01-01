@@ -1610,6 +1610,16 @@ namespace CasuDeck.Contracts
         public IReadOnlyList<object> Playlists
             { get; set; } = Array.Empty<object>();
         public string Error { get; set; } = "";
+        // identity gate (oz jan 1 2027): api
+        // playlists are identity content; when
+        // the device is not paired (or lacks
+        // tunes scopes) the shell does not even
+        // fetch them -- Playlists is empty,
+        // IdentityGated is true, Error names
+        // the reason, and the surface shows a
+        // pair affordance instead of items it
+        // cannot load. additive field.
+        public bool IdentityGated { get; set; }
     }
 
     // resolved la.cast config, as data

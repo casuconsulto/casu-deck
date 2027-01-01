@@ -43,6 +43,7 @@ namespace CasuDeck.LaLibrary
         private Button ShufflePlaylistBtn = null!;
         private Button QueuePlaylistNextBtn = null!;
         private Button RefreshPlaylistsBtn = null!;
+        private Button PairDeviceBtn = null!;
         private TextBox SaveNameBox = null!;
         private Button SavePlaylistBtn = null!;
         private TextBox BuildQueryBox = null!;
@@ -130,6 +131,8 @@ namespace CasuDeck.LaLibrary
                 this, "QueuePlaylistNextBtn");
             RefreshPlaylistsBtn = LooseXaml.Named<Button>(
                 this, "RefreshPlaylistsBtn");
+            PairDeviceBtn = LooseXaml.Named<Button>(
+                this, "PairDeviceBtn");
             SaveNameBox = LooseXaml.Named<TextBox>(
                 this, "SaveNameBox");
             SavePlaylistBtn = LooseXaml.Named<Button>(
@@ -203,6 +206,8 @@ namespace CasuDeck.LaLibrary
                 QueuePlaylistNextBtn_Click;
             RefreshPlaylistsBtn.Click +=
                 RefreshPlaylistsBtn_Click;
+            PairDeviceBtn.Click +=
+                PairDeviceBtn_Click;
             SavePlaylistBtn.Click +=
                 SavePlaylistBtn_Click;
             BuildArtistBtn.Click +=

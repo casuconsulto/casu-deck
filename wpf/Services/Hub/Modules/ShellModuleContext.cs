@@ -2633,6 +2633,21 @@ namespace LaplayaWpf.Services
                     Error = "playlists refused: " +
                         "generation drained",
                 };
+            // identity gate (oz jan 1 2027): api
+            // playlists are identity content --
+            // unpaired / missing-scopes devices do
+            // not fetch or show them at all; the
+            // surface renders a pair affordance
+            // from IdentityGated + Error instead.
+            var auth = await new DeviceAuthService(
+                    _services.ExeDir, _services.Log)
+                .StatusAsync().ConfigureAwait(false);
+            if (!IdentityGate.IsConfigured(auth))
+                return new LibraryPlaylistsSnapshot
+                {
+                    IdentityGated = true,
+                    Error = IdentityGate.Reason(auth),
+                };
             try
             {
                 using var http = new HttpClient
