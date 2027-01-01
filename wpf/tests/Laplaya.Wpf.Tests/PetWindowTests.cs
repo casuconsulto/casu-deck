@@ -319,6 +319,31 @@ namespace Laplaya.Wpf.Tests
                 PetDragGesture.Decide(0, 0,
                     alt: false, inRoom: true,
                     released: false));
+            // scruff band (top of body) grabs at
+            // once, so a natural drag from the top
+            // of him carries (oz jan 1 2027:
+            // "why can i not drag la.pet around")
+            Assert.Equal(
+                PetDragDecision.GrabCat,
+                PetDragGesture.Decide(0, 0,
+                    alt: false, inRoom: false,
+                    released: false, scruff: true));
+            Assert.True(PetDragGesture.IsScruff(-1));
+            Assert.True(PetDragGesture.IsScruff(
+                PetDragGesture.ScruffNormalizedY));
+            Assert.False(PetDragGesture.IsScruff(0));
+            Assert.False(PetDragGesture.IsScruff(1));
+            // hold is short + progress cue ramps
+            // 0..1 across it, clamped outside
+            Assert.True(PetDragGesture.HoldMs <= 200);
+            Assert.Equal(0,
+                PetDragGesture.HoldProgress(0));
+            Assert.Equal(0.5,
+                PetDragGesture.HoldProgress(
+                    PetDragGesture.HoldMs / 2), 6);
+            Assert.Equal(1,
+                PetDragGesture.HoldProgress(
+                    PetDragGesture.HoldMs * 3));
             // replay coords normalize over the
             // virtual screen, clamped at the edges
             Assert.Equal(0, PetDragForward.Normalize(

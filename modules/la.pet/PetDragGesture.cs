@@ -24,6 +24,13 @@ namespace CasuDeck.LaPet
     //   the press started (PetDragForward).
     // - held still for HoldMs, then dragged:
     //   grab the cat by the scruff (carry home).
+    //   the hold shows progress (squash ramp +
+    //   cursor) so the gesture teaches itself;
+    //   oz jan 1 2027 could not drag him at all:
+    //   a natural quick drag forwarded as select
+    //   and the 300ms still-hold was invisible.
+    // - press on the scruff (top of the body
+    //   ellipse): grab immediately, drag at once.
     // - alt+left-drag: grab immediately.
     // - inside the room terrarium: grab
     //   immediately (nothing beneath to select).
@@ -51,14 +58,40 @@ namespace CasuDeck.LaPet
 
     public static class PetDragGesture
     {
-        public const double HoldMs = 300;
-        public const double ThresholdDip = 8;
+        // 180ms: long enough that a drag-select
+        // press-and-move beats it, short enough
+        // that press-pause-drag feels like one
+        // gesture. threshold 12dip gives the hold
+        // slack; the forwarded press replays from
+        // the original point, so selection loses
+        // nothing to the wider threshold.
+        public const double HoldMs = 180;
+        public const double ThresholdDip = 12;
+
+        // scruff band: top of the hit ellipse,
+        // normalized y at or above this grabs
+        // immediately. tradeoff, named: a
+        // drag-select starting on the top of him
+        // carries the cat instead; the rest of
+        // the body still forwards.
+        public const double ScruffNormalizedY = -0.3;
+
+        public static bool IsScruff(
+            double normalizedY) =>
+            normalizedY <= ScruffNormalizedY;
+
+        // 0..1 hold progress for the visible cue.
+        public static double HoldProgress(
+            double elapsedMs) =>
+            Math.Max(0, Math.Min(1,
+                elapsedMs / HoldMs));
 
         public static PetDragDecision Decide(
             double elapsedMs, double movedDip,
-            bool alt, bool inRoom, bool released)
+            bool alt, bool inRoom, bool released,
+            bool scruff = false)
         {
-            if (inRoom || alt)
+            if (inRoom || alt || scruff)
                 return PetDragDecision.GrabCat;
             if (released)
                 return PetDragDecision.Poke;

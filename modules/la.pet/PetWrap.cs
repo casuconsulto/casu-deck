@@ -378,17 +378,26 @@ namespace CasuDeck.LaPet
     // menu on the mirror copy too (ellipse test in
     // the window, same shape as primary);
     // click-through mode passes clicks and the
-    // pass-click hook tests both copies. drag
-    // starts from the primary only (named).
+    // pass-click hook tests both copies. press
+    // routes into the primary's drag state
+    // machine, so carry works from the mirror
+    // copy too (oz jan 1 2027: primary-only
+    // carry meant most of him at the wrap edge
+    // could not be dragged).
     public sealed class PetMirrorWindow : Window
     {
         public PetCanvas Canvas { get; } = new();
 
         public event Action? Poked;
         public event Action? RightClicked;
+        // screen point + scruff-band press
+        public event Action<Point, bool>? PressDown;
+        // screen point; true = forwarded as
+        // drag-select, release capture
+        public event Func<Point, bool>? PressMove;
+        public event Action? PressUp;
 
         private bool _pressPending;
-        private Point _pressStart;
 
         public PetMirrorWindow()
         {
@@ -426,43 +435,49 @@ namespace CasuDeck.LaPet
                             .ContainsWindowPoint(
                                 p.X, p.Y, Width,
                                 Height));
-            // click = poke; quick drag = drag-select
-            // beneath, same as the primary body
-            // (oz dec 30). carry stays primary-only.
+            // same gesture as the primary body:
+            // click pokes, quick drag forwards as
+            // drag-select, hold/scruff/alt carries
             MouseLeftButtonDown += (_, e) =>
             {
-                _pressStart = PointToScreen(
-                    e.GetPosition(this));
+                var p = e.GetPosition(this);
                 _pressPending = true;
                 CaptureMouse();
                 e.Handled = true;
+                var ny = Canvas.HitRadiusY > 0
+                    ? (p.Y - Canvas.HitCentreY) /
+                        Canvas.HitRadiusY
+                    : Height > 0
+                        ? (p.Y - Height / 2) /
+                            (Height / 2)
+                        : 0;
+                PressDown?.Invoke(PointToScreen(p),
+                    PetDragGesture.IsScruff(ny));
             };
             MouseMove += (_, e) =>
             {
                 if (!_pressPending) return;
-                var p = PointToScreen(
-                    e.GetPosition(this));
-                var dpi = VisualTreeHelper.GetDpi(this);
-                var movedDip = Math.Sqrt(
-                    Math.Pow((p.X - _pressStart.X)
-                        / dpi.DpiScaleX, 2) +
-                    Math.Pow((p.Y - _pressStart.Y)
-                        / dpi.DpiScaleY, 2));
-                if (movedDip <=
-                    PetDragGesture.ThresholdDip)
-                    return;
-                _pressPending = false;
-                ReleaseMouseCapture();
-                PetDragForward.Forward(_pressStart, p);
                 e.Handled = true;
+                var forwarded = PressMove?.Invoke(
+                    PointToScreen(
+                        e.GetPosition(this)))
+                    ?? false;
+                if (forwarded)
+                {
+                    _pressPending = false;
+                    ReleaseMouseCapture();
+                }
             };
             MouseLeftButtonUp += (_, e) =>
             {
                 if (!_pressPending) return;
                 _pressPending = false;
                 ReleaseMouseCapture();
-                Poked?.Invoke();
                 e.Handled = true;
+                if (PressUp != null)
+                    PressUp.Invoke();
+                else
+                    Poked?.Invoke();
             };
             MouseRightButtonDown += (_, e) =>
             {

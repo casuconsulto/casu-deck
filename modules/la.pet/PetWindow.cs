@@ -1551,6 +1551,14 @@ namespace CasuDeck.LaPet
                     if (!_settings.ClickThrough)
                         Poke();
                 };
+                _mirror.PressDown += (screen, scruff) =>
+                {
+                    if (!_settings.ClickThrough)
+                        BeginPress(screen, scruff);
+                };
+                _mirror.PressMove += screen =>
+                    MovePress(screen);
+                _mirror.PressUp += () => EndPress();
                 _mirror.RightClicked += () =>
                 {
                     if (!_settings.ClickThrough &&
@@ -2188,9 +2196,28 @@ namespace CasuDeck.LaPet
         }
 
         // ---- input: click = poke, quick drag =
-        // drag-select beneath, hold/alt drag =
-        // carry home (oz dec 30 2026 drag-select;
-        // PetDragGesture holds the decision) ----
+        // drag-select beneath, hold/scruff/alt
+        // drag = carry home (oz dec 30 2026
+        // drag-select; jan 1 2027 carry made
+        // visible + reliable; PetDragGesture
+        // holds the decision). primary body and
+        // wrap mirror copy share this state
+        // machine -- mirror carry was poke/forward
+        // only, so at the wrap edge most of him
+        // could not be dragged at all. ----
+
+        // normalized y in the hit ellipse:
+        // -1 top, +1 bottom. scruff band test.
+        private static double NormalizedY(
+            Point p, PetCanvas canvas, double height)
+        {
+            if (canvas.HitRadiusY > 0)
+                return (p.Y - canvas.HitCentreY) /
+                    canvas.HitRadiusY;
+            return height > 0
+                ? (p.Y - height / 2) / (height / 2)
+                : 0;
+        }
 
         private void OnMouseDown(object sender,
             MouseButtonEventArgs e)
@@ -2198,29 +2225,40 @@ namespace CasuDeck.LaPet
             var p = e.GetPosition(this);
             if (_settings.ClickThrough || !InBody(p))
                 return;
+            e.Handled = true;
+            CaptureMouse();
+            BeginPress(PointToScreen(p),
+                PetDragGesture.IsScruff(
+                    NormalizedY(p, _canvas, Height)));
+        }
+
+        internal void BeginPress(
+            Point screen, bool scruff)
+        {
             if (_menu != null) _menu.IsOpen = false;
             _dragging = true;
             _dragMoved = false;
             _dragGrabbed = false;
             _dragDownAt = DateTime.UtcNow;
-            _dragStart = PointToScreen(p);
+            _dragStart = screen;
             _dragHomeX = _cx;
             _dragHomeY = _cy;
-            CaptureMouse();
-            e.Handled = true;
             var decision = PetDragGesture.Decide(
                 0, 0,
                 alt: (System.Windows.Input.Keyboard.Modifiers
                     & ModifierKeys.Alt) != 0,
                 inRoom: _room != null,
-                released: false);
+                released: false,
+                scruff: scruff);
             if (decision == PetDragDecision.GrabCat)
                 EngageGrab();
             else
             {
                 // hold still = scruff grab engages
-                // even before the first move, so
-                // the carry has a visible start
+                // even before the first move; the
+                // frame loop ramps the squash cue
+                // over the hold so it is visible
+                // building, not a secret timer
                 _holdTimer ??= new DispatcherTimer
                 {
                     Interval = TimeSpan.FromMilliseconds(
@@ -2246,14 +2284,37 @@ namespace CasuDeck.LaPet
             _dragGrabbed = true;
             EndPerch("drag");
             EndExamine("drag");
-            _pokeAmp = Math.Max(_pokeAmp, 12);
+            // visible engage: full flinch + move
+            // cursor, unmistakable next to the
+            // hold-progress squash ramp
+            _pokeAmp = 30;
+            Cursor = System.Windows.Input.Cursors.SizeAll;
+            if (_mirror != null)
+                _mirror.Cursor =
+                    System.Windows.Input.Cursors.SizeAll;
+        }
+
+        private void EndGrabCursor()
+        {
+            Cursor = null;
+            if (_mirror != null) _mirror.Cursor = null;
         }
 
         private void OnMouseMove(object sender,
             MouseEventArgs e)
         {
             if (!_dragging) return;
-            var p = PointToScreen(e.GetPosition(this));
+            e.Handled = true;
+            MovePress(PointToScreen(
+                e.GetPosition(this)));
+        }
+
+        // returns true when the press forwarded
+        // as drag-select (caller releases its
+        // capture; the app beneath owns it now)
+        internal bool MovePress(Point p)
+        {
+            if (!_dragging) return false;
             var dx = p.X - _dragStart.X;
             var dy = p.Y - _dragStart.Y;
             var dpi = VisualTreeHelper.GetDpi(this);
@@ -2276,6 +2337,7 @@ namespace CasuDeck.LaPet
                     // untouched, no poke, no carry
                     _holdTimer?.Stop();
                     _dragging = false;
+                    EndGrabCursor();
                     ReleaseMouseCapture();
                     if (!PetDragForward.Forward(
                             _dragStart, p))
@@ -2283,33 +2345,41 @@ namespace CasuDeck.LaPet
                             "forward blocked " +
                             "(SendInput delivered " +
                             "nothing)");
-                    e.Handled = true;
-                    return;
+                    return true;
                 }
                 if (decision ==
                     PetDragDecision.GrabCat)
                     EngageGrab();
-                else return;
+                else return false;
             }
             if (Math.Abs(dx) + Math.Abs(dy) > 6)
                 _dragMoved = true;
             if (_dragMoved)
                 _chain?.Cancel("drag",
                     immediate: false);
-            if (!_dragMoved) return;
+            if (!_dragMoved) return false;
             _cx = _dragHomeX + dx / dpi.DpiScaleX;
             _cy = _dragHomeY + dy / dpi.DpiScaleY;
             _vx = _vy = 0;
             SyncWindowPos();
+            return false;
         }
 
         private void OnMouseUp(object sender,
             MouseButtonEventArgs e)
         {
             if (!_dragging) return;
+            e.Handled = true;
+            ReleaseMouseCapture();
+            EndPress();
+        }
+
+        internal void EndPress()
+        {
+            if (!_dragging) return;
             _holdTimer?.Stop();
             _dragging = false;
-            ReleaseMouseCapture();
+            EndGrabCursor();
             if (_dragGrabbed && _dragMoved)
             {
                 if (WrapOn)
@@ -2345,7 +2415,6 @@ namespace CasuDeck.LaPet
             // grabbed but never moved = held him,
             // released: no poke, no home change
             _dragGrabbed = false;
-            e.Handled = true;
         }
 
         private void PersistHome()
@@ -4832,6 +4901,16 @@ namespace CasuDeck.LaPet
             if (_pokeAmp > 0)
                 _pokeAmp = Math.Max(0,
                     _pokeAmp - dtFrames * 1.4);
+            // hold-to-carry progress cue: squash
+            // ramps over the hold so the gesture
+            // is visible building (oz jan 1 2027:
+            // invisible 300ms hold read as "cannot
+            // drag him at all")
+            if (_dragging && !_dragGrabbed)
+                _pokeAmp = Math.Max(_pokeAmp,
+                    24 * PetDragGesture.HoldProgress(
+                        (now - _dragDownAt)
+                            .TotalMilliseconds));
             _frameDtSec = dtSec;
             var zoomiesWasActive = _zoomiesRun !=
                 null && _stack.Acts.Any(a =>
