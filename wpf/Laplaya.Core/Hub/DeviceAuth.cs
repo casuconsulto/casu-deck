@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 
 namespace Laplaya.Core.Hub
@@ -38,6 +39,54 @@ namespace Laplaya.Core.Hub
 
         public bool IsError =>
             State == "error" || Error != "";
+    }
+
+    // identity gate (oz jan 1 2027): content that
+    // needs the device identity (api playlists,
+    // incl. sys:dl: downloaded-source lists) is
+    // not shown at all until identity is
+    // configured -- paired with the tunes scopes
+    // the daemon mints from. showing it and
+    // failing the load was the mexican/thrown
+    // bug shape. local content (cached tracks,
+    // system playlists derived from them) is
+    // not identity content and stays.
+    public static class IdentityGate
+    {
+        public static readonly string[]
+            RequiredScopes =
+        {
+            "tunes:command:send",
+            "tunes:player:read",
+            "tunes:player:write",
+        };
+
+        public static bool IsConfigured(
+            DeviceAuthStatus? s) =>
+            s != null && s.Paired && !s.Revoked &&
+            RequiredScopes.All(
+                r => s.Scopes.Contains(r));
+
+        // named reason for the pair affordance;
+        // empty when configured.
+        public static string Reason(
+            DeviceAuthStatus? s)
+        {
+            if (IsConfigured(s)) return "";
+            if (s == null || s.IsError)
+                return "device identity unavailable" +
+                    (s?.Error is { Length: > 0 } e
+                        ? ": " + e : "");
+            if (s.Revoked)
+                return "device revoked -- re-pair";
+            if (!s.Paired)
+                return "device not paired";
+            var missing = RequiredScopes
+                .Where(r => !s.Scopes.Contains(r));
+            return "device grant missing scopes " +
+                string.Join(" ", missing) +
+                " -- re-pair";
+        }
     }
 
     public static class DeviceAuth

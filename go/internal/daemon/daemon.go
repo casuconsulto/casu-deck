@@ -218,8 +218,13 @@ func publicAPIRead(method, suffix string) bool {
 	if i := strings.IndexByte(p, '?'); i >= 0 {
 		p = p[:i]
 	}
+	// playlist/playlists are identity content
+	// (oz jan 1 2027): not shown or loaded
+	// until the device is paired, so no
+	// unauthenticated fallback for them.
+	// now/radio are the public station.
 	switch p {
-	case "/playlist", "/playlists", "/now", "/radio.json":
+	case "/now", "/radio.json":
 		return true
 	}
 	return false
@@ -244,14 +249,13 @@ func apiCall(cfg *config.Config, timeout time.Duration, method, path string, bod
 	if cfg.Bearer != nil {
 		tok, err := cfg.Bearer()
 		if err != nil {
-			// public reads (playlist/playlists/now/radio)
-			// must not die with pairing: sys:dl: playlist
-			// loads resolve through GET /playlist, and an
-			// unpaired or missing-scopes device made every
-			// mexican/thrown load fail before the request
-			// left the machine (oz jan 1). authed surfaces
-			// (command, now/play posts, saves) still fail
-			// named so re-pair stays visible.
+			// public station reads (now/radio)
+			// survive unpaired; identity surfaces
+			// (playlist loads incl. sys:dl:, saves,
+			// command, now/play posts) fail named
+			// so the pair affordance is the path,
+			// not a silent unauthenticated load
+			// (oz jan 1 identity gate).
 			if !publicAPIRead(method, suffix) {
 				return 0, nil, fmt.Errorf("%s %s: %w", method, redact(u), err)
 			}

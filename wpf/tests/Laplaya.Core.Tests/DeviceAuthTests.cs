@@ -264,5 +264,47 @@ namespace Laplaya.Core.Tests
                     Assert.Contains(keyword,
                         c.Keywords);
         }
+
+        // identity gate (oz jan 1 2027): api
+        // playlists hidden until paired with
+        // tunes scopes; reason named per state.
+        [Fact]
+        public void IdentityGateConfiguredOnlyPairedWithTunes()
+        {
+            DeviceAuthStatus S(bool paired,
+                params string[] scopes) =>
+                new DeviceAuthStatus
+                {
+                    State = paired
+                        ? "paired" : "unpaired",
+                    Paired = paired,
+                    Scopes = scopes,
+                };
+            Assert.False(IdentityGate
+                .IsConfigured(null));
+            Assert.False(IdentityGate
+                .IsConfigured(S(false)));
+            Assert.Contains("not paired",
+                IdentityGate.Reason(S(false)));
+            var ircOnly = S(true,
+                "hardchats:irc:read");
+            Assert.False(IdentityGate
+                .IsConfigured(ircOnly));
+            Assert.Contains("missing scopes",
+                IdentityGate.Reason(ircOnly));
+            var full = S(true,
+                IdentityGate.RequiredScopes
+                    .Concat(new[] { "x" })
+                    .ToArray());
+            Assert.True(IdentityGate
+                .IsConfigured(full));
+            Assert.Equal("",
+                IdentityGate.Reason(full));
+            full.Revoked = true;
+            Assert.False(IdentityGate
+                .IsConfigured(full));
+            Assert.Contains("revoked",
+                IdentityGate.Reason(full));
+        }
     }
 }

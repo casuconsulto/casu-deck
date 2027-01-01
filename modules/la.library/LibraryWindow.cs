@@ -858,7 +858,22 @@ namespace CasuDeck.LaLibrary
                     user));
             if (_drained) return;
             ApplyPlaylistFilter();
-            StatusText.Text = fetched.Error != ""
+            // identity gate: api playlists hidden
+            // until paired; pair affordance in
+            // their place, local system lists stay
+            PairDeviceBtn.Visibility =
+                fetched.IdentityGated
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            SaveNameBox.IsEnabled =
+                !fetched.IdentityGated;
+            SavePlaylistBtn.IsEnabled =
+                !fetched.IdentityGated;
+            StatusText.Text = fetched.IdentityGated
+                ? "🔑 your playlists are hidden: " +
+                  fetched.Error +
+                  " (local system playlists shown)"
+                : fetched.Error != ""
                 ? "playlists fetch failed: " +
                   fetched.Error +
                   " (system playlists shown)"
@@ -916,6 +931,15 @@ namespace CasuDeck.LaLibrary
                 append: true, next: true));
         private async void RefreshPlaylistsBtn_Click(object sender,
             RoutedEventArgs e) => await Guard(RefreshPlaylistsAsync);
+        private void PairDeviceBtn_Click(
+            object sender, RoutedEventArgs e)
+        {
+            StatusText.Text =
+                "pairing device: approval opens " +
+                "in your browser — then refresh " +
+                "playlists";
+            _host.DispatchCommand("auth-pair");
+        }
         private async void SavePlaylistBtn_Click(object sender,
             RoutedEventArgs e) => await Guard(async () =>
             {
