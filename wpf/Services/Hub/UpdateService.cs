@@ -321,11 +321,21 @@ namespace LaplayaWpf.Services
             UpdateInfo info)
         {
             if (!_config().UpdateComponentFeed ||
-                info.ModuleChannels.Count == 0)
+                (info.ModuleChannels.Count == 0 &&
+                 info.ArtifactChannels.Count == 0))
                 return;
             var channelComponents =
                 new List<UpdateComponent>();
-            foreach (var channel in info.ModuleChannels)
+            // (channel ref, expected component id) pairs:
+            // modules and declared artifacts share the
+            // channel shape and merge rule.
+            var refs = new List<(ModuleChannelRef Ref,
+                string ComponentId)>();
+            foreach (var ch in info.ModuleChannels)
+                refs.Add((ch, "module:" + ch.Id));
+            foreach (var ch in info.ArtifactChannels)
+                refs.Add((ch, "artifact:" + ch.Id));
+            foreach (var (channel, expectedId) in refs)
             {
                 string? channelJson = null;
                 string lastError = "";
@@ -346,7 +356,8 @@ namespace LaplayaWpf.Services
                 }
                 if (channelJson == null)
                 {
-                    _log.Write("module channel " + channel.Id +
+                    _log.Write("component channel " +
+                        expectedId +
                         ": fetch failed (" + lastError +
                         "); snapshot entry stands");
                     continue;
@@ -354,17 +365,18 @@ namespace LaplayaWpf.Services
                 var manifest =
                     ModuleChannelFeed.ParseChannel(channelJson);
                 foreach (var e in manifest.Errors)
-                    _log.Write("module channel " + channel.Id +
-                        ": " + e);
+                    _log.Write("component channel " +
+                        expectedId + ": " + e);
                 if (manifest.Component != null &&
-                    string.Equals(manifest.ModuleId,
-                        channel.Id,
+                    string.Equals(manifest.ComponentId,
+                        expectedId,
                         StringComparison.OrdinalIgnoreCase))
                     channelComponents.Add(manifest.Component);
                 else if (manifest.Component != null)
-                    _log.Write("module channel " + channel.Id +
-                        ": manifest module_id " +
-                        manifest.ModuleId +
+                    _log.Write("component channel " +
+                        expectedId +
+                        ": manifest component_id " +
+                        manifest.ComponentId +
                         " mismatch; snapshot entry stands");
             }
             if (channelComponents.Count == 0) return;
@@ -376,24 +388,23 @@ namespace LaplayaWpf.Services
             info.ChannelNewerModules = newerIds;
             if (newerIds.Count == 0) return;
             // hash-check installed files for the
-            // channel-ahead modules only.
+            // channel-ahead components only.
             var installed = await InstalledHashesAsync(info)
                 .ConfigureAwait(false);
             var plan = UpdatePlanner.Plan(info.Components,
                 installed, _config().ModulesDir,
-                moduleOnly: true);
+                moduleOnly: false, manifestErrors: null,
+                moduleIds: null, componentIds: newerIds);
             var available = new List<string>();
             foreach (var verdict in plan.Verdicts)
-                if (verdict.Changed &&
-                    newerIds.Contains(
-                        verdict.Component.ModuleId))
-                    available.Add(verdict.Component.ModuleId +
+                if (verdict.Changed)
+                    available.Add(verdict.Component.Id +
                         " " + verdict.Component.Version);
             info.ModuleChannelUpdateAvailable =
                 available.Count > 0;
             if (available.Count > 0)
                 info.ModuleChannelDescribe =
-                    "module channel update: " +
+                    "component channel update: " +
                     string.Join(", ", available) +
                     " (no snapshot bump, no restart)";
         }
@@ -420,34 +431,42 @@ namespace LaplayaWpf.Services
             Action<string> progress,
             Func<Task>? beforeRestart = null,
             bool moduleOnly = false,
-            IReadOnlyList<string>? moduleIds = null)
+            IReadOnlyList<string>? moduleIds = null,
+            IReadOnlyList<string>? componentIds = null)
         {
             if (!Enabled)
                 return UpdateApplyResult.Fail(DisabledReason);
             if (_busy)
                 return UpdateApplyResult.Fail(
                     "update already in progress");
-            bool scoped = moduleIds != null &&
-                moduleIds.Count > 0;
-            moduleOnly = moduleOnly || scoped;
+            bool scoped = (moduleIds != null &&
+                moduleIds.Count > 0) ||
+                (componentIds != null &&
+                 componentIds.Count > 0);
+            // a restricted apply (module.update class or
+            // any component scope) never falls back to
+            // the whole zip.
+            bool restricted = moduleOnly || scoped;
             _busy = true;
             try
             {
                 var selective = await TryComponentApplyAsync(
                     info, progress, beforeRestart, moduleOnly,
-                    moduleIds)
+                    moduleIds, componentIds)
                     .ConfigureAwait(false);
                 if (selective != null) return selective;
-                if (moduleOnly)
+                if (restricted)
                     return UpdateApplyResult.Fail(
-                        "module update" +
-                        ScopeSuffix(moduleOnly, moduleIds) +
+                        RestrictedLabel(moduleOnly, moduleIds,
+                            componentIds) +
+                        ScopeSuffix(moduleOnly, moduleIds,
+                            componentIds) +
                         ": feed carries no " +
                         "component manifest (manifest v2 " +
                         "required); nothing downloaded or " +
                         "changed -- " +
                         "hub_update whole-zip path not " +
-                        "authorized by module.update");
+                        "authorized by this scope");
                 return await DownloadAndApplyWholeZipAsync(
                     info, progress, beforeRestart)
                     .ConfigureAwait(false);
@@ -795,18 +814,33 @@ namespace LaplayaWpf.Services
         // update says all modules, a full update has no
         // module scope to name.
         private static string ScopeLabel(bool moduleOnly,
-            IReadOnlyList<string>? moduleIds) =>
-            moduleIds != null && moduleIds.Count > 0
+            IReadOnlyList<string>? moduleIds,
+            IReadOnlyList<string>? componentIds = null) =>
+            componentIds != null && componentIds.Count > 0
+                ? "components: " +
+                  string.Join(", ", componentIds) + " only"
+                : moduleIds != null && moduleIds.Count > 0
                 ? "modules: " +
                   string.Join(", ", moduleIds) + " only"
                 : moduleOnly ? "all modules" : "";
 
         private static string ScopeSuffix(bool moduleOnly,
-            IReadOnlyList<string>? moduleIds)
+            IReadOnlyList<string>? moduleIds,
+            IReadOnlyList<string>? componentIds = null)
         {
-            var label = ScopeLabel(moduleOnly, moduleIds);
+            var label = ScopeLabel(moduleOnly, moduleIds,
+                componentIds);
             return label == "" ? "" : " (" + label + ")";
         }
+
+        // "module update" for the module.update class /
+        // module scope (existing wording); "component
+        // update" once a scope names artifacts.
+        private static string RestrictedLabel(bool moduleOnly,
+            IReadOnlyList<string>? moduleIds,
+            IReadOnlyList<string>? componentIds) =>
+            componentIds != null && componentIds.Count > 0
+                ? "component update" : "module update";
 
         // ---- component feed selective apply ----
         // docs/module-feed.md. returns null = not applicable
@@ -825,28 +859,33 @@ namespace LaplayaWpf.Services
             TryComponentApplyAsync(UpdateInfo info,
             Action<string> progress,
             Func<Task>? beforeRestart, bool moduleOnly,
-            IReadOnlyList<string>? moduleIds = null)
+            IReadOnlyList<string>? moduleIds = null,
+            IReadOnlyList<string>? componentIds = null)
         {
-            bool scoped = moduleIds != null &&
-                moduleIds.Count > 0;
-            moduleOnly = moduleOnly || scoped;
+            bool scoped = (moduleIds != null &&
+                moduleIds.Count > 0) ||
+                (componentIds != null &&
+                 componentIds.Count > 0);
+            bool restricted = moduleOnly || scoped;
+            var label = RestrictedLabel(moduleOnly,
+                moduleIds, componentIds);
             var scopeSuffix = ScopeSuffix(moduleOnly,
-                moduleIds);
+                moduleIds, componentIds);
             if (!_config().UpdateComponentFeed)
             {
                 _log.Write("component feed: disabled " +
                     "([hub] update_component_feed=false)");
                 // module.update never falls back to the
                 // whole zip: refuse named, scope included.
-                if (moduleOnly)
+                if (restricted)
                     return UpdateApplyResult.Fail(
-                        "module update" + scopeSuffix +
+                        label + scopeSuffix +
                         ": component feed disabled " +
                         "([hub] update_component_feed=" +
                         "false); nothing downloaded or " +
                         "changed -- hub_update whole-zip " +
                         "path not authorized by " +
-                        "module.update");
+                        "this scope");
                 return null;
             }
             if (!info.HasComponents)
@@ -854,20 +893,20 @@ namespace LaplayaWpf.Services
                 _log.Write("component feed: v" +
                     info.ManifestVersion +
                     " manifest, no components; whole-zip");
-                if (moduleOnly)
+                if (restricted)
                     return UpdateApplyResult.Fail(
-                        "module update" + scopeSuffix +
+                        label + scopeSuffix +
                         ": feed carries no component " +
                         "manifest (manifest v2 required)" +
                         (scoped
-                            ? "; requested module(s) " +
+                            ? "; requested component(s) " +
                               "cannot be verified in " +
                               "the feed"
                             : "") +
                         "; nothing downloaded or " +
                         "changed -- hub_update whole-zip " +
                         "path not authorized by " +
-                        "module.update");
+                        "this scope");
                 return null;
             }
             foreach (var e in info.ComponentErrors)
@@ -877,19 +916,20 @@ namespace LaplayaWpf.Services
                 .ConfigureAwait(false);
             var plan = UpdatePlanner.Plan(info.Components,
                 installed, _config().ModulesDir, moduleOnly,
-                info.ComponentErrors, moduleIds);
+                info.ComponentErrors, moduleIds,
+                componentIds);
             _log.Write("component feed: " + info.Describe() +
                 scopeSuffix + " " + plan.Describe());
             // a requested module the feed does not carry
             // fails the whole scoped pull before any
             // download: applying the rest would shrink
             // the approved scope silently.
-            if (plan.MissingModules.Count > 0)
+            if (plan.MissingComponents.Count > 0)
             {
-                var detail = "module update" + scopeSuffix +
-                    ": requested module(s) not in feed: " +
+                var detail = label + scopeSuffix +
+                    ": requested component(s) not in feed: " +
                     string.Join(", ",
-                        plan.MissingModules.Select(
+                        plan.MissingComponents.Select(
                             id => "\"" + id + "\"")) +
                     "; nothing downloaded or changed";
                 _log.Write("component feed: " + detail);
@@ -901,14 +941,14 @@ namespace LaplayaWpf.Services
                 _log.Write("component feed: manifest " +
                     "incomplete (daemon/shell missing or " +
                     "refused); whole-zip fallback");
-                if (moduleOnly)
+                if (restricted)
                     return UpdateApplyResult.Fail(
-                        "module update" + scopeSuffix +
+                        label + scopeSuffix +
                         ": component manifest incomplete " +
                         "(daemon/shell entry refused); " +
                         "nothing downloaded or changed " +
                         "-- hub_update whole-zip path " +
-                        "not authorized by module.update");
+                        "not authorized by this scope");
                 return null;
             }
             if (plan.NothingToDo)
@@ -998,6 +1038,7 @@ namespace LaplayaWpf.Services
                     staged[component.Id] = dir;
                 }
 
+                var swapped = new HashSet<string>();
                 if (plan.NeedsBrainReload ||
                     plan.NeedsShellHandoff)
                 {
@@ -1036,6 +1077,7 @@ namespace LaplayaWpf.Services
                                       "to finish") +
                                 " or roll back)");
                         }
+                        swapped.Add(component.Id);
                         details.Add(component.Id +
                             " files swapped");
                     }
@@ -1075,15 +1117,40 @@ namespace LaplayaWpf.Services
                         staged[component.Id], progress)
                         .ConfigureAwait(false));
                 }
-                if (moduleOnly)
+                // declared artifacts with restart=none (or
+                // riding a plan where no tier restarted):
+                // plain verified file swap, no shell
+                // handoff, no daemon reload. artifacts
+                // already swapped in the tier loop above
+                // are not swapped twice.
+                foreach (var component in plan.Changed)
                 {
-                    // name what module.update did not touch
+                    if (!component.IsArtifact ||
+                        swapped.Contains(component.Id))
+                        continue;
+                    var swapError = SwapComponentFiles(
+                        component, staged[component.Id],
+                        _daemon.ResolveDaemonPath(),
+                        info.Build);
+                    if (swapError != "")
+                        return UpdateApplyResult.Fail(
+                            "component " + component.Id +
+                            " file swap failed: " +
+                            swapError + " (.bak set kept; " +
+                            "roll back or retry)");
+                    details.Add(component.Id +
+                        " files swapped (restart " +
+                        component.Restart + ")");
+                }
+                if (restricted)
+                {
+                    // name what this scope did not touch
                     var full = UpdatePlanner.Plan(
                         info.Components, installed,
                         _config().ModulesDir,
                         moduleOnly: false);
-                    if (full.DaemonChanged ||
-                        full.ShellChanged)
+                    if (!scoped && (full.DaemonChanged ||
+                        full.ShellChanged))
                         details.Add("daemon/shell also " +
                             "changed in " + info.Describe() +
                             "; not applied under " +
@@ -1092,27 +1159,26 @@ namespace LaplayaWpf.Services
                     if (scoped)
                     {
                         // scoped analogue: other changed
-                        // modules stayed put, named.
+                        // components stayed put, named.
                         var others = full.Verdicts
                             .Where(v => v.Changed &&
-                                v.Component.IsModule &&
-                                !plan.RequestedModules
+                                !plan.RequestedComponents
                                     .Contains(
-                                        v.Component.ModuleId,
+                                        v.Component.Id,
                                         StringComparer
                                             .OrdinalIgnoreCase))
-                            .Select(v =>
-                                v.Component.ModuleId)
+                            .Select(v => v.Component.Id)
                             .ToList();
                         if (others.Count > 0)
                             details.Add(
-                                "other module(s) also " +
+                                "other component(s) also " +
                                 "changed in " +
                                 info.Describe() + ": " +
                                 string.Join(", ", others) +
                                 "; not applied -- scope " +
                                 "was " + ScopeLabel(
-                                    moduleOnly, moduleIds));
+                                    moduleOnly, moduleIds,
+                                    componentIds));
                     }
                 }
 
@@ -1147,7 +1213,7 @@ namespace LaplayaWpf.Services
                         quitShell: true);
                 }
                 if (!plan.NeedsBrainReload &&
-                    !plan.ModuleOnlyChange)
+                    !plan.NoRestartChange)
                     details.Add("shell unchanged; no " +
                         "shell handoff");
                 var detail = "component update " +

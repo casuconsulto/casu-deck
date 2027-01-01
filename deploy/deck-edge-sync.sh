@@ -17,12 +17,13 @@
 # does not block the whole-zip mirror: its mirror url
 # 404s and clients fall back to the github url in the
 # manifest, honestly.
-# module channels (dec 20 2026): each module also has
-# its own channel manifest (module-<id>.json) + artifact
-# (casu-deck-module-<id>-<modulebuild>.zip) published
-# without a snapshot bump. channels sync every run --
-# even when the snapshot is unchanged -- artifact first,
-# channel json flips last, both hash-verified.
+# component channels (dec 20 2026 modules; declared
+# artifacts jan 1 2027): each module/artifact also has
+# its own channel manifest (<kind>-<id>.json) + artifact
+# zip published without a snapshot bump. channels sync
+# every run -- even when the snapshot is unchanged --
+# artifact first, channel json flips last, both
+# hash-verified.
 # retention (oz, dec 21 2026): only the current edge is
 # kept -- rollback to a superseded mirror build is not a
 # foreseen need, github still holds the releases. every
@@ -39,9 +40,10 @@ mkdir -p "$DIR"
 exec 9>"$DIR/.sync.lock"; flock -n 9 || exit 0
 tmp=$(mktemp -d "$DIR/.tmp.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
 
-# sync per-module channels from their github releases.
-# reads module_channels pointers from the mirrored
-# version.json when present (else the fetched one).
+# sync per-component channels from their github
+# releases. reads module_channels + artifact_channels
+# pointers from the mirrored version.json when present
+# (else the fetched one).
 sync_channels() {
   local src="$1"
   [ -f "$src" ] || return 0
@@ -51,34 +53,37 @@ try:
     v = json.load(open(sys.argv[1]))
 except Exception:
     sys.exit(0)
-for ch in v.get("module_channels", []):
-    if ch.get("id"):
-        urls = ch.get("urls") or []
-        # github url picked by host; external modules
-        # (la.logos) publish their channel from their
-        # own repo, in-repo modules from casu-deck.
-        fb = next((u for u in urls
-                   if "github" in u), "")
-        print(ch["id"] + "\t" + fb)
+for kind, key in (("module", "module_channels"),
+                  ("artifact", "artifact_channels")):
+    for ch in v.get(key, []):
+        if ch.get("id"):
+            urls = ch.get("urls") or []
+            # github url picked by host; external modules
+            # (la.logos) publish their channel from their
+            # own repo, in-repo components from casu-deck.
+            fb = next((u for u in urls
+                       if "github" in u), "")
+            print(kind + "\t" + ch["id"] + "\t" + fb)
 PY
-  while IFS=$'\t' read -r mid fburl; do
+  while IFS=$'\t' read -r kind mid fburl; do
     [ -n "$mid" ] || continue
-    local ghchan="https://github.com/casuconsulto/casu-deck/releases/download/module-$mid"
+    local tag="$kind-$mid"
+    local ghchan="https://github.com/casuconsulto/casu-deck/releases/download/$tag"
     if [ -n "$fburl" ]; then
       ghchan="${fburl%/*}"
     fi
-    if ! curl -fsSL --max-time 60 "$ghchan/module-$mid.json?t=$(date +%s)" -o "$tmp/module-$mid.json" 2>/dev/null; then
-      echo "sync: channel $mid manifest fetch failed; mirror channel stands, github fallback in snapshot pointers"
+    if ! curl -fsSL --max-time 60 "$ghchan/$tag.json?t=$(date +%s)" -o "$tmp/$tag.json" 2>/dev/null; then
+      echo "sync: channel $tag manifest fetch failed; mirror channel stands, github fallback in snapshot pointers"
       continue
     fi
     # skip when mirror already at this channel build and
     # its artifact is present.
-    if python3 - "$DIR" "$tmp" "$mid" <<'PY'
+    if python3 - "$DIR" "$tmp" "$tag" <<'PY'
 import json, os, sys
-d, tmp, mid = sys.argv[1], sys.argv[2], sys.argv[3]
+d, tmp, tag = sys.argv[1], sys.argv[2], sys.argv[3]
 try:
-    new = json.load(open(f"{tmp}/module-{mid}.json"))
-    cur = json.load(open(f"{d}/module-{mid}.json"))
+    new = json.load(open(f"{tmp}/{tag}.json"))
+    cur = json.load(open(f"{d}/{tag}.json"))
 except Exception:
     sys.exit(1)
 nb = new.get("component", {}).get("build")
@@ -93,10 +98,10 @@ PY
       continue
     fi
     read -r asset mirror_name sha size <<EOF2
-$(python3 - "$tmp" "$mid" <<'PY'
+$(python3 - "$tmp" "$tag" <<'PY'
 import json, sys
-tmp, mid = sys.argv[1], sys.argv[2]
-c = json.load(open(f"{tmp}/module-{mid}.json"))["component"]
+tmp, tag = sys.argv[1], sys.argv[2]
+c = json.load(open(f"{tmp}/{tag}.json"))["component"]
 urls = c.get("artifact_urls") or []
 print(c["artifact_name"],
       (next((u for u in urls if "//up." in u), "")
@@ -106,7 +111,7 @@ PY
 )
 EOF2
     if [ -z "$asset" ] || [ -z "$mirror_name" ]; then
-      echo "sync: channel $mid manifest malformed; skipped"
+      echo "sync: channel $tag manifest malformed; skipped"
       continue
     fi
     if curl -fsSL --max-time 600 "$ghchan/$asset" -o "$tmp/$mirror_name" && python3 -c "
@@ -116,10 +121,10 @@ assert len(data) == $size, (len(data), $size)
 assert hashlib.sha256(data).hexdigest() == '$sha'
 "; then
       mv "$tmp/$mirror_name" "$DIR/$mirror_name"
-      cp "$tmp/module-$mid.json" "$DIR/module-$mid.json.tmp" && mv "$DIR/module-$mid.json.tmp" "$DIR/module-$mid.json"
-      echo "sync: channel $mid mirrored as $mirror_name + module-$mid.json"
+      cp "$tmp/$tag.json" "$DIR/$tag.json.tmp" && mv "$DIR/$tag.json.tmp" "$DIR/$tag.json"
+      echo "sync: channel $tag mirrored as $mirror_name + $tag.json"
     else
-      echo "sync: channel $mid artifact verify/download failed; mirror channel stands"
+      echo "sync: channel $tag artifact verify/download failed; mirror channel stands"
       rm -f "$tmp/$mirror_name"
     fi
   done < "$tmp/channels.txt"
@@ -148,21 +153,24 @@ for c in v.get("components", []):
     for u in c.get("artifact_urls") or []:
         if "//up." in u and base(u):
             keep.add(base(u))
-for ch in v.get("module_channels", []):
+for kind, key in (("module", "module_channels"),
+                  ("artifact", "artifact_channels")):
+  for ch in v.get(key, []):
     mid = ch.get("id")
     if not mid:
         continue
-    keep.add(f"module-{mid}.json")
+    keep.add(f"{kind}-{mid}.json")
     try:
         c = json.load(open(os.path.join(
-            d, f"module-{mid}.json")))["component"]
+            d, f"{kind}-{mid}.json")))["component"]
         for u in c.get("artifact_urls") or []:
             if "//up." in u and base(u):
                 keep.add(base(u))
     except Exception:
         pass
 pruned = freed = 0
-for pat in ("casu-deck*.zip", "module-*.json", "*.tmp"):
+for pat in ("casu-deck*.zip", "module-*.json",
+            "artifact-*.json", "*.tmp"):
     for f in glob.glob(os.path.join(d, pat)):
         name = os.path.basename(f)
         if name in keep or not os.path.isfile(f):

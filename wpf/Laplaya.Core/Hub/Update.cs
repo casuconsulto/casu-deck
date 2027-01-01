@@ -139,6 +139,13 @@ namespace Laplaya.Core
         // is not an update).
         public System.Collections.Generic.List<ModuleChannelRef>
             ModuleChannels { get; set; } = new();
+        // declared-artifact channels, same shape: pointers
+        // to each artifact:<id>'s own channel manifest.
+        public System.Collections.Generic.List<ModuleChannelRef>
+            ArtifactChannels { get; set; } = new();
+        // component ids (module:<id> | artifact:<id>)
+        // whose merged entry came from a channel ahead of
+        // this snapshot.
         public System.Collections.Generic.List<string>
             ChannelNewerModules { get; set; } = new();
         public bool ModuleChannelUpdateAvailable
@@ -200,6 +207,12 @@ namespace Laplaya.Core
                     ModuleChannelFeed.ParseRefs(node);
                 info.ModuleChannels = channels;
                 info.ComponentErrors.AddRange(channelErrors);
+                var (artifactChannels, artifactChannelErrors) =
+                    ModuleChannelFeed.ParseRefs(node,
+                        "artifact_channels");
+                info.ArtifactChannels = artifactChannels;
+                info.ComponentErrors.AddRange(
+                    artifactChannelErrors);
                 if (info.Build <= 0 || info.ZipUrl == "") return null;
                 return info;
             }

@@ -86,6 +86,38 @@ class Compute(unittest.TestCase):
         # displayed version never carries the snapshot
         self.assertNotIn("273", out["shell"]["version"])
 
+    def test_declared_artifact_own_counter(self):
+        cfg = self.config()
+        cfg["components"]["artifact:deck-auth"] = {
+            "base": "0.1",
+            "inputs": ["go/cmd/deck-auth",
+                       "go/internal/authclient"],
+            "excludes": [],
+            "history_path": "go/cmd/deck-auth",
+            "build": {"argv": ["go", "build"]},
+            "outputs": [{"src": "deck-auth.exe",
+                         "dest": "deck-auth.exe"}],
+            "restart": "none",
+        }
+        counts = {"go": 71, "wpf": 206,
+                  "modules/la.pet": 8,
+                  "go/cmd/deck-auth": 3}
+        cv.input_count = lambda inputs, excludes: counts[
+            inputs[0]]
+        out = cv.compute(cfg, "o/r", 273, ["la.pet"])
+        art = out["artifact:deck-auth"]
+        self.assertEqual(art["semver"], "0.1.3")
+        self.assertEqual(art["restart"], "none")
+        self.assertNotIn("snapshot", art["stamp"])
+        # artifact inputs leave the daemon/shell counters:
+        # an artifact-only commit moves only its counter.
+        self.assertIn("go/cmd/deck-auth/**",
+                      out["daemon"]["excludes"])
+        self.assertIn("go/internal/authclient/**",
+                      out["daemon"]["excludes"])
+        self.assertIn("go/cmd/deck-auth/**",
+                      out["shell"]["excludes"])
+
     def test_history_pointer_per_artifact(self):
         out = cv.compute(self.config(), "o/r", 0, ["la.pet"])
         pet = out["module:la.pet"]

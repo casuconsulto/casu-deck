@@ -9,13 +9,16 @@ from select_components import select
 MODS = ["la.pet"]
 
 
-def check(name, changed, build, carry, mode=None):
-    got = select(changed, MODS)
+def check(name, changed, build, carry, mode=None,
+          artifacts=None):
+    got = select(changed, MODS,
+                 {} if artifacts is None else artifacts)
     assert got["build"] == build, (name, got)
     assert got["carry"] == carry, (name, got)
     if mode is None:
-        mode = ("module-channel" if build and all(
-            c.startswith("module:") for c in build)
+        mode = ("component-channel" if build and all(
+            c.startswith(("module:", "artifact:"))
+            for c in build)
             else "snapshot")
     assert got["publish_mode"] == mode, (name, got)
     print("ok", name)
@@ -51,11 +54,11 @@ check("core rebuild shell+modules",
       ["shell", "module:la.pet"], ["daemon"])
 # core-extraction step 2 publish proof: the pet brain
 # (formerly wpf/Laplaya.Core/Pet/*) is module-owned, so
-# a pet-domain tweak selects module-channel, no snapshot
-check("pet brain tweak module channel",
+# a pet-domain tweak selects component-channel, no snapshot
+check("pet brain tweak component channel",
       ["modules/la.pet/PetForms.cs"],
       ["module:la.pet"], ["daemon", "shell"],
-      mode="module-channel")
+      mode="component-channel")
 check("docs repack only", ["docs/module-feed.md", "README.md"],
       [], ["daemon", "shell", "module:la.pet"])
 check("module readme rebuilds module",
@@ -82,10 +85,10 @@ check("pet+daemon", ["modules/la.pet/PetModule.cs", "go/main.go"],
 check("empty repack", [], [], ["daemon", "shell", "module:la.pet"])
 # publish mode: module-only never bumps the snapshot;
 # anything touching daemon/shell (or nothing) does.
-check("pet+docs still module channel",
+check("pet+docs still component channel",
       ["modules/la.pet/PetWindow.cs", "docs/la-pet.md"],
       ["module:la.pet"], ["daemon", "shell"],
-      mode="module-channel")
+      mode="component-channel")
 check("pet+shell snapshot",
       ["modules/la.pet/PetWindow.cs", "wpf/Hub/X.cs"],
       ["shell", "module:la.pet"], ["daemon"],
@@ -96,26 +99,85 @@ check("docs only snapshot", ["docs/module-feed.md"],
 # core-extraction step 3 publish proof: per-module
 # *Commands definitions are module-owned now, so a
 # commands-only tweak in one module selects
-# module-channel, no snapshot
+# component-channel, no snapshot
 got = select(["modules/la.trackist/TrackistCommands.cs"],
-             ["la.pet", "la.trackist"])
+             ["la.pet", "la.trackist"], {})
 assert got["build"] == ["module:la.trackist"], got
-assert got["publish_mode"] == "module-channel", got
-print("ok commands tweak module channel")
+assert got["publish_mode"] == "component-channel", got
+print("ok commands tweak component channel")
 # core-extraction step 4 publish proof: irc domain
 # is module-owned now, so an irc-domain-only tweak
-# selects module-channel, no snapshot
+# selects component-channel, no snapshot
 got = select(["modules/la.irc/IrcFormat.cs"],
-             ["la.pet", "la.irc"])
+             ["la.pet", "la.irc"], {})
 assert got["build"] == ["module:la.irc"], got
-assert got["publish_mode"] == "module-channel", got
-print("ok irc domain tweak module channel")
+assert got["publish_mode"] == "component-channel", got
+print("ok irc domain tweak component channel")
 # core-extraction step 5 publish proof: midi
 # domain is module-owned now, so a midi-domain
-# tweak selects module-channel, no snapshot
+# tweak selects component-channel, no snapshot
 got = select(["modules/la.midi/MidiScales.cs"],
-             ["la.pet", "la.midi"])
+             ["la.pet", "la.midi"], {})
 assert got["build"] == ["module:la.midi"], got
-assert got["publish_mode"] == "module-channel", got
-print("ok midi domain tweak module channel")
+assert got["publish_mode"] == "component-channel", got
+print("ok midi domain tweak component channel")
+# declared artifacts (docs/module-feed.md): artifact
+# inputs own their paths -- precedence over the daemon
+# go/** generic rule, component-channel publish when
+# only artifacts/modules changed, carry otherwise.
+import artifact_decls
+
+ARTS = artifact_decls.declarations({"components": {
+    "artifact:deck-auth": {
+        "base": "0.1",
+        "inputs": ["go/cmd/deck-auth",
+                   "go/internal/authclient"],
+        "excludes": ["go/cmd/deck-auth/**/*_test.go",
+                     "go/internal/authclient/**/*_test.go"],
+        "build": {"argv": ["go", "build"]},
+        "outputs": [{"src": "deck-auth.exe",
+                     "dest": "deck-auth.exe"}],
+    }}})
+check("artifact input is not daemon",
+      ["go/internal/authclient/authclient.go"],
+      ["artifact:deck-auth"],
+      ["daemon", "shell", "module:la.pet"],
+      mode="component-channel", artifacts=ARTS)
+check("artifact cmd input",
+      ["go/cmd/deck-auth/main.go"],
+      ["artifact:deck-auth"],
+      ["daemon", "shell", "module:la.pet"],
+      mode="component-channel", artifacts=ARTS)
+check("artifact test only repack",
+      ["go/internal/authclient/authclient_test.go"],
+      [], ["daemon", "shell", "module:la.pet",
+           "artifact:deck-auth"],
+      artifacts=ARTS)
+check("artifact+module channel",
+      ["go/cmd/deck-auth/main.go",
+       "modules/la.pet/PetWindow.cs"],
+      ["module:la.pet", "artifact:deck-auth"],
+      ["daemon", "shell"],
+      mode="component-channel", artifacts=ARTS)
+check("artifact+daemon snapshot",
+      ["go/cmd/deck-auth/main.go", "go/main.go"],
+      ["daemon", "artifact:deck-auth"],
+      ["shell", "module:la.pet"],
+      mode="snapshot", artifacts=ARTS)
+check("workflow builds artifacts too",
+      [".github/workflows/build-wpf.yml"],
+      ["daemon", "shell", "module:la.pet",
+       "artifact:deck-auth"], [],
+      artifacts=ARTS)
+check("artifact helper builds all",
+      ["deploy/build_artifacts.py"],
+      ["daemon", "shell", "module:la.pet",
+       "artifact:deck-auth"], [],
+      artifacts=ARTS)
+# the real declaration file loads and selects deck-auth
+real = select(["go/internal/authclient/authclient.go"],
+              MODS)
+assert real["build"] == ["artifact:deck-auth"], real
+assert real["publish_mode"] == "component-channel", real
+print("ok real declaration selects artifact only")
 print("select_components: all ok")

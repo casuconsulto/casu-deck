@@ -14,10 +14,22 @@ dependency graph, no subrepos, contracts changes stay
 atomic across shell + modules.
 
 dependency graph (explicit, fail-safe):
+- artifact:<id> <- its declared inputs
+                   (deploy/component-versions.json;
+                   docs/module-feed.md declared
+                   artifacts). artifact ownership takes
+                   precedence over the daemon go/** and
+                   shell wpf/** generic rules below: a
+                   path an artifact owns rebuilds that
+                   artifact, not the daemon/shell.
+                   explicit module/shared-dep rules
+                   still fire additionally (compile
+                   deps are not ownership).
 - daemon        <- go/** (tests/testdata excluded: they
                    do not change the artifact; build-go.yml
                    still runs go tests on any go change),
-                   except the shell's go stubs below
+                   except the shell's go stubs below and
+                   artifact-owned paths above
 - shell         <- wpf/** (wpf/tests/** excluded) +
                    go/cmd/bootstrapper/** (casu-deck.exe
                    launcher) + go/cmd/alias/**
@@ -35,6 +47,8 @@ dependency graph (explicit, fail-safe):
 - everything    <- deploy/component-versions.json,
                    deploy/component_versions.py,
                    deploy/select_components.py,
+                   deploy/artifact_decls.py,
+                   deploy/build_artifacts.py,
                    .github/workflows/build-wpf.yml
                    (versioning/packaging/selection itself
                    changed: no carry-over trust)
@@ -47,31 +61,40 @@ dependency graph (explicit, fail-safe):
 
 publish mode (oz dec 20 2026: "updating a module
 shouldn't regenerate a whole snapshot"): when the build
-set is non-empty and every built component is a module,
-publish_mode is "module-channel" -- ci publishes only
-each changed module's own channel manifest + artifact
-(docs/module-feed.md module channels), the edge snapshot
-and whole zip are not touched, no snapshot bump. any
-daemon/shell build (or repack-only docs) publishes a
-snapshot as before.
+set is non-empty and every built component is a module
+or a declared artifact, publish_mode is
+"component-channel" -- ci publishes only each changed
+component's own channel manifest + artifact
+(docs/module-feed.md component channels), the edge
+snapshot and whole zip are not touched, no snapshot
+bump. any daemon/shell build (or repack-only docs)
+publishes a snapshot as before.
 
 usage: select_components.py --changed-file PATH
-       [--modules la.pet,other] [--all]
+       [--modules la.pet,other] [--config PATH] [--all]
 changed file: one repo-relative path per line.
+artifact declarations come from --config (default the
+component-versions.json beside this script).
 prints json: {build: [ids], carry: [ids], repack_only,
-publish_mode: "snapshot"|"module-channel",
+publish_mode: "snapshot"|"component-channel",
 reasons: {id: [paths]}}.
 """
 
 import argparse
 import json
+import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import artifact_decls
 
 SHARED_MODULE_DEPS = ("wpf/CasuDeck.Contracts/",
                       "wpf/Laplaya.Core/")
 ALL_TRIGGERS = ("deploy/component-versions.json",
                 "deploy/component_versions.py",
                 "deploy/select_components.py",
+                "deploy/artifact_decls.py",
+                "deploy/build_artifacts.py",
                 ".github/workflows/build-wpf.yml")
 REPACK_ONLY = ("docs/", "README.md",
                "laplaya-remote.ini.example")
@@ -98,9 +121,16 @@ def is_shell_input(p):
     return p.startswith("wpf/") and not p.startswith("wpf/tests/")
 
 
-def select(changed, modules):
-    """changed: [paths], modules: [ids] -> selection dict."""
-    all_ids = ["daemon", "shell"] + ["module:" + m for m in modules]
+def select(changed, modules, artifacts=None):
+    """changed: [paths], modules: [ids],
+    artifacts: {artifact:<id>: declaration} (default:
+    load the declarations beside this script) ->
+    selection dict."""
+    if artifacts is None:
+        artifacts = artifact_decls.load()
+    all_ids = (["daemon", "shell"] +
+               ["module:" + m for m in modules] +
+               list(artifacts))
     build = set()
     reasons = {}
 
@@ -115,15 +145,24 @@ def select(changed, modules):
         if p in ALL_TRIGGERS:
             for cid in all_ids:
                 mark(cid, p)
-        elif p.startswith(REPACK_ONLY) or p in REPACK_ONLY:
             continue
+        if p.startswith(REPACK_ONLY) or p in REPACK_ONLY:
+            continue
+        # declared artifacts own their inputs: mark them
+        # first, and their ownership suppresses the
+        # daemon go/** + shell wpf/** generic rules for
+        # that path (explicit module/shared-dep rules
+        # below still fire additionally).
+        owned = artifact_decls.owners(p, artifacts)
+        for cid in owned:
+            mark(cid, p)
         # a readme under a component's input paths
         # (modules/<id>/, wpf/) still counts in that
         # component's version counter, so it rebuilds
         # the component: carrying the old manifest
         # against the moved computed stamp fails the
         # publish gate (dec 26 readme pass).
-        elif is_daemon_input(p):
+        if is_daemon_input(p) and not owned:
             mark("daemon", p)
         elif p.startswith("modules/"):
             rest = p[len("modules/"):]
@@ -151,8 +190,10 @@ def select(changed, modules):
             mark("shell", p)
             for m in modules:
                 mark("module:" + m, p)
-        elif is_shell_input(p):
+        elif is_shell_input(p) and not owned:
             mark("shell", p)
+        elif owned:
+            continue  # artifact-owned; nothing else ships it
         elif p.startswith("wpf/tests/") or (
                 p.startswith("go/") and not is_daemon_input(p)):
             continue  # test-only: no artifact changes
@@ -161,17 +202,19 @@ def select(changed, modules):
                 mark(cid, p)
 
     build_list = [c for c in all_ids if c in build]
-    # module-only publish: no daemon/shell in the build
-    # set means the snapshot (edge release + whole zip +
-    # version.json) does not move at all; each changed
-    # module publishes to its own channel instead.
-    module_only = bool(build_list) and all(
-        c.startswith("module:") for c in build_list)
+    # component-channel publish: no daemon/shell in the
+    # build set means the snapshot (edge release + whole
+    # zip + version.json) does not move at all; each
+    # changed module/artifact publishes to its own
+    # channel instead.
+    channel_only = bool(build_list) and all(
+        c.startswith("module:") or
+        c.startswith("artifact:") for c in build_list)
     return {
         "build": build_list,
         "carry": [c for c in all_ids if c not in build],
         "repack_only": not build,
-        "publish_mode": ("module-channel" if module_only
+        "publish_mode": ("component-channel" if channel_only
                          else "snapshot"),
         "reasons": reasons,
     }
@@ -181,6 +224,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--changed-file")
     ap.add_argument("--modules", default="")
+    ap.add_argument("--config",
+                    default=artifact_decls.DEFAULT_CONFIG)
     ap.add_argument("--all", action="store_true",
                     help="force build everything")
     args = ap.parse_args()
@@ -192,7 +237,10 @@ def main():
             changed = f.read().splitlines()
     else:
         changed = sys.stdin.read().splitlines()
-    print(json.dumps(select(changed, modules), indent=2))
+    print(json.dumps(
+        select(changed, modules,
+               artifact_decls.load(args.config)),
+        indent=2))
 
 
 if __name__ == "__main__":

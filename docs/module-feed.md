@@ -26,8 +26,8 @@ change swaps its own tier only.
 
 ## per-artifact versioning
 
-each shippable artifact -- `daemon`, `shell`, `module:<id>` -- owns
-its identity:
+each shippable artifact -- `daemon`, `shell`, `module:<id>`,
+`artifact:<id>` (declared artifacts, below) -- owns its identity:
 
 - **version** is semver `<base>.<build>`. `base` is the major.minor
   feature epoch, declared per component in
@@ -308,6 +308,99 @@ remaining whole-build cases: contracts/core changes (shell + all
 modules), versioning/workflow changes, unknown paths,
 missing/unverifiable previous release, pr/dispatch validation.
 
+## declared artifacts
+
+updates should pull any arbitrary artifact from ci, not only the
+tiers that happen to have a hardcoded build step (oz jan 1 2027).
+a declared artifact is registered by one entry in
+`deploy/component-versions.json` -- the same file daemon/shell/
+modules declare in, so versioning, selection, and building read one
+declaration and cannot drift apart. no workflow edit, no client
+edit: the workflow and the client are generic over declarations
+(the first instance, `artifact:deck-auth`, appears by name only in
+its declaration and its source).
+
+the declaration:
+
+```json
+"artifact:<id>": {
+  "base": "0.1",
+  "inputs": ["go/cmd/<id>", "go/internal/<shared>"],
+  "excludes": ["go/cmd/<id>/**/*_test.go"],
+  "history_path": "go/cmd/<id>",
+  "build": {
+    "argv": ["go", "build", "-trimpath", "-ldflags", "-s -w",
+             "-o", "{staging}/<id>.exe", "./cmd/<id>"],
+    "cwd": "go",
+    "env": {"CGO_ENABLED": "0", "GOOS": "windows",
+            "GOARCH": "amd64"}
+  },
+  "outputs": [{"src": "<id>.exe", "dest": "<id>.exe"}],
+  "restart": "none"
+}
+```
+
+- `base`/`inputs`/`excludes`/`history_path` mean exactly what they
+  mean for every component: own semver + input-commit build counter
+  (`deploy/component_versions.py`). artifact inputs are excluded
+  from the daemon/shell counters, so an artifact-only commit moves
+  only the artifact's counter.
+- `build.argv` is an argv list, never a shell string; `cwd`/`env`
+  ride along. `{staging}` in an argv token expands to the
+  artifact's staging dir (`dist-artifacts/<id>/`); outputs are read
+  from there. `deploy/build_artifacts.py` is the generic
+  build/package helper (python because it joins the existing deploy
+  tooling; each artifact builds with its declared argv).
+- `outputs[].dest` is the install-relative path the artifact owns.
+  dests must be safe relative paths, never inside `modules/`, never
+  a shell/daemon exe name, and unique across artifacts -- refused
+  at declaration load (`deploy/artifact_decls.py`) and again by the
+  client's manifest validation, because the manifest is remote
+  input.
+- `restart` is `none` (default: plain verified file swap, no shell
+  handoff, no daemon reload), `shell`, or `daemon` (that tier
+  restarts after the swap even if its own files did not move).
+
+how it flows, all generic:
+
+- **selection**: artifact inputs own their paths -- precedence over
+  the daemon `go/**` and shell `wpf/**` generic rules, so a shared
+  input like `go/internal/authclient` rebuilds only its artifact,
+  not the daemon. explicit module/shared-dep rules still fire
+  additionally. versioning/packaging/workflow changes build
+  everything, artifacts included.
+- **snapshot publish**: the artifact is a manifest v2 component
+  (`kind: "artifact"`, `id: "artifact:<id>"`, `restart`, artifact
+  zip `casu-deck-artifact-<id>.zip` with zip entries = dests,
+  per-file sha256). its dests also ride the whole zip, so v1
+  installs get the files too. unselected artifacts carry from the
+  previous edge release hash-verified, channel-ahead entry winning,
+  exactly like modules.
+- **channel publish**: a build set of only modules/artifacts is
+  `component-channel` (the generalized module-channel): each
+  changed artifact publishes `artifact-<id>.json` + its zip to its
+  own rolling release `artifact-<id>`, snapshot untouched. the
+  snapshot manifest carries `artifact_channels` pointers beside
+  `module_channels`; a previous snapshot without pointers for a
+  kind in the build set falls back to a snapshot publish that
+  bootstraps them.
+- **client**: validation accepts `kind: "artifact"` with the tier
+  rules above (plus updater-protected names refused); the planner
+  hash-diffs it like any component; scoped apply generalizes to
+  component ids (`artifact:<id>` pulls only that artifact, artifact
+  + file hashes verified before any swap; module scope keeps
+  working as before). a refused artifact entry skips that artifact
+  only -- manifest-incomplete still means daemon/shell, unchanged.
+  `hub_update` (unscoped) applies changed artifacts with the rest
+  of the plan.
+
+first instance: `artifact:deck-auth` -- the unified-auth pair cmd
+(`go/cmd/deck-auth` + `go/internal/authclient`), windows amd64
+console build (the pair flow is interactive; no `windowsgui`),
+dest `deck-auth.exe` beside the shell, `restart: "none"`. grant
+placement/pairing is a separate lane; this slice only makes the
+binary arrive and stay current.
+
 ## module channels
 
 update scoping: a module update never drags a shell download.
@@ -329,7 +422,9 @@ remove that:
 
 - **publish mode** is decided by selection
   (`deploy/select_components.py`): build set non-empty and all
-  `module:*` -> `module-channel`; anything touching daemon/shell,
+  `module:*`/`artifact:*` -> `component-channel` (named
+  `module-channel` before declared artifacts generalized it);
+  anything touching daemon/shell,
   repack-only docs, unknown paths, pr/dispatch -> `snapshot` as
   before. docs changed alongside a module ride the next snapshot
   (the whole zip's docs copy lags, named).
@@ -373,8 +468,8 @@ remove that:
   first, channel json flips last; failure leaves the mirror channel
   standing and the snapshot pointers' github url covers clients.
 - **proof shape**: module-only commit -> ci log
-  `publish_mode=module-channel`, channel release build increments,
-  edge `version.json` build unchanged.
+  `publish_mode=component-channel`, channel release build
+  increments, edge `version.json` build unchanged.
 
 the remaining snapshot bumps are the real ones: daemon, shell,
 contracts/core (shell plus modules), workflow/versioning, and

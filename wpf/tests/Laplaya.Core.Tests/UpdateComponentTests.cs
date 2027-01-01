@@ -612,7 +612,7 @@ namespace Laplaya.Core.Tests
                 info.Components,
                 new[] { channel.Component! },
                 out var newer);
-            Assert.Equal(new[] { "la.pet" }, newer);
+            Assert.Equal(new[] { "module:la.pet" }, newer);
             Assert.Contains("ahead of snapshot", notes[0]);
             // snapshot number untouched by the merge
             Assert.Equal(200, info.Build);
@@ -691,6 +691,207 @@ namespace Laplaya.Core.Tests
                 info.ModuleChannels[0].Urls.Count);
             Assert.Contains(info.ComponentErrors,
                 e => e.Contains("module channel refused"));
+        }
+
+
+        // declared artifacts (docs/module-feed.md):
+        // kind=artifact, id artifact:<id>, own dests only.
+        private static List<UpdateComponent> FeedArtifact(
+            string restart = "none")
+        {
+            var feed = Feed();
+            var art = Comp("artifact:deck-auth", "artifact",
+                ("deck-auth.exe", H('7')));
+            art.Restart = restart;
+            feed.Add(art);
+            return feed;
+        }
+
+        [Fact]
+        public void ArtifactValidatesAndRefusesCrossTier()
+        {
+            var ok = Comp("artifact:deck-auth", "artifact",
+                ("deck-auth.exe", H('7')));
+            Assert.Equal("",
+                ComponentManifest.Validate(ok));
+            Assert.True(ok.IsArtifact);
+            Assert.Equal("deck-auth", ok.ArtifactId);
+            foreach (var path in new[]
+            {
+                "modules/la.pet/x.dll", // module tier
+                "casu-deck.exe",        // shell launcher
+                "casu-deck-shell.exe",  // shell
+                "laplaya-wpf.exe",      // legacy shell
+                "casu-daemon.exe",      // daemon
+                "laplaya.exe",          // legacy daemon
+                "tools/casu-daemon.exe",
+                "../deck-auth.exe",     // traversal
+            })
+            {
+                var evil = Comp("artifact:deck-auth",
+                    "artifact", (path, H('7')));
+                Assert.NotEqual("",
+                    ComponentManifest.Validate(evil));
+            }
+            var badId = Comp("artifact:Deck/Auth",
+                "artifact", ("deck-auth.exe", H('7')));
+            Assert.Contains("artifact:<id>",
+                ComponentManifest.Validate(badId));
+            var badRestart = Comp("artifact:deck-auth",
+                "artifact", ("deck-auth.exe", H('7')));
+            badRestart.Restart = "everything";
+            Assert.Contains("restart",
+                ComponentManifest.Validate(badRestart));
+        }
+
+        [Fact]
+        public void PlanArtifactOnlyNoRestart()
+        {
+            var installed = Installed();
+            installed["deck-auth.exe"] = H('0');
+            var plan = UpdatePlanner.Plan(FeedArtifact(),
+                installed, "modules", moduleOnly: false);
+            Assert.True(plan.AnyArtifactChanged);
+            Assert.False(plan.ModuleOnlyChange);
+            Assert.True(plan.NoRestartChange);
+            Assert.False(plan.NeedsBrainReload);
+            Assert.False(plan.NeedsShellHandoff);
+            Assert.Single(plan.Changed);
+            Assert.Equal("artifact:deck-auth",
+                plan.Changed[0].Id);
+            Assert.False(plan.ManifestIncomplete);
+        }
+
+        [Fact]
+        public void PlanArtifactMissingInstallIsChanged()
+        {
+            var plan = UpdatePlanner.Plan(FeedArtifact(),
+                Installed(), "modules", moduleOnly: false);
+            Assert.True(plan.AnyArtifactChanged);
+            Assert.True(plan.NoRestartChange);
+        }
+
+        [Fact]
+        public void PlanArtifactRestartTiers()
+        {
+            var installed = Installed();
+            installed["deck-auth.exe"] = H('0');
+            var shell = UpdatePlanner.Plan(
+                FeedArtifact("shell"), installed,
+                "modules", moduleOnly: false);
+            Assert.True(shell.NeedsShellHandoff);
+            Assert.False(shell.NeedsBrainReload);
+            var daemon = UpdatePlanner.Plan(
+                FeedArtifact("daemon"), installed,
+                "modules", moduleOnly: false);
+            Assert.True(daemon.NeedsBrainReload);
+            Assert.False(daemon.NeedsShellHandoff);
+        }
+
+        [Fact]
+        public void PlanScopedArtifactOnlyThat()
+        {
+            // daemon + module + artifact all changed;
+            // scope names the artifact only.
+            var installed = Installed(daemon: false,
+                module: false);
+            installed["deck-auth.exe"] = H('0');
+            var plan = UpdatePlanner.Plan(FeedArtifact(),
+                installed, "modules", moduleOnly: false,
+                manifestErrors: null, moduleIds: null,
+                componentIds: new[] { "artifact:deck-auth" });
+            Assert.True(plan.Scoped);
+            Assert.False(plan.ModuleOnly);
+            Assert.Single(plan.Verdicts);
+            Assert.Single(plan.Changed);
+            Assert.Equal("artifact:deck-auth",
+                plan.Changed[0].Id);
+            Assert.False(plan.NeedsBrainReload);
+            Assert.False(plan.NeedsShellHandoff);
+            Assert.False(plan.ManifestIncomplete);
+            Assert.Contains(
+                "components=artifact:deck-auth only",
+                plan.Describe());
+        }
+
+        [Fact]
+        public void PlanScopedMissingArtifactNamed()
+        {
+            var plan = UpdatePlanner.Plan(FeedArtifact(),
+                Installed(), "modules", moduleOnly: false,
+                manifestErrors: null, moduleIds: null,
+                componentIds: new[]
+                {
+                    "artifact:deck-auth", "artifact:nope",
+                });
+            Assert.Equal(new[] { "artifact:nope" },
+                plan.MissingComponents);
+            Assert.Empty(plan.MissingModules);
+            Assert.Single(plan.Verdicts);
+        }
+
+        [Fact]
+        public void PlanModuleOnlyIgnoresArtifact()
+        {
+            // module.update class does not pull artifacts
+            var installed = Installed(module: false);
+            installed["deck-auth.exe"] = H('0');
+            var plan = UpdatePlanner.Plan(FeedArtifact(),
+                installed, "modules", moduleOnly: true);
+            Assert.Single(plan.Verdicts);
+            Assert.True(plan.ModuleOnlyChange);
+            Assert.False(plan.AnyArtifactChanged);
+        }
+
+        [Fact]
+        public void ArtifactChannelMergesAheadOfSnapshot()
+        {
+            var feed = FeedArtifact();
+            var channelJson =
+                "{\"channel_version\":1," +
+                "\"component_id\":\"artifact:deck-auth\"," +
+                "\"artifact_id\":\"deck-auth\"," +
+                "\"base_snapshot\":200," +
+                "\"component\":{\"id\":\"artifact:deck-auth\"," +
+                "\"kind\":\"artifact\",\"restart\":\"none\"," +
+                "\"version\":\"0.1.9+build.9.def5678\"," +
+                "\"build\":201," +
+                "\"artifact_name\":\"casu-deck-artifact-deck-auth.zip\"," +
+                "\"artifact_urls\":[\"https://github.example/a.zip\"]," +
+                "\"artifact_sha256\":\"" + H('f') + "\"," +
+                "\"artifact_size\":55," +
+                "\"files\":[{\"path\":\"deck-auth.exe\"," +
+                "\"artifact_path\":\"deck-auth.exe\"," +
+                "\"sha256\":\"" + H('8') + "\",\"size\":10}]}}";
+            var channel = ModuleChannelFeed.ParseChannel(
+                channelJson);
+            Assert.Empty(channel.Errors);
+            Assert.NotNull(channel.Component);
+            Assert.Equal("artifact:deck-auth",
+                channel.ComponentId);
+            var notes = ModuleChannelFeed.Merge(feed,
+                new[] { channel.Component! },
+                out var newer);
+            Assert.Equal(new[] { "artifact:deck-auth" },
+                newer);
+            Assert.Contains("ahead of snapshot", notes[0]);
+            var art = feed.Find(c => c.IsArtifact);
+            Assert.Equal(201, art!.Build);
+        }
+
+        [Fact]
+        public void ParsesArtifactChannelRefsBesideV2()
+        {
+            var json = V2Json().Replace(
+                "\"components\":[",
+                "\"artifact_channels\":[{\"id\":\"deck-auth\"," +
+                "\"urls\":[\"https://github.example/artifact-deck-auth.json\"]}]," +
+                "\"components\":[");
+            var info = UpdateInfo.Parse(json);
+            Assert.NotNull(info);
+            Assert.Single(info!.ArtifactChannels);
+            Assert.Equal("deck-auth",
+                info.ArtifactChannels[0].Id);
         }
 
         [Fact]

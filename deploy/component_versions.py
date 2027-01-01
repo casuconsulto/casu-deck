@@ -31,6 +31,9 @@ import os
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import artifact_decls
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -67,13 +70,30 @@ def history_url(repo, history_path):
 
 
 def compute(config, repo, snapshot, modules):
-    """modules: discovered module ids (modules/<id> dirs)."""
+    """modules: discovered module ids (modules/<id> dirs).
+    artifact:<id> declarations compute like every other
+    component; their inputs are excluded from the
+    daemon/shell counters (the artifact owns them, the
+    same way the shell's go stubs are excluded from the
+    daemon), so an artifact-only commit moves only the
+    artifact's build counter."""
     declared = config.get("components", {})
     default = config.get("module_default", {})
+    artifacts = artifact_decls.declarations(config)
     specs = {}
     for cid in ("daemon", "shell"):
         if cid in declared:
-            specs[cid] = declared[cid]
+            spec = dict(declared[cid])
+            excludes = list(spec.get("excludes", []))
+            for decl in artifacts.values():
+                for inp in decl["inputs"]:
+                    pat = inp.rstrip("/") + "/**"
+                    if pat not in excludes:
+                        excludes.append(pat)
+            spec["excludes"] = excludes
+            specs[cid] = spec
+    for cid, decl in artifacts.items():
+        specs[cid] = decl
     for mid in modules:
         cid = "module:" + mid
         if cid in declared:
@@ -113,6 +133,8 @@ def compute(config, repo, snapshot, modules):
                          for p in pathspec(inputs, excludes)),
             "derivation": spec.get("derivation", ""),
         }
+        if cid in artifacts:
+            entry["restart"] = artifacts[cid]["restart"]
         if cid == "shell" and snapshot:
             # updater freshness gate only; never displayed as
             # the shell's version (docs/module-feed.md).

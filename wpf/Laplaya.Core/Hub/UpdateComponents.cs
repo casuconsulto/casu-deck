@@ -32,10 +32,17 @@ namespace Laplaya.Core
 
     public sealed class UpdateComponent
     {
-        // "daemon" | "shell" | "module:<id>"
+        // "daemon" | "shell" | "module:<id>" |
+        // "artifact:<id>" (manifest-declared ci artifact,
+        // docs/module-feed.md declared artifacts)
         public string Id { get; set; } = "";
-        // "daemon" | "shell" | "module"
+        // "daemon" | "shell" | "module" | "artifact"
         public string Kind { get; set; } = "";
+        // artifact restart contract from its declaration:
+        // "none" (default; plain file swap, no shell
+        // handoff, no daemon reload) | "shell" | "daemon".
+        // only meaningful for kind=artifact.
+        public string Restart { get; set; } = "none";
         // the component's OWN version + build counter
         // (per-artifact versioning, ComponentVersion.cs):
         // build counts only commits touching this
@@ -58,6 +65,11 @@ namespace Laplaya.Core
         public string ModuleId =>
             Id.StartsWith("module:", StringComparison.Ordinal)
                 ? Id.Substring("module:".Length) : "";
+        public bool IsArtifact => Kind == "artifact";
+        public string ArtifactId =>
+            Id.StartsWith("artifact:",
+                    StringComparison.Ordinal)
+                ? Id.Substring("artifact:".Length) : "";
     }
 
     public static class ComponentManifest
@@ -103,6 +115,9 @@ namespace Laplaya.Core
                 {
                     Id = S("id").Trim(),
                     Kind = S("kind").Trim().ToLowerInvariant(),
+                    Restart = S("restart").Trim()
+                        .ToLowerInvariant() is var r && r != ""
+                        ? r : "none",
                     Version = S("version"),
                     HistoryUrl = S("history_url"),
                     ArtifactName = S("artifact_name"),
@@ -229,12 +244,22 @@ namespace Laplaya.Core
         {
             if (c.Id == "") return "missing id";
             if (c.Kind != "daemon" && c.Kind != "shell" &&
-                c.Kind != "module")
+                c.Kind != "module" && c.Kind != "artifact")
                 return "unknown kind \"" + c.Kind + "\"";
             if (c.Kind == "module" && c.ModuleId == "")
                 return "module id must be module:<id>";
-            if (c.Kind != "module" && c.Id != c.Kind)
+            if (c.Kind == "artifact" &&
+                !HubAction.IsValidModuleId(c.ArtifactId))
+                return "artifact id must be artifact:<id> " +
+                    "with id matching " +
+                    "^[a-z0-9][a-z0-9._-]*$";
+            if (c.Kind != "module" && c.Kind != "artifact" &&
+                c.Id != c.Kind)
                 return "id must equal kind for daemon/shell";
+            if (c.Restart != "none" && c.Restart != "shell" &&
+                c.Restart != "daemon")
+                return "restart must be none|shell|daemon: \"" +
+                    c.Restart + "\"";
             if (c.HistoryUrl != "" &&
                 (!Uri.TryCreate(c.HistoryUrl,
                      UriKind.Absolute, out var huri) ||
@@ -305,6 +330,31 @@ namespace Laplaya.Core
                          AppIdentity.IsDaemonExeName(leaf))
                     return "shell file " + f.Path +
                         " is the daemon exe";
+                else if (c.Kind == "artifact" &&
+                         (leaf.Equals(AppIdentity.ExeName,
+                              StringComparison
+                                  .OrdinalIgnoreCase) ||
+                          leaf.Equals(
+                              AppIdentity.ShellExeName,
+                              StringComparison
+                                  .OrdinalIgnoreCase) ||
+                          leaf.Equals(
+                              AppIdentity.LegacyExeName,
+                              StringComparison
+                                  .OrdinalIgnoreCase) ||
+                          leaf.Equals(
+                              "casu-supervisor.exe",
+                              StringComparison
+                                  .OrdinalIgnoreCase) ||
+                          AppIdentity.IsDaemonExeName(leaf)))
+                    // a declared artifact writes only its
+                    // own dests: never the shell/daemon
+                    // exe names, in any directory (the
+                    // modules/ refusal above covers the
+                    // module tier; ShouldCopy covers the
+                    // updater-protected names).
+                    return "artifact file " + f.Path +
+                        " is a shell/daemon exe name";
             }
             return "";
         }
@@ -352,6 +402,10 @@ namespace Laplaya.Core
     public sealed class ModuleChannelManifest
     {
         public string ModuleId { get; set; } = "";
+        // full component id ("module:<id>" |
+        // "artifact:<id>") for component channels;
+        // module channels also fill ModuleId.
+        public string ComponentId { get; set; } = "";
         // snapshot the channel publish was based on
         // (provenance only; never a freshness gate).
         public int BaseSnapshot { get; set; }
@@ -368,11 +422,12 @@ namespace Laplaya.Core
         // dropped with a reason; old manifests simply have
         // none. urls must be http(s) -- remote input.
         public static (List<ModuleChannelRef> Channels,
-            List<string> Errors) ParseRefs(JsonObject node)
+            List<string> Errors) ParseRefs(JsonObject node,
+            string key = "module_channels")
         {
             var channels = new List<ModuleChannelRef>();
             var errors = new List<string>();
-            if (node["module_channels"] is not JsonArray arr)
+            if (node[key] is not JsonArray arr)
                 return (channels, errors);
             var seen = new HashSet<string>(
                 StringComparer.OrdinalIgnoreCase);
@@ -451,6 +506,14 @@ namespace Laplaya.Core
                 string S(string key) =>
                     node[key]?.GetValue<string>() ?? "";
                 m.ModuleId = S("module_id").Trim();
+                m.ComponentId = S("component_id").Trim();
+                if (m.ComponentId == "" && m.ModuleId != "")
+                    m.ComponentId = "module:" + m.ModuleId;
+                if (m.ModuleId == "" &&
+                    m.ComponentId.StartsWith("module:",
+                        StringComparison.Ordinal))
+                    m.ModuleId = m.ComponentId.Substring(
+                        "module:".Length);
                 m.Sha = S("sha");
                 m.PublishedAt = S("published_at");
                 var bs = node["base_snapshot"];
@@ -489,13 +552,13 @@ namespace Laplaya.Core
                     return m;
                 }
                 var c = components[0];
-                if (!c.IsModule ||
-                    !string.Equals(c.ModuleId, m.ModuleId,
+                if ((!c.IsModule && !c.IsArtifact) ||
+                    !string.Equals(c.Id, m.ComponentId,
                         StringComparison.OrdinalIgnoreCase))
                 {
                     m.Errors.Add("channel component " +
-                        c.Id + " does not match module_id " +
-                        m.ModuleId);
+                        c.Id + " does not match component_id " +
+                        m.ComponentId);
                     return m;
                 }
                 m.Component = c;
@@ -516,9 +579,10 @@ namespace Laplaya.Core
         // equal/older channel entries are ignored -- the
         // snapshot already carries that build or newer,
         // and a stale channel can never downgrade a
-        // module. returns notes for the log/detail line;
-        // newerIds = modules whose merged entry came from
-        // a channel ahead of the snapshot.
+        // component. returns notes for the log/detail
+        // line; newerIds = component ids (module:<id> |
+        // artifact:<id>) whose merged entry came from a
+        // channel ahead of the snapshot.
         public static List<string> Merge(
             List<UpdateComponent> components,
             IEnumerable<UpdateComponent> channelComponents,
@@ -528,32 +592,32 @@ namespace Laplaya.Core
             newerIds = new List<string>();
             foreach (var ch in channelComponents)
             {
-                if (!ch.IsModule) continue;
+                if (!ch.IsModule && !ch.IsArtifact) continue;
                 int idx = components.FindIndex(c =>
                     string.Equals(c.Id, ch.Id,
                         StringComparison.OrdinalIgnoreCase));
                 if (idx < 0)
                 {
                     components.Add(ch);
-                    newerIds.Add(ch.ModuleId);
-                    notes.Add("module channel " +
-                        ch.ModuleId + " build " + ch.Build +
+                    newerIds.Add(ch.Id);
+                    notes.Add("component channel " +
+                        ch.Id + " build " + ch.Build +
                         " (not in snapshot; channel entry)");
                 }
                 else if (ch.Build > components[idx].Build)
                 {
-                    notes.Add("module channel " +
-                        ch.ModuleId + " build " + ch.Build +
+                    notes.Add("component channel " +
+                        ch.Id + " build " + ch.Build +
                         " ahead of snapshot build " +
                         components[idx].Build +
                         "; channel entry wins");
                     components[idx] = ch;
-                    newerIds.Add(ch.ModuleId);
+                    newerIds.Add(ch.Id);
                 }
                 else
                 {
-                    notes.Add("module channel " +
-                        ch.ModuleId + " build " + ch.Build +
+                    notes.Add("component channel " +
+                        ch.Id + " build " + ch.Build +
                         " not ahead of snapshot build " +
                         components[idx].Build +
                         "; snapshot entry stands");
@@ -596,7 +660,18 @@ namespace Laplaya.Core
         // does not carry.
         public List<string> MissingModules { get; set; } =
             new();
-        public bool Scoped => RequestedModules.Count > 0;
+        // generalized component scope: full component
+        // ids (module:<id> | artifact:<id>) the caller
+        // asked to apply, deduped; MissingComponents =
+        // requested ids with no component in the
+        // manifest (same fail-named rule as modules).
+        // RequestedModules/MissingModules stay as the
+        // module-only view of the same scope.
+        public List<string> RequestedComponents { get; set; } =
+            new();
+        public List<string> MissingComponents { get; set; } =
+            new();
+        public bool Scoped => RequestedComponents.Count > 0;
 
         public List<UpdateComponent> Changed
         {
@@ -613,13 +688,28 @@ namespace Laplaya.Core
         public bool DaemonChanged => ChangedKind("daemon");
         public bool ShellChanged => ChangedKind("shell");
         public bool AnyModuleChanged => ChangedKind("module");
+        public bool AnyArtifactChanged =>
+            ChangedKind("artifact");
 
         // the whole point of the feed: swap only the tiers
-        // whose hashes moved.
-        public bool NeedsBrainReload => DaemonChanged;
-        public bool NeedsShellHandoff => ShellChanged;
+        // whose hashes moved. a changed artifact with
+        // restart=daemon/shell in its declaration asks
+        // for that tier's restart even when the tier's
+        // own files did not move; restart=none (the
+        // default) is a plain file swap.
+        public bool NeedsBrainReload => DaemonChanged ||
+            ChangedRestart("daemon");
+        public bool NeedsShellHandoff => ShellChanged ||
+            ChangedRestart("shell");
         public bool ModuleOnlyChange =>
-            AnyModuleChanged && !DaemonChanged && !ShellChanged;
+            AnyModuleChanged && !DaemonChanged &&
+            !ShellChanged && !AnyArtifactChanged;
+        // only modules/artifacts moved and neither asks
+        // for a restart: apply swaps files, nothing
+        // restarts.
+        public bool NoRestartChange =>
+            (AnyModuleChanged || AnyArtifactChanged) &&
+            !NeedsBrainReload && !NeedsShellHandoff;
         // shell tier moved, daemon tier did not (modules
         // may ride along): apply restarts the shell only
         // and the daemon is untouched -- no brain reload,
@@ -653,7 +743,14 @@ namespace Laplaya.Core
                     if (v.Component.Kind == "shell")
                         hasShell = true;
                 }
-                return !ModuleOnly && !(hasDaemon && hasShell);
+                // a scoped apply (module or artifact ids)
+                // and a module-only apply do not need the
+                // daemon/shell tiers proven current; an
+                // unscoped apply does. a refused artifact
+                // entry only skips that artifact, like a
+                // refused module.
+                return !ModuleOnly && !Scoped &&
+                    !(hasDaemon && hasShell);
             }
         }
 
@@ -665,6 +762,15 @@ namespace Laplaya.Core
             return false;
         }
 
+        private bool ChangedRestart(string restart)
+        {
+            foreach (var v in Verdicts)
+                if (v.Changed && v.Component.IsArtifact &&
+                    v.Component.Restart == restart)
+                    return true;
+            return false;
+        }
+
         public string Describe()
         {
             var parts = new List<string>();
@@ -672,13 +778,23 @@ namespace Laplaya.Core
                 parts.Add(v.Component.Id + "=" +
                     (v.Changed ? "changed" : "current"));
             var s = "plan[" + string.Join(", ", parts) + "]";
-            if (Scoped)
+            if (Scoped && RequestedModules.Count ==
+                    RequestedComponents.Count)
                 s += " modules=" +
                     string.Join(", ", RequestedModules) +
                     " only";
-            if (MissingModules.Count > 0)
+            else if (Scoped)
+                s += " components=" +
+                    string.Join(", ", RequestedComponents) +
+                    " only";
+            if (MissingModules.Count > 0 &&
+                MissingModules.Count ==
+                    MissingComponents.Count)
                 s += " missing-modules=" +
                     string.Join(", ", MissingModules);
+            else if (MissingComponents.Count > 0)
+                s += " missing-components=" +
+                    string.Join(", ", MissingComponents);
             if (NeedsBrainReload) s += " brain-reload";
             if (NeedsShellHandoff) s += " shell-handoff";
             if (ModuleOnlyChange) s += " module-only";
@@ -706,49 +822,79 @@ namespace Laplaya.Core
         // modules and implies moduleOnly; requested ids
         // absent from the manifest land in
         // MissingModules for the caller to refuse on.
-        // null/empty moduleIds = unscoped, as before.
+        // componentIds generalizes the scope to full
+        // component ids (module:<id> | artifact:<id>):
+        // exactly those components, nothing else rides;
+        // absent ids land in MissingComponents. a scope
+        // naming only modules implies moduleOnly, as
+        // before; an artifact scope never drags daemon/
+        // shell/module tiers in. null/empty = unscoped.
         public static UpdatePlan Plan(
             IReadOnlyList<UpdateComponent> components,
             IReadOnlyDictionary<string, string> installedHashes,
             string modulesDir,
             bool moduleOnly,
             List<string>? manifestErrors = null,
-            IReadOnlyList<string>? moduleIds = null)
+            IReadOnlyList<string>? moduleIds = null,
+            IReadOnlyList<string>? componentIds = null)
         {
-            var requested = new List<string>();
+            var requestedComponents = new List<string>();
             var requestedSet = new HashSet<string>(
                 StringComparer.OrdinalIgnoreCase);
+            void Request(string cid)
+            {
+                if (cid != "" && requestedSet.Add(cid))
+                    requestedComponents.Add(cid);
+            }
             if (moduleIds != null)
                 foreach (var raw in moduleIds)
-                {
-                    var id = (raw ?? "").Trim();
-                    if (requestedSet.Add(id))
-                        requested.Add(id);
-                }
+                    Request("module:" + (raw ?? "").Trim());
+            if (componentIds != null)
+                foreach (var raw in componentIds)
+                    Request((raw ?? "").Trim());
+            var requestedModules = new List<string>();
+            foreach (var cid in requestedComponents)
+                if (cid.StartsWith("module:",
+                        StringComparison.OrdinalIgnoreCase))
+                    requestedModules.Add(
+                        cid.Substring("module:".Length));
+            bool moduleScopeOnly =
+                requestedComponents.Count > 0 &&
+                requestedModules.Count ==
+                    requestedComponents.Count;
             var plan = new UpdatePlan
             {
-                ModuleOnly = moduleOnly ||
-                    requested.Count > 0,
+                ModuleOnly = moduleOnly || moduleScopeOnly,
                 ManifestErrors = manifestErrors ?? new(),
-                RequestedModules = requested,
+                RequestedModules = requestedModules,
+                RequestedComponents = requestedComponents,
             };
-            if (requested.Count > 0)
+            if (requestedComponents.Count > 0)
             {
                 var present = new HashSet<string>(
                     StringComparer.OrdinalIgnoreCase);
                 foreach (var c in components)
-                    if (c.IsModule)
-                        present.Add(c.ModuleId);
-                foreach (var id in requested)
-                    if (!present.Contains(id))
-                        plan.MissingModules.Add(id);
+                    present.Add(c.Id);
+                foreach (var cid in requestedComponents)
+                    if (!present.Contains(cid))
+                    {
+                        plan.MissingComponents.Add(cid);
+                        if (cid.StartsWith("module:",
+                                StringComparison
+                                    .OrdinalIgnoreCase))
+                            plan.MissingModules.Add(
+                                cid.Substring(
+                                    "module:".Length));
+                    }
             }
             foreach (var c in components)
             {
-                if (plan.ModuleOnly && !c.IsModule)
-                    continue;
-                if (requested.Count > 0 &&
-                    !requestedSet.Contains(c.ModuleId))
+                if (requestedComponents.Count > 0)
+                {
+                    if (!requestedSet.Contains(c.Id))
+                        continue;
+                }
+                else if (plan.ModuleOnly && !c.IsModule)
                     continue;
                 var verdict = new ComponentVerdict
                 {
