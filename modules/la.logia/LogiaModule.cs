@@ -4,7 +4,6 @@ using System.Linq;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using CasuDeck.Contracts;
-using Laplaya.Core.Hub;
 
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Laplaya.Wpf.Tests")]
 
@@ -34,9 +33,13 @@ namespace CasuDeck.LaLogia
         // pinned, not Current: logia speaks v20
         // (declared surfaces: tray item)
         // v21: commands declared in-module
-        // (core-extraction step 3); floor 21
-        // refuses pre-move generations by name
-        public int ContractVersion => 21;
+        // (core-extraction step 3)
+        // v24: viewer/routing domain + [logia]
+        // section out of core (core-extraction
+        // step 6); floor 24 refuses pre-move
+        // generations by name (they reference
+        // core Logia* types)
+        public int ContractVersion => 24;
 
         // declared surfaces (contract v20): the
         // tray logs item; absence withdraws it
@@ -72,73 +75,38 @@ namespace CasuDeck.LaLogia
                         c.Id.StartsWith("player."),
             }).ToList();
 
-        // slice 3 settings rows ([logia] ini):
-        // retention/progress bind in the viewer,
-        // error-toast floor/suppress bind in the
-        // shell LogError routing seam.
+        // [logia] claimed whole (contract v24):
+        // rows declared in LogiaSettings,
+        // persisted host-side so the section
+        // resolves module-down
+        public IReadOnlyList<
+            ModuleConfigSectionDescriptor>
+            ConfigSections =>
+            LogiaSettings.Sections;
+
         public IReadOnlyList<ModuleSettingsRowDescriptor>
-            SettingsRows { get; } = new[]
-        {
-            new ModuleSettingsRowDescriptor
-            {
-                Section = "logia",
-                Key = "retention_days",
-                Label = "viewer retention (days)",
-                Group = "logia",
-                Kind = "int",
-                Default = "0",
-                Min = 0,
-                Max = 365,
-                Help = "viewer hides entries older " +
-                    "than this; 0 = all. sink store " +
-                    "retention is separate.",
-            },
-            new ModuleSettingsRowDescriptor
-            {
-                Section = "logia",
-                Key = "progress_collapse",
-                Label = "collapse progress entries",
-                Group = "logia",
-                Kind = "bool",
-                Default = "1",
-                Help = "hide kind=progress rows in " +
-                    "the viewer",
-            },
-            new ModuleSettingsRowDescriptor
-            {
-                Section = "logia",
-                Key = "error_toast_floor",
-                Label = "error toast floor",
-                Group = "logia",
-                Kind = "enum",
-                Default = "error",
-                Choices = new[] { "error", "fatal", "off" },
-                Help = "lowest level that raises a " +
-                    "toast; entries always land in " +
-                    "the log",
-            },
-            new ModuleSettingsRowDescriptor
-            {
-                Section = "logia",
-                Key = "error_toast_suppress_modules",
-                Label = "error toast suppress modules",
-                Group = "logia",
-                Kind = "text",
-                Default = "",
-                Help = "comma-separated module ids " +
-                    "whose errors log without a toast",
-            },
-        };
+            SettingsRows => LogiaSettings.Rows;
 
         private IModuleHostContext? _host;
         private LogiaWindow? _window;
+        private IDisposable? _routingProvide;
         private IDisposable? _windowHandle;
         private bool _drained;
         private bool _restoreOpen;
         private string _restoreFilter = "";
 
         public void Initialize(IModuleHostContext host)
-            => _host = host;
+        {
+            _host = host;
+            // error-toast routing is this
+            // module's domain (step 6): provide
+            // logia.routing for the shell
+            // producers, absence falls back to
+            // the transcribed shell seam rule
+            _routingProvide =
+                new LogiaRoutingProvider()
+                    .Register(host.Broker);
+        }
 
         public void Activate()
         {
@@ -243,6 +211,8 @@ namespace CasuDeck.LaLogia
         {
             if (_drained) return;
             _drained = true;
+            _routingProvide?.Dispose();
+            _routingProvide = null;
             _window?.Close();
             _window = null;
             _windowHandle?.Dispose();

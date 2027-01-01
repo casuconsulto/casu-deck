@@ -511,7 +511,9 @@ namespace CasuDeck.Contracts
                 ["la.irc"] = 22,
                 ["la.lay"] = 21,
                 ["la.library"] = 21,
-                ["la.logia"] = 21,
+                // logia domain + [logia] section
+                // out of core (v24, step 6)
+                ["la.logia"] = 24,
                 ["la.midi"] = 23,
                 ["la.options"] = 21,
                 ["la.palette"] = 21,

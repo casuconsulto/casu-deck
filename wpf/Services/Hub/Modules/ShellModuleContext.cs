@@ -192,6 +192,13 @@ namespace LaplayaWpf.Services
         private readonly Func<IBrokerSession>?
             _brokerSession;
         private IBrokerSession? _broker;
+        // shell broker session (step 6): shell
+        // consumers (logia routing, themes
+        // catalogue, approvals queue) declare
+        // wants as "shell", never as the module
+        // generation whose context this is
+        private readonly Func<IBrokerSession>?
+            _shellBrokerSession;
         private IDisposable? _overlaySubscription;
         private IDisposable? _toastSubscription;
         private bool _drained;
@@ -311,7 +318,9 @@ namespace LaplayaWpf.Services
             Func<Action<IReadOnlyList<
                 OverlayElementSnapshot>>, IDisposable>?
                 subscribeOverlayElements = null,
-            Func<IBrokerSession>? brokerSession = null)
+            Func<IBrokerSession>? brokerSession = null,
+            Func<IBrokerSession>?
+                shellBrokerSession = null)
         {
             _services = services;
             _windows = windows;
@@ -391,7 +400,12 @@ namespace LaplayaWpf.Services
             _subscribeOverlayElements =
                 subscribeOverlayElements;
             _brokerSession = brokerSession;
+            _shellBrokerSession =
+                shellBrokerSession;
         }
+
+        private IBrokerSession? ShellBroker =>
+            _shellBrokerSession?.Invoke();
 
         private bool Refuse(string what)
         {
@@ -408,11 +422,6 @@ namespace LaplayaWpf.Services
                 LaplayaWpf.Services.Log
                     .InferLevel(message));
 
-        private static readonly
-            Laplaya.Core.Hub.LogiaErrorToastDedupe
-            _logiaDedupe = new
-            Laplaya.Core.Hub.LogiaErrorToastDedupe();
-
         public void LogError(string message,
             Exception? error)
         {
@@ -422,34 +431,36 @@ namespace LaplayaWpf.Services
                 (error == null ? "" : " -- " +
                     LaplayaWpf.Services.Log.Format(error)),
                 null, ModuleId, Generation, "error");
-            // slice 2 routing: error toasts once
-            // per dedupe window, click route
-            // logia:<module> (viewer slice 3).
-            // slice 3 settings: [logia]
-            // error_toast_floor (error|fatal|off)
-            // + error_toast_suppress_modules gate
-            // the toast only; the entry always logs.
+            // error-toast routing is la.logia
+            // domain (step 6): decide through
+            // logia.routing, shell seam fallback
+            // on absence. [logia] floor/suppress
+            // read raw here, as pre-move; the
+            // entry always logs either way.
             var logiaIni = _services.Ini
                 .SectionValuesCached("logia");
-            var floor = logiaIni.TryGetValue(
-                    "error_toast_floor", out var fv)
-                ? fv.Trim().ToLowerInvariant() : "error";
-            var suppressed = logiaIni.TryGetValue(
-                    "error_toast_suppress_modules",
-                    out var sv) &&
-                sv.Split(',').Select(s => s.Trim())
-                    .Contains(ModuleId,
-                        StringComparer
-                            .OrdinalIgnoreCase);
-            if (floor == "error" && !suppressed &&
-                _logiaDedupe.ShouldToast(ModuleId,
-                    message, DateTime.UtcNow))
+            var decision = LogiaRoutingSeam
+                .Decide(ShellBroker,
+                    new LogiaErrorToastRequest
+                    {
+                        Scope = "module-error",
+                        Module = ModuleId,
+                        Message = message,
+                        Floor = logiaIni.TryGetValue(
+                                "error_toast_floor",
+                                out var fv)
+                            ? fv : "error",
+                        SuppressModules =
+                            logiaIni.TryGetValue(
+                                "error_toast_suppress_modules",
+                                out var sv)
+                                ? sv : "",
+                    });
+            if (decision.Toast)
                 _raiseToast?.Invoke(ModuleId,
                     message + (error != null
                         ? ": " + error.Message : ""),
-                    Laplaya.Core.Hub
-                        .LogiaErrorToastDedupe
-                        .RouteFor(ModuleId),
+                    decision.Route,
                     "error", null, ModuleId,
                     Generation);
         }

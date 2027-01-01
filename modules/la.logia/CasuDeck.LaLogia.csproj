@@ -8,7 +8,7 @@
        publishes module-la.logia channel +
        bundled fallback (docs/module-feed.md).
        manifest generated at publish below,
-       sha256 of the dll, contract pinned 18. -->
+       sha256 of the dll, contract pinned 24 (step 6: domain + [logia] section in-module). -->
   <PropertyGroup>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -40,7 +40,7 @@
     </GetFileHash>
     <WriteLinesToFile
         File="$(PublishDir)module.json"
-        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.logia&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:21,&quot;assembly&quot;:&quot;CasuDeck.LaLogia.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaLogia.LogiaModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaLogiaDllSha256)').ToLowerInvariant())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;logia.logs&quot;,&quot;kind&quot;:&quot;tray-item&quot;,&quot;title&quot;:&quot;logs (la.logia)&quot;,&quot;zone&quot;:&quot;&quot;}]}"
+        Lines="{&quot;schema&quot;:&quot;casu-deck-module/v1&quot;,&quot;id&quot;:&quot;la.logia&quot;,&quot;version&quot;:&quot;$(ModuleVersion)&quot;,&quot;build&quot;:$(ModuleBuild),&quot;history_url&quot;:&quot;$(ModuleHistoryUrl)&quot;,&quot;contract_version&quot;:24,&quot;assembly&quot;:&quot;CasuDeck.LaLogia.dll&quot;,&quot;entry_type&quot;:&quot;CasuDeck.LaLogia.LogiaModule&quot;,&quot;sha256&quot;:&quot;$([System.String]::Copy('$(LaLogiaDllSha256)').ToLowerInvariant())&quot;,&quot;surfaces&quot;:[{&quot;id&quot;:&quot;logia.logs&quot;,&quot;kind&quot;:&quot;tray-item&quot;,&quot;title&quot;:&quot;logs (la.logia)&quot;,&quot;zone&quot;:&quot;&quot;}]}"
         Overwrite="true" />
   </Target>
 </Project>
