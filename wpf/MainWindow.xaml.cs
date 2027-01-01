@@ -87,6 +87,8 @@ namespace LaplayaWpf
         private readonly CancellationTokenSource _pollCts =
             new CancellationTokenSource();
         private DispatcherTimer? _progressTimer;
+        private DispatcherTimer? _hoverTimer;
+        private bool _barHover;
         private bool _volumeDragging;
         // starts true: the volume slider's xaml Value="0.8"
         // fires ValueChanged during InitializeComponent, and
@@ -159,8 +161,30 @@ namespace LaplayaWpf
                 defaultPinned: _services.Config.AlwaysOnTop,
                 showButton: false);
             _suppressVolumeEvents = false;
-            MouseEnter += (_, _) => Opacity = 1.0;
-            MouseLeave += (_, _) => ApplyIdleOpacity();
+            MouseEnter += (_, _) =>
+            {
+                _barHover = true;
+                Opacity = 1.0;
+            };
+            MouseLeave += (_, _) =>
+            {
+                _barHover = false;
+                ApplyIdleOpacity();
+            };
+            // hover truth is cursor-vs-bounds, polled:
+            // MouseEnter starves wherever hit-testing
+            // does not reach the bar (toast/overlay
+            // over it, hit region shorter than the
+            // visual bar -- oz jan 1 2027). 100ms is
+            // under fade perception, one GetCursorPos.
+            _hoverTimer = new DispatcherTimer
+            {
+                Interval =
+                    TimeSpan.FromMilliseconds(100),
+            };
+            _hoverTimer.Tick += (_, _) =>
+                UpdateBarHover();
+            _hoverTimer.Start();
             LocationChanged += OnLocationChanged;
             Closing += OnClosing;
             // appbar reservation follows visibility: show registers
@@ -1630,6 +1654,46 @@ namespace LaplayaWpf
             Opacity = cfg.Fade ? cfg.IdleOpacity / 255.0 : 1.0;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct CursorPoint
+        {
+            public int X;
+            public int Y;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetCursorPos(
+            out CursorPoint point);
+
+        // cursor against the bar's full visual
+        // bounds (core BarHover): hover/fade follows
+        // where the pointer is, not whether
+        // hit-testing reached this window. a toast
+        // or transparent overlay over the bar, or a
+        // hit region shorter than the visual bar,
+        // no longer drops the bar to idle under
+        // the pointer (oz jan 1 2027).
+        private void UpdateBarHover()
+        {
+            if (!IsVisible || _quitting) return;
+            if (!GetCursorPos(out var cursor)) return;
+            Point local;
+            try
+            {
+                local = PointFromScreen(new Point(
+                    cursor.X, cursor.Y));
+            }
+            catch { return; }
+            bool hover = BarHover.Contains(
+                new RectD(0, 0, ActualWidth,
+                    ActualHeight),
+                local.X, local.Y);
+            if (hover == _barHover) return;
+            _barHover = hover;
+            if (hover) Opacity = 1.0;
+            else ApplyIdleOpacity();
+        }
+
         // manual font selector pick while font_lock is
         // off: local until the next theme change
         // (cookie contract parity), then the theme's
@@ -1660,7 +1724,8 @@ namespace LaplayaWpf
                 cfg.AlwaysOnTop, persist: true);
             RebuildBarButtons();
             RefreshPetFromConfig();
-            if (!IsMouseOver) ApplyIdleOpacity();
+            if (!_barHover && !IsMouseOver)
+                ApplyIdleOpacity();
             else Opacity = 1.0;
         }
 
