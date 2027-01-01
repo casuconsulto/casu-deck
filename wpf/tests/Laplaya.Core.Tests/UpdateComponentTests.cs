@@ -844,6 +844,26 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void PlanModuleOnlyPlusArtifactScopeUnion()
+        {
+            // channel step: all modules plus the named
+            // channel-ahead artifact; daemon/shell never.
+            var installed = Installed(daemon: false,
+                module: false);
+            installed["deck-auth.exe"] = H('0');
+            var plan = UpdatePlanner.Plan(FeedArtifact(),
+                installed, "modules", moduleOnly: true,
+                manifestErrors: null, moduleIds: null,
+                componentIds: new[] { "artifact:deck-auth" });
+            Assert.Equal(2, plan.Verdicts.Count);
+            Assert.Equal(2, plan.Changed.Count);
+            Assert.True(plan.AnyArtifactChanged);
+            Assert.True(plan.AnyModuleChanged);
+            Assert.False(plan.NeedsBrainReload);
+            Assert.False(plan.NeedsShellHandoff);
+        }
+
+        [Fact]
         public void ArtifactChannelMergesAheadOfSnapshot()
         {
             var feed = FeedArtifact();

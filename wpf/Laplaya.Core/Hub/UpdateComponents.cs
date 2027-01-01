@@ -891,7 +891,19 @@ namespace Laplaya.Core
             {
                 if (requestedComponents.Count > 0)
                 {
-                    if (!requestedSet.Contains(c.Id))
+                    // explicit moduleOnly + a component
+                    // scope is the channel-step union: all
+                    // modules plus the named components
+                    // (channel-ahead artifacts ride the
+                    // module step; neither drags daemon/
+                    // shell). a moduleIds scope alone stays
+                    // exactly those modules.
+                    bool union = moduleOnly &&
+                        componentIds != null &&
+                        componentIds.Count > 0 &&
+                        c.IsModule;
+                    if (!union &&
+                        !requestedSet.Contains(c.Id))
                         continue;
                 }
                 else if (plan.ModuleOnly && !c.IsModule)

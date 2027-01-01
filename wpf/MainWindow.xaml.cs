@@ -2639,7 +2639,12 @@ namespace LaplayaWpf
                     .DownloadAndApplyAsync(
                         info,
                         msg => ShowUpdateProgress(msg),
-                        moduleOnly: moduleStep);
+                        moduleOnly: moduleStep,
+                        componentIds: moduleStep
+                            ? info.ChannelNewerModules
+                                .FindAll(id => id.StartsWith(
+                                    "artifact:"))
+                            : null);
                 ClearUpdateProgress();
                 if (result.Error != "")
                 {

@@ -2392,7 +2392,14 @@ namespace LaplayaWpf.Services
                             .ShowUpdateProgress(msg);
                     },
                     moduleOnly:
-                        UpdateScope.ModuleOnly(step))
+                        UpdateScope.ModuleOnly(step),
+                    componentIds:
+                        UpdateScope.ModuleOnly(step)
+                            ? _pendingOptionsUpdate
+                                .ChannelNewerModules
+                                .FindAll(id => id.StartsWith(
+                                    "artifact:"))
+                            : null)
                 .ConfigureAwait(false);
             _optionsActions!.ClearUpdateProgress();
             if (result.Error != "")

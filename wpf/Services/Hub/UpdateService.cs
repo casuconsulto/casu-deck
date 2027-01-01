@@ -1162,6 +1162,8 @@ namespace LaplayaWpf.Services
                         // components stayed put, named.
                         var others = full.Verdicts
                             .Where(v => v.Changed &&
+                                !(moduleOnly &&
+                                  v.Component.IsModule) &&
                                 !plan.RequestedComponents
                                     .Contains(
                                         v.Component.Id,
