@@ -13,7 +13,7 @@ namespace Laplaya.Core.Tests
     public class ContractFloorTests
     {
         [Theory]
-        [InlineData("la.pet", 2, 19)]
+        [InlineData("la.pet", 2, 25)]
         [InlineData("la.pet", 20, 25)]
         // step 3 commands extraction: floor 21
         // for every command-owning module

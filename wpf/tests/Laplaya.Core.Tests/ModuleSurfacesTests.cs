@@ -217,7 +217,7 @@ namespace Laplaya.Core.Tests
                 out error));
             Assert.Contains("contract version 10",
                 error);
-            Assert.Contains("23..24", error);
+            Assert.Contains("23..25", error);
             // unhosted kind refuses at the gate
             var window = "[{\"id\":\"cast.window\","
                 + "\"kind\":\"window\","

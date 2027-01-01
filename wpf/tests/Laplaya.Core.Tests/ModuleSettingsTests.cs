@@ -92,7 +92,7 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
-        public void FirstModuleRowWinsAndPatternsRefused()
+        public void FirstModuleRowWinsAndPatternsMerge()
         {
             var rows = new[]
             {
@@ -105,8 +105,13 @@ namespace Laplaya.Core.Tests
             };
             var extras =
                 ModuleSettings.ExtraDefs(rows);
-            var def = Assert.Single(extras);
-            Assert.Equal("first", def.Label);
+            // exact first wins; pattern rows merge
+            // since contract v25 (claimed families)
+            Assert.Equal(3, extras.Count);
+            Assert.Equal("first", extras[0].Label);
+            Assert.Equal("policy.*",
+                ModuleSettings.Find("logos",
+                    "policy.hub", rows)!.Key);
         }
 
         [Fact]
