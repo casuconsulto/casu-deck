@@ -19,6 +19,11 @@ type Config struct {
 	Base               string // web base (data.json, links)
 	API                string // api root
 	Token              string
+	// Bearer mints the unified-auth device access token
+	// for api calls (daemon deviceauth.go); nil in tests.
+	// never logged or persisted.
+	Bearer             func() (string, error)
+	BearerInvalidate   func(string)
 	CacheDir           string
 	SessionID          string
 	SessionLabel       string

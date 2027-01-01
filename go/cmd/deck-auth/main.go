@@ -45,7 +45,9 @@ func main() {
 			name = os.Args[2]
 		}
 		s, err := c.Register(name, []string{
-			"hardchats:irc:read", "hardchats:irc:write"})
+			"hardchats:irc:read", "hardchats:irc:write",
+			"tunes:command:send", "tunes:player:read",
+			"tunes:player:write"})
 		if err != nil {
 			fatal(err)
 		}

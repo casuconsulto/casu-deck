@@ -222,7 +222,20 @@ func apiCall(cfg *config.Config, timeout time.Duration, method, path string, bod
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	bearer := ""
+	if cfg.Bearer != nil {
+		tok, err := cfg.Bearer()
+		if err != nil {
+			return 0, nil, fmt.Errorf("%s %s: %w", method, redact(u), err)
+		}
+		bearer = tok
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
 	resp, err := httpClient(timeout).Do(req)
+	if err == nil && resp.StatusCode == 401 && bearer != "" &&
+		cfg.BearerInvalidate != nil {
+		cfg.BearerInvalidate(bearer)
+	}
 	if err != nil {
 		return 0, nil, fmt.Errorf("%s %s: %s", method, redact(u), redact(err.Error()))
 	}
@@ -652,7 +665,7 @@ func statusSnapshot(cfg *config.Config, st *state) map[string]any {
 // off until set-token). surfaced so wpf can prompt re-login
 // instead of the user reading 401 spam in the log.
 func authStateOf(cfg *config.Config, st *state) string {
-	if cfg.Token == "" {
+	if cfg.Bearer == nil && cfg.Token == "" {
 		return "none"
 	}
 	if st.authState == "" {
@@ -942,7 +955,7 @@ func (rt *runtime) requestHeartbeat() {
 		return // station owns /now in stream mode (station.go)
 	}
 	t := st.current()
-	if t == nil || cfg.Token == "" || st.heartbeatPending ||
+	if t == nil || st.heartbeatPending ||
 		st.authState == "expired" {
 		return // 401: quiet until re-login (set-token)
 	}
@@ -950,11 +963,11 @@ func (rt *runtime) requestHeartbeat() {
 	snap := rt.snap.Load()
 	body := map[string]any{
 		"track_id": t.ID, "title": t.Title, "artist": t.Artist,
-		"is_playing": st.playing,
-		"position":   math.Round(st.position*10) / 10,
-		"duration":   math.Round(st.duration*10) / 10,
-		"started_at": st.startedAt,
-		"sid":        cfg.SessionID, "oztoken": cfg.Token,
+		"is_playing":   st.playing,
+		"position":     math.Round(st.position*10) / 10,
+		"duration":     math.Round(st.duration*10) / 10,
+		"started_at":   st.startedAt,
+		"sid":          cfg.SessionID,
 		"device_class": cfg.SessionClass, "label": cfg.SessionLabel,
 		"queue_position": st.index + 1, "queue_total": len(st.queue),
 		"shuffle": st.shuffle, "repeat": st.repeat,
@@ -987,7 +1000,7 @@ func (rt *runtime) requestPlayCount(t *player.Track) {
 	cfg, snap := rt.cfg, rt.snap.Load()
 	body := map[string]any{
 		"track_id": t.ID, "listened_seconds": int(rt.st.listened),
-		"sid": cfg.SessionID, "oztoken": cfg.Token,
+		"sid": cfg.SessionID,
 	}
 	title := t.Title
 	rt.guard("playcount", func() {
@@ -1009,95 +1022,95 @@ const auth401Backoff = 5 * time.Minute
 
 func (rt *runtime) pollLoop() {
 	failures := 0
-	expiredToken := ""
+	authFailed := false
 	for {
 		cfg := rt.snap.Load()
 		delay := time.Duration(cfg.PollMS) * time.Millisecond
-		if cfg.Token != "" && cfg.Token == expiredToken {
-			delay = auth401Backoff
-		} else if cfg.Token != "" {
-			q := url.Values{
-				"oztoken": {cfg.Token}, "sid": {cfg.SessionID},
-				"class": {cfg.SessionClass}, "label": {cfg.SessionLabel},
-			}
-			status, data, err := API(cfg, "GET", "/api/player/command?"+q.Encode(), nil)
-			switch {
-			case err != nil:
-				failures++
-				apiFailures.fail(cfg, "command poll",
-					fmt.Sprintf("command poll failed (%d in a row, backing off): %v", failures, err))
-			case status == 401:
-				failures++
-				expiredToken = cfg.Token
+		q := url.Values{
+			"sid":   {cfg.SessionID},
+			"class": {cfg.SessionClass}, "label": {cfg.SessionLabel},
+		}
+		status, data, err := API(cfg, "GET", "/api/player/command?"+q.Encode(), nil)
+		switch {
+		case err != nil:
+			failures++
+			// bearer mint failure (unpaired / missing scopes /
+			// revoked) is auth state, named -- not a generic
+			// poll failure and not "token expired".
+			if strings.Contains(err.Error(), "device ") ||
+				strings.Contains(err.Error(), "refresh ") ||
+				strings.Contains(err.Error(), "checkin ") {
+				authFailed = true
 				select {
-				case rt.events <- event{kind: "auth", status: 401}:
+				case rt.events <- event{kind: "auth", status: 401, err: err}:
 				case <-rt.done:
 					return
 				}
-				apiFailures.fail(cfg, "command poll",
-					fmt.Sprintf("command poll 401 GET %s/command: token expired -- re-login in wpf options; polling backs off to %s until the token changes", cfg.API, auth401Backoff))
-			case status >= 500:
-				failures++
-				apiFailures.fail(cfg, "command poll",
-					fmt.Sprintf("command poll %d GET %s/command (backing off, %d in a row)", status, cfg.API, failures))
-			default:
-				failures = 0
-				if expiredToken != "" {
-					expiredToken = ""
-					select {
-					case rt.events <- event{kind: "auth", status: 200}:
-					case <-rt.done:
-						return
-					}
+			}
+			apiFailures.fail(cfg, "command poll",
+				fmt.Sprintf("command poll failed (%d in a row, backing off): %v", failures, err))
+		case status == 401:
+			failures++
+			authFailed = true
+			select {
+			case rt.events <- event{kind: "auth", status: 401}:
+			case <-rt.done:
+				return
+			}
+			apiFailures.fail(cfg, "command poll",
+				fmt.Sprintf("command poll 401 GET %s/command: device token rejected -- re-pair casu-deck in options (auth); polling backs off", cfg.API))
+		case status >= 500:
+			failures++
+			apiFailures.fail(cfg, "command poll",
+				fmt.Sprintf("command poll %d GET %s/command (backing off, %d in a row)", status, cfg.API, failures))
+		default:
+			failures = 0
+			if authFailed {
+				authFailed = false
+				select {
+				case rt.events <- event{kind: "auth", status: 200}:
+				case <-rt.done:
+					return
 				}
-				apiFailures.ok(cfg, "command poll")
-				if arr, ok := data["cmds"].([]any); ok {
-					for _, item := range arr {
-						if m, ok := item.(map[string]any); ok {
-							args, _ := json.Marshal(m["args"])
-							if name, ok := m["cmd"].(string); ok {
-								// origin/id tag the gate: api marks
-								// command-key posts "mcp", oz-token
-								// posts "remote" (docs/mcp-dialogues.md)
-								origin, _ := m["origin"].(string)
-								id, _ := m["id"].(string)
-								select {
-								case rt.cmds <- Cmd{Cmd: name, Args: args,
-									Origin: origin, ID: id}:
-								case <-rt.done:
-									return
-								}
+			}
+			apiFailures.ok(cfg, "command poll")
+			if arr, ok := data["cmds"].([]any); ok {
+				for _, item := range arr {
+					if m, ok := item.(map[string]any); ok {
+						args, _ := json.Marshal(m["args"])
+						if name, ok := m["cmd"].(string); ok {
+							origin, _ := m["origin"].(string)
+							id, _ := m["id"].(string)
+							select {
+							case rt.cmds <- Cmd{Cmd: name, Args: args,
+								Origin: origin, ID: id}:
+							case <-rt.done:
+								return
 							}
 						}
 					}
 				}
 			}
-			delay = pollDelay(delay, failures)
-			if expiredToken != "" && delay < auth401Backoff {
-				delay = auth401Backoff
-			}
 		}
-		// sleep in slices while auth-expired so a set-token
-		// (re-login) resumes polling within seconds, not
-		// after the full 5m backoff.
+		delay = pollDelay(delay, failures)
+		if authFailed && delay < time.Minute {
+			// pairing/scope fix lands within a minute, no
+			// restart or set-token needed; provider error
+			// cache bounds IdP load meanwhile.
+			delay = time.Minute
+		}
 		deadline := time.Now().Add(delay)
 		for {
 			wait := time.Until(deadline)
 			if wait <= 0 {
 				break
 			}
-			if expiredToken != "" && wait > 5*time.Second {
-				wait = 5 * time.Second
-			}
 			select {
 			case <-time.After(wait):
 			case <-rt.done:
 				return
 			}
-			if expiredToken != "" &&
-				rt.snap.Load().Token != expiredToken {
-				break
-			}
+			rt.touchBootRecord()
 		}
 	}
 }
@@ -1134,6 +1147,9 @@ func Run(cfg *config.Config) (code int) {
 		bootID:        fmt.Sprintf("%d-%d", t0.UnixMilli(), os.Getpid()),
 		bootStartedAt: t0,
 		phase:         "starting", health: "pending", library: map[string]player.Track{}}
+	devAuth := newDeviceAuth()
+	cfg.Bearer = devAuth.accessToken
+	cfg.BearerInvalidate = devAuth.invalidate
 	rt := &runtime{cfg: cfg, st: st, cmds: make(chan Cmd, 64),
 		events: make(chan event, 64), done: make(chan struct{}), t0: t0}
 	defer close(rt.done)
@@ -1477,10 +1493,17 @@ func (rt *runtime) handleEvent(ev event) {
 		rt.handleBusActivateMissing(ev.bus)
 	case "auth":
 		if ev.status == 401 {
-			if st.authState != "expired" {
+			msg := "device token rejected -- re-pair casu-deck in options (auth)"
+			if ev.err != nil {
+				msg = ev.err.Error()
+				if i := strings.LastIndex(msg, ": device "); i >= 0 {
+					msg = msg[i+2:]
+				}
+			}
+			if st.authState != "expired" || st.apiError != msg {
 				st.authState = "expired"
-				st.apiError = "token expired -- re-login in wpf options (auth)"
-				Log(cfg, "auth: token expired (401); poll/heartbeat quiet until set-token")
+				st.apiError = msg
+				Log(cfg, "auth: "+msg)
 			}
 		} else if st.authState == "expired" {
 			st.authState = "ok"
@@ -1524,9 +1547,9 @@ func (rt *runtime) handleEvent(ev event) {
 			apiFailures.fail(cfg, "heartbeat", "heartbeat failed: "+ev.err.Error())
 		case ev.status == 401:
 			st.authState = "expired"
-			st.apiError = "token expired -- re-login in wpf options (auth)"
+			st.apiError = "device token rejected -- re-pair casu-deck in options (auth)"
 			apiFailures.fail(cfg, "heartbeat",
-				fmt.Sprintf("heartbeat rejected (401) POST %s/now: token expired?", cfg.API))
+				fmt.Sprintf("heartbeat rejected (401) POST %s/now: device token rejected", cfg.API))
 		case ev.status != 200:
 			apiFailures.fail(cfg, "heartbeat",
 				fmt.Sprintf("heartbeat rejected (%d) POST %s/now", ev.status, cfg.API))

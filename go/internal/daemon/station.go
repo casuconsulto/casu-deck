@@ -741,9 +741,6 @@ func (rt *runtime) sendStationIntentBody(action string,
 		body["current_track_id"] = st.station.Current.ID
 		body["position_s"] = st.station.Current.Position
 	}
-	if snap.Token != "" {
-		body["token"] = snap.Token
-	}
 	rt.guard("station-intent", func() {
 		var status int
 		var data map[string]any

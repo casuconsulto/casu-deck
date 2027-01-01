@@ -1102,7 +1102,7 @@ func (rt *runtime) postResult(id, origin string, result map[string]any) {
 	if snap == nil {
 		snap = rt.cfg
 	}
-	body := map[string]any{"token": snap.Token, "id": id, "result": result}
+	body := map[string]any{"id": id, "result": result}
 	rt.guard("result-post", func() {
 		// bounded retry: an answer oz gave must not die on one
 		// transient network/5xx blip. 4xx is permanent, no retry.
