@@ -207,6 +207,24 @@ var tokenRe = regexp.MustCompile(`oztoken=[^&\s"]+`)
 
 func redact(s string) string { return tokenRe.ReplaceAllString(s, "oztoken=<redacted>") }
 
+// publicAPIRead: GET surfaces the player api serves without
+// auth (same standing as /playlist, oz dec 7). suffix is the
+// path after /api/player, query included.
+func publicAPIRead(method, suffix string) bool {
+	if method != "GET" {
+		return false
+	}
+	p := suffix
+	if i := strings.IndexByte(p, '?'); i >= 0 {
+		p = p[:i]
+	}
+	switch p {
+	case "/playlist", "/playlists", "/now", "/radio.json":
+		return true
+	}
+	return false
+}
+
 func apiCall(cfg *config.Config, timeout time.Duration, method, path string, body any) (int, map[string]any, error) {
 	suffix := strings.TrimPrefix(path, "/api/player")
 	u := cfg.API + suffix
@@ -226,10 +244,21 @@ func apiCall(cfg *config.Config, timeout time.Duration, method, path string, bod
 	if cfg.Bearer != nil {
 		tok, err := cfg.Bearer()
 		if err != nil {
-			return 0, nil, fmt.Errorf("%s %s: %w", method, redact(u), err)
+			// public reads (playlist/playlists/now/radio)
+			// must not die with pairing: sys:dl: playlist
+			// loads resolve through GET /playlist, and an
+			// unpaired or missing-scopes device made every
+			// mexican/thrown load fail before the request
+			// left the machine (oz jan 1). authed surfaces
+			// (command, now/play posts, saves) still fail
+			// named so re-pair stays visible.
+			if !publicAPIRead(method, suffix) {
+				return 0, nil, fmt.Errorf("%s %s: %w", method, redact(u), err)
+			}
+		} else {
+			bearer = tok
+			req.Header.Set("Authorization", "Bearer "+tok)
 		}
-		bearer = tok
-		req.Header.Set("Authorization", "Bearer "+tok)
 	}
 	resp, err := httpClient(timeout).Do(req)
 	if err == nil && resp.StatusCode == 401 && bearer != "" &&

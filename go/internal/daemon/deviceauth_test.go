@@ -89,6 +89,40 @@ func TestAPICallSendsBearerAndInvalidatesOn401(t *testing.T) {
 	}
 }
 
+// sys:dl: playlist loads (mexican/thrown, oz jan 1) resolve
+// through the public GET /playlist; an unpaired device must
+// not fail them before the request leaves the machine.
+func TestAPICallPublicReadSurvivesBearerError(t *testing.T) {
+	var gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			gotAuth = r.Header.Get("Authorization")
+			_, _ = w.Write([]byte(
+				`{"ok":true,"playlist":{"name":"x","tracks":["yt:a"]}}`))
+		}))
+	defer srv.Close()
+	cfg := &config.Config{API: srv.URL,
+		Bearer: func() (string, error) {
+			return "", errDeviceNotPaired
+		}}
+	status, data, err := API(cfg, "GET",
+		"/api/player/playlist?id=sys%3Adl%3Ayoutube%3APLx", nil)
+	if err != nil || status != 200 {
+		t.Fatalf("status=%d err=%v", status, err)
+	}
+	if gotAuth != "" {
+		t.Fatalf("Authorization = %q, want none", gotAuth)
+	}
+	if data["ok"] != true {
+		t.Fatalf("data = %v", data)
+	}
+	// writes stay gated named.
+	if _, _, err := API(cfg, "POST", "/api/player/playlist",
+		map[string]any{}); !errors.Is(err, errDeviceNotPaired) {
+		t.Fatalf("post err = %v, want not-paired", err)
+	}
+}
+
 func TestAPICallBearerErrorNamed(t *testing.T) {
 	cfg := &config.Config{API: "https://example.invalid",
 		Bearer: func() (string, error) {
