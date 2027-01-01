@@ -80,6 +80,53 @@ namespace LaplayaWpf
             }
         }
 
+        // la.vault feed sink (contract v24): parsed
+        // vault_prompts metadata + degraded readout,
+        // forwarded on the same status poll. shell
+        // keeps its own copy so a fresh generation
+        // presents immediately without re-toasting
+        // (its snapshot carries seen state).
+        private Action<IReadOnlyList<object>, string>?
+            _vaultPromptsSink;
+        private List<Laplaya.Core.Hub.VaultPromptNotice>
+            _vaultPrompts =
+                new List<Laplaya.Core.Hub.VaultPromptNotice>();
+        private string _vaultNotifyDegraded = "";
+
+        private IDisposable SubscribeVaultPrompts(
+            Action<IReadOnlyList<object>, string> sink)
+        {
+            _vaultPromptsSink = sink;
+            sink(_vaultPrompts.Cast<object>().ToList(),
+                _vaultNotifyDegraded);
+            return new VaultPromptsSubscription(this, sink);
+        }
+
+        private sealed class VaultPromptsSubscription
+            : IDisposable
+        {
+            private MainWindow? _owner;
+            private readonly Action<
+                IReadOnlyList<object>, string> _sink;
+
+            public VaultPromptsSubscription(
+                MainWindow owner,
+                Action<IReadOnlyList<object>, string> sink)
+            {
+                _owner = owner;
+                _sink = sink;
+            }
+
+            public void Dispose()
+            {
+                if (_owner != null &&
+                    ReferenceEquals(
+                        _owner._vaultPromptsSink, _sink))
+                    _owner._vaultPromptsSink = null;
+                _owner = null;
+            }
+        }
+
         private readonly Dictionary<string, ViewWindow> _viewWindows =
             new Dictionary<string, ViewWindow>();
         private List<string> _pinnedViews = new List<string>();
@@ -128,7 +175,8 @@ namespace LaplayaWpf
         {
             foreach (var error in status.DialogueParseErrors
                          .Concat(status.ViewParseErrors)
-                         .Concat(status.HubActionParseErrors))
+                         .Concat(status.HubActionParseErrors)
+                         .Concat(status.VaultPromptParseErrors))
             {
                 if (_loggedParseErrors.Add(error))
                     _services.Log.Write("mcp: " + error);
@@ -138,6 +186,13 @@ namespace LaplayaWpf
             _approvalsFeedSink?.Invoke(
                 status.PendingDialogues
                     .Cast<object>().ToList());
+            _vaultPrompts = status.VaultPrompts;
+            _vaultNotifyDegraded =
+                status.VaultNotifyDegraded;
+            _vaultPromptsSink?.Invoke(
+                status.VaultPrompts
+                    .Cast<object>().ToList(),
+                status.VaultNotifyDegraded);
             ProcessViews(status.Views);
             ProcessHubActions(status.HubActions);
             if (_auditWindow != null && _auditWindow.IsVisible)

@@ -451,9 +451,18 @@ namespace CasuDeck.Contracts
     // version bump -- a segment-declaring module
     // on a slice-1 shell is refused by name as
     // an unhosted kind, which is the gate working.
+    // v24 (oz dec 31 2026, vault fill deck
+    // notification): IModuleHostContext gains
+    // SubscribeVaultPrompts -- the daemon vault_prompts
+    // metadata feed (core VaultPromptNotice objects)
+    // for la.vault, beside the approvals feed. a v24
+    // module on a v23 shell is refused by name at the
+    // manifest gate -- an older host would load it and
+    // vault notifications would silently never arrive.
+    // floor la.vault = 24. MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 23;
+        public const int Current = 24;
         public const int MinSupported = 1;
 
         // per-module floors (dec 27 2026, la.pet
@@ -503,6 +512,8 @@ namespace CasuDeck.Contracts
                 ["la.themes"] = 21,
                 ["la.toasts"] = 21,
                 ["la.trackist"] = 21,
+                // vault notification feed (v24)
+                ["la.vault"] = 24,
             };
 
         public static int FloorFor(string? moduleId) =>
@@ -2303,6 +2314,21 @@ namespace CasuDeck.Contracts
         // daemon-side and re-present on load.
         IDisposable SubscribeApprovalsFeed(
             Action<IReadOnlyList<object>> onPending) =>
+            new ContractsDeadDisposable();
+
+        // la.vault seam (contract v24): daemon
+        // vault_prompts metadata feed, parsed core
+        // VaultPromptNotice objects (shared core
+        // identity), pushed on every status poll with
+        // the degraded-by-name readout ("" = healthy).
+        // metadata only by construction -- no value,
+        // token, key, or ciphertext type exists here.
+        // dispose unsubscribes; drain disposes. a
+        // module that is down misses polls; notices
+        // stay parked daemon-side and re-present.
+        IDisposable SubscribeVaultPrompts(
+            Action<IReadOnlyList<object>, string>
+                onPrompts) =>
             new ContractsDeadDisposable();
 
         // daemon verb send (dialogue-answer /

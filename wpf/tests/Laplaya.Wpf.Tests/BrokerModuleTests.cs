@@ -101,12 +101,12 @@ namespace Laplaya.Wpf.Tests
             using var module = new BrokerModule();
             Assert.Equal("la.broker", module.Id);
             Assert.Equal(22, module.ContractVersion);
-            Assert.Equal(23, ContractVersion.Current);
+            Assert.Equal(24, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.False(ContractVersion
-                .IsCompatible(24, out var error));
-            Assert.Contains("23", error);
+                .IsCompatible(25, out var error));
+            Assert.Contains("24", error);
             Assert.Equal(new[] { "broker.open" },
                 module.Commands.Select(c => c.Id)
                     .ToArray());

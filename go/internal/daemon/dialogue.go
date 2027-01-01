@@ -169,6 +169,26 @@ func (rt *runtime) apply(c Cmd) (bool, map[string]any) {
 			return false, map[string]any{"ok": false, "error": "local-agent proposals arrive via casu-mcp api fan-out only"}
 		}
 		return false, rt.applyLocalProposal(c)
+	case "__vault_fill_prompt", "__vault_fill_prompt_clear":
+		// vault fill notification (vaultprompt.go):
+		// relay fan-out only, metadata allowlisted;
+		// the agent owns input, deck notifies only.
+		if c.Origin != "mcp" {
+			return false, map[string]any{"ok": false, "error": "vault fill prompts arrive via casu-mcp relay fan-out only", "label": vaultLabel("")}
+		}
+		return false, rt.applyVaultFillPrompt(c)
+	case "vault-checkin-item", "vault-prompt-dismiss",
+		"vault-prompt-open":
+		// signed check-in door + dialog acts: local
+		// only, an agent must never dismiss/open its
+		// own prompt notification or forge check-in.
+		if c.Origin == "mcp" || c.Origin == "remote" {
+			return false, rt.refuseMCP(c, "vault prompt verbs are local-only")
+		}
+		if c.Cmd == "vault-checkin-item" {
+			return false, rt.applyVaultCheckinItem(c)
+		}
+		return false, rt.applyVaultPromptVerb(c)
 	case "__bus_enroll":
 		// card bus enrollment (bus.go): device token delivered
 		// over the command channel, origin mcp only.

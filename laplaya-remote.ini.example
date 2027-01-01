@@ -231,6 +231,13 @@
 ; crossfade_on=0      ; (written by options/daemon)
 ; crossfade_secs=4    ; (written) unified go/wpf default
 
+[vault]
+; identity_pubkey_spki_b64=  ; pinned vault identity public
+;   key (spki base64) signed check-in vault-prompt items
+;   verify against; env LAPLAYA_VAULT_IDENTITY_PUBKEY.
+;   empty = signed door closed fail-closed, fan-out
+;   notification only. public key, not a secret.
+
 [approval]
 ; restore.json is la.approvals module state (queue
 ; open/selected/tab, written by the module, honours

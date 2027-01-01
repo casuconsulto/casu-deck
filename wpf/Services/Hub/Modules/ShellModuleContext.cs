@@ -55,6 +55,9 @@ namespace LaplayaWpf.Services
         private readonly Action? _dismissIrcToasts;
         private readonly Func<Action<IReadOnlyList<object>>,
             IDisposable>? _subscribeApprovalsFeed;
+        private readonly Func<
+            Action<IReadOnlyList<object>, string>,
+            IDisposable>? _subscribeVaultPrompts;
         private readonly Action<int>? _setApprovalsBadge;
         private readonly Action<string, string, string,
             string>? _showApprovalToast;
@@ -229,6 +232,8 @@ namespace LaplayaWpf.Services
             Action? dismissIrcToasts = null,
             Func<Action<IReadOnlyList<object>>,
                 IDisposable>? subscribeApprovalsFeed = null,
+            Func<Action<IReadOnlyList<object>, string>,
+                IDisposable>? subscribeVaultPrompts = null,
             Action<int>? setApprovalsBadge = null,
             Action<string, string, string, string>?
                 showApprovalToast = null,
@@ -335,6 +340,8 @@ namespace LaplayaWpf.Services
             _dismissIrcToasts = dismissIrcToasts;
             _subscribeApprovalsFeed =
                 subscribeApprovalsFeed;
+            _subscribeVaultPrompts =
+                subscribeVaultPrompts;
             _setApprovalsBadge = setApprovalsBadge;
             _showApprovalToast = showApprovalToast;
             _dismissApprovalToasts =
@@ -1020,6 +1027,28 @@ namespace LaplayaWpf.Services
                     if (!_drained) onPending(pending);
                 });
             return _approvalsFeedSub;
+        }
+
+        private IDisposable? _vaultPromptsSub;
+
+        // la.vault seam (contract v24): daemon
+        // vault_prompts metadata feed + degraded
+        // readout; generation-scoped like approvals.
+        public IDisposable SubscribeVaultPrompts(
+            Action<IReadOnlyList<object>, string>
+                onPrompts)
+        {
+            if (Refuse("vault prompts feed") ||
+                _subscribeVaultPrompts == null)
+                return new DeadHandle("vault-prompts-feed");
+            _vaultPromptsSub =
+                _subscribeVaultPrompts(
+                    (prompts, degraded) =>
+                    {
+                        if (!_drained)
+                            onPrompts(prompts, degraded);
+                    });
+            return _vaultPromptsSub;
         }
 
         private static JsonObject? ParseArgs(

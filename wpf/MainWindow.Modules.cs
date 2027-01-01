@@ -224,6 +224,8 @@ namespace LaplayaWpf
                                 DismissIrcNotifications,
                             subscribeApprovalsFeed:
                                 SubscribeApprovalsFeed,
+                            subscribeVaultPrompts:
+                                SubscribeVaultPrompts,
                             setApprovalsBadge:
                                 UpdateBadgeChrome,
                             showApprovalToast:

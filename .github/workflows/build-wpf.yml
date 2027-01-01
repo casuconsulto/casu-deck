@@ -770,6 +770,19 @@ jobs:
           if ($brokerManifest.version -ne $brokerVer.stamp) { throw "la.broker manifest version $($brokerManifest.version) != computed $($brokerVer.stamp)" }
           if ($brokerManifest.build -ne $brokerVer.build) { throw "la.broker manifest build $($brokerManifest.build) != computed $($brokerVer.build)" }
           Write-Host "packaging ok: modules/la.broker v$($brokerManifest.version) sha256 verified"
+          foreach ($f in 'modules/la.vault/CasuDeck.LaVault.dll','modules/la.vault/module.json') {
+            if (-not (Test-Path "dist-wpf/$f")) { throw "packaging missing $f" }
+          }
+          $vaultManifest = Get-Content dist-wpf/modules/la.vault/module.json -Raw | ConvertFrom-Json
+          $vaultHash = (Get-FileHash dist-wpf/modules/la.vault/CasuDeck.LaVault.dll -Algorithm SHA256).Hash.ToLower()
+          if ($vaultManifest.sha256 -ne $vaultHash) { throw "la.vault manifest sha256 $($vaultManifest.sha256) != dll $vaultHash" }
+          if ($vaultManifest.id -ne 'la.vault') { throw "la.vault manifest id wrong: $($vaultManifest.id)" }
+          if ($vaultManifest.entry_type -ne 'CasuDeck.LaVault.VaultModule') { throw "la.vault manifest entry_type wrong: $($vaultManifest.entry_type)" }
+          if ($vaultManifest.contract_version -ne 24) { throw "la.vault contract_version wrong: $($vaultManifest.contract_version)" }
+          $vaultVer = $cv.components.'module:la.vault'
+          if ($vaultManifest.version -ne $vaultVer.stamp) { throw "la.vault manifest version $($vaultManifest.version) != computed $($vaultVer.stamp)" }
+          if ($vaultManifest.build -ne $vaultVer.build) { throw "la.vault manifest build $($vaultManifest.build) != computed $($vaultVer.build)" }
+          Write-Host "packaging ok: modules/la.vault v$($vaultManifest.version) sha256 verified"
           $aliasSize = (Get-Item dist-wpf/laplaya-wpf.exe).Length
           if ($aliasSize -gt 5MB) { throw "alias stub too big: $aliasSize bytes (full-copy regression?)" }
           # framework-dependent guards (oz dec 26 2026):

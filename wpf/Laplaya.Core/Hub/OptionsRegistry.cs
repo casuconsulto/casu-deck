@@ -1518,6 +1518,19 @@ namespace Laplaya.Core.Hub
                 "logia", "", Live,
                 "comma-separated module ids whose " +
                 "errors log without a toast"),
+            // la.vault (oz dec 31 2026): pinned vault
+            // identity for signed check-in prompts;
+            // module declares the same row, static
+            // registry wins the merge. daemon re-reads
+            // on reload, hence DaemonReload.
+            T("vault", "identity_pubkey_spki_b64",
+                "vault identity public key (spki b64)",
+                "vault", "", DR,
+                "pinned vault identity signed check-in " +
+                "prompts verify against; empty = " +
+                "signed door closed (fan-out " +
+                "notification only). public key, " +
+                "not a secret"),
         };
 
         // written/state/secret-managed keys that are NOT

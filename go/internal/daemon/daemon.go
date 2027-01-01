@@ -43,6 +43,7 @@ import (
 	"laplaya/internal/holder"
 	"laplaya/internal/logia"
 	"laplaya/internal/player"
+	"laplaya/internal/vaultnotify"
 )
 
 // bounded network timeouts; vars so tests can shrink them.
@@ -402,6 +403,9 @@ type state struct {
 	// the durable copy, loaded at boot).
 	pendingDialogues []*pendingDialogue
 	hubActions       []*hubAction // approved lifecycle actions awaiting wpf
+	// vault fill prompt notifications (vaultprompt.go):
+	// metadata only, never pending dialogues.
+	vaultPrompts *vaultnotify.Store
 	// pending-card persistence (cards_persist.go): content
 	// hash of last write, boot restore set + reconcile
 	// window bookkeeping.
@@ -623,6 +627,10 @@ func statusSnapshot(cfg *config.Config, st *state) map[string]any {
 		// cards full-schema oldest-first for wpf to render,
 		// last 20 audit entries for the live log window.
 		"pending_dialogues": pendingSnapshot(st),
+		// vault fill notifications (vaultprompt.go):
+		// metadata only, la.vault renders; never cards.
+		"vault_prompts": vaultPromptsSnapshot(st),
+		"vault_notify":  vaultNotifyStatus(cfg, st),
 		"card_bus": map[string]any{
 			"enabled":   cfg.ApprovalBusURLEffective() != "",
 			"connected": st.busConnected,
@@ -1377,10 +1385,11 @@ func Run(cfg *config.Config) (code int) {
 
 func (rt *runtime) tick(now time.Time, dt float64, lastHeartbeat, lastStatus *time.Time) {
 	cfg, st := rt.cfg, rt.st
-	rt.expireDialogues(now)  // approval/dialogue cards past deadline
-	rt.expireViews(now)      // agent views past ttl
-	rt.expireHubActions(now) // approved hub actions wpf never claimed
-	rt.reconcileCards(now)   // predecessor brain writes during boot
+	rt.expireDialogues(now)    // approval/dialogue cards past deadline
+	rt.expireVaultPrompts(now) // vault notices past request expiry
+	rt.expireViews(now)        // agent views past ttl
+	rt.expireHubActions(now)   // approved hub actions wpf never claimed
+	rt.reconcileCards(now)     // predecessor brain writes during boot
 	rt.markCardsSeen()
 	rt.persistCards() // pending cards survive brain swap
 	if rt.streamMode() &&

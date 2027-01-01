@@ -191,6 +191,16 @@ type Config struct {
 	CastDevice           string
 	CastIP               string
 	CastMediaAssistantID string
+	// VaultIdentityPubkeyB64 (vault fill deck
+	// notification, oz dec 31 2026): [vault]
+	// identity_pubkey_spki_b64, env
+	// LAPLAYA_VAULT_IDENTITY_PUBKEY wins. the pinned
+	// vault identity public key signed check-in
+	// vault-prompt items verify against. empty =
+	// check-in door closed fail-closed (fan-out
+	// notification still works); never fetched or
+	// trusted from the payload itself.
+	VaultIdentityPubkeyB64 string
 	// Warnings: invalid values that fell back to defaults;
 	// daemon logs them at startup (honest, never silent).
 	Warnings []string
@@ -799,6 +809,9 @@ func Load() *Config {
 		CastMediaAssistantID: getSec(
 			"LAPLAYA_CAST_MEDIA_ASSISTANT_ID",
 			"cast", "media_assistant_id", ""),
+		VaultIdentityPubkeyB64: getSec(
+			"LAPLAYA_VAULT_IDENTITY_PUBKEY",
+			"vault", "identity_pubkey_spki_b64", ""),
 		Warnings: warnings,
 		ini:      ini,
 	}

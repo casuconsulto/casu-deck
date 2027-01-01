@@ -44,6 +44,7 @@
     <ProjectReference Include="..\..\..\modules\la.lay\CasuDeck.LaLay.csproj" />
     <ProjectReference Include="..\..\..\modules\la.broker\CasuDeck.LaBroker.csproj" />
     <ProjectReference Include="..\..\..\modules\la.logia\CasuDeck.LaLogia.csproj" />
+    <ProjectReference Include="..\..\..\modules\la.vault\CasuDeck.LaVault.csproj" />
     <ProjectReference Include="..\..\CasuDeck.Contracts\CasuDeck.Contracts.csproj" />
   </ItemGroup>
   <!-- irc layout render contract fixtures: copies

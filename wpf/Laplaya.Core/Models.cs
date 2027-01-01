@@ -212,6 +212,16 @@ namespace Laplaya.Core
         // for the live readout window. empty on older daemons.
         public List<PendingDialogue> PendingDialogues { get; set; } =
             new List<PendingDialogue>();
+        // vault fill prompt notifications (dec 31 2026):
+        // metadata only, la.vault renders; never cards.
+        // empty on older daemons.
+        public List<Hub.VaultPromptNotice> VaultPrompts
+        { get; set; } = new List<Hub.VaultPromptNotice>();
+        public List<string> VaultPromptParseErrors
+        { get; set; } = new List<string>();
+        // degraded-by-name readout (unpinned identity
+        // closes the signed door; fan-out still works)
+        public string VaultNotifyDegraded { get; set; } = "";
         public List<AuditEntry> AuditTail { get; set; } =
             new List<AuditEntry>();
         public List<string> DialogueParseErrors { get; set; } =
@@ -312,6 +322,13 @@ namespace Laplaya.Core
                 }
                 s.PendingDialogues =
                     Dialogue.ParsePending(r, s.DialogueParseErrors);
+                s.VaultPrompts = Hub.VaultPrompt.Parse(
+                    r, s.VaultPromptParseErrors);
+                if (r.TryGetProperty("vault_notify",
+                        out var vn) &&
+                    vn.ValueKind == JsonValueKind.Object)
+                    s.VaultNotifyDegraded =
+                        GetString(vn, "degraded");
                 s.AuditTail = Dialogue.ParseAuditTail(r);
                 s.Views = AgentViews.Parse(r, s.ViewParseErrors);
                 s.HubActions = HubAction.Parse(r, s.HubActionParseErrors);

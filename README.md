@@ -48,6 +48,7 @@ a module can also live in its own repo and publish its own update channel. la.lo
 | [la.themes](modules/la.themes/README.md) | reskin themes covering color, texture, font, and radius, with a picker and material support. |
 | [la.toasts](modules/la.toasts/README.md) | notifications, with kinds, lifetimes under a maximum cap, and a fullscreen gate. |
 | [la.trackist](modules/la.trackist/README.md) | the trackist web app embedded as a slide-out. |
+| [la.vault](modules/la.vault/README.md) | vault fill prompt notifications: metadata, consequence, and age only, with open/focus for the agent-owned input prompt. no values, tokens, or ciphertext in the deck. |
 
 la.playa is built into the shell and the daemon rather than living in a `modules/` directory. its shell side is `wpf/Player`, and its daemon side is `go/internal/audio` and `go/internal/player`. its library and api live in the [player](https://github.com/casuconsulto/player) repo, which it shares with the web player of the same name.
 

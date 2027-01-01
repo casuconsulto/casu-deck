@@ -468,6 +468,24 @@ namespace LaplayaWpf
                             route.Substring(6));
                     return;
                 }
+                if (route.StartsWith("vault:",
+                        StringComparison.Ordinal))
+                {
+                    // vault fill notification click:
+                    // la.vault dialog by id; absent
+                    // generation named, notice stays
+                    // parked daemon-side.
+                    if (!ExecuteModuleActionFor(
+                            "la.vault",
+                            "vault-open:" +
+                            route.Substring(6)))
+                        ShowError("vault prompt " +
+                            "unavailable: la.vault " +
+                            "module not loaded " +
+                            "(notice stays parked " +
+                            "daemon-side)");
+                    return;
+                }
                 // info/error/irc-share noop routes:
                 // click dismisses, nothing else --
                 // compiled-in parity, named in log
