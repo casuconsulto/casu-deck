@@ -360,7 +360,7 @@ namespace CasuDeck.LaIrc
                             return;
                         case 401:
                             LayoutNote("layout change queued " +
-                                "— login needed to save it");
+                                "— pairing needed to save it");
                             return;
                         case 403:
                             LayoutNote("layout write refused " +

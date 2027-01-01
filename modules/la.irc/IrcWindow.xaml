@@ -527,33 +527,32 @@
                 </ListBox>
             </Grid>
 
-            <!-- login overlay -->
-            <Border x:Name="LoginPanel" Grid.ColumnSpan="3"
+            <!-- identity gate: paired-device bearer only.
+                 shown while no scoped session can be minted;
+                 pairing approval is shell-owned (auth-pair). -->
+            <Border x:Name="PairPanel" Grid.ColumnSpan="3"
                     Background="{DynamicResource Bg}"
                     Visibility="Collapsed">
                 <StackPanel MaxWidth="380"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center">
-                    <TextBlock Text="la.irc login"
+                    <TextBlock Text="la.irc needs a paired device"
                                Style="{StaticResource HeadingText}"
                                FontSize="16" />
-                    <TextBlock Text="bouncer passcode (same as hardchats). session lasts 24h, then this asks again. the passcode itself is never stored."
+                    <TextBlock Text="irc signs in with this device's paired identity (hardchats:irc:read/write). there is no separate irc credential to type here."
                                Style="{StaticResource MutedText}"
                                TextWrapping="Wrap" Margin="0,8,0,0" />
-                    <PasswordBox x:Name="PasscodeBox"
-                                 Style="{StaticResource DarkPasswordBox}"
-                                 Margin="0,14,0,0" />
-                    <Button x:Name="LoginBtn" Content="log in"
-                            Style="{StaticResource PrimaryButton}"
-                            Margin="0,12,0,0" MinHeight="34" />
-                    <Button x:Name="PasskeyLoginBtn" Content="log in with passkey"
-                            Style="{StaticResource ChipButton}"
-                            Margin="0,8,0,0" MinHeight="34" />
-                    <TextBlock x:Name="LoginError"
+                    <TextBlock x:Name="PairReason"
                                Foreground="{DynamicResource Pink}"
                                FontFamily="{DynamicResource FontMono}"
                                FontSize="11.5"
-                               TextWrapping="Wrap" Margin="0,10,0,0" />
+                               TextWrapping="Wrap" Margin="0,12,0,0" />
+                    <Button x:Name="PairDeviceBtn" Content="pair device"
+                            Style="{StaticResource PrimaryButton}"
+                            Margin="0,14,0,0" MinHeight="34" />
+                    <Button x:Name="PairRetryBtn" Content="retry"
+                            Style="{StaticResource ChipButton}"
+                            Margin="0,8,0,0" MinHeight="34" />
                 </StackPanel>
             </Border>
         </Grid>

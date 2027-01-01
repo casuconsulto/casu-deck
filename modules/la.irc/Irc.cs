@@ -426,6 +426,113 @@ namespace CasuDeck.LaIrc
             string server, string channel) =>
             "irc:" + user + ":" + server + ":" + channel;
 
+        // paired-device auth (jan 1 2027): deck-auth
+        // token-irc mints a 15m device jwt into ini
+        // [bouncer] token; the hardchats relay exchanges
+        // it for a scoped bownser session. the exchange
+        // endpoint is the upload-token mint's sibling:
+        // same relay, leaf swapped. an upload url that
+        // does not end in the known leaf falls back to
+        // the hardchats default rather than guessing.
+        public const string DefaultBownserTokenUrl =
+            "https://hardchats.casuconsulto.click" +
+            "/api/bouncer/bownser-token";
+
+        public static string BownserTokenUrl(
+            string? uploadTokenUrl)
+        {
+            var url = (uploadTokenUrl ?? "").Trim()
+                .TrimEnd('/');
+            const string leaf = "/upload-token";
+            if (url.EndsWith(leaf,
+                    StringComparison.OrdinalIgnoreCase))
+                return url.Substring(0,
+                    url.Length - leaf.Length) +
+                    "/bownser-token";
+            return DefaultBownserTokenUrl;
+        }
+
+        // stored session is reusable only with real
+        // margin left; inside 5m the mint+exchange
+        // path is cheaper than a ws dial that dies
+        // mid-hello. exp is unix ms (session_exp).
+        public static bool SessionFresh(long expMs,
+            long nowMs) =>
+            expMs > nowMs + 5 * 60 * 1000;
+
+        // device jwt freshness before exchange;
+        // token_exp is unix seconds.
+        public static bool DeviceTokenFresh(long expSec,
+            long nowSec) => expSec > nowSec + 30;
+
+        // identity-gate reason from deck-auth stderr
+        // (token-irc fatal line). named states the
+        // pair panel can act on; anything else rides
+        // through first-line, capped -- deck-auth
+        // never prints tokens, so the line is safe
+        // to show and log.
+        public static string PairingGateReason(
+            string? detail)
+        {
+            var line = FirstLine(detail);
+            var lower = line.ToLowerInvariant();
+            if (lower.Contains("revoked"))
+                return "device revoked -- " +
+                    "re-pair this device";
+            if (lower.Contains("not paired") ||
+                lower.Contains("no device state") ||
+                lower.Contains("no such file") ||
+                lower.Contains("cannot find the file"))
+                return "device not paired";
+            if (lower.Contains("scope") ||
+                lower.Contains("403"))
+                return "device grant missing irc " +
+                    "scopes (hardchats:irc:read/write)" +
+                    " -- re-pair this device";
+            if (line == "")
+                return "device identity unavailable";
+            return line.Length > 160
+                ? line.Substring(0, 160) : line;
+        }
+
+        // identity-gate reason from the exchange
+        // reply: 403 is the grant lacking the irc
+        // read scope, 401 is the device token itself
+        // refused (revoked/expired between mint and
+        // exchange); other statuses are relay trouble
+        // named as-is, retry rides the same panel.
+        public static string ExchangeGateReason(
+            int status, string? error)
+        {
+            var detail = FirstLine(error);
+            if (status == 403 ||
+                detail.ToLowerInvariant()
+                    .Contains("scope"))
+                return "device grant missing irc " +
+                    "scopes (hardchats:irc:read/write)" +
+                    " -- re-pair this device";
+            if (status == 401)
+                return "device token refused (401)" +
+                    (detail != "" ? ": " + detail : "") +
+                    " -- re-pair this device";
+            return "bouncer token exchange failed: " +
+                "http " + status +
+                (detail != "" ? " " + detail : "");
+        }
+
+        private static string FirstLine(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return "";
+            var lines = text.Split(
+                new[] { '\r', '\n' },
+                StringSplitOptions.RemoveEmptyEntries);
+            return lines.Length > 0
+                ? lines[0].Trim() : "";
+        }
+
+        // exchange reply {ok, token, exp(ms), ...}:
+        // the scoped bownser session + its expiry.
         public static bool TryParseAuth(string json,
             out string token, out long expMs)
         {
@@ -547,10 +654,6 @@ namespace CasuDeck.LaIrc
         public static string PingEnvelope() =>
             Json(new Dictionary<string, object?>
                 { ["type"] = "ping" });
-
-        public static string AuthBody(string passcode) =>
-            Json(new Dictionary<string, object?>
-                { ["passcode"] = passcode });
 
         public static string SendBody(string conversation,
             string text, string clientId) =>

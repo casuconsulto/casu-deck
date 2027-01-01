@@ -22,8 +22,11 @@ namespace CasuDeck.LaIrc
     // v4: window registration (topmost/ceremony/
     // fullscreen) + pin chrome, commands, settings
     // rows, ini/log, toast sink, share upload,
-    // passkey login, vim shell, text selection,
-    // resolved config snapshot. no -- tacitus tag
+    // vim shell, text selection, resolved config
+    // snapshot. auth is the paired device identity
+    // (deck-auth token-irc + relay exchange, in
+    // BouncerClient); no credential prompt here.
+    // no -- tacitus tag
     // anywhere on this surface.
     //
     // channel proof (dec 20 2026): comment-only
@@ -157,8 +160,6 @@ namespace CasuDeck.LaIrc
         // routes to lay.toggle (the descriptor has
         // no tenant->host dismiss callback; toggle
         // from the open overlay is dismiss).
-        // passkey hwnd: surface falls back to its
-        // hosting window, which la.lay owns.
         private void RegisterOverlayElement(
             IModuleHostContext host)
         {

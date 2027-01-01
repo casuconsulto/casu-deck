@@ -126,8 +126,18 @@ namespace Laplaya.Wpf.Tests
                 var window = new IrcWindow(new FakeHost());
                 Assert.NotNull(
                     (TextBox)window.FindName("Composer"));
+                // identity gate, not a credential
+                // prompt: pair panel + pair/retry
                 Assert.NotNull(
-                    (PasswordBox)window.FindName("PasscodeBox"));
+                    (Border)window.FindName("PairPanel"));
+                Assert.NotNull(
+                    (Button)window.FindName(
+                        "PairDeviceBtn"));
+                Assert.NotNull(
+                    (Button)window.FindName(
+                        "PairRetryBtn"));
+                Assert.Null(
+                    window.FindName("PasscodeBox"));
                 Assert.NotNull(
                     (ListBox)window.FindName("ConvList"));
                 Assert.True(window.MinWidth >= 760);

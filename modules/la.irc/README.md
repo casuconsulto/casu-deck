@@ -9,11 +9,21 @@ history are already there when the window opens.
 
 the window slides out or pops out with `ctrl+alt+win+i`, and
 it talks to the bouncer over a websocket and rest api at the
-`base_url` in the ini `[bouncer]` section. the session
-survives restarts. if the bouncer answers 401, the client
-parks and retries the stored session before it asks for a
-passcode. passkey login is supported alongside passcode
-login.
+`base_url` in the ini `[bouncer]` section. there is no irc
+credential to type: the client signs in with the paired
+device identity. `deck-auth.exe` beside the shell mints a
+short-lived device token (`token-irc`, scopes
+`hardchats:irc:read/write`), the hardchats relay exchanges
+it for a scoped bouncer session, and that session (24h,
+stored in the ini) is the bearer for websocket, rest, and
+upload minting. a fresh stored session is reused without
+minting. if the bouncer answers 401, the client parks the
+session and re-mints from the device identity once. when
+the device is unpaired, revoked, or missing the irc
+scopes, the window identity-gates instead of connecting:
+it names the reason and offers pair-device (the shell's
+pairing approval) and retry, and it retries on its own
+about once a minute.
 
 conversations are grouped and pinned the way you arrange
 them, and rooms and dms never intermingle. unread and mention
@@ -77,7 +87,9 @@ is loaded, staging refuses with that reason named.
 ## config
 
 the ini `[bouncer]` section holds the base url, the
-upload-token url, the user and nick fallback, and the stored
+upload-token url (the session-exchange url is its
+`bownser-token` sibling), the user and nick fallback, the
+device token `deck-auth` mints, and the stored scoped
 session. the bouncer api contract lives with the bouncer
 service itself. this client needs rest and websocket at
 `base_url`. see `laplaya-remote.ini.example` for the keys.
