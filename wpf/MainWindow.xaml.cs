@@ -1288,7 +1288,6 @@ namespace LaplayaWpf
                 var size = new SizeD(closed.Width, closed.Height);
                 Width = size.Width;
                 Height = size.Height;
-                AppbarMenuItem.IsChecked = _appbar;
 
                 if (strip && IsVisible && _hwnd != IntPtr.Zero &&
                     _appBar != null)
@@ -2876,48 +2875,14 @@ namespace LaplayaWpf
 
         // ---- menu / buttons ----
 
-        private void MenuSearch_Click(object sender, RoutedEventArgs e) => ShowSearch();
-        private void MenuQueue_Click(object sender, RoutedEventArgs e) => ShowQueue();
-        private void MenuPlaylists_Click(object sender, RoutedEventArgs e) => ShowPlaylists();
-        private void MenuLibrary_Click(object sender, RoutedEventArgs e) => ShowLibrary();
-        private void MenuPond_Click(object sender, RoutedEventArgs e) => ShowPond();
-        private void MenuEq_Click(object sender, RoutedEventArgs e) => ShowEq();
-        private void MenuCheat_Click(object sender, RoutedEventArgs e) => ToggleCheatSheet();
-        private void MenuOptions_Click(object sender, RoutedEventArgs e) => ShowOptions();
-        private void MenuLogs_Click(object sender, RoutedEventArgs e) => ShowLogs();
-        private void MenuAudit_Click(object sender, RoutedEventArgs e) => ToggleAudit();
-        private void MenuHide_Click(object sender, RoutedEventArgs e) => HideBar();
-        private void MenuQuit_Click(object sender, RoutedEventArgs e) => Quit();
-
-        private async void MenuKill_Click(object sender, RoutedEventArgs e) =>
-            await Guard(KillPlayerAsync);
-
-        private async void MenuAppbar_Click(object sender, RoutedEventArgs e) =>
-            await Guard(() => ApplyAppbarAsync(!_appbar));
-
-        private async void MenuAnchor_Click(object sender, RoutedEventArgs e)
-        {
-            if ((sender as MenuItem)?.Tag is string anchor)
-                await Guard(() => ApplyAnchorAsync(anchor));
-        }
-
-        private async void MenuDaemonToggle_Click(object sender, RoutedEventArgs e) =>
-            await Guard(DaemonToggleAsync);
-
-        // bar context menu: the daemon entry flips
-        // its verb (and check) with daemon state,
-        // same as the tray entry.
+        // bar context menu: populated
+        // programmatically from declarations at
+        // open (surfaces slice 6).
         private void BarContextMenu_Opening(object sender, RoutedEventArgs e)
         {
-            DaemonToggleMenuItem.Header =
-                Laplaya.Core.Hub.TrayMenuAllocator
-                    .DaemonToggleText(_daemonOnline);
-            DaemonToggleMenuItem.IsChecked =
-                _daemonOnline;
+            RootBorder.ContextMenu =
+                BuildBarContextMenu();
         }
-
-        private async void MenuDaemonStatus_Click(object sender, RoutedEventArgs e) =>
-            await Guard(DaemonStatusAsync);
 
         private async Task Guard(Func<Task> action)
         {

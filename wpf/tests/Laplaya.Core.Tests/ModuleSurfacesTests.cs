@@ -641,5 +641,69 @@ namespace Laplaya.Core.Tests
                 out error));
             Assert.Contains("actions", error);
         }
+        [Fact]
+        public void ContextMenuItemsDeclared()
+        {
+            SurfaceDescriptor Ctx(string id,
+                int priority = 0) =>
+                new SurfaceDescriptor
+                {
+                    Id = id,
+                    Kind =
+                        SurfaceKinds.ContextMenuItem,
+                    Title = id + " item",
+                    Priority = priority,
+                    Action = "open-" + id,
+                };
+            // leaf needs action, no zone, no badge
+            var noAction = Ctx("cast.ctx");
+            noAction.Action = "";
+            Assert.Contains("Action",
+                SurfaceValidation.Validate(
+                    "la.cast", new[] { noAction }));
+            var zoned = Ctx("cast.ctx");
+            zoned.Zone = "trailing";
+            Assert.Contains("zone",
+                SurfaceValidation.Validate(
+                    "la.cast", new[] { zoned }));
+            var badge = Ctx("cast.ctx");
+            badge.ClaimsBadge = true;
+            Assert.Contains("badge",
+                SurfaceValidation.Validate(
+                    "la.cast", new[] { badge }));
+            // submenu parent needs no action;
+            // children must be context items
+            var parent = Ctx("cast.more");
+            parent.Action = "";
+            parent.Children = new[]
+                { Ctx("cast.more.one") };
+            Assert.Equal("",
+                SurfaceValidation.Validate(
+                    "la.cast", new[] { parent }));
+            parent.Children = new[]
+                { Tray("cast.more.tray") };
+            Assert.Contains("children",
+                SurfaceValidation.Validate(
+                    "la.cast", new[] { parent }));
+            // snapshot carries context items in
+            // priority order, separate from tray
+            var registry = new SurfaceRegistry();
+            registry.DeclareGeneration("la.cast", 1,
+                new[]
+                {
+                    Ctx("cast.b", 20),
+                    Ctx("cast.a", 10),
+                    Tray("cast.tray", 5),
+                });
+            registry.SetActiveGenerations(
+                Active(("la.cast", 1)));
+            var snap = registry.Snapshot();
+            Assert.Equal(
+                new[] { "cast.a", "cast.b" },
+                snap.ContextItems
+                    .Select(e => e.Surface.Id)
+                    .ToArray());
+            Assert.Single(snap.TrayItems);
+        }
     }
 }

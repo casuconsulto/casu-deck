@@ -70,6 +70,9 @@ namespace Laplaya.Core.Hub.Modules
         public List<SurfaceSnapshotEntry> TrayItems
             { get; set; } =
             new List<SurfaceSnapshotEntry>();
+        public List<SurfaceSnapshotEntry>
+            ContextItems { get; set; } =
+            new List<SurfaceSnapshotEntry>();
         public SurfaceSnapshotEntry? BadgeClaim
             { get; set; }
         public int BadgeCount { get; set; }
@@ -132,6 +135,7 @@ namespace Laplaya.Core.Hub.Modules
             {
                 SurfaceKinds.StatusChip,
                 SurfaceKinds.TrayItem,
+                SurfaceKinds.ContextMenuItem,
                 SurfaceKinds.AppbarSegment,
             };
 
@@ -223,7 +227,8 @@ namespace Laplaya.Core.Hub.Modules
                         kind + "' is not hosted by " +
                         "this shell yet (contract v20 " +
                         "slices 1-2 host status-chip, " +
-                        "tray-item, appbar-segment); " +
+                        "tray-item, context-menu-item, " +
+                        "appbar-segment); " +
                         "refusing to load a module " +
                         "whose surface would silently " +
                         "never appear";
@@ -234,12 +239,14 @@ namespace Laplaya.Core.Hub.Modules
                 s.Title = s.Title.Trim();
                 var zone = (s.Zone ?? "").Trim()
                     .ToLowerInvariant();
-                if (kind == SurfaceKinds.TrayItem)
+                if (kind == SurfaceKinds.TrayItem ||
+                    kind ==
+                        SurfaceKinds.ContextMenuItem)
                 {
                     if (zone != "")
-                        return "tray-item surface " +
+                        return kind + " surface " +
                             id + " zone '" + s.Zone +
-                            "' invalid (tray items " +
+                            "' invalid (menu items " +
                             "have no appbar zone)";
                 }
                 else
@@ -434,14 +441,55 @@ namespace Laplaya.Core.Hub.Modules
                             "tray badge (tray-item " +
                             "field)";
                 }
-                else if (kind == SurfaceKinds.TrayItem)
+                else if (kind == SurfaceKinds.TrayItem ||
+                         kind ==
+                             SurfaceKinds.ContextMenuItem)
                 {
-                    if (string.IsNullOrWhiteSpace(
+                    bool submenu =
+                        kind ==
+                            SurfaceKinds.ContextMenuItem &&
+                        s.Children != null &&
+                        s.Children.Length > 0;
+                    if (!submenu &&
+                        string.IsNullOrWhiteSpace(
                             s.Action) &&
                         s.OnInvoke == null)
-                        return "tray-item surface " +
+                        return kind + " surface " +
                             id + " needs an Action " +
                             "to dispatch";
+                    if (kind ==
+                            SurfaceKinds.ContextMenuItem &&
+                        s.ClaimsBadge)
+                        return "context-menu-item " +
+                            "surface " + id +
+                            " cannot claim the tray " +
+                            "badge (tray-item field)";
+                    if (submenu)
+                    {
+                        var childError = Validate(
+                            moduleId, s.Children!,
+                            staticMirror);
+                        if (childError != "")
+                            return childError;
+                        foreach (var child in
+                                 s.Children!)
+                            if (child.Kind !=
+                                SurfaceKinds
+                                    .ContextMenuItem)
+                                return "context menu " +
+                                    "child " + child.Id +
+                                    " kind '" +
+                                    child.Kind +
+                                    "' refused " +
+                                    "(children are " +
+                                    "context-menu-item)";
+                    }
+                    else if (s.Children != null &&
+                             s.Children.Length > 0)
+                        return kind + " surface " +
+                            id + " declares Children " +
+                            "(context-menu-item " +
+                            "field)";
                     if (s.ClaimsBadge &&
                         (string.IsNullOrWhiteSpace(
                              s.BadgeNounSingular) ||
@@ -928,6 +976,11 @@ namespace Laplaya.Core.Hub.Modules
                         ? pushed
                         : _shellBadgeCount;
                 }
+                var context = entries
+                    .Where(e => e.Surface.Kind ==
+                        SurfaceKinds.ContextMenuItem)
+                    .ToList();
+                context.Sort(Compare);
                 var segments = entries
                     .Where(e => e.Surface.Kind ==
                         SurfaceKinds.AppbarSegment)
@@ -938,6 +991,7 @@ namespace Laplaya.Core.Hub.Modules
                     Segments = segments,
                     Chips = chips,
                     TrayItems = tray,
+                    ContextItems = context,
                     BadgeClaim = claim,
                     BadgeCount = count,
                 };

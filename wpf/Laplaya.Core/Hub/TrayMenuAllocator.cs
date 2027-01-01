@@ -206,6 +206,8 @@ namespace Laplaya.Core.Hub
             {
                 "shell.quit",
                 "shell.kill",
+                "shell.ctx.quit",
+                "shell.ctx.kill",
                 "supervisor.status",
                 "supervisor.toggle-shell",
                 "supervisor.toggle-daemon",

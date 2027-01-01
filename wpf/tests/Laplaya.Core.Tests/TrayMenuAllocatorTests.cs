@@ -234,6 +234,47 @@ namespace Laplaya.Core.Tests
             Assert.Empty(empty.Tray.Order);
             Assert.Empty(empty.Tray.Hidden);
             Assert.Empty(empty.Tray.Pinned);
+            var ctx = ConfigResolver.Resolve(
+                IniDocument.Parse(
+                    "[context-menu]\n" +
+                    "item_order=shell.ctx.auth\n" +
+                    "hidden_items=shell.ctx.eq\n" +
+                    "pinned_items=shell.ctx.auth\n"),
+                "/base", _ => null);
+            Assert.Equal(
+                new[] { "shell.ctx.auth" },
+                ctx.ContextMenu.Order.ToArray());
+            Assert.Equal(
+                new[] { "shell.ctx.eq" },
+                ctx.ContextMenu.Hidden.ToArray());
+            Assert.Equal(
+                new[] { "shell.ctx.auth" },
+                ctx.ContextMenu.Pinned.ToArray());
+            // context prefs arrange like tray;
+            // ctx quit ignores hidden
+            var arranged = TrayMenuAllocator.Arrange(
+                new[]
+                {
+                    Item("shell.ctx.search", 10),
+                    Item("shell.ctx.auth", 85),
+                    Item("shell.ctx.quit", 160,
+                        unhideable: TrayMenuAllocator
+                            .IsUnhideable(
+                                "shell.ctx.quit")),
+                },
+                TrayPrefs.Parse("shell.ctx.auth",
+                    "shell.ctx.search,shell.ctx.quit",
+                    "shell.ctx.auth"));
+            Assert.Equal(
+                new[]
+                {
+                    "shell.ctx.auth",
+                    "shell.ctx.quit",
+                },
+                arranged.Select(i => i.Id)
+                    .ToArray());
+            Assert.True(TrayMenuAllocator
+                .IsUnhideable("shell.ctx.quit"));
         }
     }
 }
