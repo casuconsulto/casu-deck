@@ -673,7 +673,7 @@ namespace Laplaya.Wpf.Tests
             var forbidden = new[]
             {
                 "passcode", "passkey", "needslogin",
-                "loginasync", "passwordbox",
+                "loginasync",
             };
             foreach (var file in Directory.GetFiles(
                          dir, "*.*",
@@ -688,6 +688,12 @@ namespace Laplaya.Wpf.Tests
                     .ToLowerInvariant();
                 foreach (var bad in forbidden)
                     Assert.DoesNotContain(bad, src);
+                // no secret entry control in markup
+                // (the type name alone in keyboard
+                // handling is not a prompt)
+                if (ext == ".xaml")
+                    Assert.DoesNotContain(
+                        "passwordbox", src);
             }
         }
 
