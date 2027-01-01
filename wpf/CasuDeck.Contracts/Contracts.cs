@@ -679,14 +679,6 @@ namespace CasuDeck.Contracts
         // surfaces before the next generation
         // activates.
         public Action? OnDrain { get; set; }
-        // context-menu-item submenu children,
-        // themselves context-menu-item
-        // declarations (anchor -> positions).
-        // empty = leaf. children carry their own
-        // ids/actions; parent needs no action.
-        public SurfaceDescriptor[] Children
-            { get; set; } =
-            Array.Empty<SurfaceDescriptor>();
     }
 
     // one registered element in the snapshot lent
@@ -938,6 +930,14 @@ namespace CasuDeck.Contracts
         public Action<string>? OnCollapseChanged
             { get; set; }
         public Action? OnDrain { get; set; }
+        // context-menu-item submenu children,
+        // themselves context-menu-item
+        // declarations (anchor -> positions).
+        // empty = leaf. children carry their own
+        // ids/actions; parent needs no action.
+        public SurfaceDescriptor[] Children
+            { get; set; } =
+            Array.Empty<SurfaceDescriptor>();
     }
 
     // one sidecar/daemon process a module declares
