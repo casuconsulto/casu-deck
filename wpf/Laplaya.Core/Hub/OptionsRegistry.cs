@@ -381,6 +381,28 @@ namespace Laplaya.Core.Hub
                 "top of the menu, csv of surface ids, " +
                 "separator below the block. empty = " +
                 "nothing pinned"),
+            T("context-menu", "item_order",
+                "context menu item order", "tray",
+                "", Live,
+                "user order of bar context menu " +
+                "items as csv of context-menu-item " +
+                "surface ids (shell.ctx.auth, ...); " +
+                "beats declared priority, absent " +
+                "ids keep their slots. empty = " +
+                "declared order"),
+            T("context-menu", "hidden_items",
+                "context menu hidden items", "tray",
+                "", Live,
+                "context menu items withdrawn, csv " +
+                "of surface ids. quit/kill cannot " +
+                "be hidden. empty = nothing hidden"),
+            T("context-menu", "pinned_items",
+                "context menu pinned items", "tray",
+                "", Live,
+                "context menu items pinned in a " +
+                "block at the top, csv of surface " +
+                "ids, separator below the block. " +
+                "empty = nothing pinned"),
             I("keys", "double_tap_ms",
                 "double-tap window (ms)", "keys", "350",
                 Live,

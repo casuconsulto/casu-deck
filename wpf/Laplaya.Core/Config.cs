@@ -316,6 +316,12 @@ namespace Laplaya.Core
         // renderers (shell + supervisor).
         public Hub.TrayPrefs Tray { get; set; } =
             new Hub.TrayPrefs();
+        // [context-menu] same order/hidden/pinned
+        // csvs over context-menu-item surface ids
+        // (jan 1 2027): menus customizable like
+        // the appbar, each menu its own prefs.
+        public Hub.TrayPrefs ContextMenu
+            { get; set; } = new Hub.TrayPrefs();
         // [state] volume: initial volume before/without a
         // daemon snapshot (daemon reads the same key).
         public double Volume { get; set; } = 0.8;
@@ -594,6 +600,13 @@ namespace Laplaya.Core
                 ini.Get("tray", "item_order", ""),
                 ini.Get("tray", "hidden_items", ""),
                 ini.Get("tray", "pinned_items", ""));
+            cfg.ContextMenu = Hub.TrayPrefs.Parse(
+                ini.Get("context-menu",
+                    "item_order", ""),
+                ini.Get("context-menu",
+                    "hidden_items", ""),
+                ini.Get("context-menu",
+                    "pinned_items", ""));
             return cfg;
         }
 

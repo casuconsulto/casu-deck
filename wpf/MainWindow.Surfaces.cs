@@ -147,6 +147,27 @@ namespace LaplayaWpf
                     LiveTitle = liveTitle,
                     SeparatorBefore = separatorBefore,
                 };
+            SurfaceDescriptor Ctx(string id,
+                string title, int priority,
+                Action? invoke = null,
+                Func<bool>? isChecked = null,
+                bool separatorBefore = false,
+                Func<string?>? liveTitle = null,
+                SurfaceDescriptor[]? children = null) =>
+                new SurfaceDescriptor
+                {
+                    Id = id,
+                    Kind =
+                        SurfaceKinds.ContextMenuItem,
+                    Title = title,
+                    Priority = priority,
+                    OnInvoke = invoke,
+                    IsChecked = isChecked,
+                    LiveTitle = liveTitle,
+                    SeparatorBefore = separatorBefore,
+                    Children = children ??
+                        Array.Empty<SurfaceDescriptor>(),
+                };
             SurfaceDescriptor Segment(string id,
                 string title, string zone, int priority,
                 Func<object> factory,
@@ -242,6 +263,10 @@ namespace LaplayaWpf
                     ToggleCheatSheet),
                 Item("shell.options", "options", 80,
                     () => ShowOptions()),
+                Item("shell.auth",
+                    "auth / re-pair device", 85,
+                    () => _ = Guard(
+                        PairDeviceAuthAsync)),
                 Item("shell.updates",
                     "check for updates", 90,
                     () => _ = Guard(
@@ -284,6 +309,78 @@ namespace LaplayaWpf
                 Item("shell.quit", "quit (ui only)",
                     220, Quit, separatorBefore: true),
                 Item("shell.kill", "kill player", 230,
+                    () => _ = Guard(KillPlayerAsync)),
+                // bar context menu declarations
+                // (surfaces slice 6, jan 1 2027):
+                // same declared-contribution seam
+                // as tray, own [context-menu]
+                // order/hidden/pinned prefs. module
+                // context-menu-item surfaces join
+                // here by declaration, no shell edit.
+                Ctx("shell.ctx.search",
+                    "search tracks", 10, ShowSearch),
+                Ctx("shell.ctx.queue",
+                    "queue slideout", 20, ShowQueue),
+                Ctx("shell.ctx.playlists",
+                    "playlists (in library)", 30,
+                    ShowPlaylists),
+                Ctx("shell.ctx.library",
+                    "library browser", 40, ShowLibrary),
+                Ctx("shell.ctx.pond",
+                    "retention-pond", 50, ShowPond),
+                Ctx("shell.ctx.eq", "eq", 60, ShowEq),
+                Ctx("shell.ctx.keybinds", "keybinds",
+                    70, ToggleCheatSheet),
+                Ctx("shell.ctx.options", "options", 80,
+                    () => ShowOptions()),
+                Ctx("shell.ctx.auth",
+                    "auth / re-pair device", 85,
+                    () => _ = Guard(
+                        PairDeviceAuthAsync)),
+                Ctx("shell.ctx.logs", "logs", 90,
+                    ShowLogs),
+                Ctx("shell.ctx.audit",
+                    "mcp audit + views", 100,
+                    ToggleAudit),
+                Ctx("shell.ctx.anchor", "anchor", 110,
+                    separatorBefore: true,
+                    children: new[]
+                    {
+                        "bottom-right",
+                        "bottom-center", "bottom-left",
+                        "top-right", "top-center",
+                        "top-left", "right-center",
+                        "left-center",
+                    }.Select(a => Ctx(
+                        "shell.ctx.anchor." + a, a, 0,
+                        () => _ = Guard(() =>
+                            ApplyAnchorAsync(a))))
+                        .ToArray()),
+                Ctx("shell.ctx.appbar",
+                    "appbar strip (reserve space)",
+                    120,
+                    () => _ = Guard(() =>
+                        ApplyAppbarAsync(!_appbar)),
+                    isChecked: () => _appbar),
+                Ctx("shell.ctx.daemon-toggle",
+                    "start / stop daemon", 130,
+                    () => _ = Guard(
+                        DaemonToggleAsync),
+                    isChecked: () => _daemonOnline,
+                    liveTitle: () =>
+                        TrayMenuAllocator
+                            .DaemonToggleText(
+                                _daemonOnline)),
+                Ctx("shell.ctx.daemon-status",
+                    "daemon status", 140,
+                    () => _ = Guard(
+                        DaemonStatusAsync)),
+                Ctx("shell.ctx.hide", "hide bar", 150,
+                    HideBar, separatorBefore: true),
+                Ctx("shell.ctx.quit", "quit (ui only)",
+                    160, Quit),
+                Ctx("shell.ctx.kill", "kill player",
+                    170,
                     () => _ = Guard(KillPlayerAsync)),
             };
             return _shellSurfaces;
@@ -1605,6 +1702,130 @@ namespace LaplayaWpf
                 ShowError("quit casu-deck failed: " +
                     "casu-supervisor verb unreachable, " +
                     "see log");
+        }
+
+)
+        // bar context menu, built at open from
+        // declared context-menu-item surfaces
+        // (shell + modules), arranged by
+        // [context-menu] order/hidden/pinned --
+        // customizable like appbar/tray. checked
+        // and live-title probes read live; a
+        // throwing probe collapses that item for
+        // this open, named in log.
+        private ContextMenu BuildBarContextMenu()
+        {
+            List<SurfaceSnapshotEntry> declared;
+            if (_moduleHost == null)
+                declared = ShellSurfaceDeclarations()
+                    .Where(s => s.Kind ==
+                        SurfaceKinds.ContextMenuItem)
+                    .Select(s =>
+                        new SurfaceSnapshotEntry
+                        {
+                            ModuleId = "shell",
+                            Surface = s,
+                        }).ToList();
+            else
+                declared = _moduleHost
+                    .SurfacesSnapshot().ContextItems;
+            var byId = declared
+                .GroupBy(e => e.Surface.Id,
+                    StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key,
+                    g => g.First(),
+                    StringComparer.OrdinalIgnoreCase);
+            var arranged = TrayMenuAllocator.Arrange(
+                declared.Select(e => new TrayItemInput
+                {
+                    Id = e.Surface.Id,
+                    ModuleId = e.ModuleId,
+                    Priority = e.Surface.Priority,
+                    SeparatorBefore =
+                        e.Surface.SeparatorBefore,
+                    Unhideable =
+                        TrayMenuAllocator.IsUnhideable(
+                            e.Surface.Id),
+                }),
+                _services.Config.ContextMenu);
+            var menu = new ContextMenu();
+            foreach (var item in arranged)
+            {
+                var entry = byId[item.Id];
+                var mi = ContextMenuEntry(entry);
+                if (mi == null) continue;
+                if (item.SeparatorBefore &&
+                    menu.Items.Count > 0)
+                    menu.Items.Add(new Separator());
+                menu.Items.Add(mi);
+            }
+            return menu;
+        }
+
+        private MenuItem? ContextMenuEntry(
+            SurfaceSnapshotEntry entry)
+        {
+            var surface = entry.Surface;
+            bool? isChecked = null;
+            if (surface.IsChecked != null)
+            {
+                try { isChecked = surface.IsChecked(); }
+                catch (Exception ex)
+                {
+                    _services.Log.Error(
+                        "context item " + surface.Id +
+                        " checked probe", ex);
+                    return null;
+                }
+            }
+            var text = surface.Title;
+            if (surface.LiveTitle != null)
+            {
+                try
+                {
+                    var live = surface.LiveTitle();
+                    if (!string.IsNullOrWhiteSpace(live))
+                        text = live;
+                }
+                catch (Exception ex)
+                {
+                    _services.Log.Error(
+                        "context item " + surface.Id +
+                        " live title probe", ex);
+                    return null;
+                }
+            }
+            var mi = new MenuItem
+            {
+                Header = text,
+                IsCheckable = isChecked != null,
+                IsChecked = isChecked ?? false,
+            };
+            if (surface.Children != null &&
+                surface.Children.Length > 0)
+            {
+                foreach (var child in surface.Children)
+                {
+                    var childMi = ContextMenuEntry(
+                        new SurfaceSnapshotEntry
+                        {
+                            ModuleId = entry.ModuleId,
+                            Generation =
+                                entry.Generation,
+                            Surface = child,
+                        });
+                    if (childMi != null)
+                        mi.Items.Add(childMi);
+                }
+            }
+            else
+            {
+                var invoke = surface.OnInvoke ??
+                    (() => ExecuteModuleAction(
+                        surface.Action));
+                mi.Click += (_, _) => invoke();
+            }
+            return mi;
         }
 
         private TrayService.MenuEntry? TrayEntry(
