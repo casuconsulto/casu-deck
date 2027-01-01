@@ -24,7 +24,9 @@ namespace CasuDeck.LaScreenshots
     // the shell indexer seam (contract v11: shell
     // attaches base_url + scoped bearer, token
     // provisioning/dpapi never cross to this
-    // generation) -> immediate url toast+clipboard
+    // generation; step 8 the module resolves its
+    // claimed [screenshots] section itself) ->
+    // immediate url toast+clipboard
     // presentation shell-side. box transcodes webp
     // q90, transcribes ocr, harness-describes,
     // indexes; search reads GET
@@ -77,8 +79,9 @@ namespace CasuDeck.LaScreenshots
         private readonly SemaphoreSlim _wake =
             new SemaphoreSlim(0, 1);
 
-        private ScreenshotsConfigSnapshot _snap =
-            new ScreenshotsConfigSnapshot();
+        private SnapView _snap = new SnapView();
+        private readonly HashSet<string>
+            _loggedWarnings = new HashSet<string>();
         private ScreenshotQueue _queue =
             new ScreenshotQueue();
         private string _stateDir = "";
@@ -97,6 +100,7 @@ namespace CasuDeck.LaScreenshots
         private bool _started;
         private bool _drained;
         private bool _paused;
+        private bool _pausedInitialized;
         private int _skippedDenylist;
         private int _skippedPaused;
         private ScreenshotBackfill.Plan? _backfillPlan;
@@ -126,12 +130,39 @@ namespace CasuDeck.LaScreenshots
             public bool SuppressDuplicateToast;
         }
 
+        // one resolved read: the claimed
+        // [screenshots] section resolved
+        // module-side (step 8) + the shell seam
+        // facts (token source/provisioned). field
+        // names mirror the pre-move snapshot so
+        // call sites read the same; WatchDirs /
+        // StateDir are the resolved dirs.
+        private sealed class SnapView
+        {
+            public ScreenshotConfig Cfg =
+                new ScreenshotConfig();
+            public bool Enabled => Cfg.Enabled;
+            public string BaseUrl => Cfg.BaseUrl;
+            public List<string> WatchDirs =
+                new List<string>();
+            public string StateDir = "";
+            public bool Clipboard => Cfg.Clipboard;
+            public string Privacy => Cfg.Privacy;
+            public int SearchLimit => Cfg.SearchLimit;
+            public int BackfillRecentDays =>
+                Cfg.BackfillRecentDays;
+            public int DebounceMs => Cfg.DebounceMs;
+            public string TokenSource = "missing";
+            public bool TokenProvisioned;
+        }
+
         public ScreenshotPipeline(
             IModuleHostContext host)
         {
             _host = host;
-            _snap = host.GetScreenshotsConfig();
-            _paused = _snap.Paused;
+            _snap = Snap();
+            _paused = _snap.Cfg.Paused;
+            _pausedInitialized = true;
         }
 
         public bool Paused => _paused;
@@ -140,42 +171,45 @@ namespace CasuDeck.LaScreenshots
         public string MirrorPath =>
             Path.Combine(_stateDir, "mirror.json");
 
-        // fresh resolved config from the shell
-        // seam (ini/env resolution + token source
-        // shell-side; the value never crosses)
-        private ScreenshotsConfigSnapshot Snap()
+        // fresh resolved config: the module
+        // resolves its claimed section from the
+        // host-lent values + env (secret keys
+        // filtered shell-side, secret env names
+        // stripped in ScreenshotsSettings.Resolve;
+        // the token value never crosses). invalid
+        // values warn once per distinct warning
+        // per generation, where the core resolver
+        // warned at ini load before the move.
+        private SnapView Snap()
         {
-            _snap = _host.GetScreenshotsConfig();
+            var cfg = ScreenshotsSettings.Resolve(
+                _host.GetIniSection("screenshots"));
+            // runtime pause wins after construct
+            // (toggle persists the ini key too);
+            // the first read seeds it from ini
+            if (_pausedInitialized)
+                cfg.Paused = _paused;
+            foreach (var warning in cfg.Warnings)
+                if (_loggedWarnings.Add(warning))
+                    _host.Log(warning);
+            var seam = _host.GetScreenshotsConfig();
+            var pictures = Environment.GetFolderPath(
+                Environment.SpecialFolder.MyPictures);
+            var videos = Environment.GetFolderPath(
+                Environment.SpecialFolder.MyVideos);
+            _snap = new SnapView
+            {
+                Cfg = cfg,
+                WatchDirs = cfg.ResolveWatchDirs(
+                    pictures, videos),
+                StateDir = cfg.ResolveStateDir(
+                    _host.CacheDir),
+                TokenSource = seam.TokenSource,
+                TokenProvisioned =
+                    seam.TokenProvisioned,
+            };
             return _snap;
         }
-
-        // core config shape for the pure helpers
-        // (denylist, queue backoff, file test);
-        // token fields stay empty by construction
-        private ScreenshotConfig CoreCfg(
-            ScreenshotsConfigSnapshot snap) =>
-            new ScreenshotConfig
-            {
-                Enabled = snap.Enabled,
-                BaseUrl = snap.BaseUrl,
-                WatchDirs = snap.WatchDirs.ToList(),
-                Clipboard = snap.ClipboardSource,
-                Paused = _paused,
-                DenylistProcesses =
-                    snap.DenylistProcesses.ToList(),
-                DenylistTitles =
-                    snap.DenylistTitles.ToList(),
-                Privacy = snap.Privacy,
-                Ocr = snap.Ocr,
-                SearchLimit = snap.SearchLimit,
-                BackfillRecentDays =
-                    snap.BackfillRecentDays,
-                CopyUrl = snap.CopyUrl,
-                MaxAttempts = snap.MaxAttempts,
-                RetryBaseSecs = snap.RetryBaseSecs,
-                RetryMaxSecs = snap.RetryMaxSecs,
-                DebounceMs = snap.DebounceMs,
-            };
 
         // snapshot handoff in (before Start):
         // pause/candidates/sequences/counters
@@ -257,7 +291,7 @@ namespace CasuDeck.LaScreenshots
                     _stateDir, ex);
             }
             LoadStore();
-            _watchDirs = snap.WatchDirs.ToList();
+            _watchDirs = snap.WatchDirs;
             _tracker = new FileStabilityTracker(
                 snap.DebounceMs);
             StartWatchers(_watchDirs);
@@ -309,12 +343,12 @@ namespace CasuDeck.LaScreenshots
                 _queue.Count + " records)" +
                 ", token " + snap.TokenSource +
                 ", clipboard source " +
-                (snap.ClipboardSource
+                (snap.Clipboard
                     ? "on (not implemented yet)"
                     : "off") +
                 ", backfill_recent_days=" +
                 snap.BackfillRecentDays);
-            if (snap.ClipboardSource)
+            if (snap.Clipboard)
                 _host.Log("screenshots: clipboard=true " +
                     "but the clipboard source is a " +
                     "later slice; folder screenshots " +
@@ -395,7 +429,7 @@ namespace CasuDeck.LaScreenshots
                  _tracker == null))
             {
                 StopWatchers();
-                _watchDirs = snap.WatchDirs.ToList();
+                _watchDirs = snap.WatchDirs;
                 _tracker = new FileStabilityTracker(
                     snap.DebounceMs);
                 StartWatchers(_watchDirs);
@@ -489,7 +523,7 @@ namespace CasuDeck.LaScreenshots
         {
             try
             {
-                if (!CoreCfg(Snap()).IsScreenshotFile(path))
+                if (!Snap().Cfg.IsScreenshotFile(path))
                     return;
                 lock (_gate)
                 {
@@ -586,7 +620,7 @@ namespace CasuDeck.LaScreenshots
         private async Task EnqueueAsync(Candidate cand)
         {
             var snap = Snap();
-            var scfg = CoreCfg(snap);
+            var scfg = snap.Cfg;
             if (!snap.Enabled) return;
             if (_paused)
             {
@@ -686,7 +720,7 @@ namespace CasuDeck.LaScreenshots
             try
             {
                 var snap = Snap();
-                var scfg = CoreCfg(snap);
+                var scfg = snap.Cfg;
                 var files = new List<(string, long,
                     DateTimeOffset)>();
                 foreach (var dir in _watchDirs)
@@ -827,7 +861,7 @@ namespace CasuDeck.LaScreenshots
             ScreenshotRecord record)
         {
             var snap = Snap();
-            var scfg = CoreCfg(snap);
+            var scfg = snap.Cfg;
             try
             {
                 byte[] original;
@@ -1352,7 +1386,7 @@ namespace CasuDeck.LaScreenshots
                     .Append(_skippedPaused)
                     .Append(" while paused")
                     .Append("\nclipboard source: ")
-                    .Append(snap.ClipboardSource
+                    .Append(snap.Clipboard
                         ? "on (not implemented yet)"
                         : "off")
                     .Append(", privacy=")

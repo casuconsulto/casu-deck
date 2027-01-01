@@ -8,85 +8,16 @@ using Xunit;
 
 namespace Laplaya.Core.Tests
 {
-    // options registry parity (oz dec 16 2026): the
-    // registry is the declarative source for the options
-    // surface, so it must cover EVERY key in
-    // laplaya-remote.ini.example -- as a user option def
-    // or an Excluded written/state key. a new ini key that
-    // lands in neither fails here, not in the ui.
+    // options registry mechanism (oz dec 16
+    // 2026): validation, pattern defs, excluded
+    // families. ini.example parity over static +
+    // module-declared sections lives in
+    // Laplaya.Wpf.Tests DeclaredModuleSettingsTests
+    // (step 8: claimed sections leave this
+    // registry, and core tests cannot reference
+    // module assemblies to register them).
     public class OptionsRegistryTests
     {
-        // walk up from the test bin to the repo root
-        // (bin/Debug/net8.0 -> ... -> repo root holds the
-        // ini example beside the wpf tree).
-        private static string IniExamplePath()
-        {
-            var dir = new DirectoryInfo(
-                AppContext.BaseDirectory);
-            for (var i = 0; i < 10 && dir != null; i++)
-            {
-                var candidate = Path.Combine(dir.FullName,
-                    "laplaya-remote.ini.example");
-                if (File.Exists(candidate))
-                    return candidate;
-                dir = dir.Parent;
-            }
-            throw new FileNotFoundException(
-                "laplaya-remote.ini.example not found " +
-                "walking up from " +
-                AppContext.BaseDirectory);
-        }
-
-        // section headers + commented-out keys
-        // ("; key=value", "; policy.hub.lifecycle=...").
-        // prose comments don't match: placeholders like
-        // "; policy.<name>=" have no '=' after a plain
-        // key token, and continuation lines start with
-        // words, not key=.
-        private static List<(string Section, string Key)>
-            IniExampleKeys()
-        {
-            var keys = new List<(string, string)>();
-            var section = "";
-            foreach (var line in File.ReadAllLines(
-                         IniExamplePath()))
-            {
-                var s = line.Trim();
-                var head = Regex.Match(s,
-                    @"^\[([^\]]+)\]$");
-                if (head.Success)
-                {
-                    section = head.Groups[1].Value;
-                    continue;
-                }
-                var m = Regex.Match(s,
-                    @"^;\s*([A-Za-z0-9_.\-]+)=");
-                if (m.Success && section != "")
-                    keys.Add((section, m.Groups[1].Value));
-            }
-            return keys;
-        }
-
-        [Fact]
-        public void EveryIniExampleKeyIsCovered()
-        {
-            var keys = IniExampleKeys();
-            // sanity: the inventory is big; a parse that
-            // finds ~nothing must not pass vacuously.
-            Assert.True(keys.Count >= 140,
-                "only parsed " + keys.Count +
-                " ini.example keys");
-            var uncovered = keys
-                .Where(k => !OptionsRegistry.IsCovered(
-                    k.Section, k.Key))
-                .Select(k => "[" + k.Section + "] " + k.Key)
-                .ToList();
-            Assert.True(uncovered.Count == 0,
-                "ini.example keys missing from " +
-                "OptionsRegistry.All/Excluded: " +
-                string.Join(", ", uncovered));
-        }
-
         [Fact]
         public void EditorAndCaretDefsPresent()
         {

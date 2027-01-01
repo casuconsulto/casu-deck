@@ -467,9 +467,9 @@ namespace LaplayaWpf.Services
             // la.screenshots (contract v11): the
             // indexer token + its provisioning file
             // are shell-seam secrets; the module
-            // reads every other [screenshots] key
-            // through the resolved snapshot, never
-            // these two by ini.
+            // resolves every other [screenshots]
+            // key itself (step 8), never these two
+            // by ini.
             if (ModuleId == "la.screenshots" &&
                 string.Equals(section, "screenshots",
                     StringComparison
@@ -2942,55 +2942,29 @@ namespace LaplayaWpf.Services
                 Protocol.StationModeArgs("cast"));
 
 
-        // la.screenshots seam (contract v11):
-        // shell lends resolved config (token
-        // source/provisioned only, never the
-        // value), authenticated indexer http,
+        // la.screenshots seam (contract v11,
+        // shrunk v24): shell lends seam facts
+        // only (token source/provisioned, never
+        // the value; restore switch),
+        // authenticated indexer http,
         // toast/clipboard/status presentation,
         // and share pending pull/complete. the
         // module owns watcher/debounce/sha
         // dedupe/durable queue/upload form/
-        // search+mirror/pause/denylist.
+        // search+mirror/pause/denylist and
+        // resolves its claimed [screenshots]
+        // section itself (step 8).
         public ScreenshotsConfigSnapshot
-            GetScreenshotsConfig()
-        {
-            var cfg = _services.Config;
-            var scfg = cfg.Screenshots;
-            var pictures = Environment.GetFolderPath(
-                Environment.SpecialFolder.MyPictures);
-            var videos = Environment.GetFolderPath(
-                Environment.SpecialFolder.MyVideos);
-            return new ScreenshotsConfigSnapshot
+            GetScreenshotsConfig() =>
+            new ScreenshotsConfigSnapshot
             {
-                Enabled = scfg.Enabled,
-                BaseUrl = scfg.BaseUrl,
-                WatchDirs = scfg.ResolveWatchDirs(
-                    pictures, videos).ToArray(),
-                StateDir = scfg.ResolveStateDir(
-                    cfg.CacheDir),
-                ClipboardSource = scfg.Clipboard,
-                Paused = scfg.Paused,
-                DenylistProcesses =
-                    scfg.DenylistProcesses.ToArray(),
-                DenylistTitles =
-                    scfg.DenylistTitles.ToArray(),
-                Privacy = scfg.Privacy,
-                Ocr = scfg.Ocr,
-                SearchLimit = scfg.SearchLimit,
-                BackfillRecentDays =
-                    scfg.BackfillRecentDays,
-                CopyUrl = scfg.CopyUrl,
-                MaxAttempts = scfg.MaxAttempts,
-                RetryBaseSecs = scfg.RetryBaseSecs,
-                RetryMaxSecs = scfg.RetryMaxSecs,
-                DebounceMs = scfg.DebounceMs,
                 TokenSource = _services
                     .ScreenshotIndexer.TokenSource,
                 TokenProvisioned = _services
                     .ScreenshotIndexer.TokenProvisioned,
-                RestoreState = cfg.RestoreState,
+                RestoreState =
+                    _services.Config.RestoreState,
             };
-        }
 
         public async Task<ScreenshotHttpResult>
             ScreenshotIndexerHttpAsync(

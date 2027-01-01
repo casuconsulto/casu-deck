@@ -516,7 +516,9 @@ namespace CasuDeck.Contracts
                 ["la.options"] = 21,
                 ["la.palette"] = 21,
                 ["la.prompt"] = 21,
-                ["la.screenshots"] = 22,
+                // screenshots domain + section out of
+                // core (v24, step 8)
+                ["la.screenshots"] = 24,
                 ["la.search"] = 21,
                 ["la.themes"] = 21,
                 ["la.toasts"] = 21,
@@ -1735,45 +1737,18 @@ namespace CasuDeck.Contracts
     }
 
 
-    // resolved la.screenshots config, as
-    // data (contract v11). the shell owns
-    // ini/env resolution + the secret seam:
-    // [screenshots] token/token_file and
-    // dpapi provisioning stay shell-side and
-    // never cross, ride a snapshot, or log;
-    // only the token source name +
-    // provisioned flag cross, for status +
-    // the worker gate. watch dirs resolve
-    // shell-side (Pictures\Screenshots +
-    // Videos\Captures defaults, explicit
-    // watch_dirs replaces whole); state dir
-    // resolves shell-side (queue.json +
-    // mirror.json live there, module-owned;
-    // indexer-token.dpapi beside them is
-    // shell-owned and the module never
-    // opens it).
+    // la.screenshots shell-seam facts (contract
+    // v11, shrunk v24): token provisioning state
+    // + the shell restore switch, the only
+    // [screenshots]-adjacent facts the shell
+    // owns. the module resolves its claimed
+    // section itself (step 8); token/token_file
+    // values never cross, ride a snapshot, or
+    // log -- only the token source name +
+    // provisioned flag cross, for status + the
+    // worker gate.
     public sealed class ScreenshotsConfigSnapshot
     {
-        public bool Enabled { get; set; } = true;
-        public string BaseUrl { get; set; } = "";
-        public string[] WatchDirs { get; set; } =
-            Array.Empty<string>();
-        public string StateDir { get; set; } = "";
-        public bool ClipboardSource { get; set; }
-        public bool Paused { get; set; }
-        public string[] DenylistProcesses
-            { get; set; } = Array.Empty<string>();
-        public string[] DenylistTitles
-            { get; set; } = Array.Empty<string>();
-        public string Privacy { get; set; } = "url";
-        public bool Ocr { get; set; } = true;
-        public int SearchLimit { get; set; } = 50;
-        public int BackfillRecentDays { get; set; }
-        public bool CopyUrl { get; set; } = true;
-        public int MaxAttempts { get; set; } = 5;
-        public int RetryBaseSecs { get; set; } = 30;
-        public int RetryMaxSecs { get; set; } = 1800;
-        public int DebounceMs { get; set; } = 800;
         // env | dpapi | missing (never a value)
         public string TokenSource { get; set; } =
             "missing";

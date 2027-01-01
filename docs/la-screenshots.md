@@ -10,7 +10,7 @@ for how modules ship and swap.
 ## shape
 
 headless + windowed, one module (`modules/la.screenshots`, contract
-v11): the watcher pipeline is headless and starts at Activate with
+v24): the watcher pipeline is headless and starts at Activate with
 no window; the search window is its interface. they share the
 queue/mirror single-writer state, so they extract together.
 
@@ -43,13 +43,20 @@ public-by-url, and that is the accepted shape. a clipboard source
 toggle exists in settings, default off; the clipboard source
 itself is planned, not built, and the log says so plainly.
 
-## shell seam (contract v11)
+## shell seam (contract v11, shrunk v24)
 
-- resolved `[screenshots]` config snapshot: watch/state dirs
-  resolved shell-side; token source + provisioned flag only -- the
-  token value, `token_file`, and provisioning never cross to the
-  module, ride a snapshot, or log. la.screenshots ini reads of
-  token/token_file are refused shell-side.
+- seam facts only: token source + provisioned flag and the restore
+  switch -- the token value, `token_file`, and provisioning never
+  cross to the module, ride a snapshot, or log. la.screenshots ini
+  reads of token/token_file are refused shell-side, and the secret
+  env names are stripped before the module resolver sees them.
+- the module claims the `[screenshots]` section whole (step 8):
+  it declares every settings row plus the written
+  `paused`/`restore.json` excluded keys, resolves the section
+  itself from the host-lent values + env, and the host persists
+  the declaration (`declared-settings.json`) so the section keeps
+  resolving in options while the generation is down. core holds
+  no screenshots domain and no `[screenshots]` rows.
 - authenticated indexer http: the shell attaches `base_url` and
   the scoped bearer credential to a relative path; the module owns
   form fields and status semantics.
@@ -60,8 +67,10 @@ itself is planned, not built, and the log says so plainly.
 - window registration ceremony/fullscreen + pin,
   commands/settings/ini/log.
 
-settings rows declared by the module: the pipeline rows.
-`base_url`/`token`/ `token_file`/`state_dir` stay shell seam rows.
+the shell seam still consumes `base_url`/`token`/`token_file`/
+`state_dir` raw shell-side (http, provisioning, token dir) and
+`copy_url` for clipboard presentation; the registry shape of
+those rows is the module's declaration.
 
 token provisioning is shell-owned: paste the token into
 `[screenshots]` once and restart; the
