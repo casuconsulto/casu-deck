@@ -180,4 +180,20 @@ real = select(["go/internal/authclient/authclient.go"],
 assert real["build"] == ["artifact:deck-auth"], real
 assert real["publish_mode"] == "component-channel", real
 print("ok real declaration selects artifact only")
+# declared module inputs: legacy pre-extraction shell
+# paths count in the module's version counter, so
+# they rebuild the module as well as the shell --
+# carrying it fails the publish gate on the moved
+# stamp (main run 633, logos toast route).
+got = select(["wpf/MainWindow.Toasts.cs"],
+             ["la.toasts"], {})
+assert got["build"] == ["shell", "module:la.toasts"], got
+assert got["publish_mode"] == "snapshot", got
+print("ok legacy toasts input rebuilds shell+la.toasts")
+got = select(["wpf/MainWindow.Cast.cs",
+              "wpf/MainWindow.Screenshots.cs"],
+             ["la.cast", "la.screenshots"], {})
+assert got["build"] == ["shell", "module:la.cast",
+                        "module:la.screenshots"], got
+print("ok legacy cast/screenshots inputs rebuild modules")
 print("select_components: all ok")
