@@ -26,6 +26,9 @@ namespace CasuDeck.LaScreenshots
     //
     // channel proof (dec 20 2026): comment-only
     // change; module-only publish, snapshot-free.
+    // step 8 proof (jan 1 2027): domain + section
+    // now live here; this tweak must publish the
+    // la.screenshots channel only, snapshot-free.
     //
     // headless + windowed, one module: the
     // watcher pipeline (Pictures\Screenshots +
