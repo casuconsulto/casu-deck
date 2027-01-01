@@ -685,30 +685,71 @@ namespace CasuDeck.LaToasts
             }
         }
 
-        // stack upward from the work-area
-        // bottom-right (compiled-in parity)
+        // stack from the work-area bottom-right,
+        // shifted clear of the bar's live bounds
+        // (core ToastPlacement; oz jan 1 2027: the
+        // stack covered the bar's library button
+        // and ate its hover/click). bar bounds
+        // ride the config snapshot, read per
+        // restack so anchor moves apply to the
+        // next toast; old shells lend zero bounds
+        // and the legacy corner stands.
         private void Restack()
         {
             try
             {
                 var work = SystemParameters.WorkArea;
-                double bottom = work.Bottom - 12;
                 var ids = new List<long>(
                     _entries.Keys);
                 ids.Sort();
+                var heights = new List<double>();
+                double width = 380;
+                double stackHeight = 0;
                 foreach (var id in ids)
                 {
                     var toast = _entries[id].Window;
-                    if (toast == null) continue;
+                    if (toast == null)
+                    {
+                        heights.Add(0);
+                        continue;
+                    }
                     toast.UpdateLayout();
                     double height =
                         toast.ActualHeight > 0
                             ? toast.ActualHeight : 84;
+                    heights.Add(height);
+                    width = toast.Width;
+                    stackHeight += height +
+                        (stackHeight > 0 ? 8 : 0);
+                }
+                var cfg = _host?.GetToastsConfig();
+                var bar = cfg != null && cfg.BarVisible
+                    ? new RectD(cfg.BarLeft, cfg.BarTop,
+                        cfg.BarWidth, cfg.BarHeight)
+                    : new RectD(0, 0, 0, 0);
+                var place = ToastPlacement.Place(
+                    new RectD(work.Left, work.Top,
+                        work.Width, work.Height),
+                    bar, width, stackHeight);
+                double edge = place.EdgeY;
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    var toast =
+                        _entries[ids[i]].Window;
+                    if (toast == null) continue;
+                    double height = heights[i];
                     if (!toast.IsSwiping)
-                        toast.Left = work.Right -
-                            toast.Width - 12;
-                    toast.Top = bottom - height;
-                    bottom -= height + 8;
+                        toast.Left = place.Left;
+                    if (place.GrowUp)
+                    {
+                        toast.Top = edge - height;
+                        edge -= height + 8;
+                    }
+                    else
+                    {
+                        toast.Top = edge;
+                        edge += height + 8;
+                    }
                 }
             }
             catch (Exception ex)

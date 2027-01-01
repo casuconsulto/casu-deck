@@ -1826,6 +1826,19 @@ namespace CasuDeck.Contracts
         public int ToastStackMax { get; set; } = 8;
         public int BalloonThrottleSecs { get; set; } = 20;
         public bool RestoreState { get; set; } = true;
+        // the bar's live screen bounds, lent so the
+        // toast stack never anchors over it (oz
+        // jan 1 2027: stack covered the library
+        // button, hover/click landed on a toast).
+        // additive fields: old shells leave them
+        // zero and placement keeps the legacy
+        // bottom-right corner; zero width/height
+        // or BarVisible=false means no bar to avoid.
+        public double BarLeft { get; set; }
+        public double BarTop { get; set; }
+        public double BarWidth { get; set; }
+        public double BarHeight { get; set; }
+        public bool BarVisible { get; set; }
     }
 
     // resolved la.trackist config, as data
