@@ -44,12 +44,14 @@ namespace CasuDeck.LaPet
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.4.0";
-        // pinned, not Current: pet speaks v20
-        // (broker provider registration v19 +
-        // declared surfaces: keyboard chip + tray
-        // item); a shell contract bump must not
-        // silently re-version it
-        public int ContractVersion => 20;
+        // pinned, not Current: a shell contract
+        // bump must not silently re-version it.
+        // v25: theme catalogue left core (step
+        // 6); pet palette feature arrives via
+        // themes.catalogue want, floor 25 refuses
+        // generations referencing core
+        // ThemeCatalogue by name
+        public int ContractVersion => 25;
 
         // declared surfaces (contract v20): the
         // keyboard chip (set from PetWindow gates)
@@ -178,6 +180,7 @@ namespace CasuDeck.LaPet
         private IDisposable? _previewHandle;
         private IDisposable[] _brokerHandles =
             Array.Empty<IDisposable>();
+        private IDisposable? _themesWant;
         private bool _drained;
 
         public void Initialize(IModuleHostContext host)
@@ -190,6 +193,13 @@ namespace CasuDeck.LaPet
             _brokerHandles = PetBrokerProvider
                 .Register(host.Broker,
                     () => host.GetIniSection("pet"));
+            // themes.catalogue want, pet-feature
+            // only (step 6): degrade to
+            // full/rainbow when la.themes is down
+            PetTheme.SetBroker(host.Broker);
+            _themesWant = host.Broker.Consume(
+                ThemesCapabilities.WantPetFeature(
+                    null));
             // shared behaviour registry -> pet
             // entries before any window samples
             // (PetRegistryAdapter.cs header)
@@ -600,6 +610,10 @@ namespace CasuDeck.LaPet
                 handle.Dispose();
             _brokerHandles =
                 Array.Empty<IDisposable>();
+            _themesWant?.Dispose();
+            _themesWant = null;
+            if (_host != null)
+                PetTheme.ClearBroker(_host.Broker);
             _previewWindow?.Close();
             _pet?.ClosePet();
         }

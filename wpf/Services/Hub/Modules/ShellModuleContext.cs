@@ -1603,16 +1603,19 @@ namespace LaplayaWpf.Services
                 AppbarOn =
                     _optionsActions?.AppbarOn ?? false,
                 StripWidth = cfg.StripWidth,
-                Accent = cfg.Accent,
-                ThemeIds = ThemeCatalogue.All
-                    .Select(t => t.Id).ToArray(),
-                // ini truth normalized through the
-                // catalogue (unknown id renders hub
-                // default in la.themes, and options
-                // shows that, compiled-in parity)
-                CurrentThemeId = (ThemeCatalogue
-                    .Find(cfg.Theme)
-                    ?? ThemeCatalogue.Default).Id,
+                // [ui] theme keys are la.themes'
+                // partial claim (step 6): shell
+                // reads them raw, catalogue ids +
+                // resolution arrive via
+                // themes.catalogue (absence: no ids
+                // to offer, raw current value)
+                Accent = ThemesSeam.RawUi(
+                    Section("ui"), "accent", ""),
+                ThemeIds = ThemesSeam.Ids(ShellBroker),
+                CurrentThemeId = ThemesSeam.Resolve(
+                    ShellBroker,
+                    ThemesSeam.RawUi(Section("ui"),
+                        "theme", "hub")),
                 AlwaysOnTop = cfg.AlwaysOnTop,
                 Fade = cfg.Fade,
                 CrossfadeOn = cfg.CrossfadeOn,
@@ -1644,7 +1647,9 @@ namespace LaplayaWpf.Services
                 Registry = _optionsActions?.Registry,
                 UiFont = cfg.UiFont,
                 UiFontEmphasis = cfg.UiFontEmphasis,
-                FontLock = cfg.FontLock,
+                FontLock = Laplaya.Core.IniValues.Bool(
+                    ThemesSeam.RawUi(Section("ui"),
+                        "font_lock", ""), false),
                 SystemMonospace = FontResources
                     .SystemMonospace().ToArray(),
                 ShowDebug = cfg.ShowDebug,
@@ -3120,14 +3125,10 @@ namespace LaplayaWpf.Services
             GetThemesConfig()
         {
             var cfg = _services.Config;
+            // shell facts only (step 6): theme keys
+            // resolve in-module from [ui] ini
             return new ThemesConfigSnapshot
             {
-                Theme = cfg.Theme,
-                Palette = cfg.ThemePalette,
-                Palettes = cfg.ThemePalettes,
-                Accent = cfg.Accent,
-                Motion = cfg.Motion,
-                FontLock = cfg.FontLock,
                 UiFont = cfg.UiFont,
                 UiFontEmphasis =
                     cfg.UiFontEmphasis,

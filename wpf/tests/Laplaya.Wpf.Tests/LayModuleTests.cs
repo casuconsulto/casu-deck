@@ -221,7 +221,7 @@ namespace Laplaya.Wpf.Tests
             Assert.Equal(21, module.ContractVersion);
             // host Current moved to 19 (la.broker);
             // la.lay needs only v17
-            Assert.Equal(24, ContractVersion.Current);
+            Assert.Equal(25, ContractVersion.Current);
             Assert.Equal(
                 new[]
                 {

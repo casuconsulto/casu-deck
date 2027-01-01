@@ -1,8 +1,9 @@
 using System.Linq;
+using CasuDeck.LaThemes;
 using Laplaya.Core.Hub;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     public class ThemeCatalogueTests
     {

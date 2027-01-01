@@ -1,12 +1,14 @@
 using System;
-using Laplaya.Core.Hub;
+using CasuDeck.Contracts;
 
 namespace CasuDeck.LaPet
 {
     // pet palette following theme (not-yets slice dec
     // 20 2026): glyph_palette=theme resolves to the
     // active deck theme's feature row (generated from
-    // themes pet.js FEATURES) -- ramp + colour mode.
+    // themes pet.js FEATURES, served by la.themes
+    // through themes.catalogue since step 6) -- ramp
+    // + colour mode.
     // manual palette/custom wins over the theme ramp;
     // colour still follows the theme. that precedence
     // is web parity (pet.js paletteRamp + colorFor)
@@ -15,15 +17,40 @@ namespace CasuDeck.LaPet
     // re-palette is live without a generation swap.
     public static class PetTheme
     {
-        public static PetThemeFeature FeatureFor(
-            string? themeId) =>
-            ThemeCatalogue.Find(themeId)?.Pet
-            ?? ThemeCatalogue.Default.Pet
-            ?? new PetThemeFeature
-            {
-                Glyphs = PetPalettes.Full,
-                Color = "rainbow",
-            };
+        // themes.catalogue consumer session, set
+        // by PetModule.Initialize (step 6: the
+        // catalogue lives in la.themes, reached
+        // through la.broker pet-feature only --
+        // partial want, never a reference).
+        // absence = full/rainbow fallback below.
+        private static IBrokerSession? _broker;
+
+        public static void SetBroker(
+            IBrokerSession? broker) =>
+            _broker = broker;
+
+        public static void ClearBroker(
+            IBrokerSession? broker)
+        {
+            if (ReferenceEquals(_broker, broker))
+                _broker = null;
+        }
+
+        public static ThemePetFeatureDto FeatureFor(
+            string? themeId)
+        {
+            var feature = ThemesCapabilities
+                .PetFeature(_broker, themeId ?? "");
+            if (feature == null)
+                return new ThemePetFeatureDto
+                {
+                    Glyphs = PetPalettes.Full,
+                    Color = "rainbow",
+                };
+            if (feature.Glyphs == "")
+                feature.Glyphs = PetPalettes.Full;
+            return feature;
+        }
 
         public static string Ramp(PetSettings settings,
             string? themeId)
@@ -48,7 +75,7 @@ namespace CasuDeck.LaPet
         }
 
         public static PetColor ColorFor(
-            PetThemeFeature feature, double gx, double gy,
+            ThemePetFeatureDto feature, double gx, double gy,
             double cols, double density, double time,
             double saturation, double brightness,
             double hueShift)

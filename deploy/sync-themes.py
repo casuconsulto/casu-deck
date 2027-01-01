@@ -4,7 +4,8 @@
 Source of truth: ~/workspace/themes/themes/<id>.json (24 themes),
 pet feature table in ~/workspace/themes/pet.js (FEATURES), font
 catalogue in ~/workspace/themes/fonts/manifest.json. Never
-hand-edit wpf/Themes/themes.generated.json; run this. --check
+hand-edit modules/la.themes/themes.generated.json;
+run this. --check
 exits 1 if generated file drifts from source.
 
 Carries, per theme: colors/palettes/font slug (slices 1-2) plus
@@ -130,7 +131,7 @@ def main():
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
     out = pathlib.Path(__file__).resolve().parent.parent / \
-        "wpf/Themes/themes.generated.json"
+        "modules/la.themes/themes.generated.json"
     text = build(pathlib.Path(a.source))
     if a.check:
         if not out.exists() or out.read_text() != text:

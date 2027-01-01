@@ -30,11 +30,13 @@ namespace CasuDeck.LaThemes
     // surface's own vocabulary -- hub.theme,
     // [ui] theme/palette, picker all say themes.
     //
-    // cross-cutting split (contract v13): the
-    // module owns catalogue interpretation (core
-    // ThemeCatalogue/ThemeMaterial -- generated
-    // definitions embedded in core, drift gate
-    // deploy/sync-themes.py unchanged), the
+    // cross-cutting split (contract v13; domain
+    // moved in-module step 6, contract v25): the
+    // module owns catalogue interpretation
+    // (ThemeCatalogue/ThemeMaterial/ThemeTokens
+    // + embedded generated definitions here,
+    // drift gate deploy/sync-themes.py), its
+    // six [ui] keys as a partial claim, the
     // picker window, hub.theme +
     // hub.theme.set.<id> commands, material
     // (texture tile + ambient drift +
@@ -79,14 +81,14 @@ namespace CasuDeck.LaThemes
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.1.0";
-        // pinned, not Current: themes speaks v19
-        // (pet.action-weights broker want); a shell
-        // contract bump must not silently
-        // re-version it
-        // v21: commands declared in-module
-        // (core-extraction step 3); floor 21
-        // refuses pre-move generations by name
-        public int ContractVersion => 21;
+        // pinned, not Current: a shell contract
+        // bump must not silently re-version it.
+        // v25: catalogue/material domain +
+        // partial [ui] claim in-module
+        // (core-extraction step 6); floor 25
+        // refuses pre-move generations (core
+        // ThemeCatalogue references) by name
+        public int ContractVersion => 25;
 
         public IReadOnlyList<ModuleCommandDescriptor>
             Commands { get; } = ThemesCommands.All
@@ -105,38 +107,23 @@ namespace CasuDeck.LaThemes
                         c.Id.StartsWith("player."),
             }).ToList();
 
-        // [ui] theme rows: meanings owned here,
-        // rendering + ini persistence stay the
-        // options registry's (la.library shape).
+        // [ui] theme keys claimed by name inside
+        // the shared section (contract v25
+        // partial claim); rows declared in-module
+        // (ThemesSettings), static registry holds
+        // no theme rows.
+        public IReadOnlyList<
+            ModuleConfigSectionDescriptor>
+            ConfigSections => ThemesSettings.Sections;
+
         public IReadOnlyList<ModuleSettingsRowDescriptor>
-            SettingsRows { get; } = OptionsRegistry.All
-            .Where(o => o.Section == "ui" &&
-                (o.Key == "theme" ||
-                 o.Key == "palette" ||
-                 o.Key == "palettes" ||
-                 o.Key == "font_lock" ||
-                 o.Key == "motion" ||
-                 o.Key == "accent"))
-            .Select(o => new ModuleSettingsRowDescriptor
-            {
-                Section = o.Section,
-                Key = o.Key,
-                Label = o.Label,
-                Group = o.Group,
-                Kind = o.Kind.ToString()
-                    .ToLowerInvariant(),
-                Default = o.Default,
-                Help = o.Help,
-                Min = o.Min,
-                Max = o.Max,
-                Step = o.Step,
-                Choices = o.Choices,
-            }).ToList();
+            SettingsRows => ThemesSettings.Rows;
 
         private IModuleHostContext? _host;
         private ThemePickerWindow? _picker;
         private IDisposable? _pickerHandle;
         private IDisposable? _petWeightsWant;
+        private IDisposable? _catalogueProvide;
         private bool _drained;
         private bool _activated;
         private readonly ThemeMaterialRenderer
@@ -169,6 +156,13 @@ namespace CasuDeck.LaThemes
             _petWeightsWant = host.Broker.Consume(
                 PetCapabilities.WantActionWeights(
                     null));
+            // themes.catalogue provider (step 6):
+            // shell options/accent/fonts + la.pet
+            // palette feature reach the catalogue
+            // through the broker, never a reference
+            _catalogueProvide =
+                ThemesBrokerProvider.Register(
+                    host.Broker);
         }
 
         public void Activate()
@@ -188,14 +182,16 @@ namespace CasuDeck.LaThemes
             try
             {
                 var cfg = _host.GetThemesConfig();
+                var resolved = ResolveOwn();
                 // snapshot theme wins over ini: a
                 // swap mid-session keeps exactly
                 // what was rendering, even if ini
                 // moved under the old generation
                 ApplyCore(
-                    _restoreTheme ?? cfg.Theme,
-                    _restorePalette ?? cfg.Palette,
-                    cfg, clearManual: false);
+                    _restoreTheme ?? resolved.Theme,
+                    _restorePalette ??
+                        resolved.Palette,
+                    cfg, resolved, clearManual: false);
                 _host.NotifyThemeApplied(CurrentId,
                     CurrentPalette);
                 // applied log line dec 21 2026 (snapshot publish, structure tokens): success is a log line, not just
@@ -248,7 +244,8 @@ namespace CasuDeck.LaThemes
                 return;
             try
             {
-                ApplyFonts(_host.GetThemesConfig());
+                ApplyFonts(_host.GetThemesConfig(),
+                    ResolveOwn());
             }
             catch (Exception ex)
             {
@@ -291,9 +288,9 @@ namespace CasuDeck.LaThemes
             // (compiled-in ApplyThemeAsync parity)
             if (action == "themes-apply-ini")
             {
-                var cfg = _host.GetThemesConfig();
-                _ = GuardPickAsync(cfg.Theme,
-                    cfg.Palette);
+                var resolved = ResolveOwn();
+                _ = GuardPickAsync(resolved.Theme,
+                    resolved.Palette);
                 return null;
             }
             throw new InvalidOperationException(
@@ -327,16 +324,18 @@ namespace CasuDeck.LaThemes
         {
             if (_host == null || _drained) return;
             var cfg = _host.GetThemesConfig();
+            var resolved = ResolveOwn();
             var pref = new ThemePreference
             {
                 Palettes = ThemePreference
-                    .DecodePalettes(cfg.Palettes),
+                    .DecodePalettes(
+                        resolved.Palettes),
             };
             var effectivePalette = paletteId ??
                 pref.PaletteFor(themeId.Trim()
                     .ToLowerInvariant());
             var theme = ApplyCore(themeId,
-                effectivePalette, cfg,
+                effectivePalette, cfg, resolved,
                 clearManual: true);
             pref.RecordPick(theme.Id, CurrentPalette,
                 DateTimeOffset.UtcNow);
@@ -388,6 +387,7 @@ namespace CasuDeck.LaThemes
         private ThemeDef ApplyCore(string? themeId,
             string? paletteId,
             ThemesConfigSnapshot cfg,
+            ThemesSettings.Resolved resolved,
             bool clearManual)
         {
             var theme = ThemeCatalogue.Find(themeId)
@@ -396,7 +396,7 @@ namespace CasuDeck.LaThemes
                 paletteId);
             var map = ThemeCatalogue.BrushMap(colors);
             string? accent = ThemeTokens
-                .TryNormalizeAccent(cfg.Accent,
+                .TryNormalizeAccent(resolved.Accent,
                     out var normalized)
                 ? normalized : null;
             _host!.ApplyThemeBrushes(map, accent,
@@ -407,7 +407,8 @@ namespace CasuDeck.LaThemes
                 theme.RadiusControlPx,
                 theme.RadiusSheetPx,
                 theme.BorderWidthPx);
-            _material.ApplyTexture(theme, cfg.Motion,
+            _material.ApplyTexture(theme,
+                resolved.Motion,
                 brush => _host.SetThemeTextureBrush(
                     brush));
             CurrentId = theme.Id;
@@ -416,7 +417,7 @@ namespace CasuDeck.LaThemes
                 ? paletteId! : "";
             if (clearManual)
                 _host.ClearManualFontChain();
-            ApplyFonts(cfg);
+            ApplyFonts(cfg, resolved);
             foreach (var window in OpenWindows())
             {
                 try
@@ -437,14 +438,15 @@ namespace CasuDeck.LaThemes
         // font_lock chain, else theme preferred
         // bundled face.
         private void ApplyFonts(
-            ThemesConfigSnapshot cfg)
+            ThemesConfigSnapshot cfg,
+            ThemesSettings.Resolved resolved)
         {
             if (_host == null || _drained) return;
             var theme = ThemeCatalogue.Find(CurrentId)
                 ?? ThemeCatalogue.Default;
             var body = _host.ManualFontChain ??
                 ThemeMaterial.BodyFontChain(theme,
-                    cfg.FontLock, cfg.UiFont);
+                    resolved.FontLock, cfg.UiFont);
             _host.ApplyThemeFonts(body,
                 cfg.UiFontEmphasis);
         }
@@ -458,6 +460,13 @@ namespace CasuDeck.LaThemes
                     windows.Add(window);
             return windows;
         }
+
+        // own [ui] keys resolved in-module from
+        // raw ini (partial claim, step 6); shell
+        // facts ride the snapshot.
+        private ThemesSettings.Resolved ResolveOwn() =>
+            ThemesSettings.Resolve(key =>
+                _host?.GetIniValue("ui", key));
 
         // ---- picker ----
 
@@ -699,6 +708,8 @@ namespace CasuDeck.LaThemes
             _pickerHandle = null;
             _petWeightsWant?.Dispose();
             _petWeightsWant = null;
+            _catalogueProvide?.Dispose();
+            _catalogueProvide = null;
         }
 
         public void Dispose()

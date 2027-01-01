@@ -37,6 +37,14 @@ namespace Laplaya.Core.Tests
                     }).ToArray(),
             };
 
+        private static ModuleConfigSectionDescriptor
+            Partial(string section, params string[] keys) =>
+            new ModuleConfigSectionDescriptor
+            {
+                Section = section,
+                Keys = keys,
+            };
+
         private static ModuleSettingsRowDescriptor Row(
             string section, string key,
             string kind = "text", string def = "",
@@ -167,11 +175,16 @@ namespace Laplaya.Core.Tests
                         new[] { Section("beta") },
                         new[] { Row("alpha", "x") }));
                 Assert.Contains("outside", ex.Message);
-                // pattern row refused
+                // pattern row outside a partial claim
+                // refused (whole claim or the pattern
+                // itself claimed, contract v25)
                 ex = Assert.Throws<
                     InvalidOperationException>(() =>
                     DeclaredSettings.Register("la.beta",
-                        new[] { Section("beta") },
+                        new[]
+                        {
+                            Partial("beta", "enabled"),
+                        },
                         new[] { Row("beta", "policy.*") }));
                 Assert.Contains("pattern", ex.Message);
                 // unknown kind / apply / bad default
@@ -240,6 +253,128 @@ namespace Laplaya.Core.Tests
             Assert.Contains("static registry",
                 ex.Message);
             Assert.Contains("hub", ex.Message);
+        }
+
+        [Fact]
+        public void PartialClaimSharesSection()
+        {
+            try
+            {
+                // [ui] keeps static rows; claiming
+                // named keys the registry does not
+                // carry shares the section (v25)
+                DeclaredSettings.Register("la.alpha",
+                    new[]
+                    {
+                        Partial("ui", "alpha_theme",
+                            "alpha_policy.*"),
+                    },
+                    new[]
+                    {
+                        Row("ui", "alpha_theme"),
+                        Row("ui", "alpha_policy.*"),
+                    });
+                Assert.Equal("la.alpha",
+                    DeclaredSettings.OwnerOf("ui",
+                        "alpha_theme"));
+                Assert.Equal("la.alpha",
+                    DeclaredSettings.OwnerOf("ui",
+                        "alpha_policy.hub"));
+                Assert.Null(DeclaredSettings.OwnerOf(
+                    "ui", "anchor"));
+                // pattern row resolves concrete keys
+                var def = ModuleSettings.Find("ui",
+                    "alpha_policy.hub", null);
+                Assert.NotNull(def);
+                Assert.Equal("alpha_policy.*", def!.Key);
+                Assert.True(OptionsRegistry.IsCovered(
+                    "ui", "alpha_policy.hub"));
+                // static rows outside the claim still
+                // resolve static-side
+                Assert.NotNull(ModuleSettings.Find(
+                    "ui", "anchor", null));
+                // second module, disjoint keys: fine
+                DeclaredSettings.Register("la.beta",
+                    new[] { Partial("ui", "beta_theme") },
+                    new[] { Row("ui", "beta_theme") });
+                // overlapping key refuses naming both
+                var ex = Assert.Throws<
+                    InvalidOperationException>(() =>
+                    DeclaredSettings.Register("la.gamma",
+                        new[]
+                        {
+                            Partial("ui",
+                                "alpha_policy.hub"),
+                        },
+                        Array.Empty<
+                            ModuleSettingsRowDescriptor>()));
+                Assert.Contains("la.alpha", ex.Message);
+                Assert.Contains("la.gamma", ex.Message);
+                // whole claim over a partial refuses
+                Assert.Throws<InvalidOperationException>(
+                    () => DeclaredSettings.Register(
+                        "la.gamma",
+                        new[] { Section("ui") },
+                        Array.Empty<
+                            ModuleSettingsRowDescriptor>()));
+                // row outside claimed keys refuses
+                ex = Assert.Throws<
+                    InvalidOperationException>(() =>
+                    DeclaredSettings.Register("la.gamma",
+                        new[]
+                        {
+                            Partial("gamma", "enabled"),
+                        },
+                        new[] { Row("gamma", "other") }));
+                Assert.Contains("claimed keys",
+                    ex.Message);
+                // static leftover inside a partial
+                // claim refuses naming the row
+                ex = Assert.Throws<
+                    InvalidOperationException>(() =>
+                    DeclaredSettings.Register("la.gamma",
+                        new[] { Partial("ui", "anchor") },
+                        Array.Empty<
+                            ModuleSettingsRowDescriptor>()));
+                Assert.Contains("static registry",
+                    ex.Message);
+                Assert.Contains("anchor", ex.Message);
+            }
+            finally
+            {
+                DeclaredSettings.Clear();
+            }
+        }
+
+        [Fact]
+        public void WholeClaimPatternRowsResolve()
+        {
+            try
+            {
+                DeclaredSettings.Register("la.alpha",
+                    new[] { Section("alpha") },
+                    new[]
+                    {
+                        Row("alpha", "policy.*"),
+                        Row("alpha", "enabled", "bool",
+                            "true"),
+                    });
+                var def = ModuleSettings.Find("alpha",
+                    "policy.hub.update", null);
+                Assert.NotNull(def);
+                Assert.Equal("policy.*", def!.Key);
+                // exact row beats pattern family
+                Assert.Equal("enabled",
+                    ModuleSettings.Find("alpha",
+                        "enabled", null)!.Key);
+                Assert.Contains(
+                    ModuleSettings.ExtraDefs(null),
+                    d => d.Key == "policy.*");
+            }
+            finally
+            {
+                DeclaredSettings.Clear();
+            }
         }
 
         [Fact]

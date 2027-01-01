@@ -26,15 +26,19 @@ namespace Laplaya.Core.Hub
     // install has no declared rows until its
     // first cutover registers them.
     //
-    // claiming a section is whole: every row the
-    // module declares lives in a declared
-    // section, the static registry carries no
-    // rows or excluded keys for a claimed
-    // section (a leftover static row is an
-    // unfinished extraction, refused by name),
-    // and no second module may claim the section
-    // or any of its row keys. unknown kinds,
-    // unknown apply values, pattern rows, and
+    // claiming a section is whole (v24) or by
+    // named keys inside a shared section (v25,
+    // descriptor Keys): every row the module
+    // declares lives inside its claim, the
+    // static registry carries no rows or
+    // excluded keys overlapping the claim (a
+    // leftover static row is an unfinished
+    // extraction, refused by name), and no
+    // second module may claim overlapping keys.
+    // pattern rows are allowed inside a whole
+    // claim, or where the pattern itself is a
+    // claimed key (la.approvals policy.*).
+    // unknown kinds, unknown apply values, and
     // defaults that fail their own validation
     // all refuse by name; the previous table
     // keeps serving on failure.
@@ -95,6 +99,118 @@ namespace Laplaya.Core.Hub
             return null;
         }
 
+        // owner of one key: a whole-section claim
+        // owns every key; a partial claim owns
+        // its exact keys and keys its patterns
+        // match. null = static registry / nobody.
+        public static string? OwnerOf(string section,
+            string key)
+        {
+            foreach (var kv in Sets)
+                foreach (var s in kv.Value.Sections)
+                {
+                    if (!Same(s.Section, section))
+                        continue;
+                    var keys = KeysOf(s);
+                    if (keys.Length == 0)
+                        return kv.Key;
+                    foreach (var claimed in keys)
+                        if (KeyMatches(claimed, key))
+                            return kv.Key;
+                }
+            return null;
+        }
+
+        private static string[] KeysOf(
+            ModuleConfigSectionDescriptor s) =>
+            s.Keys ?? Array.Empty<string>();
+
+        // claimed key covers a concrete key:
+        // exact, or pattern match.
+        private static bool KeyMatches(string claimed,
+            string key) =>
+            Same(claimed, key) ||
+            (claimed.Contains("*") &&
+             OptionsRegistry.MatchesPattern(
+                 claimed, key));
+
+        // two claimed/static keys overlap: exact
+        // vs pattern by match; pattern vs pattern
+        // by compatible literal prefix + suffix
+        // (conservative: a possible overlap
+        // refuses by name rather than silently
+        // double-owning a family).
+        private static bool KeysOverlap(string a,
+            string b)
+        {
+            if (Same(a, b)) return true;
+            var aPat = a.Contains("*");
+            var bPat = b.Contains("*");
+            if (!aPat && !bPat) return false;
+            if (!aPat)
+                return OptionsRegistry.MatchesPattern(
+                    b, a);
+            if (!bPat)
+                return OptionsRegistry.MatchesPattern(
+                    a, b);
+            var aPre = a.Substring(0, a.IndexOf('*'));
+            var bPre = b.Substring(0, b.IndexOf('*'));
+            if (!aPre.StartsWith(bPre,
+                    StringComparison.OrdinalIgnoreCase) &&
+                !bPre.StartsWith(aPre,
+                    StringComparison.OrdinalIgnoreCase))
+                return false;
+            var aSuf = a.Substring(
+                a.LastIndexOf('*') + 1);
+            var bSuf = b.Substring(
+                b.LastIndexOf('*') + 1);
+            return aSuf.EndsWith(bSuf,
+                       StringComparison
+                           .OrdinalIgnoreCase) ||
+                   bSuf.EndsWith(aSuf,
+                       StringComparison
+                           .OrdinalIgnoreCase);
+        }
+
+        // a declared row/excluded key sits inside
+        // a claim: whole claim takes everything;
+        // partial claim takes exact keys it names
+        // or its patterns match, and a pattern
+        // key only where that exact pattern is
+        // claimed.
+        private static bool WithinClaim(
+            ModuleConfigSectionDescriptor s, string key)
+        {
+            var keys = KeysOf(s);
+            if (keys.Length == 0) return true;
+            foreach (var claimed in keys)
+            {
+                if (key.Contains("*"))
+                {
+                    if (Same(claimed, key)) return true;
+                }
+                else if (KeyMatches(claimed, key))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool ClaimsOverlap(
+            ModuleConfigSectionDescriptor a,
+            ModuleConfigSectionDescriptor b)
+        {
+            if (!Same(a.Section, b.Section))
+                return false;
+            var aKeys = KeysOf(a);
+            var bKeys = KeysOf(b);
+            if (aKeys.Length == 0 || bKeys.Length == 0)
+                return true;
+            foreach (var x in aKeys)
+                foreach (var y in bKeys)
+                    if (KeysOverlap(x, y)) return true;
+            return false;
+        }
+
         // shape + static-registry + cross-module
         // validation, no mutation: the host runs
         // this at stage time so a bad declaration
@@ -117,7 +233,8 @@ namespace Laplaya.Core.Hub
                 throw new InvalidOperationException(
                     "declared settings from " + moduleId +
                     " claim no config section");
-            var claimed = new HashSet<string>(
+            var claimed = new Dictionary<string,
+                ModuleConfigSectionDescriptor>(
                 StringComparer.OrdinalIgnoreCase);
             foreach (var s in sectionList)
             {
@@ -125,18 +242,38 @@ namespace Laplaya.Core.Hub
                     throw new InvalidOperationException(
                         "declared config section from " +
                         moduleId + " needs a section name");
-                if (!claimed.Add(s.Section))
+                if (claimed.ContainsKey(s.Section))
                     throw new InvalidOperationException(
                         "duplicate declared config " +
                         "section [" + s.Section + "] in " +
                         moduleId);
-                // a claimed section leaves the static
-                // registry whole: a leftover static
-                // row/excluded key is domain still in
-                // core, named here instead of silently
-                // shadowing the module's declaration
+                claimed[s.Section] = s;
+                var keys = KeysOf(s);
+                var seenKeys = new HashSet<string>(
+                    StringComparer.OrdinalIgnoreCase);
+                foreach (var k in keys)
+                {
+                    if (string.IsNullOrWhiteSpace(k))
+                        throw new InvalidOperationException(
+                            "claimed key in [" +
+                            s.Section + "] from " +
+                            moduleId + " is empty");
+                    if (!seenKeys.Add(k))
+                        throw new InvalidOperationException(
+                            "duplicate claimed key [" +
+                            s.Section + "] " + k +
+                            " in " + moduleId);
+                }
+                // the claim leaves the static
+                // registry: a leftover static
+                // row/excluded key overlapping it is
+                // domain still in core, named here
+                // instead of silently shadowing the
+                // module's declaration. rows outside
+                // a partial claim stay static.
                 foreach (var def in OptionsRegistry.All)
-                    if (Same(def.Section, s.Section))
+                    if (Same(def.Section, s.Section) &&
+                        WithinClaim(s, def.Key))
                         throw new InvalidOperationException(
                             "config section [" + s.Section +
                             "] claimed by " + moduleId +
@@ -145,7 +282,10 @@ namespace Laplaya.Core.Hub
                             " in core (unfinished " +
                             "extraction)");
                 foreach (var e in OptionsRegistry.Excluded)
-                    if (Same(e.Section, s.Section))
+                    if (Same(e.Section, s.Section) &&
+                        (keys.Length == 0 ||
+                         keys.Any(k =>
+                             KeysOverlap(k, e.Key))))
                         throw new InvalidOperationException(
                             "config section [" + s.Section +
                             "] claimed by " + moduleId +
@@ -170,6 +310,13 @@ namespace Laplaya.Core.Hub
                             "duplicate excluded key [" +
                             s.Section + "] " + x.Key +
                             " in " + moduleId);
+                    if (!WithinClaim(s, x.Key))
+                        throw new InvalidOperationException(
+                            "excluded key [" + s.Section +
+                            "] " + x.Key + " from " +
+                            moduleId + " is outside its " +
+                            "claimed keys (" +
+                            string.Join(", ", keys) + ")");
                 }
             }
             var kinds = new HashSet<string>(
@@ -190,19 +337,29 @@ namespace Laplaya.Core.Hub
                         moduleId + " needs section, key, " +
                         "label: [" + r.Section + "] " +
                         r.Key);
-                if (!claimed.Contains(r.Section))
+                if (!claimed.TryGetValue(r.Section,
+                        out var claim))
                     throw new InvalidOperationException(
                         "declared settings row [" +
                         r.Section + "] " + r.Key + " from " +
                         moduleId + " is outside its " +
                         "declared config sections (" +
-                        string.Join(", ", claimed) + ")");
-                if (r.Key.Contains("*"))
+                        string.Join(", ",
+                            claimed.Keys) + ")");
+                if (!WithinClaim(claim, r.Key))
                     throw new InvalidOperationException(
                         "declared settings row [" +
                         r.Section + "] " + r.Key + " from " +
-                        moduleId + " is a pattern; a " +
-                        "module declares exact keys");
+                        moduleId + (r.Key.Contains("*")
+                            ? " is a pattern outside its " +
+                              "claimed keys (a pattern " +
+                              "row needs the pattern " +
+                              "itself claimed, or a " +
+                              "whole-section claim)"
+                            : " is outside its claimed " +
+                              "keys (" + string.Join(
+                                  ", ", KeysOf(claim)) +
+                              ")"));
                 if (!kinds.Contains(r.Kind ?? ""))
                     throw new InvalidOperationException(
                         "declared settings row [" +
@@ -214,17 +371,15 @@ namespace Laplaya.Core.Hub
                         "duplicate declared settings row [" +
                         r.Section + "] " + r.Key + " in " +
                         moduleId);
-                foreach (var s in sectionList)
-                    if (Same(s.Section, r.Section))
-                        foreach (var x in s.ExcludedKeys ??
-                                 Array.Empty<
-                                     ModuleConfigExcludedKeyDescriptor>())
-                            if (Same(x.Key, r.Key))
-                                throw new InvalidOperationException(
-                                    "declared settings row [" +
-                                    r.Section + "] " + r.Key +
-                                    " from " + moduleId +
-                                    " is also an excluded key");
+                foreach (var x in claim.ExcludedKeys ??
+                         Array.Empty<
+                             ModuleConfigExcludedKeyDescriptor>())
+                    if (KeysOverlap(x.Key, r.Key))
+                        throw new InvalidOperationException(
+                            "declared settings row [" +
+                            r.Section + "] " + r.Key +
+                            " from " + moduleId +
+                            " is also an excluded key");
                 var def = ModuleSettings.ToOptionDef(r);
                 if (def.Kind == OptionKind.Enum &&
                     def.Choices.Length == 0)
@@ -250,20 +405,30 @@ namespace Laplaya.Core.Hub
                 {
                     if (Same(kv.Key, moduleId)) continue;
                     foreach (var s in kv.Value.Sections)
-                        if (claimed.Contains(s.Section))
-                            throw new InvalidOperationException(
-                                "config section [" +
-                                s.Section + "] claimed by " +
-                                moduleId + " and " + kv.Key);
+                        foreach (var mine in sectionList)
+                            if (ClaimsOverlap(mine, s))
+                                throw new
+                                    InvalidOperationException(
+                                    "config section [" +
+                                    s.Section +
+                                    "] claimed by " +
+                                    moduleId + " and " +
+                                    kv.Key);
                     foreach (var other in kv.Value.Rows)
-                        if (seenRows.Contains(
-                                other.Section + "\0" +
-                                other.Key))
-                            throw new InvalidOperationException(
-                                "declared settings row [" +
-                                other.Section + "] " +
-                                other.Key + " claimed by " +
-                                moduleId + " and " + kv.Key);
+                        foreach (var mine in rowList)
+                            if (Same(other.Section,
+                                    mine.Section) &&
+                                KeysOverlap(other.Key,
+                                    mine.Key))
+                                throw new
+                                    InvalidOperationException(
+                                    "declared settings " +
+                                    "row [" +
+                                    other.Section + "] " +
+                                    other.Key +
+                                    " claimed by " +
+                                    moduleId + " and " +
+                                    kv.Key);
                 }
             }
         }
@@ -301,6 +466,12 @@ namespace Laplaya.Core.Hub
             foreach (var row in AllRows)
                 if (Same(row.Section, section) &&
                     Same(row.Key, key))
+                    return ModuleSettings.ToOptionDef(row);
+            foreach (var row in AllRows)
+                if (Same(row.Section, section) &&
+                    row.Key.Contains("*") &&
+                    OptionsRegistry.MatchesPattern(
+                        row.Key, key))
                     return ModuleSettings.ToOptionDef(row);
             return null;
         }
@@ -390,9 +561,13 @@ namespace Laplaya.Core.Hub
                             ["key"] = x.Key,
                             ["reason"] = x.Reason,
                         });
+                    var keys = new JsonArray();
+                    foreach (var k in KeysOf(s))
+                        keys.Add(k);
                     sections.Add(new JsonObject
                     {
                         ["section"] = s.Section,
+                        ["keys"] = keys,
                         ["excluded_keys"] = excluded,
                     });
                 }
@@ -508,10 +683,17 @@ namespace Laplaya.Core.Hub
                                 Reason = Str(x, "reason"),
                             });
                         }
+                    var keys = new List<string>();
+                    if (s["keys"] is JsonArray ks)
+                        foreach (var kNode in ks)
+                            keys.Add(
+                                kNode?.GetValue<string>() ??
+                                "");
                     sections.Add(new
                         ModuleConfigSectionDescriptor
                     {
                         Section = Str(s, "section"),
+                        Keys = keys.ToArray(),
                         ExcludedKeys = excluded.ToArray(),
                     });
                 }

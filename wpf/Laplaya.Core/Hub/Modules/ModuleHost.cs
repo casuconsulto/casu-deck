@@ -2019,6 +2019,22 @@ namespace Laplaya.Core.Hub.Modules
                     module.ContractVersion +
                     " < 24 (declared config sections " +
                     "are contract v24)");
+            // partial claims + pattern rows are
+            // contract v25: a v24-declared module
+            // using them would load on a v24 shell
+            // and die setting Keys, or silently
+            // lose its pattern rows there.
+            var usesV25 = sections.Any(s =>
+                    (s.Keys?.Length ?? 0) > 0) ||
+                rows.Any(r => r.Key.Contains("*"));
+            if (usesV25 && module.ContractVersion < 25)
+                throw new InvalidOperationException(
+                    "module declares partial config " +
+                    "sections or pattern rows but " +
+                    "contract version " +
+                    module.ContractVersion +
+                    " < 25 (partial claims + pattern " +
+                    "rows are contract v25)");
             DeclaredSettings.Validate(module.Id,
                 sections, rows);
             return sections;

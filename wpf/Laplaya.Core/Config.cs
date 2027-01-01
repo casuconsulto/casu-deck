@@ -25,22 +25,11 @@ namespace Laplaya.Core
         public bool Appbar { get; set; }
         // [ui] strip_width: vertical strip width in dips
         public double StripWidth { get; set; } = AnchorMath.DefaultStripWidth;
-        public string Accent { get; set; } = "#7cfc9a";
-        // [ui] theme/palette/font_lock (themes slice,
-        // dec 20 2026): named theme from the site
-        // catalogue, palette sub-theme, font lock wins
-        // over theme font preference.
-        public string Theme { get; set; } = "hub";
-        public string ThemePalette { get; set; } = "";
-        // [ui] palettes: per-theme palette memory,
-        // cookie-shape (theme=palette,...); picker
-        // restores a theme's palette on return.
-        public string ThemePalettes { get; set; } = "";
-        public bool FontLock { get; set; }
-        // [ui] motion=auto|on|off: theme motion
-        // material; auto = system animation setting
-        // (reduced-motion), off = stillness.
-        public string Motion { get; set; } = "auto";
+        // [ui] theme/palette/palettes/font_lock/
+        // motion/accent are la.themes' partial
+        // claim (core-extraction step 6, contract
+        // v25): the module resolves them itself,
+        // shell surfaces read the keys raw.
         public bool AlwaysOnTop { get; set; } = false;
         // [cast] layout: opt-in ordered cast popout
         // elements (CastLayout.Parse); "" = all.
@@ -471,14 +460,6 @@ namespace Laplaya.Core
                 Anchor = AnchorMath.Normalize(ini.Get("ui", "anchor", AnchorMath.Default)),
                 Appbar = IniValues.Bool(
                     Get("LAPLAYA_APPBAR", "ui", "appbar"), false),
-                Accent = ini.Get("ui", "accent", ""),
-                Theme = ini.Get("ui", "theme", "hub"),
-                ThemePalette = ini.Get("ui", "palette", ""),
-                ThemePalettes = ini.Get("ui", "palettes", ""),
-                FontLock = IniValues.Bool(
-                    ini.Get("ui", "font_lock", ""), false),
-                Motion = Hub.ThemeMaterial.NormalizeMotion(
-                    ini.Get("ui", "motion", "")),
                 AlwaysOnTop = IniValues.Bool(ini.Get("ui", "always_on_top", ""), false),
                 CastLayout = ini.Get("cast", "layout", ""),
                 Fade = IniValues.Bool(ini.Get("ui", "fade", ""), true),

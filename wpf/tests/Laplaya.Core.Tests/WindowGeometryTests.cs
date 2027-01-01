@@ -183,51 +183,5 @@ namespace Laplaya.Core.Tests
             Assert.True(r.IsEmpty);
         }
 
-        [Theory]
-        [InlineData("#7cfc9a", "#7cfc9a")]
-        [InlineData("#7CFC9A", "#7cfc9a")]
-        [InlineData("7cfc9a", "#7cfc9a")]
-        [InlineData(" #ff2ec4 ", "#ff2ec4")]
-        [InlineData("#807cfc9a", "#807cfc9a")]
-        public void NormalizesAccent(string raw,
-            string expected)
-        {
-            Assert.True(ThemeTokens.TryNormalizeAccent(
-                raw, out var n));
-            Assert.Equal(expected, n);
-        }
-
-        [Theory]
-        [InlineData("")]
-        [InlineData(null)]
-        [InlineData("#fff")]
-        [InlineData("#7cfc9")]
-        [InlineData("green")]
-        [InlineData("#7cfc9g")]
-        [InlineData("rgb(124,252,154)")]
-        public void RejectsBadAccent(string? raw) =>
-            Assert.False(ThemeTokens.TryNormalizeAccent(
-                raw, out _));
-
-        [Fact]
-        public void AccentReloadDecision()
-        {
-            // changed + valid: apply normalized
-            Assert.Equal("#ff2ec4",
-                ThemeTokens.AccentToApply(
-                    "#7cfc9a", "#FF2EC4"));
-            // unchanged (case/ #-insensitive): no-op
-            Assert.Null(ThemeTokens.AccentToApply(
-                "#7cfc9a", "7CFC9A"));
-            // invalid edit: last good stays
-            Assert.Null(ThemeTokens.AccentToApply(
-                "#7cfc9a", "not-a-color"));
-            // removed: last good stays until restart
-            Assert.Null(ThemeTokens.AccentToApply(
-                "#7cfc9a", ""));
-            // nothing applied yet: valid applies
-            Assert.Equal("#7cfc9a",
-                ThemeTokens.AccentToApply("", "#7cfc9a"));
-        }
     }
 }

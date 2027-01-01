@@ -85,6 +85,32 @@ namespace Laplaya.Wpf.Tests
                 Assert.Equal("error", floor!.Default);
                 Assert.Equal(OptionApply.Live,
                     floor.Apply);
+                // step 6: la.themes partial [ui]
+                // claim (v25) -- theme keys owned,
+                // shell [ui] rows stay static
+                Assert.Equal("la.themes",
+                    DeclaredSettings.OwnerOf("ui",
+                        "theme"));
+                Assert.Equal("la.themes",
+                    DeclaredSettings.OwnerOf("ui",
+                        "accent"));
+                Assert.Null(DeclaredSettings.OwnerOf(
+                    "ui", "anchor"));
+                Assert.DoesNotContain(
+                    OptionsRegistry.All,
+                    d => d.Section == "ui" &&
+                         (d.Key == "theme" ||
+                          d.Key == "accent" ||
+                          d.Key == "motion"));
+                Assert.Contains(OptionsRegistry.All,
+                    d => d.Section == "ui" &&
+                         d.Key == "anchor");
+                var motion = ModuleSettings.Find(
+                    "ui", "motion", null);
+                Assert.NotNull(motion);
+                Assert.Equal("auto", motion!.Default);
+                Assert.Equal(OptionKind.Enum,
+                    motion.Kind);
                 // core carries nothing for the
                 // claimed section: no static rows,
                 // no static excluded keys

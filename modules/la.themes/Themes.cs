@@ -5,14 +5,14 @@ using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaThemes
 {
     // theme catalogue (oz dec 20 2026: palette search
     // "theme" found nothing -- themes were spec-only).
     // definitions generated from the site catalogue
     // (themes/themes/<id>.json) by deploy/sync-themes.py
-    // into wpf/Themes/themes.generated.json, embedded
-    // here; never hand-copy a theme into deck code.
+    // into modules/la.themes/themes.generated.json,
+    // embedded in la.themes; never hand-copy a theme into deck code.
     // one animation slot (theme-enter/ambient/hover/
     // press/open/focus/select) from the definition:
     // name/duration/easing/intensity. the deck renders
@@ -156,7 +156,7 @@ namespace Laplaya.Core.Hub
         {
             var asm = typeof(ThemeCatalogue).Assembly;
             using var stream = asm.GetManifestResourceStream(
-                "Laplaya.Core.themes.generated.json")
+                "CasuDeck.LaThemes.themes.generated.json")
                 ?? throw new InvalidOperationException(
                     "embedded themes.generated.json missing");
             using var reader = new StreamReader(stream);
@@ -200,7 +200,7 @@ namespace Laplaya.Core.Hub
         {
             var asm = typeof(ThemeCatalogue).Assembly;
             using var stream = asm.GetManifestResourceStream(
-                "Laplaya.Core.themes.generated.json")
+                "CasuDeck.LaThemes.themes.generated.json")
                 ?? throw new InvalidOperationException(
                     "embedded themes.generated.json missing");
             using var reader = new StreamReader(stream);

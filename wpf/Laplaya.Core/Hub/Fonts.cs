@@ -32,23 +32,44 @@ namespace Laplaya.Core.Hub
         // bundled families resolve from the Fonts/ pack
         // folder whether or not they are installed.
         // body/emphasis full faces plus every catalogue
-        // theme face (subset ttf, generated list from
-        // themes fonts/manifest.json -- never hand-copy
-        // the family names here).
-        private static IReadOnlyList<string>? _bundled;
-        public static IReadOnlyList<string> Bundled =>
-            _bundled ??= BuildBundled();
-
-        private static IReadOnlyList<string> BuildBundled()
-        {
-            var list = new List<string>
+        // theme face (subset ttf). the catalogue moved
+        // to la.themes (core-extraction step 6), so
+        // theme families register here when the
+        // themes.catalogue capability delivers
+        // (shell want, font-families method) -- core
+        // holds the registry mechanism, never a
+        // hand-copied family list. module-down, theme
+        // faces resolve as system names until the
+        // generation delivers; body/emphasis always
+        // resolve bundled.
+        private static readonly object Gate =
+            new object();
+        private static IReadOnlyList<string> _bundled =
+            new List<string>
                 { BodyFamily, EmphasisFamily };
-            foreach (var font in ThemeCatalogue.Fonts)
-                if (!list.Any(b => string.Equals(b,
-                        font.Family,
-                        StringComparison.OrdinalIgnoreCase)))
-                    list.Add(font.Family);
-            return list;
+
+        public static IReadOnlyList<string> Bundled
+        {
+            get { lock (Gate) return _bundled; }
+        }
+
+        public static void RegisterThemeFamilies(
+            IEnumerable<string> families)
+        {
+            lock (Gate)
+            {
+                var list = new List<string>
+                    { BodyFamily, EmphasisFamily };
+                foreach (var family in families)
+                    if (!string.IsNullOrWhiteSpace(
+                            family) &&
+                        !list.Any(b => string.Equals(b,
+                            family.Trim(),
+                            StringComparison
+                                .OrdinalIgnoreCase)))
+                        list.Add(family.Trim());
+                _bundled = list;
+            }
         }
 
         public static bool IsBundled(string family) =>

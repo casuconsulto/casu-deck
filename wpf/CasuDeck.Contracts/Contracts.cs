@@ -469,9 +469,22 @@ namespace CasuDeck.Contracts
     // silently never register. MinSupported
     // stays 1; per-module floors rise as each
     // domain leaves core under this contract.
+    // v25 (oz jan 1 2027, core-extraction step
+    // 6): declared config sections may claim
+    // named keys inside a shared section
+    // (ModuleConfigSectionDescriptor.Keys;
+    // empty = whole section, the v24 shape) and
+    // may declare pattern rows for claimed
+    // pattern keys (la.approvals policy.*).
+    // themes keys live in shared [ui], so the
+    // whole-section claim could not express
+    // that move. a v25 module on a v24 shell is
+    // refused by name at the manifest gate --
+    // the older descriptor has no Keys property
+    // to set. MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 24;
+        public const int Current = 25;
         public const int MinSupported = 1;
 
         // per-module floors (dec 27 2026, la.pet
@@ -495,12 +508,12 @@ namespace CasuDeck.Contracts
             new Dictionary<string, int>(
                 StringComparer.OrdinalIgnoreCase)
             {
-                // pet brain out of core (v19):
-                // la.pet itself, palette preview,
-                // themes weights editor, options
-                // editor all referenced core pet
-                // types before the move.
-                ["la.pet"] = 19,
+                // pet brain out of core (v19), then
+                // theme catalogue out of core (v25,
+                // step 6): la.pet referenced core
+                // ThemeCatalogue for its palette
+                // feature, so its floor rises again.
+                ["la.pet"] = 25,
                 // commands out of core (v21): every
                 // module that declared from a core
                 // *Commands list.
@@ -522,7 +535,9 @@ namespace CasuDeck.Contracts
                 // core (v24, step 8)
                 ["la.screenshots"] = 24,
                 ["la.search"] = 21,
-                ["la.themes"] = 21,
+                // themes+material domain + [ui] key
+                // claim out of core (v25, step 6)
+                ["la.themes"] = 25,
                 ["la.toasts"] = 21,
                 ["la.trackist"] = 21,
             };
@@ -655,6 +670,17 @@ namespace CasuDeck.Contracts
     public sealed class ModuleConfigSectionDescriptor
     {
         public string Section { get; set; } = "";
+        // contract v25: claimed keys inside a
+        // shared section. empty = whole section
+        // (v24). non-empty = exactly these keys
+        // (exact or pattern, e.g. policy.*); the
+        // static registry and other modules keep
+        // the rest of the section, and overlap
+        // with either refuses by name. declared
+        // rows + excluded keys must fall inside
+        // the claimed keys.
+        public string[] Keys { get; set; } =
+            Array.Empty<string>();
         public ModuleConfigExcludedKeyDescriptor[]
             ExcludedKeys { get; set; } =
             Array.Empty<
@@ -1833,27 +1859,19 @@ namespace CasuDeck.Contracts
         public bool RestoreState { get; set; } = true;
     }
 
-    // resolved la.themes config, as data
-    // (contract v13). the shell owns ini/env
-    // resolution ([ui] theme/palette/palettes/
-    // accent/font/font_emphasis/font_lock/
-    // motion + [hub] restore_state); the
-    // module reads this at activate + every
-    // apply and never opens the ini for
-    // knobs. catalogue definitions are core
-    // data (embedded generated json, drift-
-    // gated against the site catalogue), not
-    // config, so they do not cross here.
+    // la.themes shell facts, as data (contract
+    // v13, shrunk v25 step 6): theme/palette/
+    // palettes/accent/motion/font_lock are
+    // la.themes' partial [ui] claim, resolved
+    // in-module from ini; what crosses here is
+    // only shell-owned facts -- the [ui] font
+    // chains (shell rows) and the [hub]
+    // restore_state switch. catalogue
+    // definitions are module data (embedded
+    // generated json in la.themes, drift-gated
+    // against the site catalogue).
     public sealed class ThemesConfigSnapshot
     {
-        public string Theme { get; set; } = "hub";
-        public string Palette { get; set; } = "";
-        // per-theme palette memory, ini shape
-        // (theme=palette,...; site cookie shape)
-        public string Palettes { get; set; } = "";
-        public string Accent { get; set; } = "";
-        public string Motion { get; set; } = "auto";
-        public bool FontLock { get; set; }
         public string UiFont { get; set; } = "";
         public string UiFontEmphasis { get; set; } =
             "";

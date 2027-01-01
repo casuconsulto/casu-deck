@@ -1,6 +1,7 @@
 using System.Linq;
 using CasuDeck.Contracts;
 using Laplaya.Core;
+using CasuDeck.LaThemes;
 using Laplaya.Core.Hub;
 using Xunit;
 
