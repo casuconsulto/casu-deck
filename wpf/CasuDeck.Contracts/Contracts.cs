@@ -469,9 +469,22 @@ namespace CasuDeck.Contracts
     // silently never register. MinSupported
     // stays 1; per-module floors rise as each
     // domain leaves core under this contract.
+    // v25 (oz jan 1 2027, core-extraction step
+    // 6): declared config sections may claim
+    // named keys inside a shared section
+    // (ModuleConfigSectionDescriptor.Keys;
+    // empty = whole section, the v24 shape) and
+    // may declare pattern rows for claimed
+    // pattern keys (la.approvals policy.*).
+    // themes keys live in shared [ui], so the
+    // whole-section claim could not express
+    // that move. a v25 module on a v24 shell is
+    // refused by name at the manifest gate --
+    // the older descriptor has no Keys property
+    // to set. MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 24;
+        public const int Current = 25;
         public const int MinSupported = 1;
 
         // per-module floors (dec 27 2026, la.pet
@@ -655,6 +668,17 @@ namespace CasuDeck.Contracts
     public sealed class ModuleConfigSectionDescriptor
     {
         public string Section { get; set; } = "";
+        // contract v25: claimed keys inside a
+        // shared section. empty = whole section
+        // (v24). non-empty = exactly these keys
+        // (exact or pattern, e.g. policy.*); the
+        // static registry and other modules keep
+        // the rest of the section, and overlap
+        // with either refuses by name. declared
+        // rows + excluded keys must fall inside
+        // the claimed keys.
+        public string[] Keys { get; set; } =
+            Array.Empty<string>();
         public ModuleConfigExcludedKeyDescriptor[]
             ExcludedKeys { get; set; } =
             Array.Empty<

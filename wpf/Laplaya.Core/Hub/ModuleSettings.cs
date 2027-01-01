@@ -22,9 +22,13 @@ namespace Laplaya.Core.Hub
     // the registry already carries); among module
     // rows the first declaration of a section/key
     // wins (host feeds rows sorted by module id, so
-    // the winner is deterministic); pattern keys
-    // ('*') are refused -- a module declares exact
-    // keys, never a wildcard over a section.
+    // the winner is deterministic). pattern rows
+    // ('*', contract v25) merge like static pattern
+    // defs: exact rows win, then pattern rows in
+    // declaration order -- DeclaredSettings refuses
+    // a pattern row outside its claim, so a pattern
+    // here is a claimed family, never a wildcard
+    // over a section.
     //
     // step 8 (contract v24): rows a module
     // declared with its config sections persist
@@ -120,8 +124,7 @@ namespace Laplaya.Core.Hub
                 if (row == null ||
                     string.IsNullOrWhiteSpace(
                         row.Section) ||
-                    string.IsNullOrWhiteSpace(row.Key) ||
-                    row.Key.Contains("*"))
+                    string.IsNullOrWhiteSpace(row.Key))
                     continue;
                 var id = row.Section + "\0" + row.Key;
                 if (!seen.Add(id)) continue;
@@ -134,7 +137,8 @@ namespace Laplaya.Core.Hub
         }
 
         // merged lookup: static registry first
-        // (exact, then pattern), then module rows.
+        // (exact, then pattern), then module rows
+        // (exact, then pattern).
         public static OptionDef? Find(string section,
             string key,
             IEnumerable<ModuleSettingsRowDescriptor>?
@@ -142,7 +146,8 @@ namespace Laplaya.Core.Hub
         {
             var def = OptionsRegistry.Find(section, key);
             if (def != null) return def;
-            foreach (var extra in ExtraDefs(rows))
+            var extras = ExtraDefs(rows);
+            foreach (var extra in extras)
                 if (string.Equals(extra.Section,
                         section,
                         StringComparison
@@ -150,6 +155,15 @@ namespace Laplaya.Core.Hub
                     string.Equals(extra.Key, key,
                         StringComparison
                             .OrdinalIgnoreCase))
+                    return extra;
+            foreach (var extra in extras)
+                if (extra.IsPattern &&
+                    string.Equals(extra.Section,
+                        section,
+                        StringComparison
+                            .OrdinalIgnoreCase) &&
+                    OptionsRegistry.MatchesPattern(
+                        extra.Key, key))
                     return extra;
             return null;
         }
