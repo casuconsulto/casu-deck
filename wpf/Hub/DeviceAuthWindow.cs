@@ -246,12 +246,35 @@ namespace LaplayaWpf.Windows
                         .StatusText(started));
                     return;
                 }
+                if (DeviceAuth.AlreadyPaired(started))
+                {
+                    _showInfo(DeviceAuth
+                        .StatusText(started));
+                    return;
+                }
                 var openError = _auth.OpenPairingUrl(
                     started.PairingUrl);
                 if (openError != "")
                 {
-                    ShowProblem(openError);
-                    return;
+                    // no usable pairing link: fall
+                    // back to the account page
+                    // rather than dead-ending on
+                    // the refusal
+                    var fallback = DeviceAuth
+                        .AccountFallbackUrl(started);
+                    var fallbackError = fallback == ""
+                        ? openError
+                        : _auth.OpenAccountUrl(
+                            fallback);
+                    if (fallbackError != "")
+                    {
+                        ShowProblem(fallbackError);
+                        return;
+                    }
+                    _showError(openError +
+                        " -- opened the account " +
+                        "page instead; finish " +
+                        "pairing there");
                 }
                 SetBusyText("pairing pending -- " +
                     "finish on the account page " +

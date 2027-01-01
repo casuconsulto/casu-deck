@@ -34,6 +34,7 @@ type fakeIdP struct {
 	mode         string
 	pendingUntil int
 	registers    int
+	regScopes    []string
 	checkins     int
 	waits        []float64
 	encPub       string
@@ -50,6 +51,15 @@ func (f *fakeIdP) server(t *testing.T) *httptest.Server {
 			switch r.URL.Path {
 			case "/api/device/register":
 				f.registers++
+				f.regScopes = nil
+				if raw, ok := body["scopes"].([]any); ok {
+					for _, s := range raw {
+						if str, ok := s.(string); ok {
+							f.regScopes = append(
+								f.regScopes, str)
+						}
+					}
+				}
 				f.encPub = body["enc_public_key"].(string)
 				code := fmt.Sprintf("code_%d", f.registers)
 				_ = json.NewEncoder(w).Encode(map[string]any{
@@ -102,7 +112,9 @@ func (f *fakeIdP) grant(t *testing.T) map[string]any {
 	aead, _ := cipher.NewGCM(mustAES(key))
 	sealed := aead.Seal(nil, iv, []byte(
 		`{"refresh_token":"rt1","scopes":`+
-			`["hardchats:irc:read","hardchats:irc:write"]}`), nil)
+			`["hardchats:irc:read","hardchats:irc:write",`+
+			`"tunes:command:send","tunes:player:read",`+
+			`"tunes:player:write"]}`), nil)
 	ct, tag := sealed[:len(sealed)-16], sealed[len(sealed)-16:]
 	der, _ := x509.MarshalPKIXPublicKey(eph.PublicKey())
 	b64 := base64.RawURLEncoding.EncodeToString
@@ -176,8 +188,14 @@ func TestMachinePairStartPendingReuse(t *testing.T) {
 	if !strings.HasSuffix(url, "/account?pair=code_1") {
 		t.Fatalf("pairing_url: %q", url)
 	}
-	if scopes, _ := m["scopes"].([]string); len(scopes) != 2 {
+	// in-deck registration requests the full device
+	// scope set, tunes included -- not irc-only
+	if scopes, _ := m["scopes"].([]string); len(scopes) != 5 ||
+		!scopesCover(scopes, deviceScopes) {
 		t.Fatalf("scopes: %v", m["scopes"])
+	}
+	if !scopesCover(f.regScopes, deviceScopes) {
+		t.Fatalf("register scopes sent: %v", f.regScopes)
 	}
 	// second pair-start reuses the pending device, no orphan
 	m2 := machinePairStart(c, "other-name")
@@ -199,7 +217,7 @@ func TestMachinePairStartPairedNoRegister(t *testing.T) {
 	f := &fakeIdP{mode: "paired-nogrant"}
 	c := newClient(f.server(t), t.TempDir())
 	seed := &authclient.State{DeviceID: "dev_seed", Name: "lenovo",
-		Scopes: ircScopes, SignKey: make([]byte, 32),
+		Scopes: deviceScopes, SignKey: make([]byte, 32),
 		EncKey: make([]byte, 32), RefreshToken: "rt", Paired: true}
 	if err := c.Save(seed); err != nil {
 		t.Fatal(err)
@@ -212,6 +230,41 @@ func TestMachinePairStartPairedNoRegister(t *testing.T) {
 	}
 	if _, ok := m["pairing_url"]; ok {
 		t.Fatalf("paired has pairing_url: %v", m)
+	}
+}
+
+// the screenshot bug: paired (or pending) with the old
+// irc-only grant, pair-start reused it and emitted no
+// pairing_url, so the shell refused "missing". missing
+// tunes scopes means re-register with the full set.
+func TestMachinePairStartMissingScopesReRegisters(t *testing.T) {
+	for _, seed := range []*authclient.State{
+		{DeviceID: "dev_old", Name: "lenovo", Scopes: ircScopes,
+			SignKey: make([]byte, 32), EncKey: make([]byte, 32),
+			RefreshToken: "rt", Paired: true},
+		{DeviceID: "dev_old", Name: "lenovo", Scopes: ircScopes,
+			SignKey: make([]byte, 32), EncKey: make([]byte, 32),
+			PairingCode: "oldcode"},
+	} {
+		f := &fakeIdP{mode: "pending"}
+		c := newClient(f.server(t), t.TempDir())
+		if err := c.Save(seed); err != nil {
+			t.Fatal(err)
+		}
+		m := machinePairStart(c, "lenovo")
+		assertNoSecrets(t, m)
+		if f.registers != 1 || m["state"] != "pending" ||
+			m["device_id"] != "dev_1" {
+			t.Fatalf("missing-scopes pair-start: registers=%d %v",
+				f.registers, m)
+		}
+		url, _ := m["pairing_url"].(string)
+		if !strings.HasSuffix(url, "/account?pair=code_1") {
+			t.Fatalf("pairing_url: %q", url)
+		}
+		if !scopesCover(f.regScopes, deviceScopes) {
+			t.Fatalf("register scopes sent: %v", f.regScopes)
+		}
 	}
 }
 

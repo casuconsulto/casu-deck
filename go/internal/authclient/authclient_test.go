@@ -112,6 +112,25 @@ func TestPairingURLFallbackAndHostilePath(t *testing.T) {
 		"https://auth.casuconsulto.click/account?pair=a+b%2Bc" {
 		t.Fatalf("fallback: %s", got)
 	}
+	// code lost, server path survived: construct from path
+	s = &State{PairingPath: "/account?pair=code123"}
+	if got := c.PairingURL(s); got !=
+		"https://auth.casuconsulto.click/account?pair=code123" {
+		t.Fatalf("path-only fallback: %s", got)
+	}
+	if !s.HasPairingCode() {
+		t.Fatal("path-only state should report a pairing code")
+	}
+	// no code anywhere: account page, never ?pair=
+	s = &State{}
+	if got := c.PairingURL(s); got !=
+		"https://auth.casuconsulto.click/account" {
+		t.Fatalf("no-code fallback: %s", got)
+	}
+	if s.HasPairingCode() {
+		t.Fatal("empty state should not report a pairing code")
+	}
+	s = &State{PairingCode: "a b+c"}
 	// hostile / mismatched server paths never leave the origin
 	for _, p := range []string{
 		"https://evil.example/account?pair=a b+c",

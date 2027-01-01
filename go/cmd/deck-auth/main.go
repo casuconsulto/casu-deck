@@ -58,10 +58,7 @@ func main() {
 		if len(os.Args) > 2 {
 			name = os.Args[2]
 		}
-		s, err := c.Register(name, []string{
-			"hardchats:irc:read", "hardchats:irc:write",
-			"tunes:command:send", "tunes:player:read",
-			"tunes:player:write"})
+		s, err := c.Register(name, deviceScopes)
 		if err != nil {
 			fatal(err)
 		}
@@ -114,7 +111,7 @@ func main() {
 		state, err := c.Checkin(s)
 		fmt.Printf("device %s state=%s paired=%v scopes=%v err=%v\n",
 			s.DeviceID, state, s.Paired, s.Scopes, err)
-		if !s.Paired && s.PairingCode != "" {
+		if !s.Paired && s.HasPairingCode() {
 			fmt.Printf("approve: %s\n", c.PairingURL(s))
 		}
 	case "token-irc":
@@ -149,6 +146,29 @@ func main() {
 // --- machine verbs (--json) ---
 
 var ircScopes = []string{"hardchats:irc:read", "hardchats:irc:write"}
+
+// deviceScopes is the one registration scope set, human
+// pair and in-deck pair-start alike: irc for la.irc,
+// tunes for the daemon command/player poll. registering
+// irc-only (the old machine list) strands identity-gated
+// content behind a grant that can never mint for it.
+var deviceScopes = []string{
+	"hardchats:irc:read", "hardchats:irc:write",
+	"tunes:command:send", "tunes:player:read",
+	"tunes:player:write"}
+
+func scopesCover(have, want []string) bool {
+	set := make(map[string]bool, len(have))
+	for _, s := range have {
+		set[s] = true
+	}
+	for _, s := range want {
+		if !set[s] {
+			return false
+		}
+	}
+	return true
+}
 
 // parseMachine splits --json from positionals; any other
 // flag-shaped arg is a usage error.
@@ -223,7 +243,7 @@ func statusMap(c *authclient.Client, s *authclient.State,
 		"scopes":      scopes,
 		"account_url": c.AccountURL(),
 	}
-	if state == "pending" && s.PairingCode != "" {
+	if state == "pending" && s.HasPairingCode() {
 		m["pairing_url"] = c.PairingURL(s)
 	}
 	if err != nil && !errors.Is(err, authclient.ErrRevoked) {
@@ -276,22 +296,30 @@ func machinePairStart(c *authclient.Client, name string) map[string]any {
 	}
 	// an existing live device stands: paired stays paired,
 	// pending keeps its device + pairing link (no orphans),
-	// transient checkin failure preserves both
+	// transient checkin failure preserves both — but only
+	// when its grant covers deviceScopes. an irc-only
+	// grant (registered by the old machine scope list)
+	// can never mint tunes tokens, so pair-start is the
+	// re-pair: fall through and register fresh instead of
+	// returning paired with no pairing_url to open.
 	if outcome == loadOK && !s.Revoked &&
-		!(s.DeviceID == "" && s.RefreshToken == "") {
+		!(s.DeviceID == "" && s.RefreshToken == "") &&
+		scopesCover(s.Scopes, deviceScopes) {
 		state, err := c.CheckinWait(s, 0)
 		if !errors.Is(err, authclient.ErrRevoked) {
 			return statusMap(c, s, state, err)
 		}
 		// revoked server-side: fall through and re-register
 	}
-	ns, err := c.Register(name, ircScopes)
+	ns, err := c.Register(name, deviceScopes)
 	if err != nil {
 		// ns may hold an unpersisted registration (save
 		// failed); its pairing link is not emitted — the
-		// keys to claim it are not on disk
+		// keys to claim it are not on disk. the prior
+		// device is still on disk, so report it as-is
+		// (paired/pending/revoked), never relabelled.
 		if outcome == loadOK && s.DeviceID != "" {
-			return statusMap(c, s, "revoked", err)
+			return statusMap(c, s, "", err)
 		}
 		return unpairedJSON(c, err)
 	}
