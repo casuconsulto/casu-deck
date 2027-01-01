@@ -39,8 +39,16 @@ dependency graph (explicit, fail-safe):
                    (casu-supervisor.exe, default off):
                    all ship in the shell component, not
                    the daemon
-- module:<id>   <- modules/<id>/** + shared deps
-                   wpf/CasuDeck.Contracts/** and
+- module:<id>   <- modules/<id>/** + its declared
+                   inputs in component-versions.json
+                   (legacy pre-extraction paths count
+                   in the module's version counter --
+                   wpf/MainWindow.Toasts.cs is a
+                   la.toasts input -- so they rebuild
+                   the module too; carrying the old
+                   manifest against the moved stamp
+                   fails the publish gate) + shared
+                   deps wpf/CasuDeck.Contracts/** and
                    wpf/Laplaya.Core/** (modules compile
                    against both; a contracts/core change
                    rebuilds shell AND every module)
@@ -121,13 +129,39 @@ def is_shell_input(p):
     return p.startswith("wpf/") and not p.startswith("wpf/tests/")
 
 
-def select(changed, modules, artifacts=None):
+def module_declarations(
+        config_path=artifact_decls.DEFAULT_CONFIG):
+    """{module:<id>: {inputs, excludes}} from the same
+    declaration file the version counters read, so
+    selection and versioning cannot drift apart."""
+    with open(config_path) as f:
+        config = json.load(f)
+    out = {}
+    for cid, spec in (config.get("components")
+                      or {}).items():
+        if not cid.startswith("module:"):
+            continue
+        inputs = (spec or {}).get("inputs") or []
+        if inputs:
+            out[cid] = {
+                "inputs": inputs,
+                "excludes": (spec or {}).get(
+                    "excludes") or [],
+            }
+    return out
+
+
+def select(changed, modules, artifacts=None,
+           components=None):
     """changed: [paths], modules: [ids],
     artifacts: {artifact:<id>: declaration} (default:
-    load the declarations beside this script) ->
-    selection dict."""
+    load the declarations beside this script),
+    components: {module:<id>: {inputs, excludes}}
+    (default: same) -> selection dict."""
     if artifacts is None:
         artifacts = artifact_decls.load()
+    if components is None:
+        components = module_declarations()
     all_ids = (["daemon", "shell"] +
                ["module:" + m for m in modules] +
                list(artifacts))
@@ -156,6 +190,19 @@ def select(changed, modules, artifacts=None):
         owned = artifact_decls.owners(p, artifacts)
         for cid in owned:
             mark(cid, p)
+        # declared module inputs (incl. legacy
+        # pre-extraction shell paths) rebuild their
+        # module in addition to whatever generic rule
+        # fires below: the path counts in the module's
+        # version counter, so a carried manifest would
+        # fail the publish gate on the moved stamp
+        # (main run 633: wpf/MainWindow.Toasts.cs
+        # bumped la.toasts, selection carried it).
+        for cid, decl in components.items():
+            if cid in all_ids and \
+                    artifact_decls.matches_input(
+                        p, decl):
+                mark(cid, p)
         # a readme under a component's input paths
         # (modules/<id>/, wpf/) still counts in that
         # component's version counter, so it rebuilds
