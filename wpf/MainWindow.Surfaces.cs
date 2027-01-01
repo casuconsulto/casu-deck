@@ -1704,7 +1704,6 @@ namespace LaplayaWpf
                     "see log");
         }
 
-)
         // bar context menu, built at open from
         // declared context-menu-item surfaces
         // (shell + modules), arranged by
