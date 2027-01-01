@@ -91,11 +91,10 @@ namespace CasuDeck.LaIrc
         private Grid UsersGrid = null!;
         private TextBlock UsersHeader = null!;
         private ListBox UsersList = null!;
-        private Border LoginPanel = null!;
-        private PasswordBox PasscodeBox = null!;
-        private Button LoginBtn = null!;
-        private Button PasskeyLoginBtn = null!;
-        private TextBlock LoginError = null!;
+        private Border PairPanel = null!;
+        private TextBlock PairReason = null!;
+        private Button PairDeviceBtn = null!;
+        private Button PairRetryBtn = null!;
 
         private void LoadLooseXaml()
         {
@@ -187,11 +186,10 @@ namespace CasuDeck.LaIrc
             UsersGrid = Named<Grid>("UsersGrid");
             UsersHeader = Named<TextBlock>("UsersHeader");
             UsersList = Named<ListBox>("UsersList");
-            LoginPanel = Named<Border>("LoginPanel");
-            PasscodeBox = Named<PasswordBox>("PasscodeBox");
-            LoginBtn = Named<Button>("LoginBtn");
-            PasskeyLoginBtn = Named<Button>("PasskeyLoginBtn");
-            LoginError = Named<TextBlock>("LoginError");
+            PairPanel = Named<Border>("PairPanel");
+            PairReason = Named<TextBlock>("PairReason");
+            PairDeviceBtn = Named<Button>("PairDeviceBtn");
+            PairRetryBtn = Named<Button>("PairRetryBtn");
 
             WireXamlEvents();
         }
@@ -301,11 +299,10 @@ namespace CasuDeck.LaIrc
             Composer.LostKeyboardFocus +=
                 Composer_FocusChanged;
             SendBtn.Click += SendBtn_Click;
-            PasscodeBox.KeyDown +=
-                PasscodeBox_KeyDown;
-            LoginBtn.Click += LoginBtn_Click;
-            PasskeyLoginBtn.Click +=
-                PasskeyLoginBtn_Click;
+            PairDeviceBtn.Click +=
+                PairDeviceBtn_Click;
+            PairRetryBtn.Click +=
+                PairRetryBtn_Click;
         }
     }
 }

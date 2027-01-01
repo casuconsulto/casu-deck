@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using CasuDeck.LaIrc;
 using Laplaya.Core;
 using Xunit;
@@ -548,6 +550,168 @@ namespace Laplaya.Wpf.Tests
             var msgs = s.MessagesFor(Conv);
             Assert.Equal("e1", msgs[0].Id);
             Assert.Equal("e3", msgs[2].Id);
+        }
+
+        // paired-device auth (jan 1 2027): exchange
+        // url is the upload-token mint's sibling;
+        // unknown leaf falls back to hardchats default
+        [Fact]
+        public void BownserTokenUrlDerivation()
+        {
+            Assert.Equal(
+                "https://api.casuconsulto.click" +
+                "/api/bouncer/bownser-token",
+                IrcWire.BownserTokenUrl(
+                    "https://api.casuconsulto.click" +
+                    "/api/bouncer/upload-token"));
+            Assert.Equal(
+                "https://hardchats.casuconsulto.click" +
+                "/api/bouncer/bownser-token",
+                IrcWire.BownserTokenUrl(
+                    "https://hardchats.casuconsulto" +
+                    ".click/api/bouncer/upload-token/"));
+            Assert.Equal(
+                IrcWire.DefaultBownserTokenUrl,
+                IrcWire.BownserTokenUrl(
+                    "https://up.example/mint"));
+            Assert.Equal(
+                IrcWire.DefaultBownserTokenUrl,
+                IrcWire.BownserTokenUrl(""));
+            Assert.Equal(
+                IrcWire.DefaultBownserTokenUrl,
+                IrcWire.BownserTokenUrl(null));
+        }
+
+        [Fact]
+        public void ExchangeReplyParses()
+        {
+            Assert.True(IrcWire.TryParseAuth(
+                "{\"ok\":true,\"token\":\"sess\"," +
+                "\"exp\":1765900000000," +
+                "\"account\":\"oz\"," +
+                "\"apiBase\":\"https://api.example" +
+                "/bownser\",\"wsUrl\":\"wss://api" +
+                ".example/bownser/ws\"}",
+                out var token, out var exp));
+            Assert.Equal("sess", token);
+            Assert.Equal(1765900000000L, exp);
+            Assert.False(IrcWire.TryParseAuth(
+                "{\"ok\":false,\"error\":\"no\"}",
+                out _, out _));
+            Assert.False(IrcWire.TryParseAuth(
+                "not json", out _, out _));
+        }
+
+        // gate reasons name the state the pair panel
+        // acts on; deck-auth stderr vocabulary is the
+        // input (token-irc fatal line)
+        [Fact]
+        public void PairingGateReasonMapping()
+        {
+            Assert.Equal("device not paired",
+                IrcWire.PairingGateReason(
+                    "not paired: la.irc unavailable " +
+                    "until device pairing"));
+            Assert.Equal("device not paired",
+                IrcWire.PairingGateReason(
+                    "open C:\\x\\state: no such file"));
+            Assert.Contains("revoked",
+                IrcWire.PairingGateReason(
+                    "device revoked"));
+            Assert.Contains("missing irc scopes",
+                IrcWire.PairingGateReason(
+                    "refresh 403: scope not granted"));
+            Assert.Contains("missing irc scopes",
+                IrcWire.PairingGateReason(
+                    "refresh 403: forbidden"));
+            Assert.Equal(
+                "device identity unavailable",
+                IrcWire.PairingGateReason(""));
+            Assert.Equal("checkin 500: boom",
+                IrcWire.PairingGateReason(
+                    "checkin 500: boom\nsecond line"));
+        }
+
+        [Fact]
+        public void ExchangeGateReasonMapping()
+        {
+            Assert.Contains("missing irc scopes",
+                IrcWire.ExchangeGateReason(
+                    403, "missing scope"));
+            Assert.Contains("refused (401)",
+                IrcWire.ExchangeGateReason(
+                    401, "revoked"));
+            Assert.Contains("http 502",
+                IrcWire.ExchangeGateReason(502, ""));
+        }
+
+        [Fact]
+        public void TokenFreshnessMargins()
+        {
+            long nowMs = 1765900000000L;
+            Assert.True(IrcWire.SessionFresh(
+                nowMs + 6 * 60 * 1000, nowMs));
+            Assert.False(IrcWire.SessionFresh(
+                nowMs + 5 * 60 * 1000, nowMs));
+            Assert.False(IrcWire.SessionFresh(0, nowMs));
+            long nowSec = nowMs / 1000;
+            Assert.True(IrcWire.DeviceTokenFresh(
+                nowSec + 900, nowSec));
+            Assert.False(IrcWire.DeviceTokenFresh(
+                nowSec + 30, nowSec));
+        }
+
+        // source audit: the module carries no
+        // credential prompt path at all -- paired
+        // device identity or the gate panel, nothing
+        // to type a secret into
+        [Fact]
+        public void ModuleHasNoCredentialPrompt()
+        {
+            var dir = Path.Combine(RepoRoot(),
+                "modules", "la.irc");
+            var forbidden = new[]
+            {
+                "passcode", "passkey", "needslogin",
+                "loginasync",
+            };
+            foreach (var file in Directory.GetFiles(
+                         dir, "*.*",
+                         SearchOption.TopDirectoryOnly))
+            {
+                var ext = Path.GetExtension(file)
+                    .ToLowerInvariant();
+                if (ext != ".cs" && ext != ".xaml" &&
+                    ext != ".md")
+                    continue;
+                var src = File.ReadAllText(file)
+                    .ToLowerInvariant();
+                foreach (var bad in forbidden)
+                    Assert.DoesNotContain(bad, src);
+                // no secret entry control in markup
+                // (the type name alone in keyboard
+                // handling is not a prompt)
+                if (ext == ".xaml")
+                    Assert.DoesNotContain(
+                        "passwordbox", src);
+            }
+        }
+
+        private static string RepoRoot()
+        {
+            var dir = new DirectoryInfo(
+                AppContext.BaseDirectory);
+            for (var i = 0; i < 10 && dir != null; i++)
+            {
+                if (File.Exists(Path.Combine(
+                        dir.FullName,
+                        "laplaya-remote.ini.example")))
+                    return dir.FullName;
+                dir = dir.Parent;
+            }
+            throw new FileNotFoundException(
+                "repo root not found walking up from " +
+                AppContext.BaseDirectory);
         }
     }
 }

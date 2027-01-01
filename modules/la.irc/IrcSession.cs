@@ -9,14 +9,11 @@ namespace CasuDeck.LaIrc
     // how a host (slide-out window today, la.lay
     // overlay next) lends window-shaped things to a
     // surface without the surface owning a window:
-    // the hosting window handle for passkey login,
-    // close/dismiss, and the slide-out-only pop-out
+    // close/dismiss and the slide-out-only pop-out
     // toggle. overlay hosts pass no pop toggle and
     // the button hides.
     public sealed class IrcSurfaceHost
     {
-        public Func<IntPtr> WindowHandle { get; init; } =
-            () => IntPtr.Zero;
         public Action CloseRequested { get; init; } =
             () => { };
         // surface asks its host to show it (toast
@@ -73,6 +70,10 @@ namespace CasuDeck.LaIrc
         public bool UsersHidden { get; set; }
         public string ConnectionText { get; set; } =
             "not connected";
+        // identity-gate reason while tokenless; a
+        // surface created after the gate fired reads
+        // it here instead of missing the event
+        public string PairingReason { get; set; } = "";
         public long HelloWatermarkSeq { get; set; }
         public double ConnectUnix { get; set; }
         public string SearchQuery { get; set; } = "";
@@ -101,8 +102,12 @@ namespace CasuDeck.LaIrc
                 ConnectionText = text;
                 Dispatch(s => s.OnSessionConnection());
             };
-            Client.NeedsLogin += () =>
-                Dispatch(s => s.OnSessionNeedsLogin());
+            Client.NeedsPairing += reason =>
+            {
+                PairingReason = reason;
+                Dispatch(s =>
+                    s.OnSessionNeedsPairing(reason));
+            };
         }
 
         public IrcSurface? Applier =>

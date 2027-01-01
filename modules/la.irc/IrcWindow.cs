@@ -4,7 +4,6 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using CasuDeck.Contracts;
@@ -54,9 +53,6 @@ namespace CasuDeck.LaIrc
             _surface = new IrcSurface(session,
                 new IrcSurfaceHost
                 {
-                    WindowHandle = () =>
-                        new WindowInteropHelper(this)
-                            .Handle,
                     CloseRequested = HidePanel,
                     SummonRequested = ShowPanel,
                     PopToggleRequested = TogglePopOut,

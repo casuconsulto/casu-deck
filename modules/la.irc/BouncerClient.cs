@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -8,6 +10,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using CasuDeck.Contracts;
+using Laplaya.Core;
 using Laplaya.Core.Hub;
 
 namespace CasuDeck.LaIrc
@@ -15,15 +18,18 @@ namespace CasuDeck.LaIrc
     // la.irc transport (oz dec 16 2026; extracted to
     // modules/la.irc dec 20 2026): wpf-direct client of
     // the bownser api-host contract ([bouncer] base_url).
-    // no daemon
-    // involvement -- the deck is one more client, same as
-    // hardchats. auth v1: passcode session like hardchats
-    // (POST /auth -> session token persisted in ini
-    // [bouncer] session, 24h ttl, expiry returns to login);
-    // ini [bouncer] token= bearer override + base_url=
-    // override exist for the future dedicated deck token.
-    // passcode itself is never persisted or logged; neither
-    // is any token.
+    // no daemon involvement -- the deck is one more
+    // client, same as hardchats. auth is the paired
+    // device identity (jan 1 2027): deck-auth.exe beside
+    // the shell mints a 15m device jwt (token-irc, into
+    // ini [bouncer] token/token_exp), the hardchats
+    // relay exchanges it for a scoped bownser session
+    // (hardchats:irc:read/write, 24h, persisted in ini
+    // [bouncer] session/session_exp), and that session
+    // is the one bearer for ws + rest + upload mint.
+    // unpaired/revoked/missing scopes identity-gate by
+    // name; there is no credential prompt in the deck.
+    // no token is ever logged.
     public sealed class BouncerClient : IDisposable
     {
         // instance, not static: a static handler pool
@@ -34,7 +40,7 @@ namespace CasuDeck.LaIrc
         // cookie while the bearer token the ws dials
         // with expired -- rest kept working, ws 401'd
         // into capped backoff, and the 401 probe passed
-        // on the cookie so login was never offered.
+        // on the cookie so re-auth never triggered.
         // bearer is the one credential; sliding renewal
         // arrives as X-Session-Token and is persisted
         // in CaptureRenewedSession.
@@ -49,11 +55,22 @@ namespace CasuDeck.LaIrc
             new CancellationTokenSource();
         private readonly SemaphoreSlim _sendGate =
             new SemaphoreSlim(1, 1);
+        // one mint+exchange at a time: connect loop,
+        // refresh, and force-reconnect all funnel here
+        private readonly SemaphoreSlim _ensureGate =
+            new SemaphoreSlim(1, 1);
         private ClientWebSocket? _ws;
         private Task? _loop;
         private string _baseUrl = IrcWire.DefaultBaseUrl;
         private string _token = "";
         private bool _tokenIsSession;
+        // session the server just 401'd: kept in ini
+        // (never deleted on a park) but never re-adopted
+        // by the fresh-session reuse check, or ensure
+        // would loop adopt -> 401 -> park forever
+        private string _rejectedSession = "";
+        // last identity-gate reason; "" once a token lands
+        private string _gateReason = "";
         private long _lastSeq;
         private bool _started;
         // force-connect wake for the backoff delay
@@ -68,13 +85,23 @@ namespace CasuDeck.LaIrc
 
         // raised on background threads; window marshals
         public event Action<IrcEnvelope>? Envelope;
-        // human connection state: "connected", "reconnecting
-        // in Ns", "disconnected", "login needed", ...
+        // human connection state: "connected",
+        // "reconnecting in Ns", "connecting", or the
+        // identity-gate reason while tokenless
         public event Action<string>? ConnectionChanged;
-        public event Action? NeedsLogin;
+        // identity gate: no usable device identity;
+        // payload is the named reason for the pair panel
+        public event Action<string>? NeedsPairing;
+
+        // error sentinel for tokenless/401 rest paths;
+        // surfaces compare against it to stay quiet
+        // (the pair panel already says why)
+        public const string PairingNeeded =
+            "pairing needed";
 
         public bool Connected { get; private set; }
         public bool HasToken => _token != "";
+        public string GateReason => _gateReason;
         public string BaseUrl => _baseUrl;
 
         public BouncerClient(IModuleHostContext host)
@@ -88,8 +115,9 @@ namespace CasuDeck.LaIrc
         {
             if (_started)
             {
-                // reopening the panel retries a parked
-                // ini session before asking passcode
+                // reopening the panel retries identity
+                // ensure instead of waiting out the
+                // gate retry interval
                 await RefreshAsync().ConfigureAwait(false);
                 return;
             }
@@ -98,132 +126,249 @@ namespace CasuDeck.LaIrc
             _loop = Task.Run(() => ConnectLoopAsync(_cts.Token));
         }
 
+        // endpoints + stored-session adoption. the ini
+        // [bouncer] token is the short-lived device jwt
+        // deck-auth writes; it is never dialed with
+        // directly, only exchanged (EnsureTokenAsync).
         private async Task ReloadConfigAsync()
+        {
+            // endpoints from the config layer (ini/env/
+            // default + upload-token derived from base
+            // host there); exchange url is its sibling
+            var cfg = _host.GetIrcConfig();
+            _uploadTokenUrl = cfg.BouncerUploadTokenUrl;
+            _bownserTokenUrl =
+                IrcWire.BownserTokenUrl(_uploadTokenUrl);
+            _baseUrl = cfg.BouncerBaseUrl;
+            if (_token == "")
+                AdoptStoredSession();
+            await Task.CompletedTask.ConfigureAwait(false);
+        }
+
+        // reuse the stored scoped session only while
+        // it has real margin (>5m) and the server has
+        // not just rejected it. anything else leaves
+        // _token empty for mint+exchange; the ini
+        // values are never deleted here.
+        private bool AdoptStoredSession()
         {
             var values = _host.GetIniSection("bouncer");
             string Get(string key) =>
-                values.TryGetValue(key, out var v) ? v.Trim() : "";
-            // endpoints from the config layer (ini/env/default
-            // + upload-token derived from base host there)
-            var cfg = _host.GetIrcConfig();
-            _uploadTokenUrl = cfg.BouncerUploadTokenUrl;
-            _baseUrl = cfg.BouncerBaseUrl;
-            var token = Get("token");
-            // slice 3: [bouncer] token= is the deck-core-minted
-            // unified-auth module token (15m, token_exp unix s).
-            // expired = degrade named, never delete credential,
-            // never kill shell; deck core re-mints.
-            if (token != "" &&
-                long.TryParse(Get("token_exp"), out var texp) &&
-                texp > 0 &&
-                texp <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
-            {
-                _host.Log("irc: module token expired " +
-                    "(token_exp passed); la.irc degraded until " +
-                    "deck core re-mints (deck-auth token-irc)");
-                token = "";
-            }
-            if (token != "")
-            {
-                _token = token;
-                _tokenIsSession = false;
-            }
-            else
-            {
-                _token = Get("session");
-                _tokenIsSession = _token != "";
-                // expired session (24h ttl): drop it here so
-                // the panel opens on login, not on a 401 loop
-                if (_token != "" &&
-                    long.TryParse(Get("session_exp"), out var exp) &&
-                    exp > 0 &&
-                    exp <= DateTimeOffset.UtcNow
-                        .ToUnixTimeMilliseconds())
-                {
-                    _token = "";
-                    _tokenIsSession = false;
-                    _host.Log("irc: stored session " +
-                        "expired (session_exp passed); " +
-                        "clearing");
-                    await _host.SetIniValuesAsync(new[]
-                    {
-                        new ModuleIniWrite
-                        {
-                            Section = "bouncer",
-                            Key = "session", Value = null,
-                        },
-                        new ModuleIniWrite
-                        {
-                            Section = "bouncer",
-                            Key = "session_exp",
-                            Value = null,
-                        },
-                    }).ConfigureAwait(false);
-                }
-            }
+                values.TryGetValue(key, out var v)
+                    ? v.Trim() : "";
+            var session = Get("session");
+            if (session == "" ||
+                session == _rejectedSession)
+                return false;
+            if (!long.TryParse(Get("session_exp"),
+                    out var exp) ||
+                !IrcWire.SessionFresh(exp,
+                    DateTimeOffset.UtcNow
+                        .ToUnixTimeMilliseconds()))
+                return false;
+            _token = session;
+            _tokenIsSession = true;
+            _gateReason = "";
+            return true;
         }
 
-        // passcode login. returns "" on success (connect loop
-        // picks the new session up), honest error otherwise.
-        public async Task<string> LoginAsync(string passcode)
+        // identity ensure: land a scoped bownser
+        // session bearer or return the named gate
+        // reason. fresh stored session first (no mint),
+        // else deck-auth token-irc mints the device
+        // jwt and the relay exchanges it. serialized;
+        // concurrent callers share the outcome.
+        public async Task<string> EnsureTokenAsync(
+            CancellationToken ct = default)
         {
+            if (_token != "") return "";
+            await _ensureGate.WaitAsync(ct)
+                .ConfigureAwait(false);
             try
             {
-                using var req = new HttpRequestMessage(
-                    HttpMethod.Post, _baseUrl + "/auth");
-                req.Content = new StringContent(
-                    IrcWire.AuthBody(passcode),
-                    Encoding.UTF8, "application/json");
-                using var resp = await Http.SendAsync(req)
+                if (_token != "") return "";
+                await ReloadConfigAsync()
                     .ConfigureAwait(false);
-                var body = await resp.Content
-                    .ReadAsStringAsync().ConfigureAwait(false);
-                if (resp.StatusCode ==
-                    HttpStatusCode.TooManyRequests)
-                    return "rate limited -- wait a minute, " +
-                        "then try again";
-                if (resp.StatusCode ==
-                    HttpStatusCode.Unauthorized)
-                    return "wrong passcode";
-                if (!resp.IsSuccessStatusCode)
-                    return "login failed: http " +
-                        (int)resp.StatusCode + " " +
-                        IrcWire.ErrorOf(body, "");
-                return await AcceptSessionAsync(body,
-                    "passcode").ConfigureAwait(false);
+                if (_token != "")
+                {
+                    _host.Log("irc: stored scoped " +
+                        "session reused");
+                    ConnectionChanged?.Invoke(
+                        "connecting");
+                    return "";
+                }
+                var (deviceToken, mintError) =
+                    await MintDeviceTokenAsync(ct)
+                        .ConfigureAwait(false);
+                if (mintError != "")
+                    return Gate(mintError);
+                return await ExchangeAsync(deviceToken,
+                    ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
-                _host.LogError("irc login", ex);
-                return "login failed: " + ex.Message;
+                _host.LogError("irc identity ensure", ex);
+                return Gate("device identity " +
+                    "unavailable: " + ex.Message);
             }
+            finally { _ensureGate.Release(); }
         }
 
-        // passkey login alternative (oz dec 17 2026 17:17
-        // cst); passcode above stays. same session minted.
-        public async Task<string> LoginPasskeyAsync(
-            IntPtr hwnd)
+        private string Gate(string reason)
         {
-            var result = await _host.PasskeyLoginAsync(
-                _baseUrl, hwnd).ConfigureAwait(false);
-            if (result.Error != "") return result.Error;
-            return await AcceptSessionAsync(result.Body,
-                    "passkey")
+            _gateReason = reason;
+            _host.Log("irc: identity gate -- " + reason);
+            ConnectionChanged?.Invoke(reason);
+            NeedsPairing?.Invoke(reason);
+            return reason;
+        }
+
+        // deck-auth.exe beside the shell owns the
+        // device credential; token-irc writes the
+        // 15m jwt into ini [bouncer] token/token_exp
+        // and prints no token. read the ini file
+        // directly after: the host section cache may
+        // not have seen the external write yet.
+        private async Task<(string, string)>
+            MintDeviceTokenAsync(CancellationToken ct)
+        {
+            var exeDir = AppContext.BaseDirectory;
+            var exe = Path.Combine(exeDir,
+                "deck-auth.exe");
+            if (!File.Exists(exe))
+                return ("", DeviceAuth.MissingExeError);
+            // ini beside the exe, honoring the shell's
+            // LAPLAYA_DIR override the same way
+            // AppServices resolves it
+            var iniDir = Environment.GetEnvironmentVariable(
+                "LAPLAYA_DIR");
+            if (string.IsNullOrWhiteSpace(iniDir))
+                iniDir = exeDir;
+            var iniPath = Path.Combine(iniDir,
+                "laplaya-remote.ini");
+            var psi = new ProcessStartInfo
+            {
+                FileName = exe,
+                WorkingDirectory = exeDir,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            psi.ArgumentList.Add("token-irc");
+            psi.ArgumentList.Add(iniPath);
+            Process? proc;
+            try { proc = Process.Start(psi); }
+            catch (Exception ex)
+            {
+                return ("", "deck-auth failed to " +
+                    "start: " + ex.Message);
+            }
+            if (proc == null)
+                return ("", "deck-auth failed to start");
+            using (proc)
+            {
+                // stdout drained, never logged or shown:
+                // the contract is token-free, and the
+                // ini is the channel that matters
+                var outTask = proc.StandardOutput
+                    .ReadToEndAsync();
+                var errTask = proc.StandardError
+                    .ReadToEndAsync();
+                using var timeoutCts =
+                    CancellationTokenSource
+                        .CreateLinkedTokenSource(ct,
+                            _cts.Token);
+                // checkin long-polls up to 20s inside
+                // deck-auth; 60s matches the shell's
+                // short deck-auth timeout
+                timeoutCts.CancelAfter(
+                    TimeSpan.FromSeconds(60));
+                try
+                {
+                    await proc.WaitForExitAsync(
+                        timeoutCts.Token)
+                        .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    try { proc.Kill(true); }
+                    catch { /* already gone */ }
+                    if (ct.IsCancellationRequested ||
+                        _cts.IsCancellationRequested)
+                        throw;
+                    return ("", "deck-auth token-irc " +
+                        "timed out after 60s");
+                }
+                _ = await outTask.ConfigureAwait(false);
+                var stderr = (await errTask
+                    .ConfigureAwait(false)).Trim();
+                if (proc.ExitCode != 0)
+                    return ("",
+                        IrcWire.PairingGateReason(
+                            stderr));
+            }
+            string text;
+            try
+            {
+                text = await File.ReadAllTextAsync(
+                    iniPath, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                return ("", "ini unreadable after " +
+                    "mint: " + ex.Message);
+            }
+            var doc = IniDocument.Parse(text);
+            var deviceToken = doc.Get("bouncer",
+                "token").Trim();
+            var fresh = long.TryParse(
+                    doc.Get("bouncer", "token_exp"),
+                    out var texp) &&
+                IrcWire.DeviceTokenFresh(texp,
+                    DateTimeOffset.UtcNow
+                        .ToUnixTimeSeconds());
+            if (deviceToken == "" || !fresh)
+                return ("", "deck-auth minted no " +
+                    "fresh token in ini");
+            return (deviceToken, "");
+        }
+
+        // device jwt -> scoped bownser session at the
+        // hardchats relay. persists session/session_exp
+        // through the host seam; the session is the
+        // bearer from here on.
+        private async Task<string> ExchangeAsync(
+            string deviceToken, CancellationToken ct)
+        {
+            using var req = new HttpRequestMessage(
+                HttpMethod.Get, _bownserTokenUrl);
+            req.Headers.Authorization =
+                new AuthenticationHeaderValue(
+                    "Bearer", deviceToken);
+            using var resp = await Http.SendAsync(req,
+                ct).ConfigureAwait(false);
+            var body = await resp.Content
+                .ReadAsStringAsync(ct)
                 .ConfigureAwait(false);
-        }
-
-        private async Task<string> AcceptSessionAsync(
-            string body, string method)
-        {
-            if (!IrcWire.TryParseAuth(body, out var token,
-                    out var exp))
-                return "login failed: no session in reply";
+            if (!resp.IsSuccessStatusCode)
+                return Gate(IrcWire.ExchangeGateReason(
+                    (int)resp.StatusCode,
+                    IrcWire.ErrorOf(body, "")));
+            if (!IrcWire.TryParseAuth(body,
+                    out var session, out var exp))
+                return Gate("bouncer token exchange " +
+                    "failed: no session in reply");
             await _host.SetIniValuesAsync(new[]
             {
                 new ModuleIniWrite
                 {
-                    Section = "bouncer", Key = "session",
-                    Value = token,
+                    Section = "bouncer",
+                    Key = "session", Value = session,
                 },
                 new ModuleIniWrite
                 {
@@ -232,19 +377,23 @@ namespace CasuDeck.LaIrc
                     Value = exp.ToString(),
                 },
             }).ConfigureAwait(false);
-            _token = token;
+            _token = session;
             _tokenIsSession = true;
-            _host.Log("irc: " + method +
-                " session established (24h ttl)");
+            _rejectedSession = "";
+            _gateReason = "";
+            _host.Log("irc: scoped session established " +
+                "from paired device (24h ttl)");
             ConnectionChanged?.Invoke("connecting");
             return "";
         }
 
         // force-connect (oz dec 29 2026): reset backoff
-        // and dial now. in backoff: wake the delay.
-        // connected: abort the socket so the loop
-        // redials (stale-socket escape). tokenless:
-        // retry the ini session first.
+        // and dial now. in backoff or identity-gated:
+        // wake the delay. connected: abort the socket
+        // so the loop redials (stale-socket escape).
+        // tokenless: ensure identity now (mint+exchange
+        // or stored-session reuse) instead of waiting
+        // out the gate retry interval.
         public void ForceReconnect()
         {
             _forceReset = true;
@@ -326,13 +475,40 @@ namespace CasuDeck.LaIrc
             {
                 if (_token == "")
                 {
-                    ConnectionChanged?.Invoke("login needed");
-                    NeedsLogin?.Invoke();
-                    // wait for LoginAsync to land a token
-                    while (_token == "" &&
-                        !ct.IsCancellationRequested)
-                        await Task.Delay(500, ct)
+                    // identity first: mint+exchange (or
+                    // stored-session reuse). failure is
+                    // the identity gate -- named reason
+                    // on the pair panel, retry in ~60s
+                    // or on refresh/force-reconnect wake.
+                    // ensure itself raises the gate.
+                    try
+                    {
+                        await EnsureTokenAsync(ct)
                             .ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    { break; }
+                    if (_token != "") continue;
+                    if (ct.IsCancellationRequested)
+                        break;
+                    _wake = new TaskCompletionSource<bool>(
+                        TaskCreationOptions
+                            .RunContinuationsAsynchronously);
+                    if (_forceReset)
+                        _wake.TrySetResult(true);
+                    try
+                    {
+                        await Task.WhenAny(
+                            Task.Delay(
+                                TimeSpan.FromSeconds(60),
+                                ct),
+                            _wake.Task)
+                            .ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    { break; }
+                    finally { _wake = null; }
+                    _forceReset = false;
                     continue;
                 }
                 try
@@ -477,41 +653,53 @@ namespace CasuDeck.LaIrc
 
         // a 401 parks the session in memory ONLY (oz dec
         // 17 14:36 cst: hub reload appeared to reset the
-        // irc passcode). the ini session is never deleted
-        // here: a transient 401 (brain/api restart, secret
-        // rotation mid-flight, proxy hiccup) must not
-        // destroy a credential that may verify again on
-        // the next reload/refresh. genuinely expired
-        // sessions are dropped by expiry in
-        // ReloadConfigAsync; a fresh login overwrites.
-        // every park logs its reason -- the old silent
-        // delete made this undiagnosable.
+        // irc credential). the ini session is never
+        // deleted here: a transient 401 (brain/api
+        // restart, secret rotation mid-flight, proxy
+        // hiccup) must not destroy a credential that
+        // may verify again. the parked value is marked
+        // rejected so ensure re-mints + re-exchanges
+        // instead of re-adopting it, and the socket is
+        // aborted so the connect loop runs that one
+        // re-ensure immediately; if identity is gone
+        // the loop identity-gates by name. every park
+        // logs its reason.
         private async Task DropSessionAsync(string reason)
         {
             _host.Log("irc: session parked (" + reason +
-                "); ini session preserved, login offered");
+                "); ini session preserved, re-ensuring " +
+                "from paired device");
+            if (_token != "")
+                _rejectedSession = _token;
             _token = "";
             _tokenIsSession = false;
             Connected = false;
-            ConnectionChanged?.Invoke("login needed");
-            NeedsLogin?.Invoke();
+            _forceReset = true;
+            var ws = _ws;
+            if (ws != null)
+            {
+                try { ws.Abort(); } catch { }
+            }
+            _wake?.TrySetResult(true);
             await Task.CompletedTask.ConfigureAwait(false);
         }
 
-        // re-read ini credentials (hub reload / external
-        // config edit): if we are parked or tokenless and
-        // the ini still holds a session, retry it instead
-        // of demanding the passcode again.
+        // hub reload / panel reopen / pair retry:
+        // tokenless means ensure identity now instead
+        // of waiting out the gate retry interval.
         public async Task RefreshAsync()
         {
-            if (_token != "") return;
-            await ReloadConfigAsync().ConfigureAwait(false);
-            if (_token != "")
+            if (_token != "" ||
+                _cts.IsCancellationRequested)
+                return;
+            _wake?.TrySetResult(true);
+            try
             {
-                _host.Log("irc: session restored from " +
-                    "ini on refresh");
-                ConnectionChanged?.Invoke("connecting");
+                await EnsureTokenAsync(_cts.Token)
+                    .ConfigureAwait(false);
             }
+            catch (OperationCanceledException)
+            { /* generation draining */ }
         }
 
         // ---- outbound ----
@@ -540,7 +728,7 @@ namespace CasuDeck.LaIrc
                 {
                     await DropSessionAsync("rest 401")
                         .ConfigureAwait(false);
-                    return "login needed";
+                    return PairingNeeded;
                 }
                 if (!resp.IsSuccessStatusCode)
                     return "send failed: http " +
@@ -577,7 +765,7 @@ namespace CasuDeck.LaIrc
                 {
                     await DropSessionAsync("rest 401")
                         .ConfigureAwait(false);
-                    return "login needed";
+                    return PairingNeeded;
                 }
                 return resp.IsSuccessStatusCode ? ""
                     : path + " failed: http " +
@@ -636,17 +824,16 @@ namespace CasuDeck.LaIrc
 
         // upload one file (web uploadFile parity): mint a
         // short-lived token from the hardchats relay
-        // (api host /api/bouncer/upload-token, ui-session
-        // bearer -- the deck's passcode session is the same
-        // secret family, wire-compatible), then multipart
-        // POST {file, token, describe?, preserve_name?} to
-        // the up-service. returns message text
-        // ("<url> — <description>" when described) or
-        // error. ini [bouncer] upload_token_url overrides
-        // the mint endpoint. a dedicated-token bearer
-        // (ini token=) is not a ui session and the relay
-        // will 401 the mint -- surfaced honestly.
+        // (api host /api/bouncer/upload-token; the scoped
+        // session bearer is accepted as a deck-kind
+        // session), then multipart POST {file, token,
+        // describe?, preserve_name?} to the up-service.
+        // returns message text ("<url> — <description>"
+        // when described) or error. ini [bouncer]
+        // upload_token_url overrides the mint endpoint.
         private string _uploadTokenUrl = "";
+        private string _bownserTokenUrl =
+            IrcWire.DefaultBownserTokenUrl;
 
         public async Task<(string?, string)> UploadAsync(
             string filePath, bool describe,
@@ -656,7 +843,7 @@ namespace CasuDeck.LaIrc
             try
             {
                 if (_token == "")
-                    return (null, "login needed");
+                    return (null, PairingNeeded);
                 using var mintReq = new HttpRequestMessage(
                     HttpMethod.Get, _uploadTokenUrl);
                 mintReq.Headers.Authorization =
@@ -672,7 +859,8 @@ namespace CasuDeck.LaIrc
                     HttpStatusCode.Unauthorized)
                     return (null,
                         "upload token refused (401) -- " +
-                        "uploads need the passcode session");
+                        "scoped session not accepted; " +
+                        "retry pairing");
                 if (!mintResp.IsSuccessStatusCode ||
                     !IrcWire.TryParseUploadToken(mintBody,
                         out var upToken, out var uploadUrl))
@@ -836,7 +1024,7 @@ namespace CasuDeck.LaIrc
         }
 
         // ---- layout state store (STATE-STORE.md) ----
-        // same passcode session as everything else: it acts
+        // same scoped session as everything else: it acts
         // as oz, which is what makes the write own-user.
         // status is returned, never flattened to ok/error:
         // 409 carries the server doc, 422 names the rule,
@@ -857,7 +1045,7 @@ namespace CasuDeck.LaIrc
                 {
                     await DropSessionAsync("layout 401")
                         .ConfigureAwait(false);
-                    return (401, 0, null, "login needed");
+                    return (401, 0, null, PairingNeeded);
                 }
                 IrcWire.ParseLayoutReply(body, out var rev,
                     out var doc, out var error);
@@ -886,7 +1074,7 @@ namespace CasuDeck.LaIrc
                 {
                     await DropSessionAsync("layout 401")
                         .ConfigureAwait(false);
-                    return (401, 0, null, "login needed");
+                    return (401, 0, null, PairingNeeded);
                 }
                 IrcWire.ParseLayoutReply(body, out var rev,
                     out var doc, out var error);
@@ -912,7 +1100,7 @@ namespace CasuDeck.LaIrc
                 {
                     await DropSessionAsync("rest 401")
                         .ConfigureAwait(false);
-                    return (null, "login needed");
+                    return (null, PairingNeeded);
                 }
                 if (!resp.IsSuccessStatusCode)
                     return (null, "http " +

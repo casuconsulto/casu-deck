@@ -10,7 +10,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Microsoft.Win32;
@@ -61,7 +60,6 @@ namespace CasuDeck.LaIrc
             set => _session.StickToBottom = value;
         }
         private bool _suppressConvSelection;
-        private bool _loginBusy;
         private string _connectionText
         {
             get => _session.ConnectionText;
@@ -401,9 +399,10 @@ namespace CasuDeck.LaIrc
             if (!_drained) RefreshStatus();
         }
 
-        internal void OnSessionNeedsLogin()
+        internal void OnSessionNeedsPairing(
+            string reason)
         {
-            if (!_drained) ShowLogin();
+            if (!_drained) ShowPairing(reason);
         }
 
         // shared draft/caret/selection/scroll mirror:
@@ -617,8 +616,8 @@ namespace CasuDeck.LaIrc
 
         // ---- show / hide / slide ----
 
-        // hub reload: retry the ini session instead of
-        // demanding the passcode again (oz dec 17)
+        // hub reload: re-ensure identity instead of
+        // waiting out the gate retry interval
         public System.Threading.Tasks.Task
             RefreshSessionAsync() =>
             _client.RefreshAsync();
@@ -658,7 +657,7 @@ namespace CasuDeck.LaIrc
                 RefreshConversations();
                 PrefetchBacklog();
             }
-            else if (error != "login needed")
+            else if (error != BouncerClient.PairingNeeded)
             {
                 _host.Log(
                     "irc sync conversations: " + error);
@@ -769,10 +768,10 @@ namespace CasuDeck.LaIrc
             // place, not always end-of-draft.
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                if (LoginPanel.Visibility ==
+                if (PairPanel.Visibility ==
                         Visibility.Visible)
                 {
-                    PasscodeBox.Focus();
+                    PairDeviceBtn.Focus();
                 }
                 else
                 {
@@ -787,7 +786,7 @@ namespace CasuDeck.LaIrc
                 .DispatcherPriority.Input);
         }
 
-        // ---- login ----
+        // ---- identity gate ----
 
         // wheel-up at the top = load-older intent; shared
         // by MsgScroll itself and embedded blocks whose
@@ -809,53 +808,53 @@ namespace CasuDeck.LaIrc
                 MsgScroll.VerticalOffset - step);
         }
 
-        private void ShowLogin()
+        // identity gate panel: named reason + the two
+        // moves that can change it -- pair (shell-owned
+        // auth-pair approval) or retry ensure now.
+        // auto-retry runs in the connect loop; the
+        // panel hides itself when a token lands
+        // (RefreshStatus / hello).
+        private void ShowPairing(string reason)
         {
-            LoginPanel.Visibility = Visibility.Visible;
+            PairReason.Text = reason;
+            PairPanel.Visibility = Visibility.Visible;
+            RefreshStatus();
             if (IsVisible) FocusInput();
         }
 
-        private async Task LoginAsync()
+        private void HidePairing()
         {
-            if (_loginBusy) return;
-            var passcode = PasscodeBox.Password;
-            if (passcode == "")
-            {
-                LoginError.Text = "passcode required";
-                PasscodeBox.Focus();
+            _session.PairingReason = "";
+            if (PairPanel.Visibility !=
+                    Visibility.Visible)
                 return;
-            }
-            _loginBusy = true;
-            LoginBtn.IsEnabled = false;
-            LoginError.Text = "logging in…";
-            try
-            {
-                var error = await _client.LoginAsync(passcode);
-                PasscodeBox.Clear();
-                if (error != "")
-                {
-                    LoginError.Text = error;
-                    PasscodeBox.Focus();
-                    return;
-                }
-                LoginError.Text = "";
-                LoginPanel.Visibility = Visibility.Collapsed;
-                // passcode session acts as oz: layout write
-                // is own-user from here
-                _ = FetchLayoutAsync();
-                if (_layout.HasPending)
-                    ScheduleLayoutPut();
-                FocusInput();
-            }
-            finally
-            {
-                _loginBusy = false;
-                LoginBtn.IsEnabled = true;
-            }
+            PairPanel.Visibility = Visibility.Collapsed;
+            PairReason.Text = "";
+            // scoped session acts as oz: layout write
+            // is own-user from here
+            _ = FetchLayoutAsync();
+            if (_layout.HasPending)
+                ScheduleLayoutPut();
+            RefreshStatus();
+            if (IsVisible) FocusInput();
         }
 
-        private void LoginBtn_Click(object sender,
-            RoutedEventArgs e) => _ = LoginAsync();
+        private void PairDeviceBtn_Click(object sender,
+            RoutedEventArgs e)
+        {
+            PairReason.Text =
+                "pairing: approval opens in your " +
+                "browser -- then retry";
+            _host.DispatchCommand("auth-pair");
+        }
+
+        private void PairRetryBtn_Click(object sender,
+            RoutedEventArgs e)
+        {
+            PairReason.Text = "retrying\u2026";
+            _client.ForceReconnect();
+            RefreshStatus();
+        }
 
         // force-connect (oz dec 29 2026): never a
         // wait-out-the-backoff situation
@@ -864,52 +863,6 @@ namespace CasuDeck.LaIrc
         {
             _client.ForceReconnect();
             RefreshStatus();
-        }
-
-        private void PasskeyLoginBtn_Click(object sender,
-            RoutedEventArgs e) => _ = LoginPasskeyAsync();
-
-        private async Task LoginPasskeyAsync()
-        {
-            if (_loginBusy) return;
-            _loginBusy = true;
-            PasskeyLoginBtn.IsEnabled = false;
-            LoginError.Text = "passkey auth\u2026";
-            try
-            {
-                var hwnd = _surfaceHost.WindowHandle();
-                if (hwnd == IntPtr.Zero &&
-                    Window.GetWindow(this) is Window w)
-                    hwnd = new WindowInteropHelper(w)
-                        .Handle;
-                var error = await _client.LoginPasskeyAsync(hwnd);
-                if (error != "")
-                {
-                    LoginError.Text = error;
-                    return;
-                }
-                LoginError.Text = "";
-                LoginPanel.Visibility = Visibility.Collapsed;
-                _ = FetchLayoutAsync();
-                if (_layout.HasPending)
-                    ScheduleLayoutPut();
-                FocusInput();
-            }
-            finally
-            {
-                _loginBusy = false;
-                PasskeyLoginBtn.IsEnabled = true;
-            }
-        }
-
-        private void PasscodeBox_KeyDown(object sender,
-            KeyEventArgs e)
-        {
-            if (e.Key == Key.Enter)
-            {
-                _ = LoginAsync();
-                e.Handled = true;
-            }
         }
 
         // ---- envelope handling ----
@@ -928,7 +881,7 @@ namespace CasuDeck.LaIrc
                     _helloWatermarkSeq = env.Seq;
                     _connectUnix = DateTimeOffset.UtcNow
                         .ToUnixTimeSeconds();
-                    LoginPanel.Visibility = Visibility.Collapsed;
+                    HidePairing();
                     RefreshConversations();
                     if (_state.SelectedId == "")
                     {
@@ -1114,7 +1067,7 @@ namespace CasuDeck.LaIrc
                 msgs != null, msgs?.Count ?? 0, NowUnix());
             if (msgs == null)
             {
-                if (error != "login needed")
+                if (error != BouncerClient.PairingNeeded)
                     _host.Log(
                         "irc recent " + conversation + ": " +
                         error);
@@ -1146,7 +1099,7 @@ namespace CasuDeck.LaIrc
                 await _client.UsersAsync(conversation);
             if (users == null)
             {
-                if (error != "login needed")
+                if (error != BouncerClient.PairingNeeded)
                     _host.Log(
                         "irc users " + conversation + ": " +
                         error);
@@ -2891,7 +2844,7 @@ namespace CasuDeck.LaIrc
             if (server == "" || user == "")
             {
                 SendStatusText.Text =
-                    "not connected yet -- join after login";
+                    "not connected yet -- join after pairing";
                 return;
             }
             var id = "irc:" + user + ":" + server + ":" +
@@ -3701,6 +3654,21 @@ namespace CasuDeck.LaIrc
 
         private void RefreshStatus()
         {
+            if (_client.HasToken)
+            {
+                if (PairPanel.Visibility ==
+                        Visibility.Visible)
+                    HidePairing();
+            }
+            else if (_session.PairingReason != "" &&
+                PairPanel.Visibility !=
+                    Visibility.Visible)
+            {
+                PairReason.Text =
+                    _session.PairingReason;
+                PairPanel.Visibility =
+                    Visibility.Visible;
+            }
             var st = _state.Status;
             var unread = _state.TotalUnread;
             StatusText.Text = _connectionText +
@@ -3712,15 +3680,12 @@ namespace CasuDeck.LaIrc
                 (unread > 0 ? " · " + unread + " unread" : "");
             bool showBanner =
                 _connectionText != "connected" &&
-                LoginPanel.Visibility != Visibility.Visible;
+                PairPanel.Visibility != Visibility.Visible;
             Banner.Visibility = showBanner
                 ? Visibility.Visible : Visibility.Collapsed;
-            BannerText.Text = _connectionText ==
-                    "login needed"
-                ? "login needed"
-                : _connectionText +
-                  " — messages queue server-side, " +
-                  "nothing is lost";
+            BannerText.Text = _connectionText +
+                " — messages queue server-side, " +
+                "nothing is lost";
         }
     }
 }

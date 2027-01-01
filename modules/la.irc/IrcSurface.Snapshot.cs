@@ -188,9 +188,9 @@ namespace CasuDeck.LaIrc
             if (_drained) return;
             ApplyConfigKnobs();
             ApplyTerminalComposer();
-            // hub reload / options save: retry a
-            // parked ini session instead of demanding
-            // the passcode again (oz dec 17)
+            // hub reload / options save: re-ensure
+            // identity instead of waiting out the
+            // gate retry interval
             _ = _client.RefreshAsync();
             RefreshStatus();
         }
