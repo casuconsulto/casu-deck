@@ -1251,6 +1251,16 @@ namespace LaplayaWpf
 
         public bool AppbarOn => _appbar;
 
+        // live bar bounds for toast placement: the
+        // stack anchors clear of this rect so it
+        // never covers bar buttons (oz jan 1 2027)
+        public Laplaya.Core.RectD BarBounds =>
+            IsVisible && !double.IsNaN(Left) &&
+            ActualWidth > 0 && ActualHeight > 0
+                ? new Laplaya.Core.RectD(Left, Top,
+                    ActualWidth, ActualHeight)
+                : new Laplaya.Core.RectD(0, 0, 0, 0);
+
         // overlap handoff (oz dec 18): the new shell
         // places/registers its strip while the old
         // shell's appbar still owns the edge -- ABM_NEW

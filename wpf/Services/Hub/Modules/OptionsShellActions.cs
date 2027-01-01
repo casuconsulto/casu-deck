@@ -18,6 +18,9 @@ namespace LaplayaWpf.Services
     public interface IOptionsShellActions
     {
         bool AppbarOn { get; }
+        // bar's live screen bounds for toast-stack
+        // placement; empty rect when hidden/unshown
+        Laplaya.Core.RectD BarBounds { get; }
         CommandRegistry Registry { get; }
         bool ModulesEnabled { get; }
         Task ApplyAnchorAsync(string anchor);

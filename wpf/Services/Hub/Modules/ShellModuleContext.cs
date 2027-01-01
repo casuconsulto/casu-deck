@@ -3217,6 +3217,8 @@ namespace LaplayaWpf.Services
             GetToastsConfig()
         {
             var cfg = _services.Config;
+            var bar = _optionsActions?.BarBounds ??
+                new Laplaya.Core.RectD(0, 0, 0, 0);
             return new ToastsConfigSnapshot
             {
                 ToastSecs = cfg.ToastSecs,
@@ -3235,6 +3237,12 @@ namespace LaplayaWpf.Services
                 BalloonThrottleSecs =
                     cfg.BalloonThrottleSecs,
                 RestoreState = cfg.RestoreState,
+                BarLeft = bar.Left,
+                BarTop = bar.Top,
+                BarWidth = bar.Width,
+                BarHeight = bar.Height,
+                BarVisible = bar.Width > 0 &&
+                    bar.Height > 0,
             };
         }
 
