@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using Laplaya.Core.Hub;
+using CasuDeck.LaLogia;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     // la.logia four-way kill test, native-crash
     // leg, ci half: the entry the crash hook

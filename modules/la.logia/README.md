@@ -218,22 +218,33 @@ schema already carries the type and schema version it needs.
 ## structure
 
 ```
-LogiaModule.cs   entry: commands, settings rows, snapshot
-LogiaWindow.cs   viewer window (code-built, no xaml)
+LogiaModule.cs     entry: commands, settings, snapshot
+LogiaWindow.cs     viewer window (code-built, no xaml)
+LogiaViewer.cs     entry/filter/banner/export rules
+LogiaRouting.cs    error-toast dedupe + broker provider
+LogiaCrashEntry.cs native-crash spool entry shape
+LogiaSettings.cs   [logia] section declaration
 ```
 
 the filter, crash-banner, export, and follow-tail rules live
-in core, in `Laplaya.Core/Hub/LogiaViewer.cs`, pinned by
-tests. the window is rendering plus the sink query. the
-command is declared in core (`LogiaCommands`), so it stays
-bindable and palette-visible when this generation is down.
-dispatching it then fails by name, and the tray falls back
-to the old logs window.
+in this module (core-extraction step 6), pinned by tests in
+`Laplaya.Wpf.Tests`. the window is rendering plus the sink
+query. shell producers reach the error-toast rule through
+the `logia.routing` broker capability, with a transcribed
+shell-seam fallback when no generation provides it, so an
+error toast never depends on the viewer being loaded. the
+command is declared in-module (`LogiaCommands`) and
+persisted host-side, so it stays bindable and
+palette-visible when this generation is down; dispatching
+it then fails by name.
 
 ## config
 
-the ini `[logia]` section holds these settings, and they
-also appear in options under la.logia.
+the ini `[logia]` section is claimed by this module
+(contract v24 declared sections) and holds these settings;
+they also appear in options under la.logia, resolving
+through the persisted declaration while the generation is
+down.
 
 | key | meaning |
 |---|---|

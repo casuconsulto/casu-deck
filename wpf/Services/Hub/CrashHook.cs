@@ -120,8 +120,8 @@ namespace LaplayaWpf.Services
                 // (legacy text tailing is retired, so the
                 // text line alone never became an entry).
                 var message =
-                    Laplaya.Core.Hub.LogiaCrashEntry
-                        .Message(code,
+                    LogiaRoutingSeam.CrashMessage(
+                        code,
                             address.ToInt64(),
                             dumped ? dumpName : null);
                 File.AppendAllText(_logPath,
@@ -130,8 +130,8 @@ namespace LaplayaWpf.Services
                     "] " + message + "\n");
                 if (_spoolPath.Length > 0)
                     File.AppendAllText(_spoolPath,
-                        Laplaya.Core.Hub.LogiaCrashEntry
-                            .EntryJson(code,
+                        LogiaRoutingSeam
+                            .CrashEntryJson(code,
                                 address.ToInt64(),
                                 dumped ? dumpName : null,
                                 (int)GetCurrentProcessId(),

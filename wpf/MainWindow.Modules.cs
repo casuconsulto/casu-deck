@@ -22,12 +22,10 @@ namespace LaplayaWpf
     public partial class MainWindow
     {
         private ModuleHost? _moduleHost;
-        // sidecar trap toasts dedupe per module+kind
-        // (crash loop = one toast per window, every
-        // exit still an entry)
-        private readonly LogiaErrorToastDedupe
-            _sidecarToastDedupe =
-                new LogiaErrorToastDedupe();
+        // shell broker wants (step 6): held for
+        // the process lifetime, disposed never
+        // (shell generation 0 is permanent)
+        private IDisposable? _shellLogiaWant;
         private ModuleWindowRegistry? _moduleWindows;
         private string _modulesDir = "";
 
@@ -124,18 +122,26 @@ namespace LaplayaWpf
                         // la.logia toast rule for trap
                         // entries the shell supervises:
                         // a sidecar death is error/fatal
-                        // and toasts (deduped); module
-                        // command errors already toast
-                        // at the dispatch caller
+                        // and toasts (deduped, via
+                        // logia.routing + shell seam
+                        // fallback); module command
+                        // errors already toast at the
+                        // dispatch caller
                         if (kind.StartsWith("sidecar.",
                                 StringComparison.Ordinal) &&
                             (level == "error" ||
                              level == "fatal") &&
-                            _sidecarToastDedupe
-                                .ShouldToast(
-                                    module + "|" + kind,
-                                    message,
-                                    DateTime.UtcNow))
+                            LogiaRoutingSeam.Decide(
+                                _moduleHost?
+                                    .ShellBrokerSession(),
+                                new CasuDeck.Contracts
+                                    .LogiaErrorToastRequest
+                                {
+                                    Scope = "sidecar",
+                                    Module = module +
+                                        "|" + kind,
+                                    Message = message,
+                                }).Toast)
                             ShowError(message);
                     },
                     DependencyIniValue =
@@ -363,7 +369,10 @@ namespace LaplayaWpf
                                 _moduleHost!
                                     .BrokerSession(
                                         info.ModuleId,
-                                        info.Generation)),
+                                        info.Generation),
+                            shellBrokerSession: () =>
+                                _moduleHost!
+                                    .ShellBrokerSession()),
                     // reserved-vs-module-load rule lives
                     // in CommandRegistry (declared +
                     // hub.prompt claimable exception,
@@ -388,6 +397,13 @@ namespace LaplayaWpf
                                 Enumerable
                                     .Empty<CommandDef>()),
                 });
+            // shell broker wants (step 6):
+            // declared before LoadAll so matches
+            // form at each provider cutover
+            _shellLogiaWant = _moduleHost
+                .ShellBrokerSession()
+                .Consume(CasuDeck.Contracts
+                    .LogiaCapabilities.Want(null));
             InitSurfaces();
             _moduleHost.Changed += () =>
             {

@@ -71,6 +71,20 @@ namespace Laplaya.Wpf.Tests
                 Assert.Equal("la.screenshots",
                     DeclaredSettings.OwnerOf(
                         "screenshots"));
+                // step 6: la.logia claims [logia]
+                Assert.Equal("la.logia",
+                    DeclaredSettings.OwnerOf(
+                        "logia"));
+                Assert.DoesNotContain(
+                    OptionsRegistry.All,
+                    d => d.Section == "logia");
+                var floor = ModuleSettings.Find(
+                    "logia", "error_toast_floor",
+                    null);
+                Assert.NotNull(floor);
+                Assert.Equal("error", floor!.Default);
+                Assert.Equal(OptionApply.Live,
+                    floor.Apply);
                 // core carries nothing for the
                 // claimed section: no static rows,
                 // no static excluded keys

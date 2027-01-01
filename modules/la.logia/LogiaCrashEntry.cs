@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaLogia
 {
     // la.logia native-crash trap entry (kill test
     // leg 4): the shell crash hook appends this

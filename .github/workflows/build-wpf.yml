@@ -791,7 +791,7 @@ jobs:
           if ($logiaManifest.sha256 -ne $logiaHash) { throw "la.logia manifest sha256 $($logiaManifest.sha256) != dll $logiaHash" }
           if ($logiaManifest.id -ne 'la.logia') { throw "la.logia manifest id wrong: $($logiaManifest.id)" }
           if ($logiaManifest.entry_type -ne 'CasuDeck.LaLogia.LogiaModule') { throw "la.logia manifest entry_type wrong: $($logiaManifest.entry_type)" }
-          if ($logiaManifest.contract_version -ne 21) { throw "la.logia contract_version wrong: $($logiaManifest.contract_version)" }
+          if ($logiaManifest.contract_version -ne 24) { throw "la.logia contract_version wrong: $($logiaManifest.contract_version)" }
           $logiaVer = $cv.components.'module:la.logia'
           if ($logiaManifest.version -ne $logiaVer.stamp) { throw "la.logia manifest version $($logiaManifest.version) != computed $($logiaVer.stamp)" }
           if ($logiaManifest.build -ne $logiaVer.build) { throw "la.logia manifest build $($logiaManifest.build) != computed $($logiaVer.build)" }

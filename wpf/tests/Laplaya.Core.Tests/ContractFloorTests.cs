@@ -32,6 +32,8 @@ namespace Laplaya.Core.Tests
         [InlineData("la.broker", 21, 22)]
         [InlineData("la.screenshots", 21, 24)]
         [InlineData("la.screenshots", 23, 24)]
+        [InlineData("la.logia", 21, 24)]
+        [InlineData("la.logia", 23, 24)]
         [InlineData("la.cast", 20, 23)]
         // step 5 midi/cast domain: floor 23
         [InlineData("la.cast", 22, 23)]
@@ -62,6 +64,7 @@ namespace Laplaya.Core.Tests
         [InlineData("la.irc", 22)]
         [InlineData("la.broker", 22)]
         [InlineData("la.screenshots", 24)]
+        [InlineData("la.logia", 24)]
         [InlineData("la.cast", 23)]
         [InlineData("la.midi", 23)]
         [InlineData("la.trackist", 21)]

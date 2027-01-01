@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaLogia
 {
     // la.logia slice 3 viewer logic (oz dec 26 2026):
     // pure entry parse / filter / crash-banner /

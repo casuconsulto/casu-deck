@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using Laplaya.Core.Hub;
+using CasuDeck.LaLogia;
 using Xunit;
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
     public class LogiaViewerTests
     {
