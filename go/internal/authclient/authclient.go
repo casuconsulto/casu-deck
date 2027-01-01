@@ -181,12 +181,35 @@ func (c *Client) AccountURL() string {
 
 func (c *Client) PairingURL(s *State) string {
 	base := c.base()
+	// server path trusted only same-origin on /account;
+	// its code also serves as fallback when the stored
+	// code was lost but the path survived
 	if u, err := url.Parse(s.PairingPath); err == nil &&
-		u.Scheme == "" && u.Host == "" && u.Path == "/account" &&
-		u.Query().Get("pair") == s.PairingCode && s.PairingCode != "" {
-		return base + s.PairingPath
+		u.Scheme == "" && u.Host == "" && u.Path == "/account" {
+		if pair := u.Query().Get("pair"); pair != "" &&
+			(s.PairingCode == "" || pair == s.PairingCode) {
+			return base + "/account?pair=" +
+				url.QueryEscape(pair)
+		}
 	}
-	return base + "/account?pair=" + url.QueryEscape(s.PairingCode)
+	if s.PairingCode != "" {
+		return base + "/account?pair=" +
+			url.QueryEscape(s.PairingCode)
+	}
+	// no code anywhere: account page is the fallback,
+	// never a pairing url with an empty code
+	return c.AccountURL()
+}
+
+// HasPairingCode reports whether a pairing link with a
+// code can be constructed for this state.
+func (s *State) HasPairingCode() bool {
+	if s.PairingCode != "" {
+		return true
+	}
+	u, err := url.Parse(s.PairingPath)
+	return err == nil && u.Scheme == "" && u.Host == "" &&
+		u.Path == "/account" && u.Query().Get("pair") != ""
 }
 
 func (s *State) signed(waitS int) map[string]any {

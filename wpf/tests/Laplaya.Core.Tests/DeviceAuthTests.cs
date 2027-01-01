@@ -230,6 +230,41 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void PairOpenPlanFallbacks()
+        {
+            // paired has no pairing_url by design:
+            // the pair flow must not try to open one
+            var paired = DeviceAuth.Parse(
+                "{\"state\":\"paired\",\"paired\":true," +
+                "\"account_url\":\"" + Account + "\"}");
+            Assert.True(DeviceAuth.AlreadyPaired(paired));
+            // pending with pairing_url missing falls
+            // back to the account page, not a refusal
+            var pending = DeviceAuth.Parse(
+                "{\"state\":\"pending\"," +
+                "\"account_url\":\"" + Account + "\"}");
+            Assert.False(
+                DeviceAuth.AlreadyPaired(pending));
+            Assert.Equal(Account,
+                DeviceAuth.AccountFallbackUrl(pending));
+            // usable pairing_url: no fallback needed
+            var linked = DeviceAuth.Parse(
+                "{\"state\":\"pending\"," +
+                "\"pairing_url\":\"" + Account +
+                "?pair=abc123\"," +
+                "\"account_url\":\"" + Account + "\"}");
+            Assert.Equal("",
+                DeviceAuth.AccountFallbackUrl(linked));
+            // hostile account_url is never a fallback
+            var hostile = DeviceAuth.Parse(
+                "{\"state\":\"pending\"," +
+                "\"account_url\":" +
+                "\"https://evil.example/account\"}");
+            Assert.Equal("",
+                DeviceAuth.AccountFallbackUrl(hostile));
+        }
+
+        [Fact]
         public void MissingExeErrorNamesHubUpdate()
         {
             Assert.Equal(

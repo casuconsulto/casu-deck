@@ -281,6 +281,27 @@ namespace Laplaya.Core.Hub
             ValidateAccountUrl(url, "account_url",
                 requirePair: false, out error);
 
+        // pair flow open plan: a paired device has no
+        // pairing_url by design -- opening one anyway
+        // was the "pairing_url refused: missing" dead
+        // end. a pending device whose pairing_url is
+        // missing/invalid falls back to the account
+        // page (manual code entry there) instead of
+        // refusing outright.
+        public static bool AlreadyPaired(
+            DeviceAuthStatus s) =>
+            s.State == "paired" && s.Paired;
+
+        public static string AccountFallbackUrl(
+            DeviceAuthStatus s)
+        {
+            if (ValidatePairingUrl(s.PairingUrl,
+                    out _))
+                return "";
+            return ValidateAccountUrl(s.AccountUrl,
+                out _) ? s.AccountUrl.Trim() : "";
+        }
+
         private static bool ValidateAccountUrl(
             string url, string field, bool requirePair,
             out string error)
