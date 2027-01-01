@@ -26,6 +26,7 @@ namespace LaplayaWpf
         // the process lifetime, disposed never
         // (shell generation 0 is permanent)
         private IDisposable? _shellLogiaWant;
+        private IDisposable? _shellThemesWant;
         private ModuleWindowRegistry? _moduleWindows;
         private string _modulesDir = "";
 
@@ -404,6 +405,30 @@ namespace LaplayaWpf
                 .ShellBrokerSession()
                 .Consume(CasuDeck.Contracts
                     .LogiaCapabilities.Want(null));
+            // themes.catalogue want (step 6): on
+            // delivery, pull bundled theme font
+            // families into DeckFonts registry so
+            // ./Fonts/#Family resolution survives
+            // the catalogue leaving core; withdrawn
+            // keeps last families (font files are
+            // shell pack resources either way)
+            _shellThemesWant = _moduleHost
+                .ShellBrokerSession()
+                .Consume(CasuDeck.Contracts
+                    .ThemesCapabilities.WantShell(
+                        delivery =>
+                        {
+                            var families =
+                                CasuDeck.Contracts
+                                    .ThemesCapabilities
+                                    .FontFamilies(
+                                        _moduleHost?
+                                            .ShellBrokerSession());
+                            if (families != null)
+                                DeckFonts
+                                    .RegisterThemeFamilies(
+                                        families);
+                        }));
             InitSurfaces();
             _moduleHost.Changed += () =>
             {
@@ -465,6 +490,12 @@ namespace LaplayaWpf
             }
             WriteShellState(force: true);
         }
+
+        // shell broker session for App-level seam
+        // decisions (accent live-reload, step 6)
+        public CasuDeck.Contracts.IBrokerSession?
+            ShellBroker() =>
+            _moduleHost?.ShellBrokerSession();
 
         // ---- dispatch ----
 

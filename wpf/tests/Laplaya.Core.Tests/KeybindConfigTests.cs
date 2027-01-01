@@ -297,7 +297,6 @@ namespace Laplaya.Core.Tests
             Assert.Equal(12345, cfg.ControlPort);
             Assert.Equal("tok", cfg.Token);
             Assert.Equal("top-left", cfg.Anchor);
-            Assert.Equal("#ff2ec4", cfg.Accent);
             Assert.Equal(128, cfg.IdleOpacity);
             Assert.True(cfg.CrossfadeOn);
             Assert.Equal(6.5, cfg.CrossfadeSecs);
@@ -322,8 +321,8 @@ namespace Laplaya.Core.Tests
             var cfg = ConfigResolver.Resolve(IniDocument.Parse(""), "/base", _ => null);
             Assert.Equal(47831, cfg.ControlPort);
             Assert.Equal("bottom-right", cfg.Anchor);
-            Assert.Equal("", cfg.Accent); // override only; theme token otherwise
-            Assert.Equal("hub", cfg.Theme);
+            // [ui] accent/theme are la.themes claim
+            // (step 6): core config carries neither
             Assert.Equal("https://api.casuconsulto.click/player", cfg.Api);
             Assert.True(cfg.AutolaunchDaemon);
             Assert.Equal("/base", cfg.CacheDir);

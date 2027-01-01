@@ -16,7 +16,8 @@ namespace LaplayaWpf.Services
     // 2026): the ini file is watched; an external edit
     // reloads Current and raises ConfigExternallyReloaded
     // so App can re-apply the [ui] accent token live
-    // (last-good on invalid, core ThemeTokens decides).
+    // (last-good on invalid; la.themes decides via
+        // themes.catalogue, shell seam fallback).
     // our own writes trip the watcher too -- the reload is
     // then a no-op read of what we just wrote and the
     // accent decision no-ops on unchanged. other values

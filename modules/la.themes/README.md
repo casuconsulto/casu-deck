@@ -45,19 +45,29 @@ picker, and the apply decisions.
 
 ```
 ThemesModule.cs           entry: commands, apply, snapshot
+Themes.cs                 catalogue (generated definitions)
+ThemeMaterial.cs          texture/motion/font-chain logic
+ThemeTokens.cs            accent token decisions
+ThemesSettings.cs         [ui] partial claim + resolution
+ThemesBrokerProvider.cs   themes.catalogue capability
 ThemePickerWindow.cs      picker + pet settings tabs
 ThemeMaterialRenderer.cs  texture/ambient material
+themes.generated.json     embedded catalogue (generated)
 ```
 
-the catalogue and material logic live in core, in
-`ThemeCatalogue` and `ThemeMaterial`, with contrast tests there
-that hold every pairing to at least 4.5.
+the catalogue and material logic live in this module since
+core-extraction step 6 (contract v25), with contrast tests
+that hold every pairing to at least 4.5. shell options/accent/
+font consumers and la.pet's palette feature reach the
+catalogue through the `themes.catalogue` broker capability;
+the shell seam fallback covers accent decisions module-down.
 
 ## config
 
-settings live in the ini under `[ui]`. they are `theme` and
-`palette`, the per-theme palette memory, `font` and
-`font_emphasis`, `font_lock`, and `accent`. see
+settings live in the ini under `[ui]`. la.themes claims
+`theme`, `palette`, `palettes`, `font_lock`, `motion`, and
+`accent` by name inside the shared section (contract v25
+partial claim); `font` and `font_emphasis` stay shell rows. see
 `laplaya-remote.ini.example` and
 [docs/themes.md](../../docs/themes.md).
 

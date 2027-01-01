@@ -73,11 +73,13 @@ namespace Laplaya.Core.Tests
             });
             Assert.Equal(DeckFonts.BodyFamily, list[0]);
             Assert.Equal(DeckFonts.EmphasisFamily, list[1]);
-            // catalogue theme faces bundled after the
-            // body/emphasis pair (generated list), then
+            // registered theme faces bundled after
+            // the body/emphasis pair (catalogue in
+            // la.themes since step 6, families
+            // register via themes.catalogue), then
             // system monospace sorted at the tail
-            foreach (var font in ThemeCatalogue.Fonts)
-                Assert.Contains(font.Family, list);
+            foreach (var family in DeckFonts.Bundled)
+                Assert.Contains(family, list);
             Assert.Equal(
                 new[] { "cascadia mono", "Consolas" },
                 list.Skip(list.Count - 2).ToArray());

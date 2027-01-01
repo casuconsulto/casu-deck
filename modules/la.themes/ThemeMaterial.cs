@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Laplaya.Core.Hub;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaThemes
 {
     // theme material (not-yets slice dec 20 2026):
     // texture/overlay kinds + animation slots rendered

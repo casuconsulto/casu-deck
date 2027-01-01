@@ -237,35 +237,10 @@ namespace Laplaya.Core.Hub
                 "(hub/player/pet/...), groups ordered by " +
                 "best match; off = pure relevance order. " +
                 "env LAPLAYA_PALETTE_GROUP_BY_OWNER"),
-            T("ui", "theme", "theme", "appearance",
-                "hub", Live,
-                "named theme from the site catalogue " +
-                "(hub, paper, vhs, terminal, ...); " +
-                "palette command hub.theme picks live"),
-            T("ui", "palette", "theme palette",
-                "appearance", "", Live,
-                "sub-theme palette id where the theme " +
-                "has palettes (terminal/bbs/phosphor)"),
-            B("ui", "font_lock", "font lock",
-                "appearance", false, Live,
-                "on: [ui] font wins in every theme; " +
-                "off: body font follows the theme's " +
-                "preferred bundled face"),
-            E("ui", "motion", "theme motion",
-                "appearance", "auto", Live,
-                "theme-enter/ambient material; auto " +
-                "follows the system animation setting " +
-                "(reduced-motion), off = stillness",
-                new[] { "auto", "on", "off" }),
-            T("ui", "palettes", "theme palettes",
-                "appearance", "", Live,
-                "per-theme palette memory " +
-                "(theme=palette,...), managed by " +
-                "hub.theme; site cookie shape"),
-            T("ui", "accent", "accent color override",
-                "appearance", "", Live,
-                "hex override; empty = theme positive " +
-                "token"),
+            // [ui] theme/palette/palettes/font_lock/
+            // motion/accent rows are la.themes'
+            // partial claim (step 6, v25), declared
+            // in-module; shell [ui] rows stay here.
             E("ui", "anchor", "bar anchor", "appearance",
                 "bottom-right", Live,
                 "corners + edge-centers, flush to the " +

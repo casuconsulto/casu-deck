@@ -263,29 +263,47 @@ namespace LaplayaWpf
                 // 1): an external ini edit re-applies the
                 // [ui] accent + font tokens without a
                 // restart; invalid/removed accent keeps
-                // last good (core ThemeTokens decides,
-                // MainWindow owns the DynamicResource
-                // brush/font swaps)
-                var lastAccent = _services.Config.Accent;
-                var lastTheme = _services.Config.Theme;
-                var lastPalette =
-                    _services.Config.ThemePalette;
+                // last good. theme keys are la.themes'
+                // partial [ui] claim (step 6): shell
+                // reads them raw from the reloaded ini
+                // doc, accent decision via
+                // themes.catalogue + shell seam
+                // fallback, MainWindow owns the
+                // DynamicResource brush/font swaps.
+                string RawUi(string key,
+                    string fallback) =>
+                    ThemesSeam.RawUi(
+                        _services.Ini
+                            .SectionValuesCached("ui"),
+                        key, fallback);
+                var lastAccent = RawUi("accent", "");
+                var lastTheme = RawUi("theme", "hub");
+                var lastPalette = RawUi("palette", "");
                 var lastFont = _services.Config.UiFont;
                 var lastFontEmphasis =
                     _services.Config.UiFontEmphasis;
-                var lastFontLock =
-                    _services.Config.FontLock;
-                var lastMotion = _services.Config.Motion;
+                var lastFontLock = RawUi("font_lock",
+                    "");
+                var lastMotion = RawUi("motion", "");
                 _services.Ini.ConfigExternallyReloaded +=
                     cfg =>
                     {
-                        var accent = Laplaya.Core.Hub
-                            .ThemeTokens.AccentToApply(
-                                lastAccent, cfg.Accent);
+                        var theme = RawUi("theme",
+                            "hub");
+                        var palette = RawUi("palette",
+                            "");
+                        var fontLock = RawUi(
+                            "font_lock", "");
+                        var motion = RawUi("motion",
+                            "");
+                        var accent = ThemesSeam
+                            .AccentToApply(
+                                _main?.ShellBroker(),
+                                lastAccent,
+                                RawUi("accent", ""));
                         bool themeChanged =
-                            cfg.Theme != lastTheme ||
-                            cfg.ThemePalette !=
-                                lastPalette;
+                            theme != lastTheme ||
+                            palette != lastPalette;
                         bool fontsChanged =
                             cfg.UiFont != lastFont ||
                             cfg.UiFontEmphasis !=
@@ -293,11 +311,11 @@ namespace LaplayaWpf
                         // font_lock/motion flips re-apply
                         // the theme (font follow + motion
                         // gate) without a theme change
-                        if (cfg.FontLock != lastFontLock ||
-                            cfg.Motion != lastMotion)
+                        if (fontLock != lastFontLock ||
+                            motion != lastMotion)
                         {
-                            lastFontLock = cfg.FontLock;
-                            lastMotion = cfg.Motion;
+                            lastFontLock = fontLock;
+                            lastMotion = motion;
                             themeChanged = true;
                         }
                         if (accent == null && !fontsChanged &&
@@ -327,9 +345,9 @@ namespace LaplayaWpf
                                         // keeps rendering
                                         _main?.ExecuteThemesAction(
                                             "themes-apply-ini");
-                                        lastTheme = cfg.Theme;
+                                        lastTheme = theme;
                                         lastPalette =
-                                            cfg.ThemePalette;
+                                            palette;
                                     }
                                     if (fontsChanged)
                                     {

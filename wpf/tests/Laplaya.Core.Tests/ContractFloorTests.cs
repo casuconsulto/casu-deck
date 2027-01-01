@@ -14,11 +14,11 @@ namespace Laplaya.Core.Tests
     {
         [Theory]
         [InlineData("la.pet", 2, 19)]
-        [InlineData("la.pet", 18, 19)]
+        [InlineData("la.pet", 20, 25)]
         // step 3 commands extraction: floor 21
         // for every command-owning module
         [InlineData("la.palette", 19, 21)]
-        [InlineData("la.themes", 19, 21)]
+        [InlineData("la.themes", 21, 25)]
         [InlineData("la.options", 19, 21)]
         [InlineData("la.library", 9, 21)]
         [InlineData("la.prompt", 7, 21)]
@@ -52,11 +52,10 @@ namespace Laplaya.Core.Tests
         }
 
         [Theory]
-        [InlineData("la.pet", 19)]
-        [InlineData("la.pet", 20)]
+        [InlineData("la.pet", 25)]
         [InlineData("la.keys", 16)]
         [InlineData("la.palette", 21)]
-        [InlineData("la.themes", 21)]
+        [InlineData("la.themes", 25)]
         [InlineData("la.options", 21)]
         [InlineData("la.library", 21)]
         [InlineData("la.prompt", 21)]

@@ -43,19 +43,19 @@ namespace Laplaya.Wpf.Tests
         }
 
         [Fact]
-        public void EntryContractV13CommandsRows()
+        public void EntryContractV25CommandsRows()
         {
             var module = new ThemesModule();
             Assert.Equal("la.themes", module.Id);
-            Assert.Equal(21, module.ContractVersion);
-            Assert.Equal(24, ContractVersion.Current);
+            Assert.Equal(25, module.ContractVersion);
+            Assert.Equal(25, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.True(ContractVersion
                 .IsCompatible(12, out _));
             Assert.False(ContractVersion
-                .IsCompatible(25, out var error));
-            Assert.Contains("24", error);
+                .IsCompatible(26, out var error));
+            Assert.Contains("25", error);
             Assert.StartsWith("0.1.", module.Version);
             Assert.DoesNotContain("snapshot",
                 module.Version);
@@ -315,14 +315,13 @@ namespace Laplaya.Wpf.Tests
                 {
                     Config = new ThemesConfigSnapshot
                     {
-                        Theme = "vhs",
-                        Palette = "",
-                        Accent = "#112233",
-                        Motion = "off",
                         UiFont = "Consolas",
                         UiFontEmphasis = "Consolas",
                     },
                 };
+                host.Ini["ui.theme"] = "vhs";
+                host.Ini["ui.accent"] = "#112233";
+                host.Ini["ui.motion"] = "off";
                 var module = new ThemesModule();
                 module.Initialize(host);
                 module.Activate();
@@ -598,7 +597,7 @@ namespace Laplaya.Wpf.Tests
                         Version =
                             new ThemesModule().Version,
                         Build = 1,
-                        ContractVersion = 21,
+                        ContractVersion = 25,
                         Assembly =
                             "CasuDeck.LaThemes.dll",
                         EntryType =
@@ -673,13 +672,14 @@ namespace Laplaya.Wpf.Tests
                 { get; } = new List<ModuleIniWrite>();
             public Dictionary<string, string> Ini
                 { get; } =
-                new Dictionary<string, string>();
+                new Dictionary<string, string>
+                {
+                    ["ui.motion"] = "off",
+                };
             public ThemesConfigSnapshot Config
                 { get; set; } =
                 new ThemesConfigSnapshot
                 {
-                    Theme = "hub",
-                    Motion = "off",
                     UiFont = "Consolas",
                     UiFontEmphasis = "Consolas",
                 };

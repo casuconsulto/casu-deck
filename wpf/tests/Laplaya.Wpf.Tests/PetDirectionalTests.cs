@@ -1,8 +1,8 @@
 using System;
 using System.Linq;
 using CasuDeck.LaPet;
+using CasuDeck.LaThemes;
 using Laplaya.Core.Hub;
-using CasuDeck.LaPet;
 using Xunit;
 
 namespace Laplaya.Wpf.Tests

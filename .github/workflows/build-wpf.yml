@@ -723,7 +723,7 @@ jobs:
           if ($themesManifest.sha256 -ne $themesHash) { throw "la.themes manifest sha256 $($themesManifest.sha256) != dll $themesHash" }
           if ($themesManifest.id -ne 'la.themes') { throw "la.themes manifest id wrong: $($themesManifest.id)" }
           if ($themesManifest.entry_type -ne 'CasuDeck.LaThemes.ThemesModule') { throw "la.themes manifest entry_type wrong: $($themesManifest.entry_type)" }
-          if ($themesManifest.contract_version -ne 21) { throw "la.themes contract_version wrong: $($themesManifest.contract_version)" }
+          if ($themesManifest.contract_version -ne 25) { throw "la.themes contract_version wrong: $($themesManifest.contract_version)" }
           $themesVer = $cv.components.'module:la.themes'
           if ($themesManifest.version -ne $themesVer.stamp) { throw "la.themes manifest version $($themesManifest.version) != computed $($themesVer.stamp)" }
           if ($themesManifest.build -ne $themesVer.build) { throw "la.themes manifest build $($themesManifest.build) != computed $($themesVer.build)" }

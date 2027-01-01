@@ -40,14 +40,14 @@ namespace Laplaya.Wpf.Tests
             var module = new CastModule();
             Assert.Equal("la.cast", module.Id);
             Assert.Equal(23, module.ContractVersion);
-            Assert.Equal(24, ContractVersion.Current);
+            Assert.Equal(25, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.True(ContractVersion
                 .IsCompatible(9, out _));
             Assert.False(ContractVersion
-                .IsCompatible(25, out var error));
-            Assert.Contains("24", error);
+                .IsCompatible(26, out var error));
+            Assert.Contains("25", error);
             Assert.StartsWith("0.1.", module.Version);
             Assert.DoesNotContain("snapshot",
                 module.Version);

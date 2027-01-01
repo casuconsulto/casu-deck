@@ -18,7 +18,7 @@ FONTS = ROOT / "wpf" / "Fonts"
 
 
 def catalogue_files():
-    data = json.loads((ROOT / "wpf/Themes/"
+    data = json.loads((ROOT / "modules/la.themes/"
                        "themes.generated.json").read_text())
     files = []
     for face in data.get("fonts", []):
