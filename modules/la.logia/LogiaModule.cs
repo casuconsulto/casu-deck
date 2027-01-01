@@ -22,6 +22,11 @@ namespace CasuDeck.LaLogia
     // module absent = named dispatch failure,
     // declared command survives (LogiaCommands).
     // own channel module-la.logia / 0.1 epoch.
+    //
+    // step 6 proof (jan 1 2027): domain +
+    // [logia] section now live here; this
+    // tweak must publish the la.logia channel
+    // only, snapshot-free.
     public sealed class LogiaModule : ICasuModule
     {
         public string Id => "la.logia";
