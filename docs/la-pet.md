@@ -83,12 +83,16 @@ settings sync endpoint. each section below says which it is.
   click+drag starting on the body drag-selects in the app
   beneath him (oz dec 30 2026: "i definitely can't start a
   click+drag to select if he is over text"): the press is
-  withheld until movement crosses 8dip, then replayed at the
+  withheld until movement crosses 12dip, then replayed at the
   original point via SendInput with every pet window
   HTTRANSPARENT, so selection starts where the press started
-  and the cat is untouched. hold the body still 300ms then
-  drag (scruff grab), or alt+drag, to carry him home instead;
-  inside the room, drag carries immediately. named limits:
+  and the cat is untouched. to carry him home instead: hold
+  the body still 180ms (squash ramps over the hold, move
+  cursor on engage) then drag, grab the top of him (scruff
+  band, immediate), or alt+drag; inside the room, drag
+  carries immediately. the wrap mirror copy carries too.
+  named limits: a drag-select starting on the top of him
+  carries him instead;
   a drag-select slower than the hold time under the threshold
   reads as a hold and grabs him; replayed input is flagged
   injected, so elevated (UIPI) windows and apps rejecting
