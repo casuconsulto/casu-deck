@@ -67,7 +67,7 @@ namespace LaplayaWpf
             {
                 if (url == "") return;
                 var copied = false;
-                if (_services.Config.Screenshots.CopyUrl)
+                if (ScreenshotCopyUrl())
                 {
                     var clobber = false;
                     try
@@ -98,6 +98,35 @@ namespace LaplayaWpf
                 ShowInfo("screenshot: " + url +
                     (copied ? " (copied)" : ""));
             }));
+        }
+
+        // [screenshots] copy_url, read raw
+        // shell-side (step 8: the section is
+        // la.screenshots' claimed section and the
+        // module resolves it; clipboard
+        // presentation is the shell seam, so this
+        // one knob reads here). env > ini >
+        // default true, invalid = true -- the old
+        // core resolver's exact rule; the module
+        // resolver logs the invalid warning.
+        private bool ScreenshotCopyUrl()
+        {
+            var raw = Environment.GetEnvironmentVariable(
+                "LAPLAYA_SCREENSHOTS_COPY_URL");
+            if (raw == null)
+            {
+                var values = _services.Ini
+                    .SectionValuesCached("screenshots");
+                raw = values.TryGetValue("copy_url",
+                    out var v) ? v : null;
+            }
+            switch ((raw ?? "").Trim()
+                    .ToLowerInvariant())
+            {
+                case "0": case "false": case "no":
+                case "off": return false;
+                default: return true;
+            }
         }
 
         [System.Runtime.InteropServices.DllImport(

@@ -331,11 +331,11 @@ namespace Laplaya.Core
         // disables; empty endpoint = outbox-only by choice.
         public Hub.PromptConfig Prompt { get; set; } =
             new Hub.PromptConfig();
-        // [screenshots] indexer (oz dec 16 2026): folder
-        // watcher -> up indexer upload -> url; box does
-        // ocr/describe/index. see Hub/Screenshots.cs.
-        public Hub.ScreenshotConfig Screenshots { get; set; } =
-            new Hub.ScreenshotConfig();
+        // [screenshots] is la.screenshots' own
+        // section: the module claims + resolves it
+        // (core-extraction step 8, oz jan 1 2027);
+        // the shell seam reads its raw http/token/
+        // state keys shell-side and nothing else.
         // [pet] is la.pet's own section: the module
         // resolves it (core-extraction step 2, oz dec
         // 27 2026); the shell reads [pet] enabled from
@@ -534,10 +534,6 @@ namespace Laplaya.Core
                 ini, baseDir, env);
             if (cfg.Prompt.Error != "")
                 cfg.Warnings.Add(cfg.Prompt.Error);
-            cfg.Screenshots =
-                Hub.ScreenshotConfigResolver.Resolve(
-                    ini, env);
-            cfg.Warnings.AddRange(cfg.Screenshots.Warnings);
             // [bar] buttons csv (env wins). sentinel tells
             // absent (defaults) from explicitly empty (none).
             var barRaw = env("LAPLAYA_BAR_BUTTONS");
@@ -563,6 +559,24 @@ namespace Laplaya.Core
             {
                 cfg.Warnings.Add(
                     "declared commands: " +
+                    ex.Message);
+            }
+            // declared module config sections
+            // (step 8): seed the persisted
+            // declared-settings table so claimed
+            // sections resolve in options +
+            // config-set before modules load and
+            // while a generation is down.
+            try
+            {
+                Hub.DeclaredSettings.SeedFromFile(
+                    Hub.DeclaredSettings.PathFor(
+                        baseDir));
+            }
+            catch (Exception ex)
+            {
+                cfg.Warnings.Add(
+                    "declared settings: " +
                     ex.Message);
             }
             var knownIds = new List<string>();

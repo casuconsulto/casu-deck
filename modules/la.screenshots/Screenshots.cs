@@ -7,8 +7,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Laplaya.Core;
 
-namespace Laplaya.Core.Hub
+namespace CasuDeck.LaScreenshots
 {
     // semantic screenshot indexer, deck slice (oz go dec
     // 16 2026 21:42 cst; box contract cloud-box/
@@ -30,13 +31,20 @@ namespace Laplaya.Core.Hub
     // indexer token is never logged anywhere; deck stores
     // it dpapi-encrypted (see service provisioning).
     //
-    // this file is the pure core: [screenshots] config,
-    // denylist, debounce, queue record/state/store/mirror
-    // json, dedupe, local search, backfill planning,
-    // contract wire parse. watcher/queue/search live
-    // in modules/la.screenshots; token provisioning +
-    // authenticated http + toast/clipboard are the
-    // shell seam (contract v11).
+    // this file is the module's pure domain:
+    // [screenshots] config, denylist, debounce, queue
+    // record/state/store/mirror json, dedupe, local
+    // search, backfill planning, contract wire parse.
+    // it lived in Laplaya.Core until core-extraction
+    // step 8 (oz jan 1 2027): the module claims the
+    // [screenshots] section (ScreenshotsSettings),
+    // resolves it itself from the host-lent section
+    // values + env, and core holds none of it. token
+    // provisioning + authenticated http +
+    // toast/clipboard stay the shell seam (contract
+    // v11); the token value never crosses here --
+    // ScreenshotsSettings.Resolve strips the secret
+    // env names before this resolver sees them.
     public sealed class ScreenshotConfig
     {
         public const string DefaultBaseUrl =
@@ -144,14 +152,16 @@ namespace Laplaya.Core.Hub
             return dirs;
         }
 
-        // state dir resolution, shared by the
-        // shell token seam (indexer-token.dpapi)
-        // and the la.screenshots module
-        // (queue.json + mirror.json) so the two
-        // halves can never resolve different
-        // dirs: explicit state_dir (%ENV%
-        // expanded, relative = under cache_dir),
-        // else <cache_dir>/casu-deck-screenshots.
+        // state dir resolution for the module
+        // half (queue.json + mirror.json):
+        // explicit state_dir (%ENV% expanded,
+        // relative = under cache_dir), else
+        // <cache_dir>/casu-deck-screenshots. the
+        // shell token seam resolves the same raw
+        // key with the same rule shell-side
+        // (indexer-token.dpapi beside the queue);
+        // ScreenshotTests pins this half, the
+        // seam helper mirrors it.
         public string ResolveStateDir(string cacheDir)
         {
             var raw = Environment
@@ -173,8 +183,15 @@ namespace Laplaya.Core.Hub
         // (knob-layer honesty; the pipeline must not die
         // on a typo, and must not silently eat it either).
         // token values never appear in warnings.
+        // values = the [screenshots] section as
+        // lent by the host (GetIniSection; secret
+        // keys already filtered shell-side, and
+        // ScreenshotsSettings.Resolve strips the
+        // secret env names). present-but-empty
+        // stays distinct from absent, exactly as
+        // the ini document read it in core.
         public static ScreenshotConfig Resolve(
-            IniDocument ini,
+            IReadOnlyDictionary<string, string> values,
             Func<string, string?>? env = null)
         {
             env ??= Environment.GetEnvironmentVariable;
@@ -184,9 +201,8 @@ namespace Laplaya.Core.Hub
             {
                 var e = env(envName);
                 if (e != null) return e.Trim();
-                if (ini.Has("screenshots", key))
-                    return ini.Get("screenshots", key, "")
-                        .Trim();
+                if (values.TryGetValue(key, out var v))
+                    return (v ?? "").Trim();
                 return null;
             }
             void Warn(string key, string raw, string used) =>

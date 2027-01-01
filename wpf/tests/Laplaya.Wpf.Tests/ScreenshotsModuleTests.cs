@@ -17,9 +17,10 @@ using Xunit;
 namespace Laplaya.Wpf.Tests
 {
     // la.screenshots extraction (oz dec 20 17:55
-    // cst continue extractions): entry contract
-    // v11, commands/settings ownership (token/
-    // base/state rows stay shell seam), no baml,
+    // cst continue extractions; step 8 jan 1
+    // 2027 domain + [screenshots] section claim):
+    // entry contract v24, commands/settings
+    // ownership, no baml,
     // headless watcher upload + toast over the
     // seam, pause gate, queue handoff across a
     // generation swap with sha dedupe, search
@@ -41,19 +42,19 @@ namespace Laplaya.Wpf.Tests
         }
 
         [Fact]
-        public void EntryContractV11CommandsSettings()
+        public void EntryContractV24CommandsSettings()
         {
             var module = new ScreenshotsModule();
             Assert.Equal("la.screenshots", module.Id);
-            Assert.Equal(22, module.ContractVersion);
-            Assert.Equal(23, ContractVersion.Current);
+            Assert.Equal(24, module.ContractVersion);
+            Assert.Equal(24, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.True(ContractVersion
                 .IsCompatible(10, out _));
             Assert.False(ContractVersion
-                .IsCompatible(24, out var error));
-            Assert.Contains("23", error);
+                .IsCompatible(25, out var error));
+            Assert.Contains("24", error);
             Assert.StartsWith("0.1.", module.Version);
             Assert.Equal(
                 new[]
@@ -78,18 +79,62 @@ namespace Laplaya.Wpf.Tests
                 .Select(r => r.Key).ToList();
             Assert.All(module.SettingsRows, r =>
                 Assert.Equal("screenshots", r.Section));
-            Assert.Contains("enabled", keys);
-            Assert.Contains("watch_dirs", keys);
-            Assert.Contains("denylist_processes",
-                keys);
-            Assert.Contains("copy_url", keys);
-            // shell seam rows never declared by the
-            // module: token provisioning + http
-            // base + state dir stay shell-owned
-            Assert.DoesNotContain("token", keys);
-            Assert.DoesNotContain("token_file", keys);
-            Assert.DoesNotContain("base_url", keys);
-            Assert.DoesNotContain("state_dir", keys);
+            // step 8: the section is claimed whole,
+            // all nineteen rows the static registry
+            // carried, seam rows included (shell
+            // consumes base/token/state raw, the
+            // registry shape is the module's)
+            Assert.Equal(
+                new[]
+                {
+                    "enabled", "base_url", "token",
+                    "token_file", "watch_dirs",
+                    "watch_captures", "clipboard",
+                    "denylist_processes",
+                    "denylist_titles", "privacy",
+                    "ocr", "search_limit",
+                    "backfill_recent_days", "copy_url",
+                    "state_dir", "max_attempts",
+                    "retry_base_secs",
+                    "retry_max_secs", "debounce_ms",
+                }, keys);
+            var section = Assert.Single(
+                module.ConfigSections);
+            Assert.Equal("screenshots",
+                section.Section);
+            Assert.Equal(
+                new[] { "paused", "restore.json" },
+                section.ExcludedKeys.Select(
+                    x => x.Key));
+            Assert.All(section.ExcludedKeys, x =>
+                Assert.False(string.IsNullOrWhiteSpace(
+                    x.Reason)));
+            // apply tiers frozen from the static
+            // registry: daemon-reload rows, restart
+            // seam rows, secret token row
+            var byKey = module.SettingsRows
+                .ToDictionary(r => r.Key);
+            Assert.Equal("daemon-reload",
+                byKey["enabled"].Apply);
+            Assert.Equal("restart",
+                byKey["token"].Apply);
+            Assert.Equal("secret",
+                byKey["token"].Kind);
+            Assert.Equal("restart",
+                byKey["state_dir"].Apply);
+            Assert.Equal("50",
+                byKey["search_limit"].Default);
+            Assert.Equal(10000,
+                byKey["search_limit"].Max);
+            // secret env never enters the module
+            // resolver, even when set
+            var cfg = ScreenshotsSettings.Resolve(
+                new Dictionary<string, string>(),
+                name => name ==
+                        "LAPLAYA_SCREENSHOTS_TOKEN"
+                    ? "sekrit"
+                    : null);
+            Assert.Equal("", cfg.Token);
         }
 
         [Fact]
@@ -518,7 +563,7 @@ namespace Laplaya.Wpf.Tests
             public string Source => "bundled";
             public string ModuleDir => "";
             public string InstallDir => "";
-            public string CacheDir => "";
+            public string CacheDir => StateDir;
             public string WatchDir { get; set; } =
                 Directory.CreateDirectory(Path.Combine(
                     Path.GetTempPath(),
@@ -599,8 +644,35 @@ namespace Laplaya.Wpf.Tests
                 Ini.TryGetValue(section + "." + key,
                     out var v) ? v : null;
             public IReadOnlyDictionary<string, string>
-                GetIniSection(string section) =>
-                new Dictionary<string, string>();
+                GetIniSection(string section)
+            {
+                // module resolves its claimed
+                // section from these values (step 8);
+                // ini writes land over the defaults
+                var values = new Dictionary<string,
+                    string>();
+                if (section == "screenshots")
+                {
+                    values["base_url"] =
+                        "https://up.example";
+                    values["watch_dirs"] = WatchDir;
+                    values["state_dir"] = StateDir;
+                    values["paused"] = Paused
+                        ? "true" : "false";
+                    values["privacy"] = "url";
+                    values["search_limit"] = "50";
+                    values["debounce_ms"] = "1";
+                    lock (_gate)
+                        foreach (var kv in Ini)
+                            if (kv.Key.StartsWith(
+                                    "screenshots."))
+                                values[kv.Key.Substring(
+                                    "screenshots."
+                                        .Length)] =
+                                    kv.Value;
+                }
+                return values;
+            }
             public Task SetIniValuesAsync(
                 IReadOnlyList<ModuleIniWrite> writes)
             {
@@ -660,19 +732,12 @@ namespace Laplaya.Wpf.Tests
                     w.Activate();
             }
 
+            // seam facts only (step 8): config
+            // resolves module-side above
             public ScreenshotsConfigSnapshot
                 GetScreenshotsConfig() =>
                 new ScreenshotsConfigSnapshot
                 {
-                    Enabled = true,
-                    BaseUrl =
-                        "https://up.example",
-                    WatchDirs = new[] { WatchDir },
-                    StateDir = StateDir,
-                    Paused = Paused,
-                    Privacy = "url",
-                    SearchLimit = 50,
-                    DebounceMs = 1,
                     TokenSource = TokenSource,
                     TokenProvisioned =
                         TokenProvisioned,

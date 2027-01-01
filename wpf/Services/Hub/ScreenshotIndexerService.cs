@@ -39,6 +39,14 @@ namespace LaplayaWpf.Services
     // is runtime-only and is not persisted.
     // rotation: paste new token=, restart.
     //
+    // step 8 (contract v24): [screenshots] is
+    // la.screenshots' claimed section and the
+    // module resolves it; this seam reads only
+    // its raw http/token/state keys shell-side
+    // (env > ini, same precedence + defaults
+    // the core resolver applied), because the
+    // secret + transport never cross.
+    //
     // share/slice uploads park here: irc share
     // routes through the la.screenshots
     // generation (module owns the endpoint
@@ -96,13 +104,70 @@ namespace LaplayaWpf.Services
         private string TokenPath => Path.Combine(
             _stateDir, "indexer-token.dpapi");
 
+        // raw [screenshots] seam values: env
+        // present (even empty) wins over ini,
+        // exactly the old core resolver's Raw.
+        private string? RawSeam(string envName,
+            string key)
+        {
+            var e = Environment
+                .GetEnvironmentVariable(envName);
+            if (e != null) return e.Trim();
+            var values = _ini.SectionValuesCached(
+                "screenshots");
+            return values.TryGetValue(key, out var v)
+                ? (v ?? "").Trim()
+                : null;
+        }
+
+        private string BaseUrl()
+        {
+            var raw = RawSeam(
+                "LAPLAYA_SCREENSHOTS_BASE_URL",
+                "base_url");
+            if (!string.IsNullOrEmpty(raw) &&
+                Uri.TryCreate(raw, UriKind.Absolute,
+                    out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttps ||
+                 uri.Scheme == Uri.UriSchemeHttp) &&
+                uri.Host != "")
+                return raw.TrimEnd('/');
+            // invalid falls back to the module's
+            // declared default; the module resolver
+            // logs the warning (same value both
+            // halves, named once)
+            return "https://up.casuconsulto.click";
+        }
+
+        // same rule the module resolves its queue
+        // dir with (ScreenshotConfig.
+        // ResolveStateDir): explicit state_dir
+        // (%ENV% expanded, relative = under
+        // cache_dir), else
+        // <cache_dir>/casu-deck-screenshots, so
+        // indexer-token.dpapi sits beside
+        // queue.json.
+        private string ResolveStateDir()
+        {
+            var raw = Environment
+                .ExpandEnvironmentVariables(
+                    (RawSeam(
+                        "LAPLAYA_SCREENSHOTS_STATE_DIR",
+                        "state_dir") ?? "").Trim());
+            if (raw != "")
+                return Path.IsPathRooted(raw)
+                    ? raw
+                    : Path.Combine(
+                        _ini.Current.CacheDir, raw);
+            return Path.Combine(_ini.Current.CacheDir,
+                "casu-deck-screenshots");
+        }
+
         public void Start()
         {
             if (_started) return;
             _started = true;
-            var cfg = _ini.Current;
-            _stateDir = cfg.Screenshots
-                .ResolveStateDir(cfg.CacheDir);
+            _stateDir = ResolveStateDir();
             try
             {
                 Directory.CreateDirectory(_stateDir);
@@ -149,8 +214,7 @@ namespace LaplayaWpf.Services
                 };
             try
             {
-                var baseUrl = _ini.Current.Screenshots
-                    .BaseUrl;
+                var baseUrl = BaseUrl();
                 using var req = new HttpRequestMessage(
                     new HttpMethod(
                         string.IsNullOrWhiteSpace(
@@ -333,16 +397,11 @@ namespace LaplayaWpf.Services
         {
             try
             {
-                var scfg = _ini.Current.Screenshots;
-                var envToken = Environment
+                var envTokenRaw = Environment
                     .GetEnvironmentVariable(
                         "LAPLAYA_SCREENSHOTS_TOKEN");
-                // ini token= (but not the env echo of
-                // it: resolver already merged env
-                // over ini, so treat a config token
-                // equal to env as env)
-                if (!string.IsNullOrEmpty(envToken) &&
-                    scfg.Token == envToken)
+                var envToken = envTokenRaw?.Trim();
+                if (!string.IsNullOrEmpty(envToken))
                 {
                     _indexerToken = envToken;
                     _tokenSource = "env";
@@ -351,9 +410,17 @@ namespace LaplayaWpf.Services
                         "not persisted)");
                     return;
                 }
-                if (scfg.Token != "")
+                // env present-but-empty overrides
+                // ini to empty (old resolver Raw);
+                // only an absent env reads ini token=
+                var iniToken = envTokenRaw == null
+                    ? RawSeam(
+                        "LAPLAYA_SCREENSHOTS_TOKEN",
+                        "token") ?? ""
+                    : "";
+                if (iniToken != "")
                 {
-                    await StoreTokenDpapiAsync(scfg.Token,
+                    await StoreTokenDpapiAsync(iniToken,
                         "ini [screenshots] token")
                         .ConfigureAwait(false);
                     // scrub plaintext from ini; if the
@@ -377,11 +444,14 @@ namespace LaplayaWpf.Services
                     }
                     return;
                 }
-                if (scfg.TokenFile != "")
+                var tokenFile = RawSeam(
+                    "LAPLAYA_SCREENSHOTS_TOKEN_FILE",
+                    "token_file") ?? "";
+                if (tokenFile != "")
                 {
                     var path = Environment
                         .ExpandEnvironmentVariables(
-                            scfg.TokenFile);
+                            tokenFile);
                     if (File.Exists(path))
                     {
                         var value = (await File

@@ -8,6 +8,9 @@ namespace Laplaya.Core.Tests
     // static registry (oz dec 26 2026): la.logos
     // [logos] phoneme_model_dir must resolve for
     // hub_config_set + options, not refuse unknown.
+    // declared-settings table is process-static;
+    // run serialized with its registrants.
+    [Collection("declared-commands")]
     public class ModuleSettingsTests
     {
         private static ModuleSettingsRowDescriptor Row(
@@ -117,6 +120,30 @@ namespace Laplaya.Core.Tests
                 "logos", "api_token", rows);
             Assert.Equal(OptionKind.Secret,
                 def!.Kind);
+        }
+
+        [Fact]
+        public void DeclaredApplyCarriesOver()
+        {
+            // contract v24: a declared row keeps
+            // its static-registry apply tier;
+            // legacy "" stays live; unknown apply
+            // refuses by name
+            var row = Row("logos", "reload_me");
+            row.Apply = "daemon-reload";
+            Assert.Equal(OptionApply.DaemonReload,
+                ModuleSettings.ToOptionDef(row).Apply);
+            row.Apply = "restart";
+            Assert.Equal(OptionApply.Restart,
+                ModuleSettings.ToOptionDef(row).Apply);
+            row.Apply = "";
+            Assert.Equal(OptionApply.Live,
+                ModuleSettings.ToOptionDef(row).Apply);
+            row.Apply = "whenever";
+            var ex = Assert.Throws<
+                System.InvalidOperationException>(() =>
+                ModuleSettings.ToOptionDef(row));
+            Assert.Contains("whenever", ex.Message);
         }
     }
 }

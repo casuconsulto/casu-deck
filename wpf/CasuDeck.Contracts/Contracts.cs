@@ -451,9 +451,27 @@ namespace CasuDeck.Contracts
     // version bump -- a segment-declaring module
     // on a slice-1 shell is refused by name as
     // an unhosted kind, which is the gate working.
+    // v24 (oz jan 1 2027, core-extraction step
+    // 8): config-section registration -- a module
+    // declares the ini sections it owns
+    // (ICasuModule.ConfigSections, with its
+    // written/state excluded keys) beside its
+    // settings rows, and the host persists the
+    // declared set (declared-settings.json) so
+    // options + config-set keep resolving the
+    // rows while the generation is down. rows
+    // gain Apply + slider bounds so a declared
+    // row carries the whole static-registry
+    // shape and core keeps mechanism only. a
+    // v24 module on a v23 shell is refused by
+    // name at the manifest gate -- an older
+    // host would load it and its section would
+    // silently never register. MinSupported
+    // stays 1; per-module floors rise as each
+    // domain leaves core under this contract.
     public static class ContractVersion
     {
-        public const int Current = 23;
+        public const int Current = 24;
         public const int MinSupported = 1;
 
         // per-module floors (dec 27 2026, la.pet
@@ -498,7 +516,9 @@ namespace CasuDeck.Contracts
                 ["la.options"] = 21,
                 ["la.palette"] = 21,
                 ["la.prompt"] = 21,
-                ["la.screenshots"] = 22,
+                // screenshots domain + section out of
+                // core (v24, step 8)
+                ["la.screenshots"] = 24,
                 ["la.search"] = 21,
                 ["la.themes"] = 21,
                 ["la.toasts"] = 21,
@@ -586,8 +606,57 @@ namespace CasuDeck.Contracts
         // slider/stepper increment; null derives
         // in the row (int 1, double range/100)
         public double? Step { get; set; }
+        // slider travel narrower than Min/Max
+        // (the static registry's SliderMin/
+        // SliderMax); null derives in the row
+        public double? SliderMin { get; set; }
+        public double? SliderMax { get; set; }
         public string[] Choices { get; set; } =
             Array.Empty<string>();
+        // how a change takes effect, static-
+        // registry vocabulary: "" (legacy rows)
+        // or "live" | "daemon-reload" |
+        // "restart" (contract v24). "" reads as
+        // live, the pre-v24 module-row rule;
+        // an unknown value refuses at load.
+        public string Apply { get; set; } = "";
+    }
+
+    // one written/state key inside a module-
+    // owned config section: the app persists it
+    // itself, it is not a user option, and the
+    // reason rides the declaration (the static
+    // registry's Excluded shape, owner-declared).
+    // key may be a pattern ('*') covering a
+    // family, like the static excluded list.
+    public sealed class ModuleConfigExcludedKeyDescriptor
+    {
+        public string Key { get; set; } = "";
+        public string Reason { get; set; } = "";
+    }
+
+    // one ini section a module owns (contract
+    // v24, core-extraction step 8): declaring a
+    // section claims it -- every settings row
+    // the module declares must live in a
+    // declared section, the static registry
+    // must carry no rows/excluded keys for it,
+    // and no other module may claim it. the
+    // host persists sections + rows + excluded
+    // keys as the declared-settings table, so
+    // the section keeps resolving in options +
+    // config-set while the generation is down
+    // (the declared-commands precedent). the
+    // module resolves the section's values
+    // itself (GetIniSection + env); core keeps
+    // the registry mechanism only.
+    public sealed class ModuleConfigSectionDescriptor
+    {
+        public string Section { get; set; } = "";
+        public ModuleConfigExcludedKeyDescriptor[]
+            ExcludedKeys { get; set; } =
+            Array.Empty<
+                ModuleConfigExcludedKeyDescriptor>();
     }
 
     // a module window the shell tracks. the shell owns
@@ -1668,45 +1737,18 @@ namespace CasuDeck.Contracts
     }
 
 
-    // resolved la.screenshots config, as
-    // data (contract v11). the shell owns
-    // ini/env resolution + the secret seam:
-    // [screenshots] token/token_file and
-    // dpapi provisioning stay shell-side and
-    // never cross, ride a snapshot, or log;
-    // only the token source name +
-    // provisioned flag cross, for status +
-    // the worker gate. watch dirs resolve
-    // shell-side (Pictures\Screenshots +
-    // Videos\Captures defaults, explicit
-    // watch_dirs replaces whole); state dir
-    // resolves shell-side (queue.json +
-    // mirror.json live there, module-owned;
-    // indexer-token.dpapi beside them is
-    // shell-owned and the module never
-    // opens it).
+    // la.screenshots shell-seam facts (contract
+    // v11, shrunk v24): token provisioning state
+    // + the shell restore switch, the only
+    // [screenshots]-adjacent facts the shell
+    // owns. the module resolves its claimed
+    // section itself (step 8); token/token_file
+    // values never cross, ride a snapshot, or
+    // log -- only the token source name +
+    // provisioned flag cross, for status + the
+    // worker gate.
     public sealed class ScreenshotsConfigSnapshot
     {
-        public bool Enabled { get; set; } = true;
-        public string BaseUrl { get; set; } = "";
-        public string[] WatchDirs { get; set; } =
-            Array.Empty<string>();
-        public string StateDir { get; set; } = "";
-        public bool ClipboardSource { get; set; }
-        public bool Paused { get; set; }
-        public string[] DenylistProcesses
-            { get; set; } = Array.Empty<string>();
-        public string[] DenylistTitles
-            { get; set; } = Array.Empty<string>();
-        public string Privacy { get; set; } = "url";
-        public bool Ocr { get; set; } = true;
-        public int SearchLimit { get; set; } = 50;
-        public int BackfillRecentDays { get; set; }
-        public bool CopyUrl { get; set; } = true;
-        public int MaxAttempts { get; set; } = 5;
-        public int RetryBaseSecs { get; set; } = 30;
-        public int RetryMaxSecs { get; set; } = 1800;
-        public int DebounceMs { get; set; } = 800;
         // env | dpapi | missing (never a value)
         public string TokenSource { get; set; } =
             "missing";
@@ -3412,6 +3454,20 @@ namespace CasuDeck.Contracts
         // (every pre-v20 module, unchanged).
         IReadOnlyList<SurfaceDescriptor> Surfaces =>
             Array.Empty<SurfaceDescriptor>();
+
+        // declared config sections (contract
+        // v24): the ini sections this module
+        // owns, read at stage time beside
+        // Commands/SettingsRows. declaring any
+        // section requires contract version
+        // >= 24 and claims the section whole
+        // (see ModuleConfigSectionDescriptor).
+        // default: none (every pre-v24 module,
+        // unchanged; its rows keep merging over
+        // the static registry as before).
+        IReadOnlyList<ModuleConfigSectionDescriptor>
+            ConfigSections =>
+            Array.Empty<ModuleConfigSectionDescriptor>();
 
         // keybind capture suspend broadcast
         // (contract v16): true while palette

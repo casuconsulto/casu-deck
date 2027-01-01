@@ -37,11 +37,10 @@ namespace CasuDeck.LaScreenshots
     // queue/mirror single-writer state, so they
     // extract together or not at all.
     //
-    // shell lends contracts v11: resolved
-    // [screenshots] config snapshot (watch/state
-    // dirs resolved shell-side; token/token_file/
-    // provisioning never cross -- source +
-    // provisioned only), authenticated indexer
+    // shell lends contracts v11 seam facts
+    // (token source + provisioned only;
+    // token/token_file/provisioning never cross),
+    // authenticated indexer
     // http seam (shell attaches base_url + scoped
     // bearer to a relative path; module owns form
     // fields), toast + clipboard presentation
@@ -49,9 +48,11 @@ namespace CasuDeck.LaScreenshots
     // callback), status balloon, share/slice
     // pending pull/complete, window registration
     // ceremony/fullscreen + pin, commands/
-    // settings/ini/log. settings rows declared:
-    // the pipeline rows; base_url/token/
-    // token_file/state_dir stay shell seam rows.
+    // settings/ini/log. step 8 (contract v24):
+    // the module claims [screenshots] whole
+    // (ScreenshotsSettings rows + excluded keys,
+    // domain in Screenshots.cs) and resolves the
+    // section itself; core holds none of it.
     // token provisioning is unchanged (ini paste
     // -> dpapi + scrub, token_file, env runtime-
     // only; choice pending, not reinvented).
@@ -92,15 +93,17 @@ namespace CasuDeck.LaScreenshots
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.1.0";
-        // pinned, not Current: screenshots speaks
-        // v20 (declared surfaces: tray items); a
-        // shell contract bump must not silently
-        // re-version it
+        // pinned, not Current: a shell contract
+        // bump must not silently re-version it
         // v22: upload content-type via broker
-        // want (step 4); floor 22 refuses
-        // pre-move generations by name (they
-        // reference core UploadRules)
-        public int ContractVersion => 22;
+        // want (step 4)
+        // v24: config-section registration +
+        // screenshots domain out of core (step
+        // 8); floor 24 refuses pre-move
+        // generations by name (they reference
+        // core Screenshot* types + the old
+        // resolved-config snapshot shape)
+        public int ContractVersion => 24;
 
         // declared surfaces (contract v20): the
         // tray search + pause items, pause checked
@@ -148,41 +151,18 @@ namespace CasuDeck.LaScreenshots
                         c.Id.StartsWith("player."),
             }).ToList();
 
-        // pipeline rows the module declares;
-        // base_url/token/token_file/state_dir are
-        // shell seam rows (http + provisioning)
-        private static readonly string[]
-            DeclaredRowKeys =
-            {
-                "enabled", "watch_dirs",
-                "watch_captures", "clipboard",
-                "denylist_processes",
-                "denylist_titles", "privacy", "ocr",
-                "search_limit", "backfill_recent_days",
-                "copy_url", "max_attempts",
-                "retry_base_secs", "retry_max_secs",
-                "debounce_ms",
-            };
+        // [screenshots] claimed whole (contract
+        // v24): rows + excluded keys declared in
+        // ScreenshotsSettings, persisted host-side
+        // so the section resolves module-down
+        public IReadOnlyList<
+            ModuleConfigSectionDescriptor>
+            ConfigSections =>
+            ScreenshotsSettings.Sections;
 
         public IReadOnlyList<ModuleSettingsRowDescriptor>
-            SettingsRows { get; } = OptionsRegistry.All
-            .Where(o => o.Section == "screenshots" &&
-                DeclaredRowKeys.Contains(o.Key))
-            .Select(o => new ModuleSettingsRowDescriptor
-            {
-                Section = o.Section,
-                Key = o.Key,
-                Label = o.Label,
-                Group = o.Group,
-                Kind = o.Kind.ToString()
-                    .ToLowerInvariant(),
-                Default = o.Default,
-                Help = o.Help,
-                Min = o.Min,
-                Max = o.Max,
-                Step = o.Step,
-                Choices = o.Choices,
-            }).ToList();
+            SettingsRows =>
+            ScreenshotsSettings.Rows;
 
         private IModuleHostContext? _host;
         private ScreenshotPipeline? _pipeline;

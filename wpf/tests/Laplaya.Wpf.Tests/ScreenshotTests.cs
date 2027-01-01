@@ -2,14 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using CasuDeck.LaScreenshots;
 using Laplaya.Core;
 using Laplaya.Core.Hub;
 using Xunit;
 
-namespace Laplaya.Core.Tests
+namespace Laplaya.Wpf.Tests
 {
-    // screenshot indexer core (oz dec 16 2026, box
-    // contract): config defaults/overrides, denylist,
+    // screenshot indexer domain (oz dec 16 2026, box
+    // contract; moved with the domain from
+    // Laplaya.Core.Tests at core-extraction step 8):
+    // config defaults/overrides, denylist,
     // debounce stability, dedupe, queue transitions/
     // resume/park+retry, mirror search, backfill plan,
     // contract wire parse.
@@ -19,7 +22,8 @@ namespace Laplaya.Core.Tests
         private static ScreenshotConfig Cfg(string ini,
             Func<string, string?>? env = null) =>
             ScreenshotConfigResolver.Resolve(
-                IniDocument.Parse(ini),
+                IniDocument.Parse(ini)
+                    .SectionValues("screenshots"),
                 env ?? (_ => null));
 
         private static ScreenshotRecord Rec(string hash,
@@ -124,9 +128,9 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void StateDirResolvesSharedBySeamAndModule()
         {
-            // contract v11: shell token seam and
-            // la.screenshots queue resolve the same
-            // dir through this one helper
+            // module half of the state-dir rule;
+            // the shell token seam mirrors it
+            // shell-side (step 8)
             var cfg = Cfg("");
             Assert.EndsWith("casu-deck-screenshots",
                 cfg.ResolveStateDir("/cache"));

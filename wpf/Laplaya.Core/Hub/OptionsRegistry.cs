@@ -986,89 +986,6 @@ namespace Laplaya.Core.Hub
                 "X-Prompt-Local-First. " +
                 "env LAPLAYA_PROMPT_LOCAL_FIRST"),
 
-            // ---- screenshots ([screenshots]) ----
-            B("screenshots", "enabled", "screenshots enabled",
-                "screenshots", true, DR, "master switch"),
-            T("screenshots", "base_url", "indexer base url",
-                "screenshots", "https://up.casuconsulto." +
-                "click", DR, "screenshot indexer base"),
-            S("screenshots", "token", "indexer token",
-                "screenshots", RS,
-                "provisioning, one-time: paste once and " +
-                "restart; dpapi-encrypted into the state " +
-                "dir and scrubbed from the ini. rotate = " +
-                "paste new token, restart"),
-            T("screenshots", "token_file", "indexer token file",
-                "screenshots", "", RS,
-                "path to a plaintext token file; same " +
-                "dpapi+scrub (file deleted after " +
-                "provisioning)"),
-            T("screenshots", "watch_dirs", "watch dirs",
-                "screenshots", "", DR,
-                "';'-separated, replaces defaults; empty " +
-                "= Pictures\\Screenshots plus " +
-                "Videos\\Captures when watch_captures"),
-            B("screenshots", "watch_captures",
-                "watch captures folder", "screenshots",
-                true, DR,
-                "also watch Videos\\Captures by default"),
-            B("screenshots", "clipboard", "clipboard source",
-                "screenshots", false, DR,
-                "clipboard source (later slice; true " +
-                "today logs not-implemented)"),
-            T("screenshots", "denylist_processes",
-                "denylist processes", "screenshots",
-                "1Password*;Bitwarden*;KeePass*;" +
-                "LastPass*;Dashlane*;NordPass*", DR,
-                "';'-separated wildcards (* ?) on " +
-                "foreground process; no-wildcard = " +
-                "substring. present-but-empty clears " +
-                "the seed"),
-            T("screenshots", "denylist_titles",
-                "denylist titles", "screenshots", "", DR,
-                "same as denylist_processes, on window " +
-                "titles"),
-            T("screenshots", "privacy", "upload privacy",
-                "screenshots", "url", DR,
-                "upload privacy class"),
-            B("screenshots", "ocr", "deck ocr",
-                "screenshots", true, DR,
-                "deck ocr if an engine exists (box " +
-                "transcribes regardless)"),
-            I("screenshots", "search_limit", "search limit",
-                "screenshots", "50", DR,
-                "screenshot search result cap", 1, 10000),
-            I("screenshots", "backfill_recent_days",
-                "backfill recent (days)", "screenshots",
-                "0", DR,
-                "0 = report existing unindexed pile in " +
-                "status only; >0 enqueues last-N-days " +
-                "unindexed on startup", 0, 3650),
-            B("screenshots", "copy_url", "copy url on upload",
-                "screenshots", true, DR,
-                "copy url on upload unless you copied " +
-                "other text since the shot; toast click " +
-                "always copies"),
-            T("screenshots", "state_dir", "state dir",
-                "screenshots", "", RS,
-                "queue.json + mirror.json + indexer-" +
-                "token.dpapi; empty = <cache_dir>/" +
-                "casu-deck-screenshots"),
-            I("screenshots", "max_attempts",
-                "upload attempts", "screenshots", "5", DR,
-                "upload retries (backoff) before parking",
-                0, 100),
-            I("screenshots", "retry_base_secs",
-                "retry base (secs)", "screenshots", "30",
-                DR, "upload retry backoff base", 0, 86400),
-            I("screenshots", "retry_max_secs",
-                "retry cap (secs)", "screenshots", "1800",
-                DR, "upload retry backoff cap", 0, 86400),
-            I("screenshots", "debounce_ms",
-                "file-stable debounce (ms)", "screenshots",
-                "800", DR, "file-size-stable window",
-                0, 60000),
-
             // ---- la.cast ([cast], docs/la-cast.md) ----
             // enabled/device/ip/media_assistant_id are
             // daemon rows; layout is the surface row
@@ -1607,8 +1524,6 @@ namespace Laplaya.Core.Hub
                 "summon lands there, per-element " +
                 "geometry lives under " +
                 "[lay.<element-id>] sections"),
-            ("screenshots", "paused",
-                "written palette/tray pause toggle"),
             ("trackist", "restore.json",
                 "written la.trackist restart-" +
                 "restore state (open/geometry; " +
@@ -1624,12 +1539,6 @@ namespace Laplaya.Core.Hub
                 "state (open/query+caret/selection/" +
                 "scroll/geometry; restoring never " +
                 "plays or queues)"),
-            ("screenshots", "restore.json",
-                "written la.screenshots restart-" +
-                "restore state (search window " +
-                "open/query/selection/scroll/" +
-                "geometry; restoring never " +
-                "uploads)"),
             ("windows", "topmost.*",
                 "written per-window always-on-top pins; " +
                 "toggled from each window"),
@@ -1675,11 +1584,17 @@ namespace Laplaya.Core.Hub
         }
 
         // ini.example parity: covered by a def (exact or
-        // pattern) or an Excluded entry (exact or pattern).
+        // pattern), an Excluded entry (exact or pattern),
+        // or a module-declared config section's row /
+        // excluded key (step 8: claimed sections leave
+        // this registry whole, DeclaredSettings is
+        // their registry).
         public static bool IsCovered(string section,
             string key)
         {
             if (Find(section, key) != null) return true;
+            if (DeclaredSettings.IsCovered(section, key))
+                return true;
             foreach (var e in Excluded)
                 if (Same(e.Section, section) &&
                     (Same(e.Key, key) ||
