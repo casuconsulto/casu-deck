@@ -95,6 +95,34 @@ namespace Laplaya.Core.Hub
                 "hub-restart-shell",
                 "restart shell only relaunch ui " +
                 "finish update daemon untouched"),
+            // in-deck device auth (jan 1 2027):
+            // deck-auth.exe beside the shell owns
+            // the credential; no cli for oz, no
+            // token in the shell. revoke forgets
+            // locally, server revoke finishes on
+            // the account page step-up.
+            C("auth", "device auth",
+                "pairing status, pair, revoke " +
+                "for this device", "auth-open",
+                "auth pair device login revoke " +
+                "account sign in"),
+            C("auth.pair", "pair device",
+                "start pairing and open the " +
+                "account page to finish",
+                "auth-pair",
+                "auth pair device login revoke " +
+                "account sign in"),
+            C("auth.status", "auth status",
+                "device pairing status readout",
+                "auth-status",
+                "auth pair device login revoke " +
+                "status account"),
+            C("auth.revoke", "revoke device auth",
+                "forget the local credential, " +
+                "finish server revoke on the " +
+                "account page", "auth-revoke",
+                "auth pair device login revoke " +
+                "forget account"),
             C("kill", "kill player",
                 "wpf + daemon, no confirm", "kill",
                 "quit exit stop everything"),

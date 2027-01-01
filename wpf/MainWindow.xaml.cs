@@ -41,6 +41,10 @@ namespace LaplayaWpf
             ComposeRegistry();
         private LogsWindow? _logsWindow;
         private GhostWindow? _ghost;
+        // in-deck device auth: one window, one
+        // service over deck-auth.exe beside the exe
+        private DeviceAuthWindow? _deviceAuthWindow;
+        private DeviceAuthService? _deviceAuth;
 
         private List<KeybindDef> _binds = new List<KeybindDef>();
         private List<string> _hotkeyFailures = new List<string>();
@@ -456,6 +460,18 @@ namespace LaplayaWpf
                 case "hub-restart-shell":
                     _ = Guard(() =>
                         RestartShellAsync()); break;
+                case "auth-open":
+                    ShowDeviceAuth(); break;
+                case "auth-pair":
+                    _ = Guard(PairDeviceAuthAsync);
+                    break;
+                case "auth-status":
+                    _ = Guard(
+                        DeviceAuthStatusToastAsync);
+                    break;
+                case "auth-revoke":
+                    _ = Guard(RevokeDeviceAuthAsync);
+                    break;
                 case "kill": _ = Guard(KillPlayerAsync); break;
                 // supervisor stop/restart/quit (rescue
                 // tray or quit verb): graceful
@@ -1026,6 +1042,15 @@ namespace LaplayaWpf
                     await RestartDeckAsync(); break;
                 case "hub-restart-shell":
                     await RestartShellAsync(); break;
+                case "auth-open":
+                    ShowDeviceAuth(); break;
+                case "auth-pair":
+                    await PairDeviceAuthAsync(); break;
+                case "auth-status":
+                    await DeviceAuthStatusToastAsync();
+                    break;
+                case "auth-revoke":
+                    await RevokeDeviceAuthAsync(); break;
                 case "kill": await KillPlayerAsync(); break;
                 // default: module-owned actions not
                 // named above (external modules e.g.
@@ -2020,6 +2045,45 @@ namespace LaplayaWpf
             Services.TransientFocus.BringToFront(
                 _logsWindow,
                 m => _services.Log.Write(m), "logsWindow");
+        }
+
+        // in-deck device auth (jan 1 2027): single
+        // topmost window over deck-auth.exe beside
+        // the shell exe; no cli, no token in shell
+        private DeviceAuthService DeviceAuthSvc =>
+            _deviceAuth ??= new DeviceAuthService(
+                _services.ExeDir, _services.Log);
+
+        private DeviceAuthWindow ShowDeviceAuth()
+        {
+            if (_deviceAuthWindow == null)
+            {
+                _deviceAuthWindow =
+                    new DeviceAuthWindow(DeviceAuthSvc,
+                        ShowInfo, ShowError);
+                _deviceAuthWindow.Closed +=
+                    (_, _) => _deviceAuthWindow = null;
+            }
+            Services.TransientFocus.BringToFront(
+                _deviceAuthWindow,
+                m => _services.Log.Write(m),
+                "deviceAuthWindow");
+            return _deviceAuthWindow;
+        }
+
+        private async Task PairDeviceAuthAsync() =>
+            await ShowDeviceAuth().StartPairAsync();
+
+        private async Task RevokeDeviceAuthAsync() =>
+            await ShowDeviceAuth().BeginRevokeAsync();
+
+        private async Task DeviceAuthStatusToastAsync()
+        {
+            var status = await DeviceAuthSvc.StatusAsync();
+            if (status.IsError)
+                ShowError(DeviceAuth.StatusText(status));
+            else
+                ShowInfo(DeviceAuth.StatusText(status));
         }
 
         // hover: label left, registry shortcut right-aligned

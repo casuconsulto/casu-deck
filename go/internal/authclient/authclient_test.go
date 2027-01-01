@@ -13,6 +13,7 @@ import (
 	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -123,5 +124,90 @@ func TestPairingURLFallbackAndHostilePath(t *testing.T) {
 			"https://auth.casuconsulto.click/account?pair=a+b%2Bc" {
 			t.Fatalf("hostile %q -> %s", p, got)
 		}
+	}
+}
+
+func TestAccountURLAndForget(t *testing.T) {
+	for base, want := range map[string]string{
+		"https://auth.casuconsulto.click":  "https://auth.casuconsulto.click/account",
+		"https://auth.casuconsulto.click/": "https://auth.casuconsulto.click/account",
+	} {
+		if got := (&Client{Base: base}).AccountURL(); got != want {
+			t.Fatalf("AccountURL(%q) = %q, want %q", base, got, want)
+		}
+	}
+	c := &Client{Base: "https://auth.casuconsulto.click", Dir: t.TempDir()}
+	// forget with no state is not an error
+	if err := c.Forget(); err != nil {
+		t.Fatalf("forget empty: %v", err)
+	}
+	s := &State{DeviceID: "dev_test", Name: "lenovo",
+		SignKey: make([]byte, 32), EncKey: make([]byte, 32),
+		RefreshToken: "rt", Paired: true}
+	if err := c.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	// leftover tmp from an interrupted save goes too
+	if err := os.WriteFile(c.path()+".tmp", []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Forget(); err != nil {
+		t.Fatalf("forget: %v", err)
+	}
+	if _, err := c.Load(); !os.IsNotExist(err) {
+		t.Fatalf("load after forget: %v", err)
+	}
+	if _, err := os.Stat(c.path() + ".tmp"); !os.IsNotExist(err) {
+		t.Fatalf("tmp after forget: %v", err)
+	}
+	if err := c.Forget(); err != nil {
+		t.Fatalf("forget again: %v", err)
+	}
+}
+
+func TestCheckinWaitParam(t *testing.T) {
+	var waits []float64
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			waits = append(waits, body["wait_s"].(float64))
+			_ = json.NewEncoder(w).Encode(
+				map[string]any{"state": "pending"})
+		}))
+	defer srv.Close()
+	c := &Client{Base: srv.URL, Dir: t.TempDir()}
+	s := &State{DeviceID: "dev_test", SignKey: make([]byte, 32)}
+	if state, err := c.CheckinWait(s, 0); err != nil || state != "pending" {
+		t.Fatalf("quick checkin: %v %q", err, state)
+	}
+	if _, err := c.Checkin(s); err != nil {
+		t.Fatalf("checkin: %v", err)
+	}
+	if _, err := c.CheckinWait(s, -5); err != nil {
+		t.Fatalf("negative wait: %v", err)
+	}
+	if len(waits) != 3 || waits[0] != 0 || waits[1] != 20 || waits[2] != 0 {
+		t.Fatalf("wait_s captured: %v, want [0 20 0]", waits)
+	}
+	// malformed stored sign key errors, never panics
+	bad := &State{DeviceID: "dev_test", SignKey: []byte{1, 2, 3}}
+	if _, err := c.CheckinWait(bad, 0); err == nil {
+		t.Fatal("expected malformed sign key error")
+	}
+}
+
+func TestRegisterMalformedResponse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewEncoder(w).Encode(map[string]any{})
+		}))
+	defer srv.Close()
+	c := &Client{Base: srv.URL, Dir: t.TempDir()}
+	if _, err := c.Register("lenovo", []string{"hardchats:irc:read"}); err == nil {
+		t.Fatal("expected malformed register error")
+	}
+	if _, err := c.Load(); !os.IsNotExist(err) {
+		t.Fatalf("malformed register persisted state: %v", err)
 	}
 }

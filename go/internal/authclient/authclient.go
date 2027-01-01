@@ -70,6 +70,22 @@ func (c *Client) Load() (*State, error) {
 	var s State
 	return &s, json.Unmarshal(plain, &s)
 }
+
+// Forget deletes the local device state (keys + refresh
+// token) from this machine. Local only: it does not revoke
+// the device server-side — that is the /account step-up
+// (AccountURL). Idempotent: no state file is not an error.
+func (c *Client) Forget() error {
+	var first error
+	for _, p := range []string{c.path(), c.path() + ".tmp"} {
+		if err := os.Remove(p); err != nil &&
+			!os.IsNotExist(err) && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
 func (c *Client) Save(s *State) error {
 	if err := os.MkdirAll(c.Dir, 0o700); err != nil {
 		return err
@@ -128,10 +144,15 @@ func (c *Client) Register(name string, scopes []string) (*State, error) {
 	if code != 200 {
 		return nil, fmt.Errorf("register: %v", out["error"])
 	}
-	s := &State{DeviceID: out["device_id"].(string), Name: name,
+	deviceID, _ := out["device_id"].(string)
+	pairingCode, _ := out["pairing_code"].(string)
+	if deviceID == "" || pairingCode == "" {
+		return nil, errors.New("register: malformed response")
+	}
+	s := &State{DeviceID: deviceID, Name: name,
 		Scopes: scopes, SignKey: signPriv.Seed(),
 		EncKey:      encPriv.Bytes(),
-		PairingCode: out["pairing_code"].(string)}
+		PairingCode: pairingCode}
 	if p, ok := out["pairing_path"].(string); ok {
 		s.PairingPath = p
 	}
@@ -143,11 +164,23 @@ func (c *Client) Register(name string, scopes []string) (*State, error) {
 // link alone approves nothing. Server-supplied path is only
 // trusted same-origin on /account carrying this state's code;
 // anything else falls back to constructing it from the code.
-func (c *Client) PairingURL(s *State) string {
+func (c *Client) base() string {
 	base := c.Base
 	for len(base) > 0 && base[len(base)-1] == '/' {
 		base = base[:len(base)-1]
 	}
+	return base
+}
+
+// AccountURL is the /account page: pairing approval and
+// server-side device revoke both happen there, step-up
+// required. The link alone changes nothing.
+func (c *Client) AccountURL() string {
+	return c.base() + "/account"
+}
+
+func (c *Client) PairingURL(s *State) string {
+	base := c.base()
 	if u, err := url.Parse(s.PairingPath); err == nil &&
 		u.Scheme == "" && u.Host == "" && u.Path == "/account" &&
 		u.Query().Get("pair") == s.PairingCode && s.PairingCode != "" {
@@ -156,26 +189,34 @@ func (c *Client) PairingURL(s *State) string {
 	return base + "/account?pair=" + url.QueryEscape(s.PairingCode)
 }
 
-func (s *State) signed() map[string]any {
+func (s *State) signed(waitS int) map[string]any {
 	ts := time.Now().Unix()
 	sig := ed25519.Sign(ed25519.NewKeyFromSeed(s.SignKey),
 		[]byte(fmt.Sprintf("%s.%d", s.DeviceID, ts)))
 	return map[string]any{"device_id": s.DeviceID, "ts": ts,
 		"sig":    base64.RawURLEncoding.EncodeToString(sig),
-		"wait_s": 20}
+		"wait_s": waitS}
 }
 
 func (s *State) decryptGrant(g map[string]any) error {
-	block, _ := pem.Decode([]byte(g["eph"].(string)))
+	ephPEM, _ := g["eph"].(string)
+	block, _ := pem.Decode([]byte(ephPEM))
+	if block == nil {
+		return errors.New("grant: malformed eph key")
+	}
 	ephPubAny, err := x509.ParsePKIXPublicKey(block.Bytes)
 	if err != nil {
 		return err
+	}
+	ephPub, ok := ephPubAny.(*ecdh.PublicKey)
+	if !ok {
+		return errors.New("grant: eph key is not x25519")
 	}
 	encPriv, err := ecdh.X25519().NewPrivateKey(s.EncKey)
 	if err != nil {
 		return err
 	}
-	secret, err := encPriv.ECDH(ephPubAny.(*ecdh.PublicKey))
+	secret, err := encPriv.ECDH(ephPub)
 	if err != nil {
 		return err
 	}
@@ -184,16 +225,27 @@ func (s *State) decryptGrant(g map[string]any) error {
 	if err != nil {
 		return err
 	}
-	dec := func(k string) []byte {
-		b, _ := base64.RawURLEncoding.DecodeString(g[k].(string))
-		return b
+	dec := func(k string) ([]byte, error) {
+		v, _ := g[k].(string)
+		return base64.RawURLEncoding.DecodeString(v)
+	}
+	iv, err := dec("iv")
+	if err != nil {
+		return err
+	}
+	ct, err := dec("ct")
+	if err != nil {
+		return err
+	}
+	tag, err := dec("tag")
+	if err != nil {
+		return err
 	}
 	aead, err := cipher.NewGCM(mustAES(key))
 	if err != nil {
 		return err
 	}
-	plain, err := aead.Open(nil, dec("iv"),
-		append(dec("ct"), dec("tag")...), nil)
+	plain, err := aead.Open(nil, iv, append(ct, tag...), nil)
 	if err != nil {
 		return err
 	}
@@ -221,10 +273,24 @@ func mustAES(key []byte) cipher.Block {
 
 var ErrRevoked = errors.New("device revoked")
 
-// Checkin converges with IdP state. Network failure returns
-// error and leaves stored credential untouched.
+// Checkin converges with IdP state, long-polling up to 20s
+// for a pending approval. Network failure returns error and
+// leaves stored credential untouched.
 func (c *Client) Checkin(s *State) (string, error) {
-	code, out, err := c.post("/api/device/checkin", s.signed())
+	return c.CheckinWait(s, 20)
+}
+
+// CheckinWait is Checkin with an explicit server wait:
+// waitS 0 is a quick non-blocking status probe, larger
+// values long-poll. Negative waits clamp to 0.
+func (c *Client) CheckinWait(s *State, waitS int) (string, error) {
+	if waitS < 0 {
+		waitS = 0
+	}
+	if len(s.SignKey) != ed25519.SeedSize {
+		return "", errors.New("checkin: stored sign key malformed")
+	}
+	code, out, err := c.post("/api/device/checkin", s.signed(waitS))
 	if err != nil {
 		return "", err
 	}

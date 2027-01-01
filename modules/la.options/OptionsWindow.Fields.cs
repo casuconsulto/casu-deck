@@ -28,6 +28,9 @@ namespace CasuDeck.LaOptions
         private Button AuthBtn = null!;
         private Button PasskeyAuthBtn = null!;
         private Button ResetTokenBtn = null!;
+        private Button AuthPairBtn = null!;
+        private Button AuthStatusBtn = null!;
+        private Button AuthRevokeBtn = null!;
         private ComboBox AnchorCombo = null!;
         private ComboBox ThemeCombo = null!;
         private Button ThemePickerBtn = null!;
@@ -142,6 +145,12 @@ namespace CasuDeck.LaOptions
                 this, "PasskeyAuthBtn");
             ResetTokenBtn = LooseXaml.Named<Button>(
                 this, "ResetTokenBtn");
+            AuthPairBtn = LooseXaml.Named<Button>(
+                this, "AuthPairBtn");
+            AuthStatusBtn = LooseXaml.Named<Button>(
+                this, "AuthStatusBtn");
+            AuthRevokeBtn = LooseXaml.Named<Button>(
+                this, "AuthRevokeBtn");
             AnchorCombo = LooseXaml.Named<ComboBox>(
                 this, "AnchorCombo");
             ThemeCombo = LooseXaml.Named<ComboBox>(
@@ -291,6 +300,11 @@ namespace CasuDeck.LaOptions
                 PasskeyAuthBtn_Click;
             ResetTokenBtn.Click +=
                 ResetTokenBtn_Click;
+            AuthPairBtn.Click += AuthPairBtn_Click;
+            AuthStatusBtn.Click +=
+                AuthStatusBtn_Click;
+            AuthRevokeBtn.Click +=
+                AuthRevokeBtn_Click;
             AnchorCombo.SelectionChanged +=
                 AnchorCombo_SelectionChanged;
             ThemeCombo.SelectionChanged +=

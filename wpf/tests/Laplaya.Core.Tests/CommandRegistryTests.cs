@@ -29,6 +29,8 @@ namespace Laplaya.Core.Tests
                 "other-focus-top", "audit", "approvals", "bar", "cheatsheet",
                 "daemon", "kill", "palette", "prompt",
                 "hub-update", "hub-restart", "hub-restart-shell",
+                "auth-open", "auth-pair", "auth-status",
+                "auth-revoke",
                 "irc", "pin-toggle",
                 "irc-next", "irc-prev", "irc-back", "irc-forward",
                 "irc-unread",

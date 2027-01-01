@@ -477,6 +477,44 @@ namespace CasuDeck.LaOptions
                 ApplyResult(result);
             });
 
+        // device pairing is shell-owned: the
+        // auth-pair / auth-status / auth-revoke
+        // actions ride the existing DispatchCommand
+        // seam (palette hub.auth*), no contract
+        // change. pairing approval (code prefilled,
+        // step-up) happens in the browser; revoke
+        // forgets locally and finishes server-side
+        // on the account page.
+        private async void AuthPairBtn_Click(
+            object sender, RoutedEventArgs e) =>
+            await Guard(() => DispatchDeviceAuth(
+                "auth-pair",
+                "pairing device: approval opens " +
+                "in your browser — step-up there " +
+                "to finish"));
+
+        private async void AuthStatusBtn_Click(
+            object sender, RoutedEventArgs e) =>
+            await Guard(() => DispatchDeviceAuth(
+                "auth-status",
+                "device status requested…"));
+
+        private async void AuthRevokeBtn_Click(
+            object sender, RoutedEventArgs e) =>
+            await Guard(() => DispatchDeviceAuth(
+                "auth-revoke",
+                "revoking device: local pairing " +
+                "forgotten, server revoke finishes " +
+                "on the account page"));
+
+        private Task DispatchDeviceAuth(
+            string action, string status)
+        {
+            SetStatus(status);
+            _host.DispatchCommand(action);
+            return Task.CompletedTask;
+        }
+
         // ---- bar ----
 
         private async void AnchorCombo_SelectionChanged(
