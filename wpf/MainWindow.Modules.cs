@@ -109,6 +109,9 @@ namespace LaplayaWpf
                     DeclaredCommandsPath =
                         DeclaredCommands.PathFor(
                             cfg.BaseDir),
+                    DeclaredSettingsPath =
+                        DeclaredSettings.PathFor(
+                            cfg.BaseDir),
                     UnloadTimeout = TimeSpan.FromSeconds(
                         cfg.ModuleUnloadTimeoutSecs),
                     Log = m => _services.Log.Write(m),

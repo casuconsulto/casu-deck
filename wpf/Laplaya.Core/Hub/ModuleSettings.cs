@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CasuDeck.Contracts;
 
 namespace Laplaya.Core.Hub
@@ -24,6 +25,15 @@ namespace Laplaya.Core.Hub
     // the winner is deterministic); pattern keys
     // ('*') are refused -- a module declares exact
     // keys, never a wildcard over a section.
+    //
+    // step 8 (contract v24): rows a module
+    // declared with its config sections persist
+    // in DeclaredSettings and merge here too, so
+    // a claimed section resolves while its
+    // generation is down. live rows win over the
+    // persisted copy of the same key (the running
+    // generation is the truth; the table is its
+    // last declaration).
     public static class ModuleSettings
     {
         public static OptionDef ToOptionDef(
@@ -41,16 +51,41 @@ namespace Laplaya.Core.Hub
                 Choices = row.Choices ??
                     Array.Empty<string>(),
                 Default = row.Default ?? "",
-                // module rows apply through the
-                // module's own config refresh; a row
-                // whose help says "applies on brain
-                // restart" is the module's business,
-                // never a daemon restart from here
-                Apply = OptionApply.Live,
+                // declared apply (contract v24): a
+                // row that left the static registry
+                // keeps its exact apply tier, so
+                // config-set daemon-reload/restart
+                // behavior is frozen across the move.
+                // legacy rows declare "" = live, the
+                // pre-v24 module-row rule (the
+                // module's own config refresh).
+                Apply = ParseApply(row),
                 Help = row.Help ?? "",
                 Min = row.Min,
                 Max = row.Max,
                 Step = row.Step,
+                SliderMin = row.SliderMin,
+                SliderMax = row.SliderMax,
+            };
+
+        // unknown apply refuses by name, never a
+        // silent live fall-through.
+        public static OptionApply ParseApply(
+            ModuleSettingsRowDescriptor row) =>
+            (row.Apply ?? "").Trim().ToLowerInvariant()
+                switch
+            {
+                "" => OptionApply.Live,
+                "live" => OptionApply.Live,
+                "daemon-reload" =>
+                    OptionApply.DaemonReload,
+                "restart" => OptionApply.Restart,
+                var other => throw new
+                    InvalidOperationException(
+                        "settings row [" + row.Section +
+                        "] " + row.Key + " apply '" +
+                        other + "' unknown (want live, " +
+                        "daemon-reload, or restart)"),
             };
 
         private static OptionKind ParseKind(string? kind) =>
@@ -66,7 +101,10 @@ namespace Laplaya.Core.Hub
 
         // module rows that add something the static
         // registry does not already carry, as defs,
-        // in declaration order.
+        // in declaration order: live rows first,
+        // then the persisted declared-settings
+        // table (claimed sections whose generation
+        // is down).
         public static List<OptionDef> ExtraDefs(
             IEnumerable<ModuleSettingsRowDescriptor>?
                 rows)
@@ -74,9 +112,10 @@ namespace Laplaya.Core.Hub
             var defs = new List<OptionDef>();
             var seen = new HashSet<string>(
                 StringComparer.OrdinalIgnoreCase);
-            foreach (var row in rows ??
+            foreach (var row in (rows ??
                      Array.Empty<
                          ModuleSettingsRowDescriptor>())
+                     .Concat(DeclaredSettings.AllRows))
             {
                 if (row == null ||
                     string.IsNullOrWhiteSpace(

@@ -565,6 +565,24 @@ namespace Laplaya.Core
                     "declared commands: " +
                     ex.Message);
             }
+            // declared module config sections
+            // (step 8): seed the persisted
+            // declared-settings table so claimed
+            // sections resolve in options +
+            // config-set before modules load and
+            // while a generation is down.
+            try
+            {
+                Hub.DeclaredSettings.SeedFromFile(
+                    Hub.DeclaredSettings.PathFor(
+                        baseDir));
+            }
+            catch (Exception ex)
+            {
+                cfg.Warnings.Add(
+                    "declared settings: " +
+                    ex.Message);
+            }
             var knownIds = new List<string>();
             foreach (var c in Hub.HubCommands.All)
                 knownIds.Add(c.Id);

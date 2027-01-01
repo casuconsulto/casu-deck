@@ -144,6 +144,19 @@ namespace Laplaya.Core.Hub.Modules
             // registration (tests, headless hosts).
             public string? DeclaredCommandsPath
                 { get; set; }
+            // declared-settings persistence
+            // (core-extraction step 8, contract
+            // v24): when set, the host seeds
+            // DeclaredSettings from this file at
+            // construction and re-persists the
+            // table at every cutover, so a claimed
+            // config section's rows keep resolving
+            // in options + config-set while its
+            // generation is down. null = no
+            // persistence and no declared
+            // registration (tests, headless hosts).
+            public string? DeclaredSettingsPath
+                { get; set; }
         }
 
         public sealed class GenerationInfo
@@ -262,6 +275,15 @@ namespace Laplaya.Core.Hub.Modules
             public List<ModuleSettingsRowDescriptor>
                 SettingsRows =
                     new List<ModuleSettingsRowDescriptor>();
+            // declared config sections (contract
+            // v24): validated at stage, registered
+            // in the declared-settings table at
+            // cutover. empty = legacy rows merging
+            // over the static registry.
+            public List<ModuleConfigSectionDescriptor>
+                ConfigSections =
+                    new List<
+                        ModuleConfigSectionDescriptor>();
             // declared surfaces (contract v20),
             // validated + mirror-checked at stage,
             // registered in the surface registry
@@ -368,6 +390,32 @@ namespace Laplaya.Core.Hub.Modules
                     DeclaredCommands.Clear();
                     options.Log(
                         "declared commands seed " +
+                        "failed: " + ex.Message);
+                }
+            }
+            if (!string.IsNullOrEmpty(
+                    options.DeclaredSettingsPath))
+            {
+                try
+                {
+                    var seeded = DeclaredSettings
+                        .SeedFromFile(options
+                            .DeclaredSettingsPath);
+                    if (seeded > 0)
+                        options.Log(
+                            "declared settings: " +
+                            seeded + " persisted " +
+                            "row(s) seeded from " +
+                            options.DeclaredSettingsPath);
+                }
+                catch (Exception ex)
+                {
+                    // corrupt table: name it, start
+                    // empty, modules re-declare at
+                    // cutover and overwrite it.
+                    DeclaredSettings.Clear();
+                    options.Log(
+                        "declared settings seed " +
                         "failed: " + ex.Message);
                 }
             }
@@ -628,17 +676,35 @@ namespace Laplaya.Core.Hub.Modules
         // (ModuleSettings: first declaration wins).
         // external modules have no compiled-in
         // registry rows; this is their only route
-        // into options + hub_config_set.
+        // into options + hub_config_set. claimed
+        // config sections (contract v24) also
+        // contribute their persisted declared rows
+        // while their generation is down, so the
+        // section never vanishes from options.
         public List<ModuleSettingsRowDescriptor>
             SettingsRows()
         {
+            List<ModuleSettingsRowDescriptor> rows;
+            HashSet<string> active;
             lock (_gate)
-                return _active.Values
+            {
+                rows = _active.Values
                     .OrderBy(g => g.Id,
                         StringComparer
                             .OrdinalIgnoreCase)
                     .SelectMany(g => g.SettingsRows)
                     .ToList();
+                active = new HashSet<string>(
+                    _active.Keys,
+                    StringComparer.OrdinalIgnoreCase);
+            }
+            foreach (var kv in DeclaredSettings.Sets
+                         .OrderBy(kv => kv.Key,
+                             StringComparer
+                                 .OrdinalIgnoreCase))
+                if (!active.Contains(kv.Key))
+                    rows.AddRange(kv.Value.Rows);
+            return rows;
         }
 
         // ---- discovery ----
@@ -1625,6 +1691,8 @@ namespace Laplaya.Core.Hub.Modules
                         "module " + contractError);
                 var commands = ValidateCommands(module);
                 var rows = ValidateSettingsRows(module);
+                var configSections =
+                    ValidateConfigSections(module, rows);
                 // declared dependencies (contract
                 // v16): code and manifest carriers
                 // must agree before cutover, and a
@@ -1723,6 +1791,7 @@ namespace Laplaya.Core.Hub.Modules
                     Alc = alc,
                     Commands = commands,
                     SettingsRows = rows,
+                    ConfigSections = configSections,
                     Surfaces = declaredSurfaces,
                     LoadDir = loadDir,
                 };
@@ -1920,9 +1989,39 @@ namespace Laplaya.Core.Hub.Modules
                         "settings row [" + r.Section + "] " +
                         r.Key + " kind '" + r.Kind +
                         "' unknown");
+                // unknown apply refuses by name
+                ModuleSettings.ParseApply(r);
                 rows.Add(r);
             }
             return rows;
+        }
+
+        // declared config sections (contract
+        // v24): a module claiming sections must be
+        // a v24 module (an older host would load
+        // it and the section would silently never
+        // register), and the claim validates whole
+        // against the static registry + the
+        // declared table before cutover.
+        private static List<ModuleConfigSectionDescriptor>
+            ValidateConfigSections(ICasuModule module,
+                List<ModuleSettingsRowDescriptor> rows)
+        {
+            var sections = (module.ConfigSections ??
+                Array.Empty<
+                    ModuleConfigSectionDescriptor>())
+                .ToList();
+            if (sections.Count == 0) return sections;
+            if (module.ContractVersion < 24)
+                throw new InvalidOperationException(
+                    "module declares config sections " +
+                    "but contract version " +
+                    module.ContractVersion +
+                    " < 24 (declared config sections " +
+                    "are contract v24)");
+            DeclaredSettings.Validate(module.Id,
+                sections, rows);
+            return sections;
         }
 
         // ---- dispatch / config / shutdown ----
@@ -2316,6 +2415,8 @@ namespace Laplaya.Core.Hub.Modules
             gen.Commands = new List<CommandDef>();
             gen.SettingsRows =
                 new List<ModuleSettingsRowDescriptor>();
+            gen.ConfigSections =
+                new List<ModuleConfigSectionDescriptor>();
             // surface descriptors hold module
             // callbacks (probes/lifecycle): drop
             // them or they pin the generation
@@ -2569,6 +2670,38 @@ namespace Laplaya.Core.Hub.Modules
                 {
                     _options.Log(
                         "declared commands persist " +
+                        "failed: " + ex.Message);
+                }
+            }
+            // declared-settings persistence (step
+            // 8): active generations claiming
+            // config sections register their set
+            // and the table persists, so a later
+            // module-down still resolves the
+            // section. drained modules keep their
+            // last declared set; only a new
+            // cutover of the same module replaces
+            // it. shape/collision were refused at
+            // stage, so a throw here is a host
+            // bug -- log it by name, never take
+            // the cutover down with it.
+            if (!string.IsNullOrEmpty(
+                    _options.DeclaredSettingsPath))
+            {
+                try
+                {
+                    foreach (var g in _active.Values)
+                        if (g.ConfigSections.Count > 0)
+                            DeclaredSettings.Register(
+                                g.Id, g.ConfigSections,
+                                g.SettingsRows);
+                    DeclaredSettings.SaveToFile(
+                        _options.DeclaredSettingsPath);
+                }
+                catch (Exception ex)
+                {
+                    _options.Log(
+                        "declared settings persist " +
                         "failed: " + ex.Message);
                 }
             }

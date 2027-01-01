@@ -1675,11 +1675,17 @@ namespace Laplaya.Core.Hub
         }
 
         // ini.example parity: covered by a def (exact or
-        // pattern) or an Excluded entry (exact or pattern).
+        // pattern), an Excluded entry (exact or pattern),
+        // or a module-declared config section's row /
+        // excluded key (step 8: claimed sections leave
+        // this registry whole, DeclaredSettings is
+        // their registry).
         public static bool IsCovered(string section,
             string key)
         {
             if (Find(section, key) != null) return true;
+            if (DeclaredSettings.IsCovered(section, key))
+                return true;
             foreach (var e in Excluded)
                 if (Same(e.Section, section) &&
                     (Same(e.Key, key) ||
