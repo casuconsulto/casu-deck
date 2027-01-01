@@ -204,6 +204,59 @@ namespace Laplaya.Core.Tests
         }
 
         [Fact]
+        public void DownloadBarsVisibleWindowCapsAtThree()
+        {
+            // oz jan 1 2027: 20 modules updating made
+            // the app-bar progress bars unreadable --
+            // max 3 visible, swapping as older ones
+            // complete, aggregate count for the rest
+            var bars = new DownloadBarsState();
+            var plan = new System.Collections.Generic
+                .List<(string, string, long)>();
+            for (var i = 0; i < 20; i++)
+                plan.Add(("module:m" + i, "m" + i, 100L));
+            bars.Begin(plan);
+            Assert.Equal(3, bars.VisibleItems.Count);
+            Assert.Equal("m0", bars.VisibleItems[0].Label);
+            Assert.Equal("m2", bars.VisibleItems[2].Label);
+            Assert.Equal(17, bars.HiddenCount);
+            Assert.Equal("0/20 · 0%", bars.OverallLabel);
+            // completion swaps out, next queued swaps in
+            bars.Complete("module:m0");
+            bars.Report("module:m1", 50, 100);
+            var visible = bars.VisibleItems;
+            Assert.Equal(3, visible.Count);
+            Assert.Equal("m1", visible[0].Label);
+            Assert.Equal("m3", visible[2].Label);
+            Assert.Equal(17, bars.HiddenCount);
+            Assert.Equal("1/20 · 8%", bars.OverallLabel);
+            // failed holds its slot, never swaps away
+            bars.Fail("module:m1");
+            bars.Complete("module:m2");
+            visible = bars.VisibleItems;
+            Assert.Equal("m1", visible[0].Label);
+            Assert.Equal(DownloadBarPhase.Failed,
+                visible[0].Phase);
+            // tail: fewer than 3 unfinished, recent
+            // completions fill the window
+            for (var i = 3; i < 20; i++)
+                bars.Complete("module:m" + i);
+            visible = bars.VisibleItems;
+            Assert.Equal(3, visible.Count);
+            Assert.Equal("m1", visible[0].Label);
+            Assert.Equal("m19", visible[2].Label);
+            Assert.Equal(17, bars.HiddenCount);
+            // small plans are untouched by the cap
+            bars.Begin(new[]
+            {
+                ("shell", "shell", 100L),
+                ("module:la.pet", "la.pet", 100L),
+            });
+            Assert.Equal(2, bars.VisibleItems.Count);
+            Assert.Equal(0, bars.HiddenCount);
+        }
+
+        [Fact]
         public void UnstampedAndDev()
         {
             Assert.Equal(0, ComponentVersion.Parse("dev")

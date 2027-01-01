@@ -667,5 +667,63 @@ namespace Laplaya.Core
         public string OverallLabel =>
             Completed + "/" + Total + " · " +
             OverallPercent + "%";
+
+        // visible window (oz jan 1 2027: 20 modules
+        // updating made the app-bar bars unreadable):
+        // at most 3 per-component bars at a time. the
+        // window is the first 3 not-done items in plan
+        // order -- downloading/queued/failed all hold
+        // their slot, a completion swaps out and the
+        // next queued item swaps in. when fewer than 3
+        // remain unfinished, the most recent completions
+        // fill the window so the tail of the apply is
+        // still visible before the bars clear. the
+        // overall bar + OverallLabel carry the aggregate
+        // count for everything outside the window.
+        public const int MaxVisible = 3;
+
+        public System.Collections.Generic.List
+            <DownloadBarItem> VisibleItems
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    var picked = new System.Collections
+                        .Generic.List<int>();
+                    for (var i = 0;
+                        i < _items.Count &&
+                        picked.Count < MaxVisible; i++)
+                        if (_items[i].Phase !=
+                            DownloadBarPhase.Done)
+                            picked.Add(i);
+                    for (var i = _items.Count - 1;
+                        i >= 0 &&
+                        picked.Count < MaxVisible; i--)
+                        if (_items[i].Phase ==
+                                DownloadBarPhase.Done &&
+                            !picked.Contains(i))
+                            picked.Add(i);
+                    picked.Sort();
+                    var copy = new System.Collections
+                        .Generic.List<DownloadBarItem>();
+                    foreach (var i in picked)
+                        copy.Add(_items[i].Clone());
+                    return copy;
+                }
+            }
+        }
+
+        // items outside the visible window, for the
+        // "+N more" aggregate cell beside the bars.
+        public int HiddenCount
+        {
+            get
+            {
+                lock (_gate)
+                    return System.Math.Max(0,
+                        _items.Count - MaxVisible);
+            }
+        }
     }
 }

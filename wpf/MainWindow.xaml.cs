@@ -2472,10 +2472,13 @@ namespace LaplayaWpf
                     () => RenderDownloadBars(bars));
                 return;
             }
-            var items = bars.Items;
+            // at most 3 component bars (oz jan 1 2027):
+            // completions swap out, next queued swaps in;
+            // overall label + "+N more" carry the rest
+            var items = bars.VisibleItems;
             DownloadBarsPanel.Children.Clear();
             bool wasActive = _downloadsActive;
-            _downloadsActive = items.Count > 0;
+            _downloadsActive = bars.Total > 0;
             if (!_downloadsActive)
             {
                 if (wasActive) RenderBar();
@@ -2544,11 +2547,13 @@ namespace LaplayaWpf
             DownloadBarsPanel.Children.Add(overall);
 
             // per-component segments
+            var hidden = bars.HiddenCount;
             var segments = new System.Windows.Controls
                 .Primitives.UniformGrid
             {
                 Rows = 1,
-                Columns = items.Count,
+                Columns = items.Count +
+                    (hidden > 0 ? 1 : 0),
                 Margin = new Thickness(0, 2, 0, 0),
             };
             foreach (var item in items)
@@ -2593,6 +2598,33 @@ namespace LaplayaWpf
                                 .DownloadBarPhase.Failed
                             ? "Pink" : "Accent")));
                 segments.Children.Add(cell);
+            }
+            if (hidden > 0)
+            {
+                // aggregate for everything outside the
+                // 3-bar window: count as text, tooltip
+                // names the totals
+                var more = new StackPanel
+                {
+                    Margin = new Thickness(0, 0, 3, 0),
+                    ToolTip = hidden + " more component" +
+                        (hidden == 1 ? "" : "s") +
+                        " outside the visible bars (" +
+                        bars.Completed + "/" + bars.Total +
+                        " done)",
+                };
+                more.Children.Add(new TextBlock
+                {
+                    Text = "+" + hidden + " more",
+                    FontSize = 8,
+                    TextTrimming =
+                        TextTrimming.CharacterEllipsis,
+                    Foreground =
+                        (Brush)FindResource("Muted"),
+                });
+                more.Children.Add(Fill(bars.OverallRatio,
+                    3, (Brush)FindResource("Muted")));
+                segments.Children.Add(more);
             }
             DownloadBarsPanel.Children.Add(segments);
             ApplyDownloadsStep();
