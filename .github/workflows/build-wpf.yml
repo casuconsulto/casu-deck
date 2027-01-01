@@ -696,7 +696,7 @@ jobs:
           if ($screenshotsManifest.sha256 -ne $screenshotsHash) { throw "la.screenshots manifest sha256 $($screenshotsManifest.sha256) != dll $screenshotsHash" }
           if ($screenshotsManifest.id -ne 'la.screenshots') { throw "la.screenshots manifest id wrong: $($screenshotsManifest.id)" }
           if ($screenshotsManifest.entry_type -ne 'CasuDeck.LaScreenshots.ScreenshotsModule') { throw "la.screenshots manifest entry_type wrong: $($screenshotsManifest.entry_type)" }
-          if ($screenshotsManifest.contract_version -ne 22) { throw "la.screenshots contract_version wrong: $($screenshotsManifest.contract_version)" }
+          if ($screenshotsManifest.contract_version -ne 24) { throw "la.screenshots contract_version wrong: $($screenshotsManifest.contract_version)" }
           $screenshotsVer = $cv.components.'module:la.screenshots'
           if ($screenshotsManifest.version -ne $screenshotsVer.stamp) { throw "la.screenshots manifest version $($screenshotsManifest.version) != computed $($screenshotsVer.stamp)" }
           if ($screenshotsManifest.build -ne $screenshotsVer.build) { throw "la.screenshots manifest build $($screenshotsManifest.build) != computed $($screenshotsVer.build)" }
