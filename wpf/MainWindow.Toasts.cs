@@ -468,6 +468,21 @@ namespace LaplayaWpf
                             route.Substring(6));
                     return;
                 }
+                if (route.StartsWith("logos:",
+                        StringComparison.Ordinal))
+                {
+                    // take recovery: logos:<take>
+                    // opens that take in la.logos.
+                    var rest = route.Substring(
+                        "logos:".Length);
+                    if (!ExecuteModuleActionFor(
+                            "la.logos",
+                            "logos-take-open:" + rest))
+                        _services.Log.Write(
+                            "toast click: la.logos " +
+                            "unavailable for " + rest);
+                    return;
+                }
                 // info/error/irc-share noop routes:
                 // click dismisses, nothing else --
                 // compiled-in parity, named in log

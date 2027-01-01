@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using System.Windows.Controls;
 using LaplayaWpf;
 using LaplayaWpf.Services;
@@ -69,6 +70,60 @@ namespace Laplaya.Wpf.Tests
                 Assert.NotEqual(oneBrush.Color, allBrush!.Color);
 
                 window.Close();
+            });
+        }
+
+        // la.logos take recovery: a logos:<take> toast
+        // click routes to la.logos logos-take-open:<take>;
+        // with no modules initialized the action is
+        // unavailable and that is logged by name, never
+        // the generic no-target fallthrough.
+        [Fact]
+        public void LogosToastClickLogsUnavailable()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var dir = Directory.CreateDirectory(Path.Combine(
+                    Path.GetTempPath(),
+                    "laplaya-wpf-tests-" +
+                    Guid.NewGuid().ToString("N")));
+                Environment.SetEnvironmentVariable(
+                    "LAPLAYA_DIR", dir.FullName);
+                var services = new AppServices();
+                var window = new MainWindow(services);
+                var take = "take-" +
+                    Guid.NewGuid().ToString("N");
+                try
+                {
+                    window.DispatchToastClick(
+                        "logos:" + take, "");
+                    var want =
+                        "toast click: la.logos " +
+                        "unavailable for " + take;
+                    var deadline = DateTime.UtcNow +
+                        TimeSpan.FromSeconds(10);
+                    var found = false;
+                    while (!found &&
+                           DateTime.UtcNow < deadline)
+                    {
+                        try
+                        {
+                            found = File.Exists(
+                                    services.Log.FilePath) &&
+                                File.ReadAllText(
+                                    services.Log.FilePath)
+                                    .Contains(want);
+                        }
+                        catch (IOException)
+                        {
+                            // writer mid-append; retry
+                        }
+                        if (!found) Thread.Sleep(25);
+                    }
+                    Assert.True(found,
+                        "log lacks: " + want);
+                }
+                finally { window.Close(); }
             });
         }
 
