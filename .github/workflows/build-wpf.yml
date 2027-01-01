@@ -279,6 +279,10 @@ jobs:
           "publish_mode=$($sel.publish_mode)" >> $env:GITHUB_OUTPUT
           "base_snapshot=$baseSnapshot" >> $env:GITHUB_OUTPUT
           Write-Host "outputs: daemon=$($sel.build -contains 'daemon') shell=$($sel.build -contains 'shell') modules=[$($buildModules -join ',')] artifacts=[$($buildArtifacts -join ',')] dry=$dry publish_mode=$($sel.publish_mode) base_snapshot=$baseSnapshot"
+          # a channel probe above may end on a failed gh
+          # download (no channel release yet -- expected);
+          # do not let its exit code fail the step.
+          exit 0
       - name: test core (protocol parsing etc)
         if: steps.select.outputs.dry != 'True' && (steps.select.outputs.build_shell == 'True' || steps.select.outputs.build_modules != '')
         shell: pwsh
