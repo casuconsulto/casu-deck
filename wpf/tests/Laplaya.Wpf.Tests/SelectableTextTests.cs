@@ -109,6 +109,79 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
+        // oz jan 2 2027: dragging the inline-ansi
+        // horizontal scrollbar stopped when the pointer
+        // left the bar -- selection armed on the thumb
+        // down (nearest-TextBlock fallback) and stole
+        // mouse capture from the Thumb on first move.
+        // chrome downs must never arm selection; text
+        // downs still do.
+        [Fact]
+        public void ScrollbarDownIsChromeNotSelection()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var block = new TextBlock
+                {
+                    Text = new string('x', 200),
+                    TextWrapping = TextWrapping.NoWrap,
+                };
+                var scroll = new ScrollViewer
+                {
+                    Content = block,
+                    HorizontalScrollBarVisibility =
+                        ScrollBarVisibility.Auto,
+                    VerticalScrollBarVisibility =
+                        ScrollBarVisibility.Disabled,
+                };
+                var window = new Window
+                {
+                    Content = scroll,
+                    Width = 200, Height = 100,
+                };
+                window.Show();
+                try
+                {
+                    window.UpdateLayout();
+                    var bar = FindDescendant<
+                        System.Windows.Controls.Primitives
+                            .ScrollBar>(scroll);
+                    Assert.NotNull(bar);
+                    var thumb = FindDescendant<
+                        System.Windows.Controls.Primitives
+                            .Thumb>(bar!);
+                    Assert.NotNull(thumb);
+                    Assert.True(TextSelection.IsChromeDown(
+                        thumb, scroll));
+                    Assert.True(TextSelection.IsChromeDown(
+                        bar, scroll));
+                    var run = block.Inlines.FirstInline
+                        as Run;
+                    Assert.NotNull(run);
+                    Assert.False(TextSelection.IsChromeDown(
+                        run, scroll));
+                }
+                finally { window.Close(); }
+            });
+        }
+
+        private static T? FindDescendant<T>(
+            DependencyObject root)
+            where T : DependencyObject
+        {
+            if (root is T hit) return hit;
+            int n = System.Windows.Media.VisualTreeHelper
+                .GetChildrenCount(root);
+            for (int i = 0; i < n; i++)
+            {
+                var found = FindDescendant<T>(
+                    System.Windows.Media.VisualTreeHelper
+                        .GetChild(root, i));
+                if (found != null) return found;
+            }
+            return null;
+        }
+
         [Fact]
         public void LogFormatIncludesInnerFrames()
         {

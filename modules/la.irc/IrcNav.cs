@@ -123,6 +123,42 @@ namespace CasuDeck.LaIrc
         public static bool BubbleToMessageList(
             bool shiftHeld, double scrollableWidth) =>
             !(shiftHeld && scrollableWidth > 0);
+
+        // horizontal intent (oz jan 2 2027): touchpad
+        // two-finger sideways swipe arrives as
+        // WM_MOUSEHWHEEL, which wpf has no event for,
+        // and shift+wheel was left to a ScrollViewer
+        // that scrolls vertically regardless -- so
+        // inline ansi could not be scrolled sideways
+        // by gesture at all. both routes land here.
+        // hwheel delta > 0 = tilt/swipe right = offset
+        // grows; shift+wheel keeps wheel sign (down,
+        // delta < 0, = right). 120 units (one notch)
+        // = 48px; touchpads send small deltas, so the
+        // scale is linear, never notched.
+        public const int WmMouseHWheel = 0x020E;
+
+        public static double HorizontalOffset(
+            double current, double scrollableWidth,
+            int delta, bool shiftWheel)
+        {
+            if (scrollableWidth <= 0) return current;
+            double px = delta * 0.4;
+            double next = shiftWheel
+                ? current - px : current + px;
+            return Math.Max(0,
+                Math.Min(scrollableWidth, next));
+        }
+
+        // WM_MOUSEHWHEEL wParam: delta is the signed
+        // high word; lParam: signed screen x/y shorts
+        public static int HWheelDelta(long wParam) =>
+            (short)((wParam >> 16) & 0xffff);
+
+        public static (int X, int Y) HWheelPoint(
+            long lParam) =>
+            ((short)(lParam & 0xffff),
+             (short)((lParam >> 16) & 0xffff));
     }
 
     // visited-conversation stack for palette irc-back /

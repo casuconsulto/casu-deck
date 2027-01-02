@@ -126,6 +126,87 @@ namespace Laplaya.Wpf.Tests
             Assert.Equal(8, seg.Sources.Count);
         }
 
+        private static IrcMessage DaemonArt(int i,
+            int lines, string nick = "A") =>
+            new IrcMessage
+            {
+                Id = "m" + i, Ts = 1000 + i, Nick = nick,
+                Type = "privmsg", Channel = "#tcpdirect",
+                IsArt = true,
+                Text = "ansi art (" + lines +
+                    " lines) — tap to view",
+                ArtLines = Enumerable.Range(0, lines)
+                    .Select(n => "chunk" + i + "line" + n)
+                    .ToList(),
+            };
+
+        // oz jan 2 2027: .ascii spoke-thefool split
+        // into two ansi blocks. daemon caps one art
+        // message's lines, tall art arrives as
+        // consecutive IsArt chunks; they are one piece
+        [Fact]
+        public void ConsecutiveDaemonArtChunksMerge()
+        {
+            var msgs = new List<IrcMessage>
+            {
+                Msg(0, ".ascii spoke-thefool",
+                    nick: "oz"),
+                DaemonArt(1, 40),
+                DaemonArt(2, 23),
+                Msg(3, "nice", nick: "bob"),
+            };
+            var segs = IrcArtCollapse.Group(msgs);
+            Assert.Equal(3, segs.Count);
+            var art = segs[1];
+            Assert.True(art.Collapsed);
+            Assert.Equal(2, art.Sources.Count);
+            Assert.Equal(63, art.Message.ArtLines.Count);
+            Assert.Equal("chunk1line0",
+                art.Message.ArtLines[0]);
+            Assert.Equal("chunk2line22",
+                art.Message.ArtLines[62]);
+            Assert.Contains("63 lines", art.Message.Text);
+        }
+
+        [Fact]
+        public void DaemonArtDifferentNickStaysSplit()
+        {
+            var msgs = new List<IrcMessage>
+            {
+                DaemonArt(0, 10),
+                DaemonArt(1, 10, nick: "bob"),
+            };
+            var segs = IrcArtCollapse.Group(msgs);
+            Assert.Equal(2, segs.Count);
+            Assert.All(segs,
+                s => Assert.False(s.Collapsed));
+        }
+
+        [Fact]
+        public void SingleDaemonArtUntouched()
+        {
+            var only = DaemonArt(0, 12);
+            var seg = Assert.Single(
+                IrcArtCollapse.Group(
+                    new List<IrcMessage> { only }));
+            Assert.Same(only, seg.Message);
+        }
+
+        [Fact]
+        public void BlankSeparatorDoesNotSplitArt()
+        {
+            var msgs = new List<IrcMessage>();
+            for (int i = 0; i < 4; i++)
+                msgs.Add(Msg(i, "██████  ████"));
+            msgs.Add(Msg(4, "   "));
+            for (int i = 5; i < 9; i++)
+                msgs.Add(Msg(i, "██████  ████"));
+            var seg = Assert.Single(
+                IrcArtCollapse.Group(msgs));
+            Assert.Equal(9, seg.Message.ArtLines.Count);
+            Assert.Equal("", seg.Message.ArtLines[4]);
+        }
+
         [Fact]
         public void BlockArtCollapsesChatAroundKept()
         {

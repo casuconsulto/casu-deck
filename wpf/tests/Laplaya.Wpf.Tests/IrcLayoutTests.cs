@@ -507,6 +507,42 @@ namespace Laplaya.Wpf.Tests
         }
 
         [Fact]
+        public void HorizontalWheelMath()
+        {
+            // oz jan 2 2027: touchpad sideways swipe
+            // (WM_MOUSEHWHEEL) + shift+wheel over inline
+            // ansi. hwheel right grows offset, one
+            // 120-notch = 48px, small touchpad deltas
+            // scale linearly, clamped both ends
+            Assert.Equal(48, IrcWheel.HorizontalOffset(
+                0, 400, 120, shiftWheel: false));
+            Assert.Equal(4, IrcWheel.HorizontalOffset(
+                0, 400, 10, shiftWheel: false));
+            Assert.Equal(400, IrcWheel.HorizontalOffset(
+                390, 400, 120, shiftWheel: false));
+            Assert.Equal(0, IrcWheel.HorizontalOffset(
+                10, 400, -120, shiftWheel: false));
+            // shift+wheel down (delta < 0) = right
+            Assert.Equal(48, IrcWheel.HorizontalOffset(
+                0, 400, -120, shiftWheel: true));
+            Assert.Equal(0, IrcWheel.HorizontalOffset(
+                0, 400, 120, shiftWheel: true));
+            // fits entirely: never moves
+            Assert.Equal(0, IrcWheel.HorizontalOffset(
+                0, 0, 120, shiftWheel: false));
+            // wParam/lParam packing, signed shorts
+            Assert.Equal(-120, IrcWheel.HWheelDelta(
+                unchecked((long)(uint)(-120 << 16))));
+            Assert.Equal(120, IrcWheel.HWheelDelta(
+                120L << 16));
+            var (x, y) = IrcWheel.HWheelPoint(
+                unchecked((long)(uint)
+                    ((-5 & 0xffff) | (300 << 16))));
+            Assert.Equal(-5, x);
+            Assert.Equal(300, y);
+        }
+
+        [Fact]
         public void DaemonOrderPreservedForRender()
         {
             var s = new IrcState();

@@ -1282,8 +1282,11 @@ namespace CasuDeck.LaIrc
                  !_renderedIds.Contains(m.Id))).ToList();
             if (fresh.Count == 0) return;
             // an art line can extend/collapse a run already
-            // on screen: rebuild grouped, keep stick state
-            if (fresh.Any(IrcArtCollapse.IsArtLine))
+            // on screen: rebuild grouped, keep stick state.
+            // daemon art chunks count too -- appended raw,
+            // a second chunk rendered as its own block
+            // instead of merging (oz jan 2 2027)
+            if (fresh.Any(IrcArtCollapse.IsArtUnit))
             {
                 bool stick = _stickToBottom;
                 MsgPanel.Children.Clear();
@@ -1516,19 +1519,39 @@ namespace CasuDeck.LaIrc
                 // plain wheel bubbles to the message list:
                 // a horizontal-only embedded viewer must
                 // not eat vertical scrolling (oz dec 16
-                // 21:49 cst). shift+wheel keeps its own
-                // horizontal scroll when it overflows.
+                // 21:49 cst). shift+wheel is horizontal
+                // intent, applied explicitly: the stock
+                // viewer scrolls vertically on wheel
+                // regardless of shift, so leaving it to
+                // the viewer ate the gesture (oz jan 2
+                // 2027 touchpad report). touchpad sideways
+                // swipe (WM_MOUSEHWHEEL, no wpf event)
+                // rides the hwnd hook in IrcArtScroll.
                 artScroll.PreviewMouseWheel += (_, e) =>
                 {
                     bool shift = (Keyboard.Modifiers &
                         ModifierKeys.Shift) != 0;
                     if (!IrcWheel.BubbleToMessageList(shift,
                             artScroll.ScrollableWidth))
+                    {
+                        artScroll
+                            .ScrollToHorizontalOffset(
+                                IrcWheel.HorizontalOffset(
+                                    artScroll
+                                        .HorizontalOffset,
+                                    artScroll
+                                        .ScrollableWidth,
+                                    e.Delta,
+                                    shiftWheel: true));
+                        e.Handled = true;
                         return;
+                    }
                     OnMsgWheel(e.Delta);
                     ScrollMessagesByWheel(e.Delta);
                     e.Handled = true;
                 };
+                IrcArtScroll.AttachHorizontalWheel(
+                    artScroll);
                 panel.Children.Add(artScroll);
                 row = panel;
             }
