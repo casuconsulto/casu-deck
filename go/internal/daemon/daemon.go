@@ -233,17 +233,9 @@ func publicAPIRead(method, suffix string) bool {
 func apiCall(cfg *config.Config, timeout time.Duration, method, path string, body any) (int, map[string]any, error) {
 	suffix := strings.TrimPrefix(path, "/api/player")
 	u := cfg.API + suffix
-	var rdr io.Reader
+	var payload []byte
 	if body != nil {
-		b, _ := json.Marshal(body)
-		rdr = bytes.NewReader(b)
-	}
-	req, err := http.NewRequest(method, u, rdr)
-	if err != nil {
-		return 0, nil, fmt.Errorf("%s %s: %w", method, redact(u), err)
-	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		payload, _ = json.Marshal(body)
 	}
 	bearer := ""
 	if cfg.Bearer != nil {
@@ -261,10 +253,47 @@ func apiCall(cfg *config.Config, timeout time.Duration, method, path string, bod
 			}
 		} else {
 			bearer = tok
-			req.Header.Set("Authorization", "Bearer "+tok)
 		}
 	}
-	resp, err := httpClient(timeout).Do(req)
+	do := func() (*http.Response, error) {
+		var rdr io.Reader
+		if payload != nil {
+			rdr = bytes.NewReader(payload)
+		}
+		req, err := http.NewRequest(method, u, rdr)
+		if err != nil {
+			return nil, err
+		}
+		if payload != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+bearer)
+		}
+		return httpClient(timeout).Do(req)
+	}
+	resp, err := do()
+	if err != nil {
+		if _, ok := err.(*url.Error); !ok {
+			return 0, nil, fmt.Errorf("%s %s: %w", method, redact(u), err)
+		}
+	}
+	// one transient 401 must not kill a good device token:
+	// the player introspects per poll, and an auth-module
+	// eviction/reload blip on the host answers a single
+	// poll 401 (oz jan 2 2027: accepted ~4m40, rejected
+	// once, re-pair toast, refresh rotated every 5m).
+	// GETs retry once with the same bearer before the
+	// token is invalidated or auth state flips; a second
+	// 401 is definitive. POSTs never retry (not idempotent
+	// by contract here).
+	if err == nil && resp.StatusCode == 401 && bearer != "" &&
+		method == "GET" {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+		resp.Body.Close()
+		time.Sleep(300 * time.Millisecond)
+		resp, err = do()
+	}
 	if err == nil && resp.StatusCode == 401 && bearer != "" &&
 		cfg.BearerInvalidate != nil {
 		cfg.BearerInvalidate(bearer)

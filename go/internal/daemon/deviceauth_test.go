@@ -91,6 +91,61 @@ func TestAPICallSendsBearerAndInvalidatesOn401(t *testing.T) {
 	}
 }
 
+// transient introspect blip (oz jan 2 2027): one 401 then
+// 200 with the same bearer must not invalidate the token
+// or surface as auth failure -- that flap rotated the
+// refresh grant every 5m and toasted re-pair.
+func TestAPICallTransient401RetriesSameBearer(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			hits++
+			if hits == 1 {
+				w.WriteHeader(401)
+				_, _ = w.Write([]byte(`{"ok":false}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"ok":true}`))
+		}))
+	defer srv.Close()
+	invalidated := ""
+	cfg := &config.Config{API: srv.URL,
+		Bearer: func() (string, error) { return "devtok", nil },
+		BearerInvalidate: func(tok string) {
+			invalidated = tok
+		}}
+	status, _, err := API(cfg, "GET", "/api/player/command", nil)
+	if err != nil || status != 200 {
+		t.Fatalf("status=%d err=%v", status, err)
+	}
+	if hits != 2 {
+		t.Fatalf("hits=%d, want retry once", hits)
+	}
+	if invalidated != "" {
+		t.Fatalf("invalidated = %q, want none", invalidated)
+	}
+}
+
+// POSTs never retry on 401: not idempotent by contract.
+func TestAPICallPost401NoRetry(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			hits++
+			w.WriteHeader(401)
+			_, _ = w.Write([]byte(`{"ok":false}`))
+		}))
+	defer srv.Close()
+	cfg := &config.Config{API: srv.URL,
+		Bearer: func() (string, error) { return "devtok", nil },
+		BearerInvalidate: func(string) {}}
+	status, _, err := API(cfg, "POST", "/api/player/now",
+		map[string]any{"x": 1})
+	if err != nil || status != 401 || hits != 1 {
+		t.Fatalf("status=%d hits=%d err=%v", status, hits, err)
+	}
+}
+
 // identity gate (oz jan 1 2027): playlist reads are
 // identity content -- unpaired fails named before the
 // request leaves the machine, never a silent public
