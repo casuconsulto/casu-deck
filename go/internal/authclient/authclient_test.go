@@ -230,3 +230,170 @@ func TestRegisterMalformedResponse(t *testing.T) {
 		t.Fatalf("malformed register persisted state: %v", err)
 	}
 }
+
+// oz jan 1 2027 regression: paired full scopes server-side,
+// local snapshot irc-only, daemon naming tunes scopes
+// missing. checkin carries server scopes; client must
+// adopt + persist them, not keep trusting the snapshot.
+func TestCheckinAdoptsServerScopes(t *testing.T) {
+	full := []string{"hardchats:irc:read", "hardchats:irc:write",
+		"tunes:command:send", "tunes:player:read",
+		"tunes:player:write"}
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"state": "paired", "scopes": full})
+		}))
+	defer srv.Close()
+	c := &Client{Base: srv.URL, Dir: t.TempDir()}
+	s := &State{DeviceID: "dev_test", Name: "lenovo",
+		Scopes:  []string{"hardchats:irc:read", "hardchats:irc:write"},
+		SignKey: make([]byte, 32), EncKey: make([]byte, 32),
+		RefreshToken: "rt1", Paired: true}
+	if err := c.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	state, err := c.CheckinWait(s, 0)
+	if err != nil || state != "paired" {
+		t.Fatalf("checkin: %v %q", err, state)
+	}
+	if len(s.Scopes) != len(full) {
+		t.Fatalf("scopes not adopted: %v", s.Scopes)
+	}
+	loaded, err := c.Load()
+	if err != nil || len(loaded.Scopes) != len(full) {
+		t.Fatalf("adopted scopes not persisted: %v %v",
+			err, loaded.Scopes)
+	}
+}
+
+// grant claimed by another process (pair-wait vs daemon
+// checkin race): paired with no grant for us must reload
+// the credential the other process saved, not report
+// paired-with-nothing or clobber it.
+func TestCheckinPairedNoGrantAdoptsDiskCredential(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"state":  "paired",
+				"scopes": []string{"tunes:player:read"}})
+		}))
+	defer srv.Close()
+	c := &Client{Base: srv.URL, Dir: t.TempDir()}
+	claimed := &State{DeviceID: "dev_test", Name: "lenovo",
+		Scopes:  []string{"tunes:player:read"},
+		SignKey: make([]byte, 32), EncKey: make([]byte, 32),
+		RefreshToken: "rt-claimed", Paired: true}
+	if err := c.Save(claimed); err != nil {
+		t.Fatal(err)
+	}
+	s := &State{DeviceID: "dev_test", Name: "lenovo",
+		Scopes:  []string{"tunes:player:read"},
+		SignKey: make([]byte, 32), EncKey: make([]byte, 32),
+		PairingCode: "code123"}
+	state, err := c.CheckinWait(s, 0)
+	if err != nil || state != "paired" || !s.Paired ||
+		s.RefreshToken != "rt-claimed" {
+		t.Fatalf("checkin: %v %q %+v", err, state, s)
+	}
+}
+
+// stale in-memory state must never replay a rotated refresh
+// token (reuse revokes server-side) or overwrite a newer
+// pairing: ModuleToken re-reads disk under the lock.
+func TestModuleTokenAdoptsDiskTruth(t *testing.T) {
+	var gotRefresh []string
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			gotRefresh = append(gotRefresh,
+				body["refresh_token"].(string))
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"access_token": "at", "expires_in": 900,
+				"refresh_token": "rt-next"})
+		}))
+	defer srv.Close()
+	c := &Client{Base: srv.URL, Dir: t.TempDir()}
+	disk := &State{DeviceID: "dev_new", Name: "lenovo",
+		Scopes:  []string{"tunes:player:read"},
+		SignKey: make([]byte, 32), EncKey: make([]byte, 32),
+		RefreshToken: "rt-disk", Paired: true}
+	if err := c.Save(disk); err != nil {
+		t.Fatal(err)
+	}
+	stale := &State{DeviceID: "dev_old", Name: "lenovo",
+		Scopes:  []string{"hardchats:irc:read"},
+		SignKey: make([]byte, 32), EncKey: make([]byte, 32),
+		RefreshToken: "rt-stale", Paired: true}
+	tok, _, err := c.ModuleToken(stale,
+		[]string{"tunes:player:read"})
+	if err != nil || tok != "at" {
+		t.Fatalf("module token: %v %q", err, tok)
+	}
+	if len(gotRefresh) != 1 || gotRefresh[0] != "rt-disk" {
+		t.Fatalf("refresh replayed stale token: %v", gotRefresh)
+	}
+	if stale.DeviceID != "dev_new" ||
+		stale.RefreshToken != "rt-next" {
+		t.Fatalf("disk truth not adopted: %+v", stale)
+	}
+	loaded, _ := c.Load()
+	if loaded.DeviceID != "dev_new" ||
+		loaded.RefreshToken != "rt-next" {
+		t.Fatalf("newer pairing clobbered: %+v", loaded)
+	}
+}
+
+// concurrent minters (daemon tunes + token-irc) serialize:
+// the second refresh uses the rotated token, never replays.
+func TestModuleTokenConcurrentNoReuse(t *testing.T) {
+	valid := "rt1"
+	rotations := 0
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["refresh_token"] != valid {
+				w.WriteHeader(401)
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"error": "reuse", "state": "revoked"})
+				return
+			}
+			rotations++
+			valid = "rt-next-" + string(rune(48+rotations))
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"access_token": "at", "expires_in": 900,
+				"refresh_token": valid})
+		}))
+	defer srv.Close()
+	dir := t.TempDir()
+	seed := &Client{Base: srv.URL, Dir: dir}
+	s0 := &State{DeviceID: "dev_test", Name: "lenovo",
+		Scopes:  []string{"tunes:player:read"},
+		SignKey: make([]byte, 32), EncKey: make([]byte, 32),
+		RefreshToken: "rt1", Paired: true}
+	if err := seed.Save(s0); err != nil {
+		t.Fatal(err)
+	}
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			c := &Client{Base: srv.URL, Dir: dir}
+			s, err := c.Load()
+			if err == nil {
+				_, _, err = c.ModuleToken(s,
+					[]string{"tunes:player:read"})
+			}
+			errs <- err
+		}()
+	}
+	for i := 0; i < 2; i++ {
+		if err := <-errs; err != nil {
+			t.Fatalf("concurrent mint: %v", err)
+		}
+	}
+	if rotations != 2 {
+		t.Fatalf("rotations = %d, want 2", rotations)
+	}
+}

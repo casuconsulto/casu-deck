@@ -46,6 +46,12 @@ type deviceAuth struct {
 	expires time.Time
 	lastErr error
 	errAt   time.Time
+	// state-file stamp when lastErr was recorded: a re-pair
+	// rewrites the file, and the cached error must not
+	// outlive the credential it was about.
+	errMod  time.Time
+	errSize int64
+	errOK   bool
 }
 
 func newDeviceAuth() *deviceAuth {
@@ -71,7 +77,8 @@ func (d *deviceAuth) accessToken() (string, error) {
 	if d.token != "" && time.Until(d.expires) > time.Minute {
 		return d.token, nil
 	}
-	if d.lastErr != nil && time.Since(d.errAt) < 30*time.Second {
+	if d.lastErr != nil && time.Since(d.errAt) < 30*time.Second &&
+		!d.stateChangedLocked() {
 		return "", d.lastErr
 	}
 	tok, exp, err := d.mintLocked()
@@ -79,12 +86,28 @@ func (d *deviceAuth) accessToken() (string, error) {
 		d.token = ""
 		d.lastErr = err
 		d.errAt = time.Now()
+		d.errMod, d.errSize, d.errOK = d.stateStampLocked()
 		return "", err
 	}
 	d.token = tok
 	d.expires = time.Now().Add(time.Duration(exp) * time.Second)
 	d.lastErr = nil
 	return tok, nil
+}
+
+func (d *deviceAuth) stateStampLocked() (time.Time, int64, bool) {
+	if d.client == nil {
+		return time.Time{}, 0, false
+	}
+	return d.client.StateStamp()
+}
+
+func (d *deviceAuth) stateChangedLocked() bool {
+	mod, size, ok := d.stateStampLocked()
+	if ok != d.errOK {
+		return true
+	}
+	return ok && (!mod.Equal(d.errMod) || size != d.errSize)
 }
 
 // invalidate drops the cached token after a 401 so the next
@@ -118,6 +141,23 @@ func (d *deviceAuth) mintLocked() (string, int64, error) {
 	}
 	if !s.Paired || s.RefreshToken == "" {
 		return "", 0, errDeviceNotPaired
+	}
+	// converge before trusting the local snapshot: checkin
+	// adopts the server grant scopes into the state file
+	// and claims any queued grant (send-grant rotation).
+	// best-effort -- a network failure must not block a
+	// mint the local credential could have made; only a
+	// definitive revoke stops here. without this, a
+	// full-scope re-pair could sit behind a stale local
+	// scope list forever, every poll naming scopes the
+	// paired device actually holds (oz jan 1 2027).
+	if _, err := d.client.CheckinWait(s, 0); errors.Is(err, authclient.ErrRevoked) {
+		return "", 0, fmt.Errorf(
+			"device revoked -- re-pair casu-deck in options (auth)")
+	}
+	if fresh, err := d.client.Load(); err == nil &&
+		fresh.Paired && fresh.RefreshToken != "" {
+		s = fresh
 	}
 	missing := missingScopes(s.Scopes, PlayerScopes)
 	if len(missing) > 0 {

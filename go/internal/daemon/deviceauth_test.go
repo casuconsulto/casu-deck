@@ -1,11 +1,13 @@
 package daemon
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"laplaya/internal/authclient"
 	"laplaya/internal/config"
 )
 
@@ -135,5 +137,82 @@ func TestAPICallBearerErrorNamed(t *testing.T) {
 	_, _, err := API(cfg, "GET", "/api/player/command", nil)
 	if !errors.Is(err, errDeviceNotPaired) {
 		t.Fatalf("err = %v, want not-paired wrapped", err)
+	}
+}
+
+// oz jan 1 2027: local scope snapshot irc-only, server
+// grant full scopes. mint must converge via checkin and
+// succeed, not name tunes scopes missing forever.
+func TestDeviceAuthMintConvergesScopes(t *testing.T) {
+	full := []string{"hardchats:irc:read", "hardchats:irc:write",
+		"tunes:command:send", "tunes:player:read",
+		"tunes:player:write"}
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api/device/checkin":
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"state": "paired", "scopes": full})
+			case "/api/device/refresh":
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"access_token": "at-tunes", "expires_in": 900,
+					"refresh_token": "rt2"})
+			default:
+				w.WriteHeader(404)
+			}
+		}))
+	defer srv.Close()
+	client := &authclient.Client{Base: srv.URL, Dir: t.TempDir()}
+	s := &authclient.State{DeviceID: "dev_test", Name: "lenovo",
+		Scopes:  []string{"hardchats:irc:read", "hardchats:irc:write"},
+		SignKey: make([]byte, 32), EncKey: make([]byte, 32),
+		RefreshToken: "rt1", Paired: true}
+	if err := client.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	d := &deviceAuth{client: client}
+	tok, err := d.accessToken()
+	if err != nil || tok != "at-tunes" {
+		t.Fatalf("accessToken = %q, %v", tok, err)
+	}
+	loaded, _ := client.Load()
+	if len(missingScopes(loaded.Scopes, PlayerScopes)) != 0 {
+		t.Fatalf("scopes not converged on disk: %v", loaded.Scopes)
+	}
+}
+
+// a re-pair rewrites the state file; the cached auth error
+// must not be served past that change.
+func TestDeviceAuthErrorCacheInvalidatedByStateChange(t *testing.T) {
+	dir := t.TempDir()
+	client := &authclient.Client{Dir: dir}
+	seed := &authclient.State{DeviceID: "dev_old",
+		SignKey: make([]byte, 32), EncKey: make([]byte, 32)}
+	if err := client.Save(seed); err != nil {
+		t.Fatal(err)
+	}
+	mints := 0
+	d := &deviceAuth{client: client,
+		mint: func() (string, int64, error) {
+			mints++
+			if mints == 1 {
+				return "", 0, errDeviceNotPaired
+			}
+			return "tok", 900, nil
+		}}
+	if _, err := d.accessToken(); err == nil {
+		t.Fatal("expected first mint to fail")
+	}
+	if _, err := d.accessToken(); err == nil || mints != 1 {
+		t.Fatalf("error not cached: mints=%d err=%v", mints, err)
+	}
+	seed.DeviceID = "dev_new_longer_id"
+	if err := client.Save(seed); err != nil {
+		t.Fatal(err)
+	}
+	tok, err := d.accessToken()
+	if err != nil || tok != "tok" || mints != 2 {
+		t.Fatalf("state change did not invalidate: %q %v mints=%d",
+			tok, err, mints)
 	}
 }

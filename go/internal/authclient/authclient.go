@@ -5,6 +5,16 @@
 // transient network/401 preserves stored credential; only a
 // definitive revoked state clears it. auth failure never
 // kills the shell: callers degrade gated modules by name.
+//
+// the state file is shared by concurrent processes (daemon
+// minting tunes tokens, deck-auth token-irc, pair-wait /
+// status from the shell) and refresh rotation is
+// reuse-revoking server-side, so load-modify-save is a
+// cross-process critical section: a stale in-memory state
+// must never overwrite a newer pairing or replay a rotated
+// refresh token (oz jan 1 2027: paired full scopes in the
+// auth window, daemon still saying tunes scopes missing --
+// local scopes were a snapshot nobody converged).
 package authclient
 
 import (
@@ -58,6 +68,109 @@ func (c *Client) http() *http.Client {
 func (c *Client) path() string {
 	return filepath.Join(c.Dir, "device-auth.dpapi")
 }
+
+// StateStamp identifies the on-disk state version (mtime +
+// size) so callers caching an auth error can tell a re-pair
+// landed and retry at once instead of serving the stale
+// error until their cache expires.
+func (c *Client) StateStamp() (time.Time, int64, bool) {
+	fi, err := os.Stat(c.path())
+	if err != nil {
+		return time.Time{}, 0, false
+	}
+	return fi.ModTime(), fi.Size(), true
+}
+
+// withStateLock serializes state load-modify-save across
+// processes via an O_EXCL lockfile. holders are short
+// (save, or one refresh post bounded by the http timeout);
+// a lock older than the stale bound is a crashed holder and
+// is broken. waiters give up named, never silently proceed
+// unlocked -- unlocked is how rotated refresh tokens replay.
+func (c *Client) withStateLock(fn func() error) error {
+	if err := os.MkdirAll(c.Dir, 0o700); err != nil {
+		return err
+	}
+	lockPath := filepath.Join(c.Dir, "device-auth.lock")
+	deadline := time.Now().Add(60 * time.Second)
+	var f *os.File
+	for {
+		var err error
+		f, err = os.OpenFile(lockPath,
+			os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err == nil {
+			break
+		}
+		if !os.IsExist(err) {
+			return err
+		}
+		if fi, serr := os.Stat(lockPath); serr == nil &&
+			time.Since(fi.ModTime()) > 90*time.Second {
+			_ = os.Remove(lockPath) // crashed holder
+			continue
+		}
+		if time.Now().After(deadline) {
+			return errors.New(
+				"device auth state locked by another process")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	_, _ = fmt.Fprintf(f, "%d\n", os.Getpid())
+	_ = f.Close()
+	defer os.Remove(lockPath)
+	return fn()
+}
+
+// adoptDiskLocked reloads the state file (lock held) and
+// adopts it into s when disk is newer truth: a different
+// device (re-pair landed while this process held the old
+// one), or the same device with a refresh token this
+// process does not hold (another minter rotated, or claimed
+// the grant). a same-device disk state with no refresh
+// never clobbers a credential held only in memory (grant
+// claimed, save failed). reports whether s changed device.
+func (c *Client) adoptDiskLocked(s *State) bool {
+	disk, err := c.Load()
+	if err != nil || disk.DeviceID == "" {
+		return false
+	}
+	if disk.DeviceID != s.DeviceID {
+		*s = *disk
+		return true
+	}
+	if disk.RefreshToken != "" &&
+		disk.RefreshToken != s.RefreshToken {
+		*s = *disk
+	}
+	return false
+}
+
+func stateOf(s *State) string {
+	switch {
+	case s.Revoked:
+		return "revoked"
+	case s.Paired && s.RefreshToken != "":
+		return "paired"
+	case s.DeviceID != "":
+		return "pending"
+	default:
+		return "unpaired"
+	}
+}
+
+func stringSlice(v any) []string {
+	arr, ok := v.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(arr))
+	for _, item := range arr {
+		if str, ok := item.(string); ok && str != "" {
+			out = append(out, str)
+		}
+	}
+	return out
+}
 func (c *Client) Load() (*State, error) {
 	raw, err := os.ReadFile(c.path())
 	if err != nil {
@@ -76,17 +189,27 @@ func (c *Client) Load() (*State, error) {
 // the device server-side — that is the /account step-up
 // (AccountURL). Idempotent: no state file is not an error.
 func (c *Client) Forget() error {
-	var first error
-	for _, p := range []string{c.path(), c.path() + ".tmp"} {
-		if err := os.Remove(p); err != nil &&
-			!os.IsNotExist(err) && first == nil {
-			first = err
+	return c.withStateLock(func() error {
+		var first error
+		for _, p := range []string{c.path(), c.path() + ".tmp"} {
+			if err := os.Remove(p); err != nil &&
+				!os.IsNotExist(err) && first == nil {
+				first = err
+			}
 		}
-	}
-	return first
+		return first
+	})
 }
 
 func (c *Client) Save(s *State) error {
+	return c.withStateLock(func() error {
+		return c.saveLocked(s)
+	})
+}
+
+// saveLocked persists s; caller holds the state lock (or is
+// Register, whose overwrite is the intentional re-pair).
+func (c *Client) saveLocked(s *State) error {
 	if err := os.MkdirAll(c.Dir, 0o700); err != nil {
 		return err
 	}
@@ -321,49 +444,150 @@ func (c *Client) CheckinWait(s *State, waitS int) (string, error) {
 		return "", fmt.Errorf("checkin %d: %v", code, out["error"])
 	}
 	state, _ := out["state"].(string)
+	// the server is scope truth: checkin carries the device
+	// grant's scopes, and the local copy is only a snapshot
+	// from register/grant time. ignoring this stranded a
+	// full-scope pairing behind a stale irc-only local list
+	// (daemon: "device grant missing scopes tunes:...").
+	serverScopes := stringSlice(out["scopes"])
 	switch state {
 	case "revoked":
-		s.RefreshToken = ""
-		s.Paired = false
-		s.Revoked = true
-		_ = c.Save(s)
+		err := c.withStateLock(func() error {
+			if c.adoptDiskLocked(s) {
+				return nil // re-paired meanwhile; disk wins
+			}
+			s.RefreshToken = ""
+			s.Paired = false
+			s.Revoked = true
+			return c.saveLocked(s)
+		})
+		if err != nil {
+			return state, err
+		}
+		if stateOf(s) != "revoked" {
+			return stateOf(s), nil
+		}
 		return state, ErrRevoked
 	case "paired":
 		if g, ok := out["grant"].(map[string]any); ok {
-			if err := s.decryptGrant(g); err != nil {
+			next := *s
+			if err := next.decryptGrant(g); err != nil {
 				return state, err
 			}
-			return state, c.Save(s)
+			if len(serverScopes) > 0 {
+				next.Scopes = serverScopes
+			}
+			err := c.withStateLock(func() error {
+				if c.adoptDiskLocked(s) {
+					return nil // newer device on disk wins
+				}
+				*s = next
+				return c.saveLocked(s)
+			})
+			if err != nil {
+				return state, err
+			}
+			return stateOf(s), nil
+		}
+		// paired, no grant for us: another process may have
+		// claimed it and saved the credential, and the
+		// server scopes converge the local snapshot either
+		// way. persist a scope change so every other reader
+		// (daemon mint, identity gate) sees full scopes.
+		err := c.withStateLock(func() error {
+			if c.adoptDiskLocked(s) {
+				return nil
+			}
+			changed := false
+			if len(serverScopes) > 0 &&
+				!equalStrings(s.Scopes, serverScopes) {
+				s.Scopes = serverScopes
+				changed = true
+			}
+			if s.Paired && s.RefreshToken != "" &&
+				changed {
+				return c.saveLocked(s)
+			}
+			return nil
+		})
+		if err != nil {
+			return state, err
+		}
+		return stateOf(s), nil
+	default:
+		// pending/unknown for the device we asked about; if
+		// a re-pair replaced it on disk meanwhile, follow
+		// the disk device so pair-wait converges on it.
+		_ = c.withStateLock(func() error {
+			c.adoptDiskLocked(s)
+			return nil
+		})
+		if stateOf(s) == "paired" {
+			return "paired", nil
 		}
 	}
 	return state, nil
 }
 
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // ModuleToken refreshes (rotating) and returns a 15-minute
 // access token narrowed to scopes. Refresh token stays here.
+// the whole reload-refresh-save runs under the state lock:
+// daemon and deck-auth token-irc mint concurrently, and two
+// refreshes of one token is reuse, which revokes the device
+// server-side. disk state is re-read inside the lock, so a
+// caller holding a stale snapshot (pre-rotation, or the
+// pre-re-pair device) mints from current truth instead of
+// replaying/clobbering it.
 func (c *Client) ModuleToken(s *State, scopes []string) (string, int64, error) {
-	if s.RefreshToken == "" {
-		return "", 0, errors.New("not paired: la.irc unavailable until device pairing")
-	}
-	code, out, err := c.post("/api/device/refresh", map[string]any{
-		"refresh_token": s.RefreshToken, "scopes": scopes})
-	if err != nil {
-		return "", 0, err // transient, credential preserved
-	}
-	if code == 401 && out["state"] == "revoked" {
-		s.RefreshToken = ""
-		s.Paired = false
-		s.Revoked = true
-		_ = c.Save(s)
-		return "", 0, ErrRevoked
-	}
-	if code != 200 {
-		return "", 0, fmt.Errorf("refresh %d: %v", code, out["error"])
-	}
-	s.RefreshToken = out["refresh_token"].(string)
-	if err := c.Save(s); err != nil {
-		return "", 0, err
-	}
-	return out["access_token"].(string),
-		int64(out["expires_in"].(float64)), nil
+	var tok string
+	var exp int64
+	err := c.withStateLock(func() error {
+		c.adoptDiskLocked(s)
+		if s.RefreshToken == "" {
+			return errors.New("not paired: la.irc unavailable until device pairing")
+		}
+		code, out, err := c.post("/api/device/refresh", map[string]any{
+			"refresh_token": s.RefreshToken, "scopes": scopes})
+		if err != nil {
+			return err // transient, credential preserved
+		}
+		if code == 401 && out["state"] == "revoked" {
+			s.RefreshToken = ""
+			s.Paired = false
+			s.Revoked = true
+			_ = c.saveLocked(s)
+			return ErrRevoked
+		}
+		if code != 200 {
+			return fmt.Errorf("refresh %d: %v", code, out["error"])
+		}
+		next, _ := out["refresh_token"].(string)
+		access, _ := out["access_token"].(string)
+		expires, _ := out["expires_in"].(float64)
+		if next == "" || access == "" {
+			return errors.New("refresh: malformed response")
+		}
+		// note: out["scope"] is the narrowed request, never
+		// written back over the grant scopes in s.Scopes.
+		s.RefreshToken = next
+		s.Paired = true
+		if err := c.saveLocked(s); err != nil {
+			return err
+		}
+		tok, exp = access, int64(expires)
+		return nil
+	})
+	return tok, exp, err
 }
