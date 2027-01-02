@@ -109,6 +109,37 @@ namespace CasuDeck.LaIrc
             return false;
         }
 
+        // a daemon-classified art message is an art
+        // unit too (oz jan 2 2027: .ascii spoke-thefool
+        // arrived as two separate ansi blocks). the
+        // daemon caps one art message's lines, so tall
+        // art lands as consecutive IsArt messages --
+        // and IsArtLine excludes IsArt, so grouping
+        // never merged them and each rendered its own
+        // block. consecutive units (daemon chunks and
+        // raw art lines alike), same nick/channel,
+        // close in time, are one piece of art.
+        public static bool IsArtUnit(IrcMessage m) =>
+            IsArtLine(m) ||
+            (m.IsArt && m.ArtLines.Count > 0 &&
+             m.Type != "action");
+
+        private static List<string> UnitLines(
+            IrcMessage m) =>
+            m.IsArt && m.ArtLines.Count > 0
+                ? m.ArtLines
+                : new List<string> { m.Text };
+
+        // blank separator lines inside a piece (same
+        // nick, art on both sides) belong to the art,
+        // not between two blocks
+        private static bool IsBlankBridge(
+            IrcMessage m, IrcMessage first) =>
+            m.IsChat && m.Type != "action" && !m.IsArt &&
+            m.Nick == first.Nick &&
+            m.Channel == first.Channel &&
+            IrcFormat.PlainText(m.Text ?? "").Trim() == "";
+
         public static List<Segment> Group(
             IEnumerable<IrcMessage> messages)
         {
@@ -117,24 +148,61 @@ namespace CasuDeck.LaIrc
             int i = 0;
             while (i < list.Count)
             {
-                if (!IsArtLine(list[i]))
+                if (!IsArtUnit(list[i]))
                 {
                     outSegs.Add(Single(list[i]));
                     i++;
                     continue;
                 }
                 int j = i + 1;
-                while (j < list.Count &&
-                       IsArtLine(list[j]) &&
-                       list[j].Nick == list[i].Nick &&
-                       list[j].Channel == list[i].Channel &&
-                       Math.Abs(list[j].Ts - list[j - 1].Ts) <=
-                           MaxGapSeconds)
-                    j++;
-                if (j - i >= MinLines)
+                while (j < list.Count)
                 {
-                    var run = list.GetRange(i, j - i);
+                    var next = list[j];
+                    if (next.Nick != list[i].Nick ||
+                        next.Channel != list[i].Channel ||
+                        Math.Abs(next.Ts - list[j - 1].Ts) >
+                            MaxGapSeconds)
+                        break;
+                    if (IsArtUnit(next)) { j++; continue; }
+                    // up to two blank bridges, only when
+                    // art resumes after them
+                    int k = j;
+                    while (k < list.Count && k - j < 2 &&
+                           IsBlankBridge(list[k], list[i]) &&
+                           Math.Abs(list[k].Ts -
+                               list[k - 1].Ts) <=
+                               MaxGapSeconds)
+                        k++;
+                    if (k > j && k < list.Count &&
+                        IsArtUnit(list[k]) &&
+                        list[k].Nick == list[i].Nick &&
+                        list[k].Channel ==
+                            list[i].Channel)
+                    {
+                        j = k;
+                        continue;
+                    }
+                    break;
+                }
+                var run = list.GetRange(i, j - i);
+                bool daemonArt = run.Any(m =>
+                    m.IsArt && m.ArtLines.Count > 0);
+                int rawLines = run.Count(IsArtLine);
+                if (run.Count == 1 && daemonArt)
+                {
+                    // one daemon chunk, untouched
+                    outSegs.Add(Single(run[0]));
+                    i = j;
+                    continue;
+                }
+                if (daemonArt || rawLines >= MinLines)
+                {
                     var first = run[0];
+                    var lines = run
+                        .SelectMany(m => IsArtUnit(m)
+                            ? UnitLines(m)
+                            : new List<string> { "" })
+                        .ToList();
                     outSegs.Add(new Segment
                     {
                         Sources = run,
@@ -148,10 +216,10 @@ namespace CasuDeck.LaIrc
                             Channel = first.Channel,
                             Echo = first.Echo,
                             IsArt = true,
-                            Text = "ansi art (" + run.Count +
+                            Text = "ansi art (" +
+                                lines.Count +
                                 " lines) — tap to view",
-                            ArtLines = run.Select(m => m.Text)
-                                .ToList(),
+                            ArtLines = lines,
                         },
                     });
                     i = j;

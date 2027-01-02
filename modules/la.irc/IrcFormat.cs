@@ -206,7 +206,11 @@ namespace CasuDeck.LaIrc
             return pieces;
         }
 
-        // art block bounds (web sanitizeArtLines)
+        // art block bounds (web sanitizeArtLines).
+        // line cap 400, not 100: consecutive daemon
+        // art chunks merge client-side into one block
+        // (oz jan 2 2027), and a 100 cap silently
+        // truncated the merged piece
         public static List<string> SanitizeArtLines(
             IEnumerable<string>? input)
         {
@@ -217,7 +221,7 @@ namespace CasuDeck.LaIrc
                 if (line == null) continue;
                 outLines.Add(line.Length > 600
                     ? line.Substring(0, 600) : line);
-                if (outLines.Count >= 100) break;
+                if (outLines.Count >= 400) break;
             }
             return outLines;
         }

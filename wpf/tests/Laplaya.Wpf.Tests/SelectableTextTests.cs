@@ -109,6 +109,69 @@ namespace Laplaya.Wpf.Tests
             });
         }
 
+        // oz jan 2 2027: dragging the inline-ansi
+        // horizontal scrollbar stopped when the pointer
+        // left the bar -- selection armed on the thumb
+        // down (nearest-TextBlock fallback) and stole
+        // mouse capture from the Thumb on first move.
+        // chrome downs must never arm selection; text
+        // downs still do.
+        [Fact]
+        public void ScrollbarDownIsChromeNotSelection()
+        {
+            WpfTestHost.Run(() =>
+            {
+                var block = new TextBlock
+                {
+                    Text = "ansi art row",
+                };
+                var bar = new System.Windows.Controls
+                    .Primitives.ScrollBar
+                {
+                    Orientation = Orientation.Horizontal,
+                    Minimum = 0, Maximum = 400,
+                    ViewportSize = 100,
+                };
+                var scope = new StackPanel();
+                scope.Children.Add(block);
+                scope.Children.Add(bar);
+                var window = new Window
+                {
+                    Content = scope,
+                    Width = 200, Height = 100,
+                };
+                window.Show();
+                try
+                {
+                    // materialize the bar template and
+                    // take its real thumb (the element a
+                    // drag actually presses)
+                    bar.ApplyTemplate();
+                    bar.Measure(new Size(200, 20));
+                    bar.Arrange(new Rect(0, 0, 200, 20));
+                    var track = bar.Template.FindName(
+                        "PART_Track", bar) as
+                        System.Windows.Controls
+                            .Primitives.Track;
+                    Assert.NotNull(track);
+                    Assert.NotNull(track!.Thumb);
+                    Assert.True(LaplayaWpf.Windows
+                        .TextSelection.IsChromeDown(
+                            track.Thumb, scope));
+                    Assert.True(LaplayaWpf.Windows
+                        .TextSelection.IsChromeDown(
+                            bar, scope));
+                    var run = block.Inlines.FirstInline
+                        as Run;
+                    Assert.NotNull(run);
+                    Assert.False(LaplayaWpf.Windows
+                        .TextSelection.IsChromeDown(
+                            run, scope));
+                }
+                finally { window.Close(); }
+            });
+        }
+
         [Fact]
         public void LogFormatIncludesInnerFrames()
         {

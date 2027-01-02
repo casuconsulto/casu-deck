@@ -285,10 +285,36 @@ namespace LaplayaWpf.Windows
             return tb.GetPositionFromPoint(local, true);
         }
 
+        // downs on scroll/button chrome are never text
+        // selection (oz jan 2 2027: dragging the la.irc
+        // inline-ansi horizontal scrollbar stopped as
+        // soon as the pointer left the bar). BlockAt
+        // falls back to the nearest TextBlock, so a
+        // thumb down armed selection, and the first
+        // move past the threshold CaptureMouse()d the
+        // scope -- stealing capture from the Thumb,
+        // whose drag then died off-bar. stock Thumb
+        // capture only works if selection never arms.
+        public static bool IsChromeDown(object? source,
+            DependencyObject? scope)
+        {
+            var node = source as DependencyObject;
+            return VisualAncestor.Ancestor<
+                       System.Windows.Controls.Primitives
+                           .ScrollBar>(node, scope) != null
+                || VisualAncestor.Ancestor<Slider>(
+                       node, scope) != null
+                || VisualAncestor.Ancestor<
+                       System.Windows.Controls.Primitives
+                           .ButtonBase>(node, scope) != null;
+        }
+
         private void OnDown(object sender,
             MouseButtonEventArgs e)
         {
             if (e.ChangedButton != MouseButton.Left)
+                return;
+            if (IsChromeDown(e.OriginalSource, _scope))
                 return;
             if (_ignoreDown?.Invoke(e) == true) return;
             var point = e.GetPosition(_scope);

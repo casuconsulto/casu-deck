@@ -112,9 +112,9 @@ namespace Laplaya.Wpf.Tests
         public void ArtSanitizeAndColumns()
         {
             var lines = IrcFormat.SanitizeArtLines(
-                Enumerable.Range(0, 150)
+                Enumerable.Range(0, 500)
                     .Select(i => new string('x', 700)));
-            Assert.Equal(100, lines.Count);
+            Assert.Equal(400, lines.Count);
             Assert.Equal(600, lines[0].Length);
             Assert.Equal(8, IrcFormat.VisibleColumns(
                 "\u00034ab\t")); // codes invisible, tab to col 8
