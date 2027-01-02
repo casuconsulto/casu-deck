@@ -123,63 +123,53 @@ namespace Laplaya.Wpf.Tests
             {
                 var block = new TextBlock
                 {
-                    Text = new string('x', 200),
-                    TextWrapping = TextWrapping.NoWrap,
+                    Text = "ansi art row",
                 };
-                var scroll = new ScrollViewer
+                var bar = new System.Windows.Controls
+                    .Primitives.ScrollBar
                 {
-                    Content = block,
-                    HorizontalScrollBarVisibility =
-                        ScrollBarVisibility.Auto,
-                    VerticalScrollBarVisibility =
-                        ScrollBarVisibility.Disabled,
+                    Orientation = Orientation.Horizontal,
+                    Minimum = 0, Maximum = 400,
+                    ViewportSize = 100,
                 };
+                var scope = new StackPanel();
+                scope.Children.Add(block);
+                scope.Children.Add(bar);
                 var window = new Window
                 {
-                    Content = scroll,
+                    Content = scope,
                     Width = 200, Height = 100,
                 };
                 window.Show();
                 try
                 {
-                    window.UpdateLayout();
-                    var bar = FindDescendant<
-                        System.Windows.Controls.Primitives
-                            .ScrollBar>(scroll);
-                    Assert.NotNull(bar);
-                    var thumb = FindDescendant<
-                        System.Windows.Controls.Primitives
-                            .Thumb>(bar!);
-                    Assert.NotNull(thumb);
-                    Assert.True(LaplayaWpf.Windows.TextSelection.IsChromeDown(
-                        thumb, scroll));
-                    Assert.True(LaplayaWpf.Windows.TextSelection.IsChromeDown(
-                        bar, scroll));
+                    // materialize the bar template and
+                    // take its real thumb (the element a
+                    // drag actually presses)
+                    bar.ApplyTemplate();
+                    bar.Measure(new Size(200, 20));
+                    bar.Arrange(new Rect(0, 0, 200, 20));
+                    var track = bar.Template.FindName(
+                        "PART_Track", bar) as
+                        System.Windows.Controls
+                            .Primitives.Track;
+                    Assert.NotNull(track);
+                    Assert.NotNull(track!.Thumb);
+                    Assert.True(LaplayaWpf.Windows
+                        .TextSelection.IsChromeDown(
+                            track.Thumb, scope));
+                    Assert.True(LaplayaWpf.Windows
+                        .TextSelection.IsChromeDown(
+                            bar, scope));
                     var run = block.Inlines.FirstInline
                         as Run;
                     Assert.NotNull(run);
-                    Assert.False(LaplayaWpf.Windows.TextSelection.IsChromeDown(
-                        run, scroll));
+                    Assert.False(LaplayaWpf.Windows
+                        .TextSelection.IsChromeDown(
+                            run, scope));
                 }
                 finally { window.Close(); }
             });
-        }
-
-        private static T? FindDescendant<T>(
-            DependencyObject root)
-            where T : DependencyObject
-        {
-            if (root is T hit) return hit;
-            int n = System.Windows.Media.VisualTreeHelper
-                .GetChildrenCount(root);
-            for (int i = 0; i < n; i++)
-            {
-                var found = FindDescendant<T>(
-                    System.Windows.Media.VisualTreeHelper
-                        .GetChild(root, i));
-                if (found != null) return found;
-            }
-            return null;
         }
 
         [Fact]
