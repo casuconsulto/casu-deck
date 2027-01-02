@@ -1072,10 +1072,23 @@ func (rt *runtime) pollLoop() {
 			// poll failure and not "token expired".
 			if strings.Contains(err.Error(), "device ") ||
 				strings.Contains(err.Error(), "refresh ") ||
-				strings.Contains(err.Error(), "checkin ") {
+				strings.Contains(err.Error(), "checkin ") ||
+				strings.Contains(err.Error(), "not paired") {
 				authFailed = true
 				select {
 				case rt.events <- event{kind: "auth", status: 401, err: err}:
+				case <-rt.done:
+					return
+				}
+			} else if authFailed {
+				// bearer minted and the request left the
+				// machine: auth is fixed, the failure is
+				// downstream. clear the stale auth label
+				// instead of leaving "missing scopes" on
+				// the appbar until a poll fully succeeds.
+				authFailed = false
+				select {
+				case rt.events <- event{kind: "auth", status: 200}:
 				case <-rt.done:
 					return
 				}
@@ -1094,6 +1107,16 @@ func (rt *runtime) pollLoop() {
 				fmt.Sprintf("command poll 401 GET %s/command: device token rejected -- re-pair casu-deck in options (auth); polling backs off", cfg.API))
 		case status >= 500:
 			failures++
+			if authFailed {
+				// mint succeeded, api is sick: same stale
+				// auth-label clear as the network branch.
+				authFailed = false
+				select {
+				case rt.events <- event{kind: "auth", status: 200}:
+				case <-rt.done:
+					return
+				}
+			}
 			apiFailures.fail(cfg, "command poll",
 				fmt.Sprintf("command poll %d GET %s/command (backing off, %d in a row)", status, cfg.API, failures))
 		default:
@@ -1126,11 +1149,12 @@ func (rt *runtime) pollLoop() {
 			}
 		}
 		delay = pollDelay(delay, failures)
-		if authFailed && delay < time.Minute {
-			// pairing/scope fix lands within a minute, no
-			// restart or set-token needed; provider error
-			// cache bounds IdP load meanwhile.
-			delay = time.Minute
+		if authFailed && delay < 20*time.Second {
+			// pairing/scope fix lands within ~20s, no
+			// restart or set-token needed; the provider
+			// error cache (invalidated by state-file
+			// change) bounds IdP load meanwhile.
+			delay = 20 * time.Second
 		}
 		deadline := time.Now().Add(delay)
 		for {
