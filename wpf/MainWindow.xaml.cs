@@ -594,10 +594,15 @@ namespace LaplayaWpf
                 _lastAuthState = s.AuthState;
                 if (s.AuthState == "expired")
                 {
-                    _services.Log.Write("auth: daemon reports token " +
-                        "expired (401) -- re-login in options");
-                    ShowError("token expired -- open options " +
-                        "to re-login");
+                    // daemon api_error names the actual auth
+                    // failure (missing scopes / revoked / token
+                    // rejected); generic "token expired" masked
+                    // it and pointed at dead re-login (jan 1).
+                    var authMsg = s.ApiError != "" ? s.ApiError
+                        : "device token rejected -- re-pair " +
+                          "casu-deck in options (auth)";
+                    _services.Log.Write("auth: " + authMsg);
+                    ShowError(authMsg);
                 }
                 else if (prevAuth == "expired" && s.AuthState == "ok")
                 {
@@ -723,10 +728,10 @@ namespace LaplayaWpf
             }
             if (s == null || s.Title == "")
             {
-                SubtitleText.Text = s != null && s.AuthState == "expired"
-                    ? "token expired -- options to re-login"
-                    : s != null && s.ApiError != ""
+                SubtitleText.Text = s != null && s.ApiError != ""
                     ? s.ApiError
+                    : s != null && s.AuthState == "expired"
+                    ? "device token rejected -- re-pair in options (auth)"
                     : "nothing playing · find a track";
                 return;
             }
@@ -749,9 +754,9 @@ namespace LaplayaWpf
                 parts.Add(s.QueuePosition + "/" + s.QueueTotal);
             parts.Add(FormatTime(CurrentPosition()) + " / " +
                 FormatTime(s.Duration));
-            if (s.AuthState == "expired")
-                parts.Add("token expired -- re-login in options");
-            else if (s.ApiError != "") parts.Add(s.ApiError);
+            if (s.ApiError != "") parts.Add(s.ApiError);
+            else if (s.AuthState == "expired")
+                parts.Add("device token rejected -- re-pair in options (auth)");
             SubtitleText.Text = string.Join(" · ", parts);
         }
 
