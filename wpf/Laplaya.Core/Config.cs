@@ -54,6 +54,11 @@ namespace Laplaya.Core
         // not a slug, Resolve ignores it as an override.
         public int DoubleTapMs { get; set; } =
             Hub.DoubleTapDetector.DefaultWindowMs;
+        // [keys] modal_timeout_ms: modal chord armed
+        // window, refreshed per step (oz 2027-01-01),
+        // env LAPLAYA_MODAL_TIMEOUT_MS.
+        public int ModalTimeoutMs { get; set; } =
+            ModalChordMachine.DefaultTimeoutMs;
         // [hub] manifest_dir: interface-manifest override
         // directory (point at a checkout for hot-reload
         // iteration). "" = bundled manifests/ beside the exe.
@@ -509,6 +514,12 @@ namespace Laplaya.Core
             if (IniValues.TryInt(dtRaw, out var dtMs))
                 cfg.DoubleTapMs =
                     Hub.DoubleTapDetector.ClampWindowMs(dtMs);
+
+            var modalRaw = Get("LAPLAYA_MODAL_TIMEOUT_MS",
+                "keys", "modal_timeout_ms");
+            if (IniValues.TryInt(modalRaw, out var modalMs))
+                cfg.ModalTimeoutMs =
+                    ModalChordMachine.ClampTimeoutMs(modalMs);
 
             ResolveEndpointsAndKnobs(cfg, ini, env);
             cfg.Prompt = Hub.PromptConfigResolver.Resolve(

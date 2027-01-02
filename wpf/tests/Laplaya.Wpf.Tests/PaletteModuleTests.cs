@@ -50,12 +50,12 @@ namespace Laplaya.Wpf.Tests
             var module = new PaletteModule();
             Assert.Equal("la.palette", module.Id);
             Assert.Equal(21, module.ContractVersion);
-            Assert.Equal(25, ContractVersion.Current);
+            Assert.Equal(26, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.False(ContractVersion
-                .IsCompatible(26, out var error));
-            Assert.Contains("25", error);
+                .IsCompatible(27, out var error));
+            Assert.Contains("26", error);
             Assert.StartsWith("0.1.", module.Version);
             Assert.DoesNotContain("snapshot",
                 module.Version);
@@ -197,10 +197,10 @@ namespace Laplaya.Wpf.Tests
                 {
                     palette.Show();
                     palette.ExpandAction("palette");
-                    // exact duplicate of search chord
+                    // exact duplicate of irc sequence
                     palette.ApplyBindAsync(
                         "sem-palette",
-                        "ctrl+alt+win+i")
+                        "win+/ i")
                         .GetAwaiter().GetResult();
                     Assert.Contains("not saved",
                         palette.StatusText);

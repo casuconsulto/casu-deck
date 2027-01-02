@@ -230,6 +230,11 @@ namespace LaplayaWpf
                                             DispatchActionAsync(
                                                 action)))),
                             reportHotkeys: OnHotkeyReport,
+                            notifyModalArmed:
+                                NotifyModalChordArmed,
+                            modalTimeoutMs: () =>
+                                _services.Config
+                                    .ModalTimeoutMs,
                             ircPanelOpened:
                                 DismissIrcNotifications,
                             subscribeApprovalsFeed:

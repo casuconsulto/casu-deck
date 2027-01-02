@@ -151,6 +151,8 @@ namespace LaplayaWpf.Services
                 var notes = Keybinds.MigrateIniSection(_doc);
                 notes.AddRange(
                     Keybinds.StripRetiredBinds(_doc));
+                notes.AddRange(
+                    Keybinds.MigrateSemanticBinds(_doc));
                 if (notes.Count > 0)
                 {
                     foreach (var note in notes) _log.Write(note);

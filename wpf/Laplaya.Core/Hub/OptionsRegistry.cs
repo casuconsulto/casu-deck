@@ -385,6 +385,14 @@ namespace Laplaya.Core.Hub
                 "double-tap binds. slug binds themselves " +
                 "are captured in the command palette. " +
                 "env LAPLAYA_DOUBLE_TAP_MS", 150, 1000),
+            I("keys", "modal_timeout_ms",
+                "modal chord timeout (ms)", "keys", "3000",
+                Live,
+                "armed window for the win+/ modal chord " +
+                "tree, refreshed per step; esc cancels, " +
+                "expiry closes. modal binds themselves " +
+                "are [keys] slug sequences (win+/ f). " +
+                "env LAPLAYA_MODAL_TIMEOUT_MS", 500, 30000),
             F("state", "volume", "initial volume", "audio",
                 "0.8", Live,
                 "initial volume 0-1 (daemon + bar before " +

@@ -22,16 +22,16 @@ namespace Laplaya.Core.Tests
             Assert.Equal("ctrl+win+kp/", bySlug["bar"]);
             Assert.Equal("ctrl+win+kp-", bySlug["daemon"]);
             Assert.Equal("ctrl+alt+/", bySlug["keybinds"]);
-            Assert.Equal("ctrl+alt+win+space", bySlug["sem-toggle"]);
-            Assert.Equal("ctrl+alt+win+left", bySlug["sem-previous"]);
-            Assert.Equal("ctrl+alt+win+right", bySlug["sem-next"]);
-            Assert.Equal("ctrl+alt+win+up", bySlug["sem-volume-up"]);
-            Assert.Equal("ctrl+alt+win+down", bySlug["sem-volume-down"]);
-            Assert.Equal("ctrl+alt+win+m", bySlug["sem-mute"]);
-            Assert.Equal("ctrl+alt+win+f", bySlug["sem-search"]);
-            Assert.Equal("ctrl+alt+win+h", bySlug["sem-bar"]);
-            Assert.Equal("ctrl+alt+win+p", bySlug["sem-daemon"]);
-            Assert.Equal("ctrl+alt+win+x", bySlug["sem-kill"]);
+            Assert.Equal("win+/ space", bySlug["sem-toggle"]);
+            Assert.Equal("win+/ p left", bySlug["sem-previous"]);
+            Assert.Equal("win+/ p right", bySlug["sem-next"]);
+            Assert.Equal("win+/ p up", bySlug["sem-volume-up"]);
+            Assert.Equal("win+/ p down", bySlug["sem-volume-down"]);
+            Assert.Equal("win+/ p m", bySlug["sem-mute"]);
+            Assert.Equal("win+/ f", bySlug["sem-search"]);
+            Assert.Equal("win+/ h", bySlug["sem-bar"]);
+            Assert.Equal("win+/ p p", bySlug["sem-daemon"]);
+            Assert.Equal("win+/ x", bySlug["sem-kill"]);
         }
 
         [Fact]
@@ -39,14 +39,14 @@ namespace Laplaya.Core.Tests
         {
             // ctrl+win+enter is windows narrator; kpenter is the
             // same VK_RETURN, so no default may use it. search is
-            // ctrl+alt+win+f only, kill is ctrl+alt+win+x.
+            // the modal sequence win+/ f only, kill win+/ x.
             Assert.DoesNotContain(Keybinds.Defaults,
                 d => Keybinds.IsNarratorCombo(d.Modifiers, d.VirtualKey));
             var search = Keybinds.Defaults.Where(d => d.Action == "search").ToList();
             Assert.Single(search);
-            Assert.Equal("ctrl+alt+win+f", search[0].Display);
+            Assert.Equal("win+/ f", search[0].Display);
             var kill = Keybinds.Defaults.Single(d => d.Action == "kill");
-            Assert.Equal("ctrl+alt+win+x", kill.Display);
+            Assert.Equal("win+/ x", kill.Display);
         }
 
         [Fact]
@@ -71,7 +71,7 @@ namespace Laplaya.Core.Tests
                 ["sem-search"] = "ctrl+win+kpenter",
                 ["next"] = "^#NumpadEnter",
             });
-            Assert.Equal("ctrl+alt+win+f",
+            Assert.Equal("win+/ f",
                 result.Binds.Single(b => b.Slug == "sem-search").Display);
             Assert.Equal("ctrl+win+kp6",
                 result.Binds.Single(b => b.Slug == "next").Display);
@@ -114,9 +114,20 @@ namespace Laplaya.Core.Tests
         [Fact]
         public void DefaultsHaveUniqueCombos()
         {
+            // plain chords unique by combo; modal binds
+            // share the root step by design and are
+            // unique by full sequence instead.
             var combos = Keybinds.Defaults
+                .Where(d => !ModalKind.IsPrefix(d.Kind) &&
+                    !Keybinds.IsSequence(d.Display))
                 .Select(d => ((int)d.Modifiers, d.VirtualKey)).ToList();
             Assert.Equal(combos.Count, combos.Distinct().Count());
+            var sequences = Keybinds.Defaults
+                .Where(d => ModalKind.IsPrefix(d.Kind) ||
+                    Keybinds.IsSequence(d.Display))
+                .Select(d => d.Display).ToList();
+            Assert.Equal(sequences.Count,
+                sequences.Distinct().Count());
         }
 
         [Fact]

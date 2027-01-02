@@ -36,10 +36,12 @@ namespace CasuDeck.LaKeys
                 .GetCustomAttribute<
                     AssemblyInformationalVersionAttribute>()
                 ?.InformationalVersion ?? "0.1.0";
-        // v16: hold descriptor + esc-arm seam; a
-        // pre-v16 shell refuses this generation by
-        // name instead of downgrading hold binds.
-        public int ContractVersion => 16;
+        // v26: modal chord descriptor Kind/Sequence
+        // + armed-indicator callback; a pre-v26
+        // shell refuses this generation by name
+        // instead of downgrading sequences to chords.
+        // (v16 was hold descriptor + esc-arm seam.)
+        public int ContractVersion => 26;
 
         // palette-visible management commands; register/
         // suspend are shell-routed lifecycle actions, not
@@ -82,7 +84,9 @@ namespace CasuDeck.LaKeys
             _engine = new HotkeyEngine(
                 new Win32HotkeyRegistrar(),
                 action => host.DispatchHotkey(action),
-                host.Log, host.LogError);
+                host.Log, host.LogError,
+                indicator =>
+                    host.NotifyModalChordArmed(indicator));
         }
 
         public void Activate()
@@ -197,7 +201,8 @@ namespace CasuDeck.LaKeys
                 return null;
             }
             _engine.Attach(hwnd);
-            _lastReport = _engine.RegisterAll(binds, doubleTapMs);
+            _lastReport = _engine.RegisterAll(binds,
+                doubleTapMs, _host.ModalTimeoutMs);
             _host.ReportHotkeys(_lastReport);
             return _lastReport;
         }

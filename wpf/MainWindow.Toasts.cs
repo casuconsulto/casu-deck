@@ -236,6 +236,22 @@ namespace LaplayaWpf
             UpdateStatusSegment();
         }
 
+        // modal chord armed indicator (contract v26):
+        // hook-thread caller, queue onto ui. null
+        // clears only the modal-owned text.
+        public void NotifyModalChordArmed(
+            string? indicator)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(new Action(
+                    () => NotifyModalChordArmed(indicator)));
+                return;
+            }
+            _modalIndicatorText = indicator ?? "";
+            UpdateStatusSegment();
+        }
+
         // plain info/error nudges: throttled
         // (balloon_throttle_secs), click just
         // dismisses. compiled-in tray parity.

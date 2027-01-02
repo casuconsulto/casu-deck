@@ -111,6 +111,8 @@ namespace Laplaya.Core.Tests
                 .Commands.Select(c => c.Action)
                 .ToHashSet();
             var moduleActions = Keybinds.Defaults
+                // modal prefix nodes dispatch nothing
+                .Where(b => !ModalKind.IsPrefix(b.Kind))
                 .Select(b => b.Action)
                 .Where(a => !code.Contains(a))
                 .Distinct().ToList();
@@ -127,7 +129,8 @@ namespace Laplaya.Core.Tests
                         .DeclaredModuleCommands
                         .Select(c => c.Action))
                     .ToHashSet();
-                foreach (var bind in Keybinds.Defaults)
+                foreach (var bind in Keybinds.Defaults
+                    .Where(b => !ModalKind.IsPrefix(b.Kind)))
                     Assert.Contains(bind.Action,
                         actions);
             }
@@ -349,14 +352,14 @@ namespace Laplaya.Core.Tests
             var binds = registry.ResolveBinds(null).Binds;
             // exact chord, separators interchangeable
             Assert.Equal("hub.daemon",
-                registry.Search("ctrl+alt+win+p", binds)
+                registry.Search("win+/ p p", binds)
                     [0].Command.Id);
             Assert.Equal("hub.daemon",
-                registry.Search("ctrl alt win p", binds)
+                registry.Search("win / p p", binds)
                     [0].Command.Id);
-            // chord suffix + bare key token
+            // sequence suffix + bare key token
             Assert.Equal("hub.daemon",
-                registry.Search("win+p", binds)[0].Command.Id);
+                registry.Search("p p", binds)[0].Command.Id);
             Assert.Equal("hub.daemon",
                 registry.Search("p", binds)[0].Command.Id);
             Assert.Equal("hub.palette",
@@ -370,7 +373,7 @@ namespace Laplaya.Core.Tests
                     [0].Command.Id);
             // no binds passed = no keybind matches invented
             Assert.Empty(
-                registry.Search("ctrl+alt+win+p"));
+                registry.Search("win+/ p p"));
         }
 
         [Fact]
@@ -409,7 +412,7 @@ namespace Laplaya.Core.Tests
             Assert.Equal(registry.Commands.Count, entries.Count);
             var palette = entries.Single(
                 e => e.Command.Id == "hub.palette");
-            Assert.Contains("ctrl+alt+win+c", palette.KeybindDisplay);
+            Assert.Contains("win+/ c", palette.KeybindDisplay);
             Assert.Contains("ctrl+alt+win+/", palette.KeybindDisplay);
             var eq = entries.Single(
                 e => e.Command.Id == "player.eq");
@@ -453,16 +456,16 @@ namespace Laplaya.Core.Tests
             var next = entries.Single(
                 e => e.Command.Id == "player.next");
             Assert.Contains("ctrl+win+kp6", next.KeybindDisplay);
-            Assert.Contains("ctrl+alt+win+right",
+            Assert.Contains("win+/ p right",
                 next.KeybindDisplay);
         }
 
         [Fact]
-        public void PaletteKeybindIsSemanticAndNotNarrator()
+        public void PaletteKeybindIsModalAndNotNarrator()
         {
             var bind = Keybinds.Defaults.Single(
                 b => b.Slug == "sem-palette");
-            Assert.Equal("ctrl+alt+win+c", bind.Display);
+            Assert.Equal("win+/ c", bind.Display);
             Assert.False(Keybinds.IsNarratorCombo(
                 bind.Modifiers, bind.VirtualKey));
         }
@@ -508,7 +511,7 @@ namespace Laplaya.Core.Tests
                 b.Display == "ctrl+alt+win+/");
             Assert.Contains(binds, b =>
                 b.Slug == "sem-palette" &&
-                b.Display == "ctrl+alt+win+c");
+                b.Display == "win+/ c");
             // theme commands are la.themes declared
             // data (dec 20 2026 extraction): hub.*
             // ids survive module-down, palette
@@ -561,7 +564,7 @@ namespace Laplaya.Core.Tests
             // fallback stays registered beside the router chord
             var fallback = Keybinds.Defaults.Single(
                 b => b.Slug == "sem-palette");
-            Assert.Equal("ctrl+alt+win+c", fallback.Display);
+            Assert.Equal("win+/ c", fallback.Display);
             Assert.Equal("palette", fallback.Action);
             // settings rows derive from the same defaults
             var rows = CommandRegistry.Default().BindableDefs();
@@ -602,7 +605,7 @@ namespace Laplaya.Core.Tests
                 e => e.Command.Id == "hub.palette");
             Assert.Contains("ctrl+alt+win+/",
                 palette.KeybindDisplay);
-            Assert.Contains("ctrl+alt+win+c",
+            Assert.Contains("win+/ c",
                 palette.KeybindDisplay);
             // hub.prompt bind joins by action "prompt"
             // (double-alt) the same way

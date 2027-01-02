@@ -85,18 +85,18 @@ the whole deck is keyboard-driven. these are the defaults, and all of them can b
 | ctrl+alt+win+/ | command palette |
 | double-alt | freeform prompt (la.prompt) |
 | ctrl+alt+/ | keybinds list (esc closes) |
-| ctrl+alt+win+s / y / n / u | approvals queue / approve / veto / other (visible item only) |
-| ctrl+alt+win+i | irc slide-out (la.irc) |
-| ctrl+alt+win+t | overlay pane (la.lay) |
-| ctrl+alt+win+o | settings / options |
-| ctrl+alt+win+h | show/hide bar |
-| ctrl+alt+win+p | daemon status |
-| ctrl+alt+win+g | logs (la.logia) |
-| ctrl+alt+win+x | kill deck (shell + daemon, no confirm) |
-| ctrl+alt+win+space / left / right | la.playa play-pause / previous / next |
-| ctrl+alt+win+up / down / m | volume up / down / mute |
-| ctrl+alt+win+f / l / q | la.playa search / library / queue |
-| ctrl+alt+win+k | insert now playing + link at cursor |
+| win+/ a, then s / y / n / u | approvals mode: queue / approve / veto / other (visible item only) |
+| win+/ i | irc slide-out (la.irc) |
+| win+/ t | overlay pane (la.lay) |
+| win+/ o | settings / options |
+| win+/ h | show/hide bar |
+| win+/ p p | daemon status (player mode) |
+| win+/ g | logs (la.logia) |
+| win+/ x | kill deck (shell + daemon, no confirm) |
+| win+/ space; win+/ p, then left / right | la.playa play-pause / previous / next (p is the sticky player mode) |
+| win+/ p, then up / down / m | volume up / down / mute |
+| win+/ f / l / q | la.playa search / library / queue |
+| win+/ k | insert now playing + link at cursor |
 | ctrl+win+kp6 / kp4 / kp5 / kp0 | next / previous / play-pause / stop |
 | ctrl+win+kp* / kp+ | shuffle / repeat |
 | ctrl+win+kp/ / kp- / kp8 / kp9 | bar / daemon status / queue / options |

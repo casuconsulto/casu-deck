@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Laplaya.Core
 {
@@ -38,6 +39,20 @@ namespace Laplaya.Core
         // Action+"-enter" on conditional enter (v18).
         // Modifiers = held set required at press.
         public bool Hold { get; set; }
+        // modal chords (oz 2027-01-01): node kind in
+        // the prefix tree -- command (leaf, also every
+        // plain chord/double-tap/hold bind),
+        // modal-prefix (one-shot), mode-prefix
+        // (sticky). a command whose Display is a
+        // sequence (win+/ f) is a tree leaf; a prefix
+        // bind Display is its own sequence (win+/,
+        // win+/ p). spec casu-deck-modal-chords.
+        public string Kind { get; set; } = ModalKind.Command;
+        // true when an ini override produced this
+        // bind: local custom binds shadow modal
+        // defaults (oz 2027-01-01), so resolution
+        // needs to know which side is local.
+        public bool FromOverride { get; set; }
     }
 
     // one table registers the binds AND renders the cheat sheet, so
@@ -54,8 +69,32 @@ namespace Laplaya.Core
     public static class Keybinds
     {
         private static KeybindDef Def(string slug, string group, string action,
-            string label, string display)
+            string label, string display) =>
+            Def(slug, group, action, label, display,
+                ModalKind.Command);
+
+        private static KeybindDef Def(string slug, string group, string action,
+            string label, string display, string kind)
         {
+            if (IsSequence(display) ||
+                ModalKind.IsPrefix(kind))
+            {
+                if (!TryParseSequence(display,
+                        out var steps, out var seqDisplay))
+                    throw new InvalidOperationException(
+                        "bad built-in keybind: " + display);
+                return new KeybindDef
+                {
+                    Slug = slug,
+                    Group = group,
+                    Action = action,
+                    Label = label,
+                    Display = seqDisplay,
+                    Modifiers = steps[0].Modifiers,
+                    VirtualKey = steps[0].VirtualKey,
+                    Kind = kind,
+                };
+            }
             if (!TryParse(display, out var mods, out var vk,
                     out var normalized, out var doubleTap,
                     out var hold))
@@ -71,6 +110,7 @@ namespace Laplaya.Core
                 VirtualKey = vk,
                 DoubleTap = doubleTap,
                 Hold = hold,
+                Kind = kind,
             };
         }
 
@@ -88,67 +128,63 @@ namespace Laplaya.Core
             Def("keybinds",    "bar + player", "cheatsheet", "keybinds list", "ctrl+alt+/"),
             Def("queue",       "bar + player", "queue",      "queue slideout", "ctrl+win+kp8"),
             Def("options",     "bar + player", "options",    "settings / options", "ctrl+win+kp9"),
-            Def("sem-toggle",  "semantic (ctrl+alt+win)", "toggle",      "play / pause",    "ctrl+alt+win+space"),
-            Def("sem-previous","semantic (ctrl+alt+win)", "prev",        "previous",        "ctrl+alt+win+left"),
-            Def("sem-next",    "semantic (ctrl+alt+win)", "next",        "next",            "ctrl+alt+win+right"),
-            Def("sem-volume-up",  "semantic (ctrl+alt+win)", "volume-up",   "volume up",     "ctrl+alt+win+up"),
-            Def("sem-volume-down","semantic (ctrl+alt+win)", "volume-down", "volume down",   "ctrl+alt+win+down"),
-            Def("sem-mute",    "semantic (ctrl+alt+win)", "mute",        "mute",            "ctrl+alt+win+m"),
-            Def("sem-search",  "semantic (ctrl+alt+win)", "search",      "search tracks",   "ctrl+alt+win+f"),
-            Def("sem-bar",     "semantic (ctrl+alt+win)", "bar",         "show / hide bar", "ctrl+alt+win+h"),
-            Def("sem-daemon",  "semantic (ctrl+alt+win)", "daemon",      "daemon status",   "ctrl+alt+win+p"),
-            Def("sem-queue",   "semantic (ctrl+alt+win)", "queue",       "queue slideout", "ctrl+alt+win+q"),
-            Def("sem-library", "semantic (ctrl+alt+win)", "library",     "library browser", "ctrl+alt+win+l"),
-            Def("sem-options", "semantic (ctrl+alt+win)", "options",     "settings / options", "ctrl+alt+win+o"),
-            Def("sem-pond",    "semantic (ctrl+alt+win)", "pond",        "retention-pond",  "ctrl+alt+win+r"),
-            Def("sem-kill",    "semantic (ctrl+alt+win)", "kill",        "kill player (wpf + daemon, no confirm)", "ctrl+alt+win+x"),
-            Def("sem-logs",    "semantic (ctrl+alt+win)", "logs",        "logs (daemon + wpf)", "ctrl+alt+win+g"),
-            // la.irc slide-out (oz dec 16 2026): i for irc,
-            // free in the chord family
-            Def("sem-irc",     "semantic (ctrl+alt+win)", "irc",         "irc slide-out (la.irc)", "ctrl+alt+win+i"),
-            // la.lay overlay toggle (oz dec 25 2026
-            // spec): t for lay, l is library
-            Def("sem-lay",     "semantic (ctrl+alt+win)", "lay-toggle",  "lay overlay (la.lay)", "ctrl+alt+win+t"),
-            // mcp approvals (oz dec 14 + dec 16 2026): the queue
-            // is the canonical surface; y/n/u act ONLY on an
-            // approval visible on screen (queue selection in
-            // viewport, or its card), never a hidden queue head.
-            // ctrl+alt+win+s = sign-offs queue (a is audit, q is
-            // the track queue; s was free in this chord family)
-            Def("sem-approvals","mcp approvals (ctrl+alt+win)", "approvals",     "approvals queue (sign-offs)",      "ctrl+alt+win+s"),
-            Def("sem-approve", "mcp approvals (ctrl+alt+win)", "approve-top",    "approve visible item (yes / sign)", "ctrl+alt+win+y"),
-            Def("sem-veto",    "mcp approvals (ctrl+alt+win)", "veto-top",       "veto visible item (no / signed deny)",     "ctrl+alt+win+n"),
-            Def("sem-other",   "mcp approvals (ctrl+alt+win)", "other-focus-top","view / other… on visible item",     "ctrl+alt+win+u"),
-            Def("sem-audit",   "mcp approvals (ctrl+alt+win)", "audit",          "mcp audit readout",                "ctrl+alt+win+a"),
-            // command palette (oz dec 15 2026): type the thing
-            // instead of remembering its keybind
-            Def("sem-palette", "semantic (ctrl+alt+win)", "palette",   "command palette",                  "ctrl+alt+win+c"),
-            // general command router (oz dec 15 2026): first
-            // win+p palette / win+space prompt, then ~18:06 cst
-            // win+space palette / win+alt prompt, no keyboard
-            // hook. superseded ~19:27 cst: win+space does not
-            // work on oz's machine (windows input-language
-            // switching wins), so the palette/router default is
-            // ctrl+alt+win+/; ctrl+alt+win+c remains the other
-            // palette bind. prompt superseded again oz dec 16
-            // 2026 ~00:47 cst: win+alt was a modifier-only
-            // chord and awkward; prompt is double-alt (double-
-            // tap bind type, passive hook observation, timing
-            // [keys] double_tap_ms). win+alt remains a
-            // parseable override. both are ordinary
-            // rebindable presets in settings; saved ini
-            // overrides keep their exact meaning, and settings
-            // save drops overrides equal to the default, so a
-            // machine that never rebound router-palette picks
-            // up the new default with no ini migration.
+            // modal chords (oz 2027-01-01): win+/ arms
+            // a prefix tree, replacing the semantic
+            // ctrl+alt+win+<key> family. win+/ is free
+            // in the deck; windows claims it for IME
+            // reconversion, named in KnownWindowsCombo
+            // and the spec. palette ctrl+alt+win+/ and
+            // keypad/media binds above are preserved
+            // unchanged. former sem-* slugs keep slug +
+            // action; local custom binds shadow these
+            // defaults. spec casu-deck-modal-chords.
+            Def("modal-prefix", "modal chords", "", "modal prefix", "win+/", ModalKind.ModalPrefix),
+            Def("sem-toggle",  "modal chords", "toggle",      "play / pause",    "win+/ space"),
+            Def("sem-search",  "modal chords", "search",      "search tracks",   "win+/ f"),
+            Def("sem-bar",     "modal chords", "bar",         "show / hide bar", "win+/ h"),
+            Def("sem-queue",   "modal chords", "queue",       "queue slideout",  "win+/ q"),
+            Def("sem-library", "modal chords", "library",     "library browser", "win+/ l"),
+            Def("sem-options", "modal chords", "options",     "settings / options", "win+/ o"),
+            Def("sem-pond",    "modal chords", "pond",        "retention-pond",  "win+/ r"),
+            Def("sem-kill",    "modal chords", "kill",        "kill player (wpf + daemon, no confirm)", "win+/ x"),
+            Def("sem-logs",    "modal chords", "logs",        "logs (daemon + wpf)", "win+/ g"),
+            Def("sem-irc",     "modal chords", "irc",         "irc slide-out (la.irc)", "win+/ i"),
+            Def("sem-lay",     "modal chords", "lay-toggle",  "lay overlay (la.lay)", "win+/ t"),
+            Def("sem-palette", "modal chords", "palette",     "command palette", "win+/ c"),
+            Def("sem-viz",     "modal chords", "viz",         "visualizer panel", "win+/ v"),
+            Def("sem-np-insert","modal chords", "now-playing-insert", "insert now playing + link at cursor", "win+/ k"),
+            // player mode-prefix: sticky transport,
+            // esc pops back to the root, timeout closes.
+            Def("mode-player", "modal chords", "", "player", "win+/ p", ModalKind.ModePrefix),
+            Def("sem-player-toggle", "modal chords (player mode)", "toggle", "play / pause", "win+/ p space"),
+            Def("sem-previous","modal chords (player mode)", "prev",        "previous",        "win+/ p left"),
+            Def("sem-next",    "modal chords (player mode)", "next",        "next",            "win+/ p right"),
+            Def("sem-volume-up",  "modal chords (player mode)", "volume-up",   "volume up",     "win+/ p up"),
+            Def("sem-volume-down","modal chords (player mode)", "volume-down", "volume down",   "win+/ p down"),
+            Def("sem-mute",    "modal chords (player mode)", "mute",        "mute",            "win+/ p m"),
+            Def("sem-daemon",  "modal chords (player mode)", "daemon",      "daemon status",   "win+/ p p"),
+            // nested modal-prefix inside the mode:
+            // fires once, returns to player mode armed.
+            Def("modal-volume", "modal chords", "", "volume", "win+/ p v", ModalKind.ModalPrefix),
+            Def("sem-volume-up-modal",   "modal chords (volume)", "volume-up",   "volume up",   "win+/ p v up"),
+            Def("sem-volume-down-modal", "modal chords (volume)", "volume-down", "volume down", "win+/ p v down"),
+            // approvals mode-prefix: y/n/u act ONLY on
+            // an approval visible on screen, never a
+            // hidden queue head (unchanged rule).
+            Def("mode-approvals", "modal chords", "", "approvals", "win+/ a", ModalKind.ModePrefix),
+            Def("sem-approvals","modal chords (approvals mode)", "approvals",     "approvals queue (sign-offs)",      "win+/ a s"),
+            Def("sem-approve", "modal chords (approvals mode)", "approve-top",    "approve visible item (yes / sign)", "win+/ a y"),
+            Def("sem-veto",    "modal chords (approvals mode)", "veto-top",       "veto visible item (no / signed deny)",     "win+/ a n"),
+            Def("sem-other",   "modal chords (approvals mode)", "other-focus-top","view / other… on visible item",     "win+/ a u"),
+            Def("sem-audit",   "modal chords (approvals mode)", "audit",          "mcp audit readout",                "win+/ a a"),
+            // command palette / router, preserved
+            // unchanged (oz dec 15 2026): ctrl+alt+win+/
+            // palette, double-alt prompt. win+space is
+            // windows input-language switching and does
+            // not work on oz machine; win+alt remains a
+            // parseable override.
             Def("router-palette", "router", "palette", "command palette / router", "ctrl+alt+win+/"),
             Def("router-prompt", "router", "prompt", "prompt (freeform dispatch, double-alt)", "double-alt"),
-            // visualizer panel (oz dec 15 2026); per-mode
-            // windows live in the palette
-            Def("sem-viz",     "semantic (ctrl+alt+win)", "viz",       "visualizer panel",                 "ctrl+alt+win+v"),
-            // insert now playing at cursor (oz dec 26
-            // 2026): k free in the chord family
-            Def("sem-np-insert","semantic (ctrl+alt+win)", "now-playing-insert", "insert now playing + link at cursor", "ctrl+alt+win+k"),
         };
 
         // context keys, listed on the cheat sheet only (not global)
@@ -235,6 +271,39 @@ namespace Laplaya.Core
                         result.Binds.Add(Clone(def));
                     continue;
                 }
+                // modal sequence override (win+/ f), or a
+                // prefix slug rebound to a single chord
+                // (modal-prefix=ctrl+alt+win+b): taken
+                // literally, local custom shadows the
+                // modal default for this slug.
+                if (IsSequence(spec) ||
+                    ModalKind.IsPrefix(def.Kind))
+                {
+                    if (TryParseSequence(spec,
+                            out var steps, out var seqDisplay) &&
+                        !IsNarratorCombo(steps[0].Modifiers,
+                            steps[0].VirtualKey))
+                    {
+                        var seqBind = Clone(def);
+                        seqBind.Display = seqDisplay;
+                        seqBind.Modifiers = steps[0].Modifiers;
+                        seqBind.VirtualKey = steps[0].VirtualKey;
+                        seqBind.DoubleTap = false;
+                        seqBind.Hold = false;
+                        seqBind.FromOverride = true;
+                        result.Binds.Add(seqBind);
+                    }
+                    else
+                    {
+                        result.Errors.Add("keybind " + def.Slug +
+                            ": cannot parse modal sequence \"" +
+                            spec.Trim() + "\", keeping " +
+                            (def.Display == "" ? "unbound" : def.Display));
+                        if (def.Display != "")
+                            result.Binds.Add(Clone(def));
+                    }
+                    continue;
+                }
                 if (TryParse(spec, out var mods, out var vk,
                         out var display, out var doubleTap,
                         out var hold))
@@ -255,6 +324,7 @@ namespace Laplaya.Core
                     bind.Display = display;
                     bind.DoubleTap = doubleTap;
                     bind.Hold = hold;
+                    bind.FromOverride = true;
                     result.Binds.Add(bind);
                 }
                 else
@@ -335,7 +405,152 @@ namespace Laplaya.Core
                         "hold bind stands");
                 }
             }
+            RebaseModalChildren(defs, result);
+            ApplyLocalShadow(result);
+            // tree conflicts (duplicate sequence,
+            // command-and-prefix, empty prefix) named;
+            // dropped binds leave the resolved list so
+            // registration counts stay honest.
+            var tree = ModalTree.Build(result.Binds);
+            result.Errors.AddRange(tree.Errors);
+            if (tree.Errors.Count > 0)
+                result.Binds.RemoveAll(b =>
+                    (ModalKind.IsPrefix(b.Kind) ||
+                     IsSequence(b.Display)) &&
+                    !tree.LiveSlugs.Contains(b.Slug));
             return result;
+        }
+
+        // rebinding a prefix moves its subtree:
+        // children without their own override rebase
+        // onto the ancestor prefix resolved sequence
+        // (longest declared ancestor first, shortest
+        // sequences first so nesting cascades). a
+        // child with its own override is literal and
+        // never rebased -- local shadows defaults.
+        private static void RebaseModalChildren(
+            List<KeybindDef> defs, ResolveResult result)
+        {
+            var bySlug = new Dictionary<string, KeybindDef>(
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var b in result.Binds) bySlug[b.Slug] = b;
+            var prefixes = defs
+                .Where(d => ModalKind.IsPrefix(d.Kind) &&
+                    d.Display != "")
+                .OrderByDescending(d =>
+                    SequenceSteps(d.Display).Count)
+                .ToList();
+            foreach (var bind in result.Binds
+                .OrderBy(b => SequenceSteps(b.Display).Count)
+                .ToList())
+            {
+                if (bind.FromOverride) continue;
+                var def = defs.FirstOrDefault(d =>
+                    string.Equals(d.Slug, bind.Slug,
+                        StringComparison.OrdinalIgnoreCase));
+                if (def == null || !IsSequence(def.Display) &&
+                    !ModalKind.IsPrefix(def.Kind)) continue;
+                foreach (var prefix in prefixes)
+                {
+                    if (string.Equals(prefix.Slug, bind.Slug,
+                            StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (!IsStrictPrefixOf(prefix.Display,
+                            def.Display)) continue;
+                    if (!bySlug.TryGetValue(prefix.Slug,
+                            out var resolvedPrefix)) break;
+                    if (resolvedPrefix.Display ==
+                        prefix.Display) break;
+                    var tail = SequenceSteps(def.Display)
+                        .Skip(SequenceSteps(prefix.Display).Count)
+                        .Select(st => st.Display);
+                    bind.Display = resolvedPrefix.Display +
+                        " " + string.Join(" ", tail);
+                    var steps = SequenceSteps(bind.Display);
+                    if (steps.Count > 0)
+                    {
+                        bind.Modifiers = steps[0].Modifiers;
+                        bind.VirtualKey = steps[0].VirtualKey;
+                    }
+                    break;
+                }
+            }
+        }
+
+        private static bool IsStrictPrefixOf(
+            string prefixDisplay, string display)
+        {
+            var a = SequenceSteps(prefixDisplay);
+            var b = SequenceSteps(display);
+            if (a.Count == 0 || a.Count >= b.Count)
+                return false;
+            for (int i = 0; i < a.Count; i++)
+                if (a[i].Key != b[i].Key) return false;
+            return true;
+        }
+
+        // local shadows defaults (oz 2027-01-01): a
+        // plain chord colliding with a modal root
+        // step -- the local custom bind wins. a
+        // custom chord on the default root stands the
+        // whole tree down by name; a custom modal
+        // root on a default chord shadows that
+        // default by name. both custom: the plain
+        // chord stands (preserved binds are not
+        // stolen by a tree). both default is a bug:
+        // tree stands down, named.
+        private static void ApplyLocalShadow(
+            ResolveResult result)
+        {
+            // distinct root steps across modal binds
+            var rootSteps = new Dictionary<string,
+                List<KeybindDef>>();
+            foreach (var b in result.Binds)
+            {
+                if (!ModalKind.IsPrefix(b.Kind) &&
+                    !IsSequence(b.Display)) continue;
+                var steps = SequenceSteps(b.Display);
+                if (steps.Count == 0) continue;
+                if (!rootSteps.TryGetValue(steps[0].Key,
+                        out var list))
+                    rootSteps[steps[0].Key] =
+                        list = new List<KeybindDef>();
+                list.Add(b);
+            }
+            foreach (var (key, modalBinds) in rootSteps)
+            {
+                var step = SequenceSteps(
+                    modalBinds[0].Display)[0];
+                var clash = result.Binds.FirstOrDefault(b =>
+                    !b.DoubleTap &&
+                    !ModalKind.IsPrefix(b.Kind) &&
+                    !IsSequence(b.Display) &&
+                    b.Modifiers == step.Modifiers &&
+                    b.VirtualKey == step.VirtualKey);
+                if (clash == null) continue;
+                bool modalLocal = modalBinds.Any(
+                    b => b.FromOverride);
+                if (modalLocal && !clash.FromOverride)
+                {
+                    result.Errors.Add("keybind " + clash.Slug +
+                        ": default " + clash.Display +
+                        " shadowed by local modal prefix " +
+                        step.Display + "; dropped");
+                    result.Binds.Remove(clash);
+                }
+                else
+                {
+                    result.Errors.Add("keybind " +
+                        modalBinds[0].Slug +
+                        ": modal prefix " + step.Display +
+                        " shadowed by local bind " +
+                        clash.Slug + " (" + clash.Display +
+                        "); modal tree stood down, local " +
+                        "bind stands");
+                    foreach (var b in modalBinds)
+                        result.Binds.Remove(b);
+                }
+            }
         }
 
         // ctrl+win+enter is windows narrator. kpenter parses to the
@@ -370,8 +585,14 @@ namespace Laplaya.Core
                     "switching; registration may be refused or " +
                     "the shell may win (it did on oz's machine, " +
                     "dec 15 2026); palette defaults are " +
-                    "ctrl+alt+win+/ and ctrl+alt+win+c; " +
+                    "ctrl+alt+win+/ palette, win+/ c in the modal tree; " +
                     "rebindable in settings";
+            if (virtualKey == 0xBF) // VK_OEM_2
+                return "win+/ is windows IME reconversion; " +
+                    "the deck modal prefix takes it while " +
+                    "la.keys holds the hook (oz 2027-01-01, " +
+                    "conflict named); rebind modal-prefix " +
+                    "in [keys] to give it back";
             if (virtualKey == 0x12) // VK_MENU (alt as terminal key)
                 return "win+alt is a modifier-only chord; " +
                     "registration is attempted for either press " +
@@ -398,7 +619,9 @@ namespace Laplaya.Core
             var combos = new List<(HotkeyModifiers, int)>();
             // double-tap + hold binds never RegisterHotKey;
             // the hook lane owns them (la.keys)
-            if (bind.DoubleTap || bind.Hold) return combos;
+            if (bind.DoubleTap || bind.Hold ||
+                ModalKind.IsPrefix(bind.Kind) ||
+                IsSequence(bind.Display)) return combos;
             void Add(HotkeyModifiers m, int vk)
             {
                 if (!combos.Contains((m, vk))) combos.Add((m, vk));
@@ -534,7 +757,146 @@ namespace Laplaya.Core
             VirtualKey = d.VirtualKey,
             DoubleTap = d.DoubleTap,
             Hold = d.Hold,
+            Kind = d.Kind,
+            FromOverride = d.FromOverride,
         };
+
+        // modal sequences (oz 2027-01-01): space-
+        // separated steps, first step a chord
+        // (win+/), later steps bare or modified keys
+        // (f, shift+f, left). configurable in ini
+        // [keys] like any bind; a single chord is a
+        // one-step sequence (a rebound root prefix).
+        public static bool IsSequence(string? spec) =>
+            !string.IsNullOrWhiteSpace(spec) &&
+            spec.Trim().Contains(" ");
+
+        public static bool TryParseSequence(string? spec,
+            out List<ModalStep> steps, out string display)
+        {
+            steps = new List<ModalStep>();
+            display = "";
+            if (string.IsNullOrWhiteSpace(spec)) return false;
+            var parts = spec.Trim().Split(
+                new[] { ' ', '\t' },
+                StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0) return false;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (!TryParseStep(parts[i], i == 0,
+                        out var step)) return false;
+                steps.Add(step);
+            }
+            display = string.Join(" ",
+                steps.Select(st => st.Display));
+            return true;
+        }
+
+        public static List<ModalStep> SequenceSteps(
+            string? display) =>
+            TryParseSequence(display, out var steps, out _)
+                ? steps : new List<ModalStep>();
+
+        // one sequence step. the root step must be a
+        // chord with a non-modifier terminal key;
+        // later steps may be bare. double-/hold-
+        // steps and esc (reserved cancel) refused.
+        public static bool TryParseStep(string? spec,
+            bool root, out ModalStep step)
+        {
+            step = new ModalStep();
+            if (string.IsNullOrWhiteSpace(spec)) return false;
+            var text = spec.Trim();
+            if (text.StartsWith("double-",
+                    StringComparison.OrdinalIgnoreCase) ||
+                text.StartsWith("hold-",
+                    StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (TryParse(text, out var mods, out var vk,
+                    out var display, out var doubleTap,
+                    out var hold))
+            {
+                if (doubleTap || hold) return false;
+                if (TryModifierForVirtualKey(vk, out _))
+                    return false;
+                step.Modifiers = mods;
+                step.VirtualKey = vk;
+                step.Display = display;
+                return vk != 0x1B;
+            }
+            if (root) return false;
+            // bare later step: f, left, space, /
+            if (!TryVirtualKey(text, out vk, out var keyDisplay))
+                return false;
+            if (TryModifierForVirtualKey(vk, out _))
+                return false;
+            step.Modifiers = HotkeyModifiers.None;
+            step.VirtualKey = vk;
+            step.Display = keyDisplay;
+            return vk != 0x1B;
+        }
+
+        // semantic-family migration (oz 2027-01-01):
+        // a saved sem-* override equal to the old
+        // ctrl+alt+win+<key> default is removed so
+        // the modal sequence default takes over; a
+        // custom local bind is kept exactly as
+        // written -- local shadows defaults, modal
+        // defaults never replace it.
+        private static readonly Dictionary<string, string>
+            RetiredSemanticDefaults =
+            new Dictionary<string, string>
+            {
+                ["sem-toggle"] = "ctrl+alt+win+space",
+                ["sem-previous"] = "ctrl+alt+win+left",
+                ["sem-next"] = "ctrl+alt+win+right",
+                ["sem-volume-up"] = "ctrl+alt+win+up",
+                ["sem-volume-down"] = "ctrl+alt+win+down",
+                ["sem-mute"] = "ctrl+alt+win+m",
+                ["sem-search"] = "ctrl+alt+win+f",
+                ["sem-bar"] = "ctrl+alt+win+h",
+                ["sem-daemon"] = "ctrl+alt+win+p",
+                ["sem-queue"] = "ctrl+alt+win+q",
+                ["sem-library"] = "ctrl+alt+win+l",
+                ["sem-options"] = "ctrl+alt+win+o",
+                ["sem-pond"] = "ctrl+alt+win+r",
+                ["sem-kill"] = "ctrl+alt+win+x",
+                ["sem-logs"] = "ctrl+alt+win+g",
+                ["sem-irc"] = "ctrl+alt+win+i",
+                ["sem-lay"] = "ctrl+alt+win+t",
+                ["sem-approvals"] = "ctrl+alt+win+s",
+                ["sem-approve"] = "ctrl+alt+win+y",
+                ["sem-veto"] = "ctrl+alt+win+n",
+                ["sem-other"] = "ctrl+alt+win+u",
+                ["sem-audit"] = "ctrl+alt+win+a",
+                ["sem-palette"] = "ctrl+alt+win+c",
+                ["sem-viz"] = "ctrl+alt+win+v",
+                ["sem-np-insert"] = "ctrl+alt+win+k",
+            };
+
+        public static List<string> MigrateSemanticBinds(
+            IniDocument ini)
+        {
+            var notes = new List<string>();
+            var saved = ini.SectionValues("keys");
+            foreach (var kv in saved)
+            {
+                if (!RetiredSemanticDefaults.TryGetValue(
+                        kv.Key, out var oldDefault)) continue;
+                if (!TryParse(kv.Value, out var mods,
+                        out var vk, out var normalized) ||
+                    normalized != oldDefault) continue;
+                ini.Remove("keys", kv.Key);
+                var def = Defaults.FirstOrDefault(d =>
+                    string.Equals(d.Slug, kv.Key,
+                        StringComparison.OrdinalIgnoreCase));
+                notes.Add("ini [keys] " + kv.Key + "=" +
+                    kv.Value + " was the retired semantic " +
+                    "default; removed, modal sequence " +
+                    (def?.Display ?? "") + " takes over");
+            }
+            return notes;
+        }
 
         // parses human (ctrl+alt+win+f) and ahk (^!#f, ^#Numpad6)
         // specs. note: kpenter and enter are the same VK_RETURN to

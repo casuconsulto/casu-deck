@@ -565,7 +565,7 @@ namespace Laplaya.Core.Tests
             var binds = Keybinds.Resolve(null).Binds;
             Assert.Contains(binds, b =>
                 b.Action == "approvals" &&
-                b.Display == "ctrl+alt+win+s");
+                b.Display == "win+/ a s");
             }
             finally
             {

@@ -57,7 +57,7 @@ the shell is framework-dependent, so launch it through `casu-deck.exe`, the go b
 
 - the bar is anchored bottom-right by default. alt-drag snaps it to one of the 8 anchors, which are the corners and the edge-centers of the primary monitor's work area, and a dashed ghost previews where it will land. a plain drag does nothing.
 - when the bar is not hovered, it fades to `[ui] idle_opacity`, which defaults to 205/255. setting `fade=0` disables fading. always-on-top is on by default.
-- closing or hiding the bar sends it to the tray. quitting the ui only is an explicit action in the tray or the menu. ctrl+alt+win+x kills both the shell and the daemon, with no confirmation.
+- closing or hiding the bar sends it to the tray. quitting the ui only is an explicit action in the tray or the menu. win+/ x kills both the shell and the daemon, with no confirmation.
 - clicking the progress bar seeks. the volume slider is debounced.
 - if there is no token on launch, options opens on the auth section. this is non-blocking, and the bar stays usable.
 
@@ -68,19 +68,19 @@ the shell is framework-dependent, so launch it through `casu-deck.exe`, the go b
 | ctrl+win+kp6 / kp4 / kp5 / kp0 | next / prev / play-pause / stop |
 | ctrl+win+kp* / kp+ | shuffle / repeat |
 | ctrl+alt+kp. | mute |
-| ctrl+alt+win+f | search |
-| ctrl+alt+win+x | kill player (wpf + daemon, no confirm) |
+| win+/ f | search |
+| win+/ x | kill player (wpf + daemon, no confirm) |
 | ctrl+win+kp/ | show / hide bar |
 | ctrl+win+kp- | daemon status |
 | ctrl+alt+/ | keybinds cheat sheet |
-| ctrl+alt+win+/ / ctrl+alt+win+c | command palette / router |
+| ctrl+alt+win+/ / win+/ c | command palette / router |
 | double-alt | prompt (freeform dispatch; double-tap alt) |
 | ctrl+win+kp8 | queue / playlists |
 | ctrl+win+kp9 | settings / options |
-| ctrl+alt+win+space / left / right | play-pause / prev / next |
-| ctrl+alt+win+up / down | volume ±0.05 |
-| ctrl+alt+win+m / f / h / p | mute / search / bar / daemon status |
-| ctrl+alt+win+q / l / o / r / x | queue+playlists / library / options / pond / kill player |
+| win+/ space; win+/ p left / right | play-pause / prev / next |
+| win+/ p up / down | volume ±0.05 |
+| win+/ p m / win+/ f / h / p p | mute / search / bar / daemon status |
+| win+/ q / l / o / r / x | queue+playlists / library / options / pond / kill player |
 
 in search, enter plays the selected track, shift+enter queues it next, and ctrl+enter queues it last. up and down move the selection, and esc closes the window.
 
@@ -92,5 +92,5 @@ binds are editable in options and re-register live when they change. the cheat s
 
 ## known limits
 
-- ctrl+win+enter is Windows narrator, and `RegisterHotKey` cannot tell numpad-enter from main enter, because both are VK_RETURN. there is therefore no kpenter search bind. saved ctrl+win+kpenter and ctrl+win+enter binds are stripped from the ini on load and rejected in options, and search is ctrl+alt+win+f only.
+- ctrl+win+enter is Windows narrator, and `RegisterHotKey` cannot tell numpad-enter from main enter, because both are VK_RETURN. there is therefore no kpenter search bind. saved ctrl+win+kpenter and ctrl+win+enter binds are stripped from the ini on load and rejected in options, and search is the modal sequence win+/ f only.
 - anchoring uses the primary monitor's work area.

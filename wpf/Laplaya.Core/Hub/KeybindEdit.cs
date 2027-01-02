@@ -76,8 +76,26 @@ namespace Laplaya.Core.Hub
                     "ctrl+win+enter (windows narrator), retired");
                 return plan;
             }
-            if (!Keybinds.TryParse(text, out _, out _,
-                    out var normalized))
+            string normalized;
+            if (Keybinds.IsSequence(text) ||
+                ModalKind.IsPrefix(def.Kind))
+            {
+                // modal sequence bind: configurable
+                // like any other (win+/ f); prefix
+                // slugs take a chord or sequence.
+                if (!Keybinds.TryParseSequence(text,
+                        out var steps, out normalized) ||
+                    Keybinds.IsNarratorCombo(
+                        steps[0].Modifiers,
+                        steps[0].VirtualKey))
+                {
+                    plan.Errors.Add("cannot parse modal " +
+                        "sequence \"" + text + "\"");
+                    return plan;
+                }
+            }
+            else if (!Keybinds.TryParse(text, out _, out _,
+                    out normalized))
             {
                 plan.Errors.Add("cannot parse \"" + text + "\"");
                 return plan;

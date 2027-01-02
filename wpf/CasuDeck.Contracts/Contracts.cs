@@ -484,7 +484,7 @@ namespace CasuDeck.Contracts
     // to set. MinSupported stays 1.
     public static class ContractVersion
     {
-        public const int Current = 25;
+        public const int Current = 26;
         public const int MinSupported = 1;
 
         // per-module floors (dec 27 2026, la.pet
@@ -522,6 +522,11 @@ namespace CasuDeck.Contracts
                 ["la.broker"] = 22,
                 ["la.cast"] = 23,
                 ["la.irc"] = 22,
+                // modal chords (v26): descriptor
+                // Kind/Sequence + armed-indicator
+                // callback; a pre-v26 la.keys would
+                // register sequence leaves as chords.
+                ["la.keys"] = 26,
                 ["la.lay"] = 21,
                 ["la.library"] = 21,
                 // logia domain + [logia] section
@@ -1240,6 +1245,19 @@ namespace CasuDeck.Contracts
         // gate by contract version, never silently
         // downgraded to a chord.
         public bool Hold { get; set; }
+        // modal chords (contract v26, oz 2027-01-01):
+        // node kind in the prefix tree -- "command"
+        // (leaf; also every plain chord/double-tap/
+        // hold bind), "modal-prefix" (one-shot),
+        // "mode-prefix" (sticky). Sequence is the
+        // display string: a space-separated step
+        // sequence for tree binds (win+/ f), the
+        // plain spec otherwise. a v26 descriptor on a
+        // pre-v26 shell is refused at the manifest
+        // gate by contract version, never silently
+        // downgraded to chords.
+        public string Kind { get; set; } = "command";
+        public string Sequence { get; set; } = "";
     }
 
     // registration outcome the keybinds module reports
@@ -2286,6 +2304,19 @@ namespace CasuDeck.Contracts
         // rest: drained generations are refused.
         void ReportHotkeys(
             HotkeyRegistrationReport report) { }
+
+        // modal chord armed indicator (contract
+        // v26): la.keys reports the armed path +
+        // live children as text while the tree is
+        // armed, null on close/timeout/cancel. shell
+        // renders it in the status segment; la.keys
+        // stays headless. hook-thread caller: the
+        // shell queues onto the ui thread.
+        void NotifyModalChordArmed(string? indicator) { }
+
+        // [keys] modal_timeout_ms, read at every
+        // (re)register beside the binds.
+        int ModalTimeoutMs => 3000;
 
 
         // la.irc seam (contract v4). default members

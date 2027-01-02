@@ -1527,7 +1527,15 @@ namespace LaplayaWpf
                     flashActive);
             string text;
             bool error;
-            if (updateLine != null)
+            if (_modalIndicatorText != "")
+            {
+                // armed modal tree wins: the user is
+                // mid-sequence and the next key is the
+                // deck's, that state must be visible.
+                text = _modalIndicatorText;
+                error = false;
+            }
+            else if (updateLine != null)
             {
                 text = updateLine;
                 error = false;
