@@ -111,6 +111,8 @@ namespace Laplaya.Core.Tests
                 .Commands.Select(c => c.Action)
                 .ToHashSet();
             var moduleActions = Keybinds.Defaults
+                // modal prefix nodes dispatch nothing
+                .Where(b => !ModalKind.IsPrefix(b.Kind))
                 .Select(b => b.Action)
                 .Where(a => !code.Contains(a))
                 .Distinct().ToList();
@@ -127,7 +129,8 @@ namespace Laplaya.Core.Tests
                         .DeclaredModuleCommands
                         .Select(c => c.Action))
                     .ToHashSet();
-                foreach (var bind in Keybinds.Defaults)
+                foreach (var bind in Keybinds.Defaults
+                    .Where(b => !ModalKind.IsPrefix(b.Kind)))
                     Assert.Contains(bind.Action,
                         actions);
             }

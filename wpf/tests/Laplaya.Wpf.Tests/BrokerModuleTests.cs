@@ -105,8 +105,8 @@ namespace Laplaya.Wpf.Tests
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.False(ContractVersion
-                .IsCompatible(26, out var error));
-            Assert.Contains("25", error);
+                .IsCompatible(27, out var error));
+            Assert.Contains("26", error);
             Assert.Equal(new[] { "broker.open" },
                 module.Commands.Select(c => c.Id)
                     .ToArray());
