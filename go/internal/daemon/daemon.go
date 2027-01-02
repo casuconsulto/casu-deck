@@ -283,16 +283,28 @@ func apiCall(cfg *config.Config, timeout time.Duration, method, path string, bod
 	// eviction/reload blip on the host answers a single
 	// poll 401 (oz jan 2 2027: accepted ~4m40, rejected
 	// once, re-pair toast, refresh rotated every 5m).
-	// GETs retry once with the same bearer before the
-	// token is invalidated or auth state flips; a second
-	// 401 is definitive. POSTs never retry (not idempotent
-	// by contract here).
-	if err == nil && resp.StatusCode == 401 && bearer != "" &&
-		method == "GET" {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-		resp.Body.Close()
-		time.Sleep(300 * time.Millisecond)
-		resp, err = do()
+	// GETs retry with the same bearer before the token
+	// is invalidated or auth state flips; only a 401
+	// sustained across the whole retry window (~6s) is
+	// definitive. one 300ms retry absorbed the 06:43
+	// blip but not 06:48 (oz jan 2 2027) -- the eviction
+	// thrash outlasts a single quick retry. POSTs never
+	// retry (not idempotent by contract here).
+	if bearer != "" && method == "GET" {
+		for _, delay := range []time.Duration{
+			300 * time.Millisecond,
+			1500 * time.Millisecond,
+			4 * time.Second,
+		} {
+			if err != nil || resp.StatusCode != 401 {
+				break
+			}
+			_, _ = io.Copy(io.Discard,
+				io.LimitReader(resp.Body, 64<<10))
+			resp.Body.Close()
+			time.Sleep(delay)
+			resp, err = do()
+		}
 	}
 	if err == nil && resp.StatusCode == 401 && bearer != "" &&
 		cfg.BearerInvalidate != nil {

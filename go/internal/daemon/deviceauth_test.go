@@ -100,7 +100,7 @@ func TestAPICallTransient401RetriesSameBearer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
 			hits++
-			if hits == 1 {
+			if hits <= 3 {
 				w.WriteHeader(401)
 				_, _ = w.Write([]byte(`{"ok":false}`))
 				return
@@ -118,8 +118,8 @@ func TestAPICallTransient401RetriesSameBearer(t *testing.T) {
 	if err != nil || status != 200 {
 		t.Fatalf("status=%d err=%v", status, err)
 	}
-	if hits != 2 {
-		t.Fatalf("hits=%d, want retry once", hits)
+	if hits != 4 {
+		t.Fatalf("hits=%d, want retry window", hits)
 	}
 	if invalidated != "" {
 		t.Fatalf("invalidated = %q, want none", invalidated)
