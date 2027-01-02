@@ -592,7 +592,7 @@ jobs:
           if ($kbManifest.sha256 -ne $kbHash) { throw "la.keys manifest sha256 $($kbManifest.sha256) != dll $kbHash" }
           if ($kbManifest.id -ne 'la.keys') { throw "la.keys manifest id wrong: $($kbManifest.id)" }
           if ($kbManifest.entry_type -ne 'CasuDeck.LaKeys.KeysModule') { throw "la.keys manifest entry_type wrong: $($kbManifest.entry_type)" }
-          if ($kbManifest.contract_version -ne 16) { throw "la.keys contract_version wrong: $($kbManifest.contract_version)" }
+          if ($kbManifest.contract_version -ne 26) { throw "la.keys contract_version wrong: $($kbManifest.contract_version)" }
           $kbVer = $cv.components.'module:la.keys'
           if ($kbManifest.version -ne $kbVer.stamp) { throw "la.keys manifest version $($kbManifest.version) != computed $($kbVer.stamp)" }
           if ($kbManifest.build -ne $kbVer.build) { throw "la.keys manifest build $($kbManifest.build) != computed $($kbVer.build)" }
