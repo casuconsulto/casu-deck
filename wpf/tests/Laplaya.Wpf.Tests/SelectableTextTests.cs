@@ -151,14 +151,14 @@ namespace Laplaya.Wpf.Tests
                         System.Windows.Controls.Primitives
                             .Thumb>(bar!);
                     Assert.NotNull(thumb);
-                    Assert.True(TextSelection.IsChromeDown(
+                    Assert.True(LaplayaWpf.Windows.TextSelection.IsChromeDown(
                         thumb, scroll));
-                    Assert.True(TextSelection.IsChromeDown(
+                    Assert.True(LaplayaWpf.Windows.TextSelection.IsChromeDown(
                         bar, scroll));
                     var run = block.Inlines.FirstInline
                         as Run;
                     Assert.NotNull(run);
-                    Assert.False(TextSelection.IsChromeDown(
+                    Assert.False(LaplayaWpf.Windows.TextSelection.IsChromeDown(
                         run, scroll));
                 }
                 finally { window.Close(); }
