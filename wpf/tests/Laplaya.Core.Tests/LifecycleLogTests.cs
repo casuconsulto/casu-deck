@@ -94,7 +94,7 @@ namespace Laplaya.Core.Tests
         {
             var def = System.Linq.Enumerable.Single(Keybinds.Defaults,
                 d => d.Action == "logs");
-            Assert.Equal("ctrl+alt+win+g", def.Display);
+            Assert.Equal("win+/ g", def.Display);
         }
     }
 }

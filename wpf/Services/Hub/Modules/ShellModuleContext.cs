@@ -47,6 +47,9 @@ namespace LaplayaWpf.Services
         private readonly Action<string>? _dispatchHotkey;
         private readonly Action<
             HotkeyRegistrationReport>? _reportHotkeys;
+        private readonly Action<string?>?
+            _notifyModalArmed;
+        private readonly Func<int>? _modalTimeoutMs;
         private readonly Action<string> _showInfo;
         private readonly Action<string> _showError;
         private readonly Action<string, string,
@@ -230,6 +233,8 @@ namespace LaplayaWpf.Services
             Action<string>? dispatchHotkey = null,
             Action<HotkeyRegistrationReport>?
                 reportHotkeys = null,
+            Action<string?>? notifyModalArmed = null,
+            Func<int>? modalTimeoutMs = null,
             Action<string, string, Action>?
                 showIrcToast = null,
             Action? ircPanelOpened = null,
@@ -337,6 +342,8 @@ namespace LaplayaWpf.Services
             _getKeybinds = getKeybinds;
             _dispatchHotkey = dispatchHotkey;
             _reportHotkeys = reportHotkeys;
+            _notifyModalArmed = notifyModalArmed;
+            _modalTimeoutMs = modalTimeoutMs;
             _showInfo = showInfo;
             _showError = showError;
             _showIrcToast = showIrcToast;
@@ -775,6 +782,17 @@ namespace LaplayaWpf.Services
             if (!Refuse("hotkey report"))
                 _reportHotkeys?.Invoke(report);
         }
+
+        public void NotifyModalChordArmed(
+            string? indicator)
+        {
+            if (!Refuse("modal indicator"))
+                _notifyModalArmed?.Invoke(indicator);
+        }
+
+        public int ModalTimeoutMs =>
+            _drained ? 3000
+                : _modalTimeoutMs?.Invoke() ?? 3000;
 
         // la.irc seam (contract v4): shell lends
         // resolved config + deck-owned services; the

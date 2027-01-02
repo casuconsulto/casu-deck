@@ -263,13 +263,13 @@ namespace Laplaya.Core.Tests
         {
             var binds = Keybinds.Resolve(null).Binds;
             Assert.Contains(binds, b => b.Action == "queue" &&
-                b.Display == "ctrl+alt+win+q");
+                b.Display == "win+/ q");
             Assert.Contains(binds, b => b.Action == "queue" &&
                 b.Display == "ctrl+win+kp8");
             Assert.Contains(binds, b => b.Action == "library" &&
-                b.Display == "ctrl+alt+win+l");
+                b.Display == "win+/ l");
             Assert.Contains(binds, b => b.Action == "options" &&
-                b.Display == "ctrl+alt+win+o");
+                b.Display == "win+/ o");
             Assert.Contains(binds, b => b.Action == "options" &&
                 b.Display == "ctrl+win+kp9");
         }

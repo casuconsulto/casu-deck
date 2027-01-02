@@ -96,21 +96,21 @@ namespace Laplaya.Wpf.Tests
             };
 
         [Fact]
-        public void EntryResolvesContractV16()
+        public void EntryResolvesContractV26()
         {
             var module = new CasuDeck.LaKeys.KeysModule();
             Assert.Equal("la.keys", module.Id);
-            Assert.Equal(16, module.ContractVersion);
+            Assert.Equal(26, module.ContractVersion);
             Assert.Empty(module.SettingsRows);
             // contracts v6 since la.palette
             // extraction; v3 generations stay
             // loadable (last-good), v7 refused by name
-            Assert.Equal(25, ContractVersion.Current);
+            Assert.Equal(26, ContractVersion.Current);
             Assert.True(ContractVersion.IsCompatible(3,
                 out _));
-            Assert.False(ContractVersion.IsCompatible(26,
+            Assert.False(ContractVersion.IsCompatible(27,
                 out var error));
-            Assert.Contains("25", error);
+            Assert.Contains("26", error);
         }
 
         [Fact]
@@ -215,6 +215,63 @@ namespace Laplaya.Wpf.Tests
                 "logos-dictate", "logos-dictate-release",
             }, dispatched);
             Assert.Contains("hook:remove", fake.Calls);
+            engine.Dispose();
+        }
+
+        [Fact]
+        public void ModalChordsArmDispatchAndDisarm()
+        {
+            var fake = new FakeRegistrar();
+            var dispatched =
+                new System.Collections.Generic.List<string>();
+            var indicators =
+                new System.Collections.Generic.List<string?>();
+            var engine =
+                new CasuDeck.LaKeys.HotkeyEngine(fake,
+                    dispatched.Add, _ => { },
+                    (_, _) => { }, indicators.Add);
+            HotkeyBindDescriptor Modal(string slug,
+                string kind, string display,
+                string action = "") =>
+                new HotkeyBindDescriptor
+                {
+                    Slug = slug, Action = action,
+                    Label = slug, Display = display,
+                    Sequence = display, Kind = kind,
+                    Modifiers = 0x8, VirtualKey = 0xBF,
+                };
+            var report = engine.RegisterAll(new[]
+            {
+                Modal("modal-prefix", "modal-prefix",
+                    "win+/"),
+                Modal("sem-search", "command",
+                    "win+/ f", "search"),
+                Modal("mode-player", "mode-prefix",
+                    "win+/ p"),
+                Modal("sem-next", "command",
+                    "win+/ p right", "next"),
+            });
+            Assert.Equal(4, report.Registered);
+            Assert.Empty(report.Failures);
+            Assert.Contains("hook:install", fake.Calls);
+            // win+/ arms (slash swallowed), f fires
+            engine.FeedHookForTest(0x0100, 0x5B, 1000);
+            Assert.Equal((IntPtr)1,
+                engine.FeedHookForTest(0x0100, 0xBF, 1000));
+            engine.FeedHookForTest(0x0101, 0xBF, 1000);
+            engine.FeedHookForTest(0x0101, 0x5B, 1000);
+            Assert.Contains(indicators, i =>
+                i != null && i.Contains("win+/"));
+            Assert.Equal((IntPtr)1,
+                engine.FeedHookForTest(0x0100, 'F', 1100));
+            engine.FeedHookForTest(0x0101, 'F', 1100);
+            Assert.Equal(new[] { "search" }, dispatched);
+            Assert.Null(indicators[indicators.Count - 1]);
+            // unregister mid-arm clears indicator
+            engine.FeedHookForTest(0x0100, 0x5B, 2000);
+            engine.FeedHookForTest(0x0100, 0xBF, 2000);
+            engine.UnregisterAll();
+            Assert.Null(indicators[indicators.Count - 1]);
             engine.Dispose();
         }
     }

@@ -76,6 +76,10 @@ namespace LaplayaWpf
         private bool _daemonOnline;
         private string _flashText = "";
         private bool _flashIsError;
+        // modal chord armed indicator (oz 2027-01-01):
+        // la.keys reports path + children while armed,
+        // null clears. status segment, text + shape.
+        private string _modalIndicatorText = "";
         private DateTime _flashUntil = DateTime.MinValue;
         // live update/download progress for the app-bar
         // subtitle (oz dec 19): same progress callback as
@@ -2214,6 +2218,8 @@ namespace LaplayaWpf
                     VirtualKey = b.VirtualKey,
                     DoubleTap = b.DoubleTap,
                     Hold = b.Hold,
+                    Kind = b.Kind,
+                    Sequence = b.Display,
                 }).ToList();
             return (list, _services.Config.DoubleTapMs);
         }

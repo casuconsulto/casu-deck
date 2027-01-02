@@ -269,7 +269,7 @@ namespace Laplaya.Core.Tests
             // ctrl+alt+win+t default, rebindable row
             var bind = Keybinds.Defaults.Single(d =>
                 d.Action == "lay-toggle");
-            Assert.Equal("ctrl+alt+win+t",
+            Assert.Equal("win+/ t",
                 bind.Display);
             Assert.Equal("sem-lay", bind.Slug);
             // no chord collision in defaults

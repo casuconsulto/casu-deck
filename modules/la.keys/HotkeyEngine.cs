@@ -242,15 +242,20 @@ namespace CasuDeck.LaKeys
         private IntPtr _hook = IntPtr.Zero;
         private DoubleTapDetector? _detector;
         private PressReleaseDetector? _pressRelease;
+        private ModalChordMachine? _modal;
+        private System.Threading.Timer? _modalTimer;
+        private readonly Action<string?>? _notifyArmed;
 
         public HotkeyEngine(IHotkeyRegistrar registrar,
             Action<string> dispatch, Action<string> log,
-            Action<string, Exception?> logError)
+            Action<string, Exception?> logError,
+            Action<string?>? notifyArmed = null)
         {
             _registrar = registrar;
             _dispatch = dispatch;
             _log = log;
             _logError = logError;
+            _notifyArmed = notifyArmed;
         }
 
         public int RegisteredCount { get; private set; }
@@ -276,7 +281,9 @@ namespace CasuDeck.LaKeys
 
         public HotkeyRegistrationReport RegisterAll(
             IReadOnlyList<HotkeyBindDescriptor> binds,
-            int doubleTapMs = DoubleTapDetector.DefaultWindowMs)
+            int doubleTapMs = DoubleTapDetector.DefaultWindowMs,
+            int modalTimeoutMs =
+                ModalChordMachine.DefaultTimeoutMs)
         {
             // unregister-before-register, always: rebind,
             // capture resume, and generation swap all take
@@ -287,9 +294,16 @@ namespace CasuDeck.LaKeys
             int logicalOk = 0;
             var doubleBinds = new List<KeybindDef>();
             var holdBinds = new List<KeybindDef>();
+            var modalBinds = new List<KeybindDef>();
             foreach (var bind in binds)
             {
                 var def = ToDef(bind);
+                if (ModalKind.IsPrefix(bind.Kind) ||
+                    Keybinds.IsSequence(bind.Display))
+                {
+                    modalBinds.Add(def);
+                    continue;
+                }
                 if (bind.DoubleTap)
                 {
                     doubleBinds.Add(def);
@@ -339,7 +353,27 @@ namespace CasuDeck.LaKeys
                     _log("hotkey: " + msg);
                 }
             }
-            if (doubleBinds.Count > 0 || holdBinds.Count > 0)
+            if (modalBinds.Count > 0)
+            {
+                var tree = ModalTree.Build(modalBinds);
+                foreach (var error in tree.Errors)
+                {
+                    failures.Add(error);
+                    _log("hotkey: " + error);
+                }
+                if (!tree.IsEmpty)
+                {
+                    _modal = new ModalChordMachine(tree,
+                        modalTimeoutMs);
+                    logicalOk += tree.LiveSlugs.Count;
+                    _log("modal chords armed-ready: " +
+                        tree.LiveSlugs.Count +
+                        " tree bind(s), timeout " +
+                        _modal.TimeoutMs + "ms");
+                }
+            }
+            if (doubleBinds.Count > 0 || holdBinds.Count > 0 ||
+                _modal != null)
             {
                 _detector = doubleBinds.Count > 0
                     ? new DoubleTapDetector(
@@ -368,6 +402,17 @@ namespace CasuDeck.LaKeys
                         failures.Add(msg);
                         _log("hotkey: " + msg);
                     }
+                    if (_modal != null)
+                    {
+                        var msg = "modal chords could not " +
+                            "install the keyboard hook, " +
+                            "win32 error " + err;
+                        failures.Add(msg);
+                        _log("hotkey: " + msg);
+                        logicalOk -= modalBinds.Count;
+                        if (logicalOk < 0) logicalOk = 0;
+                        _modal = null;
+                    }
                     _detector = null;
                     _pressRelease = null;
                 }
@@ -379,7 +424,9 @@ namespace CasuDeck.LaKeys
                         doubleBinds.Count + " double-tap " +
                         "bind(s) passive, " +
                         holdBinds.Count + " hold bind(s) " +
-                        "suppressing, window " +
+                        "suppressing, " +
+                        modalBinds.Count + " modal chord " +
+                        "bind(s), window " +
                         doubleTapMs + "ms");
                 }
             }
@@ -398,6 +445,18 @@ namespace CasuDeck.LaKeys
 
         public void UnregisterAll()
         {
+            // modal tree disarms first: no armed state
+            // or indicator survives capture suspend,
+            // rebind, drain/swap, dispose.
+            if (_modal != null)
+            {
+                var disarmed = _modal.Disarm();
+                if (disarmed.IndicatorChanged)
+                    NotifyArmed(null);
+                _modal = null;
+            }
+            _modalTimer?.Dispose();
+            _modalTimer = null;
             // synthetic releases BEFORE unhook: capture
             // suspend / rebind / drain mid-hold must not
             // strand the consumer in a held state.
@@ -453,6 +512,9 @@ namespace CasuDeck.LaKeys
                         _dispatch(action);
                     if (r.Swallow) return (IntPtr)1;
                 }
+                if (_modal != null &&
+                    FeedModal(vk, down, time))
+                    return (IntPtr)1;
                 if (_detector != null)
                     foreach (var bind in _detector.Feed(
                         vk, down, time))
@@ -468,7 +530,8 @@ namespace CasuDeck.LaKeys
             {
                 if (nCode >= 0 &&
                     (_detector != null ||
-                     _pressRelease != null))
+                     _pressRelease != null ||
+                     _modal != null))
                 {
                     int msg = wParam.ToInt32();
                     bool down = msg == WmKeyDown ||
@@ -501,6 +564,14 @@ namespace CasuDeck.LaKeys
                                 if (r.Swallow)
                                     return (IntPtr)1;
                             }
+                            // modal lane next: armed
+                            // steps are consumed before
+                            // double-tap detection.
+                            if (_modal != null &&
+                                FeedModal((int)data.VkCode,
+                                    down,
+                                    Environment.TickCount64))
+                                return (IntPtr)1;
                             if (_detector != null)
                                 foreach (var bind in
                                     _detector.Feed(
@@ -525,6 +596,54 @@ namespace CasuDeck.LaKeys
             { _logError("keyboard hook", ex); }
             return _registrar.CallNextHook(_hook, nCode,
                 wParam, lParam);
+        }
+
+        // one modal-lane event; true = swallowed.
+        // dispatch + indicator callbacks run on the
+        // hook thread; the shell queues both onto
+        // the ui thread, so the hook never blocks.
+        private bool FeedModal(int vk, bool down, long time)
+        {
+            if (_modal == null) return false;
+            var r = _modal.Feed(vk, down, time);
+            foreach (var action in r.Dispatch)
+            {
+                try { _dispatch(action); }
+                catch (Exception ex)
+                { _logError("modal chord " + action, ex); }
+            }
+            if (r.Note != null) _log(r.Note);
+            if (r.IndicatorChanged)
+                NotifyArmed(r.Indicator);
+            ArmModalTimer();
+            return r.Swallow;
+        }
+
+        private void NotifyArmed(string? indicator)
+        {
+            try { _notifyArmed?.Invoke(indicator); }
+            catch (Exception ex)
+            { _logError("modal indicator", ex); }
+        }
+
+        // timeout sweep so the indicator clears with
+        // no next key. one timer, re-armed per step.
+        private void ArmModalTimer()
+        {
+            _modalTimer?.Dispose();
+            _modalTimer = null;
+            if (_modal == null || !_modal.Armed) return;
+            var machine = _modal;
+            _modalTimer = new System.Threading.Timer(_ =>
+            {
+                if (_modal != machine) return;
+                var r = machine.Tick(
+                    Environment.TickCount64);
+                if (r.Note != null) _log(r.Note);
+                if (r.IndicatorChanged)
+                    NotifyArmed(r.Indicator);
+            }, null, machine.TimeoutMs + 50,
+                System.Threading.Timeout.Infinite);
         }
 
         private IntPtr WndProc(IntPtr hwnd, int msg,
@@ -552,6 +671,8 @@ namespace CasuDeck.LaKeys
             VirtualKey = bind.VirtualKey,
             DoubleTap = bind.DoubleTap,
             Hold = bind.Hold,
+            Kind = string.IsNullOrEmpty(bind.Kind)
+                ? ModalKind.Command : bind.Kind,
         };
 
         public void Dispose()

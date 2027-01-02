@@ -47,7 +47,7 @@ namespace Laplaya.Wpf.Tests
             var module = new ScreenshotsModule();
             Assert.Equal("la.screenshots", module.Id);
             Assert.Equal(24, module.ContractVersion);
-            Assert.Equal(25, ContractVersion.Current);
+            Assert.Equal(26, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.True(ContractVersion

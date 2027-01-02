@@ -459,11 +459,15 @@ namespace Laplaya.Core.Hub
                     best = Math.Max(best, 19000);
                 else if (hasSeparator && nd.Contains(nq))
                     best = Math.Max(best, 17000);
-                // bare key token: last chord segment
-                // (double-alt -> alt, ctrl+alt+win+/ -> /)
-                string token = display
-                    .Replace("double-", "double+")
-                    .Split('+').Last();
+                // bare key token: last chord segment /
+                // last modal step (double-alt -> alt,
+                // ctrl+alt+win+/ -> /, win+/ p p -> p)
+                string token = Keybinds.IsSequence(display)
+                    ? Keybinds.SequenceSteps(display)
+                        .Last().Display
+                    : display
+                        .Replace("double-", "double+")
+                        .Split('+').Last();
                 if (token != "" && token == q)
                     best = Math.Max(best, 18000);
             }

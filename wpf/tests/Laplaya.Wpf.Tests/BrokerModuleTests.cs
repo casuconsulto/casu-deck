@@ -101,7 +101,7 @@ namespace Laplaya.Wpf.Tests
             using var module = new BrokerModule();
             Assert.Equal("la.broker", module.Id);
             Assert.Equal(22, module.ContractVersion);
-            Assert.Equal(25, ContractVersion.Current);
+            Assert.Equal(26, ContractVersion.Current);
             Assert.True(ContractVersion
                 .IsCompatible(1, out _));
             Assert.False(ContractVersion

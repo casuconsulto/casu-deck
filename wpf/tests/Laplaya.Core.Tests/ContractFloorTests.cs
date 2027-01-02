@@ -39,6 +39,9 @@ namespace Laplaya.Core.Tests
         [InlineData("la.cast", 22, 23)]
         [InlineData("la.midi", 22, 23)]
         [InlineData("la.trackist", 15, 21)]
+        // modal chords: la.keys floor 26
+        [InlineData("la.keys", 16, 26)]
+        [InlineData("la.keys", 25, 26)]
         public void PreExtractionGenerationsRefused(
             string id, int version, int floor)
         {
@@ -53,7 +56,7 @@ namespace Laplaya.Core.Tests
 
         [Theory]
         [InlineData("la.pet", 25)]
-        [InlineData("la.keys", 16)]
+        [InlineData("la.keys", 26)]
         [InlineData("la.palette", 21)]
         [InlineData("la.themes", 25)]
         [InlineData("la.options", 21)]

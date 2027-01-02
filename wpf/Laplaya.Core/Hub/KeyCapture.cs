@@ -307,6 +307,28 @@ namespace Laplaya.Core.Hub
             IEnumerable<(string Slug, string Spec)> others)
         {
             var notes = new List<string>();
+            // modal sequences conflict only on exact
+            // sequence equality; a chord equal to a
+            // sequence root is the local-shadow case
+            // resolution names, not a capture block.
+            if (Keybinds.IsSequence(spec))
+            {
+                if (!Keybinds.TryParseSequence(spec,
+                        out _, out var seqNorm))
+                    return notes;
+                foreach (var (slug, otherSpec) in others)
+                {
+                    if (string.Equals(slug, ownSlug,
+                            StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (Keybinds.TryParseSequence(otherSpec,
+                            out _, out var otherNorm) &&
+                        otherNorm == seqNorm)
+                        notes.Add(seqNorm + " duplicates " +
+                            slug + " (" + otherNorm + ")");
+                }
+                return notes;
+            }
             if (!Keybinds.TryParse(spec, out var mods, out var vk,
                     out var normalized, out var doubleTap,
                     out var hold))

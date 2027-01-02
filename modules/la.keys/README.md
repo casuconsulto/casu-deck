@@ -8,9 +8,28 @@ observed, and torn down here.
 
 ## what it does
 
-the engine handles three kinds of bind.
+the engine handles four kinds of bind.
 
-a **chord** such as `ctrl+alt+win+f` is registered with the
+a **modal chord** starts with a prefix such as `win+/`.
+the prefix arms a key tree — prefixes nest, so `win+/ p`
+opens the sticky player mode and `win+/ p v up` descends
+through a one-shot volume prefix inside it. node kinds
+are named: `modal-prefix` (one-shot), `mode-prefix`
+(sticky until esc or timeout), and `command` (leaf).
+while the tree is armed the status segment shows the
+path and the live children, esc pops one level, an
+unknown step closes the tree and names itself, and
+`[keys] modal_timeout_ms` (default 3000) closes it on
+expiry. modal binds are configurable in ini `[keys]` as
+space-separated sequences (`sem-search=win+/ f`), and a
+local custom bind shadows the modal default for its
+slug — a custom chord on `win+/` itself stands the tree
+down by name rather than being stolen. windows claims
+`win+/` for IME reconversion; while this module holds
+the hook the prefix wins, and rebinding `modal-prefix`
+gives it back.
+
+a **chord** such as `ctrl+alt+win+/` is registered with the
 Windows `RegisterHotKey` api. if another app already owns
 that chord, registration fails by name in the registration
 report. the bind never just silently does nothing.
@@ -59,9 +78,10 @@ capture, and conflict checks.
 ## config
 
 the ini `[keys]` section holds `<slug>=<spec>` overrides in
-human format, such as `ctrl+win+kp6`, `double-alt`, and
-`hold-capslock`, plus `double_tap_ms` for the double-tap
-timing window. a legacy `[keybinds]` section is migrated on
+human format, such as `ctrl+win+kp6`, `double-alt`,
+`hold-capslock`, and modal sequences such as `win+/ f`,
+plus `double_tap_ms` and `modal_timeout_ms` for the
+timing windows. a legacy `[keybinds]` section is migrated on
 load. rebinding happens in the palette or in options, and it
 re-registers live. a duplicate bind blocks the change, and
 an overlapping bind warns.
